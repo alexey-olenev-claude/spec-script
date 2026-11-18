@@ -104,7 +104,7 @@ then:  error AlreadyIssued
 ```
 given: Invoice { status: Overdue }
 when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
-then:  Invoice { status: Cancelled, replacedBy: inv-1-r }
+then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
        + создан Invoice { status: Issued, replaces: inv-1, dueDate: 2027-01-15 }
        + InvoiceReplaced
        + InvoiceIssued
@@ -115,7 +115,7 @@ then:  Invoice { status: Cancelled, replacedBy: inv-1-r }
 ```
 given: Invoice { status: Overdue, allowPartial: true, paidAmount: 400 }
 when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
-then:  Invoice { status: Cancelled, replacedBy: inv-1-r }
+then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
        + создан Invoice {
   status: PartiallyPaid,
   replaces: inv-1,
@@ -156,7 +156,7 @@ then:  error NotOverdue
 ```
 given: Invoice { id: inv-1-r, status: Overdue, replaces: inv-1 }
 when:  ReplaceInvoice { dueDate: 2027-02-15 } by Accountant
-then:  Invoice { status: Cancelled, replacedBy: inv-1-r-r }
+then:  Invoice { status: Cancelled, replacedBy: inv-1-r-r, cancelReason: заменён }
        + создан Invoice { status: Issued, replaces: inv-1-r, dueDate: 2027-02-15 }
        + InvoiceReplaced
        + InvoiceIssued
@@ -236,12 +236,14 @@ then:  error OverdueNotPayable
 
 ## Отмена
 
+При отмене бухгалтер указывает причину — она сохраняется в счёте. Счёт, отменённый заменой, получает причину «заменён».
+
 **Отменить черновик**
 
 ```
 given: Invoice { status: Draft }
 when:  CancelInvoice { reason: не нужен } by Accountant
-then:  Invoice { status: Cancelled }
+then:  Invoice { status: Cancelled, cancelReason: не нужен }
        + InvoiceCancelled
 ```
 
@@ -250,7 +252,7 @@ then:  Invoice { status: Cancelled }
 ```
 given: Invoice { status: Issued }
 when:  CancelInvoice { reason: клиент отказался } by Accountant
-then:  Invoice { status: Cancelled }
+then:  Invoice { status: Cancelled, cancelReason: клиент отказался }
        + InvoiceCancelled
 ```
 
@@ -259,8 +261,16 @@ then:  Invoice { status: Cancelled }
 ```
 given: Invoice { status: Overdue }
 when:  CancelInvoice { reason: клиент отказался } by Accountant
-then:  Invoice { status: Cancelled }
+then:  Invoice { status: Cancelled, cancelReason: клиент отказался }
        + InvoiceCancelled
+```
+
+**Без причины отменить нельзя**
+
+```
+given: Invoice { status: Issued }
+when:  CancelInvoice { reason: "" } by Accountant
+then:  error ReasonRequired
 ```
 
 **Частично оплаченный счёт отменить нельзя**

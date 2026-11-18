@@ -5,7 +5,7 @@
 
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { loadScenarios, branchesOf, ownerOf, type Dict } from './lib.ts';
+import { loadScenarios, branchesOf, ownerOf, agentParams, type Dict } from './lib.ts';
 import { createCelGo, pascal, withInputs, type Scope } from './cel-go.ts';
 
 // node src/emit-go.ts [ir.json] [--dry]  — --dry: только проверить, ничего не записывать
@@ -23,8 +23,8 @@ const q = (s: string) => JSON.stringify(s);               // строковый 
 const bq = (s: string) => '`' + s + '`';                  // raw-строка для JSON и CEL
 const enumConst = (enumName: string, v: string) => `${enumName}${v}`;
 const cg = createCelGo(withInputs(ir), pascal);
-// Эффекты-хуки для агента нужны, если у команды есть параметры, а эффекты не описаны формально (set).
-const needsHook = (c: any) => Object.keys(c.params).length > 0 && !branchesOf(c).some((b: any) => b.set);
+// Эффекты-хуки для агента нужны, если у команды есть параметры, которые модель не использует формально.
+const needsHook = (c: any) => agentParams(c).length > 0;
 const boolExpr = (e: string, scope: Scope) => {
   const t = cg.translate(e, scope);
   if (t.type.k !== 'bool') throw new Error(`CEL «${e}»: ожидался bool, получено ${t.type.k}`);
@@ -186,8 +186,9 @@ for (const [name, a] of aggs) {
         for (const f of cr.copy ?? []) o += `${indent}n.${pascal(f)} = *${RT}.Clone(&x.${pascal(f)})\n`;
         for (const [f, e] of Object.entries<string>(cr.set ?? {})) {
           const t = cg.translate(e, scope), want = cg.fromField(tgt.fields[f]);
-          if (cg.goOf(t.type) !== cg.goOf(want)) throw new Error(`CEL «${e}»: тип ${cg.goOf(t.type)}, а поле ${T}.${f} — ${cg.goOf(want)}`);
-          o += `${indent}n.${pascal(f)} = ${t.code} // ${e}\n`;
+          const ptr = cg.goOf(want) === '*' + cg.goOf(t.type);
+          if (cg.goOf(t.type) !== cg.goOf(want) && !ptr) throw new Error(`CEL «${e}»: тип ${cg.goOf(t.type)}, а поле ${T}.${f} — ${cg.goOf(want)}`);
+          o += `${indent}n.${pascal(f)} = ${ptr ? `${RT}.Ptr(${t.code})` : t.code} // ${e}\n`;
         }
         if (needsHook(c)) o += `${indent}if err := s.fx.${name}.${cn}(x, n, in); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
         if (cr.backlink) o += `${indent}x.${pascal(cr.backlink)} = &n.ID\n`;
@@ -196,7 +197,7 @@ for (const [name, a] of aggs) {
       } else if (needsHook(c)) {
         o += `${indent}if err := s.fx.${name}.${cn}(x, in); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
       }
-      for (const [f] of sets) o += `${indent}x.${pascal(f)} = set${pascal(f)}\n`;
+      for (const [f] of sets) o += `${indent}x.${pascal(f)} = ${a.fields[f].optional ? `${RT}.Ptr(set${pascal(f)})` : `set${pascal(f)}`}\n`;
       o += `${indent}x.${S} = ${enumConst(enumName, b.to)}\n`;
       if (b.invokes) {
         const r = a.relations[b.invokes.relation];

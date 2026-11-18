@@ -52,6 +52,10 @@ func checkInvoice(x *Invoice) error {
 	if !((x.Status != InvoiceStatusPaid) || (x.PaidAmount == x.Total())) {
 		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-paid-full"}
 	}
+	// (self.status == 'Cancelled') == has(self.cancelReason)
+	if !((x.Status == InvoiceStatusCancelled) == (x.CancelReason != nil)) {
+		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-cancel-reason"}
+	}
 	return nil
 }
 
@@ -66,6 +70,8 @@ func SampleInvoice(status InvoiceStatus) *Invoice {
 		mustJSON(x, `{"allowPartial":true,"paidAmount":400}`)
 	case InvoiceStatusPaid:
 		mustJSON(x, `{"paidAmount":1000}`)
+	case InvoiceStatusCancelled:
+		mustJSON(x, `{"cancelReason":"ошибка в счёте"}`)
 	}
 	x.Status = status
 	return x
@@ -233,6 +239,7 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 
 	switch {
 	case x.PaidAmount == 0: // self.paidAmount == 0
+		setCancelReason := "заменён" // cancelReason = 'заменён'
 		n := &Invoice{Status: InvoiceStatusIssued}
 		n.ID = s.ids.New("Invoice", x.ID)
 		n.Replaces = &x.ID
@@ -246,10 +253,12 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 			return nil, err
 		}
 		created = append(created, func() error { return st.Invoices().Create(ctx, n) })
+		x.CancelReason = specrt.Ptr(setCancelReason)
 		x.Status = InvoiceStatusCancelled
 		events = append(events, specrt.Event{Name: "InvoiceReplaced", Aggregate: "Invoice", ID: x.ID})
 		events = append(events, specrt.Event{Name: "InvoiceIssued", Aggregate: "Invoice", ID: x.ID})
 	default:
+		setCancelReason := "заменён" // cancelReason = 'заменён'
 		n := &Invoice{Status: InvoiceStatusPartiallyPaid}
 		n.ID = s.ids.New("Invoice", x.ID)
 		n.Replaces = &x.ID
@@ -264,6 +273,7 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 			return nil, err
 		}
 		created = append(created, func() error { return st.Invoices().Create(ctx, n) })
+		x.CancelReason = specrt.Ptr(setCancelReason)
 		x.Status = InvoiceStatusCancelled
 		events = append(events, specrt.Event{Name: "InvoiceReplaced", Aggregate: "Invoice", ID: x.ID})
 		events = append(events, specrt.Event{Name: "InvoiceIssued", Aggregate: "Invoice", ID: x.ID})
@@ -399,12 +409,15 @@ func (s *Service) cancelInvoice(ctx context.Context, st Store, actor Actor, x *I
 	if !(x.PaidAmount == 0) {
 		return nil, ErrHasPayments
 	}
+	// size(input.reason) > 0
+	if !(int64(len(in.Reason)) > 0) {
+		return nil, ErrReasonRequired
+	}
 	var events []specrt.Event
 	var created []func() error
 
-	if err := s.fx.Invoice.CancelInvoice(x, in); err != nil {
-		return nil, err
-	}
+	setCancelReason := in.Reason // cancelReason = input.reason
+	x.CancelReason = specrt.Ptr(setCancelReason)
 	x.Status = InvoiceStatusCancelled
 	events = append(events, specrt.Event{Name: "InvoiceCancelled", Aggregate: "Invoice", ID: x.ID})
 

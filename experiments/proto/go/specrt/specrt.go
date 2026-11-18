@@ -103,6 +103,9 @@ func Clone[T any](x *T) *T {
 	return &c
 }
 
+// Ptr — указатель на значение (для необязательных полей).
+func Ptr[T any](v T) *T { return &v }
+
 func OneOf[T comparable](x T, allowed ...T) bool {
 	for _, a := range allowed {
 		if x == a {

@@ -48,6 +48,7 @@ type Invoice struct {
 	DueDate      *string       `json:"dueDate,omitempty"`
 	AllowPartial bool          `json:"allowPartial"`
 	PaidAmount   int64         `json:"paidAmount"`
+	CancelReason *string       `json:"cancelReason,omitempty"`
 	Replaces     *string       `json:"replaces,omitempty"`
 	ReplacedBy   *string       `json:"replacedBy,omitempty"`
 }

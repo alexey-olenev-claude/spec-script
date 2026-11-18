@@ -23,11 +23,6 @@ func (invoiceEffects) ReplaceInvoice(_ *domain.Invoice, created *domain.Invoice,
 	return nil
 }
 
-// Причина отмены в модели не хранится — пока ничего не делаем.
-func (invoiceEffects) CancelInvoice(*domain.Invoice, domain.CancelInvoiceInput) error {
-	return nil
-}
-
 func Effects() domain.Effects {
 	return domain.Effects{Invoice: invoiceEffects{}}
 }

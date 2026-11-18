@@ -23,6 +23,9 @@ sections:
       разрешена рассрочка: тогда счёт становится частично оплаченным, пока не оплачен полностью.
   cancel:
     title: Отмена
+    text: >
+      При отмене бухгалтер указывает причину — она сохраняется в счёте.
+      Счёт, отменённый заменой, получает причину «заменён».
 
 scenarios:
   - id: edit/add-line
@@ -151,7 +154,7 @@ scenarios:
       ReplaceInvoice: { dueDate: 2027-01-15 }
       by: Accountant
     then:
-      Invoice: { status: Cancelled, replacedBy: inv-1-r }
+      Invoice: { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
       created:
         Invoice: { status: Issued, replaces: inv-1, dueDate: 2027-01-15 }
       events: [InvoiceReplaced, InvoiceIssued]
@@ -166,7 +169,7 @@ scenarios:
       ReplaceInvoice: { dueDate: 2027-01-15 }
       by: Accountant
     then:
-      Invoice: { status: Cancelled, replacedBy: inv-1-r }
+      Invoice: { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
       created:
         Invoice: { status: PartiallyPaid, replaces: inv-1, paidAmount: 400, allowPartial: true, dueDate: 2027-01-15 }
       events: [InvoiceReplaced, InvoiceIssued]
@@ -215,7 +218,7 @@ scenarios:
       ReplaceInvoice: { dueDate: 2027-02-15 }
       by: Accountant
     then:
-      Invoice: { status: Cancelled, replacedBy: inv-1-r-r }
+      Invoice: { status: Cancelled, replacedBy: inv-1-r-r, cancelReason: заменён }
       created:
         Invoice: { status: Issued, replaces: inv-1-r, dueDate: 2027-02-15 }
       events: [InvoiceReplaced, InvoiceIssued]
@@ -323,7 +326,7 @@ scenarios:
       CancelInvoice: { reason: не нужен }
       by: Accountant
     then:
-      Invoice: { status: Cancelled }
+      Invoice: { status: Cancelled, cancelReason: не нужен }
       events: [InvoiceCancelled]
 
   - id: cancel/issued
@@ -335,7 +338,7 @@ scenarios:
       CancelInvoice: { reason: клиент отказался }
       by: Accountant
     then:
-      Invoice: { status: Cancelled }
+      Invoice: { status: Cancelled, cancelReason: клиент отказался }
       events: [InvoiceCancelled]
 
   - id: cancel/overdue
@@ -347,8 +350,19 @@ scenarios:
       CancelInvoice: { reason: клиент отказался }
       by: Accountant
     then:
-      Invoice: { status: Cancelled }
+      Invoice: { status: Cancelled, cancelReason: клиент отказался }
       events: [InvoiceCancelled]
+
+  - id: cancel/no-reason
+    section: cancel
+    title: Без причины отменить нельзя
+    given:
+      Invoice: { status: Issued }
+    when:
+      CancelInvoice: { reason: "" }
+      by: Accountant
+    then:
+      error: ReasonRequired
 
   - id: cancel/partially-paid
     section: cancel

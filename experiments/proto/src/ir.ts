@@ -102,6 +102,7 @@ export function buildIR(program: Program, source = 'tsp') {
       if (get('forbidden', op)) cmd.forbidden = Object.fromEntries(get('forbidden', op).map((f: any) => [f.state.name, f.error.name]));
       if (get('guard', op)) cmd.guards = get('guard', op).map((g: any) => ({ expr: g.expr, error: g.error.name }));
       if (get('emits', op)) cmd.emits = get('emits', op).map(name);
+      if (get('effect', op)) cmd.set = Object.fromEntries(get('effect', op).map((e: any) => [e.field, e.expr]));
       cmd.params = propsOf(op.parameters);
       const cr = get('creates', op);
       if (cr) cmd.creates = { aggregate: cr.aggregate.name, status: cr.state.name, ...cr.opts };
@@ -123,6 +124,7 @@ export function buildIR(program: Program, source = 'tsp') {
       if (!cmd.from.length) report(`${where}: нет @from`, op);
       if (!cmd.to && !cmd.branches) report(`${where}: нужен @to или @branch`, op);
       if (cmd.to && cmd.branches) report(`${where}: одновременно @to и @branch`, decNode(op, 'to'));
+      if (cmd.set && cmd.branches) report(`${where}: @effect вместе с @branch — используйте set внутри @branch`, decNode(op, 'effect'));
       const check = (s: string, node: any) => { if (s && !states.includes(s)) report(`${where}: состояние ${s} не принадлежит ${aggModel.name}`, node); };
       cmd.from.forEach((s: string) => check(s, decNode(op, 'from')));
       check(cmd.to, decNode(op, 'to'));
@@ -169,7 +171,7 @@ export function buildIR(program: Program, source = 'tsp') {
     const celCheck = (expr: string, scope: Scope, node: any, want?: string) => {
       try {
         const t = cg.translate(expr, scope);
-        if (want && cg.goOf(t.type) !== want) report(`CEL «${expr}»: ожидался ${want}, получено ${cg.goOf(t.type)}`, node);
+        if (want && cg.goOf(t.type) !== want && want !== '*' + cg.goOf(t.type)) report(`CEL «${expr}»: ожидался ${want}, получено ${cg.goOf(t.type)}`, node);
       } catch (e: any) { report(e.message, node); }
     };
     for (const [aName, a] of Object.entries<any>(ir.aggregates)) {
@@ -185,6 +187,11 @@ export function buildIR(program: Program, source = 'tsp') {
         const op = ops.get(`${aName}.${cName}`)!;
         const sc: Scope = { ...withRels, input: { go: 'in', type: { k: 'model', name: `${cName}Input` } } };
         for (const g of c.guards ?? []) celCheck(g.expr, sc, decNode(op, 'guard', ([e]) => e === g.expr), 'bool');
+        for (const [f, e] of Object.entries<string>(c.set ?? {})) {
+          const node = decNode(op, 'effect', ([fl]) => fl === f);
+          if (!a.fields[f]) report(`${aName}.${cName}: @effect — у ${aName} нет поля «${f}»`, node);
+          else celCheck(e, sc, node, cg.goOf(cg.fromField(a.fields[f])));
+        }
         for (const b of c.branches ?? []) {
           const node = decNode(op, 'branch', ([o]) => o?.when === b.when && enumVal(o?.to) === b.to);
           if (b.when) celCheck(b.when, sc, node, 'bool');

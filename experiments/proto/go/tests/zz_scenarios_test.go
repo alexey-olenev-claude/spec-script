@@ -138,7 +138,7 @@ func TestScenario_replace_overdue(t *testing.T) {
 	h.patch(&in, `{"dueDate":"2027-01-15"}`)
 	err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
-	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r"}`)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1","dueDate":"2027-01-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued")
 }
@@ -153,7 +153,7 @@ func TestScenario_replace_with_payments(t *testing.T) {
 	h.patch(&in, `{"dueDate":"2027-01-15"}`)
 	err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
-	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r"}`)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"allowPartial":true,"dueDate":"2027-01-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued")
 }
@@ -201,7 +201,7 @@ func TestScenario_replace_chain(t *testing.T) {
 	h.patch(&in, `{"dueDate":"2027-02-15"}`)
 	err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
-	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r-r"}`)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r-r","cancelReason":"заменён"}`)
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1-r","dueDate":"2027-02-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued")
 }
@@ -316,7 +316,7 @@ func TestScenario_cancel_draft(t *testing.T) {
 	h.patch(&in, `{"reason":"не нужен"}`)
 	err := h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
-	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled"}`)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","cancelReason":"не нужен"}`)
 	h.events("InvoiceCancelled")
 }
 
@@ -329,7 +329,7 @@ func TestScenario_cancel_issued(t *testing.T) {
 	h.patch(&in, `{"reason":"клиент отказался"}`)
 	err := h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
-	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled"}`)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","cancelReason":"клиент отказался"}`)
 	h.events("InvoiceCancelled")
 }
 
@@ -342,8 +342,19 @@ func TestScenario_cancel_overdue(t *testing.T) {
 	h.patch(&in, `{"reason":"клиент отказался"}`)
 	err := h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
-	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled"}`)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","cancelReason":"клиент отказался"}`)
 	h.events("InvoiceCancelled")
+}
+
+// Без причины отменить нельзя
+func TestScenario_cancel_no_reason(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.st.PutInvoice(invoice)
+	var in domain.CancelInvoiceInput
+	h.patch(&in, `{"reason":""}`)
+	err := h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.isErr(err, domain.ErrReasonRequired)
 }
 
 // Частично оплаченный счёт отменить нельзя

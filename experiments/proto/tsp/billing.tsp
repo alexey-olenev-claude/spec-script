@@ -29,10 +29,12 @@ model InvoiceLine {
 @invariant("inv-unpaid", "!(self.status in ['Draft', 'Issued']) || self.paidAmount == 0")
 @invariant("inv-partial", "self.status != 'PartiallyPaid' || (self.allowPartial && self.paidAmount > 0 && self.paidAmount < self.total)")
 @invariant("inv-paid-full", "self.status != 'Paid' || self.paidAmount == self.total")
+@invariant("inv-cancel-reason", "(self.status == 'Cancelled') == has(self.cancelReason)")
 @sample(#{ id: "inv-1", lines: #[#{ product: "Консультация", amount: 1000 }], dueDate: "2026-12-01", allowPartial: false, paidAmount: 0 })
 @sampleFor(InvoiceStatus.Draft, #{ dueDate: null })
 @sampleFor(InvoiceStatus.PartiallyPaid, #{ allowPartial: true, paidAmount: 400 })
 @sampleFor(InvoiceStatus.Paid, #{ paidAmount: 1000 })
+@sampleFor(InvoiceStatus.Cancelled, #{ cancelReason: "ошибка в счёте" })
 model Invoice {
   id: string;
   @status status: InvoiceStatus;
@@ -42,6 +44,8 @@ model Invoice {
   allowPartial: boolean;
   /** Сколько уже оплачено. */
   paidAmount: int64;
+  /** Причина отмены — есть только у отменённого счёта. */
+  cancelReason?: string;
   @ref(Invoice, "replaces") replaces?: string;
   @ref(Invoice, "replacedBy") replacedBy?: string;
 }
@@ -80,12 +84,14 @@ interface InvoiceCommands {
     to: InvoiceStatus.Cancelled,
     creates: #{ aggregate: "Invoice", status: InvoiceStatus.Issued,
                 link: "replaces", backlink: "replacedBy", copy: #["lines", "allowPartial"] },
+    set: #{ cancelReason: "'заменён'" },
     emits: #["InvoiceReplaced", "InvoiceIssued"],
   })
   @branch(#{
     to: InvoiceStatus.Cancelled,
     creates: #{ aggregate: "Invoice", status: InvoiceStatus.PartiallyPaid,
                 link: "replaces", backlink: "replacedBy", copy: #["lines", "allowPartial", "paidAmount"] },
+    set: #{ cancelReason: "'заменён'" },
     emits: #["InvoiceReplaced", "InvoiceIssued"],
   })
   ReplaceInvoice(dueDate: plainDate): void;
@@ -115,6 +121,8 @@ interface InvoiceCommands {
   @forbidden(InvoiceStatus.PartiallyPaid, HasPayments)
   @forbidden(InvoiceStatus.Paid, AlreadyPaid)
   @guard("self.paidAmount == 0", HasPayments)
+  @guard("size(input.reason) > 0", ReasonRequired)
+  @effect("cancelReason", "input.reason")
   @emits(InvoiceCancelled)
   CancelInvoice(reason: string): void;
 
@@ -232,3 +240,4 @@ interface RefundCommands {
 @error model HasPayments {}
 @error model Overpayment {}
 @error model PartialNotAllowed {}
+@error model ReasonRequired {}

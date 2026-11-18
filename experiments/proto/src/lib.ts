@@ -50,7 +50,18 @@ export type IR = { aggregates: Record<string, Aggregate> };
 
 // Простая команда — это команда с одной веткой.
 export const branchesOf = (cmd: Command): Branch[] =>
-  cmd.branches ?? [{ to: cmd.to!, emits: cmd.emits ?? [], creates: cmd.creates }];
+  cmd.branches ?? [{ to: cmd.to!, emits: cmd.emits ?? [], creates: cmd.creates, set: (cmd as any).set }];
+
+// Параметры команды, которые модель не использует формально (ни в одном CEL как input.<имя>).
+// Их эффект пишет агент в impl/ — для такой команды генерируется хук.
+export function agentParams(cmd: Command): string[] {
+  const exprs = [
+    ...(cmd.guards ?? []).map(g => g.expr),
+    ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {}),
+      ...Object.values(b.creates?.set ?? {}), ...Object.values(b.invokes?.args ?? {})]),
+  ].join(' ');
+  return Object.keys((cmd as any).params ?? {}).filter(p => !new RegExp(`\\binput\\.${p}\\b`).test(exprs));
+}
 
 // Состояние для статуса: умолчания полей <- образец base <- образец статуса <- отличия из сценария.
 // null означает «поля нет».

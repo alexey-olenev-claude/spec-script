@@ -35,6 +35,10 @@
         "paidAmount": {
           "type": "int"
         },
+        "cancelReason": {
+          "type": "string",
+          "optional": true
+        },
         "replaces": {
           "type": "ref:Invoice",
           "optional": true
@@ -87,6 +91,9 @@
         },
         "Paid": {
           "paidAmount": 1000
+        },
+        "Cancelled": {
+          "cancelReason": "ошибка в счёте"
         }
       },
       "invariants": [
@@ -121,6 +128,10 @@
         {
           "id": "inv-paid-full",
           "expr": "self.status != 'Paid' || self.paidAmount == self.total"
+        },
+        {
+          "id": "inv-cancel-reason",
+          "expr": "(self.status == 'Cancelled') == has(self.cancelReason)"
         }
       ],
       "commands": {
@@ -206,6 +217,9 @@
                 "InvoiceReplaced",
                 "InvoiceIssued"
               ],
+              "set": {
+                "cancelReason": "'заменён'"
+              },
               "creates": {
                 "aggregate": "Invoice",
                 "status": "Issued",
@@ -223,6 +237,9 @@
                 "InvoiceReplaced",
                 "InvoiceIssued"
               ],
+              "set": {
+                "cancelReason": "'заменён'"
+              },
               "creates": {
                 "aggregate": "Invoice",
                 "status": "PartiallyPaid",
@@ -305,11 +322,18 @@
             {
               "expr": "self.paidAmount == 0",
               "error": "HasPayments"
+            },
+            {
+              "expr": "size(input.reason) > 0",
+              "error": "ReasonRequired"
             }
           ],
           "emits": [
             "InvoiceCancelled"
           ],
+          "set": {
+            "cancelReason": "input.reason"
+          },
           "params": {
             "reason": {
               "type": "string"
@@ -628,6 +652,7 @@
     "PartialNotAllowed",
     "HasPayments",
     "AlreadyPaid",
+    "ReasonRequired",
     "AlreadyProcessed"
   ],
   "actors": [

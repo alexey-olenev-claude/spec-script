@@ -18,5 +18,6 @@ var (
 	ErrPartialNotAllowed = &specrt.DomainError{Code: "PartialNotAllowed"}
 	ErrHasPayments       = &specrt.DomainError{Code: "HasPayments"}
 	ErrAlreadyPaid       = &specrt.DomainError{Code: "AlreadyPaid"}
+	ErrReasonRequired    = &specrt.DomainError{Code: "ReasonRequired"}
 	ErrAlreadyProcessed  = &specrt.DomainError{Code: "AlreadyProcessed"}
 )

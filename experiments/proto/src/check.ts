@@ -3,7 +3,7 @@
 
 import { readdirSync } from 'node:fs';
 import {
-  loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf,
+  loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf, agentParams,
   type Aggregate, type Dict, type Scenario,
 } from './lib.ts';
 
@@ -158,7 +158,7 @@ function formalFields(cmd: any, agg: Aggregate, args: Dict) {
   }
   return { own, created };
 }
-const hasAgentEffects = (cmd: any) => Object.keys(cmd.params ?? {}).length > 0 && !branchesOf(cmd).some(b => b.set);
+const hasAgentEffects = (cmd: any) => agentParams(cmd).length > 0;
 
 for (const file of files) {
 console.log(`\nСценарии: ${file.path}\n`);
@@ -258,8 +258,8 @@ for (const [name, agg] of Object.entries(ir.aggregates)) {
 const warnings: string[] = [];
 for (const [aName, agg] of Object.entries(ir.aggregates))
   for (const [cName, cmd] of Object.entries(agg.commands)) {
-    const params = Object.keys((cmd as any).params ?? {});
-    if (!params.length || branchesOf(cmd).some(b => b.set)) continue;
+    const params = agentParams(cmd);
+    if (!params.length) continue;
     const ok = files.flatMap(f => f.scenarios).filter(sc => sc.when.command === cName && !('error' in sc.then));
     const asserted = new Set(ok.flatMap(sc => {
       const t = sc.then as any;

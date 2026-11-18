@@ -43,7 +43,6 @@ type InvoiceEffects interface {
 	AddLine(x *Invoice, in AddLineInput) error
 	IssueInvoice(x *Invoice, in IssueInvoiceInput) error
 	ReplaceInvoice(x *Invoice, created *Invoice, in ReplaceInvoiceInput) error
-	CancelInvoice(x *Invoice, in CancelInvoiceInput) error
 }
 
 type Effects struct {

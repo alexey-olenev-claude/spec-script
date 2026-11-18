@@ -62,6 +62,9 @@ extern dec forbidden(target: Operation, state: EnumMember, error: Model);
 /** Условие на CEL; если ложно — ошибка. Можно несколько: проверяются сверху вниз. В CEL доступны self, связи и input — параметры команды. */
 extern dec guard(target: Operation, expr: valueof string, error: Model);
 
+/** Формальный эффект простой команды: поле self <- CEL (по состоянию до команды). В @branch — то же через set. */
+extern dec effect(target: Operation, field: valueof string, expr: valueof string);
+
 /** События, которые публикует команда. */
 extern dec emits(target: Operation, ...events: Model[]);
 

@@ -9,6 +9,17 @@ export const pascal = (s: string) => {
   return (s[0].toUpperCase() + s.slice(1)).replace(/Id$/, 'ID');
 };
 
+// Параметры команд как типы `<Команда>Input` — чтобы CEL видел input.amount и т. п.
+export const withInputs = (ir: any) => ({
+  ...ir,
+  types: {
+    ...ir.types,
+    ...Object.fromEntries(Object.values<any>(ir.aggregates).flatMap(a =>
+      Object.entries<any>(a.commands).map(([cn, c]) => [`${cn}Input`, c.params]))),
+  },
+});
+
+
 export type T =
   | { k: 'int' } | { k: 'string' } | { k: 'bool' }
   | { k: 'enum'; name: string }

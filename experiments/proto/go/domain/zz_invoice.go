@@ -14,6 +14,11 @@ func (x *Invoice) Total() int64 {
 	return specrt.Sum(specrt.Map(x.Lines, func(l InvoiceLine) int64 { return l.Amount }))
 }
 
+// Remaining = self.total - self.paidAmount
+func (x *Invoice) Remaining() int64 {
+	return x.Total() - x.PaidAmount
+}
+
 func checkInvoice(x *Invoice) error {
 	// self.lines.all(l, l.amount >= 0)
 	if !(specrt.All(x.Lines, func(l InvoiceLine) bool { return l.Amount >= 0 })) {
@@ -31,16 +36,36 @@ func checkInvoice(x *Invoice) error {
 	if !((x.ReplacedBy == nil) || (x.Status == InvoiceStatusCancelled)) {
 		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-replaced-is-cancelled"}
 	}
+	// self.paidAmount >= 0 && self.paidAmount <= self.total
+	if !((x.PaidAmount >= 0) && (x.PaidAmount <= x.Total())) {
+		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-paid-range"}
+	}
+	// !(self.status in ['Draft', 'Issued']) || self.paidAmount == 0
+	if !(!(x.Status == InvoiceStatusDraft || x.Status == InvoiceStatusIssued) || (x.PaidAmount == 0)) {
+		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-unpaid"}
+	}
+	// self.status != 'PartiallyPaid' || (self.allowPartial && self.paidAmount > 0 && self.paidAmount < self.total)
+	if !((x.Status != InvoiceStatusPartiallyPaid) || ((x.AllowPartial && (x.PaidAmount > 0)) && (x.PaidAmount < x.Total()))) {
+		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-partial"}
+	}
+	// self.status != 'Paid' || self.paidAmount == self.total
+	if !((x.Status != InvoiceStatusPaid) || (x.PaidAmount == x.Total())) {
+		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-paid-full"}
+	}
 	return nil
 }
 
 // SampleInvoice — образец агрегата в нужном статусе (база + отличия для статуса).
 func SampleInvoice(status InvoiceStatus) *Invoice {
 	x := &Invoice{}
-	mustJSON(x, `{"id":"inv-1","lines":[{"product":"Консультация","amount":1000}],"dueDate":"2026-12-01"}`)
+	mustJSON(x, `{"id":"inv-1","lines":[{"product":"Консультация","amount":1000}],"dueDate":"2026-12-01","allowPartial":false,"paidAmount":0}`)
 	switch status {
 	case InvoiceStatusDraft:
 		mustJSON(x, `{"dueDate":null}`)
+	case InvoiceStatusPartiallyPaid:
+		mustJSON(x, `{"allowPartial":true,"paidAmount":400}`)
+	case InvoiceStatusPaid:
+		mustJSON(x, `{"paidAmount":1000}`)
 	}
 	x.Status = status
 	return x
@@ -74,7 +99,7 @@ func (s *Service) addLine(ctx context.Context, st Store, actor Actor, x *Invoice
 	}
 	switch x.Status {
 	case InvoiceStatusDraft:
-	case InvoiceStatusIssued, InvoiceStatusOverdue:
+	case InvoiceStatusIssued, InvoiceStatusPartiallyPaid, InvoiceStatusOverdue:
 		return nil, ErrInvoiceLocked
 	case InvoiceStatusPaid, InvoiceStatusCancelled:
 		return nil, ErrInvalidState
@@ -106,7 +131,8 @@ func (s *Service) addLine(ctx context.Context, st Store, actor Actor, x *Invoice
 }
 
 type IssueInvoiceInput struct {
-	DueDate string `json:"dueDate"`
+	DueDate      string `json:"dueDate"`
+	AllowPartial bool   `json:"allowPartial"`
 }
 
 // IssueInvoice: Draft → Issued.
@@ -132,7 +158,7 @@ func (s *Service) issueInvoice(ctx context.Context, st Store, actor Actor, x *In
 	}
 	switch x.Status {
 	case InvoiceStatusDraft:
-	case InvoiceStatusIssued, InvoiceStatusOverdue:
+	case InvoiceStatusIssued, InvoiceStatusPartiallyPaid, InvoiceStatusOverdue:
 		return nil, ErrAlreadyIssued
 	case InvoiceStatusPaid, InvoiceStatusCancelled:
 		return nil, ErrInvalidState
@@ -171,7 +197,7 @@ type ReplaceInvoiceInput struct {
 	DueDate string `json:"dueDate"`
 }
 
-// ReplaceInvoice: Overdue → Cancelled.
+// ReplaceInvoice: Overdue → Cancelled | Cancelled.
 func (s *Service) ReplaceInvoice(ctx context.Context, actor Actor, id string, in ReplaceInvoiceInput) error {
 	var events []specrt.Event
 	err := s.uow.Do(ctx, func(st Store) error {
@@ -194,7 +220,7 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 	}
 	switch x.Status {
 	case InvoiceStatusOverdue:
-	case InvoiceStatusDraft, InvoiceStatusIssued:
+	case InvoiceStatusDraft, InvoiceStatusIssued, InvoiceStatusPartiallyPaid:
 		return nil, ErrNotOverdue
 	case InvoiceStatusPaid, InvoiceStatusCancelled:
 		return nil, ErrInvalidState
@@ -205,21 +231,43 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 	var events []specrt.Event
 	var created []func() error
 
-	n := &Invoice{Status: InvoiceStatusIssued}
-	n.ID = s.ids.New("Invoice", x.ID)
-	n.Replaces = &x.ID
-	n.Lines = *specrt.Clone(&x.Lines)
-	if err := s.fx.Invoice.ReplaceInvoice(x, n, in); err != nil {
-		return nil, err
+	switch {
+	case x.PaidAmount == 0: // self.paidAmount == 0
+		n := &Invoice{Status: InvoiceStatusIssued}
+		n.ID = s.ids.New("Invoice", x.ID)
+		n.Replaces = &x.ID
+		n.Lines = *specrt.Clone(&x.Lines)
+		n.AllowPartial = *specrt.Clone(&x.AllowPartial)
+		if err := s.fx.Invoice.ReplaceInvoice(x, n, in); err != nil {
+			return nil, err
+		}
+		x.ReplacedBy = &n.ID
+		if err := checkInvoice(n); err != nil {
+			return nil, err
+		}
+		created = append(created, func() error { return st.Invoices().Create(ctx, n) })
+		x.Status = InvoiceStatusCancelled
+		events = append(events, specrt.Event{Name: "InvoiceReplaced", Aggregate: "Invoice", ID: x.ID})
+		events = append(events, specrt.Event{Name: "InvoiceIssued", Aggregate: "Invoice", ID: x.ID})
+	default:
+		n := &Invoice{Status: InvoiceStatusPartiallyPaid}
+		n.ID = s.ids.New("Invoice", x.ID)
+		n.Replaces = &x.ID
+		n.Lines = *specrt.Clone(&x.Lines)
+		n.AllowPartial = *specrt.Clone(&x.AllowPartial)
+		n.PaidAmount = *specrt.Clone(&x.PaidAmount)
+		if err := s.fx.Invoice.ReplaceInvoice(x, n, in); err != nil {
+			return nil, err
+		}
+		x.ReplacedBy = &n.ID
+		if err := checkInvoice(n); err != nil {
+			return nil, err
+		}
+		created = append(created, func() error { return st.Invoices().Create(ctx, n) })
+		x.Status = InvoiceStatusCancelled
+		events = append(events, specrt.Event{Name: "InvoiceReplaced", Aggregate: "Invoice", ID: x.ID})
+		events = append(events, specrt.Event{Name: "InvoiceIssued", Aggregate: "Invoice", ID: x.ID})
 	}
-	x.ReplacedBy = &n.ID
-	if err := checkInvoice(n); err != nil {
-		return nil, err
-	}
-	created = append(created, func() error { return st.Invoices().Create(ctx, n) })
-	x.Status = InvoiceStatusCancelled
-	events = append(events, specrt.Event{Name: "InvoiceReplaced", Aggregate: "Invoice", ID: x.ID})
-	events = append(events, specrt.Event{Name: "InvoiceIssued", Aggregate: "Invoice", ID: x.ID})
 
 	if err := checkInvoice(x); err != nil {
 		return nil, err
@@ -235,18 +283,19 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 	return events, nil
 }
 
-type MarkPaidInput struct {
+type ApplyPaymentInput struct {
+	Amount int64 `json:"amount"`
 }
 
-// MarkPaid: Issued → Paid. Внутренняя команда.
-func (s *Service) MarkPaid(ctx context.Context, actor Actor, id string, in MarkPaidInput) error {
+// ApplyPayment: Issued, PartiallyPaid → Paid | PartiallyPaid. Внутренняя команда.
+func (s *Service) ApplyPayment(ctx context.Context, actor Actor, id string, in ApplyPaymentInput) error {
 	var events []specrt.Event
 	err := s.uow.Do(ctx, func(st Store) error {
 		x, err := st.Invoices().Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		events, err = s.markPaid(ctx, st, actor, x, in)
+		events, err = s.applyPayment(ctx, st, actor, x, in)
 		return err
 	})
 	if err != nil {
@@ -255,12 +304,12 @@ func (s *Service) MarkPaid(ctx context.Context, actor Actor, id string, in MarkP
 	return s.pub.Publish(ctx, events)
 }
 
-func (s *Service) markPaid(ctx context.Context, st Store, actor Actor, x *Invoice, in MarkPaidInput) ([]specrt.Event, error) {
+func (s *Service) applyPayment(ctx context.Context, st Store, actor Actor, x *Invoice, in ApplyPaymentInput) ([]specrt.Event, error) {
 	if !specrt.OneOf(actor, ActorSystem) {
 		return nil, specrt.ErrActorNotAllowed
 	}
 	switch x.Status {
-	case InvoiceStatusIssued:
+	case InvoiceStatusIssued, InvoiceStatusPartiallyPaid:
 	case InvoiceStatusDraft:
 		return nil, ErrNotIssued
 	case InvoiceStatusOverdue:
@@ -271,11 +320,29 @@ func (s *Service) markPaid(ctx context.Context, st Store, actor Actor, x *Invoic
 		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
+	// self.paidAmount + input.amount <= self.total
+	if !((x.PaidAmount + in.Amount) <= x.Total()) {
+		return nil, ErrOverpayment
+	}
+	// self.paidAmount + input.amount == self.total || self.allowPartial
+	if !(((x.PaidAmount + in.Amount) == x.Total()) || x.AllowPartial) {
+		return nil, ErrPartialNotAllowed
+	}
 	var events []specrt.Event
 	var created []func() error
 
-	x.Status = InvoiceStatusPaid
-	events = append(events, specrt.Event{Name: "InvoicePaid", Aggregate: "Invoice", ID: x.ID})
+	switch {
+	case (x.PaidAmount + in.Amount) == x.Total(): // self.paidAmount + input.amount == self.total
+		setPaidAmount := x.PaidAmount + in.Amount // paidAmount = self.paidAmount + input.amount
+		x.PaidAmount = setPaidAmount
+		x.Status = InvoiceStatusPaid
+		events = append(events, specrt.Event{Name: "InvoicePaid", Aggregate: "Invoice", ID: x.ID})
+	default:
+		setPaidAmount := x.PaidAmount + in.Amount // paidAmount = self.paidAmount + input.amount
+		x.PaidAmount = setPaidAmount
+		x.Status = InvoiceStatusPartiallyPaid
+		events = append(events, specrt.Event{Name: "InvoicePartiallyPaid", Aggregate: "Invoice", ID: x.ID})
+	}
 
 	if err := checkInvoice(x); err != nil {
 		return nil, err
@@ -318,6 +385,8 @@ func (s *Service) cancelInvoice(ctx context.Context, st Store, actor Actor, x *I
 	}
 	switch x.Status {
 	case InvoiceStatusDraft, InvoiceStatusIssued, InvoiceStatusOverdue:
+	case InvoiceStatusPartiallyPaid:
+		return nil, ErrHasPayments
 	case InvoiceStatusPaid:
 		return nil, ErrAlreadyPaid
 	case InvoiceStatusCancelled:
@@ -326,6 +395,10 @@ func (s *Service) cancelInvoice(ctx context.Context, st Store, actor Actor, x *I
 		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
+	// self.paidAmount == 0
+	if !(x.PaidAmount == 0) {
+		return nil, ErrHasPayments
+	}
 	var events []specrt.Event
 	var created []func() error
 
@@ -352,7 +425,7 @@ func (s *Service) cancelInvoice(ctx context.Context, st Store, actor Actor, x *I
 type MarkOverdueInput struct {
 }
 
-// MarkOverdue: Issued → Overdue. Запускается таймером.
+// MarkOverdue: Issued, PartiallyPaid → Overdue. Запускается таймером.
 func (s *Service) MarkOverdue(ctx context.Context, actor Actor, id string, in MarkOverdueInput) error {
 	var events []specrt.Event
 	err := s.uow.Do(ctx, func(st Store) error {
@@ -374,7 +447,7 @@ func (s *Service) markOverdue(ctx context.Context, st Store, actor Actor, x *Inv
 		return nil, specrt.ErrActorNotAllowed
 	}
 	switch x.Status {
-	case InvoiceStatusIssued:
+	case InvoiceStatusIssued, InvoiceStatusPartiallyPaid:
 	case InvoiceStatusPaid, InvoiceStatusCancelled:
 		return nil, ErrInvalidState
 	default:

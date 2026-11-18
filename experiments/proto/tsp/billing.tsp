@@ -8,7 +8,7 @@ enum Actor { Accountant, System }
 
 // ====================== Счёт ======================
 
-enum InvoiceStatus { Draft, Issued, Overdue, Paid, Cancelled }
+enum InvoiceStatus { Draft, Issued, PartiallyPaid, Overdue, Paid, Cancelled }
 
 model InvoiceLine {
   product: string;
@@ -20,17 +20,28 @@ model InvoiceLine {
 @terminal(InvoiceStatus.Paid, InvoiceStatus.Cancelled)
 @terminalError(InvalidState)
 @derived("total", "sum(self.lines.map(l, l.amount))")
+@derived("remaining", "self.total - self.paidAmount")
 @invariant("inv-amount-nonneg", "self.lines.all(l, l.amount >= 0)")
 @invariant("inv-issued-has-lines", "self.status in ['Draft', 'Cancelled'] || size(self.lines) > 0")
 @invariant("inv-issued-has-due", "self.status in ['Draft', 'Cancelled'] || has(self.dueDate)")
 @invariant("inv-replaced-is-cancelled", "!has(self.replacedBy) || self.status == 'Cancelled'")
-@sample(#{ id: "inv-1", lines: #[#{ product: "Консультация", amount: 1000 }], dueDate: "2026-12-01" })
+@invariant("inv-paid-range", "self.paidAmount >= 0 && self.paidAmount <= self.total")
+@invariant("inv-unpaid", "!(self.status in ['Draft', 'Issued']) || self.paidAmount == 0")
+@invariant("inv-partial", "self.status != 'PartiallyPaid' || (self.allowPartial && self.paidAmount > 0 && self.paidAmount < self.total)")
+@invariant("inv-paid-full", "self.status != 'Paid' || self.paidAmount == self.total")
+@sample(#{ id: "inv-1", lines: #[#{ product: "Консультация", amount: 1000 }], dueDate: "2026-12-01", allowPartial: false, paidAmount: 0 })
 @sampleFor(InvoiceStatus.Draft, #{ dueDate: null })
+@sampleFor(InvoiceStatus.PartiallyPaid, #{ allowPartial: true, paidAmount: 400 })
+@sampleFor(InvoiceStatus.Paid, #{ paidAmount: 1000 })
 model Invoice {
   id: string;
   @status status: InvoiceStatus;
   lines: InvoiceLine[];
   dueDate?: plainDate;
+  /** Разрешена ли оплата частями. */
+  allowPartial: boolean;
+  /** Сколько уже оплачено. */
+  paidAmount: int64;
   @ref(Invoice, "replaces") replaces?: string;
   @ref(Invoice, "replacedBy") replacedBy?: string;
 }
@@ -40,6 +51,7 @@ interface InvoiceCommands {
   @by(Actor.Accountant)
   @from(InvoiceStatus.Draft) @to(InvoiceStatus.Draft)
   @forbidden(InvoiceStatus.Issued, InvoiceLocked)
+  @forbidden(InvoiceStatus.PartiallyPaid, InvoiceLocked)
   @forbidden(InvoiceStatus.Overdue, InvoiceLocked)
   @emits(LineAdded)
   AddLine(product: string, amount: int64): void;
@@ -47,36 +59,67 @@ interface InvoiceCommands {
   @by(Actor.Accountant)
   @from(InvoiceStatus.Draft) @to(InvoiceStatus.Issued)
   @forbidden(InvoiceStatus.Issued, AlreadyIssued)
+  @forbidden(InvoiceStatus.PartiallyPaid, AlreadyIssued)
   @forbidden(InvoiceStatus.Overdue, AlreadyIssued)
   @guard("size(self.lines) > 0", InvoiceEmpty)
   @emits(InvoiceIssued)
-  IssueInvoice(dueDate: plainDate): void;
+  IssueInvoice(dueDate: plainDate, allowPartial: boolean): void;
 
-  /** Новый счёт отменяет просроченный и ссылается на него. Выставленный заменять нельзя: по нему может идти оплата. */
+  /**
+   * Новый счёт отменяет просроченный и ссылается на него. Выставленный заменять нельзя: по нему может идти оплата.
+   * Новый счёт — на полную сумму, уже оплаченное засчитывается в него.
+   */
   @by(Actor.Accountant)
-  @from(InvoiceStatus.Overdue) @to(InvoiceStatus.Cancelled)
+  @from(InvoiceStatus.Overdue)
   @forbidden(InvoiceStatus.Draft, NotOverdue)
   @forbidden(InvoiceStatus.Issued, NotOverdue)
-  @creates(Invoice, InvoiceStatus.Issued, #{ link: "replaces", backlink: "replacedBy", copy: #["lines"] })
+  @forbidden(InvoiceStatus.PartiallyPaid, NotOverdue)
   @transactional
-  @emits(InvoiceReplaced, InvoiceIssued)
+  @branch(#{
+    when: "self.paidAmount == 0",
+    to: InvoiceStatus.Cancelled,
+    creates: #{ aggregate: "Invoice", status: InvoiceStatus.Issued,
+                link: "replaces", backlink: "replacedBy", copy: #["lines", "allowPartial"] },
+    emits: #["InvoiceReplaced", "InvoiceIssued"],
+  })
+  @branch(#{
+    to: InvoiceStatus.Cancelled,
+    creates: #{ aggregate: "Invoice", status: InvoiceStatus.PartiallyPaid,
+                link: "replaces", backlink: "replacedBy", copy: #["lines", "allowPartial", "paidAmount"] },
+    emits: #["InvoiceReplaced", "InvoiceIssued"],
+  })
   ReplaceInvoice(dueDate: plainDate): void;
 
+  /** Зачислить сумму в счёт. Вызывается из Payment.ProcessPayment. */
   @by(Actor.System) @internalCommand
-  @from(InvoiceStatus.Issued) @to(InvoiceStatus.Paid)
+  @from(InvoiceStatus.Issued, InvoiceStatus.PartiallyPaid)
   @forbidden(InvoiceStatus.Draft, NotIssued)
   @forbidden(InvoiceStatus.Overdue, OverdueNotPayable)
-  @emits(InvoicePaid)
-  MarkPaid(): void;
+  @guard("self.paidAmount + input.amount <= self.total", Overpayment)
+  @guard("self.paidAmount + input.amount == self.total || self.allowPartial", PartialNotAllowed)
+  @branch(#{
+    when: "self.paidAmount + input.amount == self.total",
+    to: InvoiceStatus.Paid,
+    set: #{ paidAmount: "self.paidAmount + input.amount" },
+    emits: #["InvoicePaid"],
+  })
+  @branch(#{
+    to: InvoiceStatus.PartiallyPaid,
+    set: #{ paidAmount: "self.paidAmount + input.amount" },
+    emits: #["InvoicePartiallyPaid"],
+  })
+  ApplyPayment(amount: int64): void;
 
   @by(Actor.Accountant)
   @from(InvoiceStatus.Draft, InvoiceStatus.Issued, InvoiceStatus.Overdue) @to(InvoiceStatus.Cancelled)
+  @forbidden(InvoiceStatus.PartiallyPaid, HasPayments)
   @forbidden(InvoiceStatus.Paid, AlreadyPaid)
+  @guard("self.paidAmount == 0", HasPayments)
   @emits(InvoiceCancelled)
   CancelInvoice(reason: string): void;
 
   @by(Actor.System) @timer
-  @from(InvoiceStatus.Issued) @to(InvoiceStatus.Overdue)
+  @from(InvoiceStatus.Issued, InvoiceStatus.PartiallyPaid) @to(InvoiceStatus.Overdue)
   @emits(InvoiceOverdue)
   MarkOverdue(): void;
 }
@@ -107,18 +150,24 @@ interface PaymentCommands {
   @forbidden(PaymentStatus.Rejected, AlreadyProcessed)
   @transactional
   @branch(#{
-    when: "invoice.status == 'Issued' && self.amount == invoice.total",
+    when: "invoice.status in ['Issued', 'PartiallyPaid'] && self.amount == invoice.remaining",
     to: PaymentStatus.Applied,
-    invokes: "invoice.MarkPaid",
+    invokes: "invoice.ApplyPayment", args: #{ amount: "self.amount" },
     emits: #["PaymentApplied"],
   })
   @branch(#{
-    when: "invoice.status == 'Issued' && self.amount > invoice.total",
+    when: "invoice.status in ['Issued', 'PartiallyPaid'] && self.amount > invoice.remaining",
     to: PaymentStatus.Applied,
-    invokes: "invoice.MarkPaid",
+    invokes: "invoice.ApplyPayment", args: #{ amount: "invoice.remaining" },
     creates: #{ aggregate: "Refund", status: RefundStatus.Requested, link: "paymentId",
-                set: #{ amount: "self.amount - invoice.total" } },
+                set: #{ amount: "self.amount - invoice.remaining" } },
     emits: #["PaymentApplied", "RefundRequested"],
+  })
+  @branch(#{
+    when: "invoice.status in ['Issued', 'PartiallyPaid'] && invoice.allowPartial",
+    to: PaymentStatus.Applied,
+    invokes: "invoice.ApplyPayment", args: #{ amount: "self.amount" },
+    emits: #["PaymentApplied"],
   })
   @branch(#{
     to: PaymentStatus.Rejected,
@@ -161,6 +210,7 @@ interface RefundCommands {
 @event model InvoiceIssued { invoiceId: string; }
 @event model InvoiceReplaced { invoiceId: string; replacedBy: string; }
 @event model InvoicePaid { invoiceId: string; }
+@event model InvoicePartiallyPaid { invoiceId: string; }
 @event model InvoiceCancelled { invoiceId: string; }
 @event model InvoiceOverdue { invoiceId: string; }
 @event model PaymentApplied { paymentId: string; }
@@ -179,3 +229,6 @@ interface RefundCommands {
 @error model OverdueNotPayable {}
 @error model AlreadyPaid {}
 @error model AlreadyProcessed {}
+@error model HasPayments {}
+@error model Overpayment {}
+@error model PartialNotAllowed {}

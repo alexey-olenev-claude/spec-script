@@ -8,12 +8,13 @@ sections:
   apply:
     title: Зачисление
     text: >
-      Платёж зачисляется, только если счёт выставлен и денег хватает.
-      Если пришло больше суммы счёта, счёт оплачивается, а остаток возвращается.
+      Платёж зачисляется, если счёт выставлен или частично оплачен и денег хватает на остаток.
+      Если пришло больше остатка, счёт оплачивается, а разница возвращается.
+      Если пришло меньше, платёж зачисляется частично — только при рассрочке.
   reject:
     title: Отказ
     text: >
-      Если денег меньше суммы счёта, или счёт просрочен, отменён, заменён или уже оплачен,
+      Если денег меньше остатка без рассрочки, или счёт просрочен, отменён, заменён или уже оплачен,
       платёж отклоняется и возвращается целиком.
   refund:
     title: Возврат
@@ -52,9 +53,53 @@ scenarios:
         Refund: { status: Requested, paymentId: pay-1, amount: 500 }
       events: [PaymentApplied, InvoicePaid, RefundRequested]
 
+  - id: payment/partial
+    section: apply
+    title: При рассрочке меньший платёж зачисляется частично
+    given:
+      Payment: { status: Received, amount: 400 }
+      Invoice: { status: Issued, allowPartial: true }
+    when:
+      ProcessPayment:
+      by: System
+    then:
+      Payment: { status: Applied }
+      Invoice: { status: PartiallyPaid, paidAmount: 400 }
+      events: [PaymentApplied, InvoicePartiallyPaid]
+
+  - id: payment/rest
+    section: apply
+    title: Платёж на остаток закрывает частично оплаченный счёт
+    given:
+      Payment: { status: Received, amount: 600 }
+      Invoice: { status: PartiallyPaid, paidAmount: 400 }
+    when:
+      ProcessPayment:
+      by: System
+    then:
+      Payment: { status: Applied }
+      Invoice: { status: Paid, paidAmount: 1000 }
+      events: [PaymentApplied, InvoicePaid]
+
+  - id: payment/rest-excess
+    section: apply
+    title: Переплата остатка — счёт закрыт, разница возвращается
+    given:
+      Payment: { status: Received, amount: 900 }
+      Invoice: { status: PartiallyPaid, paidAmount: 400 }
+    when:
+      ProcessPayment:
+      by: System
+    then:
+      Payment: { status: Applied }
+      Invoice: { status: Paid, paidAmount: 1000 }
+      created:
+        Refund: { amount: 300 }
+      events: [PaymentApplied, InvoicePaid, RefundRequested]
+
   - id: payment/short
     section: reject
-    title: Недоплата — отказ и возврат всей суммы
+    title: Без рассрочки недоплата — отказ и возврат всей суммы
     given:
       Payment: { status: Received, amount: 400 }
       Invoice: { status: Issued }

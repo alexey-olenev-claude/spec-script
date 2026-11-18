@@ -91,11 +91,11 @@ function run(world: World, type: string, cmdName: string, args: Dict): Outcome {
   if (d.kind !== 'transition') return { error: d.error };
 
   for (const [name, r] of Object.entries(agg.relations ?? {}))
-    if ((cmd.branches || cmd.guard) && r.aggregate !== type && !world[r.aggregate])
+    if ((cmd.branches || cmd.guards) && r.aggregate !== type && !world[r.aggregate])
       return { error: `в given нет ${r.aggregate} (нужен связи «${name}»)` };
 
-  const c = ctx(agg, state, world);
-  if (cmd.guard && !cel(cmd.guard.expr, c)) return { error: cmd.guard.error };
+  const c = { ...ctx(agg, state, world), input: args };
+  for (const g of cmd.guards ?? []) if (!cel(g.expr, c)) return { error: g.error };
 
   const all = branchesOf(cmd);
   const i = all.findIndex(b => !b.when || cel(b.when, c));
@@ -104,6 +104,9 @@ function run(world: World, type: string, cmdName: string, args: Dict): Outcome {
 
   const next: World = structuredClone(world);
   next[type] = { ...state, [agg.stateField]: branch.to };
+  // эффекты считаются по состоянию до команды
+  const effects = Object.fromEntries(Object.entries(branch.set ?? {}).map(([f, e]) => [f, celValue(e, c)]));
+  Object.assign(next[type], effects);
   let events = [...branch.emits];
   let created: { type: string; state: Dict } | undefined;
   const branches = [`${type}.${cmdName}#${i}`];
@@ -111,7 +114,8 @@ function run(world: World, type: string, cmdName: string, args: Dict): Outcome {
   if (branch.invokes) {
     // вызов команды связанного агрегата — та же транзакция: его ошибка откатывает всё
     const r = agg.relations![branch.invokes.relation];
-    const sub = run(next, r.aggregate, branch.invokes.command, {});
+    const subArgs = Object.fromEntries(Object.entries(branch.invokes.args ?? {}).map(([p, e]) => [p, celValue(e, c)]));
+    const sub = run(next, r.aggregate, branch.invokes.command, subArgs);
     if (!('world' in sub)) return sub;
     Object.assign(next, sub.world);
     events.push(...sub.events);
@@ -205,9 +209,10 @@ for (const [name, agg] of Object.entries(ir.aggregates)) {
 
   console.log(`\nМатрица ${name}  (→ переход, ✗ ошибка, ✗ (правило) — ${agg.terminalError} для конечных, ? не решено, * есть сценарий)\n`);
   const w = Math.max(...states.flatMap(s => cmds.map(c => cell(s, c).length)), ...cmds.map(c => c.length)) + 4;
-  console.log(''.padEnd(11) + cmds.map(c => c.padEnd(w)).join(''));
+  const sw = Math.max(...states.map(x => x.length)) + 2;
+  console.log(''.padEnd(sw) + cmds.map(c => c.padEnd(w)).join(''));
   for (const s of states)
-    console.log(s.padEnd(11) + cmds.map(c => (cell(s, c) + (coveredCells.has(`${name}|${s}×${c}`) ? ' *' : '')).padEnd(w)).join(''));
+    console.log(s.padEnd(sw) + cmds.map(c => (cell(s, c) + (coveredCells.has(`${name}|${s}×${c}`) ? ' *' : '')).padEnd(w)).join(''));
 
   const open = states.flatMap(s => cmds.filter(c => decide(agg, s, c).kind === 'undecided').map(c => `${s} × ${c}`));
   const uncovered = states.flatMap(s => cmds

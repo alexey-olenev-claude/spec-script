@@ -46,6 +46,17 @@ func TestScenario_edit_overdue(t *testing.T) {
 	h.isErr(err, domain.ErrInvoiceLocked)
 }
 
+// В частично оплаченный счёт строку не добавить
+func TestScenario_edit_partially_paid(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPartiallyPaid)
+	h.st.PutInvoice(invoice)
+	var in domain.AddLineInput
+	h.patch(&in, `{"product":"Доработка","amount":500}`)
+	err := h.svc.AddLine(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.isErr(err, domain.ErrInvoiceLocked)
+}
+
 // Выставить счёт со строками
 func TestScenario_issue_happy(t *testing.T) {
 	h := newHarness(t)
@@ -57,6 +68,19 @@ func TestScenario_issue_happy(t *testing.T) {
 	err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","dueDate":"2026-12-01"}`)
+	h.events("InvoiceIssued")
+}
+
+// Выставить счёт с рассрочкой
+func TestScenario_issue_partial(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.st.PutInvoice(invoice)
+	var in domain.IssueInvoiceInput
+	h.patch(&in, `{"dueDate":"2026-12-01","allowPartial":true}`)
+	err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","allowPartial":true,"paidAmount":0}`)
 	h.events("InvoiceIssued")
 }
 
@@ -76,6 +100,17 @@ func TestScenario_issue_empty(t *testing.T) {
 func TestScenario_issue_again(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.st.PutInvoice(invoice)
+	var in domain.IssueInvoiceInput
+	h.patch(&in, `{"dueDate":"2027-01-15"}`)
+	err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.isErr(err, domain.ErrAlreadyIssued)
+}
+
+// Повторно выставить частично оплаченный нельзя
+func TestScenario_issue_again_partially_paid(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPartiallyPaid)
 	h.st.PutInvoice(invoice)
 	var in domain.IssueInvoiceInput
 	h.patch(&in, `{"dueDate":"2027-01-15"}`)
@@ -106,6 +141,32 @@ func TestScenario_replace_overdue(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r"}`)
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1","dueDate":"2027-01-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued")
+}
+
+// Замена частично оплаченного просроченного счёта — Новый счёт на полную сумму, уже полученные 400 засчитываются в него.
+func TestScenario_replace_with_payments(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"allowPartial":true,"paidAmount":400}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ReplaceInvoiceInput
+	h.patch(&in, `{"dueDate":"2027-01-15"}`)
+	err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r"}`)
+	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"allowPartial":true,"dueDate":"2027-01-15"}`)
+	h.events("InvoiceReplaced", "InvoiceIssued")
+}
+
+// Частично оплаченный счёт до срока заменить нельзя
+func TestScenario_replace_partially_paid(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPartiallyPaid)
+	h.st.PutInvoice(invoice)
+	var in domain.ReplaceInvoiceInput
+	h.patch(&in, `{"dueDate":"2027-01-15"}`)
+	err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.isErr(err, domain.ErrNotOverdue)
 }
 
 // Выставленный счёт заменить нельзя — По нему в этот момент может идти оплата.
@@ -145,16 +206,83 @@ func TestScenario_replace_chain(t *testing.T) {
 	h.events("InvoiceReplaced", "InvoiceIssued")
 }
 
-// Оплатить выставленный счёт
-func TestScenario_pay_happy(t *testing.T) {
+// Полная оплата
+func TestScenario_pay_full(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
 	h.st.PutInvoice(invoice)
-	var in domain.MarkPaidInput
-	err := h.svc.MarkPaid(h.ctx, domain.ActorSystem, invoice.ID, in)
+	var in domain.ApplyPaymentInput
+	h.patch(&in, `{"amount":1000}`)
+	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
 	h.ok(err)
-	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid"}`)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid","paidAmount":1000}`)
 	h.events("InvoicePaid")
+}
+
+// Частичная оплата при рассрочке
+func TestScenario_pay_partial(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.patch(invoice, `{"allowPartial":true}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ApplyPaymentInput
+	h.patch(&in, `{"amount":400}`)
+	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"PartiallyPaid","paidAmount":400}`)
+	h.events("InvoicePartiallyPaid")
+}
+
+// Ещё одна частичная оплата
+func TestScenario_pay_partial_more(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPartiallyPaid)
+	h.patch(invoice, `{"paidAmount":400}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ApplyPaymentInput
+	h.patch(&in, `{"amount":200}`)
+	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"PartiallyPaid","paidAmount":600}`)
+	h.events("InvoicePartiallyPaid")
+}
+
+// Оплата остатка закрывает счёт
+func TestScenario_pay_rest(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPartiallyPaid)
+	h.patch(invoice, `{"paidAmount":400}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ApplyPaymentInput
+	h.patch(&in, `{"amount":600}`)
+	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid","paidAmount":1000}`)
+	h.events("InvoicePaid")
+}
+
+// Без рассрочки частичная оплата запрещена
+func TestScenario_pay_partial_not_allowed(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.patch(invoice, `{"allowPartial":false}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ApplyPaymentInput
+	h.patch(&in, `{"amount":400}`)
+	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.isErr(err, domain.ErrPartialNotAllowed)
+}
+
+// Зачислить больше суммы счёта нельзя — Переплату платёж возвращает сам — в счёт попадает только остаток.
+func TestScenario_pay_overpay(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPartiallyPaid)
+	h.patch(invoice, `{"paidAmount":400}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ApplyPaymentInput
+	h.patch(&in, `{"amount":700}`)
+	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.isErr(err, domain.ErrOverpayment)
 }
 
 // Нельзя оплатить черновик
@@ -162,8 +290,9 @@ func TestScenario_pay_draft(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
 	h.st.PutInvoice(invoice)
-	var in domain.MarkPaidInput
-	err := h.svc.MarkPaid(h.ctx, domain.ActorSystem, invoice.ID, in)
+	var in domain.ApplyPaymentInput
+	h.patch(&in, `{"amount":1000}`)
+	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
 	h.isErr(err, domain.ErrNotIssued)
 }
 
@@ -172,8 +301,9 @@ func TestScenario_pay_overdue(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
 	h.st.PutInvoice(invoice)
-	var in domain.MarkPaidInput
-	err := h.svc.MarkPaid(h.ctx, domain.ActorSystem, invoice.ID, in)
+	var in domain.ApplyPaymentInput
+	h.patch(&in, `{"amount":1000}`)
+	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
 	h.isErr(err, domain.ErrOverdueNotPayable)
 }
 
@@ -214,6 +344,29 @@ func TestScenario_cancel_overdue(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled"}`)
 	h.events("InvoiceCancelled")
+}
+
+// Частично оплаченный счёт отменить нельзя
+func TestScenario_cancel_partially_paid(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPartiallyPaid)
+	h.st.PutInvoice(invoice)
+	var in domain.CancelInvoiceInput
+	h.patch(&in, `{"reason":"клиент отказался"}`)
+	err := h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.isErr(err, domain.ErrHasPayments)
+}
+
+// Просроченный счёт с оплатами отменить нельзя — По нему уже получены деньги — его можно только заменить.
+func TestScenario_cancel_overdue_with_payments(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"allowPartial":true,"paidAmount":400}`)
+	h.st.PutInvoice(invoice)
+	var in domain.CancelInvoiceInput
+	h.patch(&in, `{"reason":"клиент отказался"}`)
+	err := h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.isErr(err, domain.ErrHasPayments)
 }
 
 // Оплаченный счёт отменить нельзя — Деньги уже получены, нужен возврат, а не отмена.
@@ -262,7 +415,59 @@ func TestScenario_payment_excess(t *testing.T) {
 	h.events("PaymentApplied", "InvoicePaid", "RefundRequested")
 }
 
-// Недоплата — отказ и возврат всей суммы
+// При рассрочке меньший платёж зачисляется частично
+func TestScenario_payment_partial(t *testing.T) {
+	h := newHarness(t)
+	payment := domain.SamplePayment(domain.PaymentStatusReceived)
+	h.patch(payment, `{"amount":400}`)
+	h.st.PutPayment(payment)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.patch(invoice, `{"allowPartial":true}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ProcessPaymentInput
+	err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
+	h.ok(err)
+	h.expect(h.st.Payment(payment.ID), `{"status":"Applied"}`)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"PartiallyPaid","paidAmount":400}`)
+	h.events("PaymentApplied", "InvoicePartiallyPaid")
+}
+
+// Платёж на остаток закрывает частично оплаченный счёт
+func TestScenario_payment_rest(t *testing.T) {
+	h := newHarness(t)
+	payment := domain.SamplePayment(domain.PaymentStatusReceived)
+	h.patch(payment, `{"amount":600}`)
+	h.st.PutPayment(payment)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPartiallyPaid)
+	h.patch(invoice, `{"paidAmount":400}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ProcessPaymentInput
+	err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
+	h.ok(err)
+	h.expect(h.st.Payment(payment.ID), `{"status":"Applied"}`)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid","paidAmount":1000}`)
+	h.events("PaymentApplied", "InvoicePaid")
+}
+
+// Переплата остатка — счёт закрыт, разница возвращается
+func TestScenario_payment_rest_excess(t *testing.T) {
+	h := newHarness(t)
+	payment := domain.SamplePayment(domain.PaymentStatusReceived)
+	h.patch(payment, `{"amount":900}`)
+	h.st.PutPayment(payment)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPartiallyPaid)
+	h.patch(invoice, `{"paidAmount":400}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ProcessPaymentInput
+	err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
+	h.ok(err)
+	h.expect(h.st.Payment(payment.ID), `{"status":"Applied"}`)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid","paidAmount":1000}`)
+	h.expect(h.st.Refund(payment.ID+"-r"), `{"amount":300}`)
+	h.events("PaymentApplied", "InvoicePaid", "RefundRequested")
+}
+
+// Без рассрочки недоплата — отказ и возврат всей суммы
 func TestScenario_payment_short(t *testing.T) {
 	h := newHarness(t)
 	payment := domain.SamplePayment(domain.PaymentStatusReceived)

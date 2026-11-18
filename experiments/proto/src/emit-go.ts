@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { loadScenarios, branchesOf, ownerOf, type Dict } from './lib.ts';
-import { createCelGo, pascal, type Scope } from './cel-go.ts';
+import { createCelGo, pascal, withInputs, type Scope } from './cel-go.ts';
 
 // node src/emit-go.ts [ir.json] [--dry]  — --dry: только проверить, ничего не записывать
 process.on('uncaughtException', e => { console.error(`✖ ${e.message}`); process.exit(1); });
@@ -22,7 +22,9 @@ const plural = (s: string) => s + 's';
 const q = (s: string) => JSON.stringify(s);               // строковый литерал Go = JSON-строка
 const bq = (s: string) => '`' + s + '`';                  // raw-строка для JSON и CEL
 const enumConst = (enumName: string, v: string) => `${enumName}${v}`;
-const cg = createCelGo(ir, pascal);
+const cg = createCelGo(withInputs(ir), pascal);
+// Эффекты-хуки для агента нужны, если у команды есть параметры, а эффекты не описаны формально (set).
+const needsHook = (c: any) => Object.keys(c.params).length > 0 && !branchesOf(c).some((b: any) => b.set);
 const boolExpr = (e: string, scope: Scope) => {
   const t = cg.translate(e, scope);
   if (t.type.k !== 'bool') throw new Error(`CEL «${e}»: ожидался bool, получено ${t.type.k}`);
@@ -78,7 +80,7 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
   // эффекты — то, что пишет агент: команды с параметрами меняют данные, а как именно — модель не знает
   const fxAggs: string[] = [];
   for (const [name, a] of aggs) {
-    const hooks = Object.entries<any>(a.commands).filter(([, c]) => Object.keys(c.params).length);
+    const hooks = Object.entries<any>(a.commands).filter(([, c]) => needsHook(c));
     if (!hooks.length) continue;
     fxAggs.push(name);
     s += `// ${name}Effects — изменения данных, которые модель не описывает. Реализуется в impl/.\ntype ${name}Effects interface {\n`;
@@ -155,19 +157,26 @@ for (const [name, a] of aggs) {
 
     // переменные CEL и связанные агрегаты
     // связанные агрегаты загружаются, только если на них ссылаются выражения команды
-    const exprs = [c.guard?.expr, ...branchesOf(c).flatMap((b: any) => [b.when, ...Object.values(b.creates?.set ?? {})]),
+    const exprs = [...(c.guards ?? []).map((g: any) => g.expr),
+      ...branchesOf(c).flatMap((b: any) => [b.when, ...Object.values(b.creates?.set ?? {}), ...Object.values(b.set ?? {}), ...Object.values(b.invokes?.args ?? {})]),
       ...branchesOf(c).filter((b: any) => b.invokes).map((b: any) => b.invokes.relation + '.')].filter(Boolean).join(' ');
-    const scope: Scope = { ...selfScope };
+    const scope: Scope = { ...selfScope, input: { go: 'in', type: { k: 'model', name: `${cn}Input` } } };
     for (const [rn, r] of Object.entries<any>(a.relations ?? {})) {
       if (r.aggregate === name || !new RegExp(`\\b${rn}\\.`).test(exprs)) continue;
       scope[rn] = { go: rn, type: { k: 'model', name: r.aggregate } };
       s += `\t${rn}, err := ${repo(r.aggregate)}.Get(ctx, x.${pascal(r.field)})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
     }
-    if (c.guard) s += `\t// ${c.guard.expr}\n\tif !(${boolExpr(c.guard.expr, scope)}) {\n\t\treturn nil, Err${c.guard.error}\n\t}\n`;
+    for (const g of c.guards ?? []) s += `\t// ${g.expr}\n\tif !(${boolExpr(g.expr, scope)}) {\n\t\treturn nil, Err${g.error}\n\t}\n`;
     s += `\tvar events []${RT}.Event\n\tvar created []func() error\n\n`;
 
     const emitBranch = (b: any, indent: string) => {
       let o = '';
+      // эффекты: сначала все значения по состоянию ДО команды, присваивание — после
+      const sets = Object.entries<string>(b.set ?? {});
+      for (const [f, e] of sets) {
+        const t = cg.translate(e, scope);
+        o += `${indent}set${pascal(f)} := ${t.code} // ${f} = ${e}\n`;
+      }
       if (b.creates) {
         const cr = b.creates, T = cr.aggregate, tgt = ir.aggregates[T];
         o += `${indent}n := &${T}{${pascal(tgt.stateField)}: ${enumConst(tgt.fields[tgt.stateField].enum, cr.status)}}\n`;
@@ -180,17 +189,19 @@ for (const [name, a] of aggs) {
           if (cg.goOf(t.type) !== cg.goOf(want)) throw new Error(`CEL «${e}»: тип ${cg.goOf(t.type)}, а поле ${T}.${f} — ${cg.goOf(want)}`);
           o += `${indent}n.${pascal(f)} = ${t.code} // ${e}\n`;
         }
-        if (params.length) o += `${indent}if err := s.fx.${name}.${cn}(x, n, in); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
+        if (needsHook(c)) o += `${indent}if err := s.fx.${name}.${cn}(x, n, in); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
         if (cr.backlink) o += `${indent}x.${pascal(cr.backlink)} = &n.ID\n`;
         o += `${indent}if err := check${T}(n); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
         o += `${indent}created = append(created, func() error { return ${repo(T)}.Create(ctx, n) })\n`;
-      } else if (params.length) {
+      } else if (needsHook(c)) {
         o += `${indent}if err := s.fx.${name}.${cn}(x, in); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
       }
+      for (const [f] of sets) o += `${indent}x.${pascal(f)} = set${pascal(f)}\n`;
       o += `${indent}x.${S} = ${enumConst(enumName, b.to)}\n`;
       if (b.invokes) {
         const r = a.relations[b.invokes.relation];
-        o += `${indent}evs, err := s.${lower(b.invokes.command)}(ctx, st, ActorSystem, ${b.invokes.relation}, ${b.invokes.command}Input{})\n${indent}if err != nil {\n${indent}\treturn nil, err\n${indent}}\n${indent}events = append(events, evs...)\n`;
+        const argList = Object.entries<string>(b.invokes.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, scope).code}`).join(', ');
+        o += `${indent}evs, err := s.${lower(b.invokes.command)}(ctx, st, ActorSystem, ${b.invokes.relation}, ${b.invokes.command}Input{${argList}})\n${indent}if err != nil {\n${indent}\treturn nil, err\n${indent}}\n${indent}events = append(events, evs...)\n`;
         if (!ir.aggregates[r.aggregate].commands[b.invokes.command]) throw new Error(`нет команды ${r.aggregate}.${b.invokes.command}`);
       }
       for (const e of b.emits) o += `${indent}events = append(events, ${RT}.Event{Name: ${q(e)}, Aggregate: ${q(name)}, ID: x.ID})\n`;

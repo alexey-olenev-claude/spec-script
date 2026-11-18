@@ -12,6 +12,7 @@
           "values": [
             "Draft",
             "Issued",
+            "PartiallyPaid",
             "Overdue",
             "Paid",
             "Cancelled"
@@ -27,6 +28,12 @@
         "dueDate": {
           "type": "plainDate",
           "optional": true
+        },
+        "allowPartial": {
+          "type": "boolean"
+        },
+        "paidAmount": {
+          "type": "int"
         },
         "replaces": {
           "type": "ref:Invoice",
@@ -55,7 +62,8 @@
         }
       },
       "derived": {
-        "total": "sum(self.lines.map(l, l.amount))"
+        "total": "sum(self.lines.map(l, l.amount))",
+        "remaining": "self.total - self.paidAmount"
       },
       "examples": {
         "base": {
@@ -66,10 +74,19 @@
               "amount": 1000
             }
           ],
-          "dueDate": "2026-12-01"
+          "dueDate": "2026-12-01",
+          "allowPartial": false,
+          "paidAmount": 0
         },
         "Draft": {
           "dueDate": null
+        },
+        "PartiallyPaid": {
+          "allowPartial": true,
+          "paidAmount": 400
+        },
+        "Paid": {
+          "paidAmount": 1000
         }
       },
       "invariants": [
@@ -88,6 +105,22 @@
         {
           "id": "inv-replaced-is-cancelled",
           "expr": "!has(self.replacedBy) || self.status == 'Cancelled'"
+        },
+        {
+          "id": "inv-paid-range",
+          "expr": "self.paidAmount >= 0 && self.paidAmount <= self.total"
+        },
+        {
+          "id": "inv-unpaid",
+          "expr": "!(self.status in ['Draft', 'Issued']) || self.paidAmount == 0"
+        },
+        {
+          "id": "inv-partial",
+          "expr": "self.status != 'PartiallyPaid' || (self.allowPartial && self.paidAmount > 0 && self.paidAmount < self.total)"
+        },
+        {
+          "id": "inv-paid-full",
+          "expr": "self.status != 'Paid' || self.paidAmount == self.total"
         }
       ],
       "commands": {
@@ -101,6 +134,7 @@
           "to": "Draft",
           "forbidden": {
             "Issued": "InvoiceLocked",
+            "PartiallyPaid": "InvoiceLocked",
             "Overdue": "InvoiceLocked"
           },
           "emits": [
@@ -125,18 +159,24 @@
           "to": "Issued",
           "forbidden": {
             "Issued": "AlreadyIssued",
+            "PartiallyPaid": "AlreadyIssued",
             "Overdue": "AlreadyIssued"
           },
-          "guard": {
-            "expr": "size(self.lines) > 0",
-            "error": "InvoiceEmpty"
-          },
+          "guards": [
+            {
+              "expr": "size(self.lines) > 0",
+              "error": "InvoiceEmpty"
+            }
+          ],
           "emits": [
             "InvoiceIssued"
           ],
           "params": {
             "dueDate": {
               "type": "plainDate"
+            },
+            "allowPartial": {
+              "type": "boolean"
             }
           }
         },
@@ -147,48 +187,105 @@
           "from": [
             "Overdue"
           ],
-          "to": "Cancelled",
           "consistency": "transaction",
           "forbidden": {
             "Draft": "NotOverdue",
-            "Issued": "NotOverdue"
+            "Issued": "NotOverdue",
+            "PartiallyPaid": "NotOverdue"
           },
-          "emits": [
-            "InvoiceReplaced",
-            "InvoiceIssued"
-          ],
           "params": {
             "dueDate": {
               "type": "plainDate"
             }
           },
-          "creates": {
-            "aggregate": "Invoice",
-            "status": "Issued",
-            "link": "replaces",
-            "backlink": "replacedBy",
-            "copy": [
-              "lines"
-            ]
-          }
+          "branches": [
+            {
+              "when": "self.paidAmount == 0",
+              "to": "Cancelled",
+              "emits": [
+                "InvoiceReplaced",
+                "InvoiceIssued"
+              ],
+              "creates": {
+                "aggregate": "Invoice",
+                "status": "Issued",
+                "link": "replaces",
+                "backlink": "replacedBy",
+                "copy": [
+                  "lines",
+                  "allowPartial"
+                ]
+              }
+            },
+            {
+              "to": "Cancelled",
+              "emits": [
+                "InvoiceReplaced",
+                "InvoiceIssued"
+              ],
+              "creates": {
+                "aggregate": "Invoice",
+                "status": "PartiallyPaid",
+                "link": "replaces",
+                "backlink": "replacedBy",
+                "copy": [
+                  "lines",
+                  "allowPartial",
+                  "paidAmount"
+                ]
+              }
+            }
+          ]
         },
-        "MarkPaid": {
+        "ApplyPayment": {
           "actors": [
             "System"
           ],
           "from": [
-            "Issued"
+            "Issued",
+            "PartiallyPaid"
           ],
-          "to": "Paid",
           "internal": true,
           "forbidden": {
             "Draft": "NotIssued",
             "Overdue": "OverdueNotPayable"
           },
-          "emits": [
-            "InvoicePaid"
+          "guards": [
+            {
+              "expr": "self.paidAmount + input.amount <= self.total",
+              "error": "Overpayment"
+            },
+            {
+              "expr": "self.paidAmount + input.amount == self.total || self.allowPartial",
+              "error": "PartialNotAllowed"
+            }
           ],
-          "params": {}
+          "params": {
+            "amount": {
+              "type": "int"
+            }
+          },
+          "branches": [
+            {
+              "when": "self.paidAmount + input.amount == self.total",
+              "to": "Paid",
+              "emits": [
+                "InvoicePaid"
+              ],
+              "set": {
+                "paidAmount": "self.paidAmount + input.amount"
+              }
+            },
+            {
+              "to": "PartiallyPaid",
+              "emits": [
+                "InvoicePartiallyPaid"
+              ],
+              "set": {
+                "paidAmount": "self.paidAmount + input.amount"
+              }
+            }
+          ]
         },
         "CancelInvoice": {
           "actors": [
@@ -201,8 +298,15 @@
           ],
           "to": "Cancelled",
           "forbidden": {
+            "PartiallyPaid": "HasPayments",
             "Paid": "AlreadyPaid"
           },
+          "guards": [
+            {
+              "expr": "self.paidAmount == 0",
+              "error": "HasPayments"
+            }
+          ],
           "emits": [
             "InvoiceCancelled"
           ],
@@ -217,7 +321,8 @@
             "System"
           ],
           "from": [
-            "Issued"
+            "Issued",
+            "PartiallyPaid"
           ],
           "to": "Overdue",
           "timer": true,
@@ -291,18 +396,21 @@
           "params": {},
           "branches": [
             {
-              "when": "invoice.status == 'Issued' && self.amount == invoice.total",
+              "when": "invoice.status in ['Issued', 'PartiallyPaid'] && self.amount == invoice.remaining",
               "to": "Applied",
               "emits": [
                 "PaymentApplied"
               ],
               "invokes": {
                 "relation": "invoice",
-                "command": "MarkPaid"
+                "command": "ApplyPayment",
+                "args": {
+                  "amount": "self.amount"
+                }
               }
             },
             {
-              "when": "invoice.status == 'Issued' && self.amount > invoice.total",
+              "when": "invoice.status in ['Issued', 'PartiallyPaid'] && self.amount > invoice.remaining",
               "to": "Applied",
               "emits": [
                 "PaymentApplied",
@@ -310,14 +418,31 @@
               ],
               "invokes": {
                 "relation": "invoice",
-                "command": "MarkPaid"
+                "command": "ApplyPayment",
+                "args": {
+                  "amount": "invoice.remaining"
+                }
               },
               "creates": {
                 "aggregate": "Refund",
                 "status": "Requested",
                 "link": "paymentId",
                 "set": {
-                  "amount": "self.amount - invoice.total"
+                  "amount": "self.amount - invoice.remaining"
+                }
+              }
+            },
+            {
+              "when": "invoice.status in ['Issued', 'PartiallyPaid'] && invoice.allowPartial",
+              "to": "Applied",
+              "emits": [
+                "PaymentApplied"
+              ],
+              "invokes": {
+                "relation": "invoice",
+                "command": "ApplyPayment",
+                "args": {
+                  "amount": "self.amount"
                 }
               }
             },
@@ -416,6 +541,7 @@
     "InvoiceStatus": [
       "Draft",
       "Issued",
+      "PartiallyPaid",
       "Overdue",
       "Paid",
       "Cancelled"
@@ -441,6 +567,21 @@
         "type": "string"
       }
     },
+    "InvoiceCancelled": {
+      "invoiceId": {
+        "type": "string"
+      }
+    },
+    "InvoiceOverdue": {
+      "invoiceId": {
+        "type": "string"
+      }
+    },
+    "RefundCompleted": {
+      "refundId": {
+        "type": "string"
+      }
+    },
     "InvoiceReplaced": {
       "invoiceId": {
         "type": "string"
@@ -454,18 +595,8 @@
         "type": "string"
       }
     },
-    "InvoiceCancelled": {
+    "InvoicePartiallyPaid": {
       "invoiceId": {
-        "type": "string"
-      }
-    },
-    "InvoiceOverdue": {
-      "invoiceId": {
-        "type": "string"
-      }
-    },
-    "RefundCompleted": {
-      "refundId": {
         "type": "string"
       }
     },
@@ -493,6 +624,9 @@
     "NotOverdue",
     "NotIssued",
     "OverdueNotPayable",
+    "Overpayment",
+    "PartialNotAllowed",
+    "HasPayments",
     "AlreadyPaid",
     "AlreadyProcessed"
   ],

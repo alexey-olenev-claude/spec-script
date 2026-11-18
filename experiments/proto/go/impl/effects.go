@@ -13,6 +13,7 @@ func (invoiceEffects) AddLine(x *domain.Invoice, in domain.AddLineInput) error {
 
 func (invoiceEffects) IssueInvoice(x *domain.Invoice, in domain.IssueInvoiceInput) error {
 	x.DueDate = &in.DueDate
+	x.AllowPartial = in.AllowPartial
 	return nil
 }
 

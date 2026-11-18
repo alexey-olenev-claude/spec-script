@@ -12,11 +12,12 @@ const (
 type InvoiceStatus string
 
 const (
-	InvoiceStatusDraft     InvoiceStatus = "Draft"
-	InvoiceStatusIssued    InvoiceStatus = "Issued"
-	InvoiceStatusOverdue   InvoiceStatus = "Overdue"
-	InvoiceStatusPaid      InvoiceStatus = "Paid"
-	InvoiceStatusCancelled InvoiceStatus = "Cancelled"
+	InvoiceStatusDraft         InvoiceStatus = "Draft"
+	InvoiceStatusIssued        InvoiceStatus = "Issued"
+	InvoiceStatusPartiallyPaid InvoiceStatus = "PartiallyPaid"
+	InvoiceStatusOverdue       InvoiceStatus = "Overdue"
+	InvoiceStatusPaid          InvoiceStatus = "Paid"
+	InvoiceStatusCancelled     InvoiceStatus = "Cancelled"
 )
 
 type PaymentStatus string
@@ -41,12 +42,14 @@ type InvoiceLine struct {
 
 // Invoice — агрегат.
 type Invoice struct {
-	ID         string        `json:"id"`
-	Status     InvoiceStatus `json:"status"`
-	Lines      []InvoiceLine `json:"lines"`
-	DueDate    *string       `json:"dueDate,omitempty"`
-	Replaces   *string       `json:"replaces,omitempty"`
-	ReplacedBy *string       `json:"replacedBy,omitempty"`
+	ID           string        `json:"id"`
+	Status       InvoiceStatus `json:"status"`
+	Lines        []InvoiceLine `json:"lines"`
+	DueDate      *string       `json:"dueDate,omitempty"`
+	AllowPartial bool          `json:"allowPartial"`
+	PaidAmount   int64         `json:"paidAmount"`
+	Replaces     *string       `json:"replaces,omitempty"`
+	ReplacedBy   *string       `json:"replacedBy,omitempty"`
 }
 
 // Payment — агрегат.

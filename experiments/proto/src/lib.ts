@@ -22,7 +22,8 @@ export type Branch = {
   when?: string;                                   // CEL; доступны self и связанные агрегаты по имени связи
   to: string;
   emits: string[];
-  invokes?: { relation: string; command: string }; // вызвать команду связанного агрегата в той же транзакции
+  invokes?: { relation: string; command: string; args?: Record<string, string> }; // вызов команды связанного агрегата в той же транзакции
+  set?: Record<string, string>;                    // эффекты: поле self <- CEL (по состоянию до команды)
   creates?: Creates;
 };
 
@@ -30,7 +31,7 @@ export type Command = {
   actors: string[]; from: string[]; timer?: boolean; internal?: boolean;
   to?: string; emits?: string[];                   // простая команда
   branches?: Branch[];                             // или команда с ветками
-  guard?: { expr: string; error: string };
+  guards?: { expr: string; error: string }[];
   forbidden?: Record<string, string>;
   creates?: Creates;
   consistency?: 'transaction' | 'saga';
@@ -165,5 +166,9 @@ export const celValue = (expr: string, ctx: Dict): unknown => fromCel(env.evalua
 export const cel = (expr: string, ctx: Dict): boolean => celValue(expr, ctx) === true;
 
 // Состояние + вычисляемые поля
-export const withDerived = (agg: Aggregate, s: Dict): Dict =>
-  ({ ...s, ...Object.fromEntries(Object.entries(agg.derived ?? {}).map(([k, e]) => [k, celValue(e, { self: s })])) });
+// (по порядку объявления: следующее поле может ссылаться на предыдущее, например remaining на total)
+export const withDerived = (agg: Aggregate, s: Dict): Dict => {
+  const out = { ...s };
+  for (const [k, e] of Object.entries(agg.derived ?? {})) out[k] = celValue(e, { self: out });
+  return out;
+};

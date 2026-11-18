@@ -29,7 +29,7 @@ func SamplePayment(status PaymentStatus) *Payment {
 type ProcessPaymentInput struct {
 }
 
-// ProcessPayment: Received → Applied | Applied | Rejected.
+// ProcessPayment: Received → Applied | Applied | Applied | Rejected.
 func (s *Service) ProcessPayment(ctx context.Context, actor Actor, id string, in ProcessPaymentInput) error {
 	var events []specrt.Event
 	err := s.uow.Do(ctx, func(st Store) error {
@@ -66,31 +66,39 @@ func (s *Service) processPayment(ctx context.Context, st Store, actor Actor, x *
 	var created []func() error
 
 	switch {
-	case (invoice.Status == InvoiceStatusIssued) && (x.Amount == invoice.Total()): // invoice.status == 'Issued' && self.amount == invoice.total
+	case (invoice.Status == InvoiceStatusIssued || invoice.Status == InvoiceStatusPartiallyPaid) && (x.Amount == invoice.Remaining()): // invoice.status in ['Issued', 'PartiallyPaid'] && self.amount == invoice.remaining
 		x.Status = PaymentStatusApplied
-		evs, err := s.markPaid(ctx, st, ActorSystem, invoice, MarkPaidInput{})
+		evs, err := s.applyPayment(ctx, st, ActorSystem, invoice, ApplyPaymentInput{Amount: x.Amount})
 		if err != nil {
 			return nil, err
 		}
 		events = append(events, evs...)
 		events = append(events, specrt.Event{Name: "PaymentApplied", Aggregate: "Payment", ID: x.ID})
-	case (invoice.Status == InvoiceStatusIssued) && (x.Amount > invoice.Total()): // invoice.status == 'Issued' && self.amount > invoice.total
+	case (invoice.Status == InvoiceStatusIssued || invoice.Status == InvoiceStatusPartiallyPaid) && (x.Amount > invoice.Remaining()): // invoice.status in ['Issued', 'PartiallyPaid'] && self.amount > invoice.remaining
 		n := &Refund{Status: RefundStatusRequested}
 		n.ID = s.ids.New("Refund", x.ID)
 		n.PaymentID = x.ID
-		n.Amount = x.Amount - invoice.Total() // self.amount - invoice.total
+		n.Amount = x.Amount - invoice.Remaining() // self.amount - invoice.remaining
 		if err := checkRefund(n); err != nil {
 			return nil, err
 		}
 		created = append(created, func() error { return st.Refunds().Create(ctx, n) })
 		x.Status = PaymentStatusApplied
-		evs, err := s.markPaid(ctx, st, ActorSystem, invoice, MarkPaidInput{})
+		evs, err := s.applyPayment(ctx, st, ActorSystem, invoice, ApplyPaymentInput{Amount: invoice.Remaining()})
 		if err != nil {
 			return nil, err
 		}
 		events = append(events, evs...)
 		events = append(events, specrt.Event{Name: "PaymentApplied", Aggregate: "Payment", ID: x.ID})
 		events = append(events, specrt.Event{Name: "RefundRequested", Aggregate: "Payment", ID: x.ID})
+	case (invoice.Status == InvoiceStatusIssued || invoice.Status == InvoiceStatusPartiallyPaid) && invoice.AllowPartial: // invoice.status in ['Issued', 'PartiallyPaid'] && invoice.allowPartial
+		x.Status = PaymentStatusApplied
+		evs, err := s.applyPayment(ctx, st, ActorSystem, invoice, ApplyPaymentInput{Amount: x.Amount})
+		if err != nil {
+			return nil, err
+		}
+		events = append(events, evs...)
+		events = append(events, specrt.Event{Name: "PaymentApplied", Aggregate: "Payment", ID: x.ID})
 	default:
 		n := &Refund{Status: RefundStatusRequested}
 		n.ID = s.ids.New("Refund", x.ID)

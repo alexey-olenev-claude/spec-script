@@ -59,7 +59,7 @@ extern dec to(target: Operation, state: EnumMember);
 /** В этом состоянии команда запрещена с этой ошибкой. */
 extern dec forbidden(target: Operation, state: EnumMember, error: Model);
 
-/** Условие на CEL; если ложно — ошибка. */
+/** Условие на CEL; если ложно — ошибка. Можно несколько: проверяются сверху вниз. В CEL доступны self, связи и input — параметры команды. */
 extern dec guard(target: Operation, expr: valueof string, error: Model);
 
 /** События, которые публикует команда. */
@@ -79,6 +79,8 @@ extern dec creates(target: Operation, aggregate: Model, state: EnumMember, opts:
 
 /**
  * Ветка команды. Ветки проверяются сверху вниз, срабатывает первая подходящая.
- * opts: { when?, to, emits, invokes?: "связь.Команда", creates?: { aggregate, status, link, set? } }
+ * opts: { when?, to, emits, set?: { поле: CEL }, invokes?: "связь.Команда", args?: { параметр: CEL },
+ *         creates?: { aggregate, status, link, backlink?, copy?, set? } }
+ * set — формальные эффекты: значения считаются по состоянию ДО команды и записываются в self.
  */
 extern dec branch(target: Operation, opts: valueof unknown);

@@ -6,7 +6,7 @@
 
 ## Зачисление
 
-Платёж зачисляется, только если счёт выставлен и денег хватает. Если пришло больше суммы счёта, счёт оплачивается, а остаток возвращается.
+Платёж зачисляется, если счёт выставлен или частично оплачен и денег хватает на остаток. Если пришло больше остатка, счёт оплачивается, а разница возвращается. Если пришло меньше, платёж зачисляется частично — только при рассрочке.
 
 **Платёж на точную сумму оплачивает счёт**
 
@@ -34,11 +34,49 @@ then:  Payment { status: Applied }
        + RefundRequested
 ```
 
+**При рассрочке меньший платёж зачисляется частично**
+
+```
+given: Payment { status: Received, amount: 400 }
+       Invoice { status: Issued, allowPartial: true }
+when:  ProcessPayment by System
+then:  Payment { status: Applied }
+       + Invoice { status: PartiallyPaid, paidAmount: 400 }
+       + PaymentApplied
+       + InvoicePartiallyPaid
+```
+
+**Платёж на остаток закрывает частично оплаченный счёт**
+
+```
+given: Payment { status: Received, amount: 600 }
+       Invoice { status: PartiallyPaid, paidAmount: 400 }
+when:  ProcessPayment by System
+then:  Payment { status: Applied }
+       + Invoice { status: Paid, paidAmount: 1000 }
+       + PaymentApplied
+       + InvoicePaid
+```
+
+**Переплата остатка — счёт закрыт, разница возвращается**
+
+```
+given: Payment { status: Received, amount: 900 }
+       Invoice { status: PartiallyPaid, paidAmount: 400 }
+when:  ProcessPayment by System
+then:  Payment { status: Applied }
+       + Invoice { status: Paid, paidAmount: 1000 }
+       + создан Refund { amount: 300 }
+       + PaymentApplied
+       + InvoicePaid
+       + RefundRequested
+```
+
 ## Отказ
 
-Если денег меньше суммы счёта, или счёт просрочен, отменён, заменён или уже оплачен, платёж отклоняется и возвращается целиком.
+Если денег меньше остатка без рассрочки, или счёт просрочен, отменён, заменён или уже оплачен, платёж отклоняется и возвращается целиком.
 
-**Недоплата — отказ и возврат всей суммы**
+**Без рассрочки недоплата — отказ и возврат всей суммы**
 
 ```
 given: Payment { status: Received, amount: 400 }

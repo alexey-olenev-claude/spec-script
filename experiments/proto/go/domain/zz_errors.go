@@ -14,6 +14,9 @@ var (
 	ErrNotOverdue        = &specrt.DomainError{Code: "NotOverdue"}
 	ErrNotIssued         = &specrt.DomainError{Code: "NotIssued"}
 	ErrOverdueNotPayable = &specrt.DomainError{Code: "OverdueNotPayable"}
+	ErrOverpayment       = &specrt.DomainError{Code: "Overpayment"}
+	ErrPartialNotAllowed = &specrt.DomainError{Code: "PartialNotAllowed"}
+	ErrHasPayments       = &specrt.DomainError{Code: "HasPayments"}
 	ErrAlreadyPaid       = &specrt.DomainError{Code: "AlreadyPaid"}
 	ErrAlreadyProcessed  = &specrt.DomainError{Code: "AlreadyProcessed"}
 )

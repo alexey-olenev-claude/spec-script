@@ -72,6 +72,20 @@ then:  Payment { status: Applied }
        + RefundRequested
 ```
 
+**Платёж на сумму без скидки — разница возвращается** — Клиент заплатил 1000, не учтя скидку 200. Счёт оплачен, 200 возвращаются.
+
+```
+given: Payment { status: Received, amount: 1000 }
+       Invoice { status: Issued, discountAmount: 200 }
+when:  ProcessPayment by System
+then:  Payment { status: Applied }
+       + Invoice { status: Paid, paidAmount: 800 }
+       + создан Refund { amount: 200 }
+       + PaymentApplied
+       + InvoicePaid
+       + RefundRequested
+```
+
 ## Отказ
 
 Если денег меньше остатка без рассрочки, или счёт просрочен, отменён, заменён или уже оплачен, платёж отклоняется и возвращается целиком.

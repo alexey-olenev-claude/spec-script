@@ -41,9 +41,129 @@ when:  AddLine { product: Доработка, amount: 500 } by Accountant
 then:  error InvoiceLocked
 ```
 
+## Скидка
+
+Скидку на весь счёт бухгалтер назначает в черновике — суммой или процентом от суммы строк. Скидка одна: новая заменяет прежнюю, скидка 0 убирает её. Скидка суммой не больше суммы строк, процент — от 0 до 100. Процентная скидка пересчитывается при добавлении строк и округляется вниз до копейки. Клиент платит сумму после скидки.
+
+**Скидка суммой в черновике**
+
+```
+given: Invoice { status: Draft }
+when:  SetDiscountAmount { amount: 200 } by Accountant
+then:  Invoice { status: Draft, discountAmount: 200, discountPercent: 0 }
+       + DiscountSet
+```
+
+**Процентная скидка заменяет скидку суммой** — Скидка у счёта одна — новая заменяет прежнюю.
+
+```
+given: Invoice { status: Draft, discountAmount: 200 }
+when:  SetDiscountPercent { percent: 10 } by Accountant
+then:  Invoice { status: Draft, discountAmount: 0, discountPercent: 10 }
+       + DiscountSet
+```
+
+**Скидка суммой заменяет процентную**
+
+```
+given: Invoice { status: Draft, discountPercent: 10 }
+when:  SetDiscountAmount { amount: 300 } by Accountant
+then:  Invoice { status: Draft, discountAmount: 300, discountPercent: 0 }
+       + DiscountSet
+```
+
+**Скидка 0 убирает скидку**
+
+```
+given: Invoice { status: Draft, discountPercent: 10 }
+when:  SetDiscountAmount { amount: 0 } by Accountant
+then:  Invoice { status: Draft, discountAmount: 0, discountPercent: 0 }
+       + DiscountSet
+```
+
+**Скидка больше суммы строк запрещена**
+
+```
+given: Invoice { status: Draft }
+when:  SetDiscountAmount { amount: 1500 } by Accountant
+then:  error DiscountTooLarge
+```
+
+**Отрицательная скидка запрещена**
+
+```
+given: Invoice { status: Draft }
+when:  SetDiscountAmount { amount: -100 } by Accountant
+then:  error InvalidDiscount
+```
+
+**Скидка больше 100% запрещена**
+
+```
+given: Invoice { status: Draft }
+when:  SetDiscountPercent { percent: 150 } by Accountant
+then:  error InvalidDiscount
+```
+
+**Отрицательный процент запрещён**
+
+```
+given: Invoice { status: Draft }
+when:  SetDiscountPercent { percent: -5 } by Accountant
+then:  error InvalidDiscount
+```
+
+**В выставленном счёте скидку не назначить** — Выставленный счёт уже у клиента — его не меняют, как и строки.
+
+```
+given: Invoice { status: Issued }
+when:  SetDiscountAmount { amount: 200 } by Accountant
+then:  error InvoiceLocked
+```
+
+**В выставленном счёте процентную скидку не назначить**
+
+```
+given: Invoice { status: Issued }
+when:  SetDiscountPercent { percent: 10 } by Accountant
+then:  error InvoiceLocked
+```
+
+**В частично оплаченном счёте скидку не назначить**
+
+```
+given: Invoice { status: PartiallyPaid }
+when:  SetDiscountAmount { amount: 200 } by Accountant
+then:  error InvoiceLocked
+```
+
+**В частично оплаченном счёте процентную скидку не назначить**
+
+```
+given: Invoice { status: PartiallyPaid }
+when:  SetDiscountPercent { percent: 10 } by Accountant
+then:  error InvoiceLocked
+```
+
+**В просроченном счёте скидку не назначить**
+
+```
+given: Invoice { status: Overdue }
+when:  SetDiscountAmount { amount: 200 } by Accountant
+then:  error InvoiceLocked
+```
+
+**В просроченном счёте процентную скидку не назначить**
+
+```
+given: Invoice { status: Overdue }
+when:  SetDiscountPercent { percent: 10 } by Accountant
+then:  error InvoiceLocked
+```
+
 ## Выставление
 
-Выставить можно только черновик, в котором есть хотя бы одна строка.
+Выставить можно только черновик, в котором есть хотя бы одна строка и сумма после скидки больше нуля.
 
 **Выставить счёт со строками**
 
@@ -69,6 +189,31 @@ then:  Invoice { status: Issued, allowPartial: true, paidAmount: 0 }
 given: Invoice { status: Draft, lines: [] }
 when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
 then:  error InvoiceEmpty
+```
+
+**Выставить счёт со скидкой**
+
+```
+given: Invoice { status: Draft, discountAmount: 200 }
+when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
+then:  Invoice { status: Issued, discountAmount: 200, dueDate: 2026-12-01 }
+       + InvoiceIssued
+```
+
+**Счёт на ноль после скидки не выставить** — Выставлять клиенту нечего — такой счёт отменяют, а не выставляют.
+
+```
+given: Invoice { status: Draft, discountPercent: 100 }
+when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
+then:  error InvoiceZeroTotal
+```
+
+**Скидка суммой на весь счёт — выставить нельзя**
+
+```
+given: Invoice { status: Draft, discountAmount: 1000 }
+when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
+then:  error InvoiceZeroTotal
 ```
 
 **Повторно выставить нельзя** — Для повторного выставления есть замена.
@@ -97,7 +242,7 @@ then:  error AlreadyIssued
 
 ## Замена
 
-Просроченный счёт можно заменить новым. Старый счёт отменяется, новый ссылается на него, строки копируются. Новый счёт — на полную сумму, уже оплаченное засчитывается в него. Если замена тоже просрочится, её можно заменить снова.
+Просроченный счёт можно заменить новым. Старый счёт отменяется, новый ссылается на него, строки копируются. Новый счёт — на полную сумму, уже оплаченное засчитывается в него. Скидка в новый счёт не переходит. Если замена тоже просрочится, её можно заменить снова.
 
 **Заменить просроченный счёт** — Клиент не оплатил вовремя — выставляем новый счёт с новым сроком.
 
@@ -122,6 +267,41 @@ then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заме�
   paidAmount: 400,
   allowPartial: true,
   dueDate: 2027-01-15
+}
+       + InvoiceReplaced
+       + InvoiceIssued
+```
+
+**Скидка в замену не переходит** — Замена выставляется на полную сумму строк.
+
+```
+given: Invoice { status: Overdue, discountAmount: 200 }
+when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
+then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
+       + создан Invoice {
+  status: Issued,
+  replaces: inv-1,
+  discountAmount: 0,
+  discountPercent: 0,
+  dueDate: 2027-01-15
+}
+       + InvoiceReplaced
+       + InvoiceIssued
+```
+
+**Замена частично оплаченного счёта со скидкой — без скидки** — Новый счёт на полные 1000, уже полученные 400 засчитываются. Клиенту остаётся доплатить 600, а не 400, как по старому счёту со скидкой 200.
+
+
+```
+given: Invoice { status: Overdue, allowPartial: true, discountAmount: 200, paidAmount: 400 }
+when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
+then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
+       + создан Invoice {
+  status: PartiallyPaid,
+  replaces: inv-1,
+  paidAmount: 400,
+  discountAmount: 0,
+  discountPercent: 0
 }
        + InvoiceReplaced
        + InvoiceIssued
@@ -200,6 +380,40 @@ given: Invoice { status: PartiallyPaid, paidAmount: 400 }
 when:  ApplyPayment { amount: 600 } by System
 then:  Invoice { status: Paid, paidAmount: 1000 }
        + InvoicePaid
+```
+
+**Счёт со скидкой оплачивается суммой после скидки**
+
+```
+given: Invoice { status: Issued, discountAmount: 200 }
+when:  ApplyPayment { amount: 800 } by System
+then:  Invoice { status: Paid, paidAmount: 800 }
+       + InvoicePaid
+```
+
+**Процентная скидка округляется вниз до копейки** — Строки 1000 + 333 = 1333, скидка 15% = 199,95 → 199. К оплате 1134.
+
+```
+given: Invoice {
+  status: Issued,
+  lines:
+    [
+      { product: Консультация, amount: 1000 },
+      { product: Доработка, amount: 333 }
+    ],
+  discountPercent: 15
+}
+when:  ApplyPayment { amount: 1134 } by System
+then:  Invoice { status: Paid, paidAmount: 1134 }
+       + InvoicePaid
+```
+
+**Зачислить больше суммы после скидки нельзя**
+
+```
+given: Invoice { status: Issued, discountAmount: 200 }
+when:  ApplyPayment { amount: 1000 } by System
+then:  error Overpayment
 ```
 
 **Без рассрочки частичная оплата запрещена**

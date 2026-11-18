@@ -35,6 +35,12 @@
         "paidAmount": {
           "type": "int"
         },
+        "discountAmount": {
+          "type": "int"
+        },
+        "discountPercent": {
+          "type": "int"
+        },
         "cancelReason": {
           "type": "string",
           "optional": true
@@ -66,7 +72,9 @@
         }
       },
       "derived": {
-        "total": "sum(self.lines.map(l, l.amount))",
+        "subtotal": "sum(self.lines.map(l, l.amount))",
+        "discount": "self.discountAmount + self.subtotal * self.discountPercent / 100",
+        "total": "self.subtotal - self.discount",
         "remaining": "self.total - self.paidAmount"
       },
       "examples": {
@@ -80,7 +88,9 @@
           ],
           "dueDate": "2026-12-01",
           "allowPartial": false,
-          "paidAmount": 0
+          "paidAmount": 0,
+          "discountAmount": 0,
+          "discountPercent": 0
         },
         "Draft": {
           "dueDate": null
@@ -130,6 +140,22 @@
           "expr": "self.status != 'Paid' || self.paidAmount == self.total"
         },
         {
+          "id": "inv-discount-one",
+          "expr": "self.discountAmount == 0 || self.discountPercent == 0"
+        },
+        {
+          "id": "inv-discount-amount",
+          "expr": "self.discountAmount >= 0 && self.discountAmount <= self.subtotal"
+        },
+        {
+          "id": "inv-discount-percent",
+          "expr": "self.discountPercent >= 0 && self.discountPercent <= 100"
+        },
+        {
+          "id": "inv-issued-positive",
+          "expr": "self.status in ['Draft', 'Cancelled'] || self.total > 0"
+        },
+        {
           "id": "inv-cancel-reason",
           "expr": "(self.status == 'Cancelled') == has(self.cancelReason)"
         }
@@ -160,6 +186,74 @@
             }
           }
         },
+        "SetDiscountAmount": {
+          "actors": [
+            "Accountant"
+          ],
+          "from": [
+            "Draft"
+          ],
+          "to": "Draft",
+          "forbidden": {
+            "Issued": "InvoiceLocked",
+            "PartiallyPaid": "InvoiceLocked",
+            "Overdue": "InvoiceLocked"
+          },
+          "guards": [
+            {
+              "expr": "input.amount >= 0",
+              "error": "InvalidDiscount"
+            },
+            {
+              "expr": "input.amount <= self.subtotal",
+              "error": "DiscountTooLarge"
+            }
+          ],
+          "emits": [
+            "DiscountSet"
+          ],
+          "set": {
+            "discountAmount": "input.amount",
+            "discountPercent": "0"
+          },
+          "params": {
+            "amount": {
+              "type": "int"
+            }
+          }
+        },
+        "SetDiscountPercent": {
+          "actors": [
+            "Accountant"
+          ],
+          "from": [
+            "Draft"
+          ],
+          "to": "Draft",
+          "forbidden": {
+            "Issued": "InvoiceLocked",
+            "PartiallyPaid": "InvoiceLocked",
+            "Overdue": "InvoiceLocked"
+          },
+          "guards": [
+            {
+              "expr": "input.percent >= 0 && input.percent <= 100",
+              "error": "InvalidDiscount"
+            }
+          ],
+          "emits": [
+            "DiscountSet"
+          ],
+          "set": {
+            "discountPercent": "input.percent",
+            "discountAmount": "0"
+          },
+          "params": {
+            "percent": {
+              "type": "int"
+            }
+          }
+        },
         "IssueInvoice": {
           "actors": [
             "Accountant"
@@ -177,6 +271,10 @@
             {
               "expr": "size(self.lines) > 0",
               "error": "InvoiceEmpty"
+            },
+            {
+              "expr": "self.total > 0",
+              "error": "InvoiceZeroTotal"
             }
           ],
           "emits": [
@@ -586,6 +684,11 @@
         "type": "string"
       }
     },
+    "DiscountSet": {
+      "invoiceId": {
+        "type": "string"
+      }
+    },
     "InvoiceIssued": {
       "invoiceId": {
         "type": "string"
@@ -643,8 +746,11 @@
   "errors": [
     "InvalidState",
     "InvoiceLocked",
+    "InvalidDiscount",
+    "DiscountTooLarge",
     "AlreadyIssued",
     "InvoiceEmpty",
+    "InvoiceZeroTotal",
     "NotOverdue",
     "NotIssued",
     "OverdueNotPayable",

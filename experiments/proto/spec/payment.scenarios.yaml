@@ -97,6 +97,23 @@ scenarios:
         Refund: { amount: 300 }
       events: [PaymentApplied, InvoicePaid, RefundRequested]
 
+  - id: payment/discount-excess
+    section: apply
+    title: Платёж на сумму без скидки — разница возвращается
+    why: Клиент заплатил 1000, не учтя скидку 200. Счёт оплачен, 200 возвращаются.
+    given:
+      Payment: { status: Received, amount: 1000 }
+      Invoice: { status: Issued, discountAmount: 200 }
+    when:
+      ProcessPayment:
+      by: System
+    then:
+      Payment: { status: Applied }
+      Invoice: { status: Paid, paidAmount: 800 }
+      created:
+        Refund: { amount: 200 }
+      events: [PaymentApplied, InvoicePaid, RefundRequested]
+
   - id: payment/short
     section: reject
     title: Без рассрочки недоплата — отказ и возврат всей суммы

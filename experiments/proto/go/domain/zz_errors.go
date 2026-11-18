@@ -9,8 +9,11 @@ import (
 var (
 	ErrInvalidState      = &specrt.DomainError{Code: "InvalidState"}
 	ErrInvoiceLocked     = &specrt.DomainError{Code: "InvoiceLocked"}
+	ErrInvalidDiscount   = &specrt.DomainError{Code: "InvalidDiscount"}
+	ErrDiscountTooLarge  = &specrt.DomainError{Code: "DiscountTooLarge"}
 	ErrAlreadyIssued     = &specrt.DomainError{Code: "AlreadyIssued"}
 	ErrInvoiceEmpty      = &specrt.DomainError{Code: "InvoiceEmpty"}
+	ErrInvoiceZeroTotal  = &specrt.DomainError{Code: "InvoiceZeroTotal"}
 	ErrNotOverdue        = &specrt.DomainError{Code: "NotOverdue"}
 	ErrNotIssued         = &specrt.DomainError{Code: "NotIssued"}
 	ErrOverdueNotPayable = &specrt.DomainError{Code: "OverdueNotPayable"}

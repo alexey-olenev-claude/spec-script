@@ -175,7 +175,8 @@ for (const [name, a] of aggs) {
       const sets = Object.entries<string>(b.set ?? {});
       for (const [f, e] of sets) {
         const t = cg.translate(e, scope);
-        o += `${indent}set${pascal(f)} := ${t.code} // ${f} = ${e}\n`;
+        // явный тип: литерал (0, "") иначе получит тип Go по умолчанию (int), а не тип поля
+        o += `${indent}var set${pascal(f)} ${cg.goOf(t.type)} = ${t.code} // ${f} = ${e}\n`;
       }
       if (b.creates) {
         const cr = b.creates, T = cr.aggregate, tgt = ir.aggregates[T];

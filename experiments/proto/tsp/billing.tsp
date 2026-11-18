@@ -19,7 +19,9 @@ model InvoiceLine {
 @initial(InvoiceStatus.Draft)
 @terminal(InvoiceStatus.Paid, InvoiceStatus.Cancelled)
 @terminalError(InvalidState)
-@derived("total", "sum(self.lines.map(l, l.amount))")
+@derived("subtotal", "sum(self.lines.map(l, l.amount))")
+@derived("discount", "self.discountAmount + self.subtotal * self.discountPercent / 100")
+@derived("total", "self.subtotal - self.discount")
 @derived("remaining", "self.total - self.paidAmount")
 @invariant("inv-amount-nonneg", "self.lines.all(l, l.amount >= 0)")
 @invariant("inv-issued-has-lines", "self.status in ['Draft', 'Cancelled'] || size(self.lines) > 0")
@@ -29,8 +31,12 @@ model InvoiceLine {
 @invariant("inv-unpaid", "!(self.status in ['Draft', 'Issued']) || self.paidAmount == 0")
 @invariant("inv-partial", "self.status != 'PartiallyPaid' || (self.allowPartial && self.paidAmount > 0 && self.paidAmount < self.total)")
 @invariant("inv-paid-full", "self.status != 'Paid' || self.paidAmount == self.total")
+@invariant("inv-discount-one", "self.discountAmount == 0 || self.discountPercent == 0")
+@invariant("inv-discount-amount", "self.discountAmount >= 0 && self.discountAmount <= self.subtotal")
+@invariant("inv-discount-percent", "self.discountPercent >= 0 && self.discountPercent <= 100")
+@invariant("inv-issued-positive", "self.status in ['Draft', 'Cancelled'] || self.total > 0")
 @invariant("inv-cancel-reason", "(self.status == 'Cancelled') == has(self.cancelReason)")
-@sample(#{ id: "inv-1", lines: #[#{ product: "Консультация", amount: 1000 }], dueDate: "2026-12-01", allowPartial: false, paidAmount: 0 })
+@sample(#{ id: "inv-1", lines: #[#{ product: "Консультация", amount: 1000 }], dueDate: "2026-12-01", allowPartial: false, paidAmount: 0, discountAmount: 0, discountPercent: 0 })
 @sampleFor(InvoiceStatus.Draft, #{ dueDate: null })
 @sampleFor(InvoiceStatus.PartiallyPaid, #{ allowPartial: true, paidAmount: 400 })
 @sampleFor(InvoiceStatus.Paid, #{ paidAmount: 1000 })
@@ -44,6 +50,10 @@ model Invoice {
   allowPartial: boolean;
   /** Сколько уже оплачено. */
   paidAmount: int64;
+  /** Скидка на счёт суммой. Не вместе с процентной. */
+  discountAmount: int64;
+  /** Скидка на счёт в процентах от суммы строк, округляется вниз. Не вместе со скидкой суммой. */
+  discountPercent: int64;
   /** Причина отмены — есть только у отменённого счёта. */
   cancelReason?: string;
   @ref(Invoice, "replaces") replaces?: string;
@@ -60,12 +70,38 @@ interface InvoiceCommands {
   @emits(LineAdded)
   AddLine(product: string, amount: int64): void;
 
+  /** Скидка на счёт суммой; заменяет прежнюю скидку, 0 — без скидки. */
+  @by(Actor.Accountant)
+  @from(InvoiceStatus.Draft) @to(InvoiceStatus.Draft)
+  @forbidden(InvoiceStatus.Issued, InvoiceLocked)
+  @forbidden(InvoiceStatus.PartiallyPaid, InvoiceLocked)
+  @forbidden(InvoiceStatus.Overdue, InvoiceLocked)
+  @guard("input.amount >= 0", InvalidDiscount)
+  @guard("input.amount <= self.subtotal", DiscountTooLarge)
+  @effect("discountAmount", "input.amount")
+  @effect("discountPercent", "0")
+  @emits(DiscountSet)
+  SetDiscountAmount(amount: int64): void;
+
+  /** Скидка на счёт в процентах; заменяет прежнюю скидку, 0 — без скидки. */
+  @by(Actor.Accountant)
+  @from(InvoiceStatus.Draft) @to(InvoiceStatus.Draft)
+  @forbidden(InvoiceStatus.Issued, InvoiceLocked)
+  @forbidden(InvoiceStatus.PartiallyPaid, InvoiceLocked)
+  @forbidden(InvoiceStatus.Overdue, InvoiceLocked)
+  @guard("input.percent >= 0 && input.percent <= 100", InvalidDiscount)
+  @effect("discountPercent", "input.percent")
+  @effect("discountAmount", "0")
+  @emits(DiscountSet)
+  SetDiscountPercent(percent: int64): void;
+
   @by(Actor.Accountant)
   @from(InvoiceStatus.Draft) @to(InvoiceStatus.Issued)
   @forbidden(InvoiceStatus.Issued, AlreadyIssued)
   @forbidden(InvoiceStatus.PartiallyPaid, AlreadyIssued)
   @forbidden(InvoiceStatus.Overdue, AlreadyIssued)
   @guard("size(self.lines) > 0", InvoiceEmpty)
+  @guard("self.total > 0", InvoiceZeroTotal)
   @emits(InvoiceIssued)
   IssueInvoice(dueDate: plainDate, allowPartial: boolean): void;
 
@@ -215,6 +251,7 @@ interface RefundCommands {
 // ====================== События ======================
 
 @event model LineAdded { invoiceId: string; }
+@event model DiscountSet { invoiceId: string; }
 @event model InvoiceIssued { invoiceId: string; }
 @event model InvoiceReplaced { invoiceId: string; replacedBy: string; }
 @event model InvoicePaid { invoiceId: string; }
@@ -241,3 +278,6 @@ interface RefundCommands {
 @error model Overpayment {}
 @error model PartialNotAllowed {}
 @error model ReasonRequired {}
+@error model InvalidDiscount {}
+@error model DiscountTooLarge {}
+@error model InvoiceZeroTotal {}

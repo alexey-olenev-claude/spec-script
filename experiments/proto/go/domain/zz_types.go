@@ -42,15 +42,17 @@ type InvoiceLine struct {
 
 // Invoice — агрегат.
 type Invoice struct {
-	ID           string        `json:"id"`
-	Status       InvoiceStatus `json:"status"`
-	Lines        []InvoiceLine `json:"lines"`
-	DueDate      *string       `json:"dueDate,omitempty"`
-	AllowPartial bool          `json:"allowPartial"`
-	PaidAmount   int64         `json:"paidAmount"`
-	CancelReason *string       `json:"cancelReason,omitempty"`
-	Replaces     *string       `json:"replaces,omitempty"`
-	ReplacedBy   *string       `json:"replacedBy,omitempty"`
+	ID              string        `json:"id"`
+	Status          InvoiceStatus `json:"status"`
+	Lines           []InvoiceLine `json:"lines"`
+	DueDate         *string       `json:"dueDate,omitempty"`
+	AllowPartial    bool          `json:"allowPartial"`
+	PaidAmount      int64         `json:"paidAmount"`
+	DiscountAmount  int64         `json:"discountAmount"`
+	DiscountPercent int64         `json:"discountPercent"`
+	CancelReason    *string       `json:"cancelReason,omitempty"`
+	Replaces        *string       `json:"replaces,omitempty"`
+	ReplacedBy      *string       `json:"replacedBy,omitempty"`
 }
 
 // Payment — агрегат.

@@ -57,6 +57,171 @@ func TestScenario_edit_partially_paid(t *testing.T) {
 	h.isErr(err, domain.ErrInvoiceLocked)
 }
 
+// Скидка суммой в черновике
+func TestScenario_discount_amount(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.st.PutInvoice(invoice)
+	var in domain.SetDiscountAmountInput
+	h.patch(&in, `{"amount":200}`)
+	err := h.svc.SetDiscountAmount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","discountAmount":200,"discountPercent":0}`)
+	h.events("DiscountSet")
+}
+
+// Процентная скидка заменяет скидку суммой — Скидка у счёта одна — новая заменяет прежнюю.
+func TestScenario_discount_percent(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.patch(invoice, `{"discountAmount":200}`)
+	h.st.PutInvoice(invoice)
+	var in domain.SetDiscountPercentInput
+	h.patch(&in, `{"percent":10}`)
+	err := h.svc.SetDiscountPercent(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","discountAmount":0,"discountPercent":10}`)
+	h.events("DiscountSet")
+}
+
+// Скидка суммой заменяет процентную
+func TestScenario_discount_amount_replaces_percent(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.patch(invoice, `{"discountPercent":10}`)
+	h.st.PutInvoice(invoice)
+	var in domain.SetDiscountAmountInput
+	h.patch(&in, `{"amount":300}`)
+	err := h.svc.SetDiscountAmount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","discountAmount":300,"discountPercent":0}`)
+	h.events("DiscountSet")
+}
+
+// Скидка 0 убирает скидку
+func TestScenario_discount_remove(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.patch(invoice, `{"discountPercent":10}`)
+	h.st.PutInvoice(invoice)
+	var in domain.SetDiscountAmountInput
+	h.patch(&in, `{"amount":0}`)
+	err := h.svc.SetDiscountAmount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","discountAmount":0,"discountPercent":0}`)
+	h.events("DiscountSet")
+}
+
+// Скидка больше суммы строк запрещена
+func TestScenario_discount_too_large(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.st.PutInvoice(invoice)
+	var in domain.SetDiscountAmountInput
+	h.patch(&in, `{"amount":1500}`)
+	err := h.svc.SetDiscountAmount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.isErr(err, domain.ErrDiscountTooLarge)
+}
+
+// Отрицательная скидка запрещена
+func TestScenario_discount_negative(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.st.PutInvoice(invoice)
+	var in domain.SetDiscountAmountInput
+	h.patch(&in, `{"amount":-100}`)
+	err := h.svc.SetDiscountAmount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.isErr(err, domain.ErrInvalidDiscount)
+}
+
+// Скидка больше 100% запрещена
+func TestScenario_discount_percent_over_100(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.st.PutInvoice(invoice)
+	var in domain.SetDiscountPercentInput
+	h.patch(&in, `{"percent":150}`)
+	err := h.svc.SetDiscountPercent(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.isErr(err, domain.ErrInvalidDiscount)
+}
+
+// Отрицательный процент запрещён
+func TestScenario_discount_percent_negative(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.st.PutInvoice(invoice)
+	var in domain.SetDiscountPercentInput
+	h.patch(&in, `{"percent":-5}`)
+	err := h.svc.SetDiscountPercent(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.isErr(err, domain.ErrInvalidDiscount)
+}
+
+// В выставленном счёте скидку не назначить — Выставленный счёт уже у клиента — его не меняют, как и строки.
+func TestScenario_discount_issued(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.st.PutInvoice(invoice)
+	var in domain.SetDiscountAmountInput
+	h.patch(&in, `{"amount":200}`)
+	err := h.svc.SetDiscountAmount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.isErr(err, domain.ErrInvoiceLocked)
+}
+
+// В выставленном счёте процентную скидку не назначить
+func TestScenario_discount_issued_percent(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.st.PutInvoice(invoice)
+	var in domain.SetDiscountPercentInput
+	h.patch(&in, `{"percent":10}`)
+	err := h.svc.SetDiscountPercent(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.isErr(err, domain.ErrInvoiceLocked)
+}
+
+// В частично оплаченном счёте скидку не назначить
+func TestScenario_discount_partially_paid(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPartiallyPaid)
+	h.st.PutInvoice(invoice)
+	var in domain.SetDiscountAmountInput
+	h.patch(&in, `{"amount":200}`)
+	err := h.svc.SetDiscountAmount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.isErr(err, domain.ErrInvoiceLocked)
+}
+
+// В частично оплаченном счёте процентную скидку не назначить
+func TestScenario_discount_partially_paid_percent(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPartiallyPaid)
+	h.st.PutInvoice(invoice)
+	var in domain.SetDiscountPercentInput
+	h.patch(&in, `{"percent":10}`)
+	err := h.svc.SetDiscountPercent(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.isErr(err, domain.ErrInvoiceLocked)
+}
+
+// В просроченном счёте скидку не назначить
+func TestScenario_discount_overdue(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.st.PutInvoice(invoice)
+	var in domain.SetDiscountAmountInput
+	h.patch(&in, `{"amount":200}`)
+	err := h.svc.SetDiscountAmount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.isErr(err, domain.ErrInvoiceLocked)
+}
+
+// В просроченном счёте процентную скидку не назначить
+func TestScenario_discount_overdue_percent(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.st.PutInvoice(invoice)
+	var in domain.SetDiscountPercentInput
+	h.patch(&in, `{"percent":10}`)
+	err := h.svc.SetDiscountPercent(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.isErr(err, domain.ErrInvoiceLocked)
+}
+
 // Выставить счёт со строками
 func TestScenario_issue_happy(t *testing.T) {
 	h := newHarness(t)
@@ -94,6 +259,44 @@ func TestScenario_issue_empty(t *testing.T) {
 	h.patch(&in, `{"dueDate":"2026-12-01"}`)
 	err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.isErr(err, domain.ErrInvoiceEmpty)
+}
+
+// Выставить счёт со скидкой
+func TestScenario_issue_with_discount(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.patch(invoice, `{"discountAmount":200}`)
+	h.st.PutInvoice(invoice)
+	var in domain.IssueInvoiceInput
+	h.patch(&in, `{"dueDate":"2026-12-01"}`)
+	err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","discountAmount":200,"dueDate":"2026-12-01"}`)
+	h.events("InvoiceIssued")
+}
+
+// Счёт на ноль после скидки не выставить — Выставлять клиенту нечего — такой счёт отменяют, а не выставляют.
+func TestScenario_issue_zero_total(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.patch(invoice, `{"discountPercent":100}`)
+	h.st.PutInvoice(invoice)
+	var in domain.IssueInvoiceInput
+	h.patch(&in, `{"dueDate":"2026-12-01"}`)
+	err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.isErr(err, domain.ErrInvoiceZeroTotal)
+}
+
+// Скидка суммой на весь счёт — выставить нельзя
+func TestScenario_issue_zero_total_amount(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.patch(invoice, `{"discountAmount":1000}`)
+	h.st.PutInvoice(invoice)
+	var in domain.IssueInvoiceInput
+	h.patch(&in, `{"dueDate":"2026-12-01"}`)
+	err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.isErr(err, domain.ErrInvoiceZeroTotal)
 }
 
 // Повторно выставить нельзя — Для повторного выставления есть замена.
@@ -155,6 +358,37 @@ func TestScenario_replace_with_payments(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"allowPartial":true,"dueDate":"2027-01-15"}`)
+	h.events("InvoiceReplaced", "InvoiceIssued")
+}
+
+// Скидка в замену не переходит — Замена выставляется на полную сумму строк.
+func TestScenario_replace_discount_dropped(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"discountAmount":200}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ReplaceInvoiceInput
+	h.patch(&in, `{"dueDate":"2027-01-15"}`)
+	err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
+	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1","discountAmount":0,"discountPercent":0,"dueDate":"2027-01-15"}`)
+	h.events("InvoiceReplaced", "InvoiceIssued")
+}
+
+// Замена частично оплаченного счёта со скидкой — без скидки — Новый счёт на полные 1000, уже полученные 400 засчитываются. Клиенту остаётся доплатить 600, а не 400, как по старому счёту со скидкой 200.
+
+func TestScenario_replace_discount_with_payments(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"allowPartial":true,"discountAmount":200,"paidAmount":400}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ReplaceInvoiceInput
+	h.patch(&in, `{"dueDate":"2027-01-15"}`)
+	err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
+	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"discountAmount":0,"discountPercent":0}`)
 	h.events("InvoiceReplaced", "InvoiceIssued")
 }
 
@@ -259,6 +493,46 @@ func TestScenario_pay_rest(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid","paidAmount":1000}`)
 	h.events("InvoicePaid")
+}
+
+// Счёт со скидкой оплачивается суммой после скидки
+func TestScenario_pay_discount(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.patch(invoice, `{"discountAmount":200}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ApplyPaymentInput
+	h.patch(&in, `{"amount":800}`)
+	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid","paidAmount":800}`)
+	h.events("InvoicePaid")
+}
+
+// Процентная скидка округляется вниз до копейки — Строки 1000 + 333 = 1333, скидка 15% = 199,95 → 199. К оплате 1134.
+func TestScenario_pay_discount_percent_rounding(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.patch(invoice, `{"lines":[{"product":"Консультация","amount":1000},{"product":"Доработка","amount":333}],"discountPercent":15}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ApplyPaymentInput
+	h.patch(&in, `{"amount":1134}`)
+	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid","paidAmount":1134}`)
+	h.events("InvoicePaid")
+}
+
+// Зачислить больше суммы после скидки нельзя
+func TestScenario_pay_discount_overpay(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.patch(invoice, `{"discountAmount":200}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ApplyPaymentInput
+	h.patch(&in, `{"amount":1000}`)
+	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.isErr(err, domain.ErrOverpayment)
 }
 
 // Без рассрочки частичная оплата запрещена
@@ -475,6 +749,24 @@ func TestScenario_payment_rest_excess(t *testing.T) {
 	h.expect(h.st.Payment(payment.ID), `{"status":"Applied"}`)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid","paidAmount":1000}`)
 	h.expect(h.st.Refund(payment.ID+"-r"), `{"amount":300}`)
+	h.events("PaymentApplied", "InvoicePaid", "RefundRequested")
+}
+
+// Платёж на сумму без скидки — разница возвращается — Клиент заплатил 1000, не учтя скидку 200. Счёт оплачен, 200 возвращаются.
+func TestScenario_payment_discount_excess(t *testing.T) {
+	h := newHarness(t)
+	payment := domain.SamplePayment(domain.PaymentStatusReceived)
+	h.patch(payment, `{"amount":1000}`)
+	h.st.PutPayment(payment)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.patch(invoice, `{"discountAmount":200}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ProcessPaymentInput
+	err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
+	h.ok(err)
+	h.expect(h.st.Payment(payment.ID), `{"status":"Applied"}`)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid","paidAmount":800}`)
+	h.expect(h.st.Refund(payment.ID+"-r"), `{"amount":200}`)
 	h.events("PaymentApplied", "InvoicePaid", "RefundRequested")
 }
 

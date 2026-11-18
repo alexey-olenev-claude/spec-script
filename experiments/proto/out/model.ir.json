@@ -1,0 +1,503 @@
+{
+  "_comment": "Сгенерировано из tsp/billing.tsp. Не редактировать.",
+  "aggregates": {
+    "Invoice": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "InvoiceStatus",
+          "values": [
+            "Draft",
+            "Issued",
+            "Overdue",
+            "Paid",
+            "Cancelled"
+          ]
+        },
+        "lines": {
+          "type": "list",
+          "of": {
+            "type": "model",
+            "model": "InvoiceLine"
+          }
+        },
+        "dueDate": {
+          "type": "plainDate",
+          "optional": true
+        },
+        "replaces": {
+          "type": "ref:Invoice",
+          "optional": true
+        },
+        "replacedBy": {
+          "type": "ref:Invoice",
+          "optional": true
+        }
+      },
+      "stateField": "status",
+      "initial": "Draft",
+      "terminal": [
+        "Paid",
+        "Cancelled"
+      ],
+      "terminalError": "InvalidState",
+      "relations": {
+        "replaces": {
+          "aggregate": "Invoice",
+          "field": "replaces"
+        },
+        "replacedBy": {
+          "aggregate": "Invoice",
+          "field": "replacedBy"
+        }
+      },
+      "derived": {
+        "total": "sum(self.lines.map(l, l.amount))"
+      },
+      "examples": {
+        "base": {
+          "id": "inv-1",
+          "lines": [
+            {
+              "product": "Консультация",
+              "amount": 1000
+            }
+          ],
+          "dueDate": "2026-12-01"
+        },
+        "Draft": {
+          "dueDate": null
+        }
+      },
+      "invariants": [
+        {
+          "id": "inv-amount-nonneg",
+          "expr": "self.lines.all(l, l.amount >= 0)"
+        },
+        {
+          "id": "inv-issued-has-lines",
+          "expr": "self.status in ['Draft', 'Cancelled'] || size(self.lines) > 0"
+        },
+        {
+          "id": "inv-issued-has-due",
+          "expr": "self.status in ['Draft', 'Cancelled'] || has(self.dueDate)"
+        },
+        {
+          "id": "inv-replaced-is-cancelled",
+          "expr": "!has(self.replacedBy) || self.status == 'Cancelled'"
+        }
+      ],
+      "commands": {
+        "AddLine": {
+          "actors": [
+            "Accountant"
+          ],
+          "from": [
+            "Draft"
+          ],
+          "to": "Draft",
+          "forbidden": {
+            "Issued": "InvoiceLocked",
+            "Overdue": "InvoiceLocked"
+          },
+          "emits": [
+            "LineAdded"
+          ],
+          "params": {
+            "product": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "int"
+            }
+          }
+        },
+        "IssueInvoice": {
+          "actors": [
+            "Accountant"
+          ],
+          "from": [
+            "Draft"
+          ],
+          "to": "Issued",
+          "forbidden": {
+            "Issued": "AlreadyIssued",
+            "Overdue": "AlreadyIssued"
+          },
+          "guard": {
+            "expr": "size(self.lines) > 0",
+            "error": "InvoiceEmpty"
+          },
+          "emits": [
+            "InvoiceIssued"
+          ],
+          "params": {
+            "dueDate": {
+              "type": "plainDate"
+            }
+          }
+        },
+        "ReplaceInvoice": {
+          "actors": [
+            "Accountant"
+          ],
+          "from": [
+            "Overdue"
+          ],
+          "to": "Cancelled",
+          "consistency": "transaction",
+          "forbidden": {
+            "Draft": "NotOverdue",
+            "Issued": "NotOverdue"
+          },
+          "emits": [
+            "InvoiceReplaced",
+            "InvoiceIssued"
+          ],
+          "params": {
+            "dueDate": {
+              "type": "plainDate"
+            }
+          },
+          "creates": {
+            "aggregate": "Invoice",
+            "status": "Issued",
+            "link": "replaces",
+            "backlink": "replacedBy",
+            "copy": [
+              "lines"
+            ]
+          }
+        },
+        "MarkPaid": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "Issued"
+          ],
+          "to": "Paid",
+          "internal": true,
+          "forbidden": {
+            "Draft": "NotIssued",
+            "Overdue": "OverdueNotPayable"
+          },
+          "emits": [
+            "InvoicePaid"
+          ],
+          "params": {}
+        },
+        "CancelInvoice": {
+          "actors": [
+            "Accountant"
+          ],
+          "from": [
+            "Draft",
+            "Issued",
+            "Overdue"
+          ],
+          "to": "Cancelled",
+          "forbidden": {
+            "Paid": "AlreadyPaid"
+          },
+          "emits": [
+            "InvoiceCancelled"
+          ],
+          "params": {
+            "reason": {
+              "type": "string"
+            }
+          }
+        },
+        "MarkOverdue": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "Issued"
+          ],
+          "to": "Overdue",
+          "timer": true,
+          "emits": [
+            "InvoiceOverdue"
+          ],
+          "params": {}
+        }
+      }
+    },
+    "Payment": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "PaymentStatus",
+          "values": [
+            "Received",
+            "Applied",
+            "Rejected"
+          ]
+        },
+        "invoiceId": {
+          "type": "ref:Invoice"
+        },
+        "amount": {
+          "type": "int"
+        }
+      },
+      "stateField": "status",
+      "initial": "Received",
+      "terminal": [
+        "Applied",
+        "Rejected"
+      ],
+      "terminalError": "InvalidState",
+      "relations": {
+        "invoice": {
+          "aggregate": "Invoice",
+          "field": "invoiceId"
+        }
+      },
+      "examples": {
+        "base": {
+          "id": "pay-1",
+          "invoiceId": "inv-1",
+          "amount": 1000
+        }
+      },
+      "invariants": [
+        {
+          "id": "pay-amount-positive",
+          "expr": "self.amount > 0"
+        }
+      ],
+      "commands": {
+        "ProcessPayment": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "Received"
+          ],
+          "consistency": "transaction",
+          "forbidden": {
+            "Applied": "AlreadyProcessed",
+            "Rejected": "AlreadyProcessed"
+          },
+          "params": {},
+          "branches": [
+            {
+              "when": "invoice.status == 'Issued' && self.amount == invoice.total",
+              "to": "Applied",
+              "emits": [
+                "PaymentApplied"
+              ],
+              "invokes": {
+                "relation": "invoice",
+                "command": "MarkPaid"
+              }
+            },
+            {
+              "when": "invoice.status == 'Issued' && self.amount > invoice.total",
+              "to": "Applied",
+              "emits": [
+                "PaymentApplied",
+                "RefundRequested"
+              ],
+              "invokes": {
+                "relation": "invoice",
+                "command": "MarkPaid"
+              },
+              "creates": {
+                "aggregate": "Refund",
+                "status": "Requested",
+                "link": "paymentId",
+                "set": {
+                  "amount": "self.amount - invoice.total"
+                }
+              }
+            },
+            {
+              "to": "Rejected",
+              "emits": [
+                "PaymentRejected",
+                "RefundRequested"
+              ],
+              "creates": {
+                "aggregate": "Refund",
+                "status": "Requested",
+                "link": "paymentId",
+                "set": {
+                  "amount": "self.amount"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "Refund": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "RefundStatus",
+          "values": [
+            "Requested",
+            "Completed"
+          ]
+        },
+        "paymentId": {
+          "type": "ref:Payment"
+        },
+        "amount": {
+          "type": "int"
+        }
+      },
+      "stateField": "status",
+      "initial": "Requested",
+      "terminal": [
+        "Completed"
+      ],
+      "terminalError": "InvalidState",
+      "relations": {
+        "payment": {
+          "aggregate": "Payment",
+          "field": "paymentId"
+        }
+      },
+      "examples": {
+        "base": {
+          "id": "pay-1-r",
+          "paymentId": "pay-1",
+          "amount": 1000
+        }
+      },
+      "invariants": [
+        {
+          "id": "refund-amount-positive",
+          "expr": "self.amount > 0"
+        }
+      ],
+      "commands": {
+        "ConfirmRefund": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "Requested"
+          ],
+          "to": "Completed",
+          "emits": [
+            "RefundCompleted"
+          ],
+          "params": {}
+        }
+      }
+    }
+  },
+  "types": {
+    "InvoiceLine": {
+      "product": {
+        "type": "string"
+      },
+      "amount": {
+        "type": "int"
+      }
+    }
+  },
+  "enums": {
+    "InvoiceStatus": [
+      "Draft",
+      "Issued",
+      "Overdue",
+      "Paid",
+      "Cancelled"
+    ],
+    "PaymentStatus": [
+      "Received",
+      "Applied",
+      "Rejected"
+    ],
+    "RefundStatus": [
+      "Requested",
+      "Completed"
+    ]
+  },
+  "events": {
+    "LineAdded": {
+      "invoiceId": {
+        "type": "string"
+      }
+    },
+    "InvoiceIssued": {
+      "invoiceId": {
+        "type": "string"
+      }
+    },
+    "InvoiceReplaced": {
+      "invoiceId": {
+        "type": "string"
+      },
+      "replacedBy": {
+        "type": "string"
+      }
+    },
+    "InvoicePaid": {
+      "invoiceId": {
+        "type": "string"
+      }
+    },
+    "InvoiceCancelled": {
+      "invoiceId": {
+        "type": "string"
+      }
+    },
+    "InvoiceOverdue": {
+      "invoiceId": {
+        "type": "string"
+      }
+    },
+    "RefundCompleted": {
+      "refundId": {
+        "type": "string"
+      }
+    },
+    "PaymentApplied": {
+      "paymentId": {
+        "type": "string"
+      }
+    },
+    "PaymentRejected": {
+      "paymentId": {
+        "type": "string"
+      }
+    },
+    "RefundRequested": {
+      "refundId": {
+        "type": "string"
+      }
+    }
+  },
+  "errors": [
+    "InvalidState",
+    "InvoiceLocked",
+    "AlreadyIssued",
+    "InvoiceEmpty",
+    "NotOverdue",
+    "NotIssued",
+    "OverdueNotPayable",
+    "AlreadyPaid",
+    "AlreadyProcessed"
+  ],
+  "actors": [
+    "Accountant",
+    "System"
+  ]
+}

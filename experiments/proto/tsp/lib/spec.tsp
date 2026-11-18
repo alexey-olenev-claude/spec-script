@@ -1,0 +1,84 @@
+// Spec — словарь предметной модели поверх TypeSpec.
+// Реализация декораторов — spec.js; сборка IR — src/tsp-to-ir.ts.
+
+import "./spec.js";
+
+using TypeSpec.Reflection;
+
+namespace Spec;
+
+// ---------- агрегат ----------
+
+/** Агрегат: граница согласованности, меняется только целиком. */
+extern dec aggregate(target: Model);
+
+/** Поле-статус агрегата. Его enum — список состояний автомата. */
+extern dec status(target: ModelProperty);
+
+/** Начальное состояние. */
+extern dec initial(target: Model, state: EnumMember);
+
+/** Конечные состояния: из них нет переходов. */
+extern dec terminal(target: Model, ...states: EnumMember[]);
+
+/** Ошибка для любой не описанной команды в конечном состоянии. */
+extern dec terminalError(target: Model, error: Model);
+
+/** Инвариант на CEL: должен выполняться всегда. */
+extern dec invariant(target: Model, id: valueof string, expr: valueof string);
+
+/** Вычисляемое поле на CEL. */
+extern dec derived(target: Model, name: valueof string, expr: valueof string);
+
+/** Образец агрегата для сценариев (база). */
+extern dec sample(target: Model, value: valueof unknown);
+
+/** Отличия образца для конкретного состояния. null — поля нет. */
+extern dec sampleFor(target: Model, state: EnumMember, value: valueof unknown);
+
+/** Ссылка на другой агрегат; name — имя связи в CEL-выражениях. */
+extern dec ref(target: ModelProperty, aggregate: Model, name: valueof string);
+
+/** Доменное событие. */
+extern dec event(target: Model);
+
+// ---------- команды ----------
+
+/** Интерфейс с командами агрегата. */
+extern dec commands(target: Interface, aggregate: Model);
+
+/** Кто может выполнять команду. */
+extern dec by(target: Operation, ...actors: EnumMember[]);
+
+/** Из каких состояний команда разрешена. */
+extern dec from(target: Operation, ...states: EnumMember[]);
+
+/** В какое состояние переводит (простая команда). */
+extern dec to(target: Operation, state: EnumMember);
+
+/** В этом состоянии команда запрещена с этой ошибкой. */
+extern dec forbidden(target: Operation, state: EnumMember, error: Model);
+
+/** Условие на CEL; если ложно — ошибка. */
+extern dec guard(target: Operation, expr: valueof string, error: Model);
+
+/** События, которые публикует команда. */
+extern dec emits(target: Operation, ...events: Model[]);
+
+/** Команду запускает таймер. */
+extern dec timer(target: Operation);
+
+/** Команда вызывается только из других команд. */
+extern dec internalCommand(target: Operation);
+
+/** Команда меняет несколько агрегатов в одной транзакции. */
+extern dec transactional(target: Operation);
+
+/** Команда создаёт агрегат. opts: { link, backlink?, copy?, set? } */
+extern dec creates(target: Operation, aggregate: Model, state: EnumMember, opts: valueof unknown);
+
+/**
+ * Ветка команды. Ветки проверяются сверху вниз, срабатывает первая подходящая.
+ * opts: { when?, to, emits, invokes?: "связь.Команда", creates?: { aggregate, status, link, set? } }
+ */
+extern dec branch(target: Operation, opts: valueof unknown);

@@ -1,0 +1,59 @@
+// Реализация декораторов Spec: они только запоминают данные.
+// Проверки модели — в $onValidate: компилятор TypeSpec вызывает его после разбора,
+// поэтому ошибки видны и в редакторе (LSP), и в tsp compile.
+
+import { createTypeSpecLibrary, paramMessage } from '@typespec/compiler';
+import { buildIR } from '../../src/ir.ts';
+
+export const $lib = createTypeSpecLibrary({
+  name: 'spec',
+  diagnostics: {
+    model: { severity: 'error', messages: { default: paramMessage`${'msg'}` } },
+  },
+});
+
+export function $onValidate(program) {
+  for (const p of buildIR(program).problems)
+    $lib.reportDiagnostic(program, { code: 'model', format: { msg: p.message }, target: p.target });
+}
+
+export const key = name => Symbol.for(`spec.${name}`);
+
+const set = (name, value = true) => (ctx, target) => ctx.program.stateMap(key(name)).set(target, value);
+
+// Повторяемые декораторы TypeSpec вызывает снизу вверх,
+// поэтому добавляем в начало — получается порядок, как в исходнике.
+const push = (ctx, name, target, value) => {
+  const m = ctx.program.stateMap(key(name));
+  m.set(target, [value, ...(m.get(target) ?? [])]);
+};
+
+export const $decorators = {
+  Spec: {
+    aggregate: set('aggregate'),
+    status: set('status'),
+    event: set('event'),
+    timer: set('timer'),
+    internalCommand: set('internalCommand'),
+    transactional: set('transactional'),
+
+    initial: (ctx, t, state) => ctx.program.stateMap(key('initial')).set(t, state),
+    terminal: (ctx, t, ...states) => ctx.program.stateMap(key('terminal')).set(t, states),
+    terminalError: (ctx, t, error) => ctx.program.stateMap(key('terminalError')).set(t, error),
+    invariant: (ctx, t, id, expr) => push(ctx, 'invariant', t, { id, expr }),
+    derived: (ctx, t, name, expr) => push(ctx, 'derived', t, { name, expr }),
+    sample: (ctx, t, value) => ctx.program.stateMap(key('sample')).set(t, value),
+    sampleFor: (ctx, t, state, value) => push(ctx, 'sampleFor', t, { state, value }),
+    ref: (ctx, t, aggregate, name) => ctx.program.stateMap(key('ref')).set(t, { aggregate, name }),
+
+    commands: (ctx, t, aggregate) => ctx.program.stateMap(key('commands')).set(t, aggregate),
+    by: (ctx, t, ...actors) => ctx.program.stateMap(key('by')).set(t, actors),
+    from: (ctx, t, ...states) => ctx.program.stateMap(key('from')).set(t, states),
+    to: (ctx, t, state) => ctx.program.stateMap(key('to')).set(t, state),
+    forbidden: (ctx, t, state, error) => push(ctx, 'forbidden', t, { state, error }),
+    guard: (ctx, t, expr, error) => ctx.program.stateMap(key('guard')).set(t, { expr, error }),
+    emits: (ctx, t, ...events) => ctx.program.stateMap(key('emits')).set(t, events),
+    creates: (ctx, t, aggregate, state, opts) => ctx.program.stateMap(key('creates')).set(t, { aggregate, state, opts }),
+    branch: (ctx, t, opts) => push(ctx, 'branch', t, opts),
+  },
+};

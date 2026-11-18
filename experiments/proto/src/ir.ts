@@ -1,0 +1,199 @@
+// Сборка IR из скомпилированной программы TypeSpec + проверки модели.
+// Используется дважды: в $onValidate библиотеки (ошибки в редакторе) и в tsp-to-ir.ts (запись IR).
+
+import { isErrorModel, type Program, type Model, type Type, type Operation } from '@typespec/compiler';
+import { createCelGo, pascal, type Scope } from './cel-go.ts';
+
+export type Problem = { message: string; target: any };
+
+export function buildIR(program: Program, source = 'tsp') {
+  const key = (n: string) => Symbol.for(`spec.${n}`);
+  const get = (n: string, t: Type) => program.stateMap(key(n)).get(t);
+  const all = (n: string) => [...program.stateMap(key(n)).entries()] as [Type, any][];
+  const has = (n: string, t: Type) => program.stateMap(key(n)).has(t);
+  const name = (t: { name?: string }) => t.name!;
+  // значение enum внутри #{ ... } приходит как EnumValue { value: EnumMember }
+  const enumVal = (v: any): string => (v?.valueKind === 'EnumValue' ? v.value.name : v);
+
+  const problems: Problem[] = [];
+  const report = (message: string, target: any) => problems.push({ message, target });
+
+  // узел конкретного декоратора — чтобы ошибка подсвечивалась на нём, а не на всей модели
+  const decNode = (t: Type, dec: string, match?: (args: any[]) => boolean) =>
+    ((t as any).decorators ?? []).find((d: any) =>
+      d.decorator.name === dec && (!match || match(d.args.map((a: any) => a.jsValue))))?.node ?? t;
+
+  const ir: any = { _comment: `Сгенерировано из ${source}. Не редактировать.`, aggregates: {}, types: {}, enums: {}, events: {}, errors: [] };
+
+  // Тип поля в IR: string | int | plainDate | enum | list | model
+  function fieldType(t: Type): any {
+    switch (t.kind) {
+      case 'Scalar': return { type: t.name === 'int64' || t.name === 'int32' ? 'int' : t.name };
+      case 'Enum':
+        ir.enums[t.name] = [...t.members.values()].map(name);
+        return { type: 'enum', enum: t.name, values: ir.enums[t.name] };
+      case 'Model':
+        if (t.indexer && t.name === 'Array') return { type: 'list', of: fieldType(t.indexer.value) };
+        addType(t);
+        return { type: 'model', model: t.name };
+      default: return { type: t.kind };
+    }
+  }
+  function addType(m: Model) {
+    if (ir.types[m.name] || has('aggregate', m)) return;
+    ir.types[m.name] = {};
+    for (const [pname, p] of m.properties)
+      ir.types[m.name][pname] = { ...fieldType(p.type), ...(p.optional ? { optional: true } : {}) };
+  }
+  const propsOf = (m: Model) => Object.fromEntries([...m.properties].map(([pname, p]) =>
+    [pname, { ...fieldType(p.type), ...(p.optional ? { optional: true } : {}) }]));
+
+  // ---------- агрегаты ----------
+  const aggModels = new Map<string, Model>();
+  for (const [t] of all('aggregate')) {
+    const m = t as Model;
+    aggModels.set(m.name, m);
+    const fields: any = {}, relations: any = {};
+    let stateField: string | undefined;
+    for (const [pname, p] of m.properties) {
+      fields[pname] = { ...fieldType(p.type), ...(p.optional ? { optional: true } : {}) };
+      if (has('status', p)) stateField = pname;
+      const ref = get('ref', p);
+      if (ref) {
+        fields[pname].type = `ref:${ref.aggregate.name}`;
+        relations[ref.name] = { aggregate: ref.aggregate.name, field: pname };
+      }
+    }
+    if (!stateField) report(`${m.name}: нет поля с @status`, m);
+    else if (fields[stateField].type !== 'enum') report(`${m.name}.${stateField}: @status должен быть enum`, m);
+
+    const examples: any = {};
+    if (get('sample', m)) examples.base = get('sample', m);
+    for (const s of get('sampleFor', m) ?? []) examples[s.state.name] = s.value;
+
+    ir.aggregates[m.name] = {
+      fields, stateField,
+      initial: get('initial', m)?.name,
+      terminal: (get('terminal', m) ?? []).map(name),
+      ...(get('terminalError', m) ? { terminalError: get('terminalError', m).name } : {}),
+      ...(Object.keys(relations).length ? { relations } : {}),
+      ...(get('derived', m) ? { derived: Object.fromEntries(get('derived', m).map((d: any) => [d.name, d.expr])) } : {}),
+      examples,
+      invariants: get('invariant', m) ?? [],
+      commands: {},
+    };
+  }
+
+  // ---------- команды ----------
+  const ops = new Map<string, Operation>(); // "Agg.Cmd" -> операция
+  for (const [t, aggModel] of all('commands')) {
+    if (t.kind !== 'Interface') continue;
+    const agg = ir.aggregates[aggModel.name];
+    if (!agg) { report(`@commands(${aggModel.name}): это не @aggregate`, t); continue; }
+
+    for (const [opName, op] of t.operations) {
+      ops.set(`${aggModel.name}.${opName}`, op);
+      const cmd: any = { actors: (get('by', op) ?? []).map(name), from: (get('from', op) ?? []).map(name) };
+      if (get('to', op)) cmd.to = get('to', op).name;
+      if (has('timer', op)) cmd.timer = true;
+      if (has('internalCommand', op)) cmd.internal = true;
+      if (has('transactional', op)) cmd.consistency = 'transaction';
+      if (get('forbidden', op)) cmd.forbidden = Object.fromEntries(get('forbidden', op).map((f: any) => [f.state.name, f.error.name]));
+      if (get('guard', op)) cmd.guard = { expr: get('guard', op).expr, error: get('guard', op).error.name };
+      if (get('emits', op)) cmd.emits = get('emits', op).map(name);
+      cmd.params = propsOf(op.parameters);
+      const cr = get('creates', op);
+      if (cr) cmd.creates = { aggregate: cr.aggregate.name, status: cr.state.name, ...cr.opts };
+      const branches = get('branch', op);
+      if (branches) cmd.branches = branches.map((b: any) => ({
+        ...(b.when ? { when: b.when } : {}),
+        to: enumVal(b.to),
+        emits: b.emits ?? [],
+        ...(b.invokes ? { invokes: { relation: b.invokes.split('.')[0], command: b.invokes.split('.')[1] } } : {}),
+        ...(b.creates ? { creates: { ...b.creates, status: enumVal(b.creates.status) } } : {}),
+      }));
+
+      // --- структурные проверки ---
+      const states = agg.fields[agg.stateField]?.values ?? [];
+      const where = `${aggModel.name}.${opName}`;
+      const branchNode = (b: any) => decNode(op, 'branch', ([o]) => o?.when === b.when && enumVal(o?.to) === b.to);
+      if (!cmd.actors.length) report(`${where}: нет @by`, op);
+      if (!cmd.from.length) report(`${where}: нет @from`, op);
+      if (!cmd.to && !cmd.branches) report(`${where}: нужен @to или @branch`, op);
+      if (cmd.to && cmd.branches) report(`${where}: одновременно @to и @branch`, decNode(op, 'to'));
+      const check = (s: string, node: any) => { if (s && !states.includes(s)) report(`${where}: состояние ${s} не принадлежит ${aggModel.name}`, node); };
+      cmd.from.forEach((s: string) => check(s, decNode(op, 'from')));
+      check(cmd.to, decNode(op, 'to'));
+      Object.keys(cmd.forbidden ?? {}).forEach(s => check(s, decNode(op, 'forbidden', ([st]) => st?.name === s)));
+      for (const b of cmd.branches ?? []) {
+        check(b.to, branchNode(b));
+        if (b.invokes) {
+          const rel = agg.relations?.[b.invokes.relation];
+          if (!rel) report(`${where}: нет связи «${b.invokes.relation}»`, branchNode(b));
+          else if (!ir.aggregates[rel.aggregate]) { /* сообщено выше */ }
+          b._node = branchNode(b);
+        }
+        if (b.creates && !aggModels.has(b.creates.aggregate))
+          report(`${where}: создаёт неизвестный агрегат ${b.creates.aggregate}`, branchNode(b));
+      }
+      agg.commands[opName] = cmd;
+    }
+  }
+
+  // ---------- события и ошибки ----------
+  for (const [t] of all('event')) ir.events[(t as Model).name] = propsOf(t as Model);
+  for (const ns of program.getGlobalNamespaceType().namespaces.values())
+    for (const m of ns.models.values()) if (isErrorModel(program, m)) ir.errors.push(m.name);
+  ir.actors = [...new Set(Object.values<any>(ir.aggregates).flatMap(a => Object.values<any>(a.commands).flatMap(c => c.actors)))];
+
+  for (const [aName, a] of Object.entries<any>(ir.aggregates))
+    for (const [cName, c] of Object.entries<any>(a.commands)) {
+      const op = ops.get(`${aName}.${cName}`)!;
+      for (const b of c.branches ?? []) {
+        for (const e of b.emits) if (!ir.events[e])
+          report(`${aName}.${cName}: неизвестное событие ${e}`, decNode(op, 'branch', ([o]) => o?.emits?.includes(e)));
+        if (b.invokes) {
+          const rel = a.relations?.[b.invokes.relation];
+          if (rel && ir.aggregates[rel.aggregate] && !ir.aggregates[rel.aggregate].commands[b.invokes.command])
+            report(`${aName}.${cName}: у ${rel.aggregate} нет команды ${b.invokes.command}`, b._node);
+        }
+        delete b._node;
+      }
+    }
+
+  // ---------- CEL: типы и поля проверяются тем же транслятором, что генерирует Go ----------
+  if (!problems.length) {
+    const cg = createCelGo(ir, pascal);
+    const celCheck = (expr: string, scope: Scope, node: any, want?: string) => {
+      try {
+        const t = cg.translate(expr, scope);
+        if (want && cg.goOf(t.type) !== want) report(`CEL «${expr}»: ожидался ${want}, получено ${cg.goOf(t.type)}`, node);
+      } catch (e: any) { report(e.message, node); }
+    };
+    for (const [aName, a] of Object.entries<any>(ir.aggregates)) {
+      const m = aggModels.get(aName)!;
+      const self: Scope = { self: { go: 'x', type: { k: 'model', name: aName } } };
+      const withRels: Scope = { ...self };
+      for (const [rn, r] of Object.entries<any>(a.relations ?? {}))
+        if (r.aggregate !== aName) withRels[rn] = { go: rn, type: { k: 'model', name: r.aggregate } };
+
+      for (const inv of a.invariants) celCheck(inv.expr, self, decNode(m, 'invariant', ([id]) => id === inv.id), 'bool');
+      for (const [d, e] of Object.entries<string>(a.derived ?? {})) celCheck(e, self, decNode(m, 'derived', ([n]) => n === d));
+      for (const [cName, c] of Object.entries<any>(a.commands)) {
+        const op = ops.get(`${aName}.${cName}`)!;
+        if (c.guard) celCheck(c.guard.expr, withRels, decNode(op, 'guard'), 'bool');
+        for (const b of c.branches ?? []) {
+          const node = decNode(op, 'branch', ([o]) => o?.when === b.when && enumVal(o?.to) === b.to);
+          if (b.when) celCheck(b.when, withRels, node, 'bool');
+          for (const [f, e] of Object.entries<string>(b.creates?.set ?? {})) {
+            const field = ir.aggregates[b.creates.aggregate]?.fields[f];
+            if (!field) report(`${aName}.${cName}: у ${b.creates.aggregate} нет поля «${f}»`, node);
+            else celCheck(e, withRels, node, cg.goOf(cg.fromField(field)));
+          }
+        }
+      }
+    }
+  }
+
+  return { ir, problems };
+}

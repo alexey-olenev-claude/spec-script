@@ -1,0 +1,169 @@
+import { readFileSync } from 'node:fs';
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { Environment } from '@marcbachmann/cel-js';
+
+export type Dict = Record<string, any>;
+
+// ---------- модель (IR) ----------
+
+export type Field = { type: string; values?: string[]; default?: unknown; optional?: boolean };
+
+// Создание нового агрегата командой.
+export type Creates = {
+  aggregate: string; status: string;
+  link: string;                   // поле нового агрегата, которое ссылается на исходный
+  backlink?: string;              // поле исходного агрегата, которое ссылается на новый
+  copy?: string[];                // поля, копируемые из исходного
+  set?: Record<string, string>;   // поля, вычисляемые CEL-выражением
+};
+
+// Ветка команды: первая ветка, чей `when` истинен (или без `when`), определяет результат.
+export type Branch = {
+  when?: string;                                   // CEL; доступны self и связанные агрегаты по имени связи
+  to: string;
+  emits: string[];
+  invokes?: { relation: string; command: string }; // вызвать команду связанного агрегата в той же транзакции
+  creates?: Creates;
+};
+
+export type Command = {
+  actors: string[]; from: string[]; timer?: boolean; internal?: boolean;
+  to?: string; emits?: string[];                   // простая команда
+  branches?: Branch[];                             // или команда с ветками
+  guard?: { expr: string; error: string };
+  forbidden?: Record<string, string>;
+  creates?: Creates;
+  consistency?: 'transaction' | 'saga';
+};
+
+export type Aggregate = {
+  fields: Record<string, Field>; stateField: string; initial: string; terminal: string[];
+  terminalError?: string;
+  derived?: Record<string, string>;  // вычисляемые поля (CEL), например total
+  relations?: Record<string, { aggregate: string; field: string }>;
+  examples?: Record<string, Dict>;
+  invariants: { id: string; expr: string }[];
+  commands: Record<string, Command>;
+};
+export type IR = { aggregates: Record<string, Aggregate> };
+
+// Простая команда — это команда с одной веткой.
+export const branchesOf = (cmd: Command): Branch[] =>
+  cmd.branches ?? [{ to: cmd.to!, emits: cmd.emits ?? [], creates: cmd.creates }];
+
+// Состояние для статуса: умолчания полей <- образец base <- образец статуса <- отличия из сценария.
+// null означает «поля нет».
+export function instantiate(agg: Aggregate, status: string, overrides: Dict = {}): Dict {
+  const layers = [
+    Object.fromEntries(Object.entries(agg.fields).filter(([, f]) => f.default !== undefined).map(([k, f]) => [k, f.default])),
+    agg.examples?.base ?? {},
+    agg.examples?.[status] ?? {},
+    overrides,
+    { [agg.stateField]: status },
+  ];
+  const state: Dict = {};
+  for (const layer of layers)
+    for (const [k, v] of Object.entries(layer))
+      if (k === '_comment') continue;
+      else if (v === null) delete state[k];
+      else state[k] = structuredClone(v);
+  return state;
+}
+
+// Что модель говорит про ячейку «состояние × команда».
+export type Decision =
+  | { kind: 'transition'; to: string[] }
+  | { kind: 'forbidden'; error: string }
+  | { kind: 'terminal'; error: string }   // запрещено общим правилом для конечных состояний
+  | { kind: 'undecided' };
+
+export function decide(agg: Aggregate, status: string, cmdName: string): Decision {
+  const cmd = agg.commands[cmdName];
+  if (cmd.forbidden?.[status]) return { kind: 'forbidden', error: cmd.forbidden[status] };
+  if (cmd.from.includes(status)) return { kind: 'transition', to: [...new Set(branchesOf(cmd).map(b => b.to))] };
+  if (agg.terminalError && agg.terminal.includes(status)) return { kind: 'terminal', error: agg.terminalError };
+  return { kind: 'undecided' };
+}
+
+// Найти агрегат, которому принадлежит команда.
+export const ownerOf = (ir: IR, cmdName: string): string | undefined =>
+  Object.entries(ir.aggregates).find(([, a]) => a.commands[cmdName])?.[0];
+
+// ---------- сценарии ----------
+
+export type When = { command: string; args: Dict; actor: string };
+export type Then =
+  | { error: string }
+  | { states: Record<string, Dict>; created?: { type: string; data: Dict }; events: string[] };
+export type Scenario = {
+  id: string; section: string; title: string; why?: string;
+  given: Record<string, Dict>;   // тип агрегата -> отличия от образца
+  when: When; then: Then;
+};
+export type ScenarioFile = {
+  title: string; intro?: string;
+  sections: Record<string, { title: string; text?: string }>;
+  scenarios: Scenario[];
+};
+
+export const loadIR = (path: string): IR => JSON.parse(readFileSync(path, 'utf8'));
+
+// Ключи с большой буквы — типы/команды, остальные — служебные (by, events, error, created).
+const typed = (o: Dict): Record<string, Dict> =>
+  Object.fromEntries(Object.entries(o).filter(([k]) => /^[A-Z]/.test(k)).map(([k, v]) => [k, v ?? {}]));
+
+export function parseWhen(o: Dict, id: string): When {
+  const keys = Object.keys(typed(o));
+  if (keys.length !== 1) throw new Error(`${id}: в when должна быть ровно одна команда, найдено: [${keys}]`);
+  if (!o.by) throw new Error(`${id}: в when нет «by»`);
+  return { command: keys[0], args: o[keys[0]] ?? {}, actor: o.by };
+}
+
+export function parseThen(o: Dict, id: string): Then {
+  if (o.error) return { error: o.error };
+  let created;
+  if (o.created) {
+    const c = Object.entries(typed(o.created));
+    if (c.length !== 1) throw new Error(`${id}: в then.created должен быть ровно один агрегат`);
+    created = { type: c[0][0], data: c[0][1] };
+  }
+  return { states: typed(o), created, events: o.events ?? [] };
+}
+
+export function loadScenarios(path: string): ScenarioFile {
+  const doc = parseYaml(readFileSync(path, 'utf8'));
+  doc.scenarios = doc.scenarios.map((s: Dict) => ({
+    ...s,
+    given: typed(s.given),
+    when: parseWhen(s.when, s.id),
+    then: parseThen(s.then, s.id),
+  }));
+  return doc;
+}
+
+// Компактная запись для людей: Invoice { status: Draft, lines: [] }
+export const compact = (type: string, data: Dict): string => {
+  const body = Object.keys(data).length ? ' ' + stringifyYaml(data, { collectionStyle: 'flow' }).trim() : '';
+  return type + body;
+};
+
+// ---------- CEL ----------
+// Деньги — целые числа (минимальные единицы). CEL строго различает int и double,
+// поэтому целые JS-числа передаются как BigInt (int в CEL) и возвращаются обратно.
+
+const env = new Environment({ unlistedVariablesAreDyn: true })
+  .registerFunction('sum(list<dyn>): int', (l: bigint[]) => l.reduce((a, b) => a + b, 0n));
+
+const toCel = (v: unknown): unknown =>
+  typeof v === 'number' && Number.isInteger(v) ? BigInt(v)
+  : Array.isArray(v) ? v.map(toCel)
+  : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toCel(x)]))
+  : v;
+const fromCel = (v: unknown): unknown => (typeof v === 'bigint' ? Number(v) : v);
+
+export const celValue = (expr: string, ctx: Dict): unknown => fromCel(env.evaluate(expr, toCel(ctx) as Dict));
+export const cel = (expr: string, ctx: Dict): boolean => celValue(expr, ctx) === true;
+
+// Состояние + вычисляемые поля
+export const withDerived = (agg: Aggregate, s: Dict): Dict =>
+  ({ ...s, ...Object.fromEntries(Object.entries(agg.derived ?? {}).map(([k, e]) => [k, celValue(e, { self: s })])) });

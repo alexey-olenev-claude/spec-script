@@ -1,0 +1,197 @@
+// Трансляция CEL -> Go с проверкой типов по IR.
+// Поддерживается подмножество, нужное модели; всё остальное — понятная ошибка при генерации.
+
+import { parse } from '@marcbachmann/cel-js';
+
+// Go-имя поля: dueDate -> DueDate, invoiceId -> InvoiceID, id -> ID
+export const pascal = (s: string) => {
+  if (s === 'id') return 'ID';
+  return (s[0].toUpperCase() + s.slice(1)).replace(/Id$/, 'ID');
+};
+
+export type T =
+  | { k: 'int' } | { k: 'string' } | { k: 'bool' }
+  | { k: 'enum'; name: string }
+  | { k: 'list'; of: T }
+  | { k: 'model'; name: string }
+  | { k: 'ptr'; of: T };
+
+export type Scope = Record<string, { go: string; type: T }>;
+type Out = { code: string; type: T; binary?: boolean };
+
+const INT: T = { k: 'int' }, STR: T = { k: 'string' }, BOOL: T = { k: 'bool' };
+
+export function createCelGo(ir: any, pascal: (s: string) => string) {
+  const show = (t: T): string =>
+    t.k === 'enum' || t.k === 'model' ? t.name : t.k === 'list' ? `list<${show(t.of)}>` : t.k === 'ptr' ? `optional<${show(t.of)}>` : t.k;
+  const same = (a: T, b: T) => show(a) === show(b);
+
+  // тип поля IR -> T
+  function fromField(f: any): T {
+    let t: T;
+    switch (f.type) {
+      case 'string': case 'plainDate': t = STR; break;
+      case 'int': t = INT; break;
+      case 'boolean': t = BOOL; break;
+      case 'enum': t = { k: 'enum', name: f.enum }; break;
+      case 'list': return { k: 'list', of: fromField(f.of) };
+      case 'model': t = { k: 'model', name: f.model }; break;
+      default:
+        if (String(f.type).startsWith('ref:')) { t = STR; break; }
+        throw new Error(`тип поля ${JSON.stringify(f)} не поддержан в CEL`);
+    }
+    return f.optional ? { k: 'ptr', of: t } : t;
+  }
+
+  // Go-тип для параметров замыканий
+  const goOf = (t: T): string =>
+    t.k === 'int' ? 'int64' : t.k === 'string' ? 'string' : t.k === 'bool' ? 'bool'
+    : t.k === 'enum' || t.k === 'model' ? t.name : t.k === 'list' ? '[]' + goOf(t.of) : '*' + goOf(t.of);
+
+  // вычисляемые поля агрегата: их тип выводится из выражения
+  const derivedTypes = new Map<string, T>();
+  function derivedType(agg: string, name: string): T {
+    const key = `${agg}.${name}`;
+    if (!derivedTypes.has(key)) {
+      const expr = ir.aggregates[agg].derived[name];
+      derivedTypes.set(key, translate(expr, { self: { go: 'x', type: { k: 'model', name: agg } } }).type);
+    }
+    return derivedTypes.get(key)!;
+  }
+
+  function translate(expr: string, scope: Scope): Out {
+    const fail = (msg: string): never => { throw new Error(`CEL «${expr}»: ${msg}`); };
+    const wrap = (o: Out) => (o.binary ? `(${o.code})` : o.code);
+
+    function field(obj: Out, f: string): Out {
+      if (obj.type.k === 'ptr') fail(`поле «${f}» у необязательного значения: сначала has()`);
+      if (obj.type.k !== 'model') fail(`у ${show(obj.type)} нет полей`);
+      const name = (obj.type as any).name;
+      const agg = ir.aggregates[name];
+      const fields = agg ? agg.fields : ir.types[name];
+      if (fields?.[f]) return { code: `${obj.code}.${pascal(f)}`, type: fromField(fields[f]) };
+      if (agg?.derived?.[f]) return { code: `${obj.code}.${pascal(f)}()`, type: derivedType(name, f) };
+      return fail(`у ${name} нет поля «${f}»`);
+    }
+
+    // литерал строки рядом с enum — это значение enum (проверяем, что оно существует)
+    function literalAs(v: any, want: T): string {
+      if (want.k === 'enum' && typeof v.args === 'string') {
+        if (!ir.enums[want.name].includes(v.args)) fail(`«${v.args}» — не значение ${want.name} (${ir.enums[want.name].join(', ')})`);
+        return want.name + v.args;
+      }
+      return go(v).code;
+    }
+
+    function compare(op: string, l: any, r: any): Out {
+      const a = l.op === 'value' && typeof l.args === 'string' ? null : go(l);
+      const b = r.op === 'value' && typeof r.args === 'string' ? null : go(r);
+      if (a && !b) return { code: `${wrap(a)} ${op} ${literalAs(r, a.type)}`, type: BOOL, binary: true };
+      if (!a && b) return { code: `${literalAs(l, b.type)} ${op} ${wrap(b)}`, type: BOOL, binary: true };
+      const x = a ?? go(l), y = b ?? go(r);
+      if (x.type.k === 'ptr' || y.type.k === 'ptr') fail(`сравнение необязательного значения: сначала has()`);
+      if (!same(x.type, y.type)) fail(`нельзя сравнить ${show(x.type)} и ${show(y.type)}`);
+      if (op !== '==' && op !== '!=' && x.type.k !== 'int' && x.type.k !== 'string') fail(`${op} не определён для ${show(x.type)}`);
+      return { code: `${wrap(x)} ${op} ${wrap(y)}`, type: BOOL, binary: true };
+    }
+
+    function lambda(listNode: any, args: any[], kind: 'all' | 'exists' | 'map'): Out {
+      const list = go(listNode);
+      if (list.type.k !== 'list') fail(`${kind}() применяется к списку, а не к ${show(list.type)}`);
+      const v = args[0].args as string;
+      const elem = (list.type as any).of as T;
+      const body = translate0(args[1], { ...scope, [v]: { go: v, type: elem } });
+      if (kind !== 'map' && body.type.k !== 'bool') fail(`условие в ${kind}() должно быть bool`);
+      const fn = kind === 'all' ? 'All' : kind === 'exists' ? 'Exists' : 'Map';
+      return {
+        code: `specrt.${fn}(${list.code}, func(${v} ${goOf(elem)}) ${goOf(body.type)} { return ${body.code} })`,
+        type: kind === 'map' ? { k: 'list', of: body.type } : BOOL,
+      };
+    }
+
+    function translate0(n: any, sc: Scope): Out {
+      const saved = scope; scope = sc;
+      try { return go(n); } finally { scope = saved; }
+    }
+
+    function go(n: any): Out {
+      switch (n.op) {
+        case 'value':
+          if (typeof n.args === 'bigint') return { code: n.args.toString(), type: INT };
+          if (typeof n.args === 'string') return { code: JSON.stringify(n.args), type: STR };
+          if (typeof n.args === 'boolean') return { code: String(n.args), type: BOOL };
+          return fail(`литерал ${String(n.args)} не поддержан (деньги — целые числа)`);
+        case 'id':
+        {
+          const v = scope[n.args] ?? fail(`неизвестная переменная «${n.args}» (доступны: ${Object.keys(scope).join(', ')})`);
+          return { code: v.go, type: v.type };
+        }
+        case '.':
+          return field(go(n.args[0]), n.args[1]);
+        case '!_': {
+          const x = go(n.args);
+          if (x.type.k !== 'bool') fail(`! применяется к bool`);
+          if (/^[\w.]+ != nil$/.test(x.code)) return { code: x.code.replace(' != nil', ' == nil'), type: BOOL, binary: true }; // !has(x)
+          return { code: `!${wrap(x)}`, type: BOOL };
+        }
+        case '&&': case '||': {
+          const [a, b] = n.args.map(go);
+          if (a.type.k !== 'bool' || b.type.k !== 'bool') fail(`${n.op} применяется к bool`);
+          return { code: `${wrap(a)} ${n.op} ${wrap(b)}`, type: BOOL, binary: true };
+        }
+        case '==': case '!=': case '<': case '<=': case '>': case '>=':
+          return compare(n.op, n.args[0], n.args[1]);
+        case '+': case '-': case '*': case '/': case '%': {
+          const [a, b] = n.args.map(go);
+          if (a.type.k !== 'int' || b.type.k !== 'int') fail(`${n.op}: ожидались int, получено ${show(a.type)} и ${show(b.type)}`);
+          return { code: `${wrap(a)} ${n.op} ${wrap(b)}`, type: INT, binary: true };
+        }
+        case 'in': {
+          const [l, r] = n.args;
+          const left = go(l);
+          if (r.op === 'list') {
+            const alts = r.args.map((v: any) => `${wrap(left)} == ${literalAs(v, left.type)}`);
+            return { code: alts.join(' || '), type: BOOL, binary: true };
+          }
+          const right = go(r);
+          if (right.type.k !== 'list' || !same(right.type.of, left.type)) fail(`in: ${show(left.type)} в ${show(right.type)}`);
+          return { code: `slices.Contains(${right.code}, ${left.code})`, type: BOOL };
+        }
+        case 'call': {
+          const [name, args] = n.args;
+          if (name === 'size') {
+            const x = go(args[0]);
+            if (x.type.k !== 'list' && x.type.k !== 'string') fail(`size() от ${show(x.type)}`);
+            return { code: `int64(len(${x.code}))`, type: INT };
+          }
+          if (name === 'has') {
+            if (args[0].op !== '.') fail(`has() принимает поле`);
+            const x = field(go(args[0].args[0]), args[0].args[1]);
+            if (x.type.k === 'ptr') return { code: `${x.code} != nil`, type: BOOL, binary: true };
+            if (x.type.k === 'list') return { code: `len(${x.code}) > 0`, type: BOOL, binary: true };
+            return fail(`has() для обязательного поля — всегда true`);
+          }
+          if (name === 'sum') {
+            const x = go(args[0]);
+            if (x.type.k !== 'list' || x.type.of.k !== 'int') fail(`sum() принимает list<int>, получено ${show(x.type)}`);
+            return { code: `specrt.Sum(${x.code})`, type: INT };
+          }
+          return fail(`функция ${name}() не поддержана`);
+        }
+        case 'rcall': {
+          const [name, target, args] = n.args;
+          if (name === 'all' || name === 'exists' || name === 'map') return lambda(target, args, name);
+          return fail(`метод .${name}() не поддержан`);
+        }
+        default:
+          return fail(`конструкция «${n.op}» не поддержана`);
+      }
+    }
+
+    let ast;
+    try { ast = parse(expr).ast; } catch (e: any) { fail(`синтаксис: ${e.message.split('\n')[0]}`); }
+    return go(ast);
+  }
+
+  return { translate, fromField, goOf };
+}

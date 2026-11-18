@@ -1,0 +1,45 @@
+# Вариант A: given = состояние агрегата, формат YAML
+
+- scenario: issue/happy
+  title: Выставить счёт со строками
+  given: Invoice { status: Draft, lines: [{ product: "Консультация", amount: 1000 }] }
+  when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
+  then:
+    state:  Invoice { status: Issued, dueDate: 2026-12-01 }
+    events: [InvoiceIssued]
+
+- scenario: issue/empty
+  title: Нельзя выставить пустой счёт
+  why: пустой счёт нельзя провести в бухгалтерии
+  given: Invoice { status: Draft, lines: [] }
+  when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
+  then:  error InvoiceEmpty
+
+- scenario: pay/happy
+  title: Оплатить выставленный счёт
+  given: Invoice { status: Issued }
+  when:  MarkPaid by System
+  then:
+    state:  Invoice { status: Paid }
+    events: [InvoicePaid]
+
+- scenario: pay/draft
+  title: Нельзя оплатить черновик
+  given: Invoice { status: Draft }
+  when:  MarkPaid by System
+  then:  error NotIssued
+
+- scenario: cancel/paid
+  title: Оплаченный счёт отменить нельзя
+  why: деньги уже получены, нужен возврат, а не отмена
+  given: Invoice { status: Paid }
+  when:  CancelInvoice { reason: "ошибка" } by Accountant
+  then:  error AlreadyPaid
+
+- scenario: overdue/pay
+  title: Просроченный счёт можно оплатить
+  given: Invoice { status: Overdue, dueDate: 2026-12-01 }
+  when:  MarkPaid by System
+  then:
+    state:  Invoice { status: Paid }
+    events: [InvoicePaid]

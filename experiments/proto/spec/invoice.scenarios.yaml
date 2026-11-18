@@ -1,0 +1,241 @@
+title: "Счёт: выставление и оплата"
+intro: >
+  Счёт создаётся черновиком, бухгалтер выставляет его клиенту, после оплаты счёт закрывается.
+  Если срок прошёл, счёт становится просроченным: оплатить его уже нельзя, только заменить новым.
+
+sections:
+  edit:
+    title: Черновик
+    text: Строки можно менять только в черновике. Выставленный счёт не редактируется — его заменяют новым.
+  issue:
+    title: Выставление
+    text: Выставить можно только черновик, в котором есть хотя бы одна строка.
+  replace:
+    title: Замена
+    text: >
+      Просроченный счёт можно заменить новым. Старый счёт отменяется, новый ссылается на него,
+      строки копируются. Если замена тоже просрочится, её можно заменить снова.
+  pay:
+    title: Оплата
+    text: Оплату отмечает система, когда приходит платёж.
+  cancel:
+    title: Отмена
+
+scenarios:
+  - id: edit/add-line
+    section: edit
+    title: Добавить строку в черновик
+    given:
+      Invoice: { status: Draft, lines: [] }
+    when:
+      AddLine: { product: Консультация, amount: 1000 }
+      by: Accountant
+    then:
+      Invoice: { status: Draft }
+      events: [LineAdded]
+
+  - id: edit/issued
+    section: edit
+    title: В выставленный счёт строку не добавить
+    why: Выставленный счёт уже у клиента. Чтобы изменить его, нужно выставить замену.
+    given:
+      Invoice: { status: Issued }
+    when:
+      AddLine: { product: Доработка, amount: 500 }
+      by: Accountant
+    then:
+      error: InvoiceLocked
+
+  - id: edit/overdue
+    section: edit
+    title: В просроченный счёт строку не добавить
+    given:
+      Invoice: { status: Overdue }
+    when:
+      AddLine: { product: Доработка, amount: 500 }
+      by: Accountant
+    then:
+      error: InvoiceLocked
+
+  - id: issue/happy
+    section: issue
+    title: Выставить счёт со строками
+    given:
+      Invoice: { status: Draft, lines: [{ product: Консультация, amount: 1000 }] }
+    when:
+      IssueInvoice: { dueDate: 2026-12-01 }
+      by: Accountant
+    then:
+      Invoice: { status: Issued, dueDate: 2026-12-01 }
+      events: [InvoiceIssued]
+
+  - id: issue/empty
+    section: issue
+    title: Нельзя выставить пустой счёт
+    why: Пустой счёт нельзя провести в бухгалтерии.
+    given:
+      Invoice: { status: Draft, lines: [] }
+    when:
+      IssueInvoice: { dueDate: 2026-12-01 }
+      by: Accountant
+    then:
+      error: InvoiceEmpty
+
+  - id: issue/again
+    section: issue
+    title: Повторно выставить нельзя
+    why: Для повторного выставления есть замена.
+    given:
+      Invoice: { status: Issued }
+    when:
+      IssueInvoice: { dueDate: 2027-01-15 }
+      by: Accountant
+    then:
+      error: AlreadyIssued
+
+  - id: issue/again-overdue
+    section: issue
+    title: Повторно выставить просроченный нельзя
+    given:
+      Invoice: { status: Overdue }
+    when:
+      IssueInvoice: { dueDate: 2027-01-15 }
+      by: Accountant
+    then:
+      error: AlreadyIssued
+
+  - id: replace/overdue
+    section: replace
+    title: Заменить просроченный счёт
+    why: Клиент не оплатил вовремя — выставляем новый счёт с новым сроком.
+    given:
+      Invoice: { status: Overdue }
+    when:
+      ReplaceInvoice: { dueDate: 2027-01-15 }
+      by: Accountant
+    then:
+      Invoice: { status: Cancelled, replacedBy: inv-1-r }
+      created:
+        Invoice: { status: Issued, replaces: inv-1, dueDate: 2027-01-15 }
+      events: [InvoiceReplaced, InvoiceIssued]
+
+  - id: replace/issued
+    section: replace
+    title: Выставленный счёт заменить нельзя
+    why: По нему в этот момент может идти оплата.
+    given:
+      Invoice: { status: Issued }
+    when:
+      ReplaceInvoice: { dueDate: 2027-01-15 }
+      by: Accountant
+    then:
+      error: NotOverdue
+
+  - id: replace/draft
+    section: replace
+    title: Черновик заменить нельзя
+    why: Черновик можно просто отредактировать.
+    given:
+      Invoice: { status: Draft }
+    when:
+      ReplaceInvoice: { dueDate: 2027-01-15 }
+      by: Accountant
+    then:
+      error: NotOverdue
+
+  - id: replace/chain
+    section: replace
+    title: Просроченную замену можно заменить снова
+    given:
+      Invoice: { id: inv-1-r, status: Overdue, replaces: inv-1 }
+    when:
+      ReplaceInvoice: { dueDate: 2027-02-15 }
+      by: Accountant
+    then:
+      Invoice: { status: Cancelled, replacedBy: inv-1-r-r }
+      created:
+        Invoice: { status: Issued, replaces: inv-1-r, dueDate: 2027-02-15 }
+      events: [InvoiceReplaced, InvoiceIssued]
+
+  - id: pay/happy
+    section: pay
+    title: Оплатить выставленный счёт
+    given:
+      Invoice: { status: Issued }
+    when:
+      MarkPaid:
+      by: System
+    then:
+      Invoice: { status: Paid }
+      events: [InvoicePaid]
+
+  - id: pay/draft
+    section: pay
+    title: Нельзя оплатить черновик
+    given:
+      Invoice: { status: Draft }
+    when:
+      MarkPaid:
+      by: System
+    then:
+      error: NotIssued
+
+  - id: pay/overdue
+    section: pay
+    title: Просроченный счёт оплатить нельзя
+    why: Просроченный счёт можно только заменить новым — так оплата не придёт по счёту, который в этот момент заменяют.
+    given:
+      Invoice: { status: Overdue }
+    when:
+      MarkPaid:
+      by: System
+    then:
+      error: OverdueNotPayable
+
+  - id: cancel/draft
+    section: cancel
+    title: Отменить черновик
+    given:
+      Invoice: { status: Draft }
+    when:
+      CancelInvoice: { reason: не нужен }
+      by: Accountant
+    then:
+      Invoice: { status: Cancelled }
+      events: [InvoiceCancelled]
+
+  - id: cancel/issued
+    section: cancel
+    title: Отменить выставленный счёт
+    given:
+      Invoice: { status: Issued }
+    when:
+      CancelInvoice: { reason: клиент отказался }
+      by: Accountant
+    then:
+      Invoice: { status: Cancelled }
+      events: [InvoiceCancelled]
+
+  - id: cancel/overdue
+    section: cancel
+    title: Отменить просроченный счёт
+    given:
+      Invoice: { status: Overdue }
+    when:
+      CancelInvoice: { reason: клиент отказался }
+      by: Accountant
+    then:
+      Invoice: { status: Cancelled }
+      events: [InvoiceCancelled]
+
+  - id: cancel/paid
+    section: cancel
+    title: Оплаченный счёт отменить нельзя
+    why: Деньги уже получены, нужен возврат, а не отмена.
+    given:
+      Invoice: { status: Paid }
+    when:
+      CancelInvoice: { reason: ошибка }
+      by: Accountant
+    then:
+      error: AlreadyPaid

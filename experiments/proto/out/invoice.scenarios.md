@@ -13,7 +13,7 @@
 ```
 given: Invoice { status: Draft, lines: [] }
 when:  AddLine { product: Консультация, amount: 1000 } by Accountant
-then:  Invoice { status: Draft }
+then:  Invoice { status: Draft, lines: [ { product: Консультация, amount: 1000 } ] }
        + LineAdded
 ```
 

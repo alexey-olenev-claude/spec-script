@@ -20,7 +20,7 @@ func TestScenario_edit_add_line(t *testing.T) {
 	h.patch(&in, `{"product":"Консультация","amount":1000}`)
 	err := h.svc.AddLine(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
-	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft"}`)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","lines":[{"product":"Консультация","amount":1000}]}`)
 	h.events("LineAdded")
 }
 

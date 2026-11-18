@@ -34,7 +34,7 @@ scenarios:
       AddLine: { product: Консультация, amount: 1000 }
       by: Accountant
     then:
-      Invoice: { status: Draft }
+      Invoice: { status: Draft, lines: [{ product: Консультация, amount: 1000 }] }
       events: [LineAdded]
 
   - id: edit/issued

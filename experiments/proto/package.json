@@ -7,7 +7,8 @@
     "check": "node src/tsp-to-ir.ts && node src/check.ts",
     "render": "node src/render.ts",
     "gen:go": "node src/tsp-to-ir.ts && node src/emit-go.ts",
-    "test:go": "npm run gen:go && cd go && go test ./..."
+    "test:go": "npm run gen:go && cd go && go test ./...",
+    "verify": "scripts/verify.sh"
   },
   "dependencies": {
     "@marcbachmann/cel-js": "8.0.0",

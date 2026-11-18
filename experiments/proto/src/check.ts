@@ -141,6 +141,24 @@ function run(world: World, type: string, cmdName: string, args: Dict): Outcome {
 // ---------- проход по сценариям ----------
 const coveredCells = new Set<string>();    // "Type|Status×Command"
 const coveredBranches = new Set<string>(); // "Type.Command#i"
+let skippedChecks = 0; // поля, которые меняет код агента: их проверяют Go-тесты, а не симулятор
+
+// Поля, которые команда меняет формально (модель знает как) — остальные меняет агент.
+function formalFields(cmd: any, agg: Aggregate, args: Dict) {
+  const own = new Set<string>([agg.stateField, ...Object.keys(args)]); // аргументы с именем поля — приближение эффекта агента
+  const created = new Set<string>(['id']);
+  for (const b of branchesOf(cmd)) {
+    Object.keys(b.set ?? {}).forEach(f => own.add(f));
+    if (b.creates) {
+      const t = ir.aggregates[b.creates.aggregate];
+      [t.stateField, b.creates.link, ...(b.creates.copy ?? []), ...Object.keys(b.creates.set ?? {}), ...Object.keys(args)].forEach(f => created.add(f));
+      if (b.creates.backlink) own.add(b.creates.backlink);
+    }
+    if (b.invokes) own.add('*related'); // связанные агрегаты меняются их собственными командами — формально
+  }
+  return { own, created };
+}
+const hasAgentEffects = (cmd: any) => Object.keys(cmd.params ?? {}).length > 0 && !branchesOf(cmd).some(b => b.set);
 
 for (const file of files) {
 console.log(`\nСценарии: ${file.path}\n`);
@@ -168,17 +186,21 @@ for (const sc of file.scenarios) {
     } else if ('error' in out) fail(sc.id, `ожидался успех, а модель даёт ошибку ${out.error}`);
     else {
       out.branches.forEach(b => coveredBranches.add(b));
+      const agentFx = hasAgentEffects(cmd);
+      const formal = formalFields(cmd, agg, sc.when.args);
       for (const [t, data] of Object.entries(sc.then.states)) {
         if (!out.world[t]) { fail(sc.id, `then: ${t} нет в сценарии`); continue; }
         for (const [k, v] of Object.entries(data))
-          if (!same(out.world[t][k], v))
+          if (agentFx && t === type && !formal.own.has(k)) skippedChecks++;
+          else if (!same(out.world[t][k], v))
             fail(sc.id, `then: ${t}.${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(out.world[t][k])}`);
       }
       if (out.created && !sc.then.created) fail(sc.id, `команда создаёт ${out.created.type}, но в then нет «created»`);
       if (!out.created && sc.then.created) fail(sc.id, `в then есть «created», но команда ничего не создаёт`);
       if (out.created && sc.then.created)
         for (const [k, v] of Object.entries(sc.then.created.data))
-          if (!same(out.created.state[k], v))
+          if (agentFx && !formal.created.has(k)) skippedChecks++;
+          else if (!same(out.created.state[k], v))
             fail(sc.id, `then.created: ${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(out.created.state[k])}`);
 
       for (const [t, s] of Object.entries(out.world))
@@ -227,6 +249,38 @@ for (const [name, agg] of Object.entries(ir.aggregates)) {
   console.log(`Решено, но нет сценария (${uncovered.length + uncoveredBranches.length}):`);
   [...uncovered, ...uncoveredBranches].forEach(q => console.log(`  - ${q}`));
 }
+
+// ---------- 5. эффекты, которые пишет агент ----------
+// Команда с параметрами без формальных эффектов (set) реализуется агентом в impl/.
+// Компилятор не заметит, если агент забудет параметр, — заметить может только сценарий.
+// Правила: (а) хотя бы один успешный сценарий проверяет что-то кроме статуса;
+//          (б) параметр с именем поля агрегата проверяется хотя бы одним сценарием.
+const warnings: string[] = [];
+for (const [aName, agg] of Object.entries(ir.aggregates))
+  for (const [cName, cmd] of Object.entries(agg.commands)) {
+    const params = Object.keys((cmd as any).params ?? {});
+    if (!params.length || branchesOf(cmd).some(b => b.set)) continue;
+    const ok = files.flatMap(f => f.scenarios).filter(sc => sc.when.command === cName && !('error' in sc.then));
+    const asserted = new Set(ok.flatMap(sc => {
+      const t = sc.then as any;
+      return [...Object.keys(t.states?.[aName] ?? {}), ...Object.keys(t.created?.data ?? {})];
+    }).filter(f => f !== agg.stateField));
+    if (!asserted.size)
+      warnings.push(`${aName}.${cName}: ни один сценарий не проверяет, что команда меняет (кроме статуса) — параметры: ${params.join(', ')}`);
+    for (const p of params) {
+      const isField = agg.fields[p] || (cmd.creates && ir.aggregates[cmd.creates.aggregate]?.fields[p])
+        || branchesOf(cmd).some(b => b.creates && ir.aggregates[b.creates.aggregate]?.fields[p]);
+      if (isField && !asserted.has(p)) warnings.push(`${aName}.${cName}: параметр «${p}» совпадает с полем, но ни один сценарий не проверяет его запись`);
+      if (!isField && asserted.size) {
+        // параметр не совпадает с полем — проверим, что хотя бы сценарий передаёт его
+        const passed = ok.some(sc => p in sc.when.args);
+        if (!passed) warnings.push(`${aName}.${cName}: параметр «${p}» не передаётся ни в одном успешном сценарии`);
+      }
+    }
+  }
+console.log(`\nПолей, которые меняет агент (проверяют Go-тесты, симулятор пропускает): ${skippedChecks}`);
+console.log(`\nЭффекты агента без проверки (${warnings.length}):`);
+warnings.forEach(w => console.log(`  ! ${w}`));
 
 console.log(`\nОшибок: ${errors}\n`);
 process.exit(errors ? 1 : 0);

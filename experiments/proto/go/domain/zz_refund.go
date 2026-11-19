@@ -9,6 +9,9 @@ import (
 )
 
 func checkRefund(x *Refund) error {
+	if !(specrt.OneOf(x.Status, RefundStatusRequested, RefundStatusCompleted)) {
+		return &specrt.InvariantError{Aggregate: "Refund", ID: "enum-status"}
+	}
 	// self.amount > 0
 	if !(x.Amount > 0) {
 		return &specrt.InvariantError{Aggregate: "Refund", ID: "refund-amount-positive"}

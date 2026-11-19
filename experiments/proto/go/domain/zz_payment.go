@@ -9,6 +9,9 @@ import (
 )
 
 func checkPayment(x *Payment) error {
+	if !(specrt.OneOf(x.Status, PaymentStatusReceived, PaymentStatusApplied, PaymentStatusRejected)) {
+		return &specrt.InvariantError{Aggregate: "Payment", ID: "enum-status"}
+	}
 	// self.amount > 0
 	if !(x.Amount > 0) {
 		return &specrt.InvariantError{Aggregate: "Payment", ID: "pay-amount-positive"}

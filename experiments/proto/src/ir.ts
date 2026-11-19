@@ -68,9 +68,25 @@ export function buildIR(program: Program, source = 'tsp') {
     if (!stateField) report(`${m.name}: нет поля с @status`, m);
     else if (fields[stateField].type !== 'enum') report(`${m.name}.${stateField}: @status должен быть enum`, m);
 
+    // образцы: значения enum -> имена; значение enum-поля должно быть из его списка
+    const plain = (v: any): any =>
+      v?.valueKind === 'EnumValue' ? v.value.name
+      : Array.isArray(v) ? v.map(plain)
+      : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)]))
+      : v;
+    const sample = (v: any, dec: string) => {
+      for (const [k, x] of Object.entries<any>(v ?? {})) {
+        const f = fields[k];
+        if (!f || f.type !== 'enum' || x === null) continue;
+        const from = x?.valueKind === 'EnumValue' ? x.value.enum.name : f.enum;
+        if (from !== f.enum || !f.values.includes(plain(x)))
+          report(`${m.name}.${k}: в образце «${plain(x)}» — не значение ${f.enum} (${f.values.join(', ')})`, decNode(m, dec));
+      }
+      return plain(v);
+    };
     const examples: any = {};
-    if (get('sample', m)) examples.base = get('sample', m);
-    for (const s of get('sampleFor', m) ?? []) examples[s.state.name] = s.value;
+    if (get('sample', m)) examples.base = sample(get('sample', m), 'sample');
+    for (const s of get('sampleFor', m) ?? []) examples[s.state.name] = sample(s.value, 'sampleFor');
 
     ir.aggregates[m.name] = {
       fields, stateField,

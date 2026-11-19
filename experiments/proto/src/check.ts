@@ -60,8 +60,13 @@ function buildWorld(sc: Scenario): World | null {
   for (const [type, data] of Object.entries(sc.given)) {
     const agg = ir.aggregates[type];
     if (!agg) { fail(sc.id, `given: нет агрегата ${type}`); ok = false; continue; }
-    for (const k of Object.keys(data))
-      if (!agg.fields[k]) { fail(sc.id, `given: у ${type} нет поля «${k}»`); ok = false; }
+    for (const [k, v] of Object.entries(data)) {
+      const f = agg.fields[k];
+      if (!f) { fail(sc.id, `given: у ${type} нет поля «${k}»`); ok = false; }
+      else if (f.type === 'enum' && k !== agg.stateField && v !== null && !f.values!.includes(v as string)) {
+        fail(sc.id, `given: ${type}.${k} = «${v}» — не значение ${(f as any).enum} (${f.values!.join(', ')})`); ok = false;
+      }
+    }
     const status = data[agg.stateField];
     if (!agg.fields[agg.stateField].values!.includes(status)) { fail(sc.id, `given: у ${type} неизвестный статус «${status}»`); ok = false; continue; }
     if (!reachable(agg).has(status)) { fail(sc.id, `given: ${type}.${status} недостижим`); ok = false; }
@@ -178,6 +183,11 @@ for (const sc of file.scenarios) {
   if (!cmd.actors.includes(sc.when.actor))
     fail(sc.id, `${sc.when.actor} не может выполнять ${sc.when.command} (разрешено: ${cmd.actors.join(', ')})`);
   if (!sc.given[type]) { fail(sc.id, `${sc.when.command} — команда ${type}, но в given нет ${type}`); continue; }
+  for (const [k, v] of Object.entries(sc.when.args)) {
+    const p = (cmd as any).params?.[k];
+    if (!p) fail(sc.id, `у ${sc.when.command} нет параметра «${k}»`);
+    else if (p.type === 'enum' && !p.values.includes(v)) fail(sc.id, `${sc.when.command}.${k} = «${v}» — не значение ${p.enum} (${p.values.join(', ')})`);
+  }
 
   const world = buildWorld(sc);
   if (world) {

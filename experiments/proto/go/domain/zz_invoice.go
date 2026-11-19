@@ -40,6 +40,12 @@ func (x *Invoice) Remaining() int64 {
 }
 
 func checkInvoice(x *Invoice) error {
+	if !(specrt.OneOf(x.Status, InvoiceStatusDraft, InvoiceStatusIssued, InvoiceStatusPartiallyPaid, InvoiceStatusOverdue, InvoiceStatusPaid, InvoiceStatusCancelled)) {
+		return &specrt.InvariantError{Aggregate: "Invoice", ID: "enum-status"}
+	}
+	if !(specrt.OneOf(x.DiscountKind, DiscountKindNone, DiscountKindAmount, DiscountKindPercent)) {
+		return &specrt.InvariantError{Aggregate: "Invoice", ID: "enum-discountKind"}
+	}
 	// self.lines.all(l, l.amount >= 0)
 	if !(specrt.All(x.Lines, func(l InvoiceLine) bool { return l.Amount >= 0 })) {
 		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-amount-nonneg"}

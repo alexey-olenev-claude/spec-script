@@ -113,6 +113,13 @@ for (const [name, a] of aggs) {
 
   // инварианты
   s += `func check${name}(x *${name}) error {\n`;
+  // значение enum-поля — из списка (нулевое значение Go "" сюда не проходит)
+  for (const [f, fd] of Object.entries<any>(a.fields)) {
+    if (fd.type !== 'enum') continue;
+    const v = fd.optional ? `*x.${pascal(f)}` : `x.${pascal(f)}`;
+    const cond = `${RT}.OneOf(${v}, ${fd.values.map((m: string) => enumConst(fd.enum, m)).join(', ')})`;
+    s += `\tif !(${fd.optional ? `x.${pascal(f)} == nil || ` : ''}${cond}) {\n\t\treturn &${RT}.InvariantError{Aggregate: ${q(name)}, ID: ${q(`enum-${f}`)}}\n\t}\n`;
+  }
   for (const inv of a.invariants)
     s += `\t// ${inv.expr}\n\tif !(${boolExpr(inv.expr, selfScope)}) {\n\t\treturn &${RT}.InvariantError{Aggregate: ${q(name)}, ID: ${q(inv.id)}}\n\t}\n`;
   s += `\treturn nil\n}\n\n`;

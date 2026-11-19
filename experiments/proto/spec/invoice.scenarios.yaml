@@ -14,6 +14,7 @@ sections:
       Скидка одна: новая заменяет прежнюю, скидка 0 убирает её. Скидка суммой не больше суммы строк,
       процент — от 0 до 100. Процентная скидка пересчитывается при добавлении строк и округляется
       вниз до копейки. Клиент платит сумму после скидки.
+      Скидка суммой несовместима с рассрочкой: такой счёт выставляется только без неё.
   issue:
     title: Выставление
     text: >
@@ -24,7 +25,7 @@ sections:
     text: >
       Просроченный счёт можно заменить новым. Старый счёт отменяется, новый ссылается на него,
       строки копируются. Новый счёт — на полную сумму, уже оплаченное засчитывается в него.
-      Скидка в новый счёт не переходит.
+      Скидка переходит в новый счёт в том же виде — сумма к оплате не меняется.
       Если замена тоже просрочится, её можно заменить снова.
   pay:
     title: Оплата
@@ -286,10 +287,34 @@ scenarios:
     given:
       Invoice: { status: Draft, discountAmount: 200 }
     when:
-      IssueInvoice: { dueDate: 2026-12-01 }
+      IssueInvoice: { dueDate: 2026-12-01, allowPartial: false }
       by: Accountant
     then:
       Invoice: { status: Issued, discountAmount: 200, dueDate: 2026-12-01 }
+      events: [InvoiceIssued]
+
+  - id: issue/fixed-discount-partial
+    section: issue
+    title: Со скидкой суммой рассрочку не разрешить
+    why: Скидка суммой даётся только при оплате целиком.
+    given:
+      Invoice: { status: Draft, discountAmount: 200 }
+    when:
+      IssueInvoice: { dueDate: 2026-12-01, allowPartial: true }
+      by: Accountant
+    then:
+      error: FixedDiscountNoPartial
+
+  - id: issue/percent-discount-partial
+    section: issue
+    title: С процентной скидкой рассрочка разрешена
+    given:
+      Invoice: { status: Draft, discountPercent: 10 }
+    when:
+      IssueInvoice: { dueDate: 2026-12-01, allowPartial: true }
+      by: Accountant
+    then:
+      Invoice: { status: Issued, allowPartial: true, discountPercent: 10 }
       events: [InvoiceIssued]
 
   - id: issue/zero-total
@@ -379,10 +404,10 @@ scenarios:
         Invoice: { status: PartiallyPaid, replaces: inv-1, paidAmount: 400, allowPartial: true, dueDate: 2027-01-15 }
       events: [InvoiceReplaced, InvoiceIssued]
 
-  - id: replace/discount-dropped
+  - id: replace/discount-kept
     section: replace
-    title: Скидка в замену не переходит
-    why: Замена выставляется на полную сумму строк.
+    title: Скидка переходит в замену
+    why: Клиенту обещана скидка — замена из-за срока её не отменяет.
     given:
       Invoice: { status: Overdue, discountAmount: 200 }
     when:
@@ -391,24 +416,38 @@ scenarios:
     then:
       Invoice: { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
       created:
-        Invoice: { status: Issued, replaces: inv-1, discountAmount: 0, discountPercent: 0, dueDate: 2027-01-15 }
+        Invoice: { status: Issued, replaces: inv-1, discountAmount: 200, discountPercent: 0, dueDate: 2027-01-15 }
       events: [InvoiceReplaced, InvoiceIssued]
 
-  - id: replace/discount-with-payments
+  - id: replace/discount-percent-with-payments
     section: replace
-    title: Замена частично оплаченного счёта со скидкой — без скидки
+    title: Замена частично оплаченного счёта с процентной скидкой
     why: >
-      Новый счёт на полные 1000, уже полученные 400 засчитываются. Клиенту остаётся доплатить 600,
-      а не 400, как по старому счёту со скидкой 200.
+      Строки 1000, скидка 10% — к оплате 900, получено 400. Новый счёт с той же скидкой,
+      400 засчитываются, к доплате те же 500.
     given:
-      Invoice: { status: Overdue, allowPartial: true, discountAmount: 200, paidAmount: 400 }
+      Invoice: { status: Overdue, allowPartial: true, discountPercent: 10, paidAmount: 400 }
     when:
       ReplaceInvoice: { dueDate: 2027-01-15 }
       by: Accountant
     then:
       Invoice: { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
       created:
-        Invoice: { status: PartiallyPaid, replaces: inv-1, paidAmount: 400, discountAmount: 0, discountPercent: 0 }
+        Invoice: { status: PartiallyPaid, replaces: inv-1, paidAmount: 400, discountAmount: 0, discountPercent: 10 }
+      events: [InvoiceReplaced, InvoiceIssued]
+
+  - id: replace/discount-chain
+    section: replace
+    title: При повторной замене скидка переходит дальше
+    given:
+      Invoice: { id: inv-1-r, status: Overdue, replaces: inv-1, discountPercent: 10 }
+    when:
+      ReplaceInvoice: { dueDate: 2027-02-15 }
+      by: Accountant
+    then:
+      Invoice: { status: Cancelled, replacedBy: inv-1-r-r, cancelReason: заменён }
+      created:
+        Invoice: { status: Issued, replaces: inv-1-r, discountPercent: 10, dueDate: 2027-02-15 }
       events: [InvoiceReplaced, InvoiceIssued]
 
   - id: replace/partially-paid

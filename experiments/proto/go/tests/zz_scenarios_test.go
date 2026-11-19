@@ -268,10 +268,36 @@ func TestScenario_issue_with_discount(t *testing.T) {
 	h.patch(invoice, `{"discountAmount":200}`)
 	h.st.PutInvoice(invoice)
 	var in domain.IssueInvoiceInput
-	h.patch(&in, `{"dueDate":"2026-12-01"}`)
+	h.patch(&in, `{"dueDate":"2026-12-01","allowPartial":false}`)
 	err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","discountAmount":200,"dueDate":"2026-12-01"}`)
+	h.events("InvoiceIssued")
+}
+
+// Со скидкой суммой рассрочку не разрешить — Скидка суммой даётся только при оплате целиком.
+func TestScenario_issue_fixed_discount_partial(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.patch(invoice, `{"discountAmount":200}`)
+	h.st.PutInvoice(invoice)
+	var in domain.IssueInvoiceInput
+	h.patch(&in, `{"dueDate":"2026-12-01","allowPartial":true}`)
+	err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.isErr(err, domain.ErrFixedDiscountNoPartial)
+}
+
+// С процентной скидкой рассрочка разрешена
+func TestScenario_issue_percent_discount_partial(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.patch(invoice, `{"discountPercent":10}`)
+	h.st.PutInvoice(invoice)
+	var in domain.IssueInvoiceInput
+	h.patch(&in, `{"dueDate":"2026-12-01","allowPartial":true}`)
+	err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","allowPartial":true,"discountPercent":10}`)
 	h.events("InvoiceIssued")
 }
 
@@ -361,8 +387,8 @@ func TestScenario_replace_with_payments(t *testing.T) {
 	h.events("InvoiceReplaced", "InvoiceIssued")
 }
 
-// Скидка в замену не переходит — Замена выставляется на полную сумму строк.
-func TestScenario_replace_discount_dropped(t *testing.T) {
+// Скидка переходит в замену — Клиенту обещана скидка — замена из-за срока её не отменяет.
+func TestScenario_replace_discount_kept(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
 	h.patch(invoice, `{"discountAmount":200}`)
@@ -372,23 +398,38 @@ func TestScenario_replace_discount_dropped(t *testing.T) {
 	err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
-	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1","discountAmount":0,"discountPercent":0,"dueDate":"2027-01-15"}`)
+	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1","discountAmount":200,"discountPercent":0,"dueDate":"2027-01-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued")
 }
 
-// Замена частично оплаченного счёта со скидкой — без скидки — Новый счёт на полные 1000, уже полученные 400 засчитываются. Клиенту остаётся доплатить 600, а не 400, как по старому счёту со скидкой 200.
+// Замена частично оплаченного счёта с процентной скидкой — Строки 1000, скидка 10% — к оплате 900, получено 400. Новый счёт с той же скидкой, 400 засчитываются, к доплате те же 500.
 
-func TestScenario_replace_discount_with_payments(t *testing.T) {
+func TestScenario_replace_discount_percent_with_payments(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
-	h.patch(invoice, `{"allowPartial":true,"discountAmount":200,"paidAmount":400}`)
+	h.patch(invoice, `{"allowPartial":true,"discountPercent":10,"paidAmount":400}`)
 	h.st.PutInvoice(invoice)
 	var in domain.ReplaceInvoiceInput
 	h.patch(&in, `{"dueDate":"2027-01-15"}`)
 	err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
-	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"discountAmount":0,"discountPercent":0}`)
+	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"discountAmount":0,"discountPercent":10}`)
+	h.events("InvoiceReplaced", "InvoiceIssued")
+}
+
+// При повторной замене скидка переходит дальше
+func TestScenario_replace_discount_chain(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"id":"inv-1-r","replaces":"inv-1","discountPercent":10}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ReplaceInvoiceInput
+	h.patch(&in, `{"dueDate":"2027-02-15"}`)
+	err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r-r","cancelReason":"заменён"}`)
+	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1-r","discountPercent":10,"dueDate":"2027-02-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued")
 }
 

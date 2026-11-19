@@ -34,6 +34,7 @@ model InvoiceLine {
 @invariant("inv-discount-one", "self.discountAmount == 0 || self.discountPercent == 0")
 @invariant("inv-discount-amount", "self.discountAmount >= 0 && self.discountAmount <= self.subtotal")
 @invariant("inv-discount-percent", "self.discountPercent >= 0 && self.discountPercent <= 100")
+@invariant("inv-fixed-discount-no-partial", "!(self.allowPartial && self.discountAmount > 0)")
 @invariant("inv-issued-positive", "self.status in ['Draft', 'Cancelled'] || self.total > 0")
 @invariant("inv-cancel-reason", "(self.status == 'Cancelled') == has(self.cancelReason)")
 @sample(#{ id: "inv-1", lines: #[#{ product: "Консультация", amount: 1000 }], dueDate: "2026-12-01", allowPartial: false, paidAmount: 0, discountAmount: 0, discountPercent: 0 })
@@ -50,7 +51,7 @@ model Invoice {
   allowPartial: boolean;
   /** Сколько уже оплачено. */
   paidAmount: int64;
-  /** Скидка на счёт суммой. Не вместе с процентной. */
+  /** Скидка на счёт суммой. Не вместе с процентной и не вместе с рассрочкой. */
   discountAmount: int64;
   /** Скидка на счёт в процентах от суммы строк, округляется вниз. Не вместе со скидкой суммой. */
   discountPercent: int64;
@@ -102,12 +103,13 @@ interface InvoiceCommands {
   @forbidden(InvoiceStatus.Overdue, AlreadyIssued)
   @guard("size(self.lines) > 0", InvoiceEmpty)
   @guard("self.total > 0", InvoiceZeroTotal)
+  @guard("!input.allowPartial || self.discountAmount == 0", FixedDiscountNoPartial)
   @emits(InvoiceIssued)
   IssueInvoice(dueDate: plainDate, allowPartial: boolean): void;
 
   /**
    * Новый счёт отменяет просроченный и ссылается на него. Выставленный заменять нельзя: по нему может идти оплата.
-   * Новый счёт — на полную сумму, уже оплаченное засчитывается в него.
+   * Новый счёт — на полную сумму, уже оплаченное засчитывается в него. Скидка переходит как есть.
    */
   @by(Actor.Accountant)
   @from(InvoiceStatus.Overdue)
@@ -119,14 +121,14 @@ interface InvoiceCommands {
     when: "self.paidAmount == 0",
     to: InvoiceStatus.Cancelled,
     creates: #{ aggregate: "Invoice", status: InvoiceStatus.Issued,
-                link: "replaces", backlink: "replacedBy", copy: #["lines", "allowPartial"] },
+                link: "replaces", backlink: "replacedBy", copy: #["lines", "allowPartial", "discountAmount", "discountPercent"] },
     set: #{ cancelReason: "'заменён'" },
     emits: #["InvoiceReplaced", "InvoiceIssued"],
   })
   @branch(#{
     to: InvoiceStatus.Cancelled,
     creates: #{ aggregate: "Invoice", status: InvoiceStatus.PartiallyPaid,
-                link: "replaces", backlink: "replacedBy", copy: #["lines", "allowPartial", "paidAmount"] },
+                link: "replaces", backlink: "replacedBy", copy: #["lines", "allowPartial", "paidAmount", "discountAmount", "discountPercent"] },
     set: #{ cancelReason: "'заменён'" },
     emits: #["InvoiceReplaced", "InvoiceIssued"],
   })
@@ -281,3 +283,4 @@ interface RefundCommands {
 @error model InvalidDiscount {}
 @error model DiscountTooLarge {}
 @error model InvoiceZeroTotal {}
+@error model FixedDiscountNoPartial {}

@@ -152,6 +152,10 @@
           "expr": "self.discountPercent >= 0 && self.discountPercent <= 100"
         },
         {
+          "id": "inv-fixed-discount-no-partial",
+          "expr": "!(self.allowPartial && self.discountAmount > 0)"
+        },
+        {
           "id": "inv-issued-positive",
           "expr": "self.status in ['Draft', 'Cancelled'] || self.total > 0"
         },
@@ -275,6 +279,10 @@
             {
               "expr": "self.total > 0",
               "error": "InvoiceZeroTotal"
+            },
+            {
+              "expr": "!input.allowPartial || self.discountAmount == 0",
+              "error": "FixedDiscountNoPartial"
             }
           ],
           "emits": [
@@ -325,7 +333,9 @@
                 "backlink": "replacedBy",
                 "copy": [
                   "lines",
-                  "allowPartial"
+                  "allowPartial",
+                  "discountAmount",
+                  "discountPercent"
                 ]
               }
             },
@@ -346,7 +356,9 @@
                 "copy": [
                   "lines",
                   "allowPartial",
-                  "paidAmount"
+                  "paidAmount",
+                  "discountAmount",
+                  "discountPercent"
                 ]
               }
             }
@@ -751,6 +763,7 @@
     "AlreadyIssued",
     "InvoiceEmpty",
     "InvoiceZeroTotal",
+    "FixedDiscountNoPartial",
     "NotOverdue",
     "NotIssued",
     "OverdueNotPayable",

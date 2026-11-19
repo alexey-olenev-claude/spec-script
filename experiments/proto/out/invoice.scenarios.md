@@ -43,7 +43,7 @@ then:  error InvoiceLocked
 
 ## Скидка
 
-Скидку на весь счёт бухгалтер назначает в черновике — суммой или процентом от суммы строк. Скидка одна: новая заменяет прежнюю, скидка 0 убирает её. Скидка суммой не больше суммы строк, процент — от 0 до 100. Процентная скидка пересчитывается при добавлении строк и округляется вниз до копейки. Клиент платит сумму после скидки.
+Скидку на весь счёт бухгалтер назначает в черновике — суммой или процентом от суммы строк. Скидка одна: новая заменяет прежнюю, скидка 0 убирает её. Скидка суммой не больше суммы строк, процент — от 0 до 100. Процентная скидка пересчитывается при добавлении строк и округляется вниз до копейки. Клиент платит сумму после скидки. Скидка суммой несовместима с рассрочкой: такой счёт выставляется только без неё.
 
 **Скидка суммой в черновике**
 
@@ -195,8 +195,25 @@ then:  error InvoiceEmpty
 
 ```
 given: Invoice { status: Draft, discountAmount: 200 }
-when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
+when:  IssueInvoice { dueDate: 2026-12-01, allowPartial: false } by Accountant
 then:  Invoice { status: Issued, discountAmount: 200, dueDate: 2026-12-01 }
+       + InvoiceIssued
+```
+
+**Со скидкой суммой рассрочку не разрешить** — Скидка суммой даётся только при оплате целиком.
+
+```
+given: Invoice { status: Draft, discountAmount: 200 }
+when:  IssueInvoice { dueDate: 2026-12-01, allowPartial: true } by Accountant
+then:  error FixedDiscountNoPartial
+```
+
+**С процентной скидкой рассрочка разрешена**
+
+```
+given: Invoice { status: Draft, discountPercent: 10 }
+when:  IssueInvoice { dueDate: 2026-12-01, allowPartial: true } by Accountant
+then:  Invoice { status: Issued, allowPartial: true, discountPercent: 10 }
        + InvoiceIssued
 ```
 
@@ -242,7 +259,7 @@ then:  error AlreadyIssued
 
 ## Замена
 
-Просроченный счёт можно заменить новым. Старый счёт отменяется, новый ссылается на него, строки копируются. Новый счёт — на полную сумму, уже оплаченное засчитывается в него. Скидка в новый счёт не переходит. Если замена тоже просрочится, её можно заменить снова.
+Просроченный счёт можно заменить новым. Старый счёт отменяется, новый ссылается на него, строки копируются. Новый счёт — на полную сумму, уже оплаченное засчитывается в него. Скидка переходит в новый счёт в том же виде — сумма к оплате не меняется. Если замена тоже просрочится, её можно заменить снова.
 
 **Заменить просроченный счёт** — Клиент не оплатил вовремя — выставляем новый счёт с новым сроком.
 
@@ -272,7 +289,7 @@ then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заме�
        + InvoiceIssued
 ```
 
-**Скидка в замену не переходит** — Замена выставляется на полную сумму строк.
+**Скидка переходит в замену** — Клиенту обещана скидка — замена из-за срока её не отменяет.
 
 ```
 given: Invoice { status: Overdue, discountAmount: 200 }
@@ -281,7 +298,7 @@ then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заме�
        + создан Invoice {
   status: Issued,
   replaces: inv-1,
-  discountAmount: 0,
+  discountAmount: 200,
   discountPercent: 0,
   dueDate: 2027-01-15
 }
@@ -289,11 +306,11 @@ then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заме�
        + InvoiceIssued
 ```
 
-**Замена частично оплаченного счёта со скидкой — без скидки** — Новый счёт на полные 1000, уже полученные 400 засчитываются. Клиенту остаётся доплатить 600, а не 400, как по старому счёту со скидкой 200.
+**Замена частично оплаченного счёта с процентной скидкой** — Строки 1000, скидка 10% — к оплате 900, получено 400. Новый счёт с той же скидкой, 400 засчитываются, к доплате те же 500.
 
 
 ```
-given: Invoice { status: Overdue, allowPartial: true, discountAmount: 200, paidAmount: 400 }
+given: Invoice { status: Overdue, allowPartial: true, discountPercent: 10, paidAmount: 400 }
 when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
 then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
        + создан Invoice {
@@ -301,7 +318,23 @@ then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заме�
   replaces: inv-1,
   paidAmount: 400,
   discountAmount: 0,
-  discountPercent: 0
+  discountPercent: 10
+}
+       + InvoiceReplaced
+       + InvoiceIssued
+```
+
+**При повторной замене скидка переходит дальше**
+
+```
+given: Invoice { id: inv-1-r, status: Overdue, replaces: inv-1, discountPercent: 10 }
+when:  ReplaceInvoice { dueDate: 2027-02-15 } by Accountant
+then:  Invoice { status: Cancelled, replacedBy: inv-1-r-r, cancelReason: заменён }
+       + создан Invoice {
+  status: Issued,
+  replaces: inv-1-r,
+  discountPercent: 10,
+  dueDate: 2027-02-15
 }
        + InvoiceReplaced
        + InvoiceIssued

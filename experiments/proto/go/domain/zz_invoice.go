@@ -74,6 +74,10 @@ func checkInvoice(x *Invoice) error {
 	if !((x.DiscountPercent >= 0) && (x.DiscountPercent <= 100)) {
 		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-discount-percent"}
 	}
+	// !(self.allowPartial && self.discountAmount > 0)
+	if !(!(x.AllowPartial && (x.DiscountAmount > 0))) {
+		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-fixed-discount-no-partial"}
+	}
 	// self.status in ['Draft', 'Cancelled'] || self.total > 0
 	if !((x.Status == InvoiceStatusDraft || x.Status == InvoiceStatusCancelled) || (x.Total() > 0)) {
 		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-issued-positive"}
@@ -336,6 +340,10 @@ func (s *Service) issueInvoice(ctx context.Context, st Store, actor Actor, x *In
 	if !(x.Total() > 0) {
 		return nil, ErrInvoiceZeroTotal
 	}
+	// !input.allowPartial || self.discountAmount == 0
+	if !(!in.AllowPartial || (x.DiscountAmount == 0)) {
+		return nil, ErrFixedDiscountNoPartial
+	}
 	var events []specrt.Event
 	var created []func() error
 
@@ -405,6 +413,8 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 		n.Replaces = &x.ID
 		n.Lines = *specrt.Clone(&x.Lines)
 		n.AllowPartial = *specrt.Clone(&x.AllowPartial)
+		n.DiscountAmount = *specrt.Clone(&x.DiscountAmount)
+		n.DiscountPercent = *specrt.Clone(&x.DiscountPercent)
 		if err := s.fx.Invoice.ReplaceInvoice(x, n, in); err != nil {
 			return nil, err
 		}
@@ -425,6 +435,8 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 		n.Lines = *specrt.Clone(&x.Lines)
 		n.AllowPartial = *specrt.Clone(&x.AllowPartial)
 		n.PaidAmount = *specrt.Clone(&x.PaidAmount)
+		n.DiscountAmount = *specrt.Clone(&x.DiscountAmount)
+		n.DiscountPercent = *specrt.Clone(&x.DiscountPercent)
 		if err := s.fx.Invoice.ReplaceInvoice(x, n, in); err != nil {
 			return nil, err
 		}

@@ -4,6 +4,7 @@
 import { isErrorModel, type Program, type Model, type Type, type Operation } from '@typespec/compiler';
 import { createCelGo, pascal, withInputs, type Scope } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
+import { storageIR } from './storage-ir.ts';
 
 export type Problem = { message: string; target: any };
 
@@ -255,6 +256,10 @@ export function buildIR(program: Program, source = 'tsp') {
       }
     }
   }
+
+  // явные таблицы (Spec.Storage) — только если подключён tsp/storage.tsp
+  const storage = storageIR(program, ir, report);
+  if (storage.length) ir.storage = { tables: storage };
 
   return { ir, problems };
 }

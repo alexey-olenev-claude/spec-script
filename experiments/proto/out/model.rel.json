@@ -11,16 +11,16 @@
           "path": [
             "id"
           ],
-          "nullable": false,
-          "kind": "text"
+          "kind": "text",
+          "nullable": false
         },
         {
           "name": "status",
           "path": [
             "status"
           ],
-          "nullable": false,
           "kind": "text",
+          "nullable": false,
           "check": [
             "Draft",
             "Issued",
@@ -32,36 +32,45 @@
           "enum": "InvoiceStatus"
         },
         {
+          "name": "lines",
+          "path": [
+            "lines"
+          ],
+          "kind": "jsonb",
+          "nullable": false,
+          "json": true
+        },
+        {
           "name": "due_date",
           "path": [
             "dueDate"
           ],
-          "nullable": true,
-          "kind": "date"
+          "kind": "date",
+          "nullable": true
         },
         {
           "name": "allow_partial",
           "path": [
             "allowPartial"
           ],
-          "nullable": false,
-          "kind": "boolean"
+          "kind": "boolean",
+          "nullable": false
         },
         {
           "name": "paid_amount",
           "path": [
             "paidAmount"
           ],
-          "nullable": false,
-          "kind": "bigint"
+          "kind": "bigint",
+          "nullable": false
         },
         {
           "name": "discount_kind",
           "path": [
             "discountKind"
           ],
-          "nullable": false,
           "kind": "text",
+          "nullable": false,
           "check": [
             "None",
             "Amount",
@@ -74,24 +83,24 @@
           "path": [
             "discountValue"
           ],
-          "nullable": false,
-          "kind": "bigint"
+          "kind": "bigint",
+          "nullable": false
         },
         {
           "name": "cancel_reason",
           "path": [
             "cancelReason"
           ],
-          "nullable": true,
-          "kind": "text"
+          "kind": "text",
+          "nullable": true
         },
         {
           "name": "replaces",
           "path": [
             "replaces"
           ],
-          "nullable": true,
           "kind": "text",
+          "nullable": true,
           "references": "invoices"
         },
         {
@@ -99,9 +108,16 @@
           "path": [
             "replacedBy"
           ],
-          "nullable": true,
           "kind": "text",
+          "nullable": true,
           "references": "invoices"
+        },
+        {
+          "name": "created_at",
+          "path": [],
+          "kind": "timestamptz",
+          "nullable": false,
+          "default": "now()"
         }
       ],
       "indexes": [
@@ -110,37 +126,12 @@
         ],
         [
           "replaced_by"
+        ],
+        [
+          "status",
+          "due_date"
         ]
       ]
-    },
-    {
-      "name": "invoice_lines",
-      "aggregate": "Invoice",
-      "role": "list",
-      "field": "lines",
-      "elem": {
-        "model": "InvoiceLine"
-      },
-      "parentColumn": "invoice_id",
-      "columns": [
-        {
-          "name": "product",
-          "path": [
-            "product"
-          ],
-          "nullable": false,
-          "kind": "text"
-        },
-        {
-          "name": "amount",
-          "path": [
-            "amount"
-          ],
-          "nullable": false,
-          "kind": "bigint"
-        }
-      ],
-      "indexes": []
     },
     {
       "name": "payments",

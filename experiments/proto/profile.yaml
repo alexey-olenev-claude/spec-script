@@ -12,6 +12,8 @@ storage:
   #     Invoice:       { table: bills, columns: { dueDate: pay_until }, indexes: [[status, dueDate]] }
   #     Invoice.lines: { table: bill_items }
   tables: {}
+  # Явные таблицы (TypeSpec, Spec.Storage) — когда правил и исключений мало: jsonb, колонки из базы, своя схема.
+  models: tsp/storage.tsp
 
 events:
   delivery: outbox   # события пишутся в таблицу outbox в той же транзакции

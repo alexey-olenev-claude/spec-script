@@ -43,31 +43,20 @@ type invoiceRepo struct{ t *txStore }
 
 func (r invoiceRepo) Get(ctx context.Context, id string) (*domain.Invoice, error) {
 	var x InvoiceRow
-	err := r.t.tx.QueryRow(ctx, "SELECT id, status, due_date, allow_partial, paid_amount, discount_kind, discount_value, cancel_reason, replaces, replaced_by, version FROM invoices WHERE id = $1 FOR UPDATE", id).Scan(&x.ID, &x.Status, &x.DueDate, &x.AllowPartial, &x.PaidAmount, &x.DiscountKind, &x.DiscountValue, &x.CancelReason, &x.Replaces, &x.ReplacedBy, &x.Version)
+	err := r.t.tx.QueryRow(ctx, "SELECT id, status, lines, due_date, allow_partial, paid_amount, discount_kind, discount_value, cancel_reason, replaces, replaced_by, version FROM invoices WHERE id = $1 FOR UPDATE", id).Scan(&x.ID, &x.Status, &x.Lines, &x.DueDate, &x.AllowPartial, &x.PaidAmount, &x.DiscountKind, &x.DiscountValue, &x.CancelReason, &x.Replaces, &x.ReplacedBy, &x.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, specrt.ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
-	linesRows, err := r.t.tx.Query(ctx, "SELECT invoice_id, pos, product, amount FROM invoice_lines WHERE invoice_id = $1 ORDER BY pos", id)
-	if err != nil {
-		return nil, err
-	}
-	lines, err := pgx.CollectRows(linesRows, func(row pgx.CollectableRow) (e InvoiceLinesRow, err error) {
-		err = row.Scan(&e.InvoiceID, &e.Pos, &e.Product, &e.Amount)
-		return
-	})
-	if err != nil {
-		return nil, err
-	}
-	return invoiceFromRows(x, lines), nil
+	return invoiceFromRows(x), nil
 }
 
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r invoiceRepo) Save(ctx context.Context, x *domain.Invoice) error {
-	row, lines := invoiceToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE invoices SET status = $2, due_date = $3, allow_partial = $4, paid_amount = $5, discount_kind = $6, discount_value = $7, cancel_reason = $8, replaces = $9, replaced_by = $10, version = version + 1 WHERE id = $1 AND version = $11", row.ID, row.Status, row.DueDate, row.AllowPartial, row.PaidAmount, row.DiscountKind, row.DiscountValue, row.CancelReason, row.Replaces, row.ReplacedBy, x.Version)
+	row := invoiceToRows(x)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE invoices SET status = $2, lines = $3, due_date = $4, allow_partial = $5, paid_amount = $6, discount_kind = $7, discount_value = $8, cancel_reason = $9, replaces = $10, replaced_by = $11, version = version + 1 WHERE id = $1 AND version = $12", row.ID, row.Status, row.Lines, row.DueDate, row.AllowPartial, row.PaidAmount, row.DiscountKind, row.DiscountValue, row.CancelReason, row.Replaces, row.ReplacedBy, x.Version)
 	if err != nil {
 		return err
 	}
@@ -75,26 +64,18 @@ func (r invoiceRepo) Save(ctx context.Context, x *domain.Invoice) error {
 		return specrt.ErrConflict
 	}
 	x.Version++
-	if _, err := r.t.tx.Exec(ctx, "DELETE FROM invoice_lines WHERE invoice_id = $1", x.ID); err != nil {
-		return err
-	}
-	return insertInvoiceLists(ctx, r.t.tx, lines)
+	return insertInvoiceLists(ctx, r.t.tx)
 }
 
 func (r invoiceRepo) Create(ctx context.Context, x *domain.Invoice) error {
-	row, lines := invoiceToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO invoices (id, status, due_date, allow_partial, paid_amount, discount_kind, discount_value, cancel_reason, replaces, replaced_by, version) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)", row.ID, row.Status, row.DueDate, row.AllowPartial, row.PaidAmount, row.DiscountKind, row.DiscountValue, row.CancelReason, row.Replaces, row.ReplacedBy, row.Version); err != nil {
+	row := invoiceToRows(x)
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO invoices (id, status, lines, due_date, allow_partial, paid_amount, discount_kind, discount_value, cancel_reason, replaces, replaced_by, version) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)", row.ID, row.Status, row.Lines, row.DueDate, row.AllowPartial, row.PaidAmount, row.DiscountKind, row.DiscountValue, row.CancelReason, row.Replaces, row.ReplacedBy, row.Version); err != nil {
 		return err
 	}
-	return insertInvoiceLists(ctx, r.t.tx, lines)
+	return insertInvoiceLists(ctx, r.t.tx)
 }
 
-func insertInvoiceLists(ctx context.Context, tx pgx.Tx, lines []InvoiceLinesRow) error {
-	for _, e := range lines {
-		if _, err := tx.Exec(ctx, "INSERT INTO invoice_lines (invoice_id, pos, product, amount) VALUES ($1, $2, $3, $4)", e.InvoiceID, e.Pos, e.Product, e.Amount); err != nil {
-			return err
-		}
-	}
+func insertInvoiceLists(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
@@ -222,6 +203,21 @@ func dateStrPtr(t *time.Time) *string {
 	}
 	s := dateStr(*t)
 	return &s
+}
+
+// jsonb: значение поля целиком. Ошибка разбора — испорченные данные в базе, а не ошибка пользователя.
+func toJSON(v any) []byte {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
+
+func fromJSON(b []byte, v any) {
+	if err := json.Unmarshal(b, v); err != nil {
+		panic("jsonb: " + err.Error())
+	}
 }
 
 func textPtr[E ~string](e *E) *string {

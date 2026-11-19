@@ -47,7 +47,7 @@ func ForTest(t testing.TB, url string) *Fixtures {
 		}
 		pools[url] = db
 	}
-	if _, err := db.Exec(ctx, "TRUNCATE invoices, invoice_lines, payments, refunds, outbox RESTART IDENTITY CASCADE"); err != nil {
+	if _, err := db.Exec(ctx, "TRUNCATE invoices, payments, refunds, outbox RESTART IDENTITY CASCADE"); err != nil {
 		t.Fatal(err)
 	}
 	return &Fixtures{Store: New(db), t: t}

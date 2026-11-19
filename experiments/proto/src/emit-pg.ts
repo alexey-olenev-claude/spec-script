@@ -28,12 +28,15 @@ const goName = (col: string) => col.split('_').map(p => (p === 'id' ? 'ID' : p[0
 const plural = (s: string) => s + 's';
 const roots = rel.tables.filter(t => t.role === 'root');
 const listsOf = (agg: string) => rel.tables.filter(t => t.role === 'list' && t.aggregate === agg);
+// колонки, которые читает и пишет код (без заполняемых базой — @dbDefault)
+const mapped = (t: Table) => t.columns.filter(c => c.default === undefined);
 const rowType = (t: Table) => (t.role === 'root' ? `${t.aggregate}Row` : `${t.aggregate}${pascal(t.field!)}Row`);
 
 // ---------- SQL ----------
 const sqlType = (c: Column) => (c.kind === 'int' ? 'integer' : c.kind);
 const colDDL = (c: Column, pk = false) =>
   `  ${c.name} ${sqlType(c)}${pk ? ' PRIMARY KEY' : c.nullable ? '' : ' NOT NULL'}` +
+  (c.default !== undefined ? ` DEFAULT ${c.default}` : '') +
   (c.check ? ` CHECK (${c.name} IN (${c.check.map(v => `'${v}'`).join(', ')}))` : '');
 let sql = `-- Сгенерировано из out/model.ir.json + profile.yaml. Не редактировать.\n\n`;
 const fks: string[] = [];
@@ -59,12 +62,14 @@ sql += `CREATE TABLE outbox (\n  id bigserial PRIMARY KEY,\n  name text NOT NULL
 
 // ---------- строки и маппинг ----------
 const rowGo = (c: Column) => {
-  const base = c.kind === 'text' ? 'string' : c.kind === 'bigint' ? 'int64' : c.kind === 'boolean' ? 'bool' : c.kind === 'date' ? 'time.Time' : 'int32';
+  if (c.json) return '[]byte';
+  const base = c.kind === 'text' ? 'string' : c.kind === 'bigint' ? 'int64' : c.kind === 'boolean' ? 'bool' : c.kind === 'date' || c.kind === 'timestamptz' ? 'time.Time' : 'int32';
   return c.nullable ? '*' + base : base;
 };
 const access = (v: string, c: Column) => [v, ...c.path.map(pascal)].join('.');
 function toRow(c: Column, v: string): string {
   const x = c.path.length ? access(v, c) : v;
+  if (c.json) return `toJSON(${x})`;
   if (c.kind === 'date') return c.nullable ? `datePtr(${x})` : `date(${x})`;
   if (c.enum) return c.nullable ? `textPtr(${x})` : `string(${x})`;
   return x;
@@ -78,12 +83,12 @@ function fromRow(c: Column, r: string): string {
 for (const t of rel.tables) for (const c of t.columns)
   if (c.path.length > 1 && c.nullable && !ir.aggregates[t.aggregate]) throw new Error(`${t.name}.${c.name}: необязательная вложенная структура пока не поддержана`);
 
-const hasDate = rel.tables.some(t => t.columns.some(c => c.kind === 'date'));
+const hasDate = rel.tables.some(t => mapped(t).some(c => c.kind === 'date'));
 let rows = `package pg\n\nimport (\n${hasDate ? '\t"time"\n\n' : ''}\t"specdev/billing/domain"\n)\n\n`;
 for (const t of rel.tables) {
   const fields = [
     ...(t.role === 'list' ? [`\t${goName(t.parentColumn!)} string`, `\tPos int32`] : []),
-    ...t.columns.map(c => `\t${goName(c.name)} ${rowGo(c)}`),
+    ...mapped(t).map(c => `\t${goName(c.name)} ${rowGo(c)}`),
     ...(t.role === 'root' ? [`\tVersion int64`] : []),
   ];
   rows += `// ${rowType(t)} — строка таблицы ${t.name}.\ntype ${rowType(t)} struct {\n${fields.join('\n')}\n}\n\n`;
@@ -92,16 +97,17 @@ for (const t of roots) {
   const A = t.aggregate, lists = listsOf(A);
   // домен -> строки
   rows += `func ${lowerFirst(A)}ToRows(x *domain.${A}) (r ${A}Row${lists.map(l => `, ${lowerFirst(pascal(l.field!))} []${rowType(l)}`).join('')}) {\n`;
-  rows += `\tr = ${A}Row{${t.columns.map(c => `${goName(c.name)}: ${toRow(c, 'x')}`).join(', ')}, Version: x.Version}\n`;
+  rows += `\tr = ${A}Row{${mapped(t).map(c => `${goName(c.name)}: ${toRow(c, 'x')}`).join(', ')}, Version: x.Version}\n`;
   for (const l of lists) {
     const v = lowerFirst(pascal(l.field!));
     rows += `\tfor i, e := range x.${pascal(l.field!)} {\n\t\t${v} = append(${v}, ${rowType(l)}{${goName(l.parentColumn!)}: x.ID, Pos: int32(i), ` +
-      l.columns.map(c => `${goName(c.name)}: ${toRow(c, 'e')}`).join(', ') + `})\n\t}\n`;
+      mapped(l).map(c => `${goName(c.name)}: ${toRow(c, 'e')}`).join(', ') + `})\n\t}\n`;
   }
   rows += `\treturn\n}\n\n`;
   // строки -> домен
   rows += `func ${lowerFirst(A)}FromRows(r ${A}Row${lists.map(l => `, ${lowerFirst(pascal(l.field!))} []${rowType(l)}`).join('')}) *domain.${A} {\n\tx := &domain.${A}{}\n`;
-  for (const c of t.columns) rows += `\t${access('x', c)} = ${fromRow(c, 'r')}\n`;
+  for (const c of mapped(t))
+    rows += c.json ? `\tfromJSON(r.${goName(c.name)}, &${access('x', c)})\n` : `\t${access('x', c)} = ${fromRow(c, 'r')}\n`;
   rows += `\tx.Version = r.Version\n`;
   for (const l of lists) {
     const v = lowerFirst(pascal(l.field!)), F = pascal(l.field!);
@@ -115,10 +121,10 @@ function lowerFirst(s: string) { return s[0].toLowerCase() + s.slice(1); }
 
 // ---------- хранилище ----------
 const allCols = (t: Table) => [
-  ...(t.role === 'list' ? [t.parentColumn!, 'pos'] : []), ...t.columns.map(c => c.name), ...(t.role === 'root' ? ['version'] : []),
+  ...(t.role === 'list' ? [t.parentColumn!, 'pos'] : []), ...mapped(t).map(c => c.name), ...(t.role === 'root' ? ['version'] : []),
 ];
 const allGo = (t: Table) => [
-  ...(t.role === 'list' ? [goName(t.parentColumn!), 'Pos'] : []), ...t.columns.map(c => goName(c.name)), ...(t.role === 'root' ? ['Version'] : []),
+  ...(t.role === 'list' ? [goName(t.parentColumn!), 'Pos'] : []), ...mapped(t).map(c => goName(c.name)), ...(t.role === 'root' ? ['Version'] : []),
 ];
 const params = (n: number, from = 1) => Array.from({ length: n }, (_, i) => `$${i + from}`).join(', ');
 
@@ -129,7 +135,7 @@ st += `// txStore — репозитории внутри транзакции.\
 st += `func (t *txStore) Outbox() domain.Outbox { return outbox{t.tx} }\n\n`;
 for (const t of roots) {
   const A = t.aggregate, lists = listsOf(A), R = `${lowerFirst(A)}Repo`;
-  const nonId = t.columns.filter(c => c.name !== 'id');
+  const nonId = mapped(t).filter(c => c.name !== 'id');
   st += `func (t *txStore) ${plural(A)}() domain.${A}Repo { return ${R}{t} }\n\ntype ${R} struct{ t *txStore }\n\n`;
   // Get
   st += `func (r ${R}) Get(ctx context.Context, id string) (*domain.${A}, error) {\n\tvar x ${A}Row\n`;
@@ -151,7 +157,7 @@ for (const t of roots) {
   st += `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')})\n}\n\n`;
   // Create
   st += `func (r ${R}) Create(ctx context.Context, x *domain.${A}) error {\n\trow${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;
-  st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`INSERT INTO ${t.name} (${t.columns.map(c => c.name).join(', ')}, version) VALUES (${params(t.columns.length + 1)})`)}, ${t.columns.map(c => `row.${goName(c.name)}`).join(', ')}, row.Version); err != nil {\n\t\treturn err\n\t}\n`;
+  st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`INSERT INTO ${t.name} (${mapped(t).map(c => c.name).join(', ')}, version) VALUES (${params(mapped(t).length + 1)})`)}, ${mapped(t).map(c => `row.${goName(c.name)}`).join(', ')}, row.Version); err != nil {\n\t\treturn err\n\t}\n`;
   st += `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')})\n}\n\n`;
   // дочерние строки
   st += `func insert${A}Lists(ctx context.Context, tx pgx.Tx${lists.map(l => `, ${lowerFirst(pascal(l.field!))} []${rowType(l)}`).join('')}) error {\n`;
@@ -165,6 +171,7 @@ st += `type outbox struct{ tx pgx.Tx }\n\nfunc (o outbox) Add(ctx context.Contex
 st += `// ---------- значения ----------\n\nconst dateLayout = "2006-01-02"\n\n`;
 st += `func date(s string) time.Time {\n\tt, _ := time.Parse(dateLayout, s)\n\treturn t\n}\n\nfunc datePtr(s *string) *time.Time {\n\tif s == nil {\n\t\treturn nil\n\t}\n\tt := date(*s)\n\treturn &t\n}\n\n`;
 st += `func dateStr(t time.Time) string { return t.Format(dateLayout) }\n\nfunc dateStrPtr(t *time.Time) *string {\n\tif t == nil {\n\t\treturn nil\n\t}\n\ts := dateStr(*t)\n\treturn &s\n}\n\n`;
+st += `// jsonb: значение поля целиком. Ошибка разбора — испорченные данные в базе, а не ошибка пользователя.\nfunc toJSON(v any) []byte {\n\tb, err := json.Marshal(v)\n\tif err != nil {\n\t\tpanic(err)\n\t}\n\treturn b\n}\n\nfunc fromJSON(b []byte, v any) {\n\tif err := json.Unmarshal(b, v); err != nil {\n\t\tpanic(\"jsonb: \" + err.Error())\n\t}\n}\n\n`;
 st += `func textPtr[E ~string](e *E) *string {\n\tif e == nil {\n\t\treturn nil\n\t}\n\ts := string(*e)\n\treturn &s\n}\n\nfunc enumPtr[E ~string](s *string) *E {\n\tif s == nil {\n\t\treturn nil\n\t}\n\te := E(*s)\n\treturn &e\n}\n\n`;
 
 // ---------- фикстуры для тестов ----------

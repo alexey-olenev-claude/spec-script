@@ -3,6 +3,7 @@
 CREATE TABLE invoices (
   id text PRIMARY KEY,
   status text NOT NULL CHECK (status IN ('Draft', 'Issued', 'PartiallyPaid', 'Overdue', 'Paid', 'Cancelled')),
+  lines jsonb NOT NULL,
   due_date date,
   allow_partial boolean NOT NULL,
   paid_amount bigint NOT NULL,
@@ -11,18 +12,12 @@ CREATE TABLE invoices (
   cancel_reason text,
   replaces text,
   replaced_by text,
+  created_at timestamptz NOT NULL DEFAULT now(),
   version bigint NOT NULL DEFAULT 0
 );
 CREATE INDEX invoices_replaces_idx ON invoices (replaces);
 CREATE INDEX invoices_replaced_by_idx ON invoices (replaced_by);
-
-CREATE TABLE invoice_lines (
-  invoice_id text NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
-  pos integer NOT NULL,
-  product text NOT NULL,
-  amount bigint NOT NULL,
-  PRIMARY KEY (invoice_id, pos)
-);
+CREATE INDEX invoices_status_due_date_idx ON invoices (status, due_date);
 
 CREATE TABLE payments (
   id text PRIMARY KEY,

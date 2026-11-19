@@ -12,6 +12,7 @@ import (
 type InvoiceRow struct {
 	ID            string
 	Status        string
+	Lines         []byte
 	DueDate       *time.Time
 	AllowPartial  bool
 	PaidAmount    int64
@@ -21,14 +22,6 @@ type InvoiceRow struct {
 	Replaces      *string
 	ReplacedBy    *string
 	Version       int64
-}
-
-// InvoiceLinesRow — строка таблицы invoice_lines.
-type InvoiceLinesRow struct {
-	InvoiceID string
-	Pos       int32
-	Product   string
-	Amount    int64
 }
 
 // PaymentRow — строка таблицы payments.
@@ -49,18 +42,16 @@ type RefundRow struct {
 	Version   int64
 }
 
-func invoiceToRows(x *domain.Invoice) (r InvoiceRow, lines []InvoiceLinesRow) {
-	r = InvoiceRow{ID: x.ID, Status: string(x.Status), DueDate: datePtr(x.DueDate), AllowPartial: x.AllowPartial, PaidAmount: x.PaidAmount, DiscountKind: string(x.DiscountKind), DiscountValue: x.DiscountValue, CancelReason: x.CancelReason, Replaces: x.Replaces, ReplacedBy: x.ReplacedBy, Version: x.Version}
-	for i, e := range x.Lines {
-		lines = append(lines, InvoiceLinesRow{InvoiceID: x.ID, Pos: int32(i), Product: e.Product, Amount: e.Amount})
-	}
+func invoiceToRows(x *domain.Invoice) (r InvoiceRow) {
+	r = InvoiceRow{ID: x.ID, Status: string(x.Status), Lines: toJSON(x.Lines), DueDate: datePtr(x.DueDate), AllowPartial: x.AllowPartial, PaidAmount: x.PaidAmount, DiscountKind: string(x.DiscountKind), DiscountValue: x.DiscountValue, CancelReason: x.CancelReason, Replaces: x.Replaces, ReplacedBy: x.ReplacedBy, Version: x.Version}
 	return
 }
 
-func invoiceFromRows(r InvoiceRow, lines []InvoiceLinesRow) *domain.Invoice {
+func invoiceFromRows(r InvoiceRow) *domain.Invoice {
 	x := &domain.Invoice{}
 	x.ID = r.ID
 	x.Status = domain.InvoiceStatus(r.Status)
+	fromJSON(r.Lines, &x.Lines)
 	x.DueDate = dateStrPtr(r.DueDate)
 	x.AllowPartial = r.AllowPartial
 	x.PaidAmount = r.PaidAmount
@@ -70,10 +61,6 @@ func invoiceFromRows(r InvoiceRow, lines []InvoiceLinesRow) *domain.Invoice {
 	x.Replaces = r.Replaces
 	x.ReplacedBy = r.ReplacedBy
 	x.Version = r.Version
-	x.Lines = make([]domain.InvoiceLine, 0, len(lines))
-	for _, e := range lines {
-		x.Lines = append(x.Lines, domain.InvoiceLine{Product: e.Product, Amount: e.Amount})
-	}
 	return x
 }
 

@@ -1,5 +1,5 @@
 {
-  "_comment": "Сгенерировано из tsp/billing.tsp. Не редактировать.",
+  "_comment": "Сгенерировано из tsp/storage.tsp. Не редактировать.",
   "aggregates": {
     "Invoice": {
       "fields": {
@@ -851,5 +851,118 @@
   "actors": [
     "Accountant",
     "System"
-  ]
+  ],
+  "storage": {
+    "tables": [
+      {
+        "aggregate": "Invoice",
+        "name": "invoices",
+        "model": "InvoiceTable",
+        "columns": [
+          {
+            "name": "id",
+            "path": [
+              "id"
+            ],
+            "kind": "text",
+            "nullable": false
+          },
+          {
+            "name": "status",
+            "path": [
+              "status"
+            ],
+            "kind": "text",
+            "nullable": false
+          },
+          {
+            "name": "lines",
+            "path": [
+              "lines"
+            ],
+            "kind": "jsonb",
+            "nullable": false,
+            "json": true
+          },
+          {
+            "name": "due_date",
+            "path": [
+              "dueDate"
+            ],
+            "kind": "date",
+            "nullable": true
+          },
+          {
+            "name": "allow_partial",
+            "path": [
+              "allowPartial"
+            ],
+            "kind": "boolean",
+            "nullable": false
+          },
+          {
+            "name": "paid_amount",
+            "path": [
+              "paidAmount"
+            ],
+            "kind": "bigint",
+            "nullable": false
+          },
+          {
+            "name": "discount_kind",
+            "path": [
+              "discountKind"
+            ],
+            "kind": "text",
+            "nullable": false
+          },
+          {
+            "name": "discount_value",
+            "path": [
+              "discountValue"
+            ],
+            "kind": "bigint",
+            "nullable": false
+          },
+          {
+            "name": "cancel_reason",
+            "path": [
+              "cancelReason"
+            ],
+            "kind": "text",
+            "nullable": true
+          },
+          {
+            "name": "replaces",
+            "path": [
+              "replaces"
+            ],
+            "kind": "text",
+            "nullable": true
+          },
+          {
+            "name": "replaced_by",
+            "path": [
+              "replacedBy"
+            ],
+            "kind": "text",
+            "nullable": true
+          },
+          {
+            "name": "created_at",
+            "path": [],
+            "kind": "timestamptz",
+            "nullable": false,
+            "default": "now()"
+          }
+        ],
+        "indexes": [
+          [
+            "status",
+            "due_date"
+          ]
+        ]
+      }
+    ]
+  }
 }

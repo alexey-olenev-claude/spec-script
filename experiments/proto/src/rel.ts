@@ -3,8 +3,9 @@
 
 import { readFileSync, existsSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
+import { snake, type SqlKind, type StorageTable } from './storage-ir.ts';
 
-export type SqlKind = 'text' | 'bigint' | 'boolean' | 'date' | 'int';
+export { snake, type SqlKind };
 export type Column = {
   name: string;                 // колонка SQL
   path: string[];               // путь к значению в доменном объекте (поле или поле.подполе)
@@ -13,6 +14,8 @@ export type Column = {
   check?: string[];             // допустимые значения (enum)
   enum?: string;                // имя enum в домене
   references?: string;          // таблица для внешнего ключа
+  json?: true;                  // значение поля целиком в jsonb
+  default?: string;             // колонки нет в домене: значение задаёт база (DEFAULT)
 };
 export type Table = {
   name: string;
@@ -29,6 +32,7 @@ export type Rel = { tables: Table[] };
 export type Profile = {
   storage?: {
     kind?: 'memory' | 'postgres';
+    models?: string;            // явные таблицы (Spec.Storage), например tsp/storage.tsp
     tables?: Record<string, { table?: string; columns?: Record<string, string>; indexes?: string[][] }>;
   };
   events?: { delivery?: 'outbox' };
@@ -38,13 +42,12 @@ export type Profile = {
 export const loadProfile = (path = 'profile.yaml'): Profile =>
   existsSync(path) ? parseYaml(readFileSync(path, 'utf8')) ?? {} : {};
 
-export const snake = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
 export const plural = (s: string) => (/[^aeiou]y$/.test(s) ? s.slice(0, -1) + 'ies' : /(s|x|ch|sh)$/.test(s) ? s + 'es' : s + 's');
 
 export function buildRel(ir: any, profile: Profile): Rel {
   const over = profile.storage?.tables ?? {};
   const problems: string[] = [];
-  const tableOf = (agg: string) => over[agg]?.table ?? plural(snake(agg));
+  const tableOf = (agg: string) => ir.storage?.tables.find((t: StorageTable) => t.aggregate === agg)?.name ?? over[agg]?.table ?? plural(snake(agg));
 
   // неизвестные ключи профиля — ошибка, а не тихое игнорирование
   for (const k of Object.keys(over)) {
@@ -87,19 +90,31 @@ export function buildRel(ir: any, profile: Profile): Rel {
     return out;
   }
 
+  // явная таблица: колонки уже сопоставлены (storage-ir.ts), здесь — ограничения из домена
+  const explicitCols = (x: StorageTable, a: any): Column[] => x.columns.map(c => {
+    if (c.json || c.default !== undefined) return { ...c };
+    let fields = a.fields, f: any;
+    for (const p of c.path) { f = fields[p]; fields = f.type === 'model' ? ir.types[f.model] : undefined; }
+    const s = scalar(f)!;
+    return { ...c, check: s.check, enum: s.enum, references: s.references };
+  });
+
   const tables: Table[] = [];
   for (const [agg, a] of Object.entries<any>(ir.aggregates)) {
     const o = over[agg] ?? {};
-    const cols = columns(a.fields, o.columns ?? {}, agg);
+    const x: StorageTable | undefined = ir.storage?.tables.find((t: StorageTable) => t.aggregate === agg);
+    if (x && (o.table || o.columns)) problems.push(`профиль: ${agg} описан явно (${x.model}) — имена таблицы и колонок задаются там`);
+    const cols = x ? explicitCols(x, a) : columns(a.fields, o.columns ?? {}, agg);
     const byField = (f: string) => cols.find(c => c.path.join('.') === f)?.name ?? (problems.push(`профиль: ${agg}.indexes — нет поля ${f}`), f);
     const indexes = [
       ...cols.filter(c => c.references).map(c => [c.name]),
+      ...(x?.indexes ?? []),
       ...(o.indexes ?? []).map(ix => ix.map(byField)),
     ];
-    tables.push({ name: tableOf(agg), aggregate: agg, role: 'root', columns: cols, indexes });
+    tables.push({ name: x?.name ?? tableOf(agg), aggregate: agg, role: 'root', columns: cols, indexes });
 
     for (const [fname, f] of Object.entries<any>(a.fields)) {
-      if (f.type !== 'list') continue;
+      if (f.type !== 'list' || cols.some(c => c.json && c.path[0] === fname)) continue;
       const lo = over[`${agg}.${fname}`] ?? {};
       const name = lo.table ?? `${snake(agg)}_${snake(fname)}`;
       const parentColumn = `${snake(agg)}_id`;

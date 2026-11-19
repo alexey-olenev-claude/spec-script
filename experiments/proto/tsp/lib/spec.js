@@ -57,4 +57,11 @@ export const $decorators = {
     creates: (ctx, t, aggregate, state, opts) => ctx.program.stateMap(key('creates')).set(t, { aggregate, state, opts }),
     branch: (ctx, t, opts) => push(ctx, 'branch', t, opts),
   },
+  'Spec.Storage': {
+    table: (ctx, t, aggregate, name) => ctx.program.stateMap(key('table')).set(t, { aggregate, name }),
+    field: (ctx, t, path) => ctx.program.stateMap(key('field')).set(t, path),
+    json: set('json'),
+    dbDefault: (ctx, t, sql) => ctx.program.stateMap(key('dbDefault')).set(t, sql),
+    index: (ctx, t, ...columns) => push(ctx, 'index', t, columns),
+  },
 };

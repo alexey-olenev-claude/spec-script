@@ -9,6 +9,7 @@ import { loadScenarios, branchesOf, ownerOf, agentParams, type Dict } from './li
 import { createCelGo, pascal, withInputs, type Scope } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { loadProfile } from './rel.ts';
+import { httpRoutes, httpEnabled, routeOf, SYSTEM } from './http.ts';
 
 // node src/emit-go.ts [ir.json] [--dry]  — --dry: только проверить, ничего не записывать
 process.on('uncaughtException', e => { console.error(`✖ ${e.message}`); process.exit(1); });
@@ -116,6 +117,8 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
   s += `type Effects struct {\n${fxAggs.map(n => `\t${n} ${n}Effects`).join('\n')}\n}\n\n`;
   s += `type Service struct {\n\tuow UnitOfWork\n\tids ${RT}.IDs\n\tfx  Effects\n}\n\n`;
   s += `func NewService(uow UnitOfWork, ids ${RT}.IDs, fx Effects) *Service {\n\treturn &Service{uow: uow, ids: ids, fx: fx}\n}\n`;
+  for (const [n] of aggs)
+    s += `\n// Get${n} читает агрегат (для API).\nfunc (s *Service) Get${n}(ctx context.Context, id string) (*${n}, error) {\n\tvar x *${n}\n\terr := s.uow.Do(ctx, func(st Store) error {\n\t\tvar err error\n\t\tx, err = st.${plural(n)}().Get(ctx, id)\n\t\treturn err\n\t})\n\treturn x, err\n}\n`;
   files['domain/zz_ports.go'] = s;
 }
 
@@ -292,6 +295,8 @@ for (const [name, a] of aggs) {
 // ---------- тесты из сценариев ----------
 {
   let s = `package tests\n\n`;
+  const http = httpEnabled(loadProfile()), routes = httpRoutes(ir);
+  const pathExpr = (path: string, v: string) => { const [a, b] = path.split('{id}'); return `${q(a)}+${v}.ID` + (b ? `+${q(b)}` : ''); };
   const testName = (id: string) => 'TestScenario_' + id.replace(/[^A-Za-z0-9]+/g, '_');
 
   for (const f of readdirSync('spec').filter(f => f.endsWith('.scenarios.yaml')).sort()) {
@@ -310,14 +315,23 @@ for (const [name, a] of aggs) {
       }
       s += `\tvar in domain.${sc.when.command}Input\n`;
       if (Object.keys(sc.when.args).length) s += `\th.patch(&in, ${bq(JSON.stringify(sc.when.args))})\n`;
-      s += `\terr := h.svc.${sc.when.command}(h.ctx, domain.Actor${sc.when.actor}, ${lower(type)}.ID, in)\n`;
+      const direct = `h.svc.${sc.when.command}(h.ctx, domain.Actor${sc.when.actor}, ${lower(type)}.ID, in)`;
+      const route = http && sc.when.actor !== SYSTEM ? routeOf(routes, sc.when.command) : undefined;
+      // через HTTP (SPEC_VIA=http) — если команда доступна снаружи; иначе напрямую
+      if (route) s += `\terr := h.call(domain.Actor${sc.when.actor}, ${pathExpr(route.path, lower(type))}, ${bq(JSON.stringify(sc.when.args))}, func() error { return ${direct} })\n`;
+      else s += `\terr := ${direct}\n`;
       if ('error' in sc.then) s += `\th.isErr(err, domain.Err${sc.then.error})\n`;
       else {
         s += `\th.ok(err)\n`;
-        for (const [t, data] of Object.entries(sc.then.states))
+        for (const [t, data] of Object.entries(sc.then.states)) {
           s += `\th.expect(h.st.${t}(${lower(t)}.ID), ${bq(JSON.stringify(data))})\n`;
-        if (sc.then.created)
-          s += `\th.expect(h.st.${sc.then.created.type}(${lower(type)}.ID+"-r"), ${bq(JSON.stringify(sc.then.created.data))})\n`;
+          if (http) s += `\th.view(${q(routes.bases[t] + '/')}+${lower(t)}.ID, ${bq(JSON.stringify(data))})\n`;
+        }
+        if (sc.then.created) {
+          const cid = `${lower(type)}.ID+"-r"`;
+          s += `\th.expect(h.st.${sc.then.created.type}(${cid}), ${bq(JSON.stringify(sc.then.created.data))})\n`;
+          if (http) s += `\th.view(${q(routes.bases[sc.then.created.type] + '/')}+${cid}, ${bq(JSON.stringify(sc.then.created.data))})\n`;
+        }
         s += `\th.events(${sc.then.events.map(e => q(e.name)).join(', ')})\n`;
         for (const e of sc.then.events) if (e.data) s += `\th.event(${q(e.name)}, ${bq(JSON.stringify(e.data))})\n`;
       }
@@ -334,6 +348,9 @@ for (const [name, a] of aggs) {
   st += `func newStore(t *testing.T) store {\n`;
   if (pg) st += `\tif url := os.Getenv("SPEC_PG_URL"); url != "" {\n\t\treturn pg.ForTest(t, url)\n\t}\n`;
   st += `\treturn domain.NewMemStore()\n}\n`;
+  st += `\n// newAPI — HTTP API для прогона сценариев через транспорт (SPEC_VIA=http); nil — вызывать сервис напрямую.\nfunc newAPI(svc *domain.Service) http.Handler {\n`;
+  if (httpEnabled(loadProfile())) st += `\tif os.Getenv("SPEC_VIA") == "http" {\n\t\treturn api.New(svc)\n\t}\n`;
+  st += `\treturn nil\n}\n`;
   files['tests/zz_store_test.go'] = st;
 }
 
@@ -343,13 +360,13 @@ for (const dir of ['go/domain', 'go/tests'])
   for (const f of readdirSync(dir)) if (f.startsWith('zz_')) rmSync(`${dir}/${f}`);
 
 const KNOWN: Record<string, string> = {
-  context: 'context', json: 'encoding/json', slices: 'slices', testing: 'testing', os: 'os', pg: 'specdev/billing/pg',
+  context: 'context', json: 'encoding/json', http: 'net/http', api: 'specdev/billing/api', slices: 'slices', testing: 'testing', os: 'os', pg: 'specdev/billing/pg',
   [RT]: `specdev/billing/${RT}`, domain: 'specdev/billing/domain',
 };
 function withImports(body: string): string {
   const used = Object.entries(KNOWN).filter(([alias]) => new RegExp(`\\b${alias}\\.`).test(body)).map(([, p]) => p);
   if (!used.length) return body;
-  const std = used.filter(p => !p.includes('/') || p === 'encoding/json').sort(), own = used.filter(p => p.startsWith('specdev/')).sort();
+  const std = used.filter(p => !p.startsWith('specdev/')).sort(), own = used.filter(p => p.startsWith('specdev/')).sort();
   const block = [...std.map(p => `\t"${p}"`), ...(std.length && own.length ? [''] : []), ...own.map(p => `\t"${p}"`)].join('\n');
   return body.replace(/^(package \w+\n\n)/, `$1import (\n${block}\n)\n\n`);
 }

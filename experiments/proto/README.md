@@ -5,9 +5,9 @@ npm install
 npm run check    # tsp/billing.tsp -> out/model.ir.json, затем проверка всех spec/*.scenarios.yaml
 npm run render   # spec/*.scenarios.yaml -> out/*.scenarios.md
 npm run ir       # только сборка IR
-npm run gen:go   # IR + сценарии + profile.yaml -> go/domain, go/tests, go/pg (zz_*)
+npm run gen:go   # IR + сценарии + profile.yaml -> go/domain, go/tests, go/pg, go/api (zz_*)
 npm run test:go  # генерация + go test (сценарии прогоняются на настоящем Go-коде)
-npm run verify   # всё целиком, включая сценарии на Postgres в Docker и детерминизм
+npm run verify   # всё целиком: сценарии напрямую, через HTTP, на Postgres в Docker; детерминизм
 scripts/pg.sh    # поднять Postgres для тестов (печатает SPEC_PG_URL); scripts/pg.sh stop — убрать
 ```
 
@@ -17,16 +17,18 @@ Go-часть (`go/`):
 | --- | --- | --- |
 | `go/domain/zz_*.go` | эмиттер | типы, ошибки, порты, команды (статусы, проверки, ветки, события, транзакции), хранилище в памяти |
 | `go/pg/zz_*` | эмиттер (`src/emit-pg.ts`) | схема SQL, типы строк, маппинг домен ↔ строки, репозитории и outbox на pgx |
-| `go/tests/zz_scenarios_test.go` | эмиттер | по тесту на каждый сценарий; хранилище — в памяти или Postgres (`SPEC_PG_URL`) |
+| `go/api/zz_*` | эмиттер (`src/emit-http.ts`) | HTTP: DTO запросов и представления агрегатов, маршруты на `net/http` |
+| `go/tests/zz_scenarios_test.go` | эмиттер | по тесту на каждый сценарий; хранилище — в памяти или Postgres (`SPEC_PG_URL`); вызов — напрямую или через HTTP (`SPEC_VIA=http`) |
 | `go/impl/` | агент | эффекты: что команда меняет в данных (`InvoiceEffects`) |
-| `go/specrt/`, `go/tests/harness_test.go` | один раз руками | рантайм (CEL, ошибки, события) и помощники тестов |
+| `go/specrt/`, `go/tests/harness_test.go`, `go/tests/http_test.go` | один раз руками | рантайм (CEL, ошибки, события, HTTP) и помощники тестов; границы HTTP |
 
 | Где | Что |
 | --- | --- |
 | `tsp/lib/spec.tsp`, `spec.js` | Язык: декораторы `@aggregate`, `@from`, `@branch`, … |
 | `tsp/billing.tsp` | Модель: Счёт, Платёж, Возврат |
-| `profile.yaml` | Профиль архитектуры: хранилище, исключения реляционной модели, доставка событий |
+| `profile.yaml` | Профиль архитектуры: хранилище, исключения реляционной модели, доставка событий, API |
 | `src/rel.ts` | Реляционная модель из доменной (правила + профиль) |
+| `src/http.ts` | HTTP-маршруты из модели |
 | `spec/*.scenarios.yaml` | Сценарии — источник истины |
 | `src/tsp-to-ir.ts` | Сборка IR из TypeSpec + проверки модели |
 | `src/check.ts` | Проверка сценариев по IR, матрица состояние × команда |

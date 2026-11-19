@@ -15,3 +15,6 @@ storage:
 
 events:
   delivery: outbox   # события пишутся в таблицу outbox в той же транзакции
+
+api:
+  kind: http   # HTTP API (src/http.ts): GET /invoices/{id}, POST /invoices/{id}/<команда>; участник — заголовок X-Actor

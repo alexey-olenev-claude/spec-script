@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 step() { printf '\n== %s\n' "$1"; }
-GEN=(out go/domain go/tests go/pg)
+GEN=(out go/domain go/tests go/pg go/api)
 hash() { find "${GEN[@]}" -type f \( -name 'zz_*' -o -path 'out/*' \) | sort | xargs cat | shasum; }
 
 step "Модель (TypeSpec + проверки Spec) -> IR"
@@ -19,9 +19,13 @@ step "Генерация (Markdown, Go)"
 node src/render.ts
 node src/emit-go.ts
 node src/emit-pg.ts
+node src/emit-http.ts
 
 step "Go: vet + тесты из сценариев"
 (cd go && go vet ./... && go test -count=1 ./...)
+
+step "Сценарии через HTTP (DTO, коды ответов, представления)"
+(cd go && SPEC_VIA=http go test -count=1 ./tests/)
 
 step "Сценарии на Postgres (Docker)"
 if [ -n "${SPEC_PG_URL:-}" ] || { command -v docker >/dev/null && docker info >/dev/null 2>&1; }; then
@@ -32,7 +36,7 @@ else
 fi
 
 step "Детерминизм: повторная генерация без изменений"
-h1=$(hash); node src/tsp-to-ir.ts >/dev/null; node src/render.ts >/dev/null; node src/emit-go.ts >/dev/null; node src/emit-pg.ts >/dev/null; h2=$(hash)
+h1=$(hash); node src/tsp-to-ir.ts >/dev/null; node src/render.ts >/dev/null; node src/emit-go.ts >/dev/null; node src/emit-pg.ts >/dev/null; node src/emit-http.ts >/dev/null; h2=$(hash)
 [ "$h1" = "$h2" ] && echo "regen-diff = ∅" || { echo "✖ повторная генерация дала другой результат"; exit 1; }
 
 if [ "${1:-}" = "--ci" ]; then

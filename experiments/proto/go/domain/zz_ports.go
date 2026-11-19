@@ -64,3 +64,36 @@ type Service struct {
 func NewService(uow UnitOfWork, ids specrt.IDs, fx Effects) *Service {
 	return &Service{uow: uow, ids: ids, fx: fx}
 }
+
+// GetInvoice читает агрегат (для API).
+func (s *Service) GetInvoice(ctx context.Context, id string) (*Invoice, error) {
+	var x *Invoice
+	err := s.uow.Do(ctx, func(st Store) error {
+		var err error
+		x, err = st.Invoices().Get(ctx, id)
+		return err
+	})
+	return x, err
+}
+
+// GetPayment читает агрегат (для API).
+func (s *Service) GetPayment(ctx context.Context, id string) (*Payment, error) {
+	var x *Payment
+	err := s.uow.Do(ctx, func(st Store) error {
+		var err error
+		x, err = st.Payments().Get(ctx, id)
+		return err
+	})
+	return x, err
+}
+
+// GetRefund читает агрегат (для API).
+func (s *Service) GetRefund(ctx context.Context, id string) (*Refund, error) {
+	var x *Refund
+	err := s.uow.Do(ctx, func(st Store) error {
+		var err error
+		x, err = st.Refunds().Get(ctx, id)
+		return err
+	})
+	return x, err
+}

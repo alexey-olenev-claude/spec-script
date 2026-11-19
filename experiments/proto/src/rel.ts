@@ -32,13 +32,14 @@ export type Profile = {
     tables?: Record<string, { table?: string; columns?: Record<string, string>; indexes?: string[][] }>;
   };
   events?: { delivery?: 'outbox' };
+  api?: { kind?: 'http' };
 };
 
 export const loadProfile = (path = 'profile.yaml'): Profile =>
   existsSync(path) ? parseYaml(readFileSync(path, 'utf8')) ?? {} : {};
 
 export const snake = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
-const plural = (s: string) => (/[^aeiou]y$/.test(s) ? s.slice(0, -1) + 'ies' : /(s|x|ch|sh)$/.test(s) ? s + 'es' : s + 's');
+export const plural = (s: string) => (/[^aeiou]y$/.test(s) ? s.slice(0, -1) + 'ies' : /(s|x|ch|sh)$/.test(s) ? s + 'es' : s + 's');
 
 export function buildRel(ir: any, profile: Profile): Rel {
   const over = profile.storage?.tables ?? {};

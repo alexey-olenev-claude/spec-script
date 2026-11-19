@@ -6,8 +6,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"specdev/billing/domain"
@@ -20,12 +23,58 @@ type harness struct {
 	ctx context.Context
 	st  store // в памяти или Postgres — см. zz_store_test.go
 	svc *domain.Service
+	api http.Handler // не nil — команды идут через HTTP (SPEC_VIA=http)
 }
 
 func newHarness(t *testing.T) *harness {
 	st := newStore(t)
-	return &harness{t: t, ctx: context.Background(), st: st,
-		svc: domain.NewService(st, specrt.DerivedIDs{}, impl.Effects())}
+	svc := domain.NewService(st, specrt.DerivedIDs{}, impl.Effects())
+	return &harness{t: t, ctx: context.Background(), st: st, svc: svc, api: newAPI(svc)}
+}
+
+// call выполняет команду через HTTP (если включено) или напрямую.
+// По HTTP ошибка восстанавливается из ответа по коду; код ответа должен соответствовать ошибке.
+func (h *harness) call(actor domain.Actor, path, body string, direct func() error) error {
+	h.t.Helper()
+	if h.api == nil {
+		return direct()
+	}
+	rec := h.http(actor, http.MethodPost, path, body)
+	if rec.Code == http.StatusOK {
+		return nil
+	}
+	var b specrt.ErrorBody
+	if err := json.Unmarshal(rec.Body.Bytes(), &b); err != nil || b.Error == "" {
+		h.t.Fatalf("POST %s: %d, тело не ошибка: %s", path, rec.Code, rec.Body)
+	}
+	err := &specrt.DomainError{Code: b.Error}
+	if want, _ := specrt.Status(err); want != rec.Code {
+		h.t.Fatalf("POST %s: ошибка %s пришла с кодом %d, ожидался %d", path, b.Error, rec.Code, want)
+	}
+	return err
+}
+
+func (h *harness) http(actor domain.Actor, method, path, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set(specrt.ActorHeader, string(actor))
+	rec := httptest.NewRecorder()
+	h.api.ServeHTTP(rec, req)
+	return rec
+}
+
+// view сравнивает поля из want с ответом GET (только в режиме HTTP).
+func (h *harness) view(path, want string) {
+	h.t.Helper()
+	if h.api == nil {
+		return
+	}
+	rec := h.http(domain.ActorAccountant, http.MethodGet, path, "")
+	if rec.Code != http.StatusOK {
+		h.t.Fatalf("GET %s: %d %s", path, rec.Code, rec.Body)
+	}
+	var g map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &g)
+	h.fields("GET "+path, g, want)
 }
 
 // patch накладывает JSON поверх структуры (null обнуляет поле).
@@ -43,9 +92,11 @@ func (h *harness) ok(err error) {
 	}
 }
 
+// isErr сравнивает ошибки модели по коду: по HTTP приходит код, а не тот же указатель.
 func (h *harness) isErr(err, want error) {
 	h.t.Helper()
-	if !errors.Is(err, want) {
+	var got, w *specrt.DomainError
+	if !errors.As(err, &got) || !errors.As(want, &w) || got.Code != w.Code {
 		h.t.Fatalf("ожидалась ошибка %v, получено: %v", want, err)
 	}
 	if evs := h.st.Events(); len(evs) != 0 {
@@ -59,13 +110,19 @@ func (h *harness) expect(got any, want string) {
 	if reflect.ValueOf(got).IsNil() {
 		h.t.Fatalf("агрегат не найден, ожидалось %s", want)
 	}
-	var g, w map[string]any
+	var g map[string]any
 	b, _ := json.Marshal(got)
 	_ = json.Unmarshal(b, &g)
+	h.fields("", g, want)
+}
+
+func (h *harness) fields(where string, g map[string]any, want string) {
+	h.t.Helper()
+	var w map[string]any
 	_ = json.Unmarshal([]byte(want), &w)
 	for k, v := range w {
 		if !reflect.DeepEqual(g[k], v) {
-			h.t.Errorf("%s = %v, ожидалось %v", k, g[k], v)
+			h.t.Errorf("%s%s = %v, ожидалось %v", where+" ", k, g[k], v)
 		}
 	}
 }

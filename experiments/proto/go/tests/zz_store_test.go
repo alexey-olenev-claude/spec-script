@@ -3,9 +3,11 @@
 package tests
 
 import (
+	"net/http"
 	"os"
 	"testing"
 
+	"specdev/billing/api"
 	"specdev/billing/domain"
 	"specdev/billing/pg"
 	"specdev/billing/specrt"
@@ -28,4 +30,12 @@ func newStore(t *testing.T) store {
 		return pg.ForTest(t, url)
 	}
 	return domain.NewMemStore()
+}
+
+// newAPI — HTTP API для прогона сценариев через транспорт (SPEC_VIA=http); nil — вызывать сервис напрямую.
+func newAPI(svc *domain.Service) http.Handler {
+	if os.Getenv("SPEC_VIA") == "http" {
+		return api.New(svc)
+	}
+	return nil
 }

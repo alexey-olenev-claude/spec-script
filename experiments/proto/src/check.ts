@@ -82,6 +82,10 @@ type Outcome =
   | { undecided: string }
   | { world: World; created?: { type: string; state: Dict }; events: string[]; branches: string[] };
 
+const ZERO: Record<string, unknown> = { int: 0, boolean: false, string: '', plainDate: '' };
+const zeroParams = (params: Record<string, { type: string; optional?: boolean }> = {}): Dict =>
+  Object.fromEntries(Object.entries(params).filter(([, p]) => !p.optional && p.type in ZERO).map(([k, p]) => [k, ZERO[p.type]]));
+
 function run(world: World, type: string, cmdName: string, args: Dict): Outcome {
   const agg = ir.aggregates[type];
   const cmd = agg.commands[cmdName];
@@ -94,7 +98,8 @@ function run(world: World, type: string, cmdName: string, args: Dict): Outcome {
     if ((cmd.branches || cmd.guards) && r.aggregate !== type && !world[r.aggregate])
       return { error: `в given нет ${r.aggregate} (нужен связи «${name}»)` };
 
-  const c = { ...ctx(agg, state, world), input: args };
+  // неуказанный параметр — нулевое значение по типу, как в Go (необязательный — отсутствует)
+  const c = { ...ctx(agg, state, world), input: { ...zeroParams((cmd as any).params), ...args } };
   for (const g of cmd.guards ?? []) if (!cel(g.expr, c)) return { error: g.error };
 
   const all = branchesOf(cmd);

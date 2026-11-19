@@ -268,7 +268,7 @@ func TestScenario_issue_with_discount(t *testing.T) {
 	h.patch(invoice, `{"discountAmount":200}`)
 	h.st.PutInvoice(invoice)
 	var in domain.IssueInvoiceInput
-	h.patch(&in, `{"dueDate":"2026-12-01","allowPartial":false}`)
+	h.patch(&in, `{"dueDate":"2026-12-01"}`)
 	err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","discountAmount":200,"dueDate":"2026-12-01"}`)

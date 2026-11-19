@@ -195,7 +195,7 @@ then:  error InvoiceEmpty
 
 ```
 given: Invoice { status: Draft, discountAmount: 200 }
-when:  IssueInvoice { dueDate: 2026-12-01, allowPartial: false } by Accountant
+when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
 then:  Invoice { status: Issued, discountAmount: 200, dueDate: 2026-12-01 }
        + InvoiceIssued
 ```

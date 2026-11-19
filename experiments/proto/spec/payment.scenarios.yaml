@@ -103,7 +103,7 @@ scenarios:
     why: Клиент заплатил 1000, не учтя скидку 200. Счёт оплачен, 200 возвращаются.
     given:
       Payment: { status: Received, amount: 1000 }
-      Invoice: { status: Issued, discountAmount: 200 }
+      Invoice: { status: Issued, discountKind: Amount, discountValue: 200 }
     when:
       ProcessPayment:
       by: System

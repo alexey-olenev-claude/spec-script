@@ -49,43 +49,60 @@ then:  error InvoiceLocked
 
 ```
 given: Invoice { status: Draft }
-when:  SetDiscountAmount { amount: 200 } by Accountant
-then:  Invoice { status: Draft, discountAmount: 200, discountPercent: 0 }
+when:  SetDiscount { kind: Amount, value: 200 } by Accountant
+then:  Invoice { status: Draft, discountKind: Amount, discountValue: 200 }
        + DiscountSet
 ```
 
 **Процентная скидка заменяет скидку суммой** — Скидка у счёта одна — новая заменяет прежнюю.
 
 ```
-given: Invoice { status: Draft, discountAmount: 200 }
-when:  SetDiscountPercent { percent: 10 } by Accountant
-then:  Invoice { status: Draft, discountAmount: 0, discountPercent: 10 }
+given: Invoice { status: Draft, discountKind: Amount, discountValue: 200 }
+when:  SetDiscount { kind: Percent, value: 10 } by Accountant
+then:  Invoice { status: Draft, discountKind: Percent, discountValue: 10 }
        + DiscountSet
 ```
 
 **Скидка суммой заменяет процентную**
 
 ```
-given: Invoice { status: Draft, discountPercent: 10 }
-when:  SetDiscountAmount { amount: 300 } by Accountant
-then:  Invoice { status: Draft, discountAmount: 300, discountPercent: 0 }
+given: Invoice { status: Draft, discountKind: Percent, discountValue: 10 }
+when:  SetDiscount { kind: Amount, value: 300 } by Accountant
+then:  Invoice { status: Draft, discountKind: Amount, discountValue: 300 }
        + DiscountSet
 ```
 
 **Скидка 0 убирает скидку**
 
 ```
-given: Invoice { status: Draft, discountPercent: 10 }
-when:  SetDiscountAmount { amount: 0 } by Accountant
-then:  Invoice { status: Draft, discountAmount: 0, discountPercent: 0 }
+given: Invoice { status: Draft, discountKind: Percent, discountValue: 10 }
+when:  SetDiscount { kind: Amount, value: 0 } by Accountant
+then:  Invoice { status: Draft, discountKind: None, discountValue: 0 }
        + DiscountSet
+```
+
+**Убрать скидку явно**
+
+```
+given: Invoice { status: Draft, discountKind: Amount, discountValue: 200 }
+when:  SetDiscount { kind: None, value: 0 } by Accountant
+then:  Invoice { status: Draft, discountKind: None, discountValue: 0 }
+       + DiscountSet
+```
+
+**Без вида скидки значение должно быть 0**
+
+```
+given: Invoice { status: Draft }
+when:  SetDiscount { kind: None, value: 100 } by Accountant
+then:  error InvalidDiscount
 ```
 
 **Скидка больше суммы строк запрещена**
 
 ```
 given: Invoice { status: Draft }
-when:  SetDiscountAmount { amount: 1500 } by Accountant
+when:  SetDiscount { kind: Amount, value: 1500 } by Accountant
 then:  error DiscountTooLarge
 ```
 
@@ -93,7 +110,7 @@ then:  error DiscountTooLarge
 
 ```
 given: Invoice { status: Draft }
-when:  SetDiscountAmount { amount: -100 } by Accountant
+when:  SetDiscount { kind: Amount, value: -100 } by Accountant
 then:  error InvalidDiscount
 ```
 
@@ -101,7 +118,7 @@ then:  error InvalidDiscount
 
 ```
 given: Invoice { status: Draft }
-when:  SetDiscountPercent { percent: 150 } by Accountant
+when:  SetDiscount { kind: Percent, value: 150 } by Accountant
 then:  error InvalidDiscount
 ```
 
@@ -109,7 +126,7 @@ then:  error InvalidDiscount
 
 ```
 given: Invoice { status: Draft }
-when:  SetDiscountPercent { percent: -5 } by Accountant
+when:  SetDiscount { kind: Percent, value: -5 } by Accountant
 then:  error InvalidDiscount
 ```
 
@@ -117,15 +134,7 @@ then:  error InvalidDiscount
 
 ```
 given: Invoice { status: Issued }
-when:  SetDiscountAmount { amount: 200 } by Accountant
-then:  error InvoiceLocked
-```
-
-**В выставленном счёте процентную скидку не назначить**
-
-```
-given: Invoice { status: Issued }
-when:  SetDiscountPercent { percent: 10 } by Accountant
+when:  SetDiscount { kind: Amount, value: 200 } by Accountant
 then:  error InvoiceLocked
 ```
 
@@ -133,15 +142,7 @@ then:  error InvoiceLocked
 
 ```
 given: Invoice { status: PartiallyPaid }
-when:  SetDiscountAmount { amount: 200 } by Accountant
-then:  error InvoiceLocked
-```
-
-**В частично оплаченном счёте процентную скидку не назначить**
-
-```
-given: Invoice { status: PartiallyPaid }
-when:  SetDiscountPercent { percent: 10 } by Accountant
+when:  SetDiscount { kind: Percent, value: 10 } by Accountant
 then:  error InvoiceLocked
 ```
 
@@ -149,15 +150,7 @@ then:  error InvoiceLocked
 
 ```
 given: Invoice { status: Overdue }
-when:  SetDiscountAmount { amount: 200 } by Accountant
-then:  error InvoiceLocked
-```
-
-**В просроченном счёте процентную скидку не назначить**
-
-```
-given: Invoice { status: Overdue }
-when:  SetDiscountPercent { percent: 10 } by Accountant
+when:  SetDiscount { kind: Amount, value: 200 } by Accountant
 then:  error InvoiceLocked
 ```
 
@@ -194,16 +187,21 @@ then:  error InvoiceEmpty
 **Выставить счёт со скидкой**
 
 ```
-given: Invoice { status: Draft, discountAmount: 200 }
+given: Invoice { status: Draft, discountKind: Amount, discountValue: 200 }
 when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
-then:  Invoice { status: Issued, discountAmount: 200, dueDate: 2026-12-01 }
+then:  Invoice {
+  status: Issued,
+  discountKind: Amount,
+  discountValue: 200,
+  dueDate: 2026-12-01
+}
        + InvoiceIssued
 ```
 
 **Со скидкой суммой рассрочку не разрешить** — Скидка суммой даётся только при оплате целиком.
 
 ```
-given: Invoice { status: Draft, discountAmount: 200 }
+given: Invoice { status: Draft, discountKind: Amount, discountValue: 200 }
 when:  IssueInvoice { dueDate: 2026-12-01, allowPartial: true } by Accountant
 then:  error FixedDiscountNoPartial
 ```
@@ -211,16 +209,21 @@ then:  error FixedDiscountNoPartial
 **С процентной скидкой рассрочка разрешена**
 
 ```
-given: Invoice { status: Draft, discountPercent: 10 }
+given: Invoice { status: Draft, discountKind: Percent, discountValue: 10 }
 when:  IssueInvoice { dueDate: 2026-12-01, allowPartial: true } by Accountant
-then:  Invoice { status: Issued, allowPartial: true, discountPercent: 10 }
+then:  Invoice {
+  status: Issued,
+  allowPartial: true,
+  discountKind: Percent,
+  discountValue: 10
+}
        + InvoiceIssued
 ```
 
 **Счёт на ноль после скидки не выставить** — Выставлять клиенту нечего — такой счёт отменяют, а не выставляют.
 
 ```
-given: Invoice { status: Draft, discountPercent: 100 }
+given: Invoice { status: Draft, discountKind: Percent, discountValue: 100 }
 when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
 then:  error InvoiceZeroTotal
 ```
@@ -228,7 +231,7 @@ then:  error InvoiceZeroTotal
 **Скидка суммой на весь счёт — выставить нельзя**
 
 ```
-given: Invoice { status: Draft, discountAmount: 1000 }
+given: Invoice { status: Draft, discountKind: Amount, discountValue: 1000 }
 when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
 then:  error InvoiceZeroTotal
 ```
@@ -292,14 +295,14 @@ then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заме�
 **Скидка переходит в замену** — Клиенту обещана скидка — замена из-за срока её не отменяет.
 
 ```
-given: Invoice { status: Overdue, discountAmount: 200 }
+given: Invoice { status: Overdue, discountKind: Amount, discountValue: 200 }
 when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
 then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
        + создан Invoice {
   status: Issued,
   replaces: inv-1,
-  discountAmount: 200,
-  discountPercent: 0,
+  discountKind: Amount,
+  discountValue: 200,
   dueDate: 2027-01-15
 }
        + InvoiceReplaced
@@ -310,15 +313,21 @@ then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заме�
 
 
 ```
-given: Invoice { status: Overdue, allowPartial: true, discountPercent: 10, paidAmount: 400 }
+given: Invoice {
+  status: Overdue,
+  allowPartial: true,
+  discountKind: Percent,
+  discountValue: 10,
+  paidAmount: 400
+}
 when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
 then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
        + создан Invoice {
   status: PartiallyPaid,
   replaces: inv-1,
   paidAmount: 400,
-  discountAmount: 0,
-  discountPercent: 10
+  discountKind: Percent,
+  discountValue: 10
 }
        + InvoiceReplaced
        + InvoiceIssued
@@ -327,13 +336,20 @@ then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заме�
 **При повторной замене скидка переходит дальше**
 
 ```
-given: Invoice { id: inv-1-r, status: Overdue, replaces: inv-1, discountPercent: 10 }
+given: Invoice {
+  id: inv-1-r,
+  status: Overdue,
+  replaces: inv-1,
+  discountKind: Percent,
+  discountValue: 10
+}
 when:  ReplaceInvoice { dueDate: 2027-02-15 } by Accountant
 then:  Invoice { status: Cancelled, replacedBy: inv-1-r-r, cancelReason: заменён }
        + создан Invoice {
   status: Issued,
   replaces: inv-1-r,
-  discountPercent: 10,
+  discountKind: Percent,
+  discountValue: 10,
   dueDate: 2027-02-15
 }
        + InvoiceReplaced
@@ -418,7 +434,7 @@ then:  Invoice { status: Paid, paidAmount: 1000 }
 **Счёт со скидкой оплачивается суммой после скидки**
 
 ```
-given: Invoice { status: Issued, discountAmount: 200 }
+given: Invoice { status: Issued, discountKind: Amount, discountValue: 200 }
 when:  ApplyPayment { amount: 800 } by System
 then:  Invoice { status: Paid, paidAmount: 800 }
        + InvoicePaid
@@ -434,7 +450,8 @@ given: Invoice {
       { product: Консультация, amount: 1000 },
       { product: Доработка, amount: 333 }
     ],
-  discountPercent: 15
+  discountKind: Percent,
+  discountValue: 15
 }
 when:  ApplyPayment { amount: 1134 } by System
 then:  Invoice { status: Paid, paidAmount: 1134 }
@@ -444,7 +461,7 @@ then:  Invoice { status: Paid, paidAmount: 1134 }
 **Зачислить больше суммы после скидки нельзя**
 
 ```
-given: Invoice { status: Issued, discountAmount: 200 }
+given: Invoice { status: Issued, discountKind: Amount, discountValue: 200 }
 when:  ApplyPayment { amount: 1000 } by System
 then:  error Overpayment
 ```

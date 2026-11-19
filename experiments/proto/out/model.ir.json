@@ -35,10 +35,16 @@
         "paidAmount": {
           "type": "int"
         },
-        "discountAmount": {
-          "type": "int"
+        "discountKind": {
+          "type": "enum",
+          "enum": "DiscountKind",
+          "values": [
+            "None",
+            "Amount",
+            "Percent"
+          ]
         },
-        "discountPercent": {
+        "discountValue": {
           "type": "int"
         },
         "cancelReason": {
@@ -73,7 +79,7 @@
       },
       "derived": {
         "subtotal": "sum(self.lines.map(l, l.amount))",
-        "discount": "self.discountAmount + self.subtotal * self.discountPercent / 100",
+        "discount": "self.discountKind == 'Percent' ? self.subtotal * self.discountValue / 100 : (self.discountKind == 'Amount' ? self.discountValue : 0)",
         "total": "self.subtotal - self.discount",
         "remaining": "self.total - self.paidAmount"
       },
@@ -89,8 +95,8 @@
           "dueDate": "2026-12-01",
           "allowPartial": false,
           "paidAmount": 0,
-          "discountAmount": 0,
-          "discountPercent": 0
+          "discountKind": "None",
+          "discountValue": 0
         },
         "Draft": {
           "dueDate": null
@@ -140,20 +146,24 @@
           "expr": "self.status != 'Paid' || self.paidAmount == self.total"
         },
         {
-          "id": "inv-discount-one",
-          "expr": "self.discountAmount == 0 || self.discountPercent == 0"
+          "id": "inv-discount-value",
+          "expr": "self.discountValue >= 0"
+        },
+        {
+          "id": "inv-discount-none",
+          "expr": "self.discountKind != 'None' || self.discountValue == 0"
         },
         {
           "id": "inv-discount-amount",
-          "expr": "self.discountAmount >= 0 && self.discountAmount <= self.subtotal"
+          "expr": "self.discountKind != 'Amount' || self.discountValue <= self.subtotal"
         },
         {
           "id": "inv-discount-percent",
-          "expr": "self.discountPercent >= 0 && self.discountPercent <= 100"
+          "expr": "self.discountKind != 'Percent' || self.discountValue <= 100"
         },
         {
           "id": "inv-fixed-discount-no-partial",
-          "expr": "!(self.allowPartial && self.discountAmount > 0)"
+          "expr": "!(self.allowPartial && self.discountKind == 'Amount')"
         },
         {
           "id": "inv-issued-positive",
@@ -190,7 +200,7 @@
             }
           }
         },
-        "SetDiscountAmount": {
+        "SetDiscount": {
           "actors": [
             "Accountant"
           ],
@@ -205,11 +215,19 @@
           },
           "guards": [
             {
-              "expr": "input.amount >= 0",
+              "expr": "input.value >= 0",
               "error": "InvalidDiscount"
             },
             {
-              "expr": "input.amount <= self.subtotal",
+              "expr": "input.kind != 'None' || input.value == 0",
+              "error": "InvalidDiscount"
+            },
+            {
+              "expr": "input.kind != 'Percent' || input.value <= 100",
+              "error": "InvalidDiscount"
+            },
+            {
+              "expr": "input.kind != 'Amount' || input.value <= self.subtotal",
               "error": "DiscountTooLarge"
             }
           ],
@@ -217,43 +235,20 @@
             "DiscountSet"
           ],
           "set": {
-            "discountAmount": "input.amount",
-            "discountPercent": "0"
+            "discountKind": "input.value == 0 ? 'None' : input.kind",
+            "discountValue": "input.value"
           },
           "params": {
-            "amount": {
-              "type": "int"
-            }
-          }
-        },
-        "SetDiscountPercent": {
-          "actors": [
-            "Accountant"
-          ],
-          "from": [
-            "Draft"
-          ],
-          "to": "Draft",
-          "forbidden": {
-            "Issued": "InvoiceLocked",
-            "PartiallyPaid": "InvoiceLocked",
-            "Overdue": "InvoiceLocked"
-          },
-          "guards": [
-            {
-              "expr": "input.percent >= 0 && input.percent <= 100",
-              "error": "InvalidDiscount"
-            }
-          ],
-          "emits": [
-            "DiscountSet"
-          ],
-          "set": {
-            "discountPercent": "input.percent",
-            "discountAmount": "0"
-          },
-          "params": {
-            "percent": {
+            "kind": {
+              "type": "enum",
+              "enum": "DiscountKind",
+              "values": [
+                "None",
+                "Amount",
+                "Percent"
+              ]
+            },
+            "value": {
               "type": "int"
             }
           }
@@ -281,7 +276,7 @@
               "error": "InvoiceZeroTotal"
             },
             {
-              "expr": "!input.allowPartial || self.discountAmount == 0",
+              "expr": "!input.allowPartial || self.discountKind != 'Amount'",
               "error": "FixedDiscountNoPartial"
             }
           ],
@@ -334,8 +329,8 @@
                 "copy": [
                   "lines",
                   "allowPartial",
-                  "discountAmount",
-                  "discountPercent"
+                  "discountKind",
+                  "discountValue"
                 ]
               }
             },
@@ -357,8 +352,8 @@
                   "lines",
                   "allowPartial",
                   "paidAmount",
-                  "discountAmount",
-                  "discountPercent"
+                  "discountKind",
+                  "discountValue"
                 ]
               }
             }
@@ -679,6 +674,11 @@
       "Overdue",
       "Paid",
       "Cancelled"
+    ],
+    "DiscountKind": [
+      "None",
+      "Amount",
+      "Percent"
     ],
     "PaymentStatus": [
       "Received",

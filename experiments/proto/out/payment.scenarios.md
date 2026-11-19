@@ -76,7 +76,7 @@ then:  Payment { status: Applied }
 
 ```
 given: Payment { status: Received, amount: 1000 }
-       Invoice { status: Issued, discountAmount: 200 }
+       Invoice { status: Issued, discountKind: Amount, discountValue: 200 }
 when:  ProcessPayment by System
 then:  Payment { status: Applied }
        + Invoice { status: Paid, paidAmount: 800 }

@@ -14,9 +14,19 @@ func (x *Invoice) Subtotal() int64 {
 	return specrt.Sum(specrt.Map(x.Lines, func(l InvoiceLine) int64 { return l.Amount }))
 }
 
-// Discount = self.discountAmount + self.subtotal * self.discountPercent / 100
+// Discount = self.discountKind == 'Percent' ? self.subtotal * self.discountValue / 100 : (self.discountKind == 'Amount' ? self.discountValue : 0)
 func (x *Invoice) Discount() int64 {
-	return x.DiscountAmount + ((x.Subtotal() * x.DiscountPercent) / 100)
+	return func() int64 {
+		if x.DiscountKind == DiscountKindPercent {
+			return (x.Subtotal() * x.DiscountValue) / 100
+		}
+		return func() int64 {
+			if x.DiscountKind == DiscountKindAmount {
+				return x.DiscountValue
+			}
+			return 0
+		}()
+	}()
 }
 
 // Total = self.subtotal - self.discount
@@ -62,20 +72,24 @@ func checkInvoice(x *Invoice) error {
 	if !((x.Status != InvoiceStatusPaid) || (x.PaidAmount == x.Total())) {
 		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-paid-full"}
 	}
-	// self.discountAmount == 0 || self.discountPercent == 0
-	if !((x.DiscountAmount == 0) || (x.DiscountPercent == 0)) {
-		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-discount-one"}
+	// self.discountValue >= 0
+	if !(x.DiscountValue >= 0) {
+		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-discount-value"}
 	}
-	// self.discountAmount >= 0 && self.discountAmount <= self.subtotal
-	if !((x.DiscountAmount >= 0) && (x.DiscountAmount <= x.Subtotal())) {
+	// self.discountKind != 'None' || self.discountValue == 0
+	if !((x.DiscountKind != DiscountKindNone) || (x.DiscountValue == 0)) {
+		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-discount-none"}
+	}
+	// self.discountKind != 'Amount' || self.discountValue <= self.subtotal
+	if !((x.DiscountKind != DiscountKindAmount) || (x.DiscountValue <= x.Subtotal())) {
 		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-discount-amount"}
 	}
-	// self.discountPercent >= 0 && self.discountPercent <= 100
-	if !((x.DiscountPercent >= 0) && (x.DiscountPercent <= 100)) {
+	// self.discountKind != 'Percent' || self.discountValue <= 100
+	if !((x.DiscountKind != DiscountKindPercent) || (x.DiscountValue <= 100)) {
 		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-discount-percent"}
 	}
-	// !(self.allowPartial && self.discountAmount > 0)
-	if !(!(x.AllowPartial && (x.DiscountAmount > 0))) {
+	// !(self.allowPartial && self.discountKind == 'Amount')
+	if !(!(x.AllowPartial && (x.DiscountKind == DiscountKindAmount))) {
 		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-fixed-discount-no-partial"}
 	}
 	// self.status in ['Draft', 'Cancelled'] || self.total > 0
@@ -92,7 +106,7 @@ func checkInvoice(x *Invoice) error {
 // SampleInvoice — образец агрегата в нужном статусе (база + отличия для статуса).
 func SampleInvoice(status InvoiceStatus) *Invoice {
 	x := &Invoice{}
-	mustJSON(x, `{"id":"inv-1","lines":[{"product":"Консультация","amount":1000}],"dueDate":"2026-12-01","allowPartial":false,"paidAmount":0,"discountAmount":0,"discountPercent":0}`)
+	mustJSON(x, `{"id":"inv-1","lines":[{"product":"Консультация","amount":1000}],"dueDate":"2026-12-01","allowPartial":false,"paidAmount":0,"discountKind":"None","discountValue":0}`)
 	switch status {
 	case InvoiceStatusDraft:
 		mustJSON(x, `{"dueDate":null}`)
@@ -166,19 +180,20 @@ func (s *Service) addLine(ctx context.Context, st Store, actor Actor, x *Invoice
 	return events, nil
 }
 
-type SetDiscountAmountInput struct {
-	Amount int64 `json:"amount"`
+type SetDiscountInput struct {
+	Kind  DiscountKind `json:"kind"`
+	Value int64        `json:"value"`
 }
 
-// SetDiscountAmount: Draft → Draft.
-func (s *Service) SetDiscountAmount(ctx context.Context, actor Actor, id string, in SetDiscountAmountInput) error {
+// SetDiscount: Draft → Draft.
+func (s *Service) SetDiscount(ctx context.Context, actor Actor, id string, in SetDiscountInput) error {
 	var events []specrt.Event
 	err := s.uow.Do(ctx, func(st Store) error {
 		x, err := st.Invoices().Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		events, err = s.setDiscountAmount(ctx, st, actor, x, in)
+		events, err = s.setDiscount(ctx, st, actor, x, in)
 		return err
 	})
 	if err != nil {
@@ -187,7 +202,7 @@ func (s *Service) SetDiscountAmount(ctx context.Context, actor Actor, id string,
 	return s.pub.Publish(ctx, events)
 }
 
-func (s *Service) setDiscountAmount(ctx context.Context, st Store, actor Actor, x *Invoice, in SetDiscountAmountInput) ([]specrt.Event, error) {
+func (s *Service) setDiscount(ctx context.Context, st Store, actor Actor, x *Invoice, in SetDiscountInput) ([]specrt.Event, error) {
 	if !specrt.OneOf(actor, ActorAccountant) {
 		return nil, specrt.ErrActorNotAllowed
 	}
@@ -201,84 +216,34 @@ func (s *Service) setDiscountAmount(ctx context.Context, st Store, actor Actor, 
 		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
-	// input.amount >= 0
-	if !(in.Amount >= 0) {
+	// input.value >= 0
+	if !(in.Value >= 0) {
 		return nil, ErrInvalidDiscount
 	}
-	// input.amount <= self.subtotal
-	if !(in.Amount <= x.Subtotal()) {
+	// input.kind != 'None' || input.value == 0
+	if !((in.Kind != DiscountKindNone) || (in.Value == 0)) {
+		return nil, ErrInvalidDiscount
+	}
+	// input.kind != 'Percent' || input.value <= 100
+	if !((in.Kind != DiscountKindPercent) || (in.Value <= 100)) {
+		return nil, ErrInvalidDiscount
+	}
+	// input.kind != 'Amount' || input.value <= self.subtotal
+	if !((in.Kind != DiscountKindAmount) || (in.Value <= x.Subtotal())) {
 		return nil, ErrDiscountTooLarge
 	}
 	var events []specrt.Event
 	var created []func() error
 
-	var setDiscountAmount int64 = in.Amount // discountAmount = input.amount
-	var setDiscountPercent int64 = 0        // discountPercent = 0
-	x.DiscountAmount = setDiscountAmount
-	x.DiscountPercent = setDiscountPercent
-	x.Status = InvoiceStatusDraft
-	events = append(events, specrt.Event{Name: "DiscountSet", Aggregate: "Invoice", ID: x.ID})
-
-	if err := checkInvoice(x); err != nil {
-		return nil, err
-	}
-	if err := st.Invoices().Save(ctx, x); err != nil {
-		return nil, err
-	}
-	for _, create := range created {
-		if err := create(); err != nil {
-			return nil, err
+	var setDiscountKind DiscountKind = func() DiscountKind {
+		if in.Value == 0 {
+			return DiscountKindNone
 		}
-	}
-	return events, nil
-}
-
-type SetDiscountPercentInput struct {
-	Percent int64 `json:"percent"`
-}
-
-// SetDiscountPercent: Draft → Draft.
-func (s *Service) SetDiscountPercent(ctx context.Context, actor Actor, id string, in SetDiscountPercentInput) error {
-	var events []specrt.Event
-	err := s.uow.Do(ctx, func(st Store) error {
-		x, err := st.Invoices().Get(ctx, id)
-		if err != nil {
-			return err
-		}
-		events, err = s.setDiscountPercent(ctx, st, actor, x, in)
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	return s.pub.Publish(ctx, events)
-}
-
-func (s *Service) setDiscountPercent(ctx context.Context, st Store, actor Actor, x *Invoice, in SetDiscountPercentInput) ([]specrt.Event, error) {
-	if !specrt.OneOf(actor, ActorAccountant) {
-		return nil, specrt.ErrActorNotAllowed
-	}
-	switch x.Status {
-	case InvoiceStatusDraft:
-	case InvoiceStatusIssued, InvoiceStatusPartiallyPaid, InvoiceStatusOverdue:
-		return nil, ErrInvoiceLocked
-	case InvoiceStatusPaid, InvoiceStatusCancelled:
-		return nil, ErrInvalidState
-	default:
-		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
-	}
-
-	// input.percent >= 0 && input.percent <= 100
-	if !((in.Percent >= 0) && (in.Percent <= 100)) {
-		return nil, ErrInvalidDiscount
-	}
-	var events []specrt.Event
-	var created []func() error
-
-	var setDiscountPercent int64 = in.Percent // discountPercent = input.percent
-	var setDiscountAmount int64 = 0           // discountAmount = 0
-	x.DiscountPercent = setDiscountPercent
-	x.DiscountAmount = setDiscountAmount
+		return in.Kind
+	}() // discountKind = input.value == 0 ? 'None' : input.kind
+	var setDiscountValue int64 = in.Value // discountValue = input.value
+	x.DiscountKind = setDiscountKind
+	x.DiscountValue = setDiscountValue
 	x.Status = InvoiceStatusDraft
 	events = append(events, specrt.Event{Name: "DiscountSet", Aggregate: "Invoice", ID: x.ID})
 
@@ -340,8 +305,8 @@ func (s *Service) issueInvoice(ctx context.Context, st Store, actor Actor, x *In
 	if !(x.Total() > 0) {
 		return nil, ErrInvoiceZeroTotal
 	}
-	// !input.allowPartial || self.discountAmount == 0
-	if !(!in.AllowPartial || (x.DiscountAmount == 0)) {
+	// !input.allowPartial || self.discountKind != 'Amount'
+	if !(!in.AllowPartial || (x.DiscountKind != DiscountKindAmount)) {
 		return nil, ErrFixedDiscountNoPartial
 	}
 	var events []specrt.Event
@@ -413,8 +378,8 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 		n.Replaces = &x.ID
 		n.Lines = *specrt.Clone(&x.Lines)
 		n.AllowPartial = *specrt.Clone(&x.AllowPartial)
-		n.DiscountAmount = *specrt.Clone(&x.DiscountAmount)
-		n.DiscountPercent = *specrt.Clone(&x.DiscountPercent)
+		n.DiscountKind = *specrt.Clone(&x.DiscountKind)
+		n.DiscountValue = *specrt.Clone(&x.DiscountValue)
 		if err := s.fx.Invoice.ReplaceInvoice(x, n, in); err != nil {
 			return nil, err
 		}
@@ -435,8 +400,8 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 		n.Lines = *specrt.Clone(&x.Lines)
 		n.AllowPartial = *specrt.Clone(&x.AllowPartial)
 		n.PaidAmount = *specrt.Clone(&x.PaidAmount)
-		n.DiscountAmount = *specrt.Clone(&x.DiscountAmount)
-		n.DiscountPercent = *specrt.Clone(&x.DiscountPercent)
+		n.DiscountKind = *specrt.Clone(&x.DiscountKind)
+		n.DiscountValue = *specrt.Clone(&x.DiscountValue)
 		if err := s.fx.Invoice.ReplaceInvoice(x, n, in); err != nil {
 			return nil, err
 		}

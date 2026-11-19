@@ -62,11 +62,11 @@ func TestScenario_discount_amount(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
 	h.st.PutInvoice(invoice)
-	var in domain.SetDiscountAmountInput
-	h.patch(&in, `{"amount":200}`)
-	err := h.svc.SetDiscountAmount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	var in domain.SetDiscountInput
+	h.patch(&in, `{"kind":"Amount","value":200}`)
+	err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
-	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","discountAmount":200,"discountPercent":0}`)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","discountKind":"Amount","discountValue":200}`)
 	h.events("DiscountSet")
 }
 
@@ -74,13 +74,13 @@ func TestScenario_discount_amount(t *testing.T) {
 func TestScenario_discount_percent(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
-	h.patch(invoice, `{"discountAmount":200}`)
+	h.patch(invoice, `{"discountKind":"Amount","discountValue":200}`)
 	h.st.PutInvoice(invoice)
-	var in domain.SetDiscountPercentInput
-	h.patch(&in, `{"percent":10}`)
-	err := h.svc.SetDiscountPercent(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	var in domain.SetDiscountInput
+	h.patch(&in, `{"kind":"Percent","value":10}`)
+	err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
-	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","discountAmount":0,"discountPercent":10}`)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","discountKind":"Percent","discountValue":10}`)
 	h.events("DiscountSet")
 }
 
@@ -88,13 +88,13 @@ func TestScenario_discount_percent(t *testing.T) {
 func TestScenario_discount_amount_replaces_percent(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
-	h.patch(invoice, `{"discountPercent":10}`)
+	h.patch(invoice, `{"discountKind":"Percent","discountValue":10}`)
 	h.st.PutInvoice(invoice)
-	var in domain.SetDiscountAmountInput
-	h.patch(&in, `{"amount":300}`)
-	err := h.svc.SetDiscountAmount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	var in domain.SetDiscountInput
+	h.patch(&in, `{"kind":"Amount","value":300}`)
+	err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
-	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","discountAmount":300,"discountPercent":0}`)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","discountKind":"Amount","discountValue":300}`)
 	h.events("DiscountSet")
 }
 
@@ -102,14 +102,39 @@ func TestScenario_discount_amount_replaces_percent(t *testing.T) {
 func TestScenario_discount_remove(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
-	h.patch(invoice, `{"discountPercent":10}`)
+	h.patch(invoice, `{"discountKind":"Percent","discountValue":10}`)
 	h.st.PutInvoice(invoice)
-	var in domain.SetDiscountAmountInput
-	h.patch(&in, `{"amount":0}`)
-	err := h.svc.SetDiscountAmount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	var in domain.SetDiscountInput
+	h.patch(&in, `{"kind":"Amount","value":0}`)
+	err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
-	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","discountAmount":0,"discountPercent":0}`)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","discountKind":"None","discountValue":0}`)
 	h.events("DiscountSet")
+}
+
+// Убрать скидку явно
+func TestScenario_discount_remove_none(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.patch(invoice, `{"discountKind":"Amount","discountValue":200}`)
+	h.st.PutInvoice(invoice)
+	var in domain.SetDiscountInput
+	h.patch(&in, `{"kind":"None","value":0}`)
+	err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","discountKind":"None","discountValue":0}`)
+	h.events("DiscountSet")
+}
+
+// Без вида скидки значение должно быть 0
+func TestScenario_discount_none_with_value(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.st.PutInvoice(invoice)
+	var in domain.SetDiscountInput
+	h.patch(&in, `{"kind":"None","value":100}`)
+	err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	h.isErr(err, domain.ErrInvalidDiscount)
 }
 
 // Скидка больше суммы строк запрещена
@@ -117,9 +142,9 @@ func TestScenario_discount_too_large(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
 	h.st.PutInvoice(invoice)
-	var in domain.SetDiscountAmountInput
-	h.patch(&in, `{"amount":1500}`)
-	err := h.svc.SetDiscountAmount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	var in domain.SetDiscountInput
+	h.patch(&in, `{"kind":"Amount","value":1500}`)
+	err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.isErr(err, domain.ErrDiscountTooLarge)
 }
 
@@ -128,9 +153,9 @@ func TestScenario_discount_negative(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
 	h.st.PutInvoice(invoice)
-	var in domain.SetDiscountAmountInput
-	h.patch(&in, `{"amount":-100}`)
-	err := h.svc.SetDiscountAmount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	var in domain.SetDiscountInput
+	h.patch(&in, `{"kind":"Amount","value":-100}`)
+	err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.isErr(err, domain.ErrInvalidDiscount)
 }
 
@@ -139,9 +164,9 @@ func TestScenario_discount_percent_over_100(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
 	h.st.PutInvoice(invoice)
-	var in domain.SetDiscountPercentInput
-	h.patch(&in, `{"percent":150}`)
-	err := h.svc.SetDiscountPercent(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	var in domain.SetDiscountInput
+	h.patch(&in, `{"kind":"Percent","value":150}`)
+	err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.isErr(err, domain.ErrInvalidDiscount)
 }
 
@@ -150,9 +175,9 @@ func TestScenario_discount_percent_negative(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
 	h.st.PutInvoice(invoice)
-	var in domain.SetDiscountPercentInput
-	h.patch(&in, `{"percent":-5}`)
-	err := h.svc.SetDiscountPercent(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	var in domain.SetDiscountInput
+	h.patch(&in, `{"kind":"Percent","value":-5}`)
+	err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.isErr(err, domain.ErrInvalidDiscount)
 }
 
@@ -161,20 +186,9 @@ func TestScenario_discount_issued(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
 	h.st.PutInvoice(invoice)
-	var in domain.SetDiscountAmountInput
-	h.patch(&in, `{"amount":200}`)
-	err := h.svc.SetDiscountAmount(h.ctx, domain.ActorAccountant, invoice.ID, in)
-	h.isErr(err, domain.ErrInvoiceLocked)
-}
-
-// В выставленном счёте процентную скидку не назначить
-func TestScenario_discount_issued_percent(t *testing.T) {
-	h := newHarness(t)
-	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
-	h.st.PutInvoice(invoice)
-	var in domain.SetDiscountPercentInput
-	h.patch(&in, `{"percent":10}`)
-	err := h.svc.SetDiscountPercent(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	var in domain.SetDiscountInput
+	h.patch(&in, `{"kind":"Amount","value":200}`)
+	err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.isErr(err, domain.ErrInvoiceLocked)
 }
 
@@ -183,20 +197,9 @@ func TestScenario_discount_partially_paid(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusPartiallyPaid)
 	h.st.PutInvoice(invoice)
-	var in domain.SetDiscountAmountInput
-	h.patch(&in, `{"amount":200}`)
-	err := h.svc.SetDiscountAmount(h.ctx, domain.ActorAccountant, invoice.ID, in)
-	h.isErr(err, domain.ErrInvoiceLocked)
-}
-
-// В частично оплаченном счёте процентную скидку не назначить
-func TestScenario_discount_partially_paid_percent(t *testing.T) {
-	h := newHarness(t)
-	invoice := domain.SampleInvoice(domain.InvoiceStatusPartiallyPaid)
-	h.st.PutInvoice(invoice)
-	var in domain.SetDiscountPercentInput
-	h.patch(&in, `{"percent":10}`)
-	err := h.svc.SetDiscountPercent(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	var in domain.SetDiscountInput
+	h.patch(&in, `{"kind":"Percent","value":10}`)
+	err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.isErr(err, domain.ErrInvoiceLocked)
 }
 
@@ -205,20 +208,9 @@ func TestScenario_discount_overdue(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
 	h.st.PutInvoice(invoice)
-	var in domain.SetDiscountAmountInput
-	h.patch(&in, `{"amount":200}`)
-	err := h.svc.SetDiscountAmount(h.ctx, domain.ActorAccountant, invoice.ID, in)
-	h.isErr(err, domain.ErrInvoiceLocked)
-}
-
-// В просроченном счёте процентную скидку не назначить
-func TestScenario_discount_overdue_percent(t *testing.T) {
-	h := newHarness(t)
-	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
-	h.st.PutInvoice(invoice)
-	var in domain.SetDiscountPercentInput
-	h.patch(&in, `{"percent":10}`)
-	err := h.svc.SetDiscountPercent(h.ctx, domain.ActorAccountant, invoice.ID, in)
+	var in domain.SetDiscountInput
+	h.patch(&in, `{"kind":"Amount","value":200}`)
+	err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.isErr(err, domain.ErrInvoiceLocked)
 }
 
@@ -265,13 +257,13 @@ func TestScenario_issue_empty(t *testing.T) {
 func TestScenario_issue_with_discount(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
-	h.patch(invoice, `{"discountAmount":200}`)
+	h.patch(invoice, `{"discountKind":"Amount","discountValue":200}`)
 	h.st.PutInvoice(invoice)
 	var in domain.IssueInvoiceInput
 	h.patch(&in, `{"dueDate":"2026-12-01"}`)
 	err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
-	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","discountAmount":200,"dueDate":"2026-12-01"}`)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","discountKind":"Amount","discountValue":200,"dueDate":"2026-12-01"}`)
 	h.events("InvoiceIssued")
 }
 
@@ -279,7 +271,7 @@ func TestScenario_issue_with_discount(t *testing.T) {
 func TestScenario_issue_fixed_discount_partial(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
-	h.patch(invoice, `{"discountAmount":200}`)
+	h.patch(invoice, `{"discountKind":"Amount","discountValue":200}`)
 	h.st.PutInvoice(invoice)
 	var in domain.IssueInvoiceInput
 	h.patch(&in, `{"dueDate":"2026-12-01","allowPartial":true}`)
@@ -291,13 +283,13 @@ func TestScenario_issue_fixed_discount_partial(t *testing.T) {
 func TestScenario_issue_percent_discount_partial(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
-	h.patch(invoice, `{"discountPercent":10}`)
+	h.patch(invoice, `{"discountKind":"Percent","discountValue":10}`)
 	h.st.PutInvoice(invoice)
 	var in domain.IssueInvoiceInput
 	h.patch(&in, `{"dueDate":"2026-12-01","allowPartial":true}`)
 	err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
-	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","allowPartial":true,"discountPercent":10}`)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","allowPartial":true,"discountKind":"Percent","discountValue":10}`)
 	h.events("InvoiceIssued")
 }
 
@@ -305,7 +297,7 @@ func TestScenario_issue_percent_discount_partial(t *testing.T) {
 func TestScenario_issue_zero_total(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
-	h.patch(invoice, `{"discountPercent":100}`)
+	h.patch(invoice, `{"discountKind":"Percent","discountValue":100}`)
 	h.st.PutInvoice(invoice)
 	var in domain.IssueInvoiceInput
 	h.patch(&in, `{"dueDate":"2026-12-01"}`)
@@ -317,7 +309,7 @@ func TestScenario_issue_zero_total(t *testing.T) {
 func TestScenario_issue_zero_total_amount(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
-	h.patch(invoice, `{"discountAmount":1000}`)
+	h.patch(invoice, `{"discountKind":"Amount","discountValue":1000}`)
 	h.st.PutInvoice(invoice)
 	var in domain.IssueInvoiceInput
 	h.patch(&in, `{"dueDate":"2026-12-01"}`)
@@ -391,14 +383,14 @@ func TestScenario_replace_with_payments(t *testing.T) {
 func TestScenario_replace_discount_kept(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
-	h.patch(invoice, `{"discountAmount":200}`)
+	h.patch(invoice, `{"discountKind":"Amount","discountValue":200}`)
 	h.st.PutInvoice(invoice)
 	var in domain.ReplaceInvoiceInput
 	h.patch(&in, `{"dueDate":"2027-01-15"}`)
 	err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
-	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1","discountAmount":200,"discountPercent":0,"dueDate":"2027-01-15"}`)
+	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1","discountKind":"Amount","discountValue":200,"dueDate":"2027-01-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued")
 }
 
@@ -407,14 +399,14 @@ func TestScenario_replace_discount_kept(t *testing.T) {
 func TestScenario_replace_discount_percent_with_payments(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
-	h.patch(invoice, `{"allowPartial":true,"discountPercent":10,"paidAmount":400}`)
+	h.patch(invoice, `{"allowPartial":true,"discountKind":"Percent","discountValue":10,"paidAmount":400}`)
 	h.st.PutInvoice(invoice)
 	var in domain.ReplaceInvoiceInput
 	h.patch(&in, `{"dueDate":"2027-01-15"}`)
 	err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
-	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"discountAmount":0,"discountPercent":10}`)
+	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"discountKind":"Percent","discountValue":10}`)
 	h.events("InvoiceReplaced", "InvoiceIssued")
 }
 
@@ -422,14 +414,14 @@ func TestScenario_replace_discount_percent_with_payments(t *testing.T) {
 func TestScenario_replace_discount_chain(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
-	h.patch(invoice, `{"id":"inv-1-r","replaces":"inv-1","discountPercent":10}`)
+	h.patch(invoice, `{"id":"inv-1-r","replaces":"inv-1","discountKind":"Percent","discountValue":10}`)
 	h.st.PutInvoice(invoice)
 	var in domain.ReplaceInvoiceInput
 	h.patch(&in, `{"dueDate":"2027-02-15"}`)
 	err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r-r","cancelReason":"заменён"}`)
-	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1-r","discountPercent":10,"dueDate":"2027-02-15"}`)
+	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1-r","discountKind":"Percent","discountValue":10,"dueDate":"2027-02-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued")
 }
 
@@ -540,7 +532,7 @@ func TestScenario_pay_rest(t *testing.T) {
 func TestScenario_pay_discount(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
-	h.patch(invoice, `{"discountAmount":200}`)
+	h.patch(invoice, `{"discountKind":"Amount","discountValue":200}`)
 	h.st.PutInvoice(invoice)
 	var in domain.ApplyPaymentInput
 	h.patch(&in, `{"amount":800}`)
@@ -554,7 +546,7 @@ func TestScenario_pay_discount(t *testing.T) {
 func TestScenario_pay_discount_percent_rounding(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
-	h.patch(invoice, `{"lines":[{"product":"Консультация","amount":1000},{"product":"Доработка","amount":333}],"discountPercent":15}`)
+	h.patch(invoice, `{"lines":[{"product":"Консультация","amount":1000},{"product":"Доработка","amount":333}],"discountKind":"Percent","discountValue":15}`)
 	h.st.PutInvoice(invoice)
 	var in domain.ApplyPaymentInput
 	h.patch(&in, `{"amount":1134}`)
@@ -568,7 +560,7 @@ func TestScenario_pay_discount_percent_rounding(t *testing.T) {
 func TestScenario_pay_discount_overpay(t *testing.T) {
 	h := newHarness(t)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
-	h.patch(invoice, `{"discountAmount":200}`)
+	h.patch(invoice, `{"discountKind":"Amount","discountValue":200}`)
 	h.st.PutInvoice(invoice)
 	var in domain.ApplyPaymentInput
 	h.patch(&in, `{"amount":1000}`)
@@ -800,7 +792,7 @@ func TestScenario_payment_discount_excess(t *testing.T) {
 	h.patch(payment, `{"amount":1000}`)
 	h.st.PutPayment(payment)
 	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
-	h.patch(invoice, `{"discountAmount":200}`)
+	h.patch(invoice, `{"discountKind":"Amount","discountValue":200}`)
 	h.st.PutInvoice(invoice)
 	var in domain.ProcessPaymentInput
 	err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)

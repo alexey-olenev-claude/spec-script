@@ -3,17 +3,22 @@
 package api
 
 import (
+	_ "embed"
 	"net/http"
 
 	"specdev/billing/domain"
 	"specdev/billing/specrt"
 )
 
+//go:embed zz_openapi.json
+var openapi []byte
+
 // Участники, которые могут прийти по HTTP (System — только изнутри).
 var external = []domain.Actor{domain.ActorAccountant}
 
 // New — HTTP API сервиса.
 //
+//	GET  /openapi.json
 //	GET  /invoices/{id}
 //	GET  /payments/{id}
 //	GET  /refunds/{id}
@@ -24,6 +29,10 @@ var external = []domain.Actor{domain.ActorAccountant}
 //	POST /invoices/{id}/cancel
 func New(svc *domain.Service) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /openapi.json", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(openapi)
+	})
 	mux.HandleFunc("GET /invoices/{id}", getInvoice(svc))
 	mux.HandleFunc("GET /payments/{id}", getPayment(svc))
 	mux.HandleFunc("GET /refunds/{id}", getRefund(svc))
@@ -33,6 +42,12 @@ func New(svc *domain.Service) http.Handler {
 	mux.HandleFunc("POST /invoices/{id}/replace", replaceInvoice(svc))
 	mux.HandleFunc("POST /invoices/{id}/cancel", cancelInvoice(svc))
 	return mux
+}
+
+// writeInvoice — представление с версией в ETag.
+func writeInvoice(w http.ResponseWriter, code int, x *domain.Invoice) {
+	w.Header().Set("ETag", specrt.ETag(x.Version))
+	specrt.WriteJSON(w, code, invoiceView(x))
 }
 
 func getInvoice(svc *domain.Service) http.HandlerFunc {
@@ -46,8 +61,14 @@ func getInvoice(svc *domain.Service) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		specrt.WriteJSON(w, http.StatusOK, invoiceView(x))
+		writeInvoice(w, http.StatusOK, x)
 	}
+}
+
+// writePayment — представление с версией в ETag.
+func writePayment(w http.ResponseWriter, code int, x *domain.Payment) {
+	w.Header().Set("ETag", specrt.ETag(x.Version))
+	specrt.WriteJSON(w, code, paymentView(x))
 }
 
 func getPayment(svc *domain.Service) http.HandlerFunc {
@@ -61,8 +82,14 @@ func getPayment(svc *domain.Service) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		specrt.WriteJSON(w, http.StatusOK, paymentView(x))
+		writePayment(w, http.StatusOK, x)
 	}
+}
+
+// writeRefund — представление с версией в ETag.
+func writeRefund(w http.ResponseWriter, code int, x *domain.Refund) {
+	w.Header().Set("ETag", specrt.ETag(x.Version))
+	specrt.WriteJSON(w, code, refundView(x))
 }
 
 func getRefund(svc *domain.Service) http.HandlerFunc {
@@ -76,14 +103,19 @@ func getRefund(svc *domain.Service) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		specrt.WriteJSON(w, http.StatusOK, refundView(x))
+		writeRefund(w, http.StatusOK, x)
 	}
 }
 
-// addLine: POST /invoices/{id}/add-line -> AddLine; ответ — InvoiceView после команды.
+// addLine: POST /invoices/{id}/add-line -> AddLine.
 func addLine(svc *domain.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actor, err := specrt.Actor(r, external...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -99,7 +131,8 @@ func addLine(svc *domain.Service) http.HandlerFunc {
 			return
 		}
 		id := r.PathValue("id")
-		if err := svc.AddLine(r.Context(), actor, id, in); err != nil {
+		_, err = svc.AddLine(r.Context(), actor, id, in, opts...)
+		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
@@ -108,14 +141,19 @@ func addLine(svc *domain.Service) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		specrt.WriteJSON(w, http.StatusOK, invoiceView(x))
+		writeInvoice(w, http.StatusOK, x)
 	}
 }
 
-// setDiscount: POST /invoices/{id}/set-discount -> SetDiscount; ответ — InvoiceView после команды.
+// setDiscount: POST /invoices/{id}/set-discount -> SetDiscount.
 func setDiscount(svc *domain.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actor, err := specrt.Actor(r, external...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -131,7 +169,8 @@ func setDiscount(svc *domain.Service) http.HandlerFunc {
 			return
 		}
 		id := r.PathValue("id")
-		if err := svc.SetDiscount(r.Context(), actor, id, in); err != nil {
+		_, err = svc.SetDiscount(r.Context(), actor, id, in, opts...)
+		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
@@ -140,14 +179,19 @@ func setDiscount(svc *domain.Service) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		specrt.WriteJSON(w, http.StatusOK, invoiceView(x))
+		writeInvoice(w, http.StatusOK, x)
 	}
 }
 
-// issueInvoice: POST /invoices/{id}/issue -> IssueInvoice; ответ — InvoiceView после команды.
+// issueInvoice: POST /invoices/{id}/issue -> IssueInvoice.
 func issueInvoice(svc *domain.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actor, err := specrt.Actor(r, external...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -163,7 +207,8 @@ func issueInvoice(svc *domain.Service) http.HandlerFunc {
 			return
 		}
 		id := r.PathValue("id")
-		if err := svc.IssueInvoice(r.Context(), actor, id, in); err != nil {
+		_, err = svc.IssueInvoice(r.Context(), actor, id, in, opts...)
+		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
@@ -172,14 +217,19 @@ func issueInvoice(svc *domain.Service) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		specrt.WriteJSON(w, http.StatusOK, invoiceView(x))
+		writeInvoice(w, http.StatusOK, x)
 	}
 }
 
-// replaceInvoice: POST /invoices/{id}/replace -> ReplaceInvoice; ответ — InvoiceView после команды.
+// replaceInvoice: POST /invoices/{id}/replace -> ReplaceInvoice.
 func replaceInvoice(svc *domain.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actor, err := specrt.Actor(r, external...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -195,8 +245,20 @@ func replaceInvoice(svc *domain.Service) http.HandlerFunc {
 			return
 		}
 		id := r.PathValue("id")
-		if err := svc.ReplaceInvoice(r.Context(), actor, id, in); err != nil {
+		out, err := svc.ReplaceInvoice(r.Context(), actor, id, in, opts...)
+		if err != nil {
 			specrt.WriteError(w, err)
+			return
+		}
+		// создан агрегат — 201, Location и его представление; иначе — InvoiceView после команды
+		if cid, ok := out.CreatedOf("Invoice"); ok {
+			n, err := svc.GetInvoice(r.Context(), cid)
+			if err != nil {
+				specrt.WriteError(w, err)
+				return
+			}
+			w.Header().Set("Location", "/invoices/"+cid)
+			writeInvoice(w, http.StatusCreated, n)
 			return
 		}
 		x, err := svc.GetInvoice(r.Context(), id)
@@ -204,14 +266,19 @@ func replaceInvoice(svc *domain.Service) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		specrt.WriteJSON(w, http.StatusOK, invoiceView(x))
+		writeInvoice(w, http.StatusOK, x)
 	}
 }
 
-// cancelInvoice: POST /invoices/{id}/cancel -> CancelInvoice; ответ — InvoiceView после команды.
+// cancelInvoice: POST /invoices/{id}/cancel -> CancelInvoice.
 func cancelInvoice(svc *domain.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actor, err := specrt.Actor(r, external...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -227,7 +294,8 @@ func cancelInvoice(svc *domain.Service) http.HandlerFunc {
 			return
 		}
 		id := r.PathValue("id")
-		if err := svc.CancelInvoice(r.Context(), actor, id, in); err != nil {
+		_, err = svc.CancelInvoice(r.Context(), actor, id, in, opts...)
+		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
@@ -236,6 +304,6 @@ func cancelInvoice(svc *domain.Service) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		specrt.WriteJSON(w, http.StatusOK, invoiceView(x))
+		writeInvoice(w, http.StatusOK, x)
 	}
 }

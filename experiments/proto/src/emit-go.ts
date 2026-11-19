@@ -63,8 +63,10 @@ const aggs = Object.entries<any>(ir.aggregates);
     s += `type ${name} string\n\nconst (\n${values.map(v => `\t${enumConst(name, v)} ${name} = ${q(v)}`).join('\n')}\n)\n\n`;
   for (const [name, fields] of Object.entries<any>(ir.types))
     s += `type ${name} struct {\n${structFields(fields)}\n}\n\n`;
-  for (const [name, a] of aggs)
-    s += `// ${name} — агрегат.\ntype ${name} struct {\n${structFields(a.fields)}\n}\n\n`;
+  for (const [name, a] of aggs) {
+    if (a.fields.version) throw new Error(`${name}.version: имя занято версией агрегата`);
+    s += `// ${name} — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).\ntype ${name} struct {\n${structFields(a.fields)}\n\tVersion int64 \`json:"version"\`\n}\n\n`;
+  }
   files['domain/zz_types.go'] = s;
 }
 
@@ -166,14 +168,16 @@ for (const [name, a] of aggs) {
     // публичный метод: транзакция; события — в outbox той же транзакции
     const doc = branchesOf(c).map((b: any) => b.to).join(' | ');
     s += `// ${cn}: ${c.from.join(', ')} → ${doc}.${c.internal ? ' Внутренняя команда.' : ''}${c.timer ? ' Запускается таймером.' : ''}\n`;
-    s += `func (s *Service) ${cn}(ctx context.Context, actor Actor, id string, in ${cn}Input) error {\n` +
-      `\treturn s.uow.Do(ctx, func(st Store) error {\n` +
+    s += `func (s *Service) ${cn}(ctx context.Context, actor Actor, id string, in ${cn}Input, opts ...${RT}.CallOpt) (${RT}.Outcome, error) {\n` +
+      `\tvar res ${RT}.Outcome\n` +
+      `\terr := s.uow.Do(ctx, func(st Store) error {\n` +
       `\t\tx, err := ${repo(name)}.Get(ctx, id)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
-      `\t\tevents, err := s.${lower(cn)}(ctx, st, actor, x, in)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
-      `\t\treturn st.Outbox().Add(ctx, events)\n\t})\n}\n\n`;
+      `\t\tif err := ${RT}.CheckVersion(x.Version, opts); err != nil {\n\t\t\treturn err\n\t\t}\n` +
+      `\t\tout, err := s.${lower(cn)}(ctx, st, actor, x, in)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
+      `\t\tres = *out\n\t\treturn st.Outbox().Add(ctx, out.Events)\n\t})\n\treturn res, err\n}\n\n`;
 
     // внутренний метод: вся логика команды
-    s += `func (s *Service) ${lower(cn)}(ctx context.Context, st Store, actor Actor, x *${name}, in ${cn}Input) ([]${RT}.Event, error) {\n`;
+    s += `func (s *Service) ${lower(cn)}(ctx context.Context, st Store, actor Actor, x *${name}, in ${cn}Input) (*${RT}.Outcome, error) {\n`;
     s += `\tif !${RT}.OneOf(actor, ${c.actors.map((x: string) => `Actor${x}`).join(', ')}) {\n\t\treturn nil, ${RT}.ErrActorNotAllowed\n\t}\n`;
 
     // параметры-enum — из списка (нулевое значение Go "" сюда не проходит)
@@ -208,7 +212,7 @@ for (const [name, a] of aggs) {
       s += `\t${rn}, err := ${repo(r.aggregate)}.Get(ctx, x.${pascal(r.field)})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
     }
     for (const g of c.guards ?? []) s += `\t// ${g.expr}\n\tif !(${boolExpr(g.expr, scope)}) {\n\t\treturn nil, Err${g.error}\n\t}\n`;
-    s += `\tvar events []${RT}.Event\n\tvar created []func() error\n\n`;
+    s += `\tout := &${RT}.Outcome{}\n\tvar created []func() error\n\n`;
 
     const emitBranch = (b: any, indent: string) => {
       let o = '';
@@ -236,6 +240,7 @@ for (const [name, a] of aggs) {
         if (cr.backlink) o += `${indent}x.${pascal(cr.backlink)} = &n.ID\n`;
         o += `${indent}if err := check${T}(n); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
         o += `${indent}created = append(created, func() error { return ${repo(T)}.Create(ctx, n) })\n`;
+        o += `${indent}out.Created = append(out.Created, ${RT}.Ref{Aggregate: ${q(T)}, ID: n.ID})\n`;
       } else if (needsHook(c)) {
         o += `${indent}if err := s.fx.${name}.${cn}(x, in); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
       }
@@ -244,10 +249,10 @@ for (const [name, a] of aggs) {
       if (b.invokes) {
         const r = a.relations[b.invokes.relation];
         const argList = Object.entries<string>(b.invokes.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, scope).code}`).join(', ');
-        o += `${indent}evs, err := s.${lower(b.invokes.command)}(ctx, st, ActorSystem, ${b.invokes.relation}, ${b.invokes.command}Input{${argList}})\n${indent}if err != nil {\n${indent}\treturn nil, err\n${indent}}\n${indent}events = append(events, evs...)\n`;
+        o += `${indent}sub, err := s.${lower(b.invokes.command)}(ctx, st, ActorSystem, ${b.invokes.relation}, ${b.invokes.command}Input{${argList}})\n${indent}if err != nil {\n${indent}\treturn nil, err\n${indent}}\n${indent}out.Add(sub)\n`;
         if (!ir.aggregates[r.aggregate].commands[b.invokes.command]) throw new Error(`нет команды ${r.aggregate}.${b.invokes.command}`);
       }
-      for (const em of branchEmissions(name, b)) o += `${indent}events = append(events, ${eventLit(em.event, em.about, c, em.created ? 'n' : 'x')})\n`;
+      for (const em of branchEmissions(name, b)) o += `${indent}out.Events = append(out.Events, ${eventLit(em.event, em.about, c, em.created ? 'n' : 'x')})\n`;
       return o;
     };
 
@@ -262,7 +267,7 @@ for (const [name, a] of aggs) {
     s += `\n\tif err := check${name}(x); err != nil {\n\t\treturn nil, err\n\t}\n`;
     s += `\tif err := ${repo(name)}.Save(ctx, x); err != nil {\n\t\treturn nil, err\n\t}\n`;
     s += `\tfor _, create := range created {\n\t\tif err := create(); err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t}\n`;
-    s += `\treturn events, nil\n}\n\n`;
+    s += `\treturn out, nil\n}\n\n`;
   }
   if (aggs[0][0] === name) s += `func mustJSON(x any, s string) {\n\tif err := json.Unmarshal([]byte(s), x); err != nil {\n\t\tpanic(err)\n\t}\n}\n`;
   files[`domain/zz_${lower(name)}.go`] = s;
@@ -284,7 +289,7 @@ for (const [name, a] of aggs) {
     s += `func (t *memTx) ${plural(n)}() ${n}Repo { return mem${n}Repo{t.d.${plural(n)}} }\n\n`;
     s += `type mem${n}Repo struct{ m map[string]*${n} }\n\n`;
     s += `func (r mem${n}Repo) Get(_ context.Context, id string) (*${n}, error) {\n\tx, ok := r.m[id]\n\tif !ok {\n\t\treturn nil, ${RT}.ErrNotFound\n\t}\n\treturn ${RT}.Clone(x), nil\n}\n\n`;
-    s += `func (r mem${n}Repo) Save(_ context.Context, x *${n}) error {\n\tif _, ok := r.m[x.ID]; !ok {\n\t\treturn ${RT}.ErrNotFound\n\t}\n\tr.m[x.ID] = ${RT}.Clone(x)\n\treturn nil\n}\n\n`;
+    s += `// Save записывает, только если версия не менялась с чтения, и увеличивает её.\nfunc (r mem${n}Repo) Save(_ context.Context, x *${n}) error {\n\tcur, ok := r.m[x.ID]\n\tif !ok {\n\t\treturn ${RT}.ErrNotFound\n\t}\n\tif cur.Version != x.Version {\n\t\treturn ${RT}.ErrConflict\n\t}\n\tx.Version++\n\tr.m[x.ID] = ${RT}.Clone(x)\n\treturn nil\n}\n\n`;
     s += `func (r mem${n}Repo) Create(_ context.Context, x *${n}) error {\n\tr.m[x.ID] = ${RT}.Clone(x)\n\treturn nil\n}\n\n`;
     s += `// Put${n} кладёт агрегат напрямую (для тестов). ${n} читает его обратно.\nfunc (m *MemStore) Put${n}(x *${n}) { m.d.${plural(n)}[x.ID] = ${RT}.Clone(x) }\n\n`;
     s += `func (m *MemStore) ${n}(id string) *${n} { return m.d.${plural(n)}[id] }\n\n`;
@@ -318,8 +323,8 @@ for (const [name, a] of aggs) {
       const direct = `h.svc.${sc.when.command}(h.ctx, domain.Actor${sc.when.actor}, ${lower(type)}.ID, in)`;
       const route = http && sc.when.actor !== SYSTEM ? routeOf(routes, sc.when.command) : undefined;
       // через HTTP (SPEC_VIA=http) — если команда доступна снаружи; иначе напрямую
-      if (route) s += `\terr := h.call(domain.Actor${sc.when.actor}, ${pathExpr(route.path, lower(type))}, ${bq(JSON.stringify(sc.when.args))}, func() error { return ${direct} })\n`;
-      else s += `\terr := ${direct}\n`;
+      if (route) s += `\terr := h.call(domain.Actor${sc.when.actor}, ${pathExpr(route.path, lower(type))}, ${bq(JSON.stringify(sc.when.args))}, func() error {\n\t\t_, err := ${direct}\n\t\treturn err\n\t})\n`;
+      else s += `\t_, err := ${direct}\n`;
       if ('error' in sc.then) s += `\th.isErr(err, domain.Err${sc.then.error})\n`;
       else {
         s += `\th.ok(err)\n`;
@@ -330,6 +335,8 @@ for (const [name, a] of aggs) {
         if (sc.then.created) {
           const cid = `${lower(type)}.ID+"-r"`;
           s += `\th.expect(h.st.${sc.then.created.type}(${cid}), ${bq(JSON.stringify(sc.then.created.data))})\n`;
+          if (http && routeOf(routes, sc.when.command)?.creates === sc.then.created.type && sc.when.actor !== SYSTEM)
+            s += `\th.createdAt(${q(routes.bases[sc.then.created.type] + '/')}+${cid})\n`;
           if (http) s += `\th.view(${q(routes.bases[sc.then.created.type] + '/')}+${cid}, ${bq(JSON.stringify(sc.then.created.data))})\n`;
         }
         s += `\th.events(${sc.then.events.map(e => q(e.name)).join(', ')})\n`;

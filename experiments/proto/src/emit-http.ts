@@ -1,14 +1,16 @@
 // IR + профиль -> HTTP API на Go (net/http).
 //   go/api/zz_dto.go   — DTO: запросы команд (поля camelCase, отсутствие поля различимо) и представления агрегатов
-//   go/api/zz_http.go  — маршруты: X-Actor -> JSON -> DTO -> Input -> Service -> представление
+//   go/api/zz_http.go  — маршруты: X-Actor -> JSON -> DTO -> Input -> Service -> представление; ETag / If-Match по версии
+//   go/api/zz_openapi.json — OpenAPI 3.1 из тех же правил (отдаётся по GET /openapi.json)
 // Слои: транспорт -> DTO -> домен; DTO не совпадает с доменом: в нём строки вместо enum, проверка формата, вычисляемые поля.
 // Запуск: node src/emit-http.ts   (после npm run ir)
 
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createCelGo, pascal, withInputs, type T } from './cel-go.ts';
+import { branchesOf } from './lib.ts';
 import { loadProfile } from './rel.ts';
-import { httpRoutes, httpEnabled, SYSTEM } from './http.ts';
+import { httpRoutes, httpEnabled, commandErrors, SYSTEM } from './http.ts';
 
 process.on('uncaughtException', e => { console.error(`✖ ${e.message}`); process.exit(1); });
 const ir = JSON.parse(readFileSync(process.argv[2] ?? 'out/model.ir.json', 'utf8'));
@@ -133,42 +135,132 @@ for (const r of routes.commands) {
 
 // ---------- маршруты ----------
 const external = ir.actors.filter((x: string) => x !== SYSTEM);
+const fail = `if err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n`;
 let h = `package api\n\n`;
+h += `//go:embed zz_openapi.json\nvar openapi []byte\n\n`;
 h += `// Участники, которые могут прийти по HTTP (System — только изнутри).\nvar external = []domain.Actor{${external.map((x: string) => `domain.Actor${x}`).join(', ')}}\n\n`;
-h += `// New — HTTP API сервиса.\n//\n` +
-  Object.entries(routes.bases).map(([agg, b]) => `//\tGET  ${b}/{id}`).join('\n') + '\n' +
+h += `// New — HTTP API сервиса.\n//\n//\tGET  /openapi.json\n` +
+  Object.values(routes.bases).map(b => `//\tGET  ${b}/{id}`).join('\n') + '\n' +
   routes.commands.map(r => `//\tPOST ${r.path}`).join('\n') + '\n' +
-  `func New(svc *domain.Service) http.Handler {\n\tmux := http.NewServeMux()\n`;
+  `func New(svc *domain.Service) http.Handler {\n\tmux := http.NewServeMux()\n` +
+  `\tmux.HandleFunc("GET /openapi.json", func(w http.ResponseWriter, _ *http.Request) {\n\t\tw.Header().Set("Content-Type", "application/json")\n\t\t_, _ = w.Write(openapi)\n\t})\n`;
 for (const [agg, b] of Object.entries(routes.bases)) h += `\tmux.HandleFunc(${q(`GET ${b}/{id}`)}, get${agg}(svc))\n`;
 for (const r of routes.commands) h += `\tmux.HandleFunc(${q(`POST ${r.path}`)}, ${lower(r.cmd)}(svc))\n`;
 h += `\treturn mux\n}\n\n`;
 
-for (const [agg] of Object.entries(routes.bases))
-  h += `func get${agg}(svc *domain.Service) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
+for (const agg of Object.keys(routes.bases))
+  h += `// write${agg} — представление с версией в ETag.\nfunc write${agg}(w http.ResponseWriter, code int, x *domain.${agg}) {\n\tw.Header().Set("ETag", specrt.ETag(x.Version))\n\tspecrt.WriteJSON(w, code, ${viewFn(agg)}(x))\n}\n\n` +
+    `func get${agg}(svc *domain.Service) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
     `\t\tif _, err := specrt.Actor(r, external...); err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n` +
-    `\t\tx, err := svc.Get${agg}(r.Context(), r.PathValue("id"))\n\t\tif err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n` +
-    `\t\tspecrt.WriteJSON(w, http.StatusOK, ${viewFn(agg)}(x))\n\t}\n}\n\n`;
+    `\t\tx, err := svc.Get${agg}(r.Context(), r.PathValue("id"))\n\t\t${fail}` +
+    `\t\twrite${agg}(w, http.StatusOK, x)\n\t}\n}\n\n`;
 
-for (const r of routes.commands)
-  h += `// ${lower(r.cmd)}: POST ${r.path} -> ${r.cmd}; ответ — ${view(r.agg)} после команды.\n` +
+for (const r of routes.commands) {
+  const answer = r.creates
+    ? `\t\t// создан агрегат — 201, Location и его представление; иначе — ${view(r.agg)} после команды\n` +
+      `\t\tif cid, ok := out.CreatedOf(${q(r.creates)}); ok {\n\t\t\tn, err := svc.Get${r.creates}(r.Context(), cid)\n\t\t\t${fail.replace(/\n\t\t/g, '\n\t\t\t')}` +
+      `\t\t\tw.Header().Set("Location", ${q(routes.bases[r.creates] + '/')}+cid)\n\t\t\twrite${r.creates}(w, http.StatusCreated, n)\n\t\t\treturn\n\t\t}\n`
+    : '';
+  h += `// ${lower(r.cmd)}: POST ${r.path} -> ${r.cmd}.\n` +
     `func ${lower(r.cmd)}(svc *domain.Service) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
-    `\t\tactor, err := specrt.Actor(r, external...)\n\t\tif err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n` +
+    `\t\tactor, err := specrt.Actor(r, external...)\n\t\t${fail}` +
+    `\t\topts, err := specrt.IfMatch(r)\n\t\t${fail}` +
     `\t\tvar req ${r.cmd}Request\n\t\tif err := specrt.DecodeJSON(r, &req); err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n` +
-    `\t\tin, err := req.input()\n\t\tif err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n` +
+    `\t\tin, err := req.input()\n\t\t${fail}` +
     `\t\tid := r.PathValue("id")\n` +
-    `\t\tif err := svc.${r.cmd}(r.Context(), actor, id, in); err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n` +
-    `\t\tx, err := svc.Get${r.agg}(r.Context(), id)\n\t\tif err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n` +
-    `\t\tspecrt.WriteJSON(w, http.StatusOK, ${viewFn(r.agg)}(x))\n\t}\n}\n\n`;
+    `\t\t${r.creates ? 'out' : '_'}, err ${r.creates ? ':=' : '='} svc.${r.cmd}(r.Context(), actor, id, in, opts...)\n\t\t${fail}` +
+    answer +
+    `\t\tx, err := svc.Get${r.agg}(r.Context(), id)\n\t\t${fail}` +
+    `\t\twrite${r.agg}(w, http.StatusOK, x)\n\t}\n}\n\n`;
+}
+
+// ---------- OpenAPI ----------
+const ref = (n: string) => ({ $ref: `#/components/schemas/${n}` });
+function schemaOf(f: any): any {
+  const nul = (x: any) => (f.optional ? (x.$ref ? { oneOf: [x, { type: 'null' }] } : { ...x, type: [x.type, 'null'] }) : x);
+  switch (f.type) {
+    case 'string': return nul({ type: 'string' });
+    case 'plainDate': return nul({ type: 'string', format: 'date' });
+    case 'int': return nul({ type: 'integer', format: 'int64' });
+    case 'boolean': return nul({ type: 'boolean' });
+    case 'enum': return nul({ type: 'string', enum: f.values });
+    case 'list': return { type: 'array', items: schemaOf({ ...f.of, optional: false }) };
+    case 'model': return nul(ref(view(f.model)));
+    default:
+      if (String(f.type).startsWith('ref:')) return nul({ type: 'string', description: `ID: ${f.type.slice(4)}` });
+      throw new Error(`OpenAPI: тип ${f.type}`);
+  }
+}
+const tSchema = (t: T) => (t.k === 'int' ? { type: 'integer', format: 'int64' } : t.k === 'bool' ? { type: 'boolean' } : { type: 'string' });
+const objectOf = (fields: Record<string, any>, required: string[]) => ({
+  type: 'object', additionalProperties: false, required,
+  properties: Object.fromEntries(Object.entries(fields).map(([n, f]) => [n, schemaOf(f)])),
+});
+const schemas: Record<string, any> = {};
+for (const [name, fields] of Object.entries<any>(ir.types)) schemas[view(name)] = objectOf(fields, Object.keys(fields));
+for (const [name, a] of Object.entries<any>(ir.aggregates)) {
+  const o: any = objectOf(a.fields, [...Object.keys(a.fields), ...Object.keys(a.derived ?? {})]);
+  for (const [d, e] of Object.entries<string>(a.derived ?? {}))
+    o.properties[d] = { ...tSchema(cg.translate(e, { self: { go: 'x', type: { k: 'model', name } } }).type), readOnly: true, description: `вычисляемое: ${e}` };
+  schemas[view(name)] = o;
+}
+for (const r of routes.commands) {
+  const ps = ir.aggregates[r.agg].commands[r.cmd].params;
+  schemas[`${r.cmd}Request`] = objectOf(ps, Object.entries<any>(ps).filter(([, f]) => !f.optional && f.type !== 'boolean').map(([n]) => n));
+}
+schemas.Error = {
+  type: 'object', required: ['error'],
+  properties: { error: { type: 'string', description: 'код ошибки' }, field: { type: 'string' }, detail: { type: 'string' } },
+};
+const err = (description: string, codes?: string[]) => ({
+  description,
+  content: { 'application/json': { schema: codes ? { allOf: [ref('Error'), { properties: { error: { enum: codes } } }] } : ref('Error') } },
+});
+const etag = { ETag: { description: 'версия агрегата', schema: { type: 'string' } } };
+const ok = (agg: string, description: string) => ({ description, headers: etag, content: { 'application/json': { schema: ref(view(agg)) } } });
+const idParam = { name: 'id', in: 'path', required: true, schema: { type: 'string' } };
+const actorParam = { name: 'X-Actor', in: 'header', required: true, schema: { type: 'string', enum: external } };
+const paths: Record<string, any> = {};
+for (const [agg, b] of Object.entries(routes.bases))
+  paths[`${b}/{id}`] = { get: {
+    operationId: `get${agg}`, parameters: [idParam, actorParam],
+    responses: { 200: ok(agg, agg), 401: err('нет участника'), 404: err('не найден') },
+  } };
+for (const r of routes.commands) {
+  const c = ir.aggregates[r.agg].commands[r.cmd];
+  const to = [...new Set(branchesOf(c).map((b: any) => b.to))].join(' | ');
+  const model = commandErrors(ir, r.agg, r.cmd);
+  paths[r.path] = { post: {
+    operationId: lower(r.cmd), summary: `${r.cmd}: ${c.from.join(', ')} → ${to}`,
+    description: `Кто может: ${c.actors.filter((x: string) => x !== SYSTEM).join(', ')}.`,
+    parameters: [idParam, actorParam,
+      { name: 'If-Match', in: 'header', required: false, description: 'ETag из GET: выполнить, только если агрегат не менялся', schema: { type: 'string' } }],
+    requestBody: { required: false, content: { 'application/json': { schema: ref(`${r.cmd}Request`) } } },
+    responses: {
+      200: ok(r.agg, `${r.agg} после команды`),
+      ...(r.creates ? { 201: { ...ok(r.creates, `создан ${r.creates}`), headers: { ...etag, Location: { schema: { type: 'string' } } } } } : {}),
+      400: err('запрос не соответствует DTO или значение вне типа'), 401: err('нет участника'), 403: err('команда не разрешена участнику'),
+      404: err('не найден'), 409: err('изменён одновременно другим запросом'), 412: err('If-Match не совпал с версией'),
+      ...(model.length ? { 422: err('отказ по правилу модели', model) } : {}),
+    },
+  } };
+}
+const openapi = JSON.stringify({
+  openapi: '3.1.0',
+  info: { title: 'billing', version: '0', description: 'Сгенерировано из модели (src/emit-http.ts). Участник — заголовок X-Actor.' },
+  paths, components: { schemas },
+}, null, 2) + '\n';
 
 // ---------- запись ----------
 const files: Record<string, string> = { 'zz_dto.go': dto, 'zz_http.go': h };
 mkdirSync(DIR, { recursive: true });
 for (const f of readdirSync(DIR)) if (f.startsWith('zz_')) rmSync(`${DIR}/${f}`);
 const imports = (body: string) => {
-  const std = ['net/http'].filter(() => /\bhttp\./.test(body));
+  const std = [...(/go:embed/.test(body) ? ['_ "embed"'] : []), ...(/\bhttp\./.test(body) ? ['"net/http"'] : [])];
   const own = ['specdev/billing/domain', 'specdev/billing/specrt'].filter(p => new RegExp(`\\b${p.split('/').pop()}\\.`).test(body));
-  return body.replace(/^(package \w+\n\n)/, `$1import (\n${[...std.map(p => `\t"${p}"`), ...(std.length ? [''] : []), ...own.map(p => `\t"${p}"`)].join('\n')}\n)\n\n`);
+  return body.replace(/^(package \w+\n\n)/, `$1import (\n${[...std.map(p => `\t${p}`), ...(std.length ? [''] : []), ...own.map(p => `\t"${p}"`)].join('\n')}\n)\n\n`);
 };
 for (const [f, body] of Object.entries(files)) writeFileSync(`${DIR}/${f}`, HEADER + imports(body));
+writeFileSync(`${DIR}/zz_openapi.json`, openapi);
 execFileSync('gofmt', ['-w', ...Object.keys(files).map(f => `${DIR}/${f}`)]);
-console.log(`Записано файлов: ${Object.keys(files).length}\n` + Object.keys(files).map(f => `  ${DIR}/${f}`).join('\n'));
+console.log(`Записано: ${[...Object.keys(files), 'zz_openapi.json'].map(f => `${DIR}/${f}`).join(', ')}`);

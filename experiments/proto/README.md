@@ -17,7 +17,7 @@ Go-часть (`go/`):
 | --- | --- | --- |
 | `go/domain/zz_*.go` | эмиттер | типы, ошибки, порты, команды (статусы, проверки, ветки, события, транзакции), хранилище в памяти |
 | `go/pg/zz_*` | эмиттер (`src/emit-pg.ts`) | схема SQL, типы строк, маппинг домен ↔ строки, репозитории и outbox на pgx |
-| `go/api/zz_*` | эмиттер (`src/emit-http.ts`) | HTTP: DTO запросов и представления агрегатов, маршруты на `net/http` |
+| `go/api/zz_*` | эмиттер (`src/emit-http.ts`) | HTTP: DTO запросов и представления агрегатов, маршруты на `net/http`, `ETag`/`If-Match`, OpenAPI (`zz_openapi.json`) |
 | `go/tests/zz_scenarios_test.go` | эмиттер | по тесту на каждый сценарий; хранилище — в памяти или Postgres (`SPEC_PG_URL`); вызов — напрямую или через HTTP (`SPEC_VIA=http`) |
 | `go/impl/` | агент | эффекты: что команда меняет в данных (`InvoiceEffects`) |
 | `go/specrt/`, `go/tests/harness_test.go`, `go/tests/http_test.go` | один раз руками | рантайм (CEL, ошибки, события, HTTP) и помощники тестов; границы HTTP |

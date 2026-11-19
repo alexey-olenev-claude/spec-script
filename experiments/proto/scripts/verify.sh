@@ -27,10 +27,10 @@ step "Go: vet + тесты из сценариев"
 step "Сценарии через HTTP (DTO, коды ответов, представления)"
 (cd go && SPEC_VIA=http go test -count=1 ./tests/)
 
-step "Сценарии на Postgres (Docker)"
+step "Сценарии на Postgres (Docker): напрямую и через HTTP"
 if [ -n "${SPEC_PG_URL:-}" ] || { command -v docker >/dev/null && docker info >/dev/null 2>&1; }; then
   url="${SPEC_PG_URL:-$(scripts/pg.sh)}"
-  (cd go && SPEC_PG_URL="$url" go test -count=1 ./tests/)
+  (cd go && SPEC_PG_URL="$url" go test -count=1 ./tests/ && SPEC_VIA=http SPEC_PG_URL="$url" go test -count=1 ./tests/)
 else
   echo "пропущено: нет Docker и SPEC_PG_URL"
 fi

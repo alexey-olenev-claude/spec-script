@@ -6,6 +6,8 @@ package tests
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"specdev/billing/api"
@@ -73,5 +75,83 @@ func TestHTTP_ViewHasDerived(t *testing.T) {
 	h.fields("POST", g, `{"subtotal":2000,"discount":200,"total":1800,"discountKind":"Percent","dueDate":null}`)
 	if ls, _ := g["lines"].([]any); len(ls) != 2 {
 		t.Fatalf("lines = %v", g["lines"])
+	}
+}
+
+func TestHTTP_IfMatch(t *testing.T) {
+	h := httpHarness(t)
+	get := h.http(domain.ActorAccountant, http.MethodGet, "/invoices/inv-1", "")
+	tag := get.Header().Get("ETag")
+	if tag != `"0"` {
+		t.Fatalf("ETag = %q", tag)
+	}
+	post := func(ifMatch string) int {
+		req := httptest.NewRequest(http.MethodPost, "/invoices/inv-1/add-line", strings.NewReader(`{"product":"x","amount":1}`))
+		req.Header.Set(specrt.ActorHeader, "Accountant")
+		if ifMatch != "" {
+			req.Header.Set("If-Match", ifMatch)
+		}
+		rec := httptest.NewRecorder()
+		h.api.ServeHTTP(rec, req)
+		if rec.Code == http.StatusOK && rec.Header().Get("ETag") == tag {
+			t.Fatalf("после изменения ETag тот же: %s", tag)
+		}
+		return rec.Code
+	}
+	if c := post(tag); c != http.StatusOK {
+		t.Fatalf("If-Match актуальный: %d", c)
+	}
+	if c := post(tag); c != http.StatusPreconditionFailed {
+		t.Fatalf("If-Match устаревший: %d, ожидался 412", c)
+	}
+	if c := post("3"); c != http.StatusBadRequest {
+		t.Fatalf("If-Match без кавычек: %d, ожидался 400", c)
+	}
+	if c := post("*"); c != http.StatusOK {
+		t.Fatalf("If-Match *: %d", c)
+	}
+	if c := post(""); c != http.StatusOK {
+		t.Fatalf("без If-Match: %d", c)
+	}
+	if n := len(h.st.Invoice("inv-1").Lines); n != 4 {
+		t.Fatalf("строк %d, ожидалось 4: 412 и 400 ничего не меняют", n)
+	}
+}
+
+func TestHTTP_CreatedLocation(t *testing.T) {
+	h := httpHarness(t)
+	x := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	x.ID = "inv-2"
+	h.st.PutInvoice(x)
+	rec := h.http(domain.ActorAccountant, http.MethodPost, "/invoices/inv-2/replace", `{"dueDate":"2027-01-15"}`)
+	if rec.Code != http.StatusCreated || rec.Header().Get("Location") != "/invoices/inv-2-r" {
+		t.Fatalf("%d Location %q: %s", rec.Code, rec.Header().Get("Location"), rec.Body)
+	}
+	var g map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &g)
+	h.fields("201", g, `{"id":"inv-2-r","replaces":"inv-2","dueDate":"2027-01-15"}`)
+}
+
+func TestHTTP_OpenAPI(t *testing.T) {
+	h := httpHarness(t)
+	rec := h.http("", http.MethodGet, "/openapi.json", "")
+	var doc struct {
+		OpenAPI string                    `json:"openapi"`
+		Paths   map[string]map[string]any `json:"paths"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil || doc.OpenAPI != "3.1.0" {
+		t.Fatalf("openapi: %v %s", err, doc.OpenAPI)
+	}
+	// каждый путь из документа обслуживается (не 404 от маршрутизатора / 405)
+	for p, ops := range doc.Paths {
+		for m := range ops {
+			path := strings.ReplaceAll(p, "{id}", "inv-1")
+			rec := h.http(domain.ActorAccountant, strings.ToUpper(m), path, "{}")
+			var b specrt.ErrorBody
+			_ = json.Unmarshal(rec.Body.Bytes(), &b)
+			if rec.Code == http.StatusMethodNotAllowed || (rec.Code == http.StatusNotFound && b.Error == "") {
+				t.Errorf("%s %s из OpenAPI не обслуживается: %d", m, p, rec.Code)
+			}
+		}
 	}
 }

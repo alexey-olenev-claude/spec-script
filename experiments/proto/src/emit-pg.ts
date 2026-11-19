@@ -92,7 +92,7 @@ for (const t of roots) {
   const A = t.aggregate, lists = listsOf(A);
   // домен -> строки
   rows += `func ${lowerFirst(A)}ToRows(x *domain.${A}) (r ${A}Row${lists.map(l => `, ${lowerFirst(pascal(l.field!))} []${rowType(l)}`).join('')}) {\n`;
-  rows += `\tr = ${A}Row{${t.columns.map(c => `${goName(c.name)}: ${toRow(c, 'x')}`).join(', ')}}\n`;
+  rows += `\tr = ${A}Row{${t.columns.map(c => `${goName(c.name)}: ${toRow(c, 'x')}`).join(', ')}, Version: x.Version}\n`;
   for (const l of lists) {
     const v = lowerFirst(pascal(l.field!));
     rows += `\tfor i, e := range x.${pascal(l.field!)} {\n\t\t${v} = append(${v}, ${rowType(l)}{${goName(l.parentColumn!)}: x.ID, Pos: int32(i), ` +
@@ -102,6 +102,7 @@ for (const t of roots) {
   // строки -> домен
   rows += `func ${lowerFirst(A)}FromRows(r ${A}Row${lists.map(l => `, ${lowerFirst(pascal(l.field!))} []${rowType(l)}`).join('')}) *domain.${A} {\n\tx := &domain.${A}{}\n`;
   for (const c of t.columns) rows += `\t${access('x', c)} = ${fromRow(c, 'r')}\n`;
+  rows += `\tx.Version = r.Version\n`;
   for (const l of lists) {
     const v = lowerFirst(pascal(l.field!)), F = pascal(l.field!);
     const elem = l.elem!.model ? `domain.${l.elem!.model}{${l.columns.map(c => `${c.path.map(pascal).join('.')}: ${fromRow(c, 'e')}`).join(', ')}}` : fromRow(l.columns[0], 'e');
@@ -123,8 +124,8 @@ const params = (n: number, from = 1) => Array.from({ length: n }, (_, i) => `$${
 
 let st = `package pg\n\nimport (\n\t"context"\n\t"encoding/json"\n\t"errors"\n\t"time"\n\n\t"github.com/jackc/pgx/v5"\n\t"github.com/jackc/pgx/v5/pgxpool"\n\n\t"specdev/billing/domain"\n\t"specdev/billing/specrt"\n)\n\n`;
 st += `// Store — UnitOfWork на Postgres: одна команда — одна транзакция, события — в outbox той же транзакции.\ntype Store struct{ db *pgxpool.Pool }\n\nfunc New(db *pgxpool.Pool) *Store { return &Store{db: db} }\n\n`;
-st += `func (s *Store) Do(ctx context.Context, fn func(domain.Store) error) error {\n\ttx, err := s.db.Begin(ctx)\n\tif err != nil {\n\t\treturn err\n\t}\n\tdefer tx.Rollback(ctx)\n\tif err := fn(&txStore{tx: tx, ver: map[string]int64{}}); err != nil {\n\t\treturn err\n\t}\n\treturn tx.Commit(ctx)\n}\n\n`;
-st += `// txStore — репозитории внутри транзакции; ver — версии прочитанных агрегатов (для проверки одновременной записи).\ntype txStore struct {\n\ttx  pgx.Tx\n\tver map[string]int64\n}\n\n`;
+st += `func (s *Store) Do(ctx context.Context, fn func(domain.Store) error) error {\n\ttx, err := s.db.Begin(ctx)\n\tif err != nil {\n\t\treturn err\n\t}\n\tdefer tx.Rollback(ctx)\n\tif err := fn(&txStore{tx: tx}); err != nil {\n\t\treturn err\n\t}\n\treturn tx.Commit(ctx)\n}\n\n`;
+st += `// txStore — репозитории внутри транзакции.\ntype txStore struct{ tx pgx.Tx }\n\n`;
 st += `func (t *txStore) Outbox() domain.Outbox { return outbox{t.tx} }\n\n`;
 for (const t of roots) {
   const A = t.aggregate, lists = listsOf(A), R = `${lowerFirst(A)}Repo`;
@@ -139,19 +140,19 @@ for (const t of roots) {
     st += `\t${v}Rows, err := r.t.tx.Query(ctx, ${q(`SELECT ${allCols(l).join(', ')} FROM ${l.name} WHERE ${l.parentColumn} = $1 ORDER BY pos`)}, id)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
     st += `\t${v}, err := pgx.CollectRows(${v}Rows, func(row pgx.CollectableRow) (e ${rowType(l)}, err error) {\n\t\terr = row.Scan(${allGo(l).map(f => `&e.${f}`).join(', ')})\n\t\treturn\n\t})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
   }
-  st += `\tr.t.ver[${q(t.name + ':')}+id] = x.Version\n\treturn ${lowerFirst(A)}FromRows(x${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')}), nil\n}\n\n`;
+  st += `\treturn ${lowerFirst(A)}FromRows(x${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')}), nil\n}\n\n`;
   // Save
-  st += `func (r ${R}) Save(ctx context.Context, x *domain.${A}) error {\n\tv, ok := r.t.ver[${q(t.name + ':')}+x.ID]\n\tif !ok {\n\t\treturn specrt.ErrNotFound // Save без Get в этой транзакции\n\t}\n`;
+  st += `// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.\nfunc (r ${R}) Save(ctx context.Context, x *domain.${A}) error {\n`;
   st += `\trow${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;
   const set = nonId.map((c, i) => `${c.name} = $${i + 2}`).join(', ');
-  st += `\ttag, err := r.t.tx.Exec(ctx, ${q(`UPDATE ${t.name} SET ${set}, version = version + 1 WHERE id = $1 AND version = $${nonId.length + 2}`)}, row.ID, ${nonId.map(c => `row.${goName(c.name)}`).join(', ')}, v)\n`;
-  st += `\tif err != nil {\n\t\treturn err\n\t}\n\tif tag.RowsAffected() == 0 {\n\t\treturn specrt.ErrConflict\n\t}\n\tr.t.ver[${q(t.name + ':')}+x.ID] = v + 1\n`;
+  st += `\ttag, err := r.t.tx.Exec(ctx, ${q(`UPDATE ${t.name} SET ${set}, version = version + 1 WHERE id = $1 AND version = $${nonId.length + 2}`)}, row.ID, ${nonId.map(c => `row.${goName(c.name)}`).join(', ')}, x.Version)\n`;
+  st += `\tif err != nil {\n\t\treturn err\n\t}\n\tif tag.RowsAffected() == 0 {\n\t\treturn specrt.ErrConflict\n\t}\n\tx.Version++\n`;
   for (const l of lists) st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`DELETE FROM ${l.name} WHERE ${l.parentColumn} = $1`)}, x.ID); err != nil {\n\t\treturn err\n\t}\n`;
   st += `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')})\n}\n\n`;
   // Create
   st += `func (r ${R}) Create(ctx context.Context, x *domain.${A}) error {\n\trow${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;
-  st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`INSERT INTO ${t.name} (${t.columns.map(c => c.name).join(', ')}) VALUES (${params(t.columns.length)})`)}, ${t.columns.map(c => `row.${goName(c.name)}`).join(', ')}); err != nil {\n\t\treturn err\n\t}\n`;
-  st += `\tr.t.ver[${q(t.name + ':')}+x.ID] = 0\n\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')})\n}\n\n`;
+  st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`INSERT INTO ${t.name} (${t.columns.map(c => c.name).join(', ')}, version) VALUES (${params(t.columns.length + 1)})`)}, ${t.columns.map(c => `row.${goName(c.name)}`).join(', ')}, row.Version); err != nil {\n\t\treturn err\n\t}\n`;
+  st += `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')})\n}\n\n`;
   // дочерние строки
   st += `func insert${A}Lists(ctx context.Context, tx pgx.Tx${lists.map(l => `, ${lowerFirst(pascal(l.field!))} []${rowType(l)}`).join('')}) error {\n`;
   for (const l of lists) {

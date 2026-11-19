@@ -2,13 +2,15 @@
 //   GET  /<агрегаты>/{id}                 — чтение (поля + вычисляемые)
 //   POST /<агрегаты>/{id}/<команда>       — команда; имя без суффикса-агрегата: IssueInvoice -> issue
 // Наружу — команды, которые может вызвать не только System, и не внутренние (internal) и не таймеры.
+// Команда, создающая агрегат, отвечает 201 + Location созданного (если в этот раз он создан).
 
 import { plural, snake, type Profile } from './rel.ts';
+import { branchesOf } from './lib.ts';
 
 export const SYSTEM = 'System';
 const kebab = (s: string) => snake(s).replace(/_/g, '-');
 
-export type CmdRoute = { agg: string; cmd: string; path: string };   // path с {id}
+export type CmdRoute = { agg: string; cmd: string; path: string; creates?: string };   // path с {id}; creates — тип создаваемого агрегата
 export type Routes = { bases: Record<string, string>; commands: CmdRoute[] };
 
 export const httpEnabled = (p: Profile) => p.api?.kind === 'http';
@@ -26,10 +28,26 @@ export function httpRoutes(ir: any): Routes {
       const seg = kebab(short);
       if (seen.has(seg)) throw new Error(`HTTP: у ${agg} две команды с маршрутом ${seg}`);
       seen.add(seg);
-      commands.push({ agg, cmd, path: `${base}/{id}/${seg}` });
+      const made = [...new Set(branchesOf(c).map((b: any) => b.creates?.aggregate).filter(Boolean))] as string[];
+      if (made.length > 1) throw new Error(`HTTP: ${cmd} создаёт агрегаты разных типов (${made.join(', ')}) — не поддержано`);
+      commands.push({ agg, cmd, path: `${base}/{id}/${seg}`, creates: made[0] });
     }
   }
   return { bases, commands };
 }
 
 export const routeOf = (r: Routes, cmd: string) => r.commands.find(x => x.cmd === cmd);
+
+// Ошибки модели, которыми может закончиться команда (вместе с вызванными ею командами) — для документации API.
+export function commandErrors(ir: any, agg: string, cmd: string, seen = new Set<string>()): string[] {
+  if (seen.has(cmd)) return [];
+  seen.add(cmd);
+  const a = ir.aggregates[agg], c = a.commands[cmd];
+  const out = new Set<string>([...Object.values<string>(c.forbidden ?? {}), ...(c.guards ?? []).map((g: any) => g.error)]);
+  if (a.terminalError && a.terminal.some((t: string) => !c.from.includes(t) && !c.forbidden?.[t])) out.add(a.terminalError);
+  for (const b of branchesOf(c)) if (b.invokes) {
+    const target = a.relations[b.invokes.relation].aggregate;
+    for (const e of commandErrors(ir, target, b.invokes.command, seen)) out.add(e);
+  }
+  return [...out].sort();
+}

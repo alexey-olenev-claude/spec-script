@@ -19,11 +19,12 @@ import (
 )
 
 type harness struct {
-	t   *testing.T
-	ctx context.Context
-	st  store // в памяти или Postgres — см. zz_store_test.go
-	svc *domain.Service
-	api http.Handler // не nil — команды идут через HTTP (SPEC_VIA=http)
+	t    *testing.T
+	ctx  context.Context
+	st   store // в памяти или Postgres — см. zz_store_test.go
+	svc  *domain.Service
+	api  http.Handler               // не nil — команды идут через HTTP (SPEC_VIA=http)
+	last *httptest.ResponseRecorder // последний ответ на команду
 }
 
 func newHarness(t *testing.T) *harness {
@@ -40,7 +41,8 @@ func (h *harness) call(actor domain.Actor, path, body string, direct func() erro
 		return direct()
 	}
 	rec := h.http(actor, http.MethodPost, path, body)
-	if rec.Code == http.StatusOK {
+	h.last = rec
+	if rec.Code == http.StatusOK || rec.Code == http.StatusCreated {
 		return nil
 	}
 	var b specrt.ErrorBody
@@ -60,6 +62,17 @@ func (h *harness) http(actor domain.Actor, method, path, body string) *httptest.
 	rec := httptest.NewRecorder()
 	h.api.ServeHTTP(rec, req)
 	return rec
+}
+
+// createdAt — команда по HTTP ответила 201 с Location созданного агрегата (только в режиме HTTP).
+func (h *harness) createdAt(location string) {
+	h.t.Helper()
+	if h.api == nil || h.last == nil {
+		return
+	}
+	if h.last.Code != http.StatusCreated || h.last.Header().Get("Location") != location {
+		h.t.Fatalf("ожидалось 201 Location %s, получено %d Location %q", location, h.last.Code, h.last.Header().Get("Location"))
+	}
 }
 
 // view сравнивает поля из want с ответом GET (только в режиме HTTP).

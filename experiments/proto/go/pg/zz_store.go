@@ -26,17 +26,14 @@ func (s *Store) Do(ctx context.Context, fn func(domain.Store) error) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if err := fn(&txStore{tx: tx, ver: map[string]int64{}}); err != nil {
+	if err := fn(&txStore{tx: tx}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
 }
 
-// txStore — репозитории внутри транзакции; ver — версии прочитанных агрегатов (для проверки одновременной записи).
-type txStore struct {
-	tx  pgx.Tx
-	ver map[string]int64
-}
+// txStore — репозитории внутри транзакции.
+type txStore struct{ tx pgx.Tx }
 
 func (t *txStore) Outbox() domain.Outbox { return outbox{t.tx} }
 
@@ -64,24 +61,20 @@ func (r invoiceRepo) Get(ctx context.Context, id string) (*domain.Invoice, error
 	if err != nil {
 		return nil, err
 	}
-	r.t.ver["invoices:"+id] = x.Version
 	return invoiceFromRows(x, lines), nil
 }
 
+// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r invoiceRepo) Save(ctx context.Context, x *domain.Invoice) error {
-	v, ok := r.t.ver["invoices:"+x.ID]
-	if !ok {
-		return specrt.ErrNotFound // Save без Get в этой транзакции
-	}
 	row, lines := invoiceToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE invoices SET status = $2, due_date = $3, allow_partial = $4, paid_amount = $5, discount_kind = $6, discount_value = $7, cancel_reason = $8, replaces = $9, replaced_by = $10, version = version + 1 WHERE id = $1 AND version = $11", row.ID, row.Status, row.DueDate, row.AllowPartial, row.PaidAmount, row.DiscountKind, row.DiscountValue, row.CancelReason, row.Replaces, row.ReplacedBy, v)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE invoices SET status = $2, due_date = $3, allow_partial = $4, paid_amount = $5, discount_kind = $6, discount_value = $7, cancel_reason = $8, replaces = $9, replaced_by = $10, version = version + 1 WHERE id = $1 AND version = $11", row.ID, row.Status, row.DueDate, row.AllowPartial, row.PaidAmount, row.DiscountKind, row.DiscountValue, row.CancelReason, row.Replaces, row.ReplacedBy, x.Version)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
 		return specrt.ErrConflict
 	}
-	r.t.ver["invoices:"+x.ID] = v + 1
+	x.Version++
 	if _, err := r.t.tx.Exec(ctx, "DELETE FROM invoice_lines WHERE invoice_id = $1", x.ID); err != nil {
 		return err
 	}
@@ -90,10 +83,9 @@ func (r invoiceRepo) Save(ctx context.Context, x *domain.Invoice) error {
 
 func (r invoiceRepo) Create(ctx context.Context, x *domain.Invoice) error {
 	row, lines := invoiceToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO invoices (id, status, due_date, allow_partial, paid_amount, discount_kind, discount_value, cancel_reason, replaces, replaced_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)", row.ID, row.Status, row.DueDate, row.AllowPartial, row.PaidAmount, row.DiscountKind, row.DiscountValue, row.CancelReason, row.Replaces, row.ReplacedBy); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO invoices (id, status, due_date, allow_partial, paid_amount, discount_kind, discount_value, cancel_reason, replaces, replaced_by, version) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)", row.ID, row.Status, row.DueDate, row.AllowPartial, row.PaidAmount, row.DiscountKind, row.DiscountValue, row.CancelReason, row.Replaces, row.ReplacedBy, row.Version); err != nil {
 		return err
 	}
-	r.t.ver["invoices:"+x.ID] = 0
 	return insertInvoiceLists(ctx, r.t.tx, lines)
 }
 
@@ -119,33 +111,28 @@ func (r paymentRepo) Get(ctx context.Context, id string) (*domain.Payment, error
 	if err != nil {
 		return nil, err
 	}
-	r.t.ver["payments:"+id] = x.Version
 	return paymentFromRows(x), nil
 }
 
+// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r paymentRepo) Save(ctx context.Context, x *domain.Payment) error {
-	v, ok := r.t.ver["payments:"+x.ID]
-	if !ok {
-		return specrt.ErrNotFound // Save без Get в этой транзакции
-	}
 	row := paymentToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE payments SET status = $2, invoice_id = $3, amount = $4, version = version + 1 WHERE id = $1 AND version = $5", row.ID, row.Status, row.InvoiceID, row.Amount, v)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE payments SET status = $2, invoice_id = $3, amount = $4, version = version + 1 WHERE id = $1 AND version = $5", row.ID, row.Status, row.InvoiceID, row.Amount, x.Version)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
 		return specrt.ErrConflict
 	}
-	r.t.ver["payments:"+x.ID] = v + 1
+	x.Version++
 	return insertPaymentLists(ctx, r.t.tx)
 }
 
 func (r paymentRepo) Create(ctx context.Context, x *domain.Payment) error {
 	row := paymentToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO payments (id, status, invoice_id, amount) VALUES ($1, $2, $3, $4)", row.ID, row.Status, row.InvoiceID, row.Amount); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO payments (id, status, invoice_id, amount, version) VALUES ($1, $2, $3, $4, $5)", row.ID, row.Status, row.InvoiceID, row.Amount, row.Version); err != nil {
 		return err
 	}
-	r.t.ver["payments:"+x.ID] = 0
 	return insertPaymentLists(ctx, r.t.tx)
 }
 
@@ -166,33 +153,28 @@ func (r refundRepo) Get(ctx context.Context, id string) (*domain.Refund, error) 
 	if err != nil {
 		return nil, err
 	}
-	r.t.ver["refunds:"+id] = x.Version
 	return refundFromRows(x), nil
 }
 
+// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r refundRepo) Save(ctx context.Context, x *domain.Refund) error {
-	v, ok := r.t.ver["refunds:"+x.ID]
-	if !ok {
-		return specrt.ErrNotFound // Save без Get в этой транзакции
-	}
 	row := refundToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE refunds SET status = $2, payment_id = $3, amount = $4, version = version + 1 WHERE id = $1 AND version = $5", row.ID, row.Status, row.PaymentID, row.Amount, v)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE refunds SET status = $2, payment_id = $3, amount = $4, version = version + 1 WHERE id = $1 AND version = $5", row.ID, row.Status, row.PaymentID, row.Amount, x.Version)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
 		return specrt.ErrConflict
 	}
-	r.t.ver["refunds:"+x.ID] = v + 1
+	x.Version++
 	return insertRefundLists(ctx, r.t.tx)
 }
 
 func (r refundRepo) Create(ctx context.Context, x *domain.Refund) error {
 	row := refundToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO refunds (id, status, payment_id, amount) VALUES ($1, $2, $3, $4)", row.ID, row.Status, row.PaymentID, row.Amount); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO refunds (id, status, payment_id, amount, version) VALUES ($1, $2, $3, $4, $5)", row.ID, row.Status, row.PaymentID, row.Amount, row.Version); err != nil {
 		return err
 	}
-	r.t.ver["refunds:"+x.ID] = 0
 	return insertRefundLists(ctx, r.t.tx)
 }
 

@@ -18,7 +18,10 @@ func TestScenario_edit_add_line(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.AddLineInput
 	h.patch(&in, `{"product":"Консультация","amount":1000}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/add-line", `{"product":"Консультация","amount":1000}`, func() error { return h.svc.AddLine(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/add-line", `{"product":"Консультация","amount":1000}`, func() error {
+		_, err := h.svc.AddLine(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","lines":[{"product":"Консультация","amount":1000}]}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Draft","lines":[{"product":"Консультация","amount":1000}]}`)
@@ -33,7 +36,10 @@ func TestScenario_edit_issued(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.AddLineInput
 	h.patch(&in, `{"product":"Доработка","amount":500}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/add-line", `{"product":"Доработка","amount":500}`, func() error { return h.svc.AddLine(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/add-line", `{"product":"Доработка","amount":500}`, func() error {
+		_, err := h.svc.AddLine(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrInvoiceLocked)
 }
 
@@ -44,7 +50,10 @@ func TestScenario_edit_overdue(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.AddLineInput
 	h.patch(&in, `{"product":"Доработка","amount":500}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/add-line", `{"product":"Доработка","amount":500}`, func() error { return h.svc.AddLine(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/add-line", `{"product":"Доработка","amount":500}`, func() error {
+		_, err := h.svc.AddLine(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrInvoiceLocked)
 }
 
@@ -55,7 +64,10 @@ func TestScenario_edit_partially_paid(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.AddLineInput
 	h.patch(&in, `{"product":"Доработка","amount":500}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/add-line", `{"product":"Доработка","amount":500}`, func() error { return h.svc.AddLine(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/add-line", `{"product":"Доработка","amount":500}`, func() error {
+		_, err := h.svc.AddLine(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrInvoiceLocked)
 }
 
@@ -66,7 +78,10 @@ func TestScenario_discount_amount(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.SetDiscountInput
 	h.patch(&in, `{"kind":"Amount","value":200}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Amount","value":200}`, func() error { return h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Amount","value":200}`, func() error {
+		_, err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","discountKind":"Amount","discountValue":200}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Draft","discountKind":"Amount","discountValue":200}`)
@@ -82,7 +97,10 @@ func TestScenario_discount_percent(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.SetDiscountInput
 	h.patch(&in, `{"kind":"Percent","value":10}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Percent","value":10}`, func() error { return h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Percent","value":10}`, func() error {
+		_, err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","discountKind":"Percent","discountValue":10}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Draft","discountKind":"Percent","discountValue":10}`)
@@ -97,7 +115,10 @@ func TestScenario_discount_amount_replaces_percent(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.SetDiscountInput
 	h.patch(&in, `{"kind":"Amount","value":300}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Amount","value":300}`, func() error { return h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Amount","value":300}`, func() error {
+		_, err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","discountKind":"Amount","discountValue":300}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Draft","discountKind":"Amount","discountValue":300}`)
@@ -112,7 +133,10 @@ func TestScenario_discount_remove(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.SetDiscountInput
 	h.patch(&in, `{"kind":"Amount","value":0}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Amount","value":0}`, func() error { return h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Amount","value":0}`, func() error {
+		_, err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","discountKind":"None","discountValue":0}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Draft","discountKind":"None","discountValue":0}`)
@@ -127,7 +151,10 @@ func TestScenario_discount_remove_none(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.SetDiscountInput
 	h.patch(&in, `{"kind":"None","value":0}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"None","value":0}`, func() error { return h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"None","value":0}`, func() error {
+		_, err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","discountKind":"None","discountValue":0}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Draft","discountKind":"None","discountValue":0}`)
@@ -141,7 +168,10 @@ func TestScenario_discount_none_with_value(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.SetDiscountInput
 	h.patch(&in, `{"kind":"None","value":100}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"None","value":100}`, func() error { return h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"None","value":100}`, func() error {
+		_, err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrInvalidDiscount)
 }
 
@@ -152,7 +182,10 @@ func TestScenario_discount_too_large(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.SetDiscountInput
 	h.patch(&in, `{"kind":"Amount","value":1500}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Amount","value":1500}`, func() error { return h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Amount","value":1500}`, func() error {
+		_, err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrDiscountTooLarge)
 }
 
@@ -163,7 +196,10 @@ func TestScenario_discount_negative(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.SetDiscountInput
 	h.patch(&in, `{"kind":"Amount","value":-100}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Amount","value":-100}`, func() error { return h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Amount","value":-100}`, func() error {
+		_, err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrInvalidDiscount)
 }
 
@@ -174,7 +210,10 @@ func TestScenario_discount_percent_over_100(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.SetDiscountInput
 	h.patch(&in, `{"kind":"Percent","value":150}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Percent","value":150}`, func() error { return h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Percent","value":150}`, func() error {
+		_, err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrInvalidDiscount)
 }
 
@@ -185,7 +224,10 @@ func TestScenario_discount_percent_negative(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.SetDiscountInput
 	h.patch(&in, `{"kind":"Percent","value":-5}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Percent","value":-5}`, func() error { return h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Percent","value":-5}`, func() error {
+		_, err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrInvalidDiscount)
 }
 
@@ -196,7 +238,10 @@ func TestScenario_discount_issued(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.SetDiscountInput
 	h.patch(&in, `{"kind":"Amount","value":200}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Amount","value":200}`, func() error { return h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Amount","value":200}`, func() error {
+		_, err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrInvoiceLocked)
 }
 
@@ -207,7 +252,10 @@ func TestScenario_discount_partially_paid(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.SetDiscountInput
 	h.patch(&in, `{"kind":"Percent","value":10}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Percent","value":10}`, func() error { return h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Percent","value":10}`, func() error {
+		_, err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrInvoiceLocked)
 }
 
@@ -218,7 +266,10 @@ func TestScenario_discount_overdue(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.SetDiscountInput
 	h.patch(&in, `{"kind":"Amount","value":200}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Amount","value":200}`, func() error { return h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-discount", `{"kind":"Amount","value":200}`, func() error {
+		_, err := h.svc.SetDiscount(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrInvoiceLocked)
 }
 
@@ -230,7 +281,10 @@ func TestScenario_issue_happy(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.IssueInvoiceInput
 	h.patch(&in, `{"dueDate":"2026-12-01"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2026-12-01"}`, func() error { return h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2026-12-01"}`, func() error {
+		_, err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","dueDate":"2026-12-01"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Issued","dueDate":"2026-12-01"}`)
@@ -244,7 +298,10 @@ func TestScenario_issue_partial(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.IssueInvoiceInput
 	h.patch(&in, `{"dueDate":"2026-12-01","allowPartial":true}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2026-12-01","allowPartial":true}`, func() error { return h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2026-12-01","allowPartial":true}`, func() error {
+		_, err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","allowPartial":true,"paidAmount":0}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Issued","allowPartial":true,"paidAmount":0}`)
@@ -259,7 +316,10 @@ func TestScenario_issue_empty(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.IssueInvoiceInput
 	h.patch(&in, `{"dueDate":"2026-12-01"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2026-12-01"}`, func() error { return h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2026-12-01"}`, func() error {
+		_, err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrInvoiceEmpty)
 }
 
@@ -271,7 +331,10 @@ func TestScenario_issue_with_discount(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.IssueInvoiceInput
 	h.patch(&in, `{"dueDate":"2026-12-01"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2026-12-01"}`, func() error { return h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2026-12-01"}`, func() error {
+		_, err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","discountKind":"Amount","discountValue":200,"dueDate":"2026-12-01"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Issued","discountKind":"Amount","discountValue":200,"dueDate":"2026-12-01"}`)
@@ -287,7 +350,10 @@ func TestScenario_issue_fixed_discount_partial(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.IssueInvoiceInput
 	h.patch(&in, `{"dueDate":"2026-12-01","allowPartial":true}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2026-12-01","allowPartial":true}`, func() error { return h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2026-12-01","allowPartial":true}`, func() error {
+		_, err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrFixedDiscountNoPartial)
 }
 
@@ -299,7 +365,10 @@ func TestScenario_issue_percent_discount_partial(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.IssueInvoiceInput
 	h.patch(&in, `{"dueDate":"2026-12-01","allowPartial":true}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2026-12-01","allowPartial":true}`, func() error { return h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2026-12-01","allowPartial":true}`, func() error {
+		_, err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","allowPartial":true,"discountKind":"Percent","discountValue":10}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Issued","allowPartial":true,"discountKind":"Percent","discountValue":10}`)
@@ -314,7 +383,10 @@ func TestScenario_issue_zero_total(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.IssueInvoiceInput
 	h.patch(&in, `{"dueDate":"2026-12-01"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2026-12-01"}`, func() error { return h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2026-12-01"}`, func() error {
+		_, err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrInvoiceZeroTotal)
 }
 
@@ -326,7 +398,10 @@ func TestScenario_issue_zero_total_amount(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.IssueInvoiceInput
 	h.patch(&in, `{"dueDate":"2026-12-01"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2026-12-01"}`, func() error { return h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2026-12-01"}`, func() error {
+		_, err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrInvoiceZeroTotal)
 }
 
@@ -337,7 +412,10 @@ func TestScenario_issue_again(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.IssueInvoiceInput
 	h.patch(&in, `{"dueDate":"2027-01-15"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2027-01-15"}`, func() error { return h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2027-01-15"}`, func() error {
+		_, err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrAlreadyIssued)
 }
 
@@ -348,7 +426,10 @@ func TestScenario_issue_again_partially_paid(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.IssueInvoiceInput
 	h.patch(&in, `{"dueDate":"2027-01-15"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2027-01-15"}`, func() error { return h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2027-01-15"}`, func() error {
+		_, err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrAlreadyIssued)
 }
 
@@ -359,7 +440,10 @@ func TestScenario_issue_again_overdue(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.IssueInvoiceInput
 	h.patch(&in, `{"dueDate":"2027-01-15"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2027-01-15"}`, func() error { return h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2027-01-15"}`, func() error {
+		_, err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrAlreadyIssued)
 }
 
@@ -370,11 +454,15 @@ func TestScenario_replace_overdue(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.ReplaceInvoiceInput
 	h.patch(&in, `{"dueDate":"2027-01-15"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15"}`, func() error { return h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15"}`, func() error {
+		_, err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1","dueDate":"2027-01-15"}`)
+	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","replaces":"inv-1","dueDate":"2027-01-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued")
 }
@@ -387,11 +475,15 @@ func TestScenario_replace_with_payments(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.ReplaceInvoiceInput
 	h.patch(&in, `{"dueDate":"2027-01-15"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15"}`, func() error { return h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15"}`, func() error {
+		_, err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"allowPartial":true,"dueDate":"2027-01-15"}`)
+	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"allowPartial":true,"dueDate":"2027-01-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued")
 	h.event("InvoiceIssued", `{"invoiceId":"inv-1-r","total":1000,"allowPartial":true}`)
@@ -405,11 +497,15 @@ func TestScenario_replace_discount_kept(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.ReplaceInvoiceInput
 	h.patch(&in, `{"dueDate":"2027-01-15"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15"}`, func() error { return h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15"}`, func() error {
+		_, err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1","discountKind":"Amount","discountValue":200,"dueDate":"2027-01-15"}`)
+	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","replaces":"inv-1","discountKind":"Amount","discountValue":200,"dueDate":"2027-01-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued")
 	h.event("InvoiceReplaced", `{"invoiceId":"inv-1","replacedBy":"inv-1-r"}`)
@@ -425,11 +521,15 @@ func TestScenario_replace_discount_percent_with_payments(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.ReplaceInvoiceInput
 	h.patch(&in, `{"dueDate":"2027-01-15"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15"}`, func() error { return h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15"}`, func() error {
+		_, err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"discountKind":"Percent","discountValue":10}`)
+	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"discountKind":"Percent","discountValue":10}`)
 	h.events("InvoiceReplaced", "InvoiceIssued")
 }
@@ -442,11 +542,15 @@ func TestScenario_replace_discount_chain(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.ReplaceInvoiceInput
 	h.patch(&in, `{"dueDate":"2027-02-15"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-02-15"}`, func() error { return h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-02-15"}`, func() error {
+		_, err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r-r","cancelReason":"заменён"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","replacedBy":"inv-1-r-r","cancelReason":"заменён"}`)
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1-r","discountKind":"Percent","discountValue":10,"dueDate":"2027-02-15"}`)
+	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","replaces":"inv-1-r","discountKind":"Percent","discountValue":10,"dueDate":"2027-02-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued")
 }
@@ -458,7 +562,10 @@ func TestScenario_replace_partially_paid(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.ReplaceInvoiceInput
 	h.patch(&in, `{"dueDate":"2027-01-15"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15"}`, func() error { return h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15"}`, func() error {
+		_, err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrNotOverdue)
 }
 
@@ -469,7 +576,10 @@ func TestScenario_replace_issued(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.ReplaceInvoiceInput
 	h.patch(&in, `{"dueDate":"2027-01-15"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15"}`, func() error { return h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15"}`, func() error {
+		_, err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrNotOverdue)
 }
 
@@ -480,7 +590,10 @@ func TestScenario_replace_draft(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.ReplaceInvoiceInput
 	h.patch(&in, `{"dueDate":"2027-01-15"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15"}`, func() error { return h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15"}`, func() error {
+		_, err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrNotOverdue)
 }
 
@@ -492,11 +605,15 @@ func TestScenario_replace_chain(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.ReplaceInvoiceInput
 	h.patch(&in, `{"dueDate":"2027-02-15"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-02-15"}`, func() error { return h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-02-15"}`, func() error {
+		_, err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r-r","cancelReason":"заменён"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","replacedBy":"inv-1-r-r","cancelReason":"заменён"}`)
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1-r","dueDate":"2027-02-15"}`)
+	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","replaces":"inv-1-r","dueDate":"2027-02-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued")
 }
@@ -508,7 +625,7 @@ func TestScenario_pay_full(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.ApplyPaymentInput
 	h.patch(&in, `{"amount":1000}`)
-	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	_, err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid","paidAmount":1000}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Paid","paidAmount":1000}`)
@@ -523,7 +640,7 @@ func TestScenario_pay_partial(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.ApplyPaymentInput
 	h.patch(&in, `{"amount":400}`)
-	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	_, err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"PartiallyPaid","paidAmount":400}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"PartiallyPaid","paidAmount":400}`)
@@ -539,7 +656,7 @@ func TestScenario_pay_partial_more(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.ApplyPaymentInput
 	h.patch(&in, `{"amount":200}`)
-	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	_, err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"PartiallyPaid","paidAmount":600}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"PartiallyPaid","paidAmount":600}`)
@@ -554,7 +671,7 @@ func TestScenario_pay_rest(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.ApplyPaymentInput
 	h.patch(&in, `{"amount":600}`)
-	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	_, err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid","paidAmount":1000}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Paid","paidAmount":1000}`)
@@ -569,7 +686,7 @@ func TestScenario_pay_discount(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.ApplyPaymentInput
 	h.patch(&in, `{"amount":800}`)
-	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	_, err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid","paidAmount":800}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Paid","paidAmount":800}`)
@@ -584,7 +701,7 @@ func TestScenario_pay_discount_percent_rounding(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.ApplyPaymentInput
 	h.patch(&in, `{"amount":1134}`)
-	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	_, err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid","paidAmount":1134}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Paid","paidAmount":1134}`)
@@ -599,7 +716,7 @@ func TestScenario_pay_discount_overpay(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.ApplyPaymentInput
 	h.patch(&in, `{"amount":1000}`)
-	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	_, err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
 	h.isErr(err, domain.ErrOverpayment)
 }
 
@@ -611,7 +728,7 @@ func TestScenario_pay_partial_not_allowed(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.ApplyPaymentInput
 	h.patch(&in, `{"amount":400}`)
-	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	_, err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
 	h.isErr(err, domain.ErrPartialNotAllowed)
 }
 
@@ -623,7 +740,7 @@ func TestScenario_pay_overpay(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.ApplyPaymentInput
 	h.patch(&in, `{"amount":700}`)
-	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	_, err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
 	h.isErr(err, domain.ErrOverpayment)
 }
 
@@ -634,7 +751,7 @@ func TestScenario_pay_draft(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.ApplyPaymentInput
 	h.patch(&in, `{"amount":1000}`)
-	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	_, err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
 	h.isErr(err, domain.ErrNotIssued)
 }
 
@@ -645,7 +762,7 @@ func TestScenario_pay_overdue(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.ApplyPaymentInput
 	h.patch(&in, `{"amount":1000}`)
-	err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	_, err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
 	h.isErr(err, domain.ErrOverdueNotPayable)
 }
 
@@ -656,7 +773,10 @@ func TestScenario_cancel_draft(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.CancelInvoiceInput
 	h.patch(&in, `{"reason":"не нужен"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/cancel", `{"reason":"не нужен"}`, func() error { return h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/cancel", `{"reason":"не нужен"}`, func() error {
+		_, err := h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","cancelReason":"не нужен"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","cancelReason":"не нужен"}`)
@@ -671,7 +791,10 @@ func TestScenario_cancel_issued(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.CancelInvoiceInput
 	h.patch(&in, `{"reason":"клиент отказался"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/cancel", `{"reason":"клиент отказался"}`, func() error { return h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/cancel", `{"reason":"клиент отказался"}`, func() error {
+		_, err := h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","cancelReason":"клиент отказался"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","cancelReason":"клиент отказался"}`)
@@ -685,7 +808,10 @@ func TestScenario_cancel_overdue(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.CancelInvoiceInput
 	h.patch(&in, `{"reason":"клиент отказался"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/cancel", `{"reason":"клиент отказался"}`, func() error { return h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/cancel", `{"reason":"клиент отказался"}`, func() error {
+		_, err := h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","cancelReason":"клиент отказался"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","cancelReason":"клиент отказался"}`)
@@ -699,7 +825,10 @@ func TestScenario_cancel_no_reason(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.CancelInvoiceInput
 	h.patch(&in, `{"reason":""}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/cancel", `{"reason":""}`, func() error { return h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/cancel", `{"reason":""}`, func() error {
+		_, err := h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrReasonRequired)
 }
 
@@ -710,7 +839,10 @@ func TestScenario_cancel_partially_paid(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.CancelInvoiceInput
 	h.patch(&in, `{"reason":"клиент отказался"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/cancel", `{"reason":"клиент отказался"}`, func() error { return h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/cancel", `{"reason":"клиент отказался"}`, func() error {
+		_, err := h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrHasPayments)
 }
 
@@ -722,7 +854,10 @@ func TestScenario_cancel_overdue_with_payments(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.CancelInvoiceInput
 	h.patch(&in, `{"reason":"клиент отказался"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/cancel", `{"reason":"клиент отказался"}`, func() error { return h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/cancel", `{"reason":"клиент отказался"}`, func() error {
+		_, err := h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrHasPayments)
 }
 
@@ -733,7 +868,10 @@ func TestScenario_cancel_paid(t *testing.T) {
 	h.st.PutInvoice(invoice)
 	var in domain.CancelInvoiceInput
 	h.patch(&in, `{"reason":"ошибка"}`)
-	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/cancel", `{"reason":"ошибка"}`, func() error { return h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in) })
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/cancel", `{"reason":"ошибка"}`, func() error {
+		_, err := h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
 	h.isErr(err, domain.ErrAlreadyPaid)
 }
 
@@ -748,7 +886,7 @@ func TestScenario_payment_exact(t *testing.T) {
 	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
 	h.st.PutInvoice(invoice)
 	var in domain.ProcessPaymentInput
-	err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
+	_, err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
 	h.ok(err)
 	h.expect(h.st.Payment(payment.ID), `{"status":"Applied"}`)
 	h.view("/payments/"+payment.ID, `{"status":"Applied"}`)
@@ -766,7 +904,7 @@ func TestScenario_payment_excess(t *testing.T) {
 	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
 	h.st.PutInvoice(invoice)
 	var in domain.ProcessPaymentInput
-	err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
+	_, err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
 	h.ok(err)
 	h.expect(h.st.Payment(payment.ID), `{"status":"Applied"}`)
 	h.view("/payments/"+payment.ID, `{"status":"Applied"}`)
@@ -790,7 +928,7 @@ func TestScenario_payment_partial(t *testing.T) {
 	h.patch(invoice, `{"allowPartial":true}`)
 	h.st.PutInvoice(invoice)
 	var in domain.ProcessPaymentInput
-	err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
+	_, err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
 	h.ok(err)
 	h.expect(h.st.Payment(payment.ID), `{"status":"Applied"}`)
 	h.view("/payments/"+payment.ID, `{"status":"Applied"}`)
@@ -809,7 +947,7 @@ func TestScenario_payment_rest(t *testing.T) {
 	h.patch(invoice, `{"paidAmount":400}`)
 	h.st.PutInvoice(invoice)
 	var in domain.ProcessPaymentInput
-	err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
+	_, err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
 	h.ok(err)
 	h.expect(h.st.Payment(payment.ID), `{"status":"Applied"}`)
 	h.view("/payments/"+payment.ID, `{"status":"Applied"}`)
@@ -828,7 +966,7 @@ func TestScenario_payment_rest_excess(t *testing.T) {
 	h.patch(invoice, `{"paidAmount":400}`)
 	h.st.PutInvoice(invoice)
 	var in domain.ProcessPaymentInput
-	err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
+	_, err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
 	h.ok(err)
 	h.expect(h.st.Payment(payment.ID), `{"status":"Applied"}`)
 	h.view("/payments/"+payment.ID, `{"status":"Applied"}`)
@@ -849,7 +987,7 @@ func TestScenario_payment_discount_excess(t *testing.T) {
 	h.patch(invoice, `{"discountKind":"Amount","discountValue":200}`)
 	h.st.PutInvoice(invoice)
 	var in domain.ProcessPaymentInput
-	err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
+	_, err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
 	h.ok(err)
 	h.expect(h.st.Payment(payment.ID), `{"status":"Applied"}`)
 	h.view("/payments/"+payment.ID, `{"status":"Applied"}`)
@@ -869,7 +1007,7 @@ func TestScenario_payment_short(t *testing.T) {
 	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
 	h.st.PutInvoice(invoice)
 	var in domain.ProcessPaymentInput
-	err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
+	_, err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
 	h.ok(err)
 	h.expect(h.st.Payment(payment.ID), `{"status":"Rejected"}`)
 	h.view("/payments/"+payment.ID, `{"status":"Rejected"}`)
@@ -890,7 +1028,7 @@ func TestScenario_payment_overdue(t *testing.T) {
 	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
 	h.st.PutInvoice(invoice)
 	var in domain.ProcessPaymentInput
-	err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
+	_, err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
 	h.ok(err)
 	h.expect(h.st.Payment(payment.ID), `{"status":"Rejected"}`)
 	h.view("/payments/"+payment.ID, `{"status":"Rejected"}`)
@@ -910,7 +1048,7 @@ func TestScenario_payment_replaced(t *testing.T) {
 	h.patch(invoice, `{"replacedBy":"inv-1-r"}`)
 	h.st.PutInvoice(invoice)
 	var in domain.ProcessPaymentInput
-	err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
+	_, err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
 	h.ok(err)
 	h.expect(h.st.Payment(payment.ID), `{"status":"Rejected"}`)
 	h.view("/payments/"+payment.ID, `{"status":"Rejected"}`)
@@ -928,7 +1066,7 @@ func TestScenario_payment_double(t *testing.T) {
 	invoice := domain.SampleInvoice(domain.InvoiceStatusPaid)
 	h.st.PutInvoice(invoice)
 	var in domain.ProcessPaymentInput
-	err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
+	_, err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
 	h.ok(err)
 	h.expect(h.st.Payment(payment.ID), `{"status":"Rejected"}`)
 	h.view("/payments/"+payment.ID, `{"status":"Rejected"}`)
@@ -945,7 +1083,7 @@ func TestScenario_refund_confirm(t *testing.T) {
 	refund := domain.SampleRefund(domain.RefundStatusRequested)
 	h.st.PutRefund(refund)
 	var in domain.ConfirmRefundInput
-	err := h.svc.ConfirmRefund(h.ctx, domain.ActorSystem, refund.ID, in)
+	_, err := h.svc.ConfirmRefund(h.ctx, domain.ActorSystem, refund.ID, in)
 	h.ok(err)
 	h.expect(h.st.Refund(refund.ID), `{"status":"Completed"}`)
 	h.view("/refunds/"+refund.ID, `{"status":"Completed"}`)
@@ -961,7 +1099,7 @@ func TestScenario_repeat_applied(t *testing.T) {
 	invoice := domain.SampleInvoice(domain.InvoiceStatusPaid)
 	h.st.PutInvoice(invoice)
 	var in domain.ProcessPaymentInput
-	err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
+	_, err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
 	h.isErr(err, domain.ErrAlreadyProcessed)
 }
 
@@ -973,6 +1111,6 @@ func TestScenario_repeat_rejected(t *testing.T) {
 	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
 	h.st.PutInvoice(invoice)
 	var in domain.ProcessPaymentInput
-	err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
+	_, err := h.svc.ProcessPayment(h.ctx, domain.ActorSystem, payment.ID, in)
 	h.isErr(err, domain.ErrAlreadyProcessed)
 }

@@ -33,21 +33,27 @@ type ProcessPaymentInput struct {
 }
 
 // ProcessPayment: Received → Applied | Applied | Applied | Rejected.
-func (s *Service) ProcessPayment(ctx context.Context, actor Actor, id string, in ProcessPaymentInput) error {
-	return s.uow.Do(ctx, func(st Store) error {
+func (s *Service) ProcessPayment(ctx context.Context, actor Actor, id string, in ProcessPaymentInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
 		x, err := st.Payments().Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		events, err := s.processPayment(ctx, st, actor, x, in)
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		out, err := s.processPayment(ctx, st, actor, x, in)
 		if err != nil {
 			return err
 		}
-		return st.Outbox().Add(ctx, events)
+		res = *out
+		return st.Outbox().Add(ctx, out.Events)
 	})
+	return res, err
 }
 
-func (s *Service) processPayment(ctx context.Context, st Store, actor Actor, x *Payment, in ProcessPaymentInput) ([]specrt.Event, error) {
+func (s *Service) processPayment(ctx context.Context, st Store, actor Actor, x *Payment, in ProcessPaymentInput) (*specrt.Outcome, error) {
 	if !specrt.OneOf(actor, ActorSystem) {
 		return nil, specrt.ErrActorNotAllowed
 	}
@@ -63,18 +69,18 @@ func (s *Service) processPayment(ctx context.Context, st Store, actor Actor, x *
 	if err != nil {
 		return nil, err
 	}
-	var events []specrt.Event
+	out := &specrt.Outcome{}
 	var created []func() error
 
 	switch {
 	case (invoice.Status == InvoiceStatusIssued || invoice.Status == InvoiceStatusPartiallyPaid) && (x.Amount == invoice.Remaining()): // invoice.status in ['Issued', 'PartiallyPaid'] && self.amount == invoice.remaining
 		x.Status = PaymentStatusApplied
-		evs, err := s.applyPayment(ctx, st, ActorSystem, invoice, ApplyPaymentInput{Amount: x.Amount})
+		sub, err := s.applyPayment(ctx, st, ActorSystem, invoice, ApplyPaymentInput{Amount: x.Amount})
 		if err != nil {
 			return nil, err
 		}
-		events = append(events, evs...)
-		events = append(events, specrt.Event{Name: "PaymentApplied", Aggregate: "Payment", ID: x.ID, Data: PaymentApplied{PaymentID: x.ID, InvoiceID: x.InvoiceID, Amount: x.Amount}})
+		out.Add(sub)
+		out.Events = append(out.Events, specrt.Event{Name: "PaymentApplied", Aggregate: "Payment", ID: x.ID, Data: PaymentApplied{PaymentID: x.ID, InvoiceID: x.InvoiceID, Amount: x.Amount}})
 	case (invoice.Status == InvoiceStatusIssued || invoice.Status == InvoiceStatusPartiallyPaid) && (x.Amount > invoice.Remaining()): // invoice.status in ['Issued', 'PartiallyPaid'] && self.amount > invoice.remaining
 		n := &Refund{Status: RefundStatusRequested}
 		n.ID = s.ids.New("Refund", x.ID)
@@ -84,22 +90,23 @@ func (s *Service) processPayment(ctx context.Context, st Store, actor Actor, x *
 			return nil, err
 		}
 		created = append(created, func() error { return st.Refunds().Create(ctx, n) })
+		out.Created = append(out.Created, specrt.Ref{Aggregate: "Refund", ID: n.ID})
 		x.Status = PaymentStatusApplied
-		evs, err := s.applyPayment(ctx, st, ActorSystem, invoice, ApplyPaymentInput{Amount: invoice.Remaining()})
+		sub, err := s.applyPayment(ctx, st, ActorSystem, invoice, ApplyPaymentInput{Amount: invoice.Remaining()})
 		if err != nil {
 			return nil, err
 		}
-		events = append(events, evs...)
-		events = append(events, specrt.Event{Name: "PaymentApplied", Aggregate: "Payment", ID: x.ID, Data: PaymentApplied{PaymentID: x.ID, InvoiceID: x.InvoiceID, Amount: x.Amount}})
-		events = append(events, specrt.Event{Name: "RefundRequested", Aggregate: "Refund", ID: n.ID, Data: RefundRequested{RefundID: n.ID, PaymentID: n.PaymentID, Amount: n.Amount}})
+		out.Add(sub)
+		out.Events = append(out.Events, specrt.Event{Name: "PaymentApplied", Aggregate: "Payment", ID: x.ID, Data: PaymentApplied{PaymentID: x.ID, InvoiceID: x.InvoiceID, Amount: x.Amount}})
+		out.Events = append(out.Events, specrt.Event{Name: "RefundRequested", Aggregate: "Refund", ID: n.ID, Data: RefundRequested{RefundID: n.ID, PaymentID: n.PaymentID, Amount: n.Amount}})
 	case (invoice.Status == InvoiceStatusIssued || invoice.Status == InvoiceStatusPartiallyPaid) && invoice.AllowPartial: // invoice.status in ['Issued', 'PartiallyPaid'] && invoice.allowPartial
 		x.Status = PaymentStatusApplied
-		evs, err := s.applyPayment(ctx, st, ActorSystem, invoice, ApplyPaymentInput{Amount: x.Amount})
+		sub, err := s.applyPayment(ctx, st, ActorSystem, invoice, ApplyPaymentInput{Amount: x.Amount})
 		if err != nil {
 			return nil, err
 		}
-		events = append(events, evs...)
-		events = append(events, specrt.Event{Name: "PaymentApplied", Aggregate: "Payment", ID: x.ID, Data: PaymentApplied{PaymentID: x.ID, InvoiceID: x.InvoiceID, Amount: x.Amount}})
+		out.Add(sub)
+		out.Events = append(out.Events, specrt.Event{Name: "PaymentApplied", Aggregate: "Payment", ID: x.ID, Data: PaymentApplied{PaymentID: x.ID, InvoiceID: x.InvoiceID, Amount: x.Amount}})
 	default:
 		n := &Refund{Status: RefundStatusRequested}
 		n.ID = s.ids.New("Refund", x.ID)
@@ -109,9 +116,10 @@ func (s *Service) processPayment(ctx context.Context, st Store, actor Actor, x *
 			return nil, err
 		}
 		created = append(created, func() error { return st.Refunds().Create(ctx, n) })
+		out.Created = append(out.Created, specrt.Ref{Aggregate: "Refund", ID: n.ID})
 		x.Status = PaymentStatusRejected
-		events = append(events, specrt.Event{Name: "PaymentRejected", Aggregate: "Payment", ID: x.ID, Data: PaymentRejected{PaymentID: x.ID, InvoiceID: x.InvoiceID, Amount: x.Amount}})
-		events = append(events, specrt.Event{Name: "RefundRequested", Aggregate: "Refund", ID: n.ID, Data: RefundRequested{RefundID: n.ID, PaymentID: n.PaymentID, Amount: n.Amount}})
+		out.Events = append(out.Events, specrt.Event{Name: "PaymentRejected", Aggregate: "Payment", ID: x.ID, Data: PaymentRejected{PaymentID: x.ID, InvoiceID: x.InvoiceID, Amount: x.Amount}})
+		out.Events = append(out.Events, specrt.Event{Name: "RefundRequested", Aggregate: "Refund", ID: n.ID, Data: RefundRequested{RefundID: n.ID, PaymentID: n.PaymentID, Amount: n.Amount}})
 	}
 
 	if err := checkPayment(x); err != nil {
@@ -125,5 +133,5 @@ func (s *Service) processPayment(ctx context.Context, st Store, actor Actor, x *
 			return nil, err
 		}
 	}
-	return events, nil
+	return out, nil
 }

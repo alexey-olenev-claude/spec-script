@@ -50,7 +50,7 @@ type RefundRow struct {
 }
 
 func invoiceToRows(x *domain.Invoice) (r InvoiceRow, lines []InvoiceLinesRow) {
-	r = InvoiceRow{ID: x.ID, Status: string(x.Status), DueDate: datePtr(x.DueDate), AllowPartial: x.AllowPartial, PaidAmount: x.PaidAmount, DiscountKind: string(x.DiscountKind), DiscountValue: x.DiscountValue, CancelReason: x.CancelReason, Replaces: x.Replaces, ReplacedBy: x.ReplacedBy}
+	r = InvoiceRow{ID: x.ID, Status: string(x.Status), DueDate: datePtr(x.DueDate), AllowPartial: x.AllowPartial, PaidAmount: x.PaidAmount, DiscountKind: string(x.DiscountKind), DiscountValue: x.DiscountValue, CancelReason: x.CancelReason, Replaces: x.Replaces, ReplacedBy: x.ReplacedBy, Version: x.Version}
 	for i, e := range x.Lines {
 		lines = append(lines, InvoiceLinesRow{InvoiceID: x.ID, Pos: int32(i), Product: e.Product, Amount: e.Amount})
 	}
@@ -69,6 +69,7 @@ func invoiceFromRows(r InvoiceRow, lines []InvoiceLinesRow) *domain.Invoice {
 	x.CancelReason = r.CancelReason
 	x.Replaces = r.Replaces
 	x.ReplacedBy = r.ReplacedBy
+	x.Version = r.Version
 	x.Lines = make([]domain.InvoiceLine, 0, len(lines))
 	for _, e := range lines {
 		x.Lines = append(x.Lines, domain.InvoiceLine{Product: e.Product, Amount: e.Amount})
@@ -77,7 +78,7 @@ func invoiceFromRows(r InvoiceRow, lines []InvoiceLinesRow) *domain.Invoice {
 }
 
 func paymentToRows(x *domain.Payment) (r PaymentRow) {
-	r = PaymentRow{ID: x.ID, Status: string(x.Status), InvoiceID: x.InvoiceID, Amount: x.Amount}
+	r = PaymentRow{ID: x.ID, Status: string(x.Status), InvoiceID: x.InvoiceID, Amount: x.Amount, Version: x.Version}
 	return
 }
 
@@ -87,11 +88,12 @@ func paymentFromRows(r PaymentRow) *domain.Payment {
 	x.Status = domain.PaymentStatus(r.Status)
 	x.InvoiceID = r.InvoiceID
 	x.Amount = r.Amount
+	x.Version = r.Version
 	return x
 }
 
 func refundToRows(x *domain.Refund) (r RefundRow) {
-	r = RefundRow{ID: x.ID, Status: string(x.Status), PaymentID: x.PaymentID, Amount: x.Amount}
+	r = RefundRow{ID: x.ID, Status: string(x.Status), PaymentID: x.PaymentID, Amount: x.Amount, Version: x.Version}
 	return
 }
 
@@ -101,5 +103,6 @@ func refundFromRows(r RefundRow) *domain.Refund {
 	x.Status = domain.RefundStatus(r.Status)
 	x.PaymentID = r.PaymentID
 	x.Amount = r.Amount
+	x.Version = r.Version
 	return x
 }

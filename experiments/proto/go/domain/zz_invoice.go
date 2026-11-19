@@ -133,21 +133,27 @@ type AddLineInput struct {
 }
 
 // AddLine: Draft → Draft.
-func (s *Service) AddLine(ctx context.Context, actor Actor, id string, in AddLineInput) error {
-	return s.uow.Do(ctx, func(st Store) error {
+func (s *Service) AddLine(ctx context.Context, actor Actor, id string, in AddLineInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
 		x, err := st.Invoices().Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		events, err := s.addLine(ctx, st, actor, x, in)
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		out, err := s.addLine(ctx, st, actor, x, in)
 		if err != nil {
 			return err
 		}
-		return st.Outbox().Add(ctx, events)
+		res = *out
+		return st.Outbox().Add(ctx, out.Events)
 	})
+	return res, err
 }
 
-func (s *Service) addLine(ctx context.Context, st Store, actor Actor, x *Invoice, in AddLineInput) ([]specrt.Event, error) {
+func (s *Service) addLine(ctx context.Context, st Store, actor Actor, x *Invoice, in AddLineInput) (*specrt.Outcome, error) {
 	if !specrt.OneOf(actor, ActorAccountant) {
 		return nil, specrt.ErrActorNotAllowed
 	}
@@ -161,14 +167,14 @@ func (s *Service) addLine(ctx context.Context, st Store, actor Actor, x *Invoice
 		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
-	var events []specrt.Event
+	out := &specrt.Outcome{}
 	var created []func() error
 
 	if err := s.fx.Invoice.AddLine(x, in); err != nil {
 		return nil, err
 	}
 	x.Status = InvoiceStatusDraft
-	events = append(events, specrt.Event{Name: "LineAdded", Aggregate: "Invoice", ID: x.ID, Data: LineAdded{InvoiceID: x.ID, Product: in.Product, Amount: in.Amount}})
+	out.Events = append(out.Events, specrt.Event{Name: "LineAdded", Aggregate: "Invoice", ID: x.ID, Data: LineAdded{InvoiceID: x.ID, Product: in.Product, Amount: in.Amount}})
 
 	if err := checkInvoice(x); err != nil {
 		return nil, err
@@ -181,7 +187,7 @@ func (s *Service) addLine(ctx context.Context, st Store, actor Actor, x *Invoice
 			return nil, err
 		}
 	}
-	return events, nil
+	return out, nil
 }
 
 type SetDiscountInput struct {
@@ -190,21 +196,27 @@ type SetDiscountInput struct {
 }
 
 // SetDiscount: Draft → Draft.
-func (s *Service) SetDiscount(ctx context.Context, actor Actor, id string, in SetDiscountInput) error {
-	return s.uow.Do(ctx, func(st Store) error {
+func (s *Service) SetDiscount(ctx context.Context, actor Actor, id string, in SetDiscountInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
 		x, err := st.Invoices().Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		events, err := s.setDiscount(ctx, st, actor, x, in)
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		out, err := s.setDiscount(ctx, st, actor, x, in)
 		if err != nil {
 			return err
 		}
-		return st.Outbox().Add(ctx, events)
+		res = *out
+		return st.Outbox().Add(ctx, out.Events)
 	})
+	return res, err
 }
 
-func (s *Service) setDiscount(ctx context.Context, st Store, actor Actor, x *Invoice, in SetDiscountInput) ([]specrt.Event, error) {
+func (s *Service) setDiscount(ctx context.Context, st Store, actor Actor, x *Invoice, in SetDiscountInput) (*specrt.Outcome, error) {
 	if !specrt.OneOf(actor, ActorAccountant) {
 		return nil, specrt.ErrActorNotAllowed
 	}
@@ -237,7 +249,7 @@ func (s *Service) setDiscount(ctx context.Context, st Store, actor Actor, x *Inv
 	if !((in.Kind != DiscountKindAmount) || (in.Value <= x.Subtotal())) {
 		return nil, ErrDiscountTooLarge
 	}
-	var events []specrt.Event
+	out := &specrt.Outcome{}
 	var created []func() error
 
 	var setDiscountKind DiscountKind = func() DiscountKind {
@@ -250,7 +262,7 @@ func (s *Service) setDiscount(ctx context.Context, st Store, actor Actor, x *Inv
 	x.DiscountKind = setDiscountKind
 	x.DiscountValue = setDiscountValue
 	x.Status = InvoiceStatusDraft
-	events = append(events, specrt.Event{Name: "DiscountSet", Aggregate: "Invoice", ID: x.ID, Data: DiscountSet{InvoiceID: x.ID, DiscountKind: x.DiscountKind, DiscountValue: x.DiscountValue}})
+	out.Events = append(out.Events, specrt.Event{Name: "DiscountSet", Aggregate: "Invoice", ID: x.ID, Data: DiscountSet{InvoiceID: x.ID, DiscountKind: x.DiscountKind, DiscountValue: x.DiscountValue}})
 
 	if err := checkInvoice(x); err != nil {
 		return nil, err
@@ -263,7 +275,7 @@ func (s *Service) setDiscount(ctx context.Context, st Store, actor Actor, x *Inv
 			return nil, err
 		}
 	}
-	return events, nil
+	return out, nil
 }
 
 type IssueInvoiceInput struct {
@@ -272,21 +284,27 @@ type IssueInvoiceInput struct {
 }
 
 // IssueInvoice: Draft → Issued.
-func (s *Service) IssueInvoice(ctx context.Context, actor Actor, id string, in IssueInvoiceInput) error {
-	return s.uow.Do(ctx, func(st Store) error {
+func (s *Service) IssueInvoice(ctx context.Context, actor Actor, id string, in IssueInvoiceInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
 		x, err := st.Invoices().Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		events, err := s.issueInvoice(ctx, st, actor, x, in)
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		out, err := s.issueInvoice(ctx, st, actor, x, in)
 		if err != nil {
 			return err
 		}
-		return st.Outbox().Add(ctx, events)
+		res = *out
+		return st.Outbox().Add(ctx, out.Events)
 	})
+	return res, err
 }
 
-func (s *Service) issueInvoice(ctx context.Context, st Store, actor Actor, x *Invoice, in IssueInvoiceInput) ([]specrt.Event, error) {
+func (s *Service) issueInvoice(ctx context.Context, st Store, actor Actor, x *Invoice, in IssueInvoiceInput) (*specrt.Outcome, error) {
 	if !specrt.OneOf(actor, ActorAccountant) {
 		return nil, specrt.ErrActorNotAllowed
 	}
@@ -312,14 +330,14 @@ func (s *Service) issueInvoice(ctx context.Context, st Store, actor Actor, x *In
 	if !(!in.AllowPartial || (x.DiscountKind != DiscountKindAmount)) {
 		return nil, ErrFixedDiscountNoPartial
 	}
-	var events []specrt.Event
+	out := &specrt.Outcome{}
 	var created []func() error
 
 	if err := s.fx.Invoice.IssueInvoice(x, in); err != nil {
 		return nil, err
 	}
 	x.Status = InvoiceStatusIssued
-	events = append(events, specrt.Event{Name: "InvoiceIssued", Aggregate: "Invoice", ID: x.ID, Data: InvoiceIssued{InvoiceID: x.ID, Total: x.Total(), DueDate: specrt.Deref(x.DueDate), AllowPartial: x.AllowPartial}})
+	out.Events = append(out.Events, specrt.Event{Name: "InvoiceIssued", Aggregate: "Invoice", ID: x.ID, Data: InvoiceIssued{InvoiceID: x.ID, Total: x.Total(), DueDate: specrt.Deref(x.DueDate), AllowPartial: x.AllowPartial}})
 
 	if err := checkInvoice(x); err != nil {
 		return nil, err
@@ -332,7 +350,7 @@ func (s *Service) issueInvoice(ctx context.Context, st Store, actor Actor, x *In
 			return nil, err
 		}
 	}
-	return events, nil
+	return out, nil
 }
 
 type ReplaceInvoiceInput struct {
@@ -340,21 +358,27 @@ type ReplaceInvoiceInput struct {
 }
 
 // ReplaceInvoice: Overdue → Cancelled | Cancelled.
-func (s *Service) ReplaceInvoice(ctx context.Context, actor Actor, id string, in ReplaceInvoiceInput) error {
-	return s.uow.Do(ctx, func(st Store) error {
+func (s *Service) ReplaceInvoice(ctx context.Context, actor Actor, id string, in ReplaceInvoiceInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
 		x, err := st.Invoices().Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		events, err := s.replaceInvoice(ctx, st, actor, x, in)
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		out, err := s.replaceInvoice(ctx, st, actor, x, in)
 		if err != nil {
 			return err
 		}
-		return st.Outbox().Add(ctx, events)
+		res = *out
+		return st.Outbox().Add(ctx, out.Events)
 	})
+	return res, err
 }
 
-func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *Invoice, in ReplaceInvoiceInput) ([]specrt.Event, error) {
+func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *Invoice, in ReplaceInvoiceInput) (*specrt.Outcome, error) {
 	if !specrt.OneOf(actor, ActorAccountant) {
 		return nil, specrt.ErrActorNotAllowed
 	}
@@ -368,7 +392,7 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
-	var events []specrt.Event
+	out := &specrt.Outcome{}
 	var created []func() error
 
 	switch {
@@ -389,10 +413,11 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 			return nil, err
 		}
 		created = append(created, func() error { return st.Invoices().Create(ctx, n) })
+		out.Created = append(out.Created, specrt.Ref{Aggregate: "Invoice", ID: n.ID})
 		x.CancelReason = specrt.Ptr(setCancelReason)
 		x.Status = InvoiceStatusCancelled
-		events = append(events, specrt.Event{Name: "InvoiceReplaced", Aggregate: "Invoice", ID: x.ID, Data: InvoiceReplaced{InvoiceID: x.ID, ReplacedBy: specrt.Deref(x.ReplacedBy)}})
-		events = append(events, specrt.Event{Name: "InvoiceIssued", Aggregate: "Invoice", ID: n.ID, Data: InvoiceIssued{InvoiceID: n.ID, Total: n.Total(), DueDate: specrt.Deref(n.DueDate), AllowPartial: n.AllowPartial}})
+		out.Events = append(out.Events, specrt.Event{Name: "InvoiceReplaced", Aggregate: "Invoice", ID: x.ID, Data: InvoiceReplaced{InvoiceID: x.ID, ReplacedBy: specrt.Deref(x.ReplacedBy)}})
+		out.Events = append(out.Events, specrt.Event{Name: "InvoiceIssued", Aggregate: "Invoice", ID: n.ID, Data: InvoiceIssued{InvoiceID: n.ID, Total: n.Total(), DueDate: specrt.Deref(n.DueDate), AllowPartial: n.AllowPartial}})
 	default:
 		var setCancelReason string = "заменён" // cancelReason = 'заменён'
 		n := &Invoice{Status: InvoiceStatusPartiallyPaid}
@@ -411,10 +436,11 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 			return nil, err
 		}
 		created = append(created, func() error { return st.Invoices().Create(ctx, n) })
+		out.Created = append(out.Created, specrt.Ref{Aggregate: "Invoice", ID: n.ID})
 		x.CancelReason = specrt.Ptr(setCancelReason)
 		x.Status = InvoiceStatusCancelled
-		events = append(events, specrt.Event{Name: "InvoiceReplaced", Aggregate: "Invoice", ID: x.ID, Data: InvoiceReplaced{InvoiceID: x.ID, ReplacedBy: specrt.Deref(x.ReplacedBy)}})
-		events = append(events, specrt.Event{Name: "InvoiceIssued", Aggregate: "Invoice", ID: n.ID, Data: InvoiceIssued{InvoiceID: n.ID, Total: n.Total(), DueDate: specrt.Deref(n.DueDate), AllowPartial: n.AllowPartial}})
+		out.Events = append(out.Events, specrt.Event{Name: "InvoiceReplaced", Aggregate: "Invoice", ID: x.ID, Data: InvoiceReplaced{InvoiceID: x.ID, ReplacedBy: specrt.Deref(x.ReplacedBy)}})
+		out.Events = append(out.Events, specrt.Event{Name: "InvoiceIssued", Aggregate: "Invoice", ID: n.ID, Data: InvoiceIssued{InvoiceID: n.ID, Total: n.Total(), DueDate: specrt.Deref(n.DueDate), AllowPartial: n.AllowPartial}})
 	}
 
 	if err := checkInvoice(x); err != nil {
@@ -428,7 +454,7 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 			return nil, err
 		}
 	}
-	return events, nil
+	return out, nil
 }
 
 type ApplyPaymentInput struct {
@@ -436,21 +462,27 @@ type ApplyPaymentInput struct {
 }
 
 // ApplyPayment: Issued, PartiallyPaid → Paid | PartiallyPaid. Внутренняя команда.
-func (s *Service) ApplyPayment(ctx context.Context, actor Actor, id string, in ApplyPaymentInput) error {
-	return s.uow.Do(ctx, func(st Store) error {
+func (s *Service) ApplyPayment(ctx context.Context, actor Actor, id string, in ApplyPaymentInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
 		x, err := st.Invoices().Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		events, err := s.applyPayment(ctx, st, actor, x, in)
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		out, err := s.applyPayment(ctx, st, actor, x, in)
 		if err != nil {
 			return err
 		}
-		return st.Outbox().Add(ctx, events)
+		res = *out
+		return st.Outbox().Add(ctx, out.Events)
 	})
+	return res, err
 }
 
-func (s *Service) applyPayment(ctx context.Context, st Store, actor Actor, x *Invoice, in ApplyPaymentInput) ([]specrt.Event, error) {
+func (s *Service) applyPayment(ctx context.Context, st Store, actor Actor, x *Invoice, in ApplyPaymentInput) (*specrt.Outcome, error) {
 	if !specrt.OneOf(actor, ActorSystem) {
 		return nil, specrt.ErrActorNotAllowed
 	}
@@ -474,7 +506,7 @@ func (s *Service) applyPayment(ctx context.Context, st Store, actor Actor, x *In
 	if !(((x.PaidAmount + in.Amount) == x.Total()) || x.AllowPartial) {
 		return nil, ErrPartialNotAllowed
 	}
-	var events []specrt.Event
+	out := &specrt.Outcome{}
 	var created []func() error
 
 	switch {
@@ -482,12 +514,12 @@ func (s *Service) applyPayment(ctx context.Context, st Store, actor Actor, x *In
 		var setPaidAmount int64 = x.PaidAmount + in.Amount // paidAmount = self.paidAmount + input.amount
 		x.PaidAmount = setPaidAmount
 		x.Status = InvoiceStatusPaid
-		events = append(events, specrt.Event{Name: "InvoicePaid", Aggregate: "Invoice", ID: x.ID, Data: InvoicePaid{InvoiceID: x.ID, PaidAmount: x.PaidAmount}})
+		out.Events = append(out.Events, specrt.Event{Name: "InvoicePaid", Aggregate: "Invoice", ID: x.ID, Data: InvoicePaid{InvoiceID: x.ID, PaidAmount: x.PaidAmount}})
 	default:
 		var setPaidAmount int64 = x.PaidAmount + in.Amount // paidAmount = self.paidAmount + input.amount
 		x.PaidAmount = setPaidAmount
 		x.Status = InvoiceStatusPartiallyPaid
-		events = append(events, specrt.Event{Name: "InvoicePartiallyPaid", Aggregate: "Invoice", ID: x.ID, Data: InvoicePartiallyPaid{InvoiceID: x.ID, PaidAmount: x.PaidAmount, Remaining: x.Remaining()}})
+		out.Events = append(out.Events, specrt.Event{Name: "InvoicePartiallyPaid", Aggregate: "Invoice", ID: x.ID, Data: InvoicePartiallyPaid{InvoiceID: x.ID, PaidAmount: x.PaidAmount, Remaining: x.Remaining()}})
 	}
 
 	if err := checkInvoice(x); err != nil {
@@ -501,7 +533,7 @@ func (s *Service) applyPayment(ctx context.Context, st Store, actor Actor, x *In
 			return nil, err
 		}
 	}
-	return events, nil
+	return out, nil
 }
 
 type CancelInvoiceInput struct {
@@ -509,21 +541,27 @@ type CancelInvoiceInput struct {
 }
 
 // CancelInvoice: Draft, Issued, Overdue → Cancelled.
-func (s *Service) CancelInvoice(ctx context.Context, actor Actor, id string, in CancelInvoiceInput) error {
-	return s.uow.Do(ctx, func(st Store) error {
+func (s *Service) CancelInvoice(ctx context.Context, actor Actor, id string, in CancelInvoiceInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
 		x, err := st.Invoices().Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		events, err := s.cancelInvoice(ctx, st, actor, x, in)
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		out, err := s.cancelInvoice(ctx, st, actor, x, in)
 		if err != nil {
 			return err
 		}
-		return st.Outbox().Add(ctx, events)
+		res = *out
+		return st.Outbox().Add(ctx, out.Events)
 	})
+	return res, err
 }
 
-func (s *Service) cancelInvoice(ctx context.Context, st Store, actor Actor, x *Invoice, in CancelInvoiceInput) ([]specrt.Event, error) {
+func (s *Service) cancelInvoice(ctx context.Context, st Store, actor Actor, x *Invoice, in CancelInvoiceInput) (*specrt.Outcome, error) {
 	if !specrt.OneOf(actor, ActorAccountant) {
 		return nil, specrt.ErrActorNotAllowed
 	}
@@ -547,13 +585,13 @@ func (s *Service) cancelInvoice(ctx context.Context, st Store, actor Actor, x *I
 	if !(int64(len(in.Reason)) > 0) {
 		return nil, ErrReasonRequired
 	}
-	var events []specrt.Event
+	out := &specrt.Outcome{}
 	var created []func() error
 
 	var setCancelReason string = in.Reason // cancelReason = input.reason
 	x.CancelReason = specrt.Ptr(setCancelReason)
 	x.Status = InvoiceStatusCancelled
-	events = append(events, specrt.Event{Name: "InvoiceCancelled", Aggregate: "Invoice", ID: x.ID, Data: InvoiceCancelled{InvoiceID: x.ID, CancelReason: specrt.Deref(x.CancelReason)}})
+	out.Events = append(out.Events, specrt.Event{Name: "InvoiceCancelled", Aggregate: "Invoice", ID: x.ID, Data: InvoiceCancelled{InvoiceID: x.ID, CancelReason: specrt.Deref(x.CancelReason)}})
 
 	if err := checkInvoice(x); err != nil {
 		return nil, err
@@ -566,28 +604,34 @@ func (s *Service) cancelInvoice(ctx context.Context, st Store, actor Actor, x *I
 			return nil, err
 		}
 	}
-	return events, nil
+	return out, nil
 }
 
 type MarkOverdueInput struct {
 }
 
 // MarkOverdue: Issued, PartiallyPaid → Overdue. Запускается таймером.
-func (s *Service) MarkOverdue(ctx context.Context, actor Actor, id string, in MarkOverdueInput) error {
-	return s.uow.Do(ctx, func(st Store) error {
+func (s *Service) MarkOverdue(ctx context.Context, actor Actor, id string, in MarkOverdueInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
 		x, err := st.Invoices().Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		events, err := s.markOverdue(ctx, st, actor, x, in)
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		out, err := s.markOverdue(ctx, st, actor, x, in)
 		if err != nil {
 			return err
 		}
-		return st.Outbox().Add(ctx, events)
+		res = *out
+		return st.Outbox().Add(ctx, out.Events)
 	})
+	return res, err
 }
 
-func (s *Service) markOverdue(ctx context.Context, st Store, actor Actor, x *Invoice, in MarkOverdueInput) ([]specrt.Event, error) {
+func (s *Service) markOverdue(ctx context.Context, st Store, actor Actor, x *Invoice, in MarkOverdueInput) (*specrt.Outcome, error) {
 	if !specrt.OneOf(actor, ActorSystem) {
 		return nil, specrt.ErrActorNotAllowed
 	}
@@ -599,11 +643,11 @@ func (s *Service) markOverdue(ctx context.Context, st Store, actor Actor, x *Inv
 		return nil, specrt.ErrNotDecided
 	}
 
-	var events []specrt.Event
+	out := &specrt.Outcome{}
 	var created []func() error
 
 	x.Status = InvoiceStatusOverdue
-	events = append(events, specrt.Event{Name: "InvoiceOverdue", Aggregate: "Invoice", ID: x.ID, Data: InvoiceOverdue{InvoiceID: x.ID, Remaining: x.Remaining()}})
+	out.Events = append(out.Events, specrt.Event{Name: "InvoiceOverdue", Aggregate: "Invoice", ID: x.ID, Data: InvoiceOverdue{InvoiceID: x.ID, Remaining: x.Remaining()}})
 
 	if err := checkInvoice(x); err != nil {
 		return nil, err
@@ -616,7 +660,7 @@ func (s *Service) markOverdue(ctx context.Context, st Store, actor Actor, x *Inv
 			return nil, err
 		}
 	}
-	return events, nil
+	return out, nil
 }
 
 func mustJSON(x any, s string) {

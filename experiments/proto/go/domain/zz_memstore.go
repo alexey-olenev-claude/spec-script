@@ -57,10 +57,16 @@ func (r memInvoiceRepo) Get(_ context.Context, id string) (*Invoice, error) {
 	return specrt.Clone(x), nil
 }
 
+// Save записывает, только если версия не менялась с чтения, и увеличивает её.
 func (r memInvoiceRepo) Save(_ context.Context, x *Invoice) error {
-	if _, ok := r.m[x.ID]; !ok {
+	cur, ok := r.m[x.ID]
+	if !ok {
 		return specrt.ErrNotFound
 	}
+	if cur.Version != x.Version {
+		return specrt.ErrConflict
+	}
+	x.Version++
 	r.m[x.ID] = specrt.Clone(x)
 	return nil
 }
@@ -87,10 +93,16 @@ func (r memPaymentRepo) Get(_ context.Context, id string) (*Payment, error) {
 	return specrt.Clone(x), nil
 }
 
+// Save записывает, только если версия не менялась с чтения, и увеличивает её.
 func (r memPaymentRepo) Save(_ context.Context, x *Payment) error {
-	if _, ok := r.m[x.ID]; !ok {
+	cur, ok := r.m[x.ID]
+	if !ok {
 		return specrt.ErrNotFound
 	}
+	if cur.Version != x.Version {
+		return specrt.ErrConflict
+	}
+	x.Version++
 	r.m[x.ID] = specrt.Clone(x)
 	return nil
 }
@@ -117,10 +129,16 @@ func (r memRefundRepo) Get(_ context.Context, id string) (*Refund, error) {
 	return specrt.Clone(x), nil
 }
 
+// Save записывает, только если версия не менялась с чтения, и увеличивает её.
 func (r memRefundRepo) Save(_ context.Context, x *Refund) error {
-	if _, ok := r.m[x.ID]; !ok {
+	cur, ok := r.m[x.ID]
+	if !ok {
 		return specrt.ErrNotFound
 	}
+	if cur.Version != x.Version {
+		return specrt.ErrConflict
+	}
+	x.Version++
 	r.m[x.ID] = specrt.Clone(x)
 	return nil
 }

@@ -48,7 +48,7 @@ type InvoiceLine struct {
 	Amount  int64  `json:"amount"`
 }
 
-// Invoice — агрегат.
+// Invoice — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type Invoice struct {
 	ID            string        `json:"id"`
 	Status        InvoiceStatus `json:"status"`
@@ -61,20 +61,23 @@ type Invoice struct {
 	CancelReason  *string       `json:"cancelReason,omitempty"`
 	Replaces      *string       `json:"replaces,omitempty"`
 	ReplacedBy    *string       `json:"replacedBy,omitempty"`
+	Version       int64         `json:"version"`
 }
 
-// Payment — агрегат.
+// Payment — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type Payment struct {
 	ID        string        `json:"id"`
 	Status    PaymentStatus `json:"status"`
 	InvoiceID string        `json:"invoiceId"`
 	Amount    int64         `json:"amount"`
+	Version   int64         `json:"version"`
 }
 
-// Refund — агрегат.
+// Refund — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type Refund struct {
 	ID        string       `json:"id"`
 	Status    RefundStatus `json:"status"`
 	PaymentID string       `json:"paymentId"`
 	Amount    int64        `json:"amount"`
+	Version   int64        `json:"version"`
 }

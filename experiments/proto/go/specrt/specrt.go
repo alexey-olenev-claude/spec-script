@@ -22,6 +22,8 @@ var (
 	ErrNoBranch        = &DomainError{Code: "NoBranch"}
 	ErrConflict        = &DomainError{Code: "Conflict"} // агрегат изменён другой транзакцией после чтения
 	ErrInvalidInput    = &DomainError{Code: "InvalidInput"} // параметр команды вне типа (например, значение enum не из списка)
+	// ErrPreconditionFailed — вызывающий ожидал другую версию агрегата (If-Match): он видел устаревшие данные.
+	ErrPreconditionFailed = &DomainError{Code: "PreconditionFailed"}
 )
 
 // InvariantError — после команды нарушен инвариант. Это ошибка реализации, а не пользователя.
@@ -41,6 +43,54 @@ type Event struct {
 // Publisher — доставка событий из outbox во внешний мир (Kafka и т. п.). Команды им не пользуются.
 type Publisher interface {
 	Publish(ctx context.Context, events []Event) error
+}
+
+// ---------- результат команды ----------
+
+// Ref — ссылка на агрегат.
+type Ref struct{ Aggregate, ID string }
+
+// Outcome — что сделала команда (вместе с вызванными ею командами): события и созданные агрегаты.
+type Outcome struct {
+	Events  []Event
+	Created []Ref
+}
+
+func (o *Outcome) Add(other *Outcome) {
+	o.Events = append(o.Events, other.Events...)
+	o.Created = append(o.Created, other.Created...)
+}
+
+// CreatedOf — ID первого созданного агрегата этого типа.
+func (o Outcome) CreatedOf(aggregate string) (string, bool) {
+	for _, r := range o.Created {
+		if r.Aggregate == aggregate {
+			return r.ID, true
+		}
+	}
+	return "", false
+}
+
+// ---------- параметры вызова ----------
+
+// Call — необязательные условия вызова команды.
+type Call struct{ IfVersion *int64 }
+
+type CallOpt func(*Call)
+
+// IfVersion — команда выполняется, только если версия агрегата равна v (иначе ErrPreconditionFailed).
+func IfVersion(v int64) CallOpt { return func(c *Call) { c.IfVersion = &v } }
+
+// CheckVersion проверяет условия вызова для прочитанной версии агрегата.
+func CheckVersion(version int64, opts []CallOpt) error {
+	var c Call
+	for _, o := range opts {
+		o(&c)
+	}
+	if c.IfVersion != nil && *c.IfVersion != version {
+		return ErrPreconditionFailed
+	}
+	return nil
 }
 
 // ---------- ID ----------

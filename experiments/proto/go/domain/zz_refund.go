@@ -33,21 +33,27 @@ type ConfirmRefundInput struct {
 }
 
 // ConfirmRefund: Requested → Completed.
-func (s *Service) ConfirmRefund(ctx context.Context, actor Actor, id string, in ConfirmRefundInput) error {
-	return s.uow.Do(ctx, func(st Store) error {
+func (s *Service) ConfirmRefund(ctx context.Context, actor Actor, id string, in ConfirmRefundInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
 		x, err := st.Refunds().Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		events, err := s.confirmRefund(ctx, st, actor, x, in)
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		out, err := s.confirmRefund(ctx, st, actor, x, in)
 		if err != nil {
 			return err
 		}
-		return st.Outbox().Add(ctx, events)
+		res = *out
+		return st.Outbox().Add(ctx, out.Events)
 	})
+	return res, err
 }
 
-func (s *Service) confirmRefund(ctx context.Context, st Store, actor Actor, x *Refund, in ConfirmRefundInput) ([]specrt.Event, error) {
+func (s *Service) confirmRefund(ctx context.Context, st Store, actor Actor, x *Refund, in ConfirmRefundInput) (*specrt.Outcome, error) {
 	if !specrt.OneOf(actor, ActorSystem) {
 		return nil, specrt.ErrActorNotAllowed
 	}
@@ -59,11 +65,11 @@ func (s *Service) confirmRefund(ctx context.Context, st Store, actor Actor, x *R
 		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
-	var events []specrt.Event
+	out := &specrt.Outcome{}
 	var created []func() error
 
 	x.Status = RefundStatusCompleted
-	events = append(events, specrt.Event{Name: "RefundCompleted", Aggregate: "Refund", ID: x.ID, Data: RefundCompleted{RefundID: x.ID, PaymentID: x.PaymentID, Amount: x.Amount}})
+	out.Events = append(out.Events, specrt.Event{Name: "RefundCompleted", Aggregate: "Refund", ID: x.ID, Data: RefundCompleted{RefundID: x.ID, PaymentID: x.PaymentID, Amount: x.Amount}})
 
 	if err := checkRefund(x); err != nil {
 		return nil, err
@@ -76,5 +82,5 @@ func (s *Service) confirmRefund(ctx context.Context, st Store, actor Actor, x *R
 			return nil, err
 		}
 	}
-	return events, nil
+	return out, nil
 }

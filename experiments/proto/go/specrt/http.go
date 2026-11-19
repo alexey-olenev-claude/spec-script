@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -73,6 +75,7 @@ func Actor[A ~string](r *http.Request, external ...A) (A, error) {
 //	403 ActorNotAllowed   — участнику команда не разрешена
 //	404 NotFound
 //	409 Conflict          — агрегат изменён одновременно другим запросом
+//	412 PreconditionFailed — If-Match не совпал с версией: клиент видел устаревшие данные
 //	422 <ошибка модели>   — бизнес-правило отказало (@error)
 //	500                   — ячейка не решена, нет ветки, нарушен инвариант: ошибка модели или реализации
 func Status(err error) (int, string) {
@@ -95,6 +98,8 @@ func Status(err error) (int, string) {
 		return http.StatusNotFound, de.Code
 	case ErrConflict.Code:
 		return http.StatusConflict, de.Code
+	case ErrPreconditionFailed.Code:
+		return http.StatusPreconditionFailed, de.Code
 	case ErrNotDecided.Code, ErrNoBranch.Code:
 		return http.StatusInternalServerError, de.Code
 	}
@@ -125,4 +130,24 @@ func WriteJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// ---------- версии: ETag / If-Match ----------
+
+// ETag — версия агрегата как сильный ETag: "3".
+func ETag(version int64) string { return `"` + strconv.FormatInt(version, 10) + `"` }
+
+// IfMatch — условие из заголовка If-Match. Нет заголовка или "*" — без условия.
+func IfMatch(r *http.Request) ([]CallOpt, error) {
+	h := strings.TrimSpace(r.Header.Get("If-Match"))
+	if h == "" || h == "*" {
+		return nil, nil
+	}
+	s, ok := strings.CutPrefix(h, `"`)
+	s, ok2 := strings.CutSuffix(s, `"`)
+	v, err := strconv.ParseInt(s, 10, 64)
+	if !ok || !ok2 || err != nil {
+		return nil, &InputError{Field: "If-Match", Detail: `ожидается одна версия в кавычках, например "3"`}
+	}
+	return []CallOpt{IfVersion(v)}, nil
 }

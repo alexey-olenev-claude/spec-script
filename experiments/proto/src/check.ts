@@ -151,7 +151,13 @@ function run(world: World, type: string, cmdName: string, args: Dict): Outcome {
 // ---------- проход по сценариям ----------
 const coveredCells = new Set<string>();    // "Type|Status×Command"
 const coveredBranches = new Set<string>(); // "Type.Command#i"
-let skippedChecks = 0; // поля, которые меняет код агента: их проверяют Go-тесты, а не симулятор
+// Поля, которые в сценарии меняются, но модель их не меняет: это делает код агента, проверяют Go-тесты.
+// Поле, которое по сценарию не меняется, симулятор проверяет и у команды с кодом агента.
+const skipped = new Map<string, string[]>(); // "Команда: поле" -> сценарии
+const skip = (cmd: string, field: string, id: string) => {
+  const k = `${cmd}: ${field}`;
+  skipped.set(k, [...(skipped.get(k) ?? []), id]);
+};
 
 // Поля, которые команда меняет формально (модель знает как) — остальные меняет агент.
 function formalFields(cmd: any, agg: Aggregate, args: Dict) {
@@ -206,16 +212,18 @@ for (const sc of file.scenarios) {
       for (const [t, data] of Object.entries(sc.then.states)) {
         if (!out.world[t]) { fail(sc.id, `then: ${t} нет в сценарии`); continue; }
         for (const [k, v] of Object.entries(data))
-          if (agentFx && t === type && !formal.own.has(k)) skippedChecks++;
-          else if (!same(out.world[t][k], v))
+          if (same(out.world[t][k], v)) continue;
+          else if (agentFx && t === type && !formal.own.has(k)) skip(sc.when.command, k, sc.id);
+          else
             fail(sc.id, `then: ${t}.${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(out.world[t][k])}`);
       }
       if (out.created && !sc.then.created) fail(sc.id, `команда создаёт ${out.created.type}, но в then нет «created»`);
       if (!out.created && sc.then.created) fail(sc.id, `в then есть «created», но команда ничего не создаёт`);
       if (out.created && sc.then.created)
         for (const [k, v] of Object.entries(sc.then.created.data))
-          if (agentFx && !formal.created.has(k)) skippedChecks++;
-          else if (!same(out.created.state[k], v))
+          if (same(out.created.state[k], v)) continue;
+          else if (agentFx && !formal.created.has(k)) skip(sc.when.command, `created.${k}`, sc.id);
+          else
             fail(sc.id, `then.created: ${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(out.created.state[k])}`);
 
       for (const [t, s] of Object.entries(out.world))
@@ -293,7 +301,8 @@ for (const [aName, agg] of Object.entries(ir.aggregates))
       }
     }
   }
-console.log(`\nПолей, которые меняет агент (проверяют Go-тесты, симулятор пропускает): ${skippedChecks}`);
+console.log(`\nПоля, которые меняет код агента (проверяют Go-тесты, симулятор пропускает) (${skipped.size}):`);
+for (const [k, ids] of skipped) console.log(`  ${k}  — ${ids.join(', ')}`);
 console.log(`\nЭффекты агента без проверки (${warnings.length}):`);
 warnings.forEach(w => console.log(`  ! ${w}`));
 

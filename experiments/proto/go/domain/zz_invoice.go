@@ -212,6 +212,9 @@ func (s *Service) setDiscount(ctx context.Context, st Store, actor Actor, x *Inv
 	if !specrt.OneOf(actor, ActorAccountant) {
 		return nil, specrt.ErrActorNotAllowed
 	}
+	if !(specrt.OneOf(in.Kind, DiscountKindNone, DiscountKindAmount, DiscountKindPercent)) {
+		return nil, specrt.ErrInvalidInput
+	}
 	switch x.Status {
 	case InvoiceStatusDraft:
 	case InvoiceStatusIssued, InvoiceStatusPartiallyPaid, InvoiceStatusOverdue:

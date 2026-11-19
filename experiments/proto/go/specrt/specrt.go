@@ -20,6 +20,7 @@ var (
 	ErrActorNotAllowed = &DomainError{Code: "ActorNotAllowed"}
 	ErrNotDecided      = &DomainError{Code: "NotDecided"} // ячейка состояние × команда не решена в модели
 	ErrNoBranch        = &DomainError{Code: "NoBranch"}
+	ErrInvalidInput    = &DomainError{Code: "InvalidInput"} // параметр команды вне типа (например, значение enum не из списка)
 )
 
 // InvariantError — после команды нарушен инвариант. Это ошибка реализации, а не пользователя.

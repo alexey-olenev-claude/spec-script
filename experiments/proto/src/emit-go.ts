@@ -150,6 +150,14 @@ for (const [name, a] of aggs) {
     s += `func (s *Service) ${lower(cn)}(ctx context.Context, st Store, actor Actor, x *${name}, in ${cn}Input) ([]${RT}.Event, error) {\n`;
     s += `\tif !${RT}.OneOf(actor, ${c.actors.map((x: string) => `Actor${x}`).join(', ')}) {\n\t\treturn nil, ${RT}.ErrActorNotAllowed\n\t}\n`;
 
+    // параметры-enum — из списка (нулевое значение Go "" сюда не проходит)
+    for (const [pn, pd] of params) {
+      if (pd.type !== 'enum') continue;
+      const v = pd.optional ? `*in.${pascal(pn)}` : `in.${pascal(pn)}`;
+      const cond = `${RT}.OneOf(${v}, ${pd.values.map((m: string) => enumConst(pd.enum, m)).join(', ')})`;
+      s += `\tif !(${pd.optional ? `in.${pascal(pn)} == nil || ` : ''}${cond}) {\n\t\treturn nil, ${RT}.ErrInvalidInput\n\t}\n`;
+    }
+
     // матрица состояний
     const states: string[] = a.fields[status].values;
     const byError: Record<string, string[]> = {};

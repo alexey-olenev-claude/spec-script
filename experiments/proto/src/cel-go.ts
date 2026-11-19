@@ -150,6 +150,20 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
           if (a.type.k !== 'bool' || b.type.k !== 'bool') fail(`${n.op} применяется к bool`);
           return { code: `${wrap(a)} ${n.op} ${wrap(b)}`, type: BOOL, binary: true };
         }
+        case '?:': {
+          // ленивое вычисление, как в CEL: `n > 0 ? a / n : 0` не должно делить на ноль
+          const [c, l, r] = n.args;
+          const cond = go(c);
+          if (cond.type.k !== 'bool') fail(`условие в ?: должно быть bool, получено ${show(cond.type)}`);
+          const isLit = (v: any) => v.op === 'value' && typeof v.args === 'string';
+          const a = isLit(l) ? null : go(l), b = isLit(r) ? null : go(r);
+          const t = (a ?? b ?? go(l)).type;
+          const x = a ? a.code : literalAs(l, t), y = b ? b.code : literalAs(r, t);
+          if (a && b && !same(a.type, b.type)) fail(`ветки ?: разных типов: ${show(a.type)} и ${show(b.type)}`);
+          if (!a && b && b.type.k !== 'string' && b.type.k !== 'enum') fail(`ветки ?: разных типов: string и ${show(b.type)}`);
+          if (a && !b && a.type.k !== 'string' && a.type.k !== 'enum') fail(`ветки ?: разных типов: ${show(a.type)} и string`);
+          return { code: `func() ${goOf(t)} { if ${cond.code} { return ${x} }; return ${y} }()`, type: t };
+        }
         case '==': case '!=': case '<': case '<=': case '>': case '>=':
           return compare(n.op, n.args[0], n.args[1]);
         case '+': case '-': case '*': case '/': case '%': {

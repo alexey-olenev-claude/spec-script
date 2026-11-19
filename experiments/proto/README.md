@@ -5,8 +5,10 @@ npm install
 npm run check    # tsp/billing.tsp -> out/model.ir.json, затем проверка всех spec/*.scenarios.yaml
 npm run render   # spec/*.scenarios.yaml -> out/*.scenarios.md
 npm run ir       # только сборка IR
-npm run gen:go   # IR + сценарии -> go/domain/zz_*.go, go/tests/zz_*_test.go
+npm run gen:go   # IR + сценарии + profile.yaml -> go/domain, go/tests, go/pg (zz_*)
 npm run test:go  # генерация + go test (сценарии прогоняются на настоящем Go-коде)
+npm run verify   # всё целиком, включая сценарии на Postgres в Docker и детерминизм
+scripts/pg.sh    # поднять Postgres для тестов (печатает SPEC_PG_URL); scripts/pg.sh stop — убрать
 ```
 
 Go-часть (`go/`):
@@ -14,7 +16,8 @@ Go-часть (`go/`):
 | Где | Кто пишет | Что |
 | --- | --- | --- |
 | `go/domain/zz_*.go` | эмиттер | типы, ошибки, порты, команды (статусы, проверки, ветки, события, транзакции), хранилище в памяти |
-| `go/tests/zz_scenarios_test.go` | эмиттер | по тесту на каждый сценарий |
+| `go/pg/zz_*` | эмиттер (`src/emit-pg.ts`) | схема SQL, типы строк, маппинг домен ↔ строки, репозитории и outbox на pgx |
+| `go/tests/zz_scenarios_test.go` | эмиттер | по тесту на каждый сценарий; хранилище — в памяти или Postgres (`SPEC_PG_URL`) |
 | `go/impl/` | агент | эффекты: что команда меняет в данных (`InvoiceEffects`) |
 | `go/specrt/`, `go/tests/harness_test.go` | один раз руками | рантайм (CEL, ошибки, события) и помощники тестов |
 
@@ -22,6 +25,8 @@ Go-часть (`go/`):
 | --- | --- |
 | `tsp/lib/spec.tsp`, `spec.js` | Язык: декораторы `@aggregate`, `@from`, `@branch`, … |
 | `tsp/billing.tsp` | Модель: Счёт, Платёж, Возврат |
+| `profile.yaml` | Профиль архитектуры: хранилище, исключения реляционной модели, доставка событий |
+| `src/rel.ts` | Реляционная модель из доменной (правила + профиль) |
 | `spec/*.scenarios.yaml` | Сценарии — источник истины |
 | `src/tsp-to-ir.ts` | Сборка IR из TypeSpec + проверки модели |
 | `src/check.ts` | Проверка сценариев по IR, матрица состояние × команда |

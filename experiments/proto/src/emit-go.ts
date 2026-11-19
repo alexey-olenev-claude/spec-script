@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { loadScenarios, branchesOf, ownerOf, agentParams, type Dict } from './lib.ts';
 import { createCelGo, pascal, withInputs, type Scope } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
+import { loadProfile } from './rel.ts';
 
 // node src/emit-go.ts [ir.json] [--dry]  — --dry: только проверить, ничего не записывать
 process.on('uncaughtException', e => { console.error(`✖ ${e.message}`); process.exit(1); });
@@ -95,7 +96,8 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
   let s = `package domain\n\n`;
   for (const [name] of aggs)
     s += `type ${name}Repo interface {\n\tGet(ctx context.Context, id string) (*${name}, error)\n\tSave(ctx context.Context, x *${name}) error\n\tCreate(ctx context.Context, x *${name}) error\n}\n\n`;
-  s += `// Store — доступ к агрегатам внутри одной транзакции.\ntype Store interface {\n${aggs.map(([n]) => `\t${plural(n)}() ${n}Repo`).join('\n')}\n}\n\n`;
+  s += `// Outbox — события пишутся в той же транзакции, что и изменения; доставкой занимается отдельный процесс.\ntype Outbox interface {\n\tAdd(ctx context.Context, events []${RT}.Event) error\n}\n\n`;
+  s += `// Store — доступ к агрегатам внутри одной транзакции.\ntype Store interface {\n${aggs.map(([n]) => `\t${plural(n)}() ${n}Repo`).join('\n')}\n\tOutbox() Outbox\n}\n\n`;
   s += `// UnitOfWork выполняет fn в одной транзакции: ошибка откатывает всё.\ntype UnitOfWork interface {\n\tDo(ctx context.Context, fn func(Store) error) error\n}\n\n`;
 
   // эффекты — то, что пишет агент: команды с параметрами меняют данные, а как именно — модель не знает
@@ -112,8 +114,8 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
     s += `}\n\n`;
   }
   s += `type Effects struct {\n${fxAggs.map(n => `\t${n} ${n}Effects`).join('\n')}\n}\n\n`;
-  s += `type Service struct {\n\tuow UnitOfWork\n\tpub ${RT}.Publisher\n\tids ${RT}.IDs\n\tfx  Effects\n}\n\n`;
-  s += `func NewService(uow UnitOfWork, pub ${RT}.Publisher, ids ${RT}.IDs, fx Effects) *Service {\n\treturn &Service{uow: uow, pub: pub, ids: ids, fx: fx}\n}\n`;
+  s += `type Service struct {\n\tuow UnitOfWork\n\tids ${RT}.IDs\n\tfx  Effects\n}\n\n`;
+  s += `func NewService(uow UnitOfWork, ids ${RT}.IDs, fx Effects) *Service {\n\treturn &Service{uow: uow, ids: ids, fx: fx}\n}\n`;
   files['domain/zz_ports.go'] = s;
 }
 
@@ -158,14 +160,14 @@ for (const [name, a] of aggs) {
     const params = Object.entries<any>(c.params);
     s += `type ${cn}Input struct {\n${structFields(c.params)}\n}\n\n`;
 
-    // публичный метод: транзакция + публикация событий
+    // публичный метод: транзакция; события — в outbox той же транзакции
     const doc = branchesOf(c).map((b: any) => b.to).join(' | ');
     s += `// ${cn}: ${c.from.join(', ')} → ${doc}.${c.internal ? ' Внутренняя команда.' : ''}${c.timer ? ' Запускается таймером.' : ''}\n`;
     s += `func (s *Service) ${cn}(ctx context.Context, actor Actor, id string, in ${cn}Input) error {\n` +
-      `\tvar events []${RT}.Event\n\terr := s.uow.Do(ctx, func(st Store) error {\n` +
+      `\treturn s.uow.Do(ctx, func(st Store) error {\n` +
       `\t\tx, err := ${repo(name)}.Get(ctx, id)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
-      `\t\tevents, err = s.${lower(cn)}(ctx, st, actor, x, in)\n\t\treturn err\n\t})\n` +
-      `\tif err != nil {\n\t\treturn err\n\t}\n\treturn s.pub.Publish(ctx, events)\n}\n\n`;
+      `\t\tevents, err := s.${lower(cn)}(ctx, st, actor, x, in)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
+      `\t\treturn st.Outbox().Add(ctx, events)\n\t})\n}\n\n`;
 
     // внутренний метод: вся логика команды
     s += `func (s *Service) ${lower(cn)}(ctx context.Context, st Store, actor Actor, x *${name}, in ${cn}Input) ([]${RT}.Event, error) {\n`;
@@ -266,11 +268,15 @@ for (const [name, a] of aggs) {
 // ---------- zz_memstore.go: хранилище в памяти с транзакциями ----------
 {
   let s = `package domain\n\n`;
-  s += `type memData struct {\n${aggs.map(([n]) => `\t${plural(n)} map[string]*${n}`).join('\n')}\n}\n\n`;
+  s += `type memData struct {\n${aggs.map(([n]) => `\t${plural(n)} map[string]*${n}`).join('\n')}\n\tEvents []${RT}.Event\n}\n\n`;
   s += `// MemStore — UnitOfWork в памяти: транзакция работает с копией и применяется только без ошибок.\ntype MemStore struct{ d memData }\n\n`;
   s += `func NewMemStore() *MemStore {\n\treturn &MemStore{d: memData{${aggs.map(([n]) => `${plural(n)}: map[string]*${n}{}`).join(', ')}}}\n}\n\n`;
   s += `func (m *MemStore) Do(_ context.Context, fn func(Store) error) error {\n\ttx := *${RT}.Clone(&m.d)\n\tif err := fn(&memTx{&tx}); err != nil {\n\t\treturn err\n\t}\n\tm.d = tx\n\treturn nil\n}\n\n`;
   s += `type memTx struct{ d *memData }\n\n`;
+  s += `func (t *memTx) Outbox() Outbox { return memOutbox{t.d} }\n\n`;
+  s += `type memOutbox struct{ d *memData }\n\n`;
+  s += `func (o memOutbox) Add(_ context.Context, events []${RT}.Event) error {\n\to.d.Events = append(o.d.Events, events...)\n\treturn nil\n}\n\n`;
+  s += `// Events — события из outbox (только зафиксированные транзакции).\nfunc (m *MemStore) Events() []${RT}.Event { return m.d.Events }\n\n`;
   for (const [n] of aggs) {
     s += `func (t *memTx) ${plural(n)}() ${n}Repo { return mem${n}Repo{t.d.${plural(n)}} }\n\n`;
     s += `type mem${n}Repo struct{ m map[string]*${n} }\n\n`;
@@ -319,6 +325,16 @@ for (const [name, a] of aggs) {
     }
   }
   files['tests/zz_scenarios_test.go'] = s;
+
+  // хранилище для тестов: в памяти или Postgres (SPEC_PG_URL), если профиль это предусматривает
+  const pg = loadProfile().storage?.kind === 'postgres';
+  let st = `package tests\n\n// store — то, что тестам нужно от хранилища: транзакции, прямая запись и чтение агрегатов, outbox.\ntype store interface {\n\tdomain.UnitOfWork\n`;
+  for (const [n] of aggs) st += `\tPut${n}(*domain.${n})\n\t${n}(id string) *domain.${n}\n`;
+  st += `\tEvents() []${RT}.Event\n}\n\n`;
+  st += `func newStore(t *testing.T) store {\n`;
+  if (pg) st += `\tif url := os.Getenv("SPEC_PG_URL"); url != "" {\n\t\treturn pg.ForTest(t, url)\n\t}\n`;
+  st += `\treturn domain.NewMemStore()\n}\n`;
+  files['tests/zz_store_test.go'] = st;
 }
 
 // ---------- запись + gofmt ----------
@@ -327,7 +343,7 @@ for (const dir of ['go/domain', 'go/tests'])
   for (const f of readdirSync(dir)) if (f.startsWith('zz_')) rmSync(`${dir}/${f}`);
 
 const KNOWN: Record<string, string> = {
-  context: 'context', json: 'encoding/json', slices: 'slices', testing: 'testing',
+  context: 'context', json: 'encoding/json', slices: 'slices', testing: 'testing', os: 'os', pg: 'specdev/billing/pg',
   [RT]: `specdev/billing/${RT}`, domain: 'specdev/billing/domain',
 };
 function withImports(body: string): string {

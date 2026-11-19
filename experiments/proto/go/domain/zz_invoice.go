@@ -134,19 +134,17 @@ type AddLineInput struct {
 
 // AddLine: Draft → Draft.
 func (s *Service) AddLine(ctx context.Context, actor Actor, id string, in AddLineInput) error {
-	var events []specrt.Event
-	err := s.uow.Do(ctx, func(st Store) error {
+	return s.uow.Do(ctx, func(st Store) error {
 		x, err := st.Invoices().Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		events, err = s.addLine(ctx, st, actor, x, in)
-		return err
+		events, err := s.addLine(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, events)
 	})
-	if err != nil {
-		return err
-	}
-	return s.pub.Publish(ctx, events)
 }
 
 func (s *Service) addLine(ctx context.Context, st Store, actor Actor, x *Invoice, in AddLineInput) ([]specrt.Event, error) {
@@ -193,19 +191,17 @@ type SetDiscountInput struct {
 
 // SetDiscount: Draft → Draft.
 func (s *Service) SetDiscount(ctx context.Context, actor Actor, id string, in SetDiscountInput) error {
-	var events []specrt.Event
-	err := s.uow.Do(ctx, func(st Store) error {
+	return s.uow.Do(ctx, func(st Store) error {
 		x, err := st.Invoices().Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		events, err = s.setDiscount(ctx, st, actor, x, in)
-		return err
+		events, err := s.setDiscount(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, events)
 	})
-	if err != nil {
-		return err
-	}
-	return s.pub.Publish(ctx, events)
 }
 
 func (s *Service) setDiscount(ctx context.Context, st Store, actor Actor, x *Invoice, in SetDiscountInput) ([]specrt.Event, error) {
@@ -277,19 +273,17 @@ type IssueInvoiceInput struct {
 
 // IssueInvoice: Draft → Issued.
 func (s *Service) IssueInvoice(ctx context.Context, actor Actor, id string, in IssueInvoiceInput) error {
-	var events []specrt.Event
-	err := s.uow.Do(ctx, func(st Store) error {
+	return s.uow.Do(ctx, func(st Store) error {
 		x, err := st.Invoices().Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		events, err = s.issueInvoice(ctx, st, actor, x, in)
-		return err
+		events, err := s.issueInvoice(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, events)
 	})
-	if err != nil {
-		return err
-	}
-	return s.pub.Publish(ctx, events)
 }
 
 func (s *Service) issueInvoice(ctx context.Context, st Store, actor Actor, x *Invoice, in IssueInvoiceInput) ([]specrt.Event, error) {
@@ -347,19 +341,17 @@ type ReplaceInvoiceInput struct {
 
 // ReplaceInvoice: Overdue → Cancelled | Cancelled.
 func (s *Service) ReplaceInvoice(ctx context.Context, actor Actor, id string, in ReplaceInvoiceInput) error {
-	var events []specrt.Event
-	err := s.uow.Do(ctx, func(st Store) error {
+	return s.uow.Do(ctx, func(st Store) error {
 		x, err := st.Invoices().Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		events, err = s.replaceInvoice(ctx, st, actor, x, in)
-		return err
+		events, err := s.replaceInvoice(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, events)
 	})
-	if err != nil {
-		return err
-	}
-	return s.pub.Publish(ctx, events)
 }
 
 func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *Invoice, in ReplaceInvoiceInput) ([]specrt.Event, error) {
@@ -445,19 +437,17 @@ type ApplyPaymentInput struct {
 
 // ApplyPayment: Issued, PartiallyPaid → Paid | PartiallyPaid. Внутренняя команда.
 func (s *Service) ApplyPayment(ctx context.Context, actor Actor, id string, in ApplyPaymentInput) error {
-	var events []specrt.Event
-	err := s.uow.Do(ctx, func(st Store) error {
+	return s.uow.Do(ctx, func(st Store) error {
 		x, err := st.Invoices().Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		events, err = s.applyPayment(ctx, st, actor, x, in)
-		return err
+		events, err := s.applyPayment(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, events)
 	})
-	if err != nil {
-		return err
-	}
-	return s.pub.Publish(ctx, events)
 }
 
 func (s *Service) applyPayment(ctx context.Context, st Store, actor Actor, x *Invoice, in ApplyPaymentInput) ([]specrt.Event, error) {
@@ -520,19 +510,17 @@ type CancelInvoiceInput struct {
 
 // CancelInvoice: Draft, Issued, Overdue → Cancelled.
 func (s *Service) CancelInvoice(ctx context.Context, actor Actor, id string, in CancelInvoiceInput) error {
-	var events []specrt.Event
-	err := s.uow.Do(ctx, func(st Store) error {
+	return s.uow.Do(ctx, func(st Store) error {
 		x, err := st.Invoices().Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		events, err = s.cancelInvoice(ctx, st, actor, x, in)
-		return err
+		events, err := s.cancelInvoice(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, events)
 	})
-	if err != nil {
-		return err
-	}
-	return s.pub.Publish(ctx, events)
 }
 
 func (s *Service) cancelInvoice(ctx context.Context, st Store, actor Actor, x *Invoice, in CancelInvoiceInput) ([]specrt.Event, error) {
@@ -586,19 +574,17 @@ type MarkOverdueInput struct {
 
 // MarkOverdue: Issued, PartiallyPaid → Overdue. Запускается таймером.
 func (s *Service) MarkOverdue(ctx context.Context, actor Actor, id string, in MarkOverdueInput) error {
-	var events []specrt.Event
-	err := s.uow.Do(ctx, func(st Store) error {
+	return s.uow.Do(ctx, func(st Store) error {
 		x, err := st.Invoices().Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		events, err = s.markOverdue(ctx, st, actor, x, in)
-		return err
+		events, err := s.markOverdue(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, events)
 	})
-	if err != nil {
-		return err
-	}
-	return s.pub.Publish(ctx, events)
 }
 
 func (s *Service) markOverdue(ctx context.Context, st Store, actor Actor, x *Invoice, in MarkOverdueInput) ([]specrt.Event, error) {

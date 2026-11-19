@@ -18,15 +18,14 @@ import (
 type harness struct {
 	t   *testing.T
 	ctx context.Context
-	st  *domain.MemStore
-	pub *specrt.Recorder
+	st  store // в памяти или Postgres — см. zz_store_test.go
 	svc *domain.Service
 }
 
 func newHarness(t *testing.T) *harness {
-	st, pub := domain.NewMemStore(), &specrt.Recorder{}
-	return &harness{t: t, ctx: context.Background(), st: st, pub: pub,
-		svc: domain.NewService(st, pub, specrt.DerivedIDs{}, impl.Effects())}
+	st := newStore(t)
+	return &harness{t: t, ctx: context.Background(), st: st,
+		svc: domain.NewService(st, specrt.DerivedIDs{}, impl.Effects())}
 }
 
 // patch накладывает JSON поверх структуры (null обнуляет поле).
@@ -49,8 +48,8 @@ func (h *harness) isErr(err, want error) {
 	if !errors.Is(err, want) {
 		h.t.Fatalf("ожидалась ошибка %v, получено: %v", want, err)
 	}
-	if len(h.pub.Events) != 0 {
-		h.t.Fatalf("при ошибке не должно быть событий, получено: %v", h.pub.Events)
+	if evs := h.st.Events(); len(evs) != 0 {
+		h.t.Fatalf("при ошибке не должно быть событий, получено: %v", evs)
 	}
 }
 
@@ -75,7 +74,7 @@ func (h *harness) expect(got any, want string) {
 func (h *harness) events(want ...string) {
 	h.t.Helper()
 	var got []string
-	for _, e := range h.pub.Events {
+	for _, e := range h.st.Events() {
 		got = append(got, e.Name)
 	}
 	slices.Sort(got)
@@ -88,7 +87,7 @@ func (h *harness) events(want ...string) {
 // event сравнивает поля события из want с данными опубликованного события с этим именем.
 func (h *harness) event(name, want string) {
 	h.t.Helper()
-	for _, e := range h.pub.Events {
+	for _, e := range h.st.Events() {
 		if e.Name != name {
 			continue
 		}

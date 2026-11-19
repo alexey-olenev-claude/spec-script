@@ -34,19 +34,17 @@ type ProcessPaymentInput struct {
 
 // ProcessPayment: Received → Applied | Applied | Applied | Rejected.
 func (s *Service) ProcessPayment(ctx context.Context, actor Actor, id string, in ProcessPaymentInput) error {
-	var events []specrt.Event
-	err := s.uow.Do(ctx, func(st Store) error {
+	return s.uow.Do(ctx, func(st Store) error {
 		x, err := st.Payments().Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		events, err = s.processPayment(ctx, st, actor, x, in)
-		return err
+		events, err := s.processPayment(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, events)
 	})
-	if err != nil {
-		return err
-	}
-	return s.pub.Publish(ctx, events)
 }
 
 func (s *Service) processPayment(ctx context.Context, st Store, actor Actor, x *Payment, in ProcessPaymentInput) ([]specrt.Event, error) {

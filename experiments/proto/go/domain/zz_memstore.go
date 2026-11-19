@@ -12,6 +12,7 @@ type memData struct {
 	Invoices map[string]*Invoice
 	Payments map[string]*Payment
 	Refunds  map[string]*Refund
+	Events   []specrt.Event
 }
 
 // MemStore — UnitOfWork в памяти: транзакция работает с копией и применяется только без ошибок.
@@ -31,6 +32,18 @@ func (m *MemStore) Do(_ context.Context, fn func(Store) error) error {
 }
 
 type memTx struct{ d *memData }
+
+func (t *memTx) Outbox() Outbox { return memOutbox{t.d} }
+
+type memOutbox struct{ d *memData }
+
+func (o memOutbox) Add(_ context.Context, events []specrt.Event) error {
+	o.d.Events = append(o.d.Events, events...)
+	return nil
+}
+
+// Events — события из outbox (только зафиксированные транзакции).
+func (m *MemStore) Events() []specrt.Event { return m.d.Events }
 
 func (t *memTx) Invoices() InvoiceRepo { return memInvoiceRepo{t.d.Invoices} }
 

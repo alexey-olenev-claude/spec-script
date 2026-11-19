@@ -34,19 +34,17 @@ type ConfirmRefundInput struct {
 
 // ConfirmRefund: Requested → Completed.
 func (s *Service) ConfirmRefund(ctx context.Context, actor Actor, id string, in ConfirmRefundInput) error {
-	var events []specrt.Event
-	err := s.uow.Do(ctx, func(st Store) error {
+	return s.uow.Do(ctx, func(st Store) error {
 		x, err := st.Refunds().Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		events, err = s.confirmRefund(ctx, st, actor, x, in)
-		return err
+		events, err := s.confirmRefund(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, events)
 	})
-	if err != nil {
-		return err
-	}
-	return s.pub.Publish(ctx, events)
 }
 
 func (s *Service) confirmRefund(ctx context.Context, st Store, actor Actor, x *Refund, in ConfirmRefundInput) ([]specrt.Event, error) {

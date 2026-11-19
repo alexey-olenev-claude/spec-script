@@ -1,0 +1,247 @@
+{
+  "_comment": "Сгенерировано из out/model.ir.json + profile.yaml. Не редактировать.",
+  "tables": [
+    {
+      "name": "invoices",
+      "aggregate": "Invoice",
+      "role": "root",
+      "columns": [
+        {
+          "name": "id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "text"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Draft",
+            "Issued",
+            "PartiallyPaid",
+            "Overdue",
+            "Paid",
+            "Cancelled"
+          ],
+          "enum": "InvoiceStatus"
+        },
+        {
+          "name": "due_date",
+          "path": [
+            "dueDate"
+          ],
+          "nullable": true,
+          "kind": "date"
+        },
+        {
+          "name": "allow_partial",
+          "path": [
+            "allowPartial"
+          ],
+          "nullable": false,
+          "kind": "boolean"
+        },
+        {
+          "name": "paid_amount",
+          "path": [
+            "paidAmount"
+          ],
+          "nullable": false,
+          "kind": "bigint"
+        },
+        {
+          "name": "discount_kind",
+          "path": [
+            "discountKind"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "None",
+            "Amount",
+            "Percent"
+          ],
+          "enum": "DiscountKind"
+        },
+        {
+          "name": "discount_value",
+          "path": [
+            "discountValue"
+          ],
+          "nullable": false,
+          "kind": "bigint"
+        },
+        {
+          "name": "cancel_reason",
+          "path": [
+            "cancelReason"
+          ],
+          "nullable": true,
+          "kind": "text"
+        },
+        {
+          "name": "replaces",
+          "path": [
+            "replaces"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "references": "invoices"
+        },
+        {
+          "name": "replaced_by",
+          "path": [
+            "replacedBy"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "references": "invoices"
+        }
+      ],
+      "indexes": [
+        [
+          "replaces"
+        ],
+        [
+          "replaced_by"
+        ]
+      ]
+    },
+    {
+      "name": "invoice_lines",
+      "aggregate": "Invoice",
+      "role": "list",
+      "field": "lines",
+      "elem": {
+        "model": "InvoiceLine"
+      },
+      "parentColumn": "invoice_id",
+      "columns": [
+        {
+          "name": "product",
+          "path": [
+            "product"
+          ],
+          "nullable": false,
+          "kind": "text"
+        },
+        {
+          "name": "amount",
+          "path": [
+            "amount"
+          ],
+          "nullable": false,
+          "kind": "bigint"
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "payments",
+      "aggregate": "Payment",
+      "role": "root",
+      "columns": [
+        {
+          "name": "id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "text"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Received",
+            "Applied",
+            "Rejected"
+          ],
+          "enum": "PaymentStatus"
+        },
+        {
+          "name": "invoice_id",
+          "path": [
+            "invoiceId"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "references": "invoices"
+        },
+        {
+          "name": "amount",
+          "path": [
+            "amount"
+          ],
+          "nullable": false,
+          "kind": "bigint"
+        }
+      ],
+      "indexes": [
+        [
+          "invoice_id"
+        ]
+      ]
+    },
+    {
+      "name": "refunds",
+      "aggregate": "Refund",
+      "role": "root",
+      "columns": [
+        {
+          "name": "id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "text"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Requested",
+            "Completed"
+          ],
+          "enum": "RefundStatus"
+        },
+        {
+          "name": "payment_id",
+          "path": [
+            "paymentId"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "references": "payments"
+        },
+        {
+          "name": "amount",
+          "path": [
+            "amount"
+          ],
+          "nullable": false,
+          "kind": "bigint"
+        }
+      ],
+      "indexes": [
+        [
+          "payment_id"
+        ]
+      ]
+    }
+  ]
+}

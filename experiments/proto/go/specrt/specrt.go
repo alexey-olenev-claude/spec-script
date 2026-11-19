@@ -20,6 +20,7 @@ var (
 	ErrActorNotAllowed = &DomainError{Code: "ActorNotAllowed"}
 	ErrNotDecided      = &DomainError{Code: "NotDecided"} // ячейка состояние × команда не решена в модели
 	ErrNoBranch        = &DomainError{Code: "NoBranch"}
+	ErrConflict        = &DomainError{Code: "Conflict"} // агрегат изменён другой транзакцией после чтения
 	ErrInvalidInput    = &DomainError{Code: "InvalidInput"} // параметр команды вне типа (например, значение enum не из списка)
 )
 
@@ -37,16 +38,9 @@ type Event struct {
 	Data      any // структура события из модели (domain.<Имя>)
 }
 
+// Publisher — доставка событий из outbox во внешний мир (Kafka и т. п.). Команды им не пользуются.
 type Publisher interface {
 	Publish(ctx context.Context, events []Event) error
-}
-
-// Recorder — Publisher, который просто запоминает события (для тестов).
-type Recorder struct{ Events []Event }
-
-func (r *Recorder) Publish(_ context.Context, events []Event) error {
-	r.Events = append(r.Events, events...)
-	return nil
 }
 
 // ---------- ID ----------

@@ -26,11 +26,17 @@ type RefundRepo interface {
 	Create(ctx context.Context, x *Refund) error
 }
 
+// Outbox — события пишутся в той же транзакции, что и изменения; доставкой занимается отдельный процесс.
+type Outbox interface {
+	Add(ctx context.Context, events []specrt.Event) error
+}
+
 // Store — доступ к агрегатам внутри одной транзакции.
 type Store interface {
 	Invoices() InvoiceRepo
 	Payments() PaymentRepo
 	Refunds() RefundRepo
+	Outbox() Outbox
 }
 
 // UnitOfWork выполняет fn в одной транзакции: ошибка откатывает всё.
@@ -51,11 +57,10 @@ type Effects struct {
 
 type Service struct {
 	uow UnitOfWork
-	pub specrt.Publisher
 	ids specrt.IDs
 	fx  Effects
 }
 
-func NewService(uow UnitOfWork, pub specrt.Publisher, ids specrt.IDs, fx Effects) *Service {
-	return &Service{uow: uow, pub: pub, ids: ids, fx: fx}
+func NewService(uow UnitOfWork, ids specrt.IDs, fx Effects) *Service {
+	return &Service{uow: uow, ids: ids, fx: fx}
 }

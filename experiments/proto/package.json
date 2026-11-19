@@ -6,7 +6,7 @@
     "ir": "node src/tsp-to-ir.ts",
     "check": "node src/tsp-to-ir.ts && node src/check.ts",
     "render": "node src/render.ts",
-    "gen:go": "node src/tsp-to-ir.ts && node src/emit-go.ts",
+    "gen:go": "node src/tsp-to-ir.ts && node src/emit-go.ts && node src/emit-pg.ts",
     "test:go": "npm run gen:go && cd go && go test ./...",
     "verify": "scripts/verify.sh"
   },

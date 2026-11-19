@@ -65,7 +65,7 @@ func (s *Service) confirmRefund(ctx context.Context, st Store, actor Actor, x *R
 	var created []func() error
 
 	x.Status = RefundStatusCompleted
-	events = append(events, specrt.Event{Name: "RefundCompleted", Aggregate: "Refund", ID: x.ID})
+	events = append(events, specrt.Event{Name: "RefundCompleted", Aggregate: "Refund", ID: x.ID, Data: RefundCompleted{RefundID: x.ID, PaymentID: x.PaymentID, Amount: x.Amount}})
 
 	if err := checkRefund(x); err != nil {
 		return nil, err

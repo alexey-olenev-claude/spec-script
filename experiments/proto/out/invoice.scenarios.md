@@ -14,7 +14,7 @@
 given: Invoice { status: Draft, lines: [] }
 when:  AddLine { product: Консультация, amount: 1000 } by Accountant
 then:  Invoice { status: Draft, lines: [ { product: Консультация, amount: 1000 } ] }
-       + LineAdded
+       + LineAdded { invoiceId: inv-1, product: Консультация, amount: 1000 }
 ```
 
 **В выставленный счёт строку не добавить** — Выставленный счёт уже у клиента. Чтобы изменить его, нужно выставить замену.
@@ -51,7 +51,7 @@ then:  error InvoiceLocked
 given: Invoice { status: Draft }
 when:  SetDiscount { kind: Amount, value: 200 } by Accountant
 then:  Invoice { status: Draft, discountKind: Amount, discountValue: 200 }
-       + DiscountSet
+       + DiscountSet { discountKind: Amount, discountValue: 200 }
 ```
 
 **Процентная скидка заменяет скидку суммой** — Скидка у счёта одна — новая заменяет прежнюю.
@@ -195,7 +195,7 @@ then:  Invoice {
   discountValue: 200,
   dueDate: 2026-12-01
 }
-       + InvoiceIssued
+       + InvoiceIssued { invoiceId: inv-1, total: 800, dueDate: 2026-12-01, allowPartial: false }
 ```
 
 **Со скидкой суммой рассрочку не разрешить** — Скидка суммой даётся только при оплате целиком.
@@ -289,7 +289,7 @@ then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заме�
   dueDate: 2027-01-15
 }
        + InvoiceReplaced
-       + InvoiceIssued
+       + InvoiceIssued { invoiceId: inv-1-r, total: 1000, allowPartial: true }
 ```
 
 **Скидка переходит в замену** — Клиенту обещана скидка — замена из-за срока её не отменяет.
@@ -305,8 +305,8 @@ then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заме�
   discountValue: 200,
   dueDate: 2027-01-15
 }
-       + InvoiceReplaced
-       + InvoiceIssued
+       + InvoiceReplaced { invoiceId: inv-1, replacedBy: inv-1-r }
+       + InvoiceIssued { invoiceId: inv-1-r, total: 800, dueDate: 2027-01-15 }
 ```
 
 **Замена частично оплаченного счёта с процентной скидкой** — Строки 1000, скидка 10% — к оплате 900, получено 400. Новый счёт с той же скидкой, 400 засчитываются, к доплате те же 500.
@@ -410,7 +410,7 @@ then:  Invoice { status: Paid, paidAmount: 1000 }
 given: Invoice { status: Issued, allowPartial: true }
 when:  ApplyPayment { amount: 400 } by System
 then:  Invoice { status: PartiallyPaid, paidAmount: 400 }
-       + InvoicePartiallyPaid
+       + InvoicePartiallyPaid { paidAmount: 400, remaining: 600 }
 ```
 
 **Ещё одна частичная оплата**
@@ -508,7 +508,7 @@ then:  error OverdueNotPayable
 given: Invoice { status: Draft }
 when:  CancelInvoice { reason: не нужен } by Accountant
 then:  Invoice { status: Cancelled, cancelReason: не нужен }
-       + InvoiceCancelled
+       + InvoiceCancelled { invoiceId: inv-1, cancelReason: не нужен }
 ```
 
 **Отменить выставленный счёт**

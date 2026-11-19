@@ -13,7 +13,7 @@ const thenText = (s: Scenario) =>
     : [
         ...Object.entries(s.then.states).map(([t, d]) => compact(t, d)),
         s.then.created && `создан ${compact(s.then.created.type, s.then.created.data)}`,
-        ...s.then.events,
+        ...s.then.events.map(e => (e.data ? compact(e.name, e.data) : e.name)),
       ].filter(Boolean).join(pad + '+ ');
 
 for (const name of readdirSync('spec').filter(f => f.endsWith('.scenarios.yaml')).sort()) {

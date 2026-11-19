@@ -32,8 +32,9 @@ func (e *InvariantError) Error() string { return fmt.Sprintf("%s: нарушен
 
 type Event struct {
 	Name      string
-	Aggregate string
+	Aggregate string // агрегат, о котором событие
 	ID        string
+	Data      any // структура события из модели (domain.<Имя>)
 }
 
 type Publisher interface {
@@ -106,6 +107,15 @@ func Clone[T any](x *T) *T {
 
 // Ptr — указатель на значение (для необязательных полей).
 func Ptr[T any](v T) *T { return &v }
+
+// Deref — значение по указателю или нулевое, если его нет.
+func Deref[T any](p *T) T {
+	if p == nil {
+		var zero T
+		return zero
+	}
+	return *p
+}
 
 func OneOf[T comparable](x T, allowed ...T) bool {
 	for _, a := range allowed {

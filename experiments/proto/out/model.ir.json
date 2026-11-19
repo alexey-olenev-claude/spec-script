@@ -315,8 +315,7 @@
               "when": "self.paidAmount == 0",
               "to": "Cancelled",
               "emits": [
-                "InvoiceReplaced",
-                "InvoiceIssued"
+                "InvoiceReplaced"
               ],
               "set": {
                 "cancelReason": "'заменён'"
@@ -331,14 +330,16 @@
                   "allowPartial",
                   "discountKind",
                   "discountValue"
+                ],
+                "emits": [
+                  "InvoiceIssued"
                 ]
               }
             },
             {
               "to": "Cancelled",
               "emits": [
-                "InvoiceReplaced",
-                "InvoiceIssued"
+                "InvoiceReplaced"
               ],
               "set": {
                 "cancelReason": "'заменён'"
@@ -354,6 +355,9 @@
                   "paidAmount",
                   "discountKind",
                   "discountValue"
+                ],
+                "emits": [
+                  "InvoiceIssued"
                 ]
               }
             }
@@ -542,8 +546,7 @@
               "when": "invoice.status in ['Issued', 'PartiallyPaid'] && self.amount > invoice.remaining",
               "to": "Applied",
               "emits": [
-                "PaymentApplied",
-                "RefundRequested"
+                "PaymentApplied"
               ],
               "invokes": {
                 "relation": "invoice",
@@ -558,7 +561,10 @@
                 "link": "paymentId",
                 "set": {
                   "amount": "self.amount - invoice.remaining"
-                }
+                },
+                "emits": [
+                  "RefundRequested"
+                ]
               }
             },
             {
@@ -578,8 +584,7 @@
             {
               "to": "Rejected",
               "emits": [
-                "PaymentRejected",
-                "RefundRequested"
+                "PaymentRejected"
               ],
               "creates": {
                 "aggregate": "Refund",
@@ -587,7 +592,10 @@
                 "link": "paymentId",
                 "set": {
                   "amount": "self.amount"
-                }
+                },
+                "emits": [
+                  "RefundRequested"
+                ]
               }
             }
           ]
@@ -694,31 +702,70 @@
     "LineAdded": {
       "invoiceId": {
         "type": "string"
+      },
+      "product": {
+        "type": "string"
+      },
+      "amount": {
+        "type": "int"
       }
     },
     "DiscountSet": {
       "invoiceId": {
         "type": "string"
+      },
+      "discountKind": {
+        "type": "enum",
+        "enum": "DiscountKind",
+        "values": [
+          "None",
+          "Amount",
+          "Percent"
+        ]
+      },
+      "discountValue": {
+        "type": "int"
       }
     },
     "InvoiceIssued": {
       "invoiceId": {
         "type": "string"
+      },
+      "total": {
+        "type": "int"
+      },
+      "dueDate": {
+        "type": "plainDate"
+      },
+      "allowPartial": {
+        "type": "boolean"
       }
     },
     "InvoiceCancelled": {
       "invoiceId": {
+        "type": "string"
+      },
+      "cancelReason": {
         "type": "string"
       }
     },
     "InvoiceOverdue": {
       "invoiceId": {
         "type": "string"
+      },
+      "remaining": {
+        "type": "int"
       }
     },
     "RefundCompleted": {
       "refundId": {
         "type": "string"
+      },
+      "paymentId": {
+        "type": "string"
+      },
+      "amount": {
+        "type": "int"
       }
     },
     "InvoiceReplaced": {
@@ -732,26 +779,53 @@
     "InvoicePaid": {
       "invoiceId": {
         "type": "string"
+      },
+      "paidAmount": {
+        "type": "int"
       }
     },
     "InvoicePartiallyPaid": {
       "invoiceId": {
         "type": "string"
+      },
+      "paidAmount": {
+        "type": "int"
+      },
+      "remaining": {
+        "type": "int"
       }
     },
     "PaymentApplied": {
       "paymentId": {
         "type": "string"
+      },
+      "invoiceId": {
+        "type": "string"
+      },
+      "amount": {
+        "type": "int"
       }
     },
     "PaymentRejected": {
       "paymentId": {
         "type": "string"
+      },
+      "invoiceId": {
+        "type": "string"
+      },
+      "amount": {
+        "type": "int"
       }
     },
     "RefundRequested": {
       "refundId": {
         "type": "string"
+      },
+      "paymentId": {
+        "type": "string"
+      },
+      "amount": {
+        "type": "int"
       }
     }
   },

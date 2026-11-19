@@ -84,3 +84,26 @@ func (h *harness) events(want ...string) {
 		h.t.Errorf("события %v, ожидалось %v", got, want)
 	}
 }
+
+// event сравнивает поля события из want с данными опубликованного события с этим именем.
+func (h *harness) event(name, want string) {
+	h.t.Helper()
+	for _, e := range h.pub.Events {
+		if e.Name != name {
+			continue
+		}
+		var g, w map[string]any
+		b, _ := json.Marshal(e.Data)
+		_ = json.Unmarshal(b, &g)
+		_ = json.Unmarshal([]byte(want), &w)
+		for k, v := range w {
+			if gv, ok := g[k]; !ok {
+				h.t.Errorf("%s: нет поля %s", name, k)
+			} else if !reflect.DeepEqual(gv, v) {
+				h.t.Errorf("%s.%s = %v, ожидалось %v", name, k, gv, v)
+			}
+		}
+		return
+	}
+	h.t.Errorf("нет события %s", name)
+}

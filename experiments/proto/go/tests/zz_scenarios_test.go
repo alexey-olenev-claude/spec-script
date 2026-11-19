@@ -22,6 +22,7 @@ func TestScenario_edit_add_line(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","lines":[{"product":"Консультация","amount":1000}]}`)
 	h.events("LineAdded")
+	h.event("LineAdded", `{"invoiceId":"inv-1","product":"Консультация","amount":1000}`)
 }
 
 // В выставленный счёт строку не добавить — Выставленный счёт уже у клиента. Чтобы изменить его, нужно выставить замену.
@@ -68,6 +69,7 @@ func TestScenario_discount_amount(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","discountKind":"Amount","discountValue":200}`)
 	h.events("DiscountSet")
+	h.event("DiscountSet", `{"discountKind":"Amount","discountValue":200}`)
 }
 
 // Процентная скидка заменяет скидку суммой — Скидка у счёта одна — новая заменяет прежнюю.
@@ -265,6 +267,7 @@ func TestScenario_issue_with_discount(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","discountKind":"Amount","discountValue":200,"dueDate":"2026-12-01"}`)
 	h.events("InvoiceIssued")
+	h.event("InvoiceIssued", `{"invoiceId":"inv-1","total":800,"dueDate":"2026-12-01","allowPartial":false}`)
 }
 
 // Со скидкой суммой рассрочку не разрешить — Скидка суммой даётся только при оплате целиком.
@@ -377,6 +380,7 @@ func TestScenario_replace_with_payments(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"allowPartial":true,"dueDate":"2027-01-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued")
+	h.event("InvoiceIssued", `{"invoiceId":"inv-1-r","total":1000,"allowPartial":true}`)
 }
 
 // Скидка переходит в замену — Клиенту обещана скидка — замена из-за срока её не отменяет.
@@ -392,6 +396,8 @@ func TestScenario_replace_discount_kept(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1","discountKind":"Amount","discountValue":200,"dueDate":"2027-01-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued")
+	h.event("InvoiceReplaced", `{"invoiceId":"inv-1","replacedBy":"inv-1-r"}`)
+	h.event("InvoiceIssued", `{"invoiceId":"inv-1-r","total":800,"dueDate":"2027-01-15"}`)
 }
 
 // Замена частично оплаченного счёта с процентной скидкой — Строки 1000, скидка 10% — к оплате 900, получено 400. Новый счёт с той же скидкой, 400 засчитываются, к доплате те же 500.
@@ -498,6 +504,7 @@ func TestScenario_pay_partial(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"PartiallyPaid","paidAmount":400}`)
 	h.events("InvoicePartiallyPaid")
+	h.event("InvoicePartiallyPaid", `{"paidAmount":400,"remaining":600}`)
 }
 
 // Ещё одна частичная оплата
@@ -625,6 +632,7 @@ func TestScenario_cancel_draft(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","cancelReason":"не нужен"}`)
 	h.events("InvoiceCancelled")
+	h.event("InvoiceCancelled", `{"invoiceId":"inv-1","cancelReason":"не нужен"}`)
 }
 
 // Отменить выставленный счёт
@@ -731,6 +739,9 @@ func TestScenario_payment_excess(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid"}`)
 	h.expect(h.st.Refund(payment.ID+"-r"), `{"status":"Requested","paymentId":"pay-1","amount":500}`)
 	h.events("PaymentApplied", "InvoicePaid", "RefundRequested")
+	h.event("PaymentApplied", `{"paymentId":"pay-1","invoiceId":"inv-1","amount":1500}`)
+	h.event("InvoicePaid", `{"paidAmount":1000}`)
+	h.event("RefundRequested", `{"refundId":"pay-1-r","paymentId":"pay-1","amount":500}`)
 }
 
 // При рассрочке меньший платёж зачисляется частично
@@ -818,6 +829,8 @@ func TestScenario_payment_short(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued"}`)
 	h.expect(h.st.Refund(payment.ID+"-r"), `{"amount":400}`)
 	h.events("PaymentRejected", "RefundRequested")
+	h.event("PaymentRejected", `{"amount":400}`)
+	h.event("RefundRequested", `{"amount":400}`)
 }
 
 // Платёж по просроченному счёту возвращается — Клиент заплатил до срока, но деньги дошли после — счёт уже просрочен.
@@ -879,6 +892,7 @@ func TestScenario_refund_confirm(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Refund(refund.ID), `{"status":"Completed"}`)
 	h.events("RefundCompleted")
+	h.event("RefundCompleted", `{"refundId":"pay-1-r","paymentId":"pay-1","amount":1000}`)
 }
 
 // Зачисленный платёж повторно не обрабатывается

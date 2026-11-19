@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync } from 'nod
 import { execFileSync } from 'node:child_process';
 import { loadScenarios, branchesOf, ownerOf, agentParams, type Dict } from './lib.ts';
 import { createCelGo, pascal, withInputs, type Scope } from './cel-go.ts';
+import { eventSource, branchEmissions } from './events.ts';
 
 // node src/emit-go.ts [ir.json] [--dry]  — --dry: только проверить, ничего не записывать
 process.on('uncaughtException', e => { console.error(`✖ ${e.message}`); process.exit(1); });
@@ -64,6 +65,26 @@ const aggs = Object.entries<any>(ir.aggregates);
     s += `// ${name} — агрегат.\ntype ${name} struct {\n${structFields(a.fields)}\n}\n\n`;
   files['domain/zz_types.go'] = s;
 }
+
+// ---------- zz_events.go ----------
+files['domain/zz_events.go'] = `package domain\n\n` + Object.entries<any>(ir.events)
+  .map(([n, f]) => `// ${n} — данные события (поле Data у Event).\ntype ${n} struct {\n${structFields(f)}\n}\n`).join('\n');
+
+// Значение поля события: правило из events.ts. v — агрегат, о котором событие (x или созданный n).
+function eventValue(event: string, about: string, cmd: any, v: string, field: string): string {
+  const src = eventSource(ir, about, cmd, field)!;
+  const want = ir.events[event][field], a = ir.aggregates[about];
+  if (src.kind === 'id') return `${v}.ID`;
+  if (src.kind === 'derived') return `${v}.${pascal(src.name)}()`;
+  const from = src.kind === 'field' ? a.fields[src.name] : cmd.params[src.name];
+  const code = `${src.kind === 'field' ? v : 'in'}.${pascal(src.name)}`;
+  if (from.optional && !want.optional) return `${RT}.Deref(${code})`;
+  if (!from.optional && want.optional) return `${RT}.Ptr(${code})`;
+  return code;
+}
+const eventLit = (event: string, about: string, cmd: any, v: string) =>
+  `${RT}.Event{Name: ${q(event)}, Aggregate: ${q(about)}, ID: ${v}.ID, Data: ${event}{` +
+  Object.keys(ir.events[event]).map(f => `${pascal(f)}: ${eventValue(event, about, cmd, v, f)}`).join(', ') + `}}`;
 
 // ---------- zz_errors.go ----------
 files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
@@ -221,7 +242,7 @@ for (const [name, a] of aggs) {
         o += `${indent}evs, err := s.${lower(b.invokes.command)}(ctx, st, ActorSystem, ${b.invokes.relation}, ${b.invokes.command}Input{${argList}})\n${indent}if err != nil {\n${indent}\treturn nil, err\n${indent}}\n${indent}events = append(events, evs...)\n`;
         if (!ir.aggregates[r.aggregate].commands[b.invokes.command]) throw new Error(`нет команды ${r.aggregate}.${b.invokes.command}`);
       }
-      for (const e of b.emits) o += `${indent}events = append(events, ${RT}.Event{Name: ${q(e)}, Aggregate: ${q(name)}, ID: x.ID})\n`;
+      for (const em of branchEmissions(name, b)) o += `${indent}events = append(events, ${eventLit(em.event, em.about, c, em.created ? 'n' : 'x')})\n`;
       return o;
     };
 
@@ -291,7 +312,8 @@ for (const [name, a] of aggs) {
           s += `\th.expect(h.st.${t}(${lower(t)}.ID), ${bq(JSON.stringify(data))})\n`;
         if (sc.then.created)
           s += `\th.expect(h.st.${sc.then.created.type}(${lower(type)}.ID+"-r"), ${bq(JSON.stringify(sc.then.created.data))})\n`;
-        s += `\th.events(${sc.then.events.map(q).join(', ')})\n`;
+        s += `\th.events(${sc.then.events.map(e => q(e.name)).join(', ')})\n`;
+        for (const e of sc.then.events) if (e.data) s += `\th.event(${q(e.name)}, ${bq(JSON.stringify(e.data))})\n`;
       }
       s += `}\n\n`;
     }

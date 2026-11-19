@@ -77,13 +77,15 @@ extern dec internalCommand(target: Operation);
 /** Команда меняет несколько агрегатов в одной транзакции. */
 extern dec transactional(target: Operation);
 
-/** Команда создаёт агрегат. opts: { link, backlink?, copy?, set? } */
+/** Команда создаёт агрегат. opts: { link, backlink?, copy?, set?, emits? } — emits: события о созданном агрегате. */
 extern dec creates(target: Operation, aggregate: Model, state: EnumMember, opts: valueof unknown);
 
 /**
  * Ветка команды. Ветки проверяются сверху вниз, срабатывает первая подходящая.
  * opts: { when?, to, emits, set?: { поле: CEL }, invokes?: "связь.Команда", args?: { параметр: CEL },
- *         creates?: { aggregate, status, link, backlink?, copy?, set? } }
+ *         creates?: { aggregate, status, link, backlink?, copy?, set?, emits? } }
+ * emits — события о самом агрегате, creates.emits — о созданном. Поля события заполняются по имени:
+ * <агрегат>Id — ID, иначе поле агрегата после команды (в том числе вычисляемое), иначе параметр команды.
  * set — формальные эффекты: значения считаются по состоянию ДО команды и записываются в self.
  */
 extern dec branch(target: Operation, opts: valueof unknown);

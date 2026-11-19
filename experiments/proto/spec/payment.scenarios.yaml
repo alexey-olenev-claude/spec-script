@@ -51,7 +51,7 @@ scenarios:
       Invoice: { status: Paid }
       created:
         Refund: { status: Requested, paymentId: pay-1, amount: 500 }
-      events: [PaymentApplied, InvoicePaid, RefundRequested]
+      events: [{ PaymentApplied: { paymentId: pay-1, invoiceId: inv-1, amount: 1500 } }, { InvoicePaid: { paidAmount: 1000 } }, { RefundRequested: { refundId: pay-1-r, paymentId: pay-1, amount: 500 } }]
 
   - id: payment/partial
     section: apply
@@ -128,7 +128,7 @@ scenarios:
       Invoice: { status: Issued }
       created:
         Refund: { amount: 400 }
-      events: [PaymentRejected, RefundRequested]
+      events: [{ PaymentRejected: { amount: 400 } }, { RefundRequested: { amount: 400 } }]
 
   - id: payment/overdue
     section: reject
@@ -189,7 +189,7 @@ scenarios:
       by: System
     then:
       Refund: { status: Completed }
-      events: [RefundCompleted]
+      events: [{ RefundCompleted: { refundId: pay-1-r, paymentId: pay-1, amount: 1000 } }]
 
   - id: repeat/applied
     section: repeat

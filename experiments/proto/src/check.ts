@@ -6,6 +6,7 @@ import {
   loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf, agentParams,
   type Aggregate, type Dict, type Scenario,
 } from './lib.ts';
+import { eventSource } from './events.ts';
 
 // по умолчанию — все spec/*.scenarios.yaml; можно передать конкретные файлы
 const irPath = 'out/model.ir.json'; // собирается из tsp/ командой npm run ir
@@ -85,7 +86,17 @@ function buildWorld(sc: Scenario): World | null {
 type Outcome =
   | { error: string }
   | { undecided: string }
-  | { world: World; created?: { type: string; state: Dict }; events: string[]; branches: string[] };
+  | { world: World; created?: { type: string; state: Dict }; events: Ev[]; branches: string[] };
+type Ev = { name: string; data: Dict };
+
+// Данные события — по правилу из events.ts, по состоянию после команды.
+function eventData(event: string, about: string, cmd: any, state: Dict, input: Dict): Dict {
+  const full = withDerived(ir.aggregates[about], state);
+  return Object.fromEntries(Object.keys((ir as any).events[event] ?? {}).map(f => {
+    const src = eventSource(ir, about, cmd, f);
+    return [f, !src ? undefined : src.kind === 'id' ? state.id : src.kind === 'input' ? input[src.name] : full[src.name]];
+  }));
+}
 
 const ZERO: Record<string, unknown> = { int: 0, boolean: false, string: '', plainDate: '' };
 const zeroParams = (params: Record<string, { type: string; optional?: boolean }> = {}): Dict =>
@@ -117,7 +128,7 @@ function run(world: World, type: string, cmdName: string, args: Dict): Outcome {
   // эффекты считаются по состоянию до команды
   const effects = Object.fromEntries(Object.entries(branch.set ?? {}).map(([f, e]) => [f, celValue(e, c)]));
   Object.assign(next[type], effects);
-  let events = [...branch.emits];
+  const events: Ev[] = [];
   let created: { type: string; state: Dict } | undefined;
   const branches = [`${type}.${cmdName}#${i}`];
 
@@ -145,6 +156,8 @@ function run(world: World, type: string, cmdName: string, args: Dict): Outcome {
     // упрощение: аргументы команды с именами полей записываются в состояние (настоящие эффекты — позже)
     for (const [k, v] of Object.entries(args)) if (agg.fields[k]) next[type][k] = v;
   }
+  for (const e of branch.emits) events.push({ name: e, data: eventData(e, type, cmd, next[type], c.input) });
+  if (created) for (const e of branch.creates?.emits ?? []) events.push({ name: e, data: eventData(e, created.type, cmd, created.state, c.input) });
   return { world: next, created, events, branches };
 }
 
@@ -232,8 +245,15 @@ for (const sc of file.scenarios) {
         for (const inv of violated(ir.aggregates[out.created.type], out.created.state))
           fail(sc.id, `созданный ${out.created.type} нарушает ${inv.id}`);
 
-      const exp = [...sc.then.events].sort().join(', '), got = [...out.events].sort().join(', ');
+      const exp = sc.then.events.map(e => e.name).sort().join(', '), got = out.events.map(e => e.name).sort().join(', ');
       if (exp !== got) fail(sc.id, `then: события [${exp}], модель даёт [${got}]`);
+      for (const e of sc.then.events) {
+        const o = out.events.find(x => x.name === e.name);
+        if (o && e.data) for (const [k, v] of Object.entries(e.data)) {
+          if (!(k in o.data)) fail(sc.id, `then: у события ${e.name} нет поля «${k}»`);
+          else if (!same(o.data[k], v)) fail(sc.id, `then: ${e.name}.${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(o.data[k])}`);
+        }
+      }
     }
   }
   if (errors === before) console.log(`  ✔ ${sc.id}`);

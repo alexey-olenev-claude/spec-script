@@ -3,6 +3,7 @@
 
 import { isErrorModel, type Program, type Model, type Type, type Operation } from '@typespec/compiler';
 import { createCelGo, pascal, withInputs, type Scope } from './cel-go.ts';
+import { eventSource, branchEmissions } from './events.ts';
 
 export type Problem = { message: string; target: any };
 
@@ -169,9 +170,11 @@ export function buildIR(program: Program, source = 'tsp') {
   for (const [aName, a] of Object.entries<any>(ir.aggregates))
     for (const [cName, c] of Object.entries<any>(a.commands)) {
       const op = ops.get(`${aName}.${cName}`)!;
-      for (const b of c.branches ?? []) {
-        for (const e of b.emits) if (!ir.events[e])
-          report(`${aName}.${cName}: неизвестное событие ${e}`, decNode(op, 'branch', ([o]) => o?.emits?.includes(e)));
+      const simple = !c.branches;
+      for (const b of c.branches ?? [{ emits: c.emits ?? [], creates: c.creates }]) {
+        for (const { event: e, created } of branchEmissions(aName, b)) if (!ir.events[e])
+          report(`${aName}.${cName}: неизвестное событие ${e}`,
+            simple ? decNode(op, created ? 'creates' : 'emits') : decNode(op, 'branch', ([o]) => o?.emits?.includes(e) || o?.creates?.emits?.includes(e)));
         if (b.invokes) {
           const rel = a.relations?.[b.invokes.relation];
           if (rel && ir.aggregates[rel.aggregate] && !ir.aggregates[rel.aggregate].commands[b.invokes.command])
@@ -229,6 +232,24 @@ export function buildIR(program: Program, source = 'tsp') {
             const field = ir.aggregates[b.creates.aggregate]?.fields[f];
             if (!field) report(`${aName}.${cName}: у ${b.creates.aggregate} нет поля «${f}»`, node);
             else celCheck(e, sc, node, cg.goOf(cg.fromField(field)));
+          }
+        }
+        // поля событий: из чего заполняются и совпадает ли тип
+        const bare = (t: string) => t.replace(/^\*/, '');
+        for (const b of c.branches ?? [{ emits: c.emits ?? [], creates: c.creates }]) {
+          const node = c.branches ? decNode(op, 'branch', ([o]) => o?.when === b.when && enumVal(o?.to) === b.to) : decNode(op, 'emits');
+          for (const { event, about } of branchEmissions(aName, b)) {
+            const ab = ir.aggregates[about];
+            for (const [f, ef] of Object.entries<any>(ir.events[event] ?? {})) {
+              const src = eventSource(ir, about, c, f);
+              if (!src) { report(`${aName}.${cName}: поле «${f}» события ${event} не из чего заполнить — нет такого поля у ${about} и параметра у ${cName}`, node); continue; }
+              const st = src.kind === 'id' ? 'string'
+                : src.kind === 'field' ? cg.goOf(cg.fromField(ab.fields[src.name]))
+                : src.kind === 'derived' ? cg.goOf(cg.translate(ab.derived[src.name], { self: { go: 'x', type: { k: 'model', name: about } } }).type)
+                : cg.goOf(cg.fromField(c.params[src.name]));
+              const want = cg.goOf(cg.fromField(ef));
+              if (bare(st) !== bare(want)) report(`${aName}.${cName}: поле «${f}» события ${event} — ${want}, а источник (${src.kind} ${about}) — ${st}`, node);
+            }
           }
         }
       }

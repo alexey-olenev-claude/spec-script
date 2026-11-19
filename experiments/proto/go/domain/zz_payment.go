@@ -76,7 +76,7 @@ func (s *Service) processPayment(ctx context.Context, st Store, actor Actor, x *
 			return nil, err
 		}
 		events = append(events, evs...)
-		events = append(events, specrt.Event{Name: "PaymentApplied", Aggregate: "Payment", ID: x.ID})
+		events = append(events, specrt.Event{Name: "PaymentApplied", Aggregate: "Payment", ID: x.ID, Data: PaymentApplied{PaymentID: x.ID, InvoiceID: x.InvoiceID, Amount: x.Amount}})
 	case (invoice.Status == InvoiceStatusIssued || invoice.Status == InvoiceStatusPartiallyPaid) && (x.Amount > invoice.Remaining()): // invoice.status in ['Issued', 'PartiallyPaid'] && self.amount > invoice.remaining
 		n := &Refund{Status: RefundStatusRequested}
 		n.ID = s.ids.New("Refund", x.ID)
@@ -92,8 +92,8 @@ func (s *Service) processPayment(ctx context.Context, st Store, actor Actor, x *
 			return nil, err
 		}
 		events = append(events, evs...)
-		events = append(events, specrt.Event{Name: "PaymentApplied", Aggregate: "Payment", ID: x.ID})
-		events = append(events, specrt.Event{Name: "RefundRequested", Aggregate: "Payment", ID: x.ID})
+		events = append(events, specrt.Event{Name: "PaymentApplied", Aggregate: "Payment", ID: x.ID, Data: PaymentApplied{PaymentID: x.ID, InvoiceID: x.InvoiceID, Amount: x.Amount}})
+		events = append(events, specrt.Event{Name: "RefundRequested", Aggregate: "Refund", ID: n.ID, Data: RefundRequested{RefundID: n.ID, PaymentID: n.PaymentID, Amount: n.Amount}})
 	case (invoice.Status == InvoiceStatusIssued || invoice.Status == InvoiceStatusPartiallyPaid) && invoice.AllowPartial: // invoice.status in ['Issued', 'PartiallyPaid'] && invoice.allowPartial
 		x.Status = PaymentStatusApplied
 		evs, err := s.applyPayment(ctx, st, ActorSystem, invoice, ApplyPaymentInput{Amount: x.Amount})
@@ -101,7 +101,7 @@ func (s *Service) processPayment(ctx context.Context, st Store, actor Actor, x *
 			return nil, err
 		}
 		events = append(events, evs...)
-		events = append(events, specrt.Event{Name: "PaymentApplied", Aggregate: "Payment", ID: x.ID})
+		events = append(events, specrt.Event{Name: "PaymentApplied", Aggregate: "Payment", ID: x.ID, Data: PaymentApplied{PaymentID: x.ID, InvoiceID: x.InvoiceID, Amount: x.Amount}})
 	default:
 		n := &Refund{Status: RefundStatusRequested}
 		n.ID = s.ids.New("Refund", x.ID)
@@ -112,8 +112,8 @@ func (s *Service) processPayment(ctx context.Context, st Store, actor Actor, x *
 		}
 		created = append(created, func() error { return st.Refunds().Create(ctx, n) })
 		x.Status = PaymentStatusRejected
-		events = append(events, specrt.Event{Name: "PaymentRejected", Aggregate: "Payment", ID: x.ID})
-		events = append(events, specrt.Event{Name: "RefundRequested", Aggregate: "Payment", ID: x.ID})
+		events = append(events, specrt.Event{Name: "PaymentRejected", Aggregate: "Payment", ID: x.ID, Data: PaymentRejected{PaymentID: x.ID, InvoiceID: x.InvoiceID, Amount: x.Amount}})
+		events = append(events, specrt.Event{Name: "RefundRequested", Aggregate: "Refund", ID: n.ID, Data: RefundRequested{RefundID: n.ID, PaymentID: n.PaymentID, Amount: n.Amount}})
 	}
 
 	if err := checkPayment(x); err != nil {

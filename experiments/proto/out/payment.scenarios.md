@@ -29,9 +29,9 @@ when:  ProcessPayment by System
 then:  Payment { status: Applied }
        + Invoice { status: Paid }
        + создан Refund { status: Requested, paymentId: pay-1, amount: 500 }
-       + PaymentApplied
-       + InvoicePaid
-       + RefundRequested
+       + PaymentApplied { paymentId: pay-1, invoiceId: inv-1, amount: 1500 }
+       + InvoicePaid { paidAmount: 1000 }
+       + RefundRequested { refundId: pay-1-r, paymentId: pay-1, amount: 500 }
 ```
 
 **При рассрочке меньший платёж зачисляется частично**
@@ -99,8 +99,8 @@ when:  ProcessPayment by System
 then:  Payment { status: Rejected }
        + Invoice { status: Issued }
        + создан Refund { amount: 400 }
-       + PaymentRejected
-       + RefundRequested
+       + PaymentRejected { amount: 400 }
+       + RefundRequested { amount: 400 }
 ```
 
 **Платёж по просроченному счёту возвращается** — Клиент заплатил до срока, но деньги дошли после — счёт уже просрочен.
@@ -149,7 +149,7 @@ then:  Payment { status: Rejected }
 given: Refund { status: Requested }
 when:  ConfirmRefund by System
 then:  Refund { status: Completed }
-       + RefundCompleted
+       + RefundCompleted { refundId: pay-1-r, paymentId: pay-1, amount: 1000 }
 ```
 
 ## Повторная обработка

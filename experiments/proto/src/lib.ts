@@ -15,6 +15,7 @@ export type Creates = {
   backlink?: string;              // поле исходного агрегата, которое ссылается на новый
   copy?: string[];                // поля, копируемые из исходного
   set?: Record<string, string>;   // поля, вычисляемые CEL-выражением
+  emits?: string[];               // события о созданном агрегате
 };
 
 // Ветка команды: первая ветка, чей `when` истинен (или без `when`), определяет результат.
@@ -106,7 +107,9 @@ export const ownerOf = (ir: IR, cmdName: string): string | undefined =>
 export type When = { command: string; args: Dict; actor: string };
 export type Then =
   | { error: string }
-  | { states: Record<string, Dict>; created?: { type: string; data: Dict }; events: string[] };
+  | { states: Record<string, Dict>; created?: { type: string; data: Dict }; events: EventExpect[] };
+// Событие в then: имя или { Имя: { поле: значение } } — проверяются только перечисленные поля.
+export type EventExpect = { name: string; data?: Dict };
 export type Scenario = {
   id: string; section: string; title: string; why?: string;
   given: Record<string, Dict>;   // тип агрегата -> отличия от образца
@@ -139,7 +142,13 @@ export function parseThen(o: Dict, id: string): Then {
     if (c.length !== 1) throw new Error(`${id}: в then.created должен быть ровно один агрегат`);
     created = { type: c[0][0], data: c[0][1] };
   }
-  return { states: typed(o), created, events: o.events ?? [] };
+  const events = (o.events ?? []).map((e: any): EventExpect => {
+    if (typeof e === 'string') return { name: e };
+    const k = Object.keys(e ?? {});
+    if (k.length !== 1) throw new Error(`${id}: событие в then.events — имя или { Имя: { поля } }`);
+    return { name: k[0], data: e[k[0]] ?? {} };
+  });
+  return { states: typed(o), created, events };
 }
 
 export function loadScenarios(path: string): ScenarioFile {

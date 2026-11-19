@@ -115,16 +115,18 @@ interface InvoiceCommands {
     when: "self.paidAmount == 0",
     to: InvoiceStatus.Cancelled,
     creates: #{ aggregate: "Invoice", status: InvoiceStatus.Issued,
-                link: "replaces", backlink: "replacedBy", copy: #["lines", "allowPartial", "discountKind", "discountValue"] },
+                link: "replaces", backlink: "replacedBy", copy: #["lines", "allowPartial", "discountKind", "discountValue"],
+                emits: #["InvoiceIssued"] },
     set: #{ cancelReason: "'заменён'" },
-    emits: #["InvoiceReplaced", "InvoiceIssued"],
+    emits: #["InvoiceReplaced"],
   })
   @branch(#{
     to: InvoiceStatus.Cancelled,
     creates: #{ aggregate: "Invoice", status: InvoiceStatus.PartiallyPaid,
-                link: "replaces", backlink: "replacedBy", copy: #["lines", "allowPartial", "paidAmount", "discountKind", "discountValue"] },
+                link: "replaces", backlink: "replacedBy", copy: #["lines", "allowPartial", "paidAmount", "discountKind", "discountValue"],
+                emits: #["InvoiceIssued"] },
     set: #{ cancelReason: "'заменён'" },
-    emits: #["InvoiceReplaced", "InvoiceIssued"],
+    emits: #["InvoiceReplaced"],
   })
   ReplaceInvoice(dueDate: plainDate): void;
 
@@ -200,8 +202,8 @@ interface PaymentCommands {
     to: PaymentStatus.Applied,
     invokes: "invoice.ApplyPayment", args: #{ amount: "invoice.remaining" },
     creates: #{ aggregate: "Refund", status: RefundStatus.Requested, link: "paymentId",
-                set: #{ amount: "self.amount - invoice.remaining" } },
-    emits: #["PaymentApplied", "RefundRequested"],
+                set: #{ amount: "self.amount - invoice.remaining" }, emits: #["RefundRequested"] },
+    emits: #["PaymentApplied"],
   })
   @branch(#{
     when: "invoice.status in ['Issued', 'PartiallyPaid'] && invoice.allowPartial",
@@ -212,8 +214,8 @@ interface PaymentCommands {
   @branch(#{
     to: PaymentStatus.Rejected,
     creates: #{ aggregate: "Refund", status: RefundStatus.Requested, link: "paymentId",
-                set: #{ amount: "self.amount" } },
-    emits: #["PaymentRejected", "RefundRequested"],
+                set: #{ amount: "self.amount" }, emits: #["RefundRequested"] },
+    emits: #["PaymentRejected"],
   })
   ProcessPayment(): void;
 }
@@ -246,18 +248,20 @@ interface RefundCommands {
 
 // ====================== События ======================
 
-@event model LineAdded { invoiceId: string; }
-@event model DiscountSet { invoiceId: string; }
-@event model InvoiceIssued { invoiceId: string; }
+// Поля заполняются по имени: <агрегат>Id — ID агрегата, иначе одноимённое поле агрегата
+// после команды (в том числе вычисляемое), иначе одноимённый параметр команды.
+@event model LineAdded { invoiceId: string; product: string; amount: int64; }
+@event model DiscountSet { invoiceId: string; discountKind: DiscountKind; discountValue: int64; }
+@event model InvoiceIssued { invoiceId: string; total: int64; dueDate: plainDate; allowPartial: boolean; }
 @event model InvoiceReplaced { invoiceId: string; replacedBy: string; }
-@event model InvoicePaid { invoiceId: string; }
-@event model InvoicePartiallyPaid { invoiceId: string; }
-@event model InvoiceCancelled { invoiceId: string; }
-@event model InvoiceOverdue { invoiceId: string; }
-@event model PaymentApplied { paymentId: string; }
-@event model PaymentRejected { paymentId: string; }
-@event model RefundRequested { refundId: string; }
-@event model RefundCompleted { refundId: string; }
+@event model InvoicePaid { invoiceId: string; paidAmount: int64; }
+@event model InvoicePartiallyPaid { invoiceId: string; paidAmount: int64; remaining: int64; }
+@event model InvoiceCancelled { invoiceId: string; cancelReason: string; }
+@event model InvoiceOverdue { invoiceId: string; remaining: int64; }
+@event model PaymentApplied { paymentId: string; invoiceId: string; amount: int64; }
+@event model PaymentRejected { paymentId: string; invoiceId: string; amount: int64; }
+@event model RefundRequested { refundId: string; paymentId: string; amount: int64; }
+@event model RefundCompleted { refundId: string; paymentId: string; amount: int64; }
 
 // ====================== Ошибки ======================
 

@@ -49,7 +49,7 @@ scenarios:
       by: Accountant
     then:
       Invoice: { status: Draft, lines: [{ product: Консультация, amount: 1000 }] }
-      events: [LineAdded]
+      events: [{ LineAdded: { invoiceId: inv-1, product: Консультация, amount: 1000 } }]
 
   - id: edit/issued
     section: edit
@@ -95,7 +95,7 @@ scenarios:
       by: Accountant
     then:
       Invoice: { status: Draft, discountKind: Amount, discountValue: 200 }
-      events: [DiscountSet]
+      events: [{ DiscountSet: { discountKind: Amount, discountValue: 200 } }]
 
   - id: discount/percent
     section: discount
@@ -281,7 +281,7 @@ scenarios:
       by: Accountant
     then:
       Invoice: { status: Issued, discountKind: Amount, discountValue: 200, dueDate: 2026-12-01 }
-      events: [InvoiceIssued]
+      events: [{ InvoiceIssued: { invoiceId: inv-1, total: 800, dueDate: 2026-12-01, allowPartial: false } }]
 
   - id: issue/fixed-discount-partial
     section: issue
@@ -392,7 +392,7 @@ scenarios:
       Invoice: { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
       created:
         Invoice: { status: PartiallyPaid, replaces: inv-1, paidAmount: 400, allowPartial: true, dueDate: 2027-01-15 }
-      events: [InvoiceReplaced, InvoiceIssued]
+      events: [InvoiceReplaced, { InvoiceIssued: { invoiceId: inv-1-r, total: 1000, allowPartial: true } }]
 
   - id: replace/discount-kept
     section: replace
@@ -407,7 +407,7 @@ scenarios:
       Invoice: { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
       created:
         Invoice: { status: Issued, replaces: inv-1, discountKind: Amount, discountValue: 200, dueDate: 2027-01-15 }
-      events: [InvoiceReplaced, InvoiceIssued]
+      events: [{ InvoiceReplaced: { invoiceId: inv-1, replacedBy: inv-1-r } }, { InvoiceIssued: { invoiceId: inv-1-r, total: 800, dueDate: 2027-01-15 } }]
 
   - id: replace/discount-percent-with-payments
     section: replace
@@ -511,7 +511,7 @@ scenarios:
       by: System
     then:
       Invoice: { status: PartiallyPaid, paidAmount: 400 }
-      events: [InvoicePartiallyPaid]
+      events: [{ InvoicePartiallyPaid: { paidAmount: 400, remaining: 600 } }]
 
   - id: pay/partial-more
     section: pay
@@ -629,7 +629,7 @@ scenarios:
       by: Accountant
     then:
       Invoice: { status: Cancelled, cancelReason: не нужен }
-      events: [InvoiceCancelled]
+      events: [{ InvoiceCancelled: { invoiceId: inv-1, cancelReason: не нужен } }]
 
   - id: cancel/issued
     section: cancel

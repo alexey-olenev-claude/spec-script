@@ -1,0 +1,149 @@
+// Тесты планировщика миграций и сравнения API на синтетических изменениях текущей модели.
+// node --test src/evolve.test.ts
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { planSchema, planApi } from './evolve.ts';
+import type { Rel } from './rel.ts';
+
+const base: Rel = JSON.parse(readFileSync('out/model.rel.json', 'utf8'));
+const api0 = JSON.parse(readFileSync('go/api/zz_openapi.json', 'utf8'));
+const change = (f: (r: Rel) => void) => { const r = structuredClone(base); f(r); return r; };
+const table = (r: Rel, n: string) => r.tables.find(t => t.name === n)!;
+const col = (r: Rel, t: string, c: string) => table(r, t).columns.find(x => x.name === c)!;
+const has = (sql: string[], s: string) => assert.ok(sql.includes(s), `нет «${s}» в\n${sql.join('\n')}`);
+const problem = (ps: string[], s: string) => assert.ok(ps.some(p => p.includes(s)), `нет проблемы «${s}» в\n${ps.join('\n')}`);
+
+test('без изменений — пусто', () => {
+  assert.deepEqual(planSchema(base, base, {}), { sql: [], problems: [] });
+});
+
+test('новое необязательное поле — ADD COLUMN', () => {
+  const r = change(r => table(r, 'invoices').columns.push({ name: 'note', path: ['note'], kind: 'text', nullable: true }));
+  assert.deepEqual(planSchema(base, r, {}), { sql: ['ALTER TABLE invoices ADD COLUMN note text;'], problems: [] });
+});
+
+test('новое обязательное поле — нужно значение для существующих записей', () => {
+  const r = change(r => table(r, 'invoices').columns.push({ name: 'currency', path: ['currency'], kind: 'text', nullable: false, check: ['RUB', 'USD'], enum: 'Currency' }));
+  problem(planSchema(base, r, {}).problems, 'backfill: { Invoice.currency');
+  const p = planSchema(base, r, { backfill: { 'Invoice.currency': "'RUB'" } });
+  assert.deepEqual(p.problems, []);
+  assert.deepEqual(p.sql, [
+    'ALTER TABLE invoices ADD COLUMN currency text;',
+    "UPDATE invoices SET currency = 'RUB';",
+    'ALTER TABLE invoices ALTER COLUMN currency SET NOT NULL;',
+    "ALTER TABLE invoices ADD CONSTRAINT invoices_currency_check CHECK (currency IN ('RUB', 'USD'));",
+  ]);
+});
+
+test('удаление поля — только с решением', () => {
+  const r = change(r => { table(r, 'invoices').columns = table(r, 'invoices').columns.filter(c => c.name !== 'cancel_reason'); });
+  problem(planSchema(base, r, {}).problems, 'drop: [Invoice.cancelReason]');
+  has(planSchema(base, r, { drop: ['Invoice.cancelReason'] }).sql, 'ALTER TABLE invoices DROP COLUMN cancel_reason;');
+});
+
+test('переименование поля домена — RENAME, без потери данных', () => {
+  const r = change(r => {
+    Object.assign(col(r, 'invoices', 'due_date'), { name: 'pay_until', path: ['payUntil'] });
+    table(r, 'invoices').indexes = table(r, 'invoices').indexes.map(ix => ix.map(c => (c === 'due_date' ? 'pay_until' : c)));
+  });
+  problem(planSchema(base, r, {}).problems, 'Invoice.dueDate удалено');
+  const p = planSchema(base, r, { rename: { 'Invoice.dueDate': 'payUntil' } });
+  assert.deepEqual(p.problems, []);
+  has(p.sql, 'ALTER TABLE invoices RENAME COLUMN due_date TO pay_until;');
+  has(p.sql, 'DROP INDEX IF EXISTS invoices_status_due_date_idx;');
+  has(p.sql, 'CREATE INDEX invoices_status_pay_until_idx ON invoices (status, pay_until);');
+  assert.ok(!p.sql.some(s => s.includes('DROP COLUMN')));
+});
+
+test('переименование колонки в хранении (домен тот же) — RENAME без решений', () => {
+  const r = change(r => { col(r, 'invoices', 'paid_amount').name = 'paid'; });
+  assert.deepEqual(planSchema(base, r, {}), { sql: ['ALTER TABLE invoices RENAME COLUMN paid_amount TO paid;'], problems: [] });
+});
+
+test('переименование таблицы — RENAME таблицы, ключа, индексов и внешних ключей', () => {
+  const r = change(r => {
+    table(r, 'payments').name = 'pays';
+    for (const t of r.tables) for (const c of t.columns) if (c.references === 'payments') c.references = 'pays';
+  });
+  const p = planSchema(base, r, {});
+  assert.deepEqual(p.problems, []);
+  has(p.sql, 'ALTER TABLE payments RENAME TO pays;');
+  has(p.sql, 'ALTER TABLE pays RENAME CONSTRAINT payments_pkey TO pays_pkey;');
+  has(p.sql, 'ALTER TABLE refunds DROP CONSTRAINT refunds_payment_id_fk;');
+  has(p.sql, 'ALTER TABLE refunds ADD CONSTRAINT refunds_payment_id_fk FOREIGN KEY (payment_id) REFERENCES pays(id) DEFERRABLE INITIALLY DEFERRED;');
+  has(p.sql, 'CREATE INDEX pays_invoice_id_idx ON pays (invoice_id);');
+});
+
+test('enum: новое значение — пересоздать CHECK; удалённое — чем заменить в данных', () => {
+  const add = change(r => col(r, 'invoices', 'discount_kind').check!.push('Gift'));
+  assert.deepEqual(planSchema(base, add, {}).sql, [
+    'ALTER TABLE invoices DROP CONSTRAINT invoices_discount_kind_check;',
+    "ALTER TABLE invoices ADD CONSTRAINT invoices_discount_kind_check CHECK (discount_kind IN ('None', 'Amount', 'Percent', 'Gift'));",
+  ]);
+  const del = change(r => { col(r, 'invoices', 'discount_kind').check = ['None', 'Percent']; });
+  problem(planSchema(base, del, {}).problems, 'enum: { Invoice.discountKind: { Amount');
+  problem(planSchema(base, del, { enum: { 'Invoice.discountKind': { Amount: 'Fixed' } } }).problems, 'значения Fixed нет');
+  const p = planSchema(base, del, { enum: { 'Invoice.discountKind': { Amount: 'None' } } });
+  assert.deepEqual(p.problems, []);
+  // порядок: снять CHECK -> заменить данные -> вернуть CHECK
+  const i = (s: string) => p.sql.findIndex(x => x.startsWith(s));
+  assert.ok(i('ALTER TABLE invoices DROP CONSTRAINT') < i('UPDATE') && i('UPDATE') < i('ALTER TABLE invoices ADD CONSTRAINT'));
+});
+
+test('необязательное стало обязательным — значение там, где его нет', () => {
+  const r = change(r => { col(r, 'invoices', 'due_date').nullable = false; });
+  problem(planSchema(base, r, {}).problems, 'стало обязательным');
+  assert.deepEqual(planSchema(base, r, { backfill: { 'Invoice.dueDate': 'current_date' } }).sql, [
+    'UPDATE invoices SET due_date = current_date WHERE due_date IS NULL;',
+    'ALTER TABLE invoices ALTER COLUMN due_date SET NOT NULL;',
+  ]);
+});
+
+test('смена типа — только с выражением USING', () => {
+  const r = change(r => { col(r, 'invoices', 'paid_amount').kind = 'text'; });
+  problem(planSchema(base, r, {}).problems, 'convert: { Invoice.paidAmount');
+  has(planSchema(base, r, { convert: { 'Invoice.paidAmount': 'paid_amount::text' } }).sql,
+    'ALTER TABLE invoices ALTER COLUMN paid_amount TYPE text USING paid_amount::text;');
+});
+
+test('новый агрегат — таблица, индексы, внешние ключи; удалённый — только с решением', () => {
+  const r = change(r => r.tables.push({ name: 'notes', aggregate: 'Note', role: 'root', indexes: [['invoice_id']],
+    columns: [{ name: 'id', path: ['id'], kind: 'text', nullable: false }, { name: 'invoice_id', path: ['invoiceId'], kind: 'text', nullable: false, references: 'invoices' }] }));
+  const p = planSchema(base, r, {});
+  assert.deepEqual(p.problems, []);
+  assert.ok(p.sql[0].startsWith('CREATE TABLE notes'));
+  has(p.sql, 'CREATE INDEX notes_invoice_id_idx ON notes (invoice_id);');
+  has(p.sql, 'ALTER TABLE notes ADD CONSTRAINT notes_invoice_id_fk FOREIGN KEY (invoice_id) REFERENCES invoices(id) DEFERRABLE INITIALLY DEFERRED;');
+  problem(planSchema(r, base, {}).problems, 'drop: [Note]');
+  has(planSchema(r, base, { drop: ['Note'] }).sql, 'DROP TABLE notes;');
+});
+
+test('лишнее решение — ошибка (опечатка в ключе)', () => {
+  problem(planSchema(base, base, { backfill: { 'Invoice.curency': "'RUB'" } }).problems, 'такого изменения нет');
+  problem(planSchema(base, base, { drop: ['Invoice.nope'] }).problems, 'такого удаления нет');
+  problem(planSchema(base, base, { rename: { 'Invoice.nope': 'x' } }).problems, 'нет такого агрегата или поля');
+});
+
+test('API: несовместимые и совместимые изменения', () => {
+  const api = structuredClone(api0);
+  const s = api.components.schemas;
+  s.AddLineRequest.properties.note = { type: 'string' };
+  s.AddLineRequest.required.push('note');                                // новое обязательное поле запроса
+  s.SetDiscountRequest.properties.kind.enum = ['None', 'Percent'];       // удалено значение
+  delete s.InvoiceView.properties.cancelReason;                          // удалено поле ответа
+  s.InvoiceView.properties.note = { type: ['string', 'null'] };          // новое поле ответа
+  s.InvoiceView.properties.status.enum.push('Archived');                 // новое значение в ответе
+  delete api.paths['/invoices/{id}/cancel'];                             // удалён маршрут
+  const p = planApi(api0, api);
+  assert.deepEqual(p.breaking.sort(), [
+    'AddLineRequest.note: новое обязательное поле запроса',
+    'InvoiceView.cancelReason: поле удалено',
+    'InvoiceView.status: новые значения Archived',
+    'POST /invoices/{id}/cancel: маршрут удалён',
+    'SetDiscountRequest.kind: удалены значения Amount',
+  ]);
+  assert.deepEqual(p.compatible, ['InvoiceView.note: новое поле']);
+  assert.deepEqual(planApi(api0, api0), { breaking: [], compatible: [] });
+});

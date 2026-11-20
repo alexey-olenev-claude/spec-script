@@ -1,13 +1,14 @@
 -- Сгенерировано из out/model.ir.json + profile.yaml. Не редактировать.
+-- Полная схема для новой базы; существующая обновляется миграциями (migrations/, npm run evolve).
 
 CREATE TABLE invoices (
   id text PRIMARY KEY,
-  status text NOT NULL CHECK (status IN ('Draft', 'Issued', 'PartiallyPaid', 'Overdue', 'Paid', 'Cancelled')),
+  status text NOT NULL CONSTRAINT invoices_status_check CHECK (status IN ('Draft', 'Issued', 'PartiallyPaid', 'Overdue', 'Paid', 'Cancelled')),
   lines jsonb NOT NULL,
   due_date date,
   allow_partial boolean NOT NULL,
   paid_amount bigint NOT NULL,
-  discount_kind text NOT NULL CHECK (discount_kind IN ('None', 'Amount', 'Percent')),
+  discount_kind text NOT NULL CONSTRAINT invoices_discount_kind_check CHECK (discount_kind IN ('None', 'Amount', 'Percent')),
   discount_value bigint NOT NULL,
   cancel_reason text,
   replaces text,
@@ -21,7 +22,7 @@ CREATE INDEX invoices_status_due_date_idx ON invoices (status, due_date);
 
 CREATE TABLE payments (
   id text PRIMARY KEY,
-  status text NOT NULL CHECK (status IN ('Received', 'Applied', 'Rejected')),
+  status text NOT NULL CONSTRAINT payments_status_check CHECK (status IN ('Received', 'Applied', 'Rejected')),
   invoice_id text NOT NULL,
   amount bigint NOT NULL,
   version bigint NOT NULL DEFAULT 0
@@ -30,7 +31,7 @@ CREATE INDEX payments_invoice_id_idx ON payments (invoice_id);
 
 CREATE TABLE refunds (
   id text PRIMARY KEY,
-  status text NOT NULL CHECK (status IN ('Requested', 'Completed')),
+  status text NOT NULL CONSTRAINT refunds_status_check CHECK (status IN ('Requested', 'Completed')),
   payment_id text NOT NULL,
   amount bigint NOT NULL,
   version bigint NOT NULL DEFAULT 0

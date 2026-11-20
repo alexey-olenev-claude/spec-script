@@ -3,6 +3,7 @@
 //   go/pg/zz_rows.go     — типы строк и маппинг домен <-> строки
 //   go/pg/zz_store.go    — UnitOfWork/Store/репозитории/outbox на pgx
 //   go/pg/zz_testing.go  — фикстуры для тестов из сценариев
+//   go/pg/zz_migrations.go — migrations/*.sql, встроенные в Go
 //   out/model.rel.json   — реляционная модель (для чтения и ревью)
 // Запуск: node src/emit-pg.ts [ir.json]  (после npm run ir); ничего не делает, если storage.kind != postgres.
 
@@ -10,6 +11,7 @@ import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, existsSync
 import { execFileSync } from 'node:child_process';
 import { pascal } from './cel-go.ts';
 import { buildRel, loadProfile, type Column, type Table } from './rel.ts';
+import { schemaSQL } from './ddl.ts';
 
 process.on('uncaughtException', e => { console.error(`✖ ${e.message}`); process.exit(1); });
 const ir = JSON.parse(readFileSync(process.argv[2] ?? 'out/model.ir.json', 'utf8'));
@@ -33,32 +35,7 @@ const mapped = (t: Table) => t.columns.filter(c => c.default === undefined);
 const rowType = (t: Table) => (t.role === 'root' ? `${t.aggregate}Row` : `${t.aggregate}${pascal(t.field!)}Row`);
 
 // ---------- SQL ----------
-const sqlType = (c: Column) => (c.kind === 'int' ? 'integer' : c.kind);
-const colDDL = (c: Column, pk = false) =>
-  `  ${c.name} ${sqlType(c)}${pk ? ' PRIMARY KEY' : c.nullable ? '' : ' NOT NULL'}` +
-  (c.default !== undefined ? ` DEFAULT ${c.default}` : '') +
-  (c.check ? ` CHECK (${c.name} IN (${c.check.map(v => `'${v}'`).join(', ')}))` : '');
-let sql = `-- Сгенерировано из out/model.ir.json + profile.yaml. Не редактировать.\n\n`;
-const fks: string[] = [];
-for (const t of rel.tables) {
-  const lines: string[] = [];
-  if (t.role === 'root') {
-    for (const c of t.columns) lines.push(colDDL(c, c.name === 'id'));
-    lines.push(`  version bigint NOT NULL DEFAULT 0`);
-  } else {
-    const root = roots.find(r => r.aggregate === t.aggregate)!;
-    lines.push(`  ${t.parentColumn} text NOT NULL REFERENCES ${root.name}(id) ON DELETE CASCADE`, `  pos integer NOT NULL`);
-    for (const c of t.columns) lines.push(colDDL(c));
-    lines.push(`  PRIMARY KEY (${t.parentColumn}, pos)`);
-  }
-  sql += `CREATE TABLE ${t.name} (\n${lines.join(',\n')}\n);\n`;
-  for (const ix of t.indexes) sql += `CREATE INDEX ${t.name}_${ix.join('_')}_idx ON ${t.name} (${ix.join(', ')});\n`;
-  for (const c of t.columns) if (c.references)
-    fks.push(`ALTER TABLE ${t.name} ADD CONSTRAINT ${t.name}_${c.name}_fk FOREIGN KEY (${c.name}) REFERENCES ${c.references}(id) DEFERRABLE INITIALLY DEFERRED;`);
-  sql += '\n';
-}
-sql += `-- внешние ключи — после всех таблиц; отложенные: агрегаты в транзакции сохраняются в любом порядке\n${fks.join('\n')}\n\n`;
-sql += `CREATE TABLE outbox (\n  id bigserial PRIMARY KEY,\n  name text NOT NULL,\n  aggregate text NOT NULL,\n  aggregate_id text NOT NULL,\n  data jsonb NOT NULL,\n  created_at timestamptz NOT NULL DEFAULT now()\n);\n`;
+const sql = `-- Сгенерировано из out/model.ir.json + profile.yaml. Не редактировать.\n-- Полная схема для новой базы; существующая обновляется миграциями (migrations/, npm run evolve).\n\n` + schemaSQL(rel);
 
 // ---------- строки и маппинг ----------
 const rowGo = (c: Column) => {
@@ -192,7 +169,17 @@ fx += `// Events — события из outbox в порядке записи.\
 // ---------- запись ----------
 mkdirSync(DIR, { recursive: true });
 writeFileSync(`${DIR}/zz_schema.sql`, sql);
-const goFiles = { 'zz_rows.go': rows, 'zz_store.go': st, 'zz_testing.go': fx };
+// миграции: исходники в migrations/ (пишет node src/evolve.ts --write), здесь — встраиваются в Go
+const migs = existsSync('migrations') ? readdirSync('migrations').filter(f => /^\d{4}_[a-z0-9_]+\.sql$/.test(f)).sort() : [];
+migs.forEach((f, i) => { if (Number(f.slice(0, 4)) !== i + 1) throw new Error(`migrations/${f}: номера должны идти подряд с 0001`); });
+let mg = `package pg\n\n// Migrations — цепочка миграций из migrations/*.sql (применяет Migrate).\nvar Migrations = []Migration{\n`;
+for (const f of migs) {
+  const body = readFileSync(`migrations/${f}`, 'utf8');
+  if (body.includes('`')) throw new Error(`migrations/${f}: обратная кавычка не поддержана`);
+  mg += `\t{Version: ${Number(f.slice(0, 4))}, Name: ${q(f.slice(5, -4))}, SQL: \`${body}\`},\n`;
+}
+mg += `}\n`;
+const goFiles = { 'zz_rows.go': rows, 'zz_store.go': st, 'zz_testing.go': fx, 'zz_migrations.go': mg };
 for (const [f, body] of Object.entries(goFiles)) writeFileSync(`${DIR}/${f}`, HEADER + body);
 execFileSync('gofmt', ['-w', ...Object.keys(goFiles).map(f => `${DIR}/${f}`)]);
 console.log(`Записано: ${DIR}/zz_schema.sql, ${Object.keys(goFiles).map(f => `${DIR}/${f}`).join(', ')}, out/model.rel.json`);

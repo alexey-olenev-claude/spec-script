@@ -9,6 +9,8 @@ npm run gen:go   # IR + сценарии + profile.yaml -> go/domain, go/tests, 
 npm run test:go  # генерация + go test (сценарии прогоняются на настоящем Go-коде)
 npm run verify   # всё целиком: сценарии напрямую, через HTTP, на Postgres в Docker; детерминизм
 scripts/pg.sh    # поднять Postgres для тестов (печатает SPEC_PG_URL); scripts/pg.sh stop — убрать
+npm run evolve   # что изменилось со времени последней миграции: SQL, API, каких решений не хватает
+npm run evolve -- --write <имя>  # записать migrations/NNNN_<имя>.sql и снимок
 ```
 
 Go-часть (`go/`):
@@ -34,6 +36,8 @@ Go-часть (`go/`):
 | `src/tsp-to-ir.ts` | Сборка IR из TypeSpec + проверки модели |
 | `src/check.ts` | Проверка сценариев по IR, матрица состояние × команда |
 | `src/render.ts` | Markdown из сценариев |
+| `migrations/` | Миграции (`NNNN_*.sql` — после записи исходник), `snapshot.json` — модель после последней миграции, `next.yaml` — решения для следующей |
+| `src/evolve.ts`, `src/ddl.ts` | План миграции и изменений API по разнице снимка и модели; DDL |
 | `out/` | Сгенерировано, руками не править |
 
 Что проверяется:

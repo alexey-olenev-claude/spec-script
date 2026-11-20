@@ -8,13 +8,14 @@
 - `experiments/proto/spec/*.scenarios.yaml` — бизнес-сценарии, источник истины для поведения.
 - `experiments/proto/tsp/billing.tsp` — модель на TypeSpec + язык Spec (`tsp/lib/spec.tsp`).
 - `experiments/proto/go/impl/` — единственный Go-код, который пишется руками (агентом).
-- Всё в `out/`, `go/domain/zz_*`, `go/tests/zz_*` — сгенерировано. **Не редактировать**: правка теряется при генерации.
+- Всё в `out/`, `go/*/zz_*` — сгенерировано. **Не редактировать**: правка теряется при генерации.
 
 ## Команды (из `experiments/proto/`)
 
 - `npm run check` — модель → IR → проверка сценариев, матрица состояние × команда.
 - `npm run gen:go` — генерация Go.
 - `npm run verify` — всё целиком, включая go test и детерминизм. Должен проходить перед коммитом.
+- `npm run evolve` — разница схемы и API с последней миграцией; `npm run evolve -- --write <имя>` — записать миграцию.
 - `npx tsp compile tsp/billing.tsp --no-emit` — только проверка модели.
 
 ## Правила

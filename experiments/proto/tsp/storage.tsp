@@ -23,6 +23,9 @@ model InvoiceTable {
   paid_amount: int64;
   discount_kind: string;
   discount_value: int64;
+  email?: string;
+  mail_status: string;
+  mail_error?: string;
   penalty: int64;
   penalty_last: int64;
   penalty_date?: plainDate;

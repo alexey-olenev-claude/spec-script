@@ -46,7 +46,7 @@ type invoiceRepo struct{ t *txStore }
 
 func (r invoiceRepo) Get(ctx context.Context, id string) (*domain.Invoice, error) {
 	var x InvoiceRow
-	err := r.t.tx.QueryRow(ctx, "SELECT id, status, lines, due_date, allow_partial, paid_amount, discount_kind, discount_value, penalty, penalty_last, penalty_date, penalty_carried, cancel_reason, replaces, replaced_by, version FROM invoices WHERE id = $1 FOR UPDATE", id).Scan(&x.ID, &x.Status, &x.Lines, &x.DueDate, &x.AllowPartial, &x.PaidAmount, &x.DiscountKind, &x.DiscountValue, &x.Penalty, &x.PenaltyLast, &x.PenaltyDate, &x.PenaltyCarried, &x.CancelReason, &x.Replaces, &x.ReplacedBy, &x.Version)
+	err := r.t.tx.QueryRow(ctx, "SELECT id, status, lines, due_date, allow_partial, paid_amount, discount_kind, discount_value, email, mail_status, mail_error, penalty, penalty_last, penalty_date, penalty_carried, cancel_reason, replaces, replaced_by, version FROM invoices WHERE id = $1 FOR UPDATE", id).Scan(&x.ID, &x.Status, &x.Lines, &x.DueDate, &x.AllowPartial, &x.PaidAmount, &x.DiscountKind, &x.DiscountValue, &x.Email, &x.MailStatus, &x.MailError, &x.Penalty, &x.PenaltyLast, &x.PenaltyDate, &x.PenaltyCarried, &x.CancelReason, &x.Replaces, &x.ReplacedBy, &x.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, specrt.ErrNotFound
 	}
@@ -59,7 +59,7 @@ func (r invoiceRepo) Get(ctx context.Context, id string) (*domain.Invoice, error
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r invoiceRepo) Save(ctx context.Context, x *domain.Invoice) error {
 	row := invoiceToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE invoices SET status = $2, lines = $3, due_date = $4, allow_partial = $5, paid_amount = $6, discount_kind = $7, discount_value = $8, penalty = $9, penalty_last = $10, penalty_date = $11, penalty_carried = $12, cancel_reason = $13, replaces = $14, replaced_by = $15, version = version + 1 WHERE id = $1 AND version = $16", row.ID, row.Status, row.Lines, row.DueDate, row.AllowPartial, row.PaidAmount, row.DiscountKind, row.DiscountValue, row.Penalty, row.PenaltyLast, row.PenaltyDate, row.PenaltyCarried, row.CancelReason, row.Replaces, row.ReplacedBy, x.Version)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE invoices SET status = $2, lines = $3, due_date = $4, allow_partial = $5, paid_amount = $6, discount_kind = $7, discount_value = $8, email = $9, mail_status = $10, mail_error = $11, penalty = $12, penalty_last = $13, penalty_date = $14, penalty_carried = $15, cancel_reason = $16, replaces = $17, replaced_by = $18, version = version + 1 WHERE id = $1 AND version = $19", row.ID, row.Status, row.Lines, row.DueDate, row.AllowPartial, row.PaidAmount, row.DiscountKind, row.DiscountValue, row.Email, row.MailStatus, row.MailError, row.Penalty, row.PenaltyLast, row.PenaltyDate, row.PenaltyCarried, row.CancelReason, row.Replaces, row.ReplacedBy, x.Version)
 	if err != nil {
 		return err
 	}
@@ -72,7 +72,7 @@ func (r invoiceRepo) Save(ctx context.Context, x *domain.Invoice) error {
 
 func (r invoiceRepo) Create(ctx context.Context, x *domain.Invoice) error {
 	row := invoiceToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO invoices (id, status, lines, due_date, allow_partial, paid_amount, discount_kind, discount_value, penalty, penalty_last, penalty_date, penalty_carried, cancel_reason, replaces, replaced_by, version) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)", row.ID, row.Status, row.Lines, row.DueDate, row.AllowPartial, row.PaidAmount, row.DiscountKind, row.DiscountValue, row.Penalty, row.PenaltyLast, row.PenaltyDate, row.PenaltyCarried, row.CancelReason, row.Replaces, row.ReplacedBy, row.Version); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO invoices (id, status, lines, due_date, allow_partial, paid_amount, discount_kind, discount_value, email, mail_status, mail_error, penalty, penalty_last, penalty_date, penalty_carried, cancel_reason, replaces, replaced_by, version) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)", row.ID, row.Status, row.Lines, row.DueDate, row.AllowPartial, row.PaidAmount, row.DiscountKind, row.DiscountValue, row.Email, row.MailStatus, row.MailError, row.Penalty, row.PenaltyLast, row.PenaltyDate, row.PenaltyCarried, row.CancelReason, row.Replaces, row.ReplacedBy, row.Version); err != nil {
 		return err
 	}
 	return insertInvoiceLists(ctx, r.t.tx)

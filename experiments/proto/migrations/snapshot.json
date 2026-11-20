@@ -1,6 +1,6 @@
 {
   "_comment": "Состояние модели после последней миграции. Пишет node src/evolve.ts --write.",
-  "migration": 2,
+  "migration": 3,
   "rel": {
     "tables": [
       {
@@ -87,6 +87,37 @@
             ],
             "kind": "bigint",
             "nullable": false
+          },
+          {
+            "name": "email",
+            "path": [
+              "email"
+            ],
+            "kind": "text",
+            "nullable": true
+          },
+          {
+            "name": "mail_status",
+            "path": [
+              "mailStatus"
+            ],
+            "kind": "text",
+            "nullable": false,
+            "check": [
+              "None",
+              "Sending",
+              "Sent",
+              "Failed"
+            ],
+            "enum": "MailStatus"
+          },
+          {
+            "name": "mail_error",
+            "path": [
+              "mailError"
+            ],
+            "kind": "text",
+            "nullable": true
           },
           {
             "name": "penalty",
@@ -780,6 +811,158 @@
           }
         }
       },
+      "/invoices/{id}/set-email": {
+        "post": {
+          "operationId": "setEmail",
+          "summary": "SetEmail: Draft → Draft",
+          "description": "Кто может: Accountant.",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Accountant"
+                ]
+              }
+            },
+            {
+              "name": "If-Match",
+              "in": "header",
+              "required": false,
+              "description": "ETag из GET: выполнить, только если агрегат не менялся",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "required": false,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetEmailRequest"
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Invoice после команды",
+              "headers": {
+                "ETag": {
+                  "description": "версия агрегата",
+                  "schema": {
+                    "type": "string"
+                  }
+                }
+              },
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvoiceView"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "запрос не соответствует DTO или значение вне типа",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "команда не разрешена участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "изменён одновременно другим запросом",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "412": {
+              "description": "If-Match не совпал с версией",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "отказ по правилу модели",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Error"
+                      },
+                      {
+                        "properties": {
+                          "error": {
+                            "enum": [
+                              "EmailRequired",
+                              "InvalidState",
+                              "InvoiceLocked"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "/invoices/{id}/issue": {
         "post": {
           "operationId": "issueInvoice",
@@ -918,6 +1101,7 @@
                           "error": {
                             "enum": [
                               "AlreadyIssued",
+                              "EmailRequired",
                               "FixedDiscountNoPartial",
                               "InvalidState",
                               "InvoiceEmpty",
@@ -1094,6 +1278,7 @@
                         "properties": {
                           "error": {
                             "enum": [
+                              "EmailRequired",
                               "InvalidState",
                               "NotOverdue"
                             ]
@@ -1260,6 +1445,159 @@
             }
           }
         }
+      },
+      "/invoices/{id}/resend": {
+        "post": {
+          "operationId": "resendInvoice",
+          "summary": "ResendInvoice: Issued, PartiallyPaid, Overdue → статус не меняется",
+          "description": "Кто может: Accountant.",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Accountant"
+                ]
+              }
+            },
+            {
+              "name": "If-Match",
+              "in": "header",
+              "required": false,
+              "description": "ETag из GET: выполнить, только если агрегат не менялся",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "required": false,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResendInvoiceRequest"
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Invoice после команды",
+              "headers": {
+                "ETag": {
+                  "description": "версия агрегата",
+                  "schema": {
+                    "type": "string"
+                  }
+                }
+              },
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvoiceView"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "запрос не соответствует DTO или значение вне типа",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "команда не разрешена участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "изменён одновременно другим запросом",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "412": {
+              "description": "If-Match не совпал с версией",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "отказ по правилу модели",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Error"
+                      },
+                      {
+                        "properties": {
+                          "error": {
+                            "enum": [
+                              "AlreadySending",
+                              "EmailRequired",
+                              "InvalidState",
+                              "NotIssued"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "components": {
@@ -1293,6 +1631,9 @@
             "paidAmount",
             "discountKind",
             "discountValue",
+            "email",
+            "mailStatus",
+            "mailError",
             "penalty",
             "penaltyLast",
             "penaltyDate",
@@ -1353,6 +1694,27 @@
             "discountValue": {
               "type": "integer",
               "format": "int64"
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mailStatus": {
+              "type": "string",
+              "enum": [
+                "None",
+                "Sending",
+                "Sent",
+                "Failed"
+              ]
+            },
+            "mailError": {
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "penalty": {
               "type": "integer",
@@ -1531,6 +1893,18 @@
             }
           }
         },
+        "SetEmailRequest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "email"
+          ],
+          "properties": {
+            "email": {
+              "type": "string"
+            }
+          }
+        },
         "IssueInvoiceRequest": {
           "type": "object",
           "additionalProperties": false,
@@ -1557,6 +1931,12 @@
             "dueDate": {
               "type": "string",
               "format": "date"
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           }
         },
@@ -1569,6 +1949,19 @@
           "properties": {
             "reason": {
               "type": "string"
+            }
+          }
+        },
+        "ResendInvoiceRequest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           }
         },
@@ -1615,6 +2008,9 @@
           "InvoiceIssued": {
             "$ref": "#/components/messages/InvoiceIssued"
           },
+          "InvoiceMailRequested": {
+            "$ref": "#/components/messages/InvoiceMailRequested"
+          },
           "InvoiceReplaced": {
             "$ref": "#/components/messages/InvoiceReplaced"
           },
@@ -1629,6 +2025,12 @@
           },
           "InvoiceOverdue": {
             "$ref": "#/components/messages/InvoiceOverdue"
+          },
+          "InvoiceMailSent": {
+            "$ref": "#/components/messages/InvoiceMailSent"
+          },
+          "InvoiceMailFailed": {
+            "$ref": "#/components/messages/InvoiceMailFailed"
           },
           "PenaltyAccrued": {
             "$ref": "#/components/messages/PenaltyAccrued"
@@ -1677,6 +2079,9 @@
             "$ref": "#/channels/invoice/messages/InvoiceIssued"
           },
           {
+            "$ref": "#/channels/invoice/messages/InvoiceMailRequested"
+          },
+          {
             "$ref": "#/channels/invoice/messages/InvoiceReplaced"
           },
           {
@@ -1690,6 +2095,12 @@
           },
           {
             "$ref": "#/channels/invoice/messages/InvoiceOverdue"
+          },
+          {
+            "$ref": "#/channels/invoice/messages/InvoiceMailSent"
+          },
+          {
+            "$ref": "#/channels/invoice/messages/InvoiceMailFailed"
           },
           {
             "$ref": "#/channels/invoice/messages/PenaltyAccrued"
@@ -1817,6 +2228,36 @@
             ]
           }
         },
+        "InvoiceMailRequested": {
+          "name": "InvoiceMailRequested",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "InvoiceMailRequested"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "InvoiceMailRequested"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/InvoiceMailRequested"
+                  }
+                }
+              }
+            ]
+          }
+        },
         "InvoiceCancelled": {
           "name": "InvoiceCancelled",
           "contentType": "application/json",
@@ -1871,6 +2312,66 @@
                   },
                   "data": {
                     "$ref": "#/components/schemas/InvoiceOverdue"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "InvoiceMailSent": {
+          "name": "InvoiceMailSent",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "InvoiceMailSent"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "InvoiceMailSent"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/InvoiceMailSent"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "InvoiceMailFailed": {
+          "name": "InvoiceMailFailed",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "InvoiceMailFailed"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "InvoiceMailFailed"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/InvoiceMailFailed"
                   }
                 }
               }
@@ -2233,6 +2734,22 @@
             }
           }
         },
+        "InvoiceMailRequested": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "invoiceId",
+            "email"
+          ],
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            }
+          }
+        },
         "InvoiceCancelled": {
           "type": "object",
           "additionalProperties": false,
@@ -2263,6 +2780,42 @@
             "remaining": {
               "type": "integer",
               "format": "int64"
+            }
+          }
+        },
+        "InvoiceMailSent": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "invoiceId",
+            "email"
+          ],
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            }
+          }
+        },
+        "InvoiceMailFailed": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "invoiceId",
+            "email",
+            "reason"
+          ],
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
             }
           }
         },

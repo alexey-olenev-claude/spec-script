@@ -288,7 +288,7 @@ func TestScenario_issue_happy(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","dueDate":"2026-12-01"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Issued","dueDate":"2026-12-01"}`)
-	h.events("InvoiceIssued")
+	h.events("InvoiceIssued", "InvoiceMailRequested")
 }
 
 // Выставить счёт с рассрочкой
@@ -305,7 +305,7 @@ func TestScenario_issue_partial(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","allowPartial":true,"paidAmount":0}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Issued","allowPartial":true,"paidAmount":0}`)
-	h.events("InvoiceIssued")
+	h.events("InvoiceIssued", "InvoiceMailRequested")
 }
 
 // Нельзя выставить пустой счёт — Пустой счёт нельзя провести в бухгалтерии.
@@ -338,7 +338,7 @@ func TestScenario_issue_with_discount(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","discountKind":"Amount","discountValue":200,"dueDate":"2026-12-01"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Issued","discountKind":"Amount","discountValue":200,"dueDate":"2026-12-01"}`)
-	h.events("InvoiceIssued")
+	h.events("InvoiceIssued", "InvoiceMailRequested")
 	h.event("InvoiceIssued", `{"invoiceId":"inv-1","total":800,"dueDate":"2026-12-01","allowPartial":false}`)
 }
 
@@ -372,7 +372,7 @@ func TestScenario_issue_percent_discount_partial(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","allowPartial":true,"discountKind":"Percent","discountValue":10}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Issued","allowPartial":true,"discountKind":"Percent","discountValue":10}`)
-	h.events("InvoiceIssued")
+	h.events("InvoiceIssued", "InvoiceMailRequested")
 }
 
 // Счёт на ноль после скидки не выставить — Выставлять клиенту нечего — такой счёт отменяют, а не выставляют.
@@ -464,7 +464,7 @@ func TestScenario_replace_overdue(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1","dueDate":"2027-01-15"}`)
 	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","replaces":"inv-1","dueDate":"2027-01-15"}`)
-	h.events("InvoiceReplaced", "InvoiceIssued")
+	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 }
 
 // Замена частично оплаченного просроченного счёта — Новый счёт на полную сумму, уже полученные 400 засчитываются в него.
@@ -485,7 +485,7 @@ func TestScenario_replace_with_payments(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"allowPartial":true,"dueDate":"2027-01-15"}`)
 	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"allowPartial":true,"dueDate":"2027-01-15"}`)
-	h.events("InvoiceReplaced", "InvoiceIssued")
+	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 	h.event("InvoiceIssued", `{"invoiceId":"inv-1-r","total":1000,"allowPartial":true}`)
 }
 
@@ -507,7 +507,7 @@ func TestScenario_replace_discount_kept(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1","discountKind":"Amount","discountValue":200,"dueDate":"2027-01-15"}`)
 	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","replaces":"inv-1","discountKind":"Amount","discountValue":200,"dueDate":"2027-01-15"}`)
-	h.events("InvoiceReplaced", "InvoiceIssued")
+	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 	h.event("InvoiceReplaced", `{"invoiceId":"inv-1","replacedBy":"inv-1-r"}`)
 	h.event("InvoiceIssued", `{"invoiceId":"inv-1-r","total":800,"dueDate":"2027-01-15"}`)
 }
@@ -531,7 +531,7 @@ func TestScenario_replace_discount_percent_with_payments(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"discountKind":"Percent","discountValue":10}`)
 	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"discountKind":"Percent","discountValue":10}`)
-	h.events("InvoiceReplaced", "InvoiceIssued")
+	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 }
 
 // При повторной замене скидка переходит дальше
@@ -552,7 +552,7 @@ func TestScenario_replace_discount_chain(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1-r","discountKind":"Percent","discountValue":10,"dueDate":"2027-02-15"}`)
 	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","replaces":"inv-1-r","discountKind":"Percent","discountValue":10,"dueDate":"2027-02-15"}`)
-	h.events("InvoiceReplaced", "InvoiceIssued")
+	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 }
 
 // Частично оплаченный счёт до срока заменить нельзя
@@ -615,7 +615,7 @@ func TestScenario_replace_chain(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1-r","dueDate":"2027-02-15"}`)
 	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","replaces":"inv-1-r","dueDate":"2027-02-15"}`)
-	h.events("InvoiceReplaced", "InvoiceIssued")
+	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 }
 
 // Начислить пени за день просрочки — Долг 1000 ₽ (100000 коп.) — 0,1% в день, 1 ₽.
@@ -852,7 +852,7 @@ func TestScenario_penalty_replace(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","penaltyCarried":500,"penalty":0,"penaltyLast":0,"penaltyDate":null}`)
 	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","penaltyCarried":500,"penalty":0,"penaltyLast":0,"penaltyDate":null}`)
-	h.events("InvoiceReplaced", "InvoiceIssued")
+	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 	h.event("InvoiceIssued", `{"invoiceId":"inv-1-r","total":100500}`)
 }
 
@@ -872,7 +872,7 @@ func TestScenario_penalty_replace_discount(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","penaltyCarried":900,"discountKind":"Percent","discountValue":10}`)
 	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","penaltyCarried":900,"discountKind":"Percent","discountValue":10}`)
-	h.events("InvoiceReplaced", "InvoiceIssued")
+	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 	h.event("InvoiceIssued", `{"total":90900}`)
 }
 
@@ -892,7 +892,7 @@ func TestScenario_penalty_replace_chain(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1-r","penaltyCarried":700,"penalty":0}`)
 	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","replaces":"inv-1-r","penaltyCarried":700,"penalty":0}`)
-	h.events("InvoiceReplaced", "InvoiceIssued")
+	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 	h.event("InvoiceIssued", `{"total":100700}`)
 }
 
@@ -940,6 +940,547 @@ func TestScenario_penalty_cancel(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","penalty":3,"cancelReason":"клиент отказался"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","penalty":3,"cancelReason":"клиент отказался"}`)
 	h.events("InvoiceCancelled")
+}
+
+// Указать email клиента в черновике
+func TestScenario_mail_set_email(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.patch(invoice, `{"email":null}`)
+	h.st.PutInvoice(invoice)
+	var in domain.SetEmailInput
+	h.patch(&in, `{"email":"client@example.com"}`)
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-email", `{"email":"client@example.com"}`, func() error {
+		_, err := h.svc.SetEmail(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","email":"client@example.com","mailStatus":"None"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Draft","email":"client@example.com","mailStatus":"None"}`)
+	h.events()
+}
+
+// Пустой email не указать
+func TestScenario_mail_set_email_empty(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.st.PutInvoice(invoice)
+	var in domain.SetEmailInput
+	h.patch(&in, `{"email":""}`)
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-email", `{"email":""}`, func() error {
+		_, err := h.svc.SetEmail(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.isErr(err, domain.ErrEmailRequired)
+}
+
+// Email выставленного счёта меняется только при повторной отправке
+func TestScenario_mail_set_email_issued(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.st.PutInvoice(invoice)
+	var in domain.SetEmailInput
+	h.patch(&in, `{"email":"new@example.com"}`)
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-email", `{"email":"new@example.com"}`, func() error {
+		_, err := h.svc.SetEmail(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.isErr(err, domain.ErrInvoiceLocked)
+}
+
+// При выставлении счёт уходит клиенту
+func TestScenario_mail_issue_sends(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.st.PutInvoice(invoice)
+	var in domain.IssueInvoiceInput
+	h.patch(&in, `{"dueDate":"2026-12-01"}`)
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2026-12-01"}`, func() error {
+		_, err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","mailStatus":"Sending"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Issued","mailStatus":"Sending"}`)
+	h.events("InvoiceIssued", "InvoiceMailRequested")
+	h.event("InvoiceMailRequested", `{"invoiceId":"inv-1","email":"client@example.com"}`)
+}
+
+// Без email счёт не выставить
+func TestScenario_mail_issue_no_email(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.patch(invoice, `{"email":null}`)
+	h.st.PutInvoice(invoice)
+	var in domain.IssueInvoiceInput
+	h.patch(&in, `{"dueDate":"2026-12-01"}`)
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/issue", `{"dueDate":"2026-12-01"}`, func() error {
+		_, err := h.svc.IssueInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.isErr(err, domain.ErrEmailRequired)
+}
+
+// Замена уходит клиенту на тот же email
+func TestScenario_mail_replace_sends(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.st.PutInvoice(invoice)
+	var in domain.ReplaceInvoiceInput
+	h.patch(&in, `{"dueDate":"2027-01-15"}`)
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15"}`, func() error {
+		_, err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","mailStatus":"Sent"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","mailStatus":"Sent"}`)
+	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","email":"client@example.com","mailStatus":"Sending"}`)
+	h.createdAt("/invoices/" + invoice.ID + "-r")
+	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","email":"client@example.com","mailStatus":"Sending"}`)
+	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
+	h.event("InvoiceMailRequested", `{"invoiceId":"inv-1-r","email":"client@example.com"}`)
+}
+
+// Замену можно отправить на новый email
+func TestScenario_mail_replace_new_email(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.st.PutInvoice(invoice)
+	var in domain.ReplaceInvoiceInput
+	h.patch(&in, `{"dueDate":"2027-01-15","email":"new@example.com"}`)
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15","email":"new@example.com"}`, func() error {
+		_, err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"email":"client@example.com"}`)
+	h.view("/invoices/"+invoice.ID, `{"email":"client@example.com"}`)
+	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"email":"new@example.com","mailStatus":"Sending"}`)
+	h.createdAt("/invoices/" + invoice.ID + "-r")
+	h.view("/invoices/"+invoice.ID+"-r", `{"email":"new@example.com","mailStatus":"Sending"}`)
+	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
+	h.event("InvoiceMailRequested", `{"email":"new@example.com"}`)
+}
+
+// Старый счёт без email заменить можно, только указав email
+func TestScenario_mail_replace_old_no_email(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"email":null}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ReplaceInvoiceInput
+	h.patch(&in, `{"dueDate":"2027-01-15"}`)
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15"}`, func() error {
+		_, err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.isErr(err, domain.ErrEmailRequired)
+}
+
+// Замена старого счёта с указанным email
+func TestScenario_mail_replace_old_with_email(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"email":null}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ReplaceInvoiceInput
+	h.patch(&in, `{"dueDate":"2027-01-15","email":"client@example.com"}`)
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15","email":"client@example.com"}`, func() error {
+		_, err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"email":"client@example.com","mailStatus":"Sending"}`)
+	h.createdAt("/invoices/" + invoice.ID + "-r")
+	h.view("/invoices/"+invoice.ID+"-r", `{"email":"client@example.com","mailStatus":"Sending"}`)
+	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
+}
+
+// При замене пустой email не указать
+func TestScenario_mail_replace_empty_email(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.st.PutInvoice(invoice)
+	var in domain.ReplaceInvoiceInput
+	h.patch(&in, `{"dueDate":"2027-01-15","email":""}`)
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15","email":""}`, func() error {
+		_, err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.isErr(err, domain.ErrEmailRequired)
+}
+
+// Письмо отправлено
+func TestScenario_mail_sent(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.patch(invoice, `{"mailStatus":"Sending"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.MarkMailSentInput
+	_, err := h.svc.MarkMailSent(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","mailStatus":"Sent"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Issued","mailStatus":"Sent"}`)
+	h.events("InvoiceMailSent")
+	h.event("InvoiceMailSent", `{"invoiceId":"inv-1","email":"client@example.com"}`)
+}
+
+// Счёт оплатили, пока письмо отправлялось — Клиенту нужен счёт как документ, даже если он уже оплачен.
+func TestScenario_mail_sent_after_paid(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPaid)
+	h.patch(invoice, `{"mailStatus":"Sending"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.MarkMailSentInput
+	_, err := h.svc.MarkMailSent(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid","mailStatus":"Sent"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Paid","mailStatus":"Sent"}`)
+	h.events("InvoiceMailSent")
+}
+
+// Счёт отменили, пока письмо отправлялось
+func TestScenario_mail_sent_after_cancel(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusCancelled)
+	h.patch(invoice, `{"mailStatus":"Sending"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.MarkMailSentInput
+	_, err := h.svc.MarkMailSent(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","mailStatus":"Sent"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","mailStatus":"Sent"}`)
+	h.events("InvoiceMailSent")
+}
+
+// Отправить не удалось — Система уже повторила попытки; бухгалтер видит «не удалось» и может отправить заново.
+func TestScenario_mail_failed(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"mailStatus":"Sending"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.MarkMailFailedInput
+	h.patch(&in, `{"reason":"адрес не существует"}`)
+	_, err := h.svc.MarkMailFailed(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Overdue","mailStatus":"Failed","mailError":"адрес не существует"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Overdue","mailStatus":"Failed","mailError":"адрес не существует"}`)
+	h.events("InvoiceMailFailed")
+	h.event("InvoiceMailFailed", `{"invoiceId":"inv-1","email":"client@example.com","reason":"адрес не существует"}`)
+}
+
+// Отметка без отправки — ошибка — Повторная отметка не должна менять уже известный результат.
+func TestScenario_mail_mark_not_sending(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.patch(invoice, `{"mailStatus":"Sent"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.MarkMailSentInput
+	_, err := h.svc.MarkMailSent(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.isErr(err, domain.ErrNotSending)
+}
+
+// Отметка о неудаче без отправки — ошибка
+func TestScenario_mail_failed_not_sending(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.patch(invoice, `{"mailStatus":"Failed"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.MarkMailFailedInput
+	h.patch(&in, `{"reason":"таймаут"}`)
+	_, err := h.svc.MarkMailFailed(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.isErr(err, domain.ErrNotSending)
+}
+
+// Черновик не отправляется
+func TestScenario_mail_mark_draft(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.st.PutInvoice(invoice)
+	var in domain.MarkMailSentInput
+	_, err := h.svc.MarkMailSent(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.isErr(err, domain.ErrNotIssued)
+}
+
+// Черновик не отправляется — и неудачи у него нет
+func TestScenario_mail_failed_draft(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.st.PutInvoice(invoice)
+	var in domain.MarkMailFailedInput
+	h.patch(&in, `{"reason":"таймаут"}`)
+	_, err := h.svc.MarkMailFailed(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.isErr(err, domain.ErrNotIssued)
+}
+
+// Отправить счёт повторно
+func TestScenario_mail_resend(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.patch(invoice, `{"mailStatus":"Failed"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ResendInvoiceInput
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/resend", `{}`, func() error {
+		_, err := h.svc.ResendInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","mailStatus":"Sending","email":"client@example.com"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Issued","mailStatus":"Sending","email":"client@example.com"}`)
+	h.events("InvoiceMailRequested")
+	h.event("InvoiceMailRequested", `{"invoiceId":"inv-1","email":"client@example.com"}`)
+}
+
+// Повторно — на новый email — Клиент сменил email или потерял письмо.
+func TestScenario_mail_resend_new_email(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.patch(invoice, `{"mailStatus":"Sent"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ResendInvoiceInput
+	h.patch(&in, `{"email":"new@example.com"}`)
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/resend", `{"email":"new@example.com"}`, func() error {
+		_, err := h.svc.ResendInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","mailStatus":"Sending","email":"new@example.com"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Issued","mailStatus":"Sending","email":"new@example.com"}`)
+	h.events("InvoiceMailRequested")
+	h.event("InvoiceMailRequested", `{"email":"new@example.com"}`)
+}
+
+// Частично оплаченный счёт можно отправить повторно
+func TestScenario_mail_resend_partially_paid(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPartiallyPaid)
+	h.st.PutInvoice(invoice)
+	var in domain.ResendInvoiceInput
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/resend", `{}`, func() error {
+		_, err := h.svc.ResendInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"PartiallyPaid","mailStatus":"Sending"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"PartiallyPaid","mailStatus":"Sending"}`)
+	h.events("InvoiceMailRequested")
+}
+
+// Просроченный счёт можно отправить повторно
+func TestScenario_mail_resend_overdue(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.st.PutInvoice(invoice)
+	var in domain.ResendInvoiceInput
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/resend", `{}`, func() error {
+		_, err := h.svc.ResendInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Overdue","mailStatus":"Sending"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Overdue","mailStatus":"Sending"}`)
+	h.events("InvoiceMailRequested")
+}
+
+// Пока письмо отправляется, повторить нельзя — Иначе клиент получит два письма.
+func TestScenario_mail_resend_sending(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.patch(invoice, `{"mailStatus":"Sending"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ResendInvoiceInput
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/resend", `{}`, func() error {
+		_, err := h.svc.ResendInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.isErr(err, domain.ErrAlreadySending)
+}
+
+// Старый счёт без email повторно не отправить, не указав email
+func TestScenario_mail_resend_old_no_email(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.patch(invoice, `{"email":null}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ResendInvoiceInput
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/resend", `{}`, func() error {
+		_, err := h.svc.ResendInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.isErr(err, domain.ErrEmailRequired)
+}
+
+// Старый счёт без email — отправить, указав email
+func TestScenario_mail_resend_old_with_email(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.patch(invoice, `{"email":null}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ResendInvoiceInput
+	h.patch(&in, `{"email":"client@example.com"}`)
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/resend", `{"email":"client@example.com"}`, func() error {
+		_, err := h.svc.ResendInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"email":"client@example.com","mailStatus":"Sending"}`)
+	h.view("/invoices/"+invoice.ID, `{"email":"client@example.com","mailStatus":"Sending"}`)
+	h.events("InvoiceMailRequested")
+}
+
+// Повторно на пустой email — нельзя
+func TestScenario_mail_resend_empty_email(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.st.PutInvoice(invoice)
+	var in domain.ResendInvoiceInput
+	h.patch(&in, `{"email":""}`)
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/resend", `{"email":""}`, func() error {
+		_, err := h.svc.ResendInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.isErr(err, domain.ErrEmailRequired)
+}
+
+// Черновик не отправить повторно
+func TestScenario_mail_resend_draft(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.st.PutInvoice(invoice)
+	var in domain.ResendInvoiceInput
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/resend", `{}`, func() error {
+		_, err := h.svc.ResendInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.isErr(err, domain.ErrNotIssued)
+}
+
+// Оплаченный счёт повторно не отправляется
+func TestScenario_mail_resend_paid(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPaid)
+	h.st.PutInvoice(invoice)
+	var in domain.ResendInvoiceInput
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/resend", `{}`, func() error {
+		_, err := h.svc.ResendInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.isErr(err, domain.ErrInvalidState)
+}
+
+// Отменённый счёт повторно не отправляется
+func TestScenario_mail_resend_cancelled(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusCancelled)
+	h.st.PutInvoice(invoice)
+	var in domain.ResendInvoiceInput
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/resend", `{}`, func() error {
+		_, err := h.svc.ResendInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.isErr(err, domain.ErrInvalidState)
+}
+
+// Email частично оплаченного счёта не поменять — только при повторной отправке
+func TestScenario_mail_set_email_partially_paid(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPartiallyPaid)
+	h.st.PutInvoice(invoice)
+	var in domain.SetEmailInput
+	h.patch(&in, `{"email":"new@example.com"}`)
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-email", `{"email":"new@example.com"}`, func() error {
+		_, err := h.svc.SetEmail(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.isErr(err, domain.ErrInvoiceLocked)
+}
+
+// Email просроченного счёта не поменять — только при замене или повторной отправке
+func TestScenario_mail_set_email_overdue(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.st.PutInvoice(invoice)
+	var in domain.SetEmailInput
+	h.patch(&in, `{"email":"new@example.com"}`)
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/set-email", `{"email":"new@example.com"}`, func() error {
+		_, err := h.svc.SetEmail(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.isErr(err, domain.ErrInvoiceLocked)
+}
+
+// Письмо по частично оплаченному счёту отправлено
+func TestScenario_mail_sent_partially_paid(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPartiallyPaid)
+	h.patch(invoice, `{"mailStatus":"Sending"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.MarkMailSentInput
+	_, err := h.svc.MarkMailSent(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"PartiallyPaid","mailStatus":"Sent"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"PartiallyPaid","mailStatus":"Sent"}`)
+	h.events("InvoiceMailSent")
+}
+
+// Письмо по просроченному счёту отправлено
+func TestScenario_mail_sent_overdue(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"mailStatus":"Sending"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.MarkMailSentInput
+	_, err := h.svc.MarkMailSent(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Overdue","mailStatus":"Sent"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Overdue","mailStatus":"Sent"}`)
+	h.events("InvoiceMailSent")
+}
+
+// Письмо по частично оплаченному счёту не ушло
+func TestScenario_mail_failed_partially_paid(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPartiallyPaid)
+	h.patch(invoice, `{"mailStatus":"Sending"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.MarkMailFailedInput
+	h.patch(&in, `{"reason":"таймаут"}`)
+	_, err := h.svc.MarkMailFailed(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"PartiallyPaid","mailStatus":"Failed"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"PartiallyPaid","mailStatus":"Failed"}`)
+	h.events("InvoiceMailFailed")
+}
+
+// Счёт оплатили, а письмо не ушло
+func TestScenario_mail_failed_after_paid(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPaid)
+	h.patch(invoice, `{"mailStatus":"Sending"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.MarkMailFailedInput
+	h.patch(&in, `{"reason":"таймаут"}`)
+	_, err := h.svc.MarkMailFailed(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid","mailStatus":"Failed"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Paid","mailStatus":"Failed"}`)
+	h.events("InvoiceMailFailed")
+}
+
+// Счёт отменили, а письмо не ушло
+func TestScenario_mail_failed_after_cancel(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusCancelled)
+	h.patch(invoice, `{"mailStatus":"Sending"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.MarkMailFailedInput
+	h.patch(&in, `{"reason":"таймаут"}`)
+	_, err := h.svc.MarkMailFailed(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","mailStatus":"Failed"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","mailStatus":"Failed"}`)
+	h.events("InvoiceMailFailed")
 }
 
 // Полная оплата

@@ -59,7 +59,7 @@ func TestDeliveryEndToEnd(t *testing.T) {
 	}
 	defer prod.Close()
 	relay := &pg.Relay{DB: f.DB(), Pub: kafka.New(prod), Source: kafka.Source}
-	if n, err := relay.Once(ctx); err != nil || n != 1 {
+	if n, err := relay.Once(ctx); err != nil || n != 2 { // InvoiceIssued, InvoiceMailRequested
 		t.Fatalf("Relay: %d, %v", n, err)
 	}
 

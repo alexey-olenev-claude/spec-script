@@ -165,6 +165,7 @@ given: Invoice { status: Draft, lines: [ { product: Консультация, am
 when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
 then:  Invoice { status: Issued, dueDate: 2026-12-01 }
        + InvoiceIssued
+       + InvoiceMailRequested
 ```
 
 **Выставить счёт с рассрочкой**
@@ -174,6 +175,7 @@ given: Invoice { status: Draft }
 when:  IssueInvoice { dueDate: 2026-12-01, allowPartial: true } by Accountant
 then:  Invoice { status: Issued, allowPartial: true, paidAmount: 0 }
        + InvoiceIssued
+       + InvoiceMailRequested
 ```
 
 **Нельзя выставить пустой счёт** — Пустой счёт нельзя провести в бухгалтерии.
@@ -196,6 +198,7 @@ then:  Invoice {
   dueDate: 2026-12-01
 }
        + InvoiceIssued { invoiceId: inv-1, total: 800, dueDate: 2026-12-01, allowPartial: false }
+       + InvoiceMailRequested
 ```
 
 **Со скидкой суммой рассрочку не разрешить** — Скидка суммой даётся только при оплате целиком.
@@ -218,6 +221,7 @@ then:  Invoice {
   discountValue: 10
 }
        + InvoiceIssued
+       + InvoiceMailRequested
 ```
 
 **Счёт на ноль после скидки не выставить** — Выставлять клиенту нечего — такой счёт отменяют, а не выставляют.
@@ -273,6 +277,7 @@ then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заме�
        + создан Invoice { status: Issued, replaces: inv-1, dueDate: 2027-01-15 }
        + InvoiceReplaced
        + InvoiceIssued
+       + InvoiceMailRequested
 ```
 
 **Замена частично оплаченного просроченного счёта** — Новый счёт на полную сумму, уже полученные 400 засчитываются в него.
@@ -290,6 +295,7 @@ then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заме�
 }
        + InvoiceReplaced
        + InvoiceIssued { invoiceId: inv-1-r, total: 1000, allowPartial: true }
+       + InvoiceMailRequested
 ```
 
 **Скидка переходит в замену** — Клиенту обещана скидка — замена из-за срока её не отменяет.
@@ -307,6 +313,7 @@ then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заме�
 }
        + InvoiceReplaced { invoiceId: inv-1, replacedBy: inv-1-r }
        + InvoiceIssued { invoiceId: inv-1-r, total: 800, dueDate: 2027-01-15 }
+       + InvoiceMailRequested
 ```
 
 **Замена частично оплаченного счёта с процентной скидкой** — Строки 1000, скидка 10% — к оплате 900, получено 400. Новый счёт с той же скидкой, 400 засчитываются, к доплате те же 500.
@@ -331,6 +338,7 @@ then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заме�
 }
        + InvoiceReplaced
        + InvoiceIssued
+       + InvoiceMailRequested
 ```
 
 **При повторной замене скидка переходит дальше**
@@ -354,6 +362,7 @@ then:  Invoice { status: Cancelled, replacedBy: inv-1-r-r, cancelReason: зам�
 }
        + InvoiceReplaced
        + InvoiceIssued
+       + InvoiceMailRequested
 ```
 
 **Частично оплаченный счёт до срока заменить нельзя**
@@ -389,6 +398,7 @@ then:  Invoice { status: Cancelled, replacedBy: inv-1-r-r, cancelReason: зам�
        + создан Invoice { status: Issued, replaces: inv-1-r, dueDate: 2027-02-15 }
        + InvoiceReplaced
        + InvoiceIssued
+       + InvoiceMailRequested
 ```
 
 ## Оплата
@@ -703,6 +713,7 @@ then:  Invoice { status: Cancelled, penalty: 500, replacedBy: inv-1-r }
 }
        + InvoiceReplaced
        + InvoiceIssued { invoiceId: inv-1-r, total: 100500 }
+       + InvoiceMailRequested
 ```
 
 **Скидка на перенесённые пени не действует** — Строки 1000 ₽, скидка 10%, пени 9 ₽ — новый счёт на 900 + 9 = 909 ₽.
@@ -726,6 +737,7 @@ then:  создан Invoice {
 }
        + InvoiceReplaced
        + InvoiceIssued { total: 90900 }
+       + InvoiceMailRequested
 ```
 
 **При повторной замене пени складываются**
@@ -745,6 +757,7 @@ when:  ReplaceInvoice { dueDate: 2027-02-15 } by Accountant
 then:  создан Invoice { status: Issued, replaces: inv-1-r, penaltyCarried: 700, penalty: 0 }
        + InvoiceReplaced
        + InvoiceIssued { total: 100700 }
+       + InvoiceMailRequested
 ```
 
 **Перенесённые пени входят в сумму к оплате**
@@ -783,6 +796,325 @@ given: Invoice { status: Overdue, penalty: 3, penaltyLast: 1, penaltyDate: 2026-
 when:  CancelInvoice { reason: клиент отказался } by Accountant
 then:  Invoice { status: Cancelled, penalty: 3, cancelReason: клиент отказался }
        + InvoiceCancelled
+```
+
+## Отправка счёта клиенту
+
+Email клиента бухгалтер указывает в черновике; без него счёт не выставить. При выставлении и при замене система отправляет клиенту письмо с PDF счёта — отдельно от выставления: счёт уже выставлен, письмо уходит следом. В счёте видно состояние отправки: нет (черновик), отправляется, отправлен, не удалось. Неудачную отправку система повторяет несколько раз, потом отмечает «не удалось». Пока счёт выставлен, частично оплачен или просрочен, бухгалтер может отправить его повторно, в том числе на новый email — но не пока письмо ещё отправляется. Если счёт успели оплатить или отменить, письмо всё равно уходит. У счетов, выставленных до появления отправки, email может не быть — тогда при замене и повторной отправке его нужно указать.
+
+**Указать email клиента в черновике**
+
+```
+given: Invoice { status: Draft, email: null }
+when:  SetEmail { email: client@example.com } by Accountant
+then:  Invoice { status: Draft, email: client@example.com, mailStatus: None }
+```
+
+**Пустой email не указать**
+
+```
+given: Invoice { status: Draft }
+when:  SetEmail { email: "" } by Accountant
+then:  error EmailRequired
+```
+
+**Email выставленного счёта меняется только при повторной отправке**
+
+```
+given: Invoice { status: Issued }
+when:  SetEmail { email: new@example.com } by Accountant
+then:  error InvoiceLocked
+```
+
+**При выставлении счёт уходит клиенту**
+
+```
+given: Invoice { status: Draft }
+when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
+then:  Invoice { status: Issued, mailStatus: Sending }
+       + InvoiceIssued
+       + InvoiceMailRequested { invoiceId: inv-1, email: client@example.com }
+```
+
+**Без email счёт не выставить**
+
+```
+given: Invoice { status: Draft, email: null }
+when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
+then:  error EmailRequired
+```
+
+**Замена уходит клиенту на тот же email**
+
+```
+given: Invoice { status: Overdue }
+when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
+then:  Invoice { status: Cancelled, mailStatus: Sent }
+       + создан Invoice { status: Issued, email: client@example.com, mailStatus: Sending }
+       + InvoiceReplaced
+       + InvoiceIssued
+       + InvoiceMailRequested { invoiceId: inv-1-r, email: client@example.com }
+```
+
+**Замену можно отправить на новый email**
+
+```
+given: Invoice { status: Overdue }
+when:  ReplaceInvoice { dueDate: 2027-01-15, email: new@example.com } by Accountant
+then:  Invoice { email: client@example.com }
+       + создан Invoice { email: new@example.com, mailStatus: Sending }
+       + InvoiceReplaced
+       + InvoiceIssued
+       + InvoiceMailRequested { email: new@example.com }
+```
+
+**Старый счёт без email заменить можно, только указав email**
+
+```
+given: Invoice { status: Overdue, email: null }
+when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
+then:  error EmailRequired
+```
+
+**Замена старого счёта с указанным email**
+
+```
+given: Invoice { status: Overdue, email: null }
+when:  ReplaceInvoice { dueDate: 2027-01-15, email: client@example.com } by Accountant
+then:  создан Invoice { email: client@example.com, mailStatus: Sending }
+       + InvoiceReplaced
+       + InvoiceIssued
+       + InvoiceMailRequested
+```
+
+**При замене пустой email не указать**
+
+```
+given: Invoice { status: Overdue }
+when:  ReplaceInvoice { dueDate: 2027-01-15, email: "" } by Accountant
+then:  error EmailRequired
+```
+
+**Письмо отправлено**
+
+```
+given: Invoice { status: Issued, mailStatus: Sending }
+when:  MarkMailSent by System
+then:  Invoice { status: Issued, mailStatus: Sent }
+       + InvoiceMailSent { invoiceId: inv-1, email: client@example.com }
+```
+
+**Счёт оплатили, пока письмо отправлялось** — Клиенту нужен счёт как документ, даже если он уже оплачен.
+
+```
+given: Invoice { status: Paid, mailStatus: Sending }
+when:  MarkMailSent by System
+then:  Invoice { status: Paid, mailStatus: Sent }
+       + InvoiceMailSent
+```
+
+**Счёт отменили, пока письмо отправлялось**
+
+```
+given: Invoice { status: Cancelled, mailStatus: Sending }
+when:  MarkMailSent by System
+then:  Invoice { status: Cancelled, mailStatus: Sent }
+       + InvoiceMailSent
+```
+
+**Отправить не удалось** — Система уже повторила попытки; бухгалтер видит «не удалось» и может отправить заново.
+
+```
+given: Invoice { status: Overdue, mailStatus: Sending }
+when:  MarkMailFailed { reason: адрес не существует } by System
+then:  Invoice { status: Overdue, mailStatus: Failed, mailError: адрес не существует }
+       + InvoiceMailFailed { invoiceId: inv-1, email: client@example.com, reason: адрес не существует }
+```
+
+**Отметка без отправки — ошибка** — Повторная отметка не должна менять уже известный результат.
+
+```
+given: Invoice { status: Issued, mailStatus: Sent }
+when:  MarkMailSent by System
+then:  error NotSending
+```
+
+**Отметка о неудаче без отправки — ошибка**
+
+```
+given: Invoice { status: Issued, mailStatus: Failed }
+when:  MarkMailFailed { reason: таймаут } by System
+then:  error NotSending
+```
+
+**Черновик не отправляется**
+
+```
+given: Invoice { status: Draft }
+when:  MarkMailSent by System
+then:  error NotIssued
+```
+
+**Черновик не отправляется — и неудачи у него нет**
+
+```
+given: Invoice { status: Draft }
+when:  MarkMailFailed { reason: таймаут } by System
+then:  error NotIssued
+```
+
+**Отправить счёт повторно**
+
+```
+given: Invoice { status: Issued, mailStatus: Failed }
+when:  ResendInvoice by Accountant
+then:  Invoice { status: Issued, mailStatus: Sending, email: client@example.com }
+       + InvoiceMailRequested { invoiceId: inv-1, email: client@example.com }
+```
+
+**Повторно — на новый email** — Клиент сменил email или потерял письмо.
+
+```
+given: Invoice { status: Issued, mailStatus: Sent }
+when:  ResendInvoice { email: new@example.com } by Accountant
+then:  Invoice { status: Issued, mailStatus: Sending, email: new@example.com }
+       + InvoiceMailRequested { email: new@example.com }
+```
+
+**Частично оплаченный счёт можно отправить повторно**
+
+```
+given: Invoice { status: PartiallyPaid }
+when:  ResendInvoice by Accountant
+then:  Invoice { status: PartiallyPaid, mailStatus: Sending }
+       + InvoiceMailRequested
+```
+
+**Просроченный счёт можно отправить повторно**
+
+```
+given: Invoice { status: Overdue }
+when:  ResendInvoice by Accountant
+then:  Invoice { status: Overdue, mailStatus: Sending }
+       + InvoiceMailRequested
+```
+
+**Пока письмо отправляется, повторить нельзя** — Иначе клиент получит два письма.
+
+```
+given: Invoice { status: Issued, mailStatus: Sending }
+when:  ResendInvoice by Accountant
+then:  error AlreadySending
+```
+
+**Старый счёт без email повторно не отправить, не указав email**
+
+```
+given: Invoice { status: Issued, email: null }
+when:  ResendInvoice by Accountant
+then:  error EmailRequired
+```
+
+**Старый счёт без email — отправить, указав email**
+
+```
+given: Invoice { status: Issued, email: null }
+when:  ResendInvoice { email: client@example.com } by Accountant
+then:  Invoice { email: client@example.com, mailStatus: Sending }
+       + InvoiceMailRequested
+```
+
+**Повторно на пустой email — нельзя**
+
+```
+given: Invoice { status: Issued }
+when:  ResendInvoice { email: "" } by Accountant
+then:  error EmailRequired
+```
+
+**Черновик не отправить повторно**
+
+```
+given: Invoice { status: Draft }
+when:  ResendInvoice by Accountant
+then:  error NotIssued
+```
+
+**Оплаченный счёт повторно не отправляется**
+
+```
+given: Invoice { status: Paid }
+when:  ResendInvoice by Accountant
+then:  error InvalidState
+```
+
+**Отменённый счёт повторно не отправляется**
+
+```
+given: Invoice { status: Cancelled }
+when:  ResendInvoice by Accountant
+then:  error InvalidState
+```
+
+**Email частично оплаченного счёта не поменять — только при повторной отправке**
+
+```
+given: Invoice { status: PartiallyPaid }
+when:  SetEmail { email: new@example.com } by Accountant
+then:  error InvoiceLocked
+```
+
+**Email просроченного счёта не поменять — только при замене или повторной отправке**
+
+```
+given: Invoice { status: Overdue }
+when:  SetEmail { email: new@example.com } by Accountant
+then:  error InvoiceLocked
+```
+
+**Письмо по частично оплаченному счёту отправлено**
+
+```
+given: Invoice { status: PartiallyPaid, mailStatus: Sending }
+when:  MarkMailSent by System
+then:  Invoice { status: PartiallyPaid, mailStatus: Sent }
+       + InvoiceMailSent
+```
+
+**Письмо по просроченному счёту отправлено**
+
+```
+given: Invoice { status: Overdue, mailStatus: Sending }
+when:  MarkMailSent by System
+then:  Invoice { status: Overdue, mailStatus: Sent }
+       + InvoiceMailSent
+```
+
+**Письмо по частично оплаченному счёту не ушло**
+
+```
+given: Invoice { status: PartiallyPaid, mailStatus: Sending }
+when:  MarkMailFailed { reason: таймаут } by System
+then:  Invoice { status: PartiallyPaid, mailStatus: Failed }
+       + InvoiceMailFailed
+```
+
+**Счёт оплатили, а письмо не ушло**
+
+```
+given: Invoice { status: Paid, mailStatus: Sending }
+when:  MarkMailFailed { reason: таймаут } by System
+then:  Invoice { status: Paid, mailStatus: Failed }
+       + InvoiceMailFailed
+```
+
+**Счёт отменили, а письмо не ушло**
+
+```
+given: Invoice { status: Cancelled, mailStatus: Sending }
+when:  MarkMailFailed { reason: таймаут } by System
+then:  Invoice { status: Cancelled, mailStatus: Failed }
+       + InvoiceMailFailed
 ```
 
 ## Отмена

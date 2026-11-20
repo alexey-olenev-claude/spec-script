@@ -11,6 +11,7 @@ var (
 	ErrInvoiceLocked          = &specrt.DomainError{Code: "InvoiceLocked"}
 	ErrInvalidDiscount        = &specrt.DomainError{Code: "InvalidDiscount"}
 	ErrDiscountTooLarge       = &specrt.DomainError{Code: "DiscountTooLarge"}
+	ErrEmailRequired          = &specrt.DomainError{Code: "EmailRequired"}
 	ErrAlreadyIssued          = &specrt.DomainError{Code: "AlreadyIssued"}
 	ErrInvoiceEmpty           = &specrt.DomainError{Code: "InvoiceEmpty"}
 	ErrInvoiceZeroTotal       = &specrt.DomainError{Code: "InvoiceZeroTotal"}
@@ -23,6 +24,8 @@ var (
 	ErrHasPayments            = &specrt.DomainError{Code: "HasPayments"}
 	ErrAlreadyPaid            = &specrt.DomainError{Code: "AlreadyPaid"}
 	ErrReasonRequired         = &specrt.DomainError{Code: "ReasonRequired"}
+	ErrAlreadySending         = &specrt.DomainError{Code: "AlreadySending"}
+	ErrNotSending             = &specrt.DomainError{Code: "NotSending"}
 	ErrPenaltyNotDue          = &specrt.DomainError{Code: "PenaltyNotDue"}
 	ErrPenaltyAlreadyAccrued  = &specrt.DomainError{Code: "PenaltyAlreadyAccrued"}
 	ErrAlreadyProcessed       = &specrt.DomainError{Code: "AlreadyProcessed"}

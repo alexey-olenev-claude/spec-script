@@ -21,7 +21,7 @@ export type Creates = {
 // Ветка команды: первая ветка, чей `when` истинен (или без `when`), определяет результат.
 export type Branch = {
   when?: string;                                   // CEL; доступны self и связанные агрегаты по имени связи
-  to: string;
+  to?: string;                                      // нет — статус не меняется (@keepStatus)
   emits: string[];
   invokes?: { relation: string; command: string; args?: Record<string, string> }; // вызов команды связанного агрегата в той же транзакции
   set?: Record<string, string>;                    // эффекты: поле self <- CEL (по состоянию до команды)
@@ -31,6 +31,7 @@ export type Branch = {
 export type Command = {
   actors: string[]; from: string[]; timer?: boolean; internal?: boolean;
   to?: string; emits?: string[];                   // простая команда
+  keepStatus?: boolean;                             // простая команда без смены статуса (to нет)
   branches?: Branch[];                             // или команда с ветками
   guards?: { expr: string; error: string }[];
   forbidden?: Record<string, string>;
@@ -93,7 +94,7 @@ export type Decision =
 export function decide(agg: Aggregate, status: string, cmdName: string): Decision {
   const cmd = agg.commands[cmdName];
   if (cmd.forbidden?.[status]) return { kind: 'forbidden', error: cmd.forbidden[status] };
-  if (cmd.from.includes(status)) return { kind: 'transition', to: [...new Set(branchesOf(cmd).map(b => b.to))] };
+  if (cmd.from.includes(status)) return { kind: 'transition', to: [...new Set(branchesOf(cmd).map(b => b.to ?? status))] };
   if (agg.terminalError && agg.terminal.includes(status)) return { kind: 'terminal', error: agg.terminalError };
   return { kind: 'undecided' };
 }

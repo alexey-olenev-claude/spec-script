@@ -24,9 +24,11 @@ var external = []domain.Actor{domain.ActorAccountant}
 //	GET  /refunds/{id}
 //	POST /invoices/{id}/add-line
 //	POST /invoices/{id}/set-discount
+//	POST /invoices/{id}/set-email
 //	POST /invoices/{id}/issue
 //	POST /invoices/{id}/replace
 //	POST /invoices/{id}/cancel
+//	POST /invoices/{id}/resend
 func New(svc *domain.Service) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /openapi.json", func(w http.ResponseWriter, _ *http.Request) {
@@ -38,9 +40,11 @@ func New(svc *domain.Service) http.Handler {
 	mux.HandleFunc("GET /refunds/{id}", getRefund(svc))
 	mux.HandleFunc("POST /invoices/{id}/add-line", addLine(svc))
 	mux.HandleFunc("POST /invoices/{id}/set-discount", setDiscount(svc))
+	mux.HandleFunc("POST /invoices/{id}/set-email", setEmail(svc))
 	mux.HandleFunc("POST /invoices/{id}/issue", issueInvoice(svc))
 	mux.HandleFunc("POST /invoices/{id}/replace", replaceInvoice(svc))
 	mux.HandleFunc("POST /invoices/{id}/cancel", cancelInvoice(svc))
+	mux.HandleFunc("POST /invoices/{id}/resend", resendInvoice(svc))
 	return mux
 }
 
@@ -183,6 +187,44 @@ func setDiscount(svc *domain.Service) http.HandlerFunc {
 	}
 }
 
+// setEmail: POST /invoices/{id}/set-email -> SetEmail.
+func setEmail(svc *domain.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := specrt.Actor(r, external...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req SetEmailRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		_, err = svc.SetEmail(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetInvoice(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeInvoice(w, http.StatusOK, x)
+	}
+}
+
 // issueInvoice: POST /invoices/{id}/issue -> IssueInvoice.
 func issueInvoice(svc *domain.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -295,6 +337,44 @@ func cancelInvoice(svc *domain.Service) http.HandlerFunc {
 		}
 		id := r.PathValue("id")
 		_, err = svc.CancelInvoice(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetInvoice(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeInvoice(w, http.StatusOK, x)
+	}
+}
+
+// resendInvoice: POST /invoices/{id}/resend -> ResendInvoice.
+func resendInvoice(svc *domain.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := specrt.Actor(r, external...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req ResendInvoiceRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		_, err = svc.ResendInvoice(r.Context(), actor, id, in, opts...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return

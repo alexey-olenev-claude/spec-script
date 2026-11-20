@@ -166,7 +166,7 @@ for (const [name, a] of aggs) {
     s += `type ${cn}Input struct {\n${structFields(c.params)}\n}\n\n`;
 
     // публичный метод: транзакция; события — в outbox той же транзакции
-    const doc = branchesOf(c).map((b: any) => b.to).join(' | ');
+    const doc = c.keepStatus ? 'статус не меняется' : branchesOf(c).map((b: any) => b.to).join(' | ');
     s += `// ${cn}: ${c.from.join(', ')} → ${doc}.${c.internal ? ' Внутренняя команда.' : ''}${c.timer ? ' Запускается таймером.' : ''}\n`;
     s += `func (s *Service) ${cn}(ctx context.Context, actor Actor, id string, in ${cn}Input, opts ...${RT}.CallOpt) (${RT}.Outcome, error) {\n` +
       `\tvar res ${RT}.Outcome\n` +
@@ -219,7 +219,7 @@ for (const [name, a] of aggs) {
       // эффекты: сначала все значения по состоянию ДО команды, присваивание — после
       const sets = Object.entries<string>(b.set ?? {});
       for (const [f, e] of sets) {
-        const t = cg.translate(e, scope);
+        const t = cg.translate(e, scope, cg.fromField(a.fields[f]));
         // явный тип: литерал (0, "") иначе получит тип Go по умолчанию (int), а не тип поля
         o += `${indent}var set${pascal(f)} ${cg.goOf(t.type)} = ${t.code} // ${f} = ${e}\n`;
       }
@@ -231,7 +231,7 @@ for (const [name, a] of aggs) {
         o += `${indent}n.${pascal(cr.link)} = ${lf.optional ? '&x.ID' : 'x.ID'}\n`;
         for (const f of cr.copy ?? []) o += `${indent}n.${pascal(f)} = *${RT}.Clone(&x.${pascal(f)})\n`;
         for (const [f, e] of Object.entries<string>(cr.set ?? {})) {
-          const t = cg.translate(e, scope), want = cg.fromField(tgt.fields[f]);
+          const want = cg.fromField(tgt.fields[f]), t = cg.translate(e, scope, want);
           const ptr = cg.goOf(want) === '*' + cg.goOf(t.type);
           if (cg.goOf(t.type) !== cg.goOf(want) && !ptr) throw new Error(`CEL «${e}»: тип ${cg.goOf(t.type)}, а поле ${T}.${f} — ${cg.goOf(want)}`);
           o += `${indent}n.${pascal(f)} = ${ptr ? `${RT}.Ptr(${t.code})` : t.code} // ${e}\n`;
@@ -245,7 +245,7 @@ for (const [name, a] of aggs) {
         o += `${indent}if err := s.fx.${name}.${cn}(x, in); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
       }
       for (const [f] of sets) o += `${indent}x.${pascal(f)} = ${a.fields[f].optional ? `${RT}.Ptr(set${pascal(f)})` : `set${pascal(f)}`}\n`;
-      o += `${indent}x.${S} = ${enumConst(enumName, b.to)}\n`;
+      if (b.to) o += `${indent}x.${S} = ${enumConst(enumName, b.to)}\n`;
       if (b.invokes) {
         const r = a.relations[b.invokes.relation];
         const argList = Object.entries<string>(b.invokes.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, scope).code}`).join(', ');

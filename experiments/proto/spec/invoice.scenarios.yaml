@@ -42,6 +42,17 @@ sections:
       При замене пени переходят в новый счёт отдельной суммой и входят в сумму к оплате; скидка на них
       не действует, пени на перенесённые пени не начисляются. При отмене пени списываются — сумма
       остаётся в счёте как история. Вручную пени не списываются.
+  mail:
+    title: Отправка счёта клиенту
+    text: >
+      Email клиента бухгалтер указывает в черновике; без него счёт не выставить. При выставлении и при замене
+      система отправляет клиенту письмо с PDF счёта — отдельно от выставления: счёт уже выставлен, письмо
+      уходит следом. В счёте видно состояние отправки: нет (черновик), отправляется, отправлен, не удалось.
+      Неудачную отправку система повторяет несколько раз, потом отмечает «не удалось». Пока счёт выставлен,
+      частично оплачен или просрочен, бухгалтер может отправить его повторно, в том числе на новый email —
+      но не пока письмо ещё отправляется. Если счёт успели оплатить или отменить, письмо всё равно уходит.
+      У счетов, выставленных до появления отправки, email может не быть — тогда при замене и повторной
+      отправке его нужно указать.
   cancel:
     title: Отмена
     text: >
@@ -255,7 +266,7 @@ scenarios:
       by: Accountant
     then:
       Invoice: { status: Issued, dueDate: 2026-12-01 }
-      events: [InvoiceIssued]
+      events: [InvoiceIssued, InvoiceMailRequested]
 
   - id: issue/partial
     section: issue
@@ -267,7 +278,7 @@ scenarios:
       by: Accountant
     then:
       Invoice: { status: Issued, allowPartial: true, paidAmount: 0 }
-      events: [InvoiceIssued]
+      events: [InvoiceIssued, InvoiceMailRequested]
 
   - id: issue/empty
     section: issue
@@ -291,7 +302,7 @@ scenarios:
       by: Accountant
     then:
       Invoice: { status: Issued, discountKind: Amount, discountValue: 200, dueDate: 2026-12-01 }
-      events: [{ InvoiceIssued: { invoiceId: inv-1, total: 800, dueDate: 2026-12-01, allowPartial: false } }]
+      events: [{ InvoiceIssued: { invoiceId: inv-1, total: 800, dueDate: 2026-12-01, allowPartial: false } }, InvoiceMailRequested]
 
   - id: issue/fixed-discount-partial
     section: issue
@@ -315,7 +326,7 @@ scenarios:
       by: Accountant
     then:
       Invoice: { status: Issued, allowPartial: true, discountKind: Percent, discountValue: 10 }
-      events: [InvoiceIssued]
+      events: [InvoiceIssued, InvoiceMailRequested]
 
   - id: issue/zero-total
     section: issue
@@ -387,7 +398,7 @@ scenarios:
       Invoice: { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
       created:
         Invoice: { status: Issued, replaces: inv-1, dueDate: 2027-01-15 }
-      events: [InvoiceReplaced, InvoiceIssued]
+      events: [InvoiceReplaced, InvoiceIssued, InvoiceMailRequested]
 
   - id: replace/with-payments
     section: replace
@@ -402,7 +413,7 @@ scenarios:
       Invoice: { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
       created:
         Invoice: { status: PartiallyPaid, replaces: inv-1, paidAmount: 400, allowPartial: true, dueDate: 2027-01-15 }
-      events: [InvoiceReplaced, { InvoiceIssued: { invoiceId: inv-1-r, total: 1000, allowPartial: true } }]
+      events: [InvoiceReplaced, { InvoiceIssued: { invoiceId: inv-1-r, total: 1000, allowPartial: true } }, InvoiceMailRequested]
 
   - id: replace/discount-kept
     section: replace
@@ -417,7 +428,7 @@ scenarios:
       Invoice: { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
       created:
         Invoice: { status: Issued, replaces: inv-1, discountKind: Amount, discountValue: 200, dueDate: 2027-01-15 }
-      events: [{ InvoiceReplaced: { invoiceId: inv-1, replacedBy: inv-1-r } }, { InvoiceIssued: { invoiceId: inv-1-r, total: 800, dueDate: 2027-01-15 } }]
+      events: [{ InvoiceReplaced: { invoiceId: inv-1, replacedBy: inv-1-r } }, { InvoiceIssued: { invoiceId: inv-1-r, total: 800, dueDate: 2027-01-15 } }, InvoiceMailRequested]
 
   - id: replace/discount-percent-with-payments
     section: replace
@@ -434,7 +445,7 @@ scenarios:
       Invoice: { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
       created:
         Invoice: { status: PartiallyPaid, replaces: inv-1, paidAmount: 400, discountKind: Percent, discountValue: 10 }
-      events: [InvoiceReplaced, InvoiceIssued]
+      events: [InvoiceReplaced, InvoiceIssued, InvoiceMailRequested]
 
   - id: replace/discount-chain
     section: replace
@@ -448,7 +459,7 @@ scenarios:
       Invoice: { status: Cancelled, replacedBy: inv-1-r-r, cancelReason: заменён }
       created:
         Invoice: { status: Issued, replaces: inv-1-r, discountKind: Percent, discountValue: 10, dueDate: 2027-02-15 }
-      events: [InvoiceReplaced, InvoiceIssued]
+      events: [InvoiceReplaced, InvoiceIssued, InvoiceMailRequested]
 
   - id: replace/partially-paid
     section: replace
@@ -497,7 +508,7 @@ scenarios:
       Invoice: { status: Cancelled, replacedBy: inv-1-r-r, cancelReason: заменён }
       created:
         Invoice: { status: Issued, replaces: inv-1-r, dueDate: 2027-02-15 }
-      events: [InvoiceReplaced, InvoiceIssued]
+      events: [InvoiceReplaced, InvoiceIssued, InvoiceMailRequested]
 
   - id: penalty/accrue
     section: penalty
@@ -707,7 +718,7 @@ scenarios:
       Invoice: { status: Cancelled, penalty: 500, replacedBy: inv-1-r }
       created:
         Invoice: { status: Issued, penaltyCarried: 500, penalty: 0, penaltyLast: 0, penaltyDate: null }
-      events: [InvoiceReplaced, { InvoiceIssued: { invoiceId: inv-1-r, total: 100500 } }]
+      events: [InvoiceReplaced, { InvoiceIssued: { invoiceId: inv-1-r, total: 100500 } }, InvoiceMailRequested]
 
   - id: penalty/replace-discount
     section: penalty
@@ -721,7 +732,7 @@ scenarios:
     then:
       created:
         Invoice: { status: Issued, penaltyCarried: 900, discountKind: Percent, discountValue: 10 }
-      events: [InvoiceReplaced, { InvoiceIssued: { total: 90900 } }]
+      events: [InvoiceReplaced, { InvoiceIssued: { total: 90900 } }, InvoiceMailRequested]
 
   - id: penalty/replace-chain
     section: penalty
@@ -734,7 +745,7 @@ scenarios:
     then:
       created:
         Invoice: { status: Issued, replaces: inv-1-r, penaltyCarried: 700, penalty: 0 }
-      events: [InvoiceReplaced, { InvoiceIssued: { total: 100700 } }]
+      events: [InvoiceReplaced, { InvoiceIssued: { total: 100700 } }, InvoiceMailRequested]
 
   - id: penalty/pay-with-carried
     section: penalty
@@ -772,6 +783,437 @@ scenarios:
     then:
       Invoice: { status: Cancelled, penalty: 3, cancelReason: клиент отказался }
       events: [InvoiceCancelled]
+
+  - id: mail/set-email
+    section: mail
+    title: Указать email клиента в черновике
+    given:
+      Invoice: { status: Draft, email: null }
+    when:
+      SetEmail: { email: client@example.com }
+      by: Accountant
+    then:
+      Invoice: { status: Draft, email: client@example.com, mailStatus: None }
+
+  - id: mail/set-email-empty
+    section: mail
+    title: Пустой email не указать
+    given:
+      Invoice: { status: Draft }
+    when:
+      SetEmail: { email: "" }
+      by: Accountant
+    then:
+      error: EmailRequired
+
+  - id: mail/set-email-issued
+    section: mail
+    title: Email выставленного счёта меняется только при повторной отправке
+    given:
+      Invoice: { status: Issued }
+    when:
+      SetEmail: { email: new@example.com }
+      by: Accountant
+    then:
+      error: InvoiceLocked
+
+  - id: mail/issue-sends
+    section: mail
+    title: При выставлении счёт уходит клиенту
+    given:
+      Invoice: { status: Draft }
+    when:
+      IssueInvoice: { dueDate: 2026-12-01 }
+      by: Accountant
+    then:
+      Invoice: { status: Issued, mailStatus: Sending }
+      events: [InvoiceIssued, { InvoiceMailRequested: { invoiceId: inv-1, email: client@example.com } }]
+
+  - id: mail/issue-no-email
+    section: mail
+    title: Без email счёт не выставить
+    given:
+      Invoice: { status: Draft, email: null }
+    when:
+      IssueInvoice: { dueDate: 2026-12-01 }
+      by: Accountant
+    then:
+      error: EmailRequired
+
+  - id: mail/replace-sends
+    section: mail
+    title: Замена уходит клиенту на тот же email
+    given:
+      Invoice: { status: Overdue }
+    when:
+      ReplaceInvoice: { dueDate: 2027-01-15 }
+      by: Accountant
+    then:
+      Invoice: { status: Cancelled, mailStatus: Sent }
+      created:
+        Invoice: { status: Issued, email: client@example.com, mailStatus: Sending }
+      events: [InvoiceReplaced, InvoiceIssued, { InvoiceMailRequested: { invoiceId: inv-1-r, email: client@example.com } }]
+
+  - id: mail/replace-new-email
+    section: mail
+    title: Замену можно отправить на новый email
+    given:
+      Invoice: { status: Overdue }
+    when:
+      ReplaceInvoice: { dueDate: 2027-01-15, email: new@example.com }
+      by: Accountant
+    then:
+      Invoice: { email: client@example.com }
+      created:
+        Invoice: { email: new@example.com, mailStatus: Sending }
+      events: [InvoiceReplaced, InvoiceIssued, { InvoiceMailRequested: { email: new@example.com } }]
+
+  - id: mail/replace-old-no-email
+    section: mail
+    title: Старый счёт без email заменить можно, только указав email
+    given:
+      Invoice: { status: Overdue, email: null }
+    when:
+      ReplaceInvoice: { dueDate: 2027-01-15 }
+      by: Accountant
+    then:
+      error: EmailRequired
+
+  - id: mail/replace-old-with-email
+    section: mail
+    title: Замена старого счёта с указанным email
+    given:
+      Invoice: { status: Overdue, email: null }
+    when:
+      ReplaceInvoice: { dueDate: 2027-01-15, email: client@example.com }
+      by: Accountant
+    then:
+      created:
+        Invoice: { email: client@example.com, mailStatus: Sending }
+      events: [InvoiceReplaced, InvoiceIssued, InvoiceMailRequested]
+
+  - id: mail/replace-empty-email
+    section: mail
+    title: При замене пустой email не указать
+    given:
+      Invoice: { status: Overdue }
+    when:
+      ReplaceInvoice: { dueDate: 2027-01-15, email: "" }
+      by: Accountant
+    then:
+      error: EmailRequired
+
+  - id: mail/sent
+    section: mail
+    title: Письмо отправлено
+    given:
+      Invoice: { status: Issued, mailStatus: Sending }
+    when:
+      MarkMailSent:
+      by: System
+    then:
+      Invoice: { status: Issued, mailStatus: Sent }
+      events: [{ InvoiceMailSent: { invoiceId: inv-1, email: client@example.com } }]
+
+  - id: mail/sent-after-paid
+    section: mail
+    title: Счёт оплатили, пока письмо отправлялось
+    why: Клиенту нужен счёт как документ, даже если он уже оплачен.
+    given:
+      Invoice: { status: Paid, mailStatus: Sending }
+    when:
+      MarkMailSent:
+      by: System
+    then:
+      Invoice: { status: Paid, mailStatus: Sent }
+      events: [InvoiceMailSent]
+
+  - id: mail/sent-after-cancel
+    section: mail
+    title: Счёт отменили, пока письмо отправлялось
+    given:
+      Invoice: { status: Cancelled, mailStatus: Sending }
+    when:
+      MarkMailSent:
+      by: System
+    then:
+      Invoice: { status: Cancelled, mailStatus: Sent }
+      events: [InvoiceMailSent]
+
+  - id: mail/failed
+    section: mail
+    title: Отправить не удалось
+    why: Система уже повторила попытки; бухгалтер видит «не удалось» и может отправить заново.
+    given:
+      Invoice: { status: Overdue, mailStatus: Sending }
+    when:
+      MarkMailFailed: { reason: адрес не существует }
+      by: System
+    then:
+      Invoice: { status: Overdue, mailStatus: Failed, mailError: адрес не существует }
+      events: [{ InvoiceMailFailed: { invoiceId: inv-1, email: client@example.com, reason: адрес не существует } }]
+
+  - id: mail/mark-not-sending
+    section: mail
+    title: Отметка без отправки — ошибка
+    why: Повторная отметка не должна менять уже известный результат.
+    given:
+      Invoice: { status: Issued, mailStatus: Sent }
+    when:
+      MarkMailSent:
+      by: System
+    then:
+      error: NotSending
+
+  - id: mail/failed-not-sending
+    section: mail
+    title: Отметка о неудаче без отправки — ошибка
+    given:
+      Invoice: { status: Issued, mailStatus: Failed }
+    when:
+      MarkMailFailed: { reason: таймаут }
+      by: System
+    then:
+      error: NotSending
+
+  - id: mail/mark-draft
+    section: mail
+    title: Черновик не отправляется
+    given:
+      Invoice: { status: Draft }
+    when:
+      MarkMailSent:
+      by: System
+    then:
+      error: NotIssued
+
+  - id: mail/failed-draft
+    section: mail
+    title: Черновик не отправляется — и неудачи у него нет
+    given:
+      Invoice: { status: Draft }
+    when:
+      MarkMailFailed: { reason: таймаут }
+      by: System
+    then:
+      error: NotIssued
+
+  - id: mail/resend
+    section: mail
+    title: Отправить счёт повторно
+    given:
+      Invoice: { status: Issued, mailStatus: Failed }
+    when:
+      ResendInvoice:
+      by: Accountant
+    then:
+      Invoice: { status: Issued, mailStatus: Sending, email: client@example.com }
+      events: [{ InvoiceMailRequested: { invoiceId: inv-1, email: client@example.com } }]
+
+  - id: mail/resend-new-email
+    section: mail
+    title: Повторно — на новый email
+    why: Клиент сменил email или потерял письмо.
+    given:
+      Invoice: { status: Issued, mailStatus: Sent }
+    when:
+      ResendInvoice: { email: new@example.com }
+      by: Accountant
+    then:
+      Invoice: { status: Issued, mailStatus: Sending, email: new@example.com }
+      events: [{ InvoiceMailRequested: { email: new@example.com } }]
+
+  - id: mail/resend-partially-paid
+    section: mail
+    title: Частично оплаченный счёт можно отправить повторно
+    given:
+      Invoice: { status: PartiallyPaid }
+    when:
+      ResendInvoice:
+      by: Accountant
+    then:
+      Invoice: { status: PartiallyPaid, mailStatus: Sending }
+      events: [InvoiceMailRequested]
+
+  - id: mail/resend-overdue
+    section: mail
+    title: Просроченный счёт можно отправить повторно
+    given:
+      Invoice: { status: Overdue }
+    when:
+      ResendInvoice:
+      by: Accountant
+    then:
+      Invoice: { status: Overdue, mailStatus: Sending }
+      events: [InvoiceMailRequested]
+
+  - id: mail/resend-sending
+    section: mail
+    title: Пока письмо отправляется, повторить нельзя
+    why: Иначе клиент получит два письма.
+    given:
+      Invoice: { status: Issued, mailStatus: Sending }
+    when:
+      ResendInvoice:
+      by: Accountant
+    then:
+      error: AlreadySending
+
+  - id: mail/resend-old-no-email
+    section: mail
+    title: Старый счёт без email повторно не отправить, не указав email
+    given:
+      Invoice: { status: Issued, email: null }
+    when:
+      ResendInvoice:
+      by: Accountant
+    then:
+      error: EmailRequired
+
+  - id: mail/resend-old-with-email
+    section: mail
+    title: Старый счёт без email — отправить, указав email
+    given:
+      Invoice: { status: Issued, email: null }
+    when:
+      ResendInvoice: { email: client@example.com }
+      by: Accountant
+    then:
+      Invoice: { email: client@example.com, mailStatus: Sending }
+      events: [InvoiceMailRequested]
+
+  - id: mail/resend-empty-email
+    section: mail
+    title: Повторно на пустой email — нельзя
+    given:
+      Invoice: { status: Issued }
+    when:
+      ResendInvoice: { email: "" }
+      by: Accountant
+    then:
+      error: EmailRequired
+
+  - id: mail/resend-draft
+    section: mail
+    title: Черновик не отправить повторно
+    given:
+      Invoice: { status: Draft }
+    when:
+      ResendInvoice:
+      by: Accountant
+    then:
+      error: NotIssued
+
+  - id: mail/resend-paid
+    section: mail
+    title: Оплаченный счёт повторно не отправляется
+    given:
+      Invoice: { status: Paid }
+    when:
+      ResendInvoice:
+      by: Accountant
+    then:
+      error: InvalidState
+
+  - id: mail/resend-cancelled
+    section: mail
+    title: Отменённый счёт повторно не отправляется
+    given:
+      Invoice: { status: Cancelled }
+    when:
+      ResendInvoice:
+      by: Accountant
+    then:
+      error: InvalidState
+
+  - id: mail/set-email-partially-paid
+    section: mail
+    title: Email частично оплаченного счёта не поменять — только при повторной отправке
+    given:
+      Invoice: { status: PartiallyPaid }
+    when:
+      SetEmail: { email: new@example.com }
+      by: Accountant
+    then:
+      error: InvoiceLocked
+
+
+  - id: mail/set-email-overdue
+    section: mail
+    title: Email просроченного счёта не поменять — только при замене или повторной отправке
+    given:
+      Invoice: { status: Overdue }
+    when:
+      SetEmail: { email: new@example.com }
+      by: Accountant
+    then:
+      error: InvoiceLocked
+
+
+  - id: mail/sent-partially-paid
+    section: mail
+    title: Письмо по частично оплаченному счёту отправлено
+    given:
+      Invoice: { status: PartiallyPaid, mailStatus: Sending }
+    when:
+      MarkMailSent:
+      by: System
+    then:
+      Invoice: { status: PartiallyPaid, mailStatus: Sent }
+      events: [InvoiceMailSent]
+
+
+  - id: mail/sent-overdue
+    section: mail
+    title: Письмо по просроченному счёту отправлено
+    given:
+      Invoice: { status: Overdue, mailStatus: Sending }
+    when:
+      MarkMailSent:
+      by: System
+    then:
+      Invoice: { status: Overdue, mailStatus: Sent }
+      events: [InvoiceMailSent]
+
+
+  - id: mail/failed-partially-paid
+    section: mail
+    title: Письмо по частично оплаченному счёту не ушло
+    given:
+      Invoice: { status: PartiallyPaid, mailStatus: Sending }
+    when:
+      MarkMailFailed: { reason: таймаут }
+      by: System
+    then:
+      Invoice: { status: PartiallyPaid, mailStatus: Failed }
+      events: [InvoiceMailFailed]
+
+
+  - id: mail/failed-after-paid
+    section: mail
+    title: Счёт оплатили, а письмо не ушло
+    given:
+      Invoice: { status: Paid, mailStatus: Sending }
+    when:
+      MarkMailFailed: { reason: таймаут }
+      by: System
+    then:
+      Invoice: { status: Paid, mailStatus: Failed }
+      events: [InvoiceMailFailed]
+
+
+  - id: mail/failed-after-cancel
+    section: mail
+    title: Счёт отменили, а письмо не ушло
+    given:
+      Invoice: { status: Cancelled, mailStatus: Sending }
+    when:
+      MarkMailFailed: { reason: таймаут }
+      by: System
+    then:
+      Invoice: { status: Cancelled, mailStatus: Failed }
+      events: [InvoiceMailFailed]
+
 
   - id: pay/full
     section: pay

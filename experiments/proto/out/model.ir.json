@@ -47,6 +47,24 @@
         "discountValue": {
           "type": "int"
         },
+        "email": {
+          "type": "string",
+          "optional": true
+        },
+        "mailStatus": {
+          "type": "enum",
+          "enum": "MailStatus",
+          "values": [
+            "None",
+            "Sending",
+            "Sent",
+            "Failed"
+          ]
+        },
+        "mailError": {
+          "type": "string",
+          "optional": true
+        },
         "penalty": {
           "type": "int"
         },
@@ -114,10 +132,13 @@
           "discountValue": 0,
           "penalty": 0,
           "penaltyLast": 0,
-          "penaltyCarried": 0
+          "penaltyCarried": 0,
+          "email": "client@example.com",
+          "mailStatus": "Sent"
         },
         "Draft": {
-          "dueDate": null
+          "dueDate": null,
+          "mailStatus": "None"
         },
         "PartiallyPaid": {
           "allowPartial": true,
@@ -190,6 +211,14 @@
         {
           "id": "inv-cancel-reason",
           "expr": "(self.status == 'Cancelled') == has(self.cancelReason)"
+        },
+        {
+          "id": "inv-mail-draft",
+          "expr": "self.status != 'Draft' || self.mailStatus == 'None'"
+        },
+        {
+          "id": "inv-mail-issued",
+          "expr": "self.mailStatus != 'None' || self.status in ['Draft', 'Cancelled']"
         },
         {
           "id": "inv-penalty-nonneg",
@@ -283,6 +312,34 @@
             }
           }
         },
+        "SetEmail": {
+          "actors": [
+            "Accountant"
+          ],
+          "from": [
+            "Draft"
+          ],
+          "to": "Draft",
+          "forbidden": {
+            "Issued": "InvoiceLocked",
+            "PartiallyPaid": "InvoiceLocked",
+            "Overdue": "InvoiceLocked"
+          },
+          "guards": [
+            {
+              "expr": "size(input.email) > 0",
+              "error": "EmailRequired"
+            }
+          ],
+          "set": {
+            "email": "input.email"
+          },
+          "params": {
+            "email": {
+              "type": "string"
+            }
+          }
+        },
         "IssueInvoice": {
           "actors": [
             "Accountant"
@@ -308,11 +365,21 @@
             {
               "expr": "!input.allowPartial || self.discountKind != 'Amount'",
               "error": "FixedDiscountNoPartial"
+            },
+            {
+              "expr": "has(self.email)",
+              "error": "EmailRequired"
             }
           ],
           "emits": [
-            "InvoiceIssued"
+            "InvoiceIssued",
+            "InvoiceMailRequested"
           ],
+          "set": {
+            "dueDate": "input.dueDate",
+            "allowPartial": "input.allowPartial",
+            "mailStatus": "'Sending'"
+          },
           "params": {
             "dueDate": {
               "type": "plainDate"
@@ -335,9 +402,23 @@
             "Issued": "NotOverdue",
             "PartiallyPaid": "NotOverdue"
           },
+          "guards": [
+            {
+              "expr": "has(input.email) || has(self.email)",
+              "error": "EmailRequired"
+            },
+            {
+              "expr": "!has(input.email) || size(input.email) > 0",
+              "error": "EmailRequired"
+            }
+          ],
           "params": {
             "dueDate": {
               "type": "plainDate"
+            },
+            "email": {
+              "type": "string",
+              "optional": true
             }
           },
           "branches": [
@@ -362,10 +443,14 @@
                   "discountValue"
                 ],
                 "set": {
-                  "penaltyCarried": "self.penaltyCarried + self.penalty"
+                  "penaltyCarried": "self.penaltyCarried + self.penalty",
+                  "dueDate": "input.dueDate",
+                  "mailStatus": "'Sending'",
+                  "email": "has(input.email) ? input.email : (has(self.email) ? self.email : '')"
                 },
                 "emits": [
-                  "InvoiceIssued"
+                  "InvoiceIssued",
+                  "InvoiceMailRequested"
                 ]
               }
             },
@@ -390,10 +475,14 @@
                   "discountValue"
                 ],
                 "set": {
-                  "penaltyCarried": "self.penaltyCarried + self.penalty"
+                  "penaltyCarried": "self.penaltyCarried + self.penalty",
+                  "dueDate": "input.dueDate",
+                  "mailStatus": "'Sending'",
+                  "email": "has(input.email) ? input.email : (has(self.email) ? self.email : '')"
                 },
                 "emits": [
-                  "InvoiceIssued"
+                  "InvoiceIssued",
+                  "InvoiceMailRequested"
                 ]
               }
             }
@@ -499,6 +588,110 @@
             "InvoiceOverdue"
           ],
           "params": {}
+        },
+        "ResendInvoice": {
+          "actors": [
+            "Accountant"
+          ],
+          "from": [
+            "Issued",
+            "PartiallyPaid",
+            "Overdue"
+          ],
+          "keepStatus": true,
+          "forbidden": {
+            "Draft": "NotIssued"
+          },
+          "guards": [
+            {
+              "expr": "self.mailStatus != 'Sending'",
+              "error": "AlreadySending"
+            },
+            {
+              "expr": "has(input.email) || has(self.email)",
+              "error": "EmailRequired"
+            },
+            {
+              "expr": "!has(input.email) || size(input.email) > 0",
+              "error": "EmailRequired"
+            }
+          ],
+          "emits": [
+            "InvoiceMailRequested"
+          ],
+          "set": {
+            "email": "has(input.email) ? input.email : (has(self.email) ? self.email : '')",
+            "mailStatus": "'Sending'"
+          },
+          "params": {
+            "email": {
+              "type": "string",
+              "optional": true
+            }
+          }
+        },
+        "MarkMailSent": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "Issued",
+            "PartiallyPaid",
+            "Overdue",
+            "Paid",
+            "Cancelled"
+          ],
+          "keepStatus": true,
+          "forbidden": {
+            "Draft": "NotIssued"
+          },
+          "guards": [
+            {
+              "expr": "self.mailStatus == 'Sending'",
+              "error": "NotSending"
+            }
+          ],
+          "emits": [
+            "InvoiceMailSent"
+          ],
+          "set": {
+            "mailStatus": "'Sent'"
+          },
+          "params": {}
+        },
+        "MarkMailFailed": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "Issued",
+            "PartiallyPaid",
+            "Overdue",
+            "Paid",
+            "Cancelled"
+          ],
+          "keepStatus": true,
+          "forbidden": {
+            "Draft": "NotIssued"
+          },
+          "guards": [
+            {
+              "expr": "self.mailStatus == 'Sending'",
+              "error": "NotSending"
+            }
+          ],
+          "emits": [
+            "InvoiceMailFailed"
+          ],
+          "set": {
+            "mailStatus": "'Failed'",
+            "mailError": "input.reason"
+          },
+          "params": {
+            "reason": {
+              "type": "string"
+            }
+          }
         },
         "AccruePenalty": {
           "actors": [
@@ -762,6 +955,12 @@
       "Amount",
       "Percent"
     ],
+    "MailStatus": [
+      "None",
+      "Sending",
+      "Sent",
+      "Failed"
+    ],
     "PaymentStatus": [
       "Received",
       "Applied",
@@ -815,6 +1014,14 @@
         "type": "boolean"
       }
     },
+    "InvoiceMailRequested": {
+      "invoiceId": {
+        "type": "string"
+      },
+      "email": {
+        "type": "string"
+      }
+    },
     "InvoiceCancelled": {
       "invoiceId": {
         "type": "string"
@@ -829,6 +1036,25 @@
       },
       "remaining": {
         "type": "int"
+      }
+    },
+    "InvoiceMailSent": {
+      "invoiceId": {
+        "type": "string"
+      },
+      "email": {
+        "type": "string"
+      }
+    },
+    "InvoiceMailFailed": {
+      "invoiceId": {
+        "type": "string"
+      },
+      "email": {
+        "type": "string"
+      },
+      "reason": {
+        "type": "string"
       }
     },
     "PenaltyAccrued": {
@@ -922,6 +1148,7 @@
     "InvoiceLocked",
     "InvalidDiscount",
     "DiscountTooLarge",
+    "EmailRequired",
     "AlreadyIssued",
     "InvoiceEmpty",
     "InvoiceZeroTotal",
@@ -934,6 +1161,8 @@
     "HasPayments",
     "AlreadyPaid",
     "ReasonRequired",
+    "AlreadySending",
+    "NotSending",
     "PenaltyNotDue",
     "PenaltyAlreadyAccrued",
     "AlreadyProcessed"
@@ -1013,6 +1242,30 @@
             ],
             "kind": "bigint",
             "nullable": false
+          },
+          {
+            "name": "email",
+            "path": [
+              "email"
+            ],
+            "kind": "text",
+            "nullable": true
+          },
+          {
+            "name": "mail_status",
+            "path": [
+              "mailStatus"
+            ],
+            "kind": "text",
+            "nullable": false
+          },
+          {
+            "name": "mail_error",
+            "path": [
+              "mailError"
+            ],
+            "kind": "text",
+            "nullable": true
           },
           {
             "name": "penalty",

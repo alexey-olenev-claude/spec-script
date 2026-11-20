@@ -71,6 +71,9 @@ extern dec effect(target: Operation, field: valueof string, expr: valueof string
 /** События, которые публикует команда. */
 extern dec emits(target: Operation, ...events: Model[]);
 
+/** Команда не меняет статус (вместо @to): в каждом статусе из @from он остаётся прежним. */
+extern dec keepStatus(target: Operation);
+
 /** Команду запускает таймер. */
 extern dec timer(target: Operation);
 

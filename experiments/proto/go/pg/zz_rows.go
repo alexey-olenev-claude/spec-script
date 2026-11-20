@@ -18,6 +18,9 @@ type InvoiceRow struct {
 	PaidAmount     int64
 	DiscountKind   string
 	DiscountValue  int64
+	Email          *string
+	MailStatus     string
+	MailError      *string
 	Penalty        int64
 	PenaltyLast    int64
 	PenaltyDate    *time.Time
@@ -47,7 +50,7 @@ type RefundRow struct {
 }
 
 func invoiceToRows(x *domain.Invoice) (r InvoiceRow) {
-	r = InvoiceRow{ID: x.ID, Status: string(x.Status), Lines: toJSON(x.Lines), DueDate: datePtr(x.DueDate), AllowPartial: x.AllowPartial, PaidAmount: x.PaidAmount, DiscountKind: string(x.DiscountKind), DiscountValue: x.DiscountValue, Penalty: x.Penalty, PenaltyLast: x.PenaltyLast, PenaltyDate: datePtr(x.PenaltyDate), PenaltyCarried: x.PenaltyCarried, CancelReason: x.CancelReason, Replaces: x.Replaces, ReplacedBy: x.ReplacedBy, Version: x.Version}
+	r = InvoiceRow{ID: x.ID, Status: string(x.Status), Lines: toJSON(x.Lines), DueDate: datePtr(x.DueDate), AllowPartial: x.AllowPartial, PaidAmount: x.PaidAmount, DiscountKind: string(x.DiscountKind), DiscountValue: x.DiscountValue, Email: x.Email, MailStatus: string(x.MailStatus), MailError: x.MailError, Penalty: x.Penalty, PenaltyLast: x.PenaltyLast, PenaltyDate: datePtr(x.PenaltyDate), PenaltyCarried: x.PenaltyCarried, CancelReason: x.CancelReason, Replaces: x.Replaces, ReplacedBy: x.ReplacedBy, Version: x.Version}
 	return
 }
 
@@ -61,6 +64,9 @@ func invoiceFromRows(r InvoiceRow) *domain.Invoice {
 	x.PaidAmount = r.PaidAmount
 	x.DiscountKind = domain.DiscountKind(r.DiscountKind)
 	x.DiscountValue = r.DiscountValue
+	x.Email = r.Email
+	x.MailStatus = domain.MailStatus(r.MailStatus)
+	x.MailError = r.MailError
 	x.Penalty = r.Penalty
 	x.PenaltyLast = r.PenaltyLast
 	x.PenaltyDate = dateStrPtr(r.PenaltyDate)

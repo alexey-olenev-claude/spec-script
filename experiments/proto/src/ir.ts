@@ -2,7 +2,7 @@
 // Используется дважды: в $onValidate библиотеки (ошибки в редакторе) и в tsp-to-ir.ts (запись IR).
 
 import { isErrorModel, type Program, type Model, type Type, type Operation } from '@typespec/compiler';
-import { createCelGo, pascal, withInputs, type Scope } from './cel-go.ts';
+import { createCelGo, pascal, withInputs, type Scope, type T } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { storageIR } from './storage-ir.ts';
 
@@ -114,6 +114,7 @@ export function buildIR(program: Program, source = 'tsp') {
       ops.set(`${aggModel.name}.${opName}`, op);
       const cmd: any = { actors: (get('by', op) ?? []).map(name), from: (get('from', op) ?? []).map(name) };
       if (get('to', op)) cmd.to = get('to', op).name;
+      if (has('keepStatus', op)) cmd.keepStatus = true;
       if (has('timer', op)) cmd.timer = true;
       if (has('internalCommand', op)) cmd.internal = true;
       if (has('transactional', op)) cmd.consistency = 'transaction';
@@ -140,7 +141,8 @@ export function buildIR(program: Program, source = 'tsp') {
       const branchNode = (b: any) => decNode(op, 'branch', ([o]) => o?.when === b.when && enumVal(o?.to) === b.to);
       if (!cmd.actors.length) report(`${where}: нет @by`, op);
       if (!cmd.from.length) report(`${where}: нет @from`, op);
-      if (!cmd.to && !cmd.branches) report(`${where}: нужен @to или @branch`, op);
+      if (!cmd.to && !cmd.branches && !cmd.keepStatus) report(`${where}: нужен @to, @keepStatus или @branch`, op);
+      if (cmd.keepStatus && (cmd.to || cmd.branches)) report(`${where}: @keepStatus вместе с @to или @branch`, decNode(op, 'keepStatus'));
       if (cmd.to && cmd.branches) report(`${where}: одновременно @to и @branch`, decNode(op, 'to'));
       if (cmd.set && cmd.branches) report(`${where}: @effect вместе с @branch — используйте set внутри @branch`, decNode(op, 'effect'));
       const check = (s: string, node: any) => { if (s && !states.includes(s)) report(`${where}: состояние ${s} не принадлежит ${aggModel.name}`, node); };
@@ -188,9 +190,9 @@ export function buildIR(program: Program, source = 'tsp') {
   // ---------- CEL: типы и поля проверяются тем же транслятором, что генерирует Go ----------
   if (!problems.length) {
     const cg = createCelGo(withInputs(ir), pascal);
-    const celCheck = (expr: string, scope: Scope, node: any, want?: string) => {
+    const celCheck = (expr: string, scope: Scope, node: any, want?: string, wantT?: T) => {
       try {
-        const t = cg.translate(expr, scope);
+        const t = cg.translate(expr, scope, wantT);
         if (want && cg.goOf(t.type) !== want && want !== '*' + cg.goOf(t.type)) report(`CEL «${expr}»: ожидался ${want}, получено ${cg.goOf(t.type)}`, node);
       } catch (e: any) { report(e.message, node); }
     };
@@ -210,21 +212,21 @@ export function buildIR(program: Program, source = 'tsp') {
         for (const [f, e] of Object.entries<string>(c.set ?? {})) {
           const node = decNode(op, 'effect', ([fl]) => fl === f);
           if (!a.fields[f]) report(`${aName}.${cName}: @effect — у ${aName} нет поля «${f}»`, node);
-          else celCheck(e, sc, node, cg.goOf(cg.fromField(a.fields[f])));
+          else celCheck(e, sc, node, cg.goOf(cg.fromField(a.fields[f])), cg.fromField(a.fields[f]));
         }
         for (const b of c.branches ?? []) {
           const node = decNode(op, 'branch', ([o]) => o?.when === b.when && enumVal(o?.to) === b.to);
           if (b.when) celCheck(b.when, sc, node, 'bool');
           for (const [f, e] of Object.entries<string>(b.set ?? {})) {
             if (!a.fields[f]) report(`${aName}.${cName}: set — у ${aName} нет поля «${f}»`, node);
-            else celCheck(e, sc, node, cg.goOf(cg.fromField(a.fields[f])));
+            else celCheck(e, sc, node, cg.goOf(cg.fromField(a.fields[f])), cg.fromField(a.fields[f]));
           }
           if (b.invokes) {
             const rel = a.relations?.[b.invokes.relation];
             const target = rel && ir.aggregates[rel.aggregate]?.commands[b.invokes.command];
             for (const [p, e] of Object.entries<string>(b.invokes.args ?? {})) {
               if (!target?.params[p]) report(`${aName}.${cName}: у ${b.invokes.command} нет параметра «${p}»`, node);
-              else celCheck(e, sc, node, cg.goOf(cg.fromField(target.params[p])));
+              else celCheck(e, sc, node, cg.goOf(cg.fromField(target.params[p])), cg.fromField(target.params[p]));
             }
             for (const p of Object.keys(target?.params ?? {}))
               if (!(p in (b.invokes.args ?? {})) && !target.params[p].optional) report(`${aName}.${cName}: не передан параметр «${p}» в ${b.invokes.command}`, node);
@@ -232,7 +234,7 @@ export function buildIR(program: Program, source = 'tsp') {
           for (const [f, e] of Object.entries<string>(b.creates?.set ?? {})) {
             const field = ir.aggregates[b.creates.aggregate]?.fields[f];
             if (!field) report(`${aName}.${cName}: у ${b.creates.aggregate} нет поля «${f}»`, node);
-            else celCheck(e, sc, node, cg.goOf(cg.fromField(field)));
+            else celCheck(e, sc, node, cg.goOf(cg.fromField(field)), cg.fromField(field));
           }
         }
         // поля событий: из чего заполняются и совпадает ли тип

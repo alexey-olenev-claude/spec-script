@@ -29,6 +29,9 @@ type InvoiceView struct {
 	PaidAmount     int64             `json:"paidAmount"`
 	DiscountKind   string            `json:"discountKind"`
 	DiscountValue  int64             `json:"discountValue"`
+	Email          *string           `json:"email"`
+	MailStatus     string            `json:"mailStatus"`
+	MailError      *string           `json:"mailError"`
 	Penalty        int64             `json:"penalty"`
 	PenaltyLast    int64             `json:"penaltyLast"`
 	PenaltyDate    *string           `json:"penaltyDate"`
@@ -54,6 +57,9 @@ func invoiceView(x *domain.Invoice) InvoiceView {
 		PaidAmount:     x.PaidAmount,
 		DiscountKind:   string(x.DiscountKind),
 		DiscountValue:  x.DiscountValue,
+		Email:          x.Email,
+		MailStatus:     string(x.MailStatus),
+		MailError:      x.MailError,
 		Penalty:        x.Penalty,
 		PenaltyLast:    x.PenaltyLast,
 		PenaltyDate:    x.PenaltyDate,
@@ -144,6 +150,20 @@ func (r SetDiscountRequest) input() (in domain.SetDiscountInput, err error) {
 	return in, nil
 }
 
+// SetEmailRequest — тело POST /invoices/{id}/set-email.
+type SetEmailRequest struct {
+	Email *string `json:"email"`
+}
+
+func (r SetEmailRequest) input() (in domain.SetEmailInput, err error) {
+	email, err := specrt.Required("email", r.Email)
+	if err != nil {
+		return in, err
+	}
+	in.Email = email
+	return in, nil
+}
+
 // IssueInvoiceRequest — тело POST /invoices/{id}/issue.
 type IssueInvoiceRequest struct {
 	DueDate      *string `json:"dueDate"`
@@ -166,6 +186,7 @@ func (r IssueInvoiceRequest) input() (in domain.IssueInvoiceInput, err error) {
 // ReplaceInvoiceRequest — тело POST /invoices/{id}/replace.
 type ReplaceInvoiceRequest struct {
 	DueDate *string `json:"dueDate"`
+	Email   *string `json:"email"`
 }
 
 func (r ReplaceInvoiceRequest) input() (in domain.ReplaceInvoiceInput, err error) {
@@ -177,6 +198,7 @@ func (r ReplaceInvoiceRequest) input() (in domain.ReplaceInvoiceInput, err error
 	if err = specrt.Date("dueDate", in.DueDate); err != nil {
 		return in, err
 	}
+	in.Email = r.Email
 	return in, nil
 }
 
@@ -191,5 +213,15 @@ func (r CancelInvoiceRequest) input() (in domain.CancelInvoiceInput, err error) 
 		return in, err
 	}
 	in.Reason = reason
+	return in, nil
+}
+
+// ResendInvoiceRequest — тело POST /invoices/{id}/resend.
+type ResendInvoiceRequest struct {
+	Email *string `json:"email"`
+}
+
+func (r ResendInvoiceRequest) input() (in domain.ResendInvoiceInput, err error) {
+	in.Email = r.Email
 	return in, nil
 }

@@ -210,7 +210,7 @@ for (const [agg, b] of Object.entries(routes.bases))
   } };
 for (const r of routes.commands) {
   const c = ir.aggregates[r.agg].commands[r.cmd];
-  const to = [...new Set(branchesOf(c).map((b: any) => b.to))].join(' | ');
+  const to = c.keepStatus ? 'статус не меняется' : [...new Set(branchesOf(c).map((b: any) => b.to))].join(' | ');
   const model = commandErrors(ir, r.agg, r.cmd);
   paths[r.path] = { post: {
     operationId: lower(r.cmd), summary: `${r.cmd}: ${c.from.join(', ')} → ${to}`,

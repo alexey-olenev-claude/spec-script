@@ -70,7 +70,8 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
     return derivedTypes.get(key)!;
   }
 
-  function translate(expr: string, scope: Scope): Out {
+  // want — тип, куда пойдёт значение (поле, параметр): строковый литерал для поля-enum — значение enum ('Sending').
+  function translate(expr: string, scope: Scope, want?: T): Out {
     const fail = (msg: string): never => { throw new Error(`CEL «${expr}»: ${msg}`); };
     const wrap = (o: Out) => (o.binary ? `(${o.code})` : o.code);
 
@@ -237,8 +238,10 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
       }
     }
 
-    let ast;
+    let ast: any;
     try { ast = parse(expr).ast; } catch (e: any) { fail(`синтаксис: ${e.message.split('\n')[0]}`); }
+    const target = want?.k === 'ptr' ? want.of : want;
+    if (target?.k === 'enum' && ast.op === 'value' && typeof ast.args === 'string') return { code: literalAs(ast, target), type: target };
     return go(ast);
   }
 

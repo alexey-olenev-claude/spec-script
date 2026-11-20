@@ -13,6 +13,9 @@ enum InvoiceStatus { Draft, Issued, PartiallyPaid, Overdue, Paid, Cancelled }
 /** Скидка на счёт: нет, суммой или процентом от суммы строк. */
 enum DiscountKind { None, Amount, Percent }
 
+/** Отправка счёта клиенту: нет (черновик), отправляется, отправлен, не удалось. */
+enum MailStatus { None, Sending, Sent, Failed }
+
 model InvoiceLine {
   product: string;
   amount: int64;
@@ -43,11 +46,13 @@ model InvoiceLine {
 @invariant("inv-fixed-discount-no-partial", "!(self.allowPartial && self.discountKind == 'Amount')")
 @invariant("inv-issued-positive", "self.status in ['Draft', 'Cancelled'] || self.total > 0")
 @invariant("inv-cancel-reason", "(self.status == 'Cancelled') == has(self.cancelReason)")
+@invariant("inv-mail-draft", "self.status != 'Draft' || self.mailStatus == 'None'")
+@invariant("inv-mail-issued", "self.mailStatus != 'None' || self.status in ['Draft', 'Cancelled']")
 @invariant("inv-penalty-nonneg", "self.penalty >= 0 && self.penaltyLast >= 0 && self.penaltyCarried >= 0")
 @invariant("inv-penalty-cap", "self.penalty <= self.penaltyBase")
 @invariant("inv-penalty-overdue", "self.status in ['Overdue', 'Cancelled'] || (self.penalty == 0 && self.penaltyLast == 0 && !has(self.penaltyDate))")
-@sample(#{ id: "inv-1", lines: #[#{ product: "Консультация", amount: 1000 }], dueDate: "2026-12-01", allowPartial: false, paidAmount: 0, discountKind: DiscountKind.None, discountValue: 0, penalty: 0, penaltyLast: 0, penaltyCarried: 0 })
-@sampleFor(InvoiceStatus.Draft, #{ dueDate: null })
+@sample(#{ id: "inv-1", lines: #[#{ product: "Консультация", amount: 1000 }], dueDate: "2026-12-01", allowPartial: false, paidAmount: 0, discountKind: DiscountKind.None, discountValue: 0, penalty: 0, penaltyLast: 0, penaltyCarried: 0, email: "client@example.com", mailStatus: MailStatus.Sent })
+@sampleFor(InvoiceStatus.Draft, #{ dueDate: null, mailStatus: MailStatus.None })
 @sampleFor(InvoiceStatus.PartiallyPaid, #{ allowPartial: true, paidAmount: 400 })
 @sampleFor(InvoiceStatus.Paid, #{ paidAmount: 1000 })
 @sampleFor(InvoiceStatus.Cancelled, #{ cancelReason: "ошибка в счёте" })
@@ -64,6 +69,12 @@ model Invoice {
   discountKind: DiscountKind;
   /** Сумма скидки или процент от суммы строк (округляется вниз); без скидки — 0. */
   discountValue: int64;
+  /** Email клиента: указывается в черновике; у счетов, выставленных до появления отправки, может не быть. */
+  email?: string;
+  /** Отправка счёта клиенту. */
+  mailStatus: MailStatus;
+  /** Причина последней неудачной отправки (после успешной остаётся как история). */
+  mailError?: string;
   /** Пени за просрочку этого счёта; у отменённого — история, долга нет. */
   penalty: int64;
   /** Последнее начисление пеней. */
@@ -103,6 +114,17 @@ interface InvoiceCommands {
   @emits(DiscountSet)
   SetDiscount(kind: DiscountKind, value: int64): void;
 
+  /** Email клиента, на который уйдёт счёт. */
+  @by(Actor.Accountant)
+  @from(InvoiceStatus.Draft) @to(InvoiceStatus.Draft)
+  @forbidden(InvoiceStatus.Issued, InvoiceLocked)
+  @forbidden(InvoiceStatus.PartiallyPaid, InvoiceLocked)
+  @forbidden(InvoiceStatus.Overdue, InvoiceLocked)
+  @guard("size(input.email) > 0", EmailRequired)
+  @effect("email", "input.email")
+  SetEmail(email: string): void;
+
+  /** Выставить счёт; письмо с PDF уходит клиенту следом. */
   @by(Actor.Accountant)
   @from(InvoiceStatus.Draft) @to(InvoiceStatus.Issued)
   @forbidden(InvoiceStatus.Issued, AlreadyIssued)
@@ -111,26 +133,34 @@ interface InvoiceCommands {
   @guard("size(self.lines) > 0", InvoiceEmpty)
   @guard("self.total > 0", InvoiceZeroTotal)
   @guard("!input.allowPartial || self.discountKind != 'Amount'", FixedDiscountNoPartial)
-  @emits(InvoiceIssued)
+  @guard("has(self.email)", EmailRequired)
+  @effect("dueDate", "input.dueDate")
+  @effect("allowPartial", "input.allowPartial")
+  @effect("mailStatus", "'Sending'")
+  @emits(InvoiceIssued, InvoiceMailRequested)
   IssueInvoice(dueDate: plainDate, allowPartial: boolean): void;
 
   /**
    * Новый счёт отменяет просроченный и ссылается на него. Выставленный заменять нельзя: по нему может идти оплата.
    * Новый счёт — на полную сумму, уже оплаченное засчитывается в него. Скидка переходит как есть.
+   * Новый счёт уходит клиенту на тот же email или на указанный.
    */
   @by(Actor.Accountant)
   @from(InvoiceStatus.Overdue)
   @forbidden(InvoiceStatus.Draft, NotOverdue)
   @forbidden(InvoiceStatus.Issued, NotOverdue)
   @forbidden(InvoiceStatus.PartiallyPaid, NotOverdue)
+  @guard("has(input.email) || has(self.email)", EmailRequired)
+  @guard("!has(input.email) || size(input.email) > 0", EmailRequired)
   @transactional
   @branch(#{
     when: "self.paidAmount == 0",
     to: InvoiceStatus.Cancelled,
     creates: #{ aggregate: "Invoice", status: InvoiceStatus.Issued,
                 link: "replaces", backlink: "replacedBy", copy: #["lines", "allowPartial", "discountKind", "discountValue"],
-                set: #{ penaltyCarried: "self.penaltyCarried + self.penalty" },
-                emits: #["InvoiceIssued"] },
+                set: #{ penaltyCarried: "self.penaltyCarried + self.penalty", dueDate: "input.dueDate", mailStatus: "'Sending'",
+                        email: "has(input.email) ? input.email : (has(self.email) ? self.email : '')" },
+                emits: #["InvoiceIssued", "InvoiceMailRequested"] },
     set: #{ cancelReason: "'заменён'" },
     emits: #["InvoiceReplaced"],
   })
@@ -138,12 +168,13 @@ interface InvoiceCommands {
     to: InvoiceStatus.Cancelled,
     creates: #{ aggregate: "Invoice", status: InvoiceStatus.PartiallyPaid,
                 link: "replaces", backlink: "replacedBy", copy: #["lines", "allowPartial", "paidAmount", "discountKind", "discountValue"],
-                set: #{ penaltyCarried: "self.penaltyCarried + self.penalty" },
-                emits: #["InvoiceIssued"] },
+                set: #{ penaltyCarried: "self.penaltyCarried + self.penalty", dueDate: "input.dueDate", mailStatus: "'Sending'",
+                        email: "has(input.email) ? input.email : (has(self.email) ? self.email : '')" },
+                emits: #["InvoiceIssued", "InvoiceMailRequested"] },
     set: #{ cancelReason: "'заменён'" },
     emits: #["InvoiceReplaced"],
   })
-  ReplaceInvoice(dueDate: plainDate): void;
+  ReplaceInvoice(dueDate: plainDate, email?: string): void;
 
   /** Зачислить сумму в счёт. Вызывается из Payment.ProcessPayment. */
   @by(Actor.System) @internalCommand
@@ -179,6 +210,37 @@ interface InvoiceCommands {
   @from(InvoiceStatus.Issued, InvoiceStatus.PartiallyPaid) @to(InvoiceStatus.Overdue)
   @emits(InvoiceOverdue)
   MarkOverdue(): void;
+
+  /** Отправить счёт клиенту ещё раз — в том числе на новый email. */
+  @by(Actor.Accountant)
+  @from(InvoiceStatus.Issued, InvoiceStatus.PartiallyPaid, InvoiceStatus.Overdue) @keepStatus
+  @forbidden(InvoiceStatus.Draft, NotIssued)
+  @guard("self.mailStatus != 'Sending'", AlreadySending)
+  @guard("has(input.email) || has(self.email)", EmailRequired)
+  @guard("!has(input.email) || size(input.email) > 0", EmailRequired)
+  @effect("email", "has(input.email) ? input.email : (has(self.email) ? self.email : '')")
+  @effect("mailStatus", "'Sending'")
+  @emits(InvoiceMailRequested)
+  ResendInvoice(email?: string): void;
+
+  /** Письмо со счётом отправлено. Вызывает отправка (impl); счёт к этому времени мог быть оплачен или отменён. */
+  @by(Actor.System)
+  @from(InvoiceStatus.Issued, InvoiceStatus.PartiallyPaid, InvoiceStatus.Overdue, InvoiceStatus.Paid, InvoiceStatus.Cancelled) @keepStatus
+  @forbidden(InvoiceStatus.Draft, NotIssued)
+  @guard("self.mailStatus == 'Sending'", NotSending)
+  @effect("mailStatus", "'Sent'")
+  @emits(InvoiceMailSent)
+  MarkMailSent(): void;
+
+  /** Отправить не удалось — после всех повторов. */
+  @by(Actor.System)
+  @from(InvoiceStatus.Issued, InvoiceStatus.PartiallyPaid, InvoiceStatus.Overdue, InvoiceStatus.Paid, InvoiceStatus.Cancelled) @keepStatus
+  @forbidden(InvoiceStatus.Draft, NotIssued)
+  @guard("self.mailStatus == 'Sending'", NotSending)
+  @effect("mailStatus", "'Failed'")
+  @effect("mailError", "input.reason")
+  @emits(InvoiceMailFailed)
+  MarkMailFailed(reason: string): void;
 
   /**
    * Пени за день просрочки: 0,1% неоплаченного долга по строкам (после скидки, без пеней), вниз до копейки.
@@ -290,6 +352,9 @@ interface RefundCommands {
 @event model InvoicePartiallyPaid { invoiceId: string; paidAmount: int64; remaining: int64; }
 @event model InvoiceCancelled { invoiceId: string; cancelReason: string; }
 @event model InvoiceOverdue { invoiceId: string; remaining: int64; }
+@event model InvoiceMailRequested { invoiceId: string; email: string; }
+@event model InvoiceMailSent { invoiceId: string; email: string; }
+@event model InvoiceMailFailed { invoiceId: string; email: string; reason: string; }
 @event model PenaltyAccrued { invoiceId: string; day: plainDate; penaltyLast: int64; penalty: int64; }
 @event model PaymentApplied { paymentId: string; invoiceId: string; amount: int64; }
 @event model PaymentRejected { paymentId: string; invoiceId: string; amount: int64; }
@@ -316,4 +381,7 @@ interface RefundCommands {
 @error model InvoiceZeroTotal {}
 @error model FixedDiscountNoPartial {}
 @error model PenaltyNotDue {}
+@error model EmailRequired {}
+@error model AlreadySending {}
+@error model NotSending {}
 @error model PenaltyAlreadyAccrued {}

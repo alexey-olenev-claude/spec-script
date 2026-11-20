@@ -3,8 +3,10 @@ module specdev/billing
 go 1.27
 
 require (
+	github.com/go-pdf/fpdf v0.9.0
 	github.com/jackc/pgx/v5 v5.12.0
 	github.com/twmb/franz-go v1.18.1
+	golang.org/x/image v0.23.0
 )
 
 require (

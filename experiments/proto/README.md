@@ -23,7 +23,7 @@ Go-часть (`go/`):
 | `go/api/zz_*` | эмиттер (`src/emit-http.ts`) | HTTP: DTO запросов и представления агрегатов, маршруты на `net/http`, `ETag`/`If-Match`, OpenAPI (`zz_openapi.json`) |
 | `go/kafka/zz_*` | эмиттер (`src/emit-events.ts`) | источник и тема для каждого агрегата; контракт событий AsyncAPI (`zz_asyncapi.json`) |
 | `go/tests/zz_scenarios_test.go` | эмиттер | по тесту на каждый сценарий; хранилище — в памяти или Postgres (`SPEC_PG_URL`); вызов — напрямую или через HTTP (`SPEC_VIA=http`) |
-| `go/impl/` | агент | эффекты: что команда меняет в данных (`InvoiceEffects`) |
+| `go/impl/` | агент | эффекты, которые модель не описывает (`InvoiceEffects`); `impl/mail` — отправка счёта клиенту: PDF, письмо, повторы, получатель событий из Kafka |
 | `go/specrt/`, `go/tests/harness_test.go`, `go/tests/http_test.go` | один раз руками | рантайм (CEL, ошибки, события и их конверт, HTTP) и помощники тестов; границы HTTP |
 | `go/pg/relay.go`, `go/pg/migrate.go`, `go/kafka/kafka.go` | один раз руками | доставка из outbox (`pg.Relay`), миграции, отправка в Kafka |
 

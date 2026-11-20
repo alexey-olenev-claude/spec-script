@@ -66,6 +66,9 @@ func checkInvoice(x *Invoice) error {
 	if !(specrt.OneOf(x.DiscountKind, DiscountKindNone, DiscountKindAmount, DiscountKindPercent)) {
 		return &specrt.InvariantError{Aggregate: "Invoice", ID: "enum-discountKind"}
 	}
+	if !(specrt.OneOf(x.MailStatus, MailStatusNone, MailStatusSending, MailStatusSent, MailStatusFailed)) {
+		return &specrt.InvariantError{Aggregate: "Invoice", ID: "enum-mailStatus"}
+	}
 	// self.lines.all(l, l.amount >= 0)
 	if !(specrt.All(x.Lines, func(l InvoiceLine) bool { return l.Amount >= 0 })) {
 		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-amount-nonneg"}
@@ -126,6 +129,14 @@ func checkInvoice(x *Invoice) error {
 	if !((x.Status == InvoiceStatusCancelled) == (x.CancelReason != nil)) {
 		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-cancel-reason"}
 	}
+	// self.status != 'Draft' || self.mailStatus == 'None'
+	if !((x.Status != InvoiceStatusDraft) || (x.MailStatus == MailStatusNone)) {
+		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-mail-draft"}
+	}
+	// self.mailStatus != 'None' || self.status in ['Draft', 'Cancelled']
+	if !((x.MailStatus != MailStatusNone) || (x.Status == InvoiceStatusDraft || x.Status == InvoiceStatusCancelled)) {
+		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-mail-issued"}
+	}
 	// self.penalty >= 0 && self.penaltyLast >= 0 && self.penaltyCarried >= 0
 	if !(((x.Penalty >= 0) && (x.PenaltyLast >= 0)) && (x.PenaltyCarried >= 0)) {
 		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-penalty-nonneg"}
@@ -144,10 +155,10 @@ func checkInvoice(x *Invoice) error {
 // SampleInvoice — образец агрегата в нужном статусе (база + отличия для статуса).
 func SampleInvoice(status InvoiceStatus) *Invoice {
 	x := &Invoice{}
-	mustJSON(x, `{"id":"inv-1","lines":[{"product":"Консультация","amount":1000}],"dueDate":"2026-12-01","allowPartial":false,"paidAmount":0,"discountKind":"None","discountValue":0,"penalty":0,"penaltyLast":0,"penaltyCarried":0}`)
+	mustJSON(x, `{"id":"inv-1","lines":[{"product":"Консультация","amount":1000}],"dueDate":"2026-12-01","allowPartial":false,"paidAmount":0,"discountKind":"None","discountValue":0,"penalty":0,"penaltyLast":0,"penaltyCarried":0,"email":"client@example.com","mailStatus":"Sent"}`)
 	switch status {
 	case InvoiceStatusDraft:
-		mustJSON(x, `{"dueDate":null}`)
+		mustJSON(x, `{"dueDate":null,"mailStatus":"None"}`)
 	case InvoiceStatusPartiallyPaid:
 		mustJSON(x, `{"allowPartial":true,"paidAmount":400}`)
 	case InvoiceStatusPaid:
@@ -310,6 +321,70 @@ func (s *Service) setDiscount(ctx context.Context, st Store, actor Actor, x *Inv
 	return out, nil
 }
 
+type SetEmailInput struct {
+	Email string `json:"email"`
+}
+
+// SetEmail: Draft → Draft.
+func (s *Service) SetEmail(ctx context.Context, actor Actor, id string, in SetEmailInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
+		x, err := st.Invoices().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		out, err := s.setEmail(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		res = *out
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	return res, err
+}
+
+func (s *Service) setEmail(ctx context.Context, st Store, actor Actor, x *Invoice, in SetEmailInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor, ActorAccountant) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case InvoiceStatusDraft:
+	case InvoiceStatusIssued, InvoiceStatusPartiallyPaid, InvoiceStatusOverdue:
+		return nil, ErrInvoiceLocked
+	case InvoiceStatusPaid, InvoiceStatusCancelled:
+		return nil, ErrInvalidState
+	default:
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
+	}
+
+	// size(input.email) > 0
+	if !(int64(len(in.Email)) > 0) {
+		return nil, ErrEmailRequired
+	}
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	var setEmail string = in.Email // email = input.email
+	x.Email = specrt.Ptr(setEmail)
+	x.Status = InvoiceStatusDraft
+
+	if err := checkInvoice(x); err != nil {
+		return nil, err
+	}
+	if err := st.Invoices().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 type IssueInvoiceInput struct {
 	DueDate      string `json:"dueDate"`
 	AllowPartial bool   `json:"allowPartial"`
@@ -362,14 +437,22 @@ func (s *Service) issueInvoice(ctx context.Context, st Store, actor Actor, x *In
 	if !(!in.AllowPartial || (x.DiscountKind != DiscountKindAmount)) {
 		return nil, ErrFixedDiscountNoPartial
 	}
+	// has(self.email)
+	if !(x.Email != nil) {
+		return nil, ErrEmailRequired
+	}
 	out := &specrt.Outcome{}
 	var created []func() error
 
-	if err := s.fx.Invoice.IssueInvoice(x, in); err != nil {
-		return nil, err
-	}
+	var setDueDate string = in.DueDate               // dueDate = input.dueDate
+	var setAllowPartial bool = in.AllowPartial       // allowPartial = input.allowPartial
+	var setMailStatus MailStatus = MailStatusSending // mailStatus = 'Sending'
+	x.DueDate = specrt.Ptr(setDueDate)
+	x.AllowPartial = setAllowPartial
+	x.MailStatus = setMailStatus
 	x.Status = InvoiceStatusIssued
 	out.Events = append(out.Events, specrt.Event{Name: "InvoiceIssued", Aggregate: "Invoice", ID: x.ID, Data: InvoiceIssued{InvoiceID: x.ID, Total: x.Total(), DueDate: specrt.Deref(x.DueDate), AllowPartial: x.AllowPartial}})
+	out.Events = append(out.Events, specrt.Event{Name: "InvoiceMailRequested", Aggregate: "Invoice", ID: x.ID, Data: InvoiceMailRequested{InvoiceID: x.ID, Email: specrt.Deref(x.Email)}})
 
 	if err := checkInvoice(x); err != nil {
 		return nil, err
@@ -386,7 +469,8 @@ func (s *Service) issueInvoice(ctx context.Context, st Store, actor Actor, x *In
 }
 
 type ReplaceInvoiceInput struct {
-	DueDate string `json:"dueDate"`
+	DueDate string  `json:"dueDate"`
+	Email   *string `json:"email,omitempty"`
 }
 
 // ReplaceInvoice: Overdue → Cancelled | Cancelled.
@@ -424,6 +508,14 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
+	// has(input.email) || has(self.email)
+	if !((in.Email != nil) || (x.Email != nil)) {
+		return nil, ErrEmailRequired
+	}
+	// !has(input.email) || size(input.email) > 0
+	if !((in.Email == nil) || (int64(len((*in.Email))) > 0)) {
+		return nil, ErrEmailRequired
+	}
 	out := &specrt.Outcome{}
 	var created []func() error
 
@@ -438,9 +530,19 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 		n.DiscountKind = *specrt.Clone(&x.DiscountKind)
 		n.DiscountValue = *specrt.Clone(&x.DiscountValue)
 		n.PenaltyCarried = x.PenaltyCarried + x.Penalty // self.penaltyCarried + self.penalty
-		if err := s.fx.Invoice.ReplaceInvoice(x, n, in); err != nil {
-			return nil, err
-		}
+		n.DueDate = specrt.Ptr(in.DueDate)              // input.dueDate
+		n.MailStatus = MailStatusSending                // 'Sending'
+		n.Email = specrt.Ptr(func() string {
+			if in.Email != nil {
+				return (*in.Email)
+			}
+			return func() string {
+				if x.Email != nil {
+					return (*x.Email)
+				}
+				return ""
+			}()
+		}()) // has(input.email) ? input.email : (has(self.email) ? self.email : '')
 		x.ReplacedBy = &n.ID
 		if err := checkInvoice(n); err != nil {
 			return nil, err
@@ -451,6 +553,7 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 		x.Status = InvoiceStatusCancelled
 		out.Events = append(out.Events, specrt.Event{Name: "InvoiceReplaced", Aggregate: "Invoice", ID: x.ID, Data: InvoiceReplaced{InvoiceID: x.ID, ReplacedBy: specrt.Deref(x.ReplacedBy)}})
 		out.Events = append(out.Events, specrt.Event{Name: "InvoiceIssued", Aggregate: "Invoice", ID: n.ID, Data: InvoiceIssued{InvoiceID: n.ID, Total: n.Total(), DueDate: specrt.Deref(n.DueDate), AllowPartial: n.AllowPartial}})
+		out.Events = append(out.Events, specrt.Event{Name: "InvoiceMailRequested", Aggregate: "Invoice", ID: n.ID, Data: InvoiceMailRequested{InvoiceID: n.ID, Email: specrt.Deref(n.Email)}})
 	default:
 		var setCancelReason string = "заменён" // cancelReason = 'заменён'
 		n := &Invoice{Status: InvoiceStatusPartiallyPaid}
@@ -462,9 +565,19 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 		n.DiscountKind = *specrt.Clone(&x.DiscountKind)
 		n.DiscountValue = *specrt.Clone(&x.DiscountValue)
 		n.PenaltyCarried = x.PenaltyCarried + x.Penalty // self.penaltyCarried + self.penalty
-		if err := s.fx.Invoice.ReplaceInvoice(x, n, in); err != nil {
-			return nil, err
-		}
+		n.DueDate = specrt.Ptr(in.DueDate)              // input.dueDate
+		n.MailStatus = MailStatusSending                // 'Sending'
+		n.Email = specrt.Ptr(func() string {
+			if in.Email != nil {
+				return (*in.Email)
+			}
+			return func() string {
+				if x.Email != nil {
+					return (*x.Email)
+				}
+				return ""
+			}()
+		}()) // has(input.email) ? input.email : (has(self.email) ? self.email : '')
 		x.ReplacedBy = &n.ID
 		if err := checkInvoice(n); err != nil {
 			return nil, err
@@ -475,6 +588,7 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 		x.Status = InvoiceStatusCancelled
 		out.Events = append(out.Events, specrt.Event{Name: "InvoiceReplaced", Aggregate: "Invoice", ID: x.ID, Data: InvoiceReplaced{InvoiceID: x.ID, ReplacedBy: specrt.Deref(x.ReplacedBy)}})
 		out.Events = append(out.Events, specrt.Event{Name: "InvoiceIssued", Aggregate: "Invoice", ID: n.ID, Data: InvoiceIssued{InvoiceID: n.ID, Total: n.Total(), DueDate: specrt.Deref(n.DueDate), AllowPartial: n.AllowPartial}})
+		out.Events = append(out.Events, specrt.Event{Name: "InvoiceMailRequested", Aggregate: "Invoice", ID: n.ID, Data: InvoiceMailRequested{InvoiceID: n.ID, Email: specrt.Deref(n.Email)}})
 	}
 
 	if err := checkInvoice(x); err != nil {
@@ -682,6 +796,215 @@ func (s *Service) markOverdue(ctx context.Context, st Store, actor Actor, x *Inv
 
 	x.Status = InvoiceStatusOverdue
 	out.Events = append(out.Events, specrt.Event{Name: "InvoiceOverdue", Aggregate: "Invoice", ID: x.ID, Data: InvoiceOverdue{InvoiceID: x.ID, Remaining: x.Remaining()}})
+
+	if err := checkInvoice(x); err != nil {
+		return nil, err
+	}
+	if err := st.Invoices().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+type ResendInvoiceInput struct {
+	Email *string `json:"email,omitempty"`
+}
+
+// ResendInvoice: Issued, PartiallyPaid, Overdue → статус не меняется.
+func (s *Service) ResendInvoice(ctx context.Context, actor Actor, id string, in ResendInvoiceInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
+		x, err := st.Invoices().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		out, err := s.resendInvoice(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		res = *out
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	return res, err
+}
+
+func (s *Service) resendInvoice(ctx context.Context, st Store, actor Actor, x *Invoice, in ResendInvoiceInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor, ActorAccountant) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case InvoiceStatusIssued, InvoiceStatusPartiallyPaid, InvoiceStatusOverdue:
+	case InvoiceStatusDraft:
+		return nil, ErrNotIssued
+	case InvoiceStatusPaid, InvoiceStatusCancelled:
+		return nil, ErrInvalidState
+	default:
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
+	}
+
+	// self.mailStatus != 'Sending'
+	if !(x.MailStatus != MailStatusSending) {
+		return nil, ErrAlreadySending
+	}
+	// has(input.email) || has(self.email)
+	if !((in.Email != nil) || (x.Email != nil)) {
+		return nil, ErrEmailRequired
+	}
+	// !has(input.email) || size(input.email) > 0
+	if !((in.Email == nil) || (int64(len((*in.Email))) > 0)) {
+		return nil, ErrEmailRequired
+	}
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	var setEmail string = func() string {
+		if in.Email != nil {
+			return (*in.Email)
+		}
+		return func() string {
+			if x.Email != nil {
+				return (*x.Email)
+			}
+			return ""
+		}()
+	}() // email = has(input.email) ? input.email : (has(self.email) ? self.email : '')
+	var setMailStatus MailStatus = MailStatusSending // mailStatus = 'Sending'
+	x.Email = specrt.Ptr(setEmail)
+	x.MailStatus = setMailStatus
+	out.Events = append(out.Events, specrt.Event{Name: "InvoiceMailRequested", Aggregate: "Invoice", ID: x.ID, Data: InvoiceMailRequested{InvoiceID: x.ID, Email: specrt.Deref(x.Email)}})
+
+	if err := checkInvoice(x); err != nil {
+		return nil, err
+	}
+	if err := st.Invoices().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+type MarkMailSentInput struct {
+}
+
+// MarkMailSent: Issued, PartiallyPaid, Overdue, Paid, Cancelled → статус не меняется.
+func (s *Service) MarkMailSent(ctx context.Context, actor Actor, id string, in MarkMailSentInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
+		x, err := st.Invoices().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		out, err := s.markMailSent(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		res = *out
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	return res, err
+}
+
+func (s *Service) markMailSent(ctx context.Context, st Store, actor Actor, x *Invoice, in MarkMailSentInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor, ActorSystem) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case InvoiceStatusIssued, InvoiceStatusPartiallyPaid, InvoiceStatusOverdue, InvoiceStatusPaid, InvoiceStatusCancelled:
+	case InvoiceStatusDraft:
+		return nil, ErrNotIssued
+	default:
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
+	}
+
+	// self.mailStatus == 'Sending'
+	if !(x.MailStatus == MailStatusSending) {
+		return nil, ErrNotSending
+	}
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	var setMailStatus MailStatus = MailStatusSent // mailStatus = 'Sent'
+	x.MailStatus = setMailStatus
+	out.Events = append(out.Events, specrt.Event{Name: "InvoiceMailSent", Aggregate: "Invoice", ID: x.ID, Data: InvoiceMailSent{InvoiceID: x.ID, Email: specrt.Deref(x.Email)}})
+
+	if err := checkInvoice(x); err != nil {
+		return nil, err
+	}
+	if err := st.Invoices().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+type MarkMailFailedInput struct {
+	Reason string `json:"reason"`
+}
+
+// MarkMailFailed: Issued, PartiallyPaid, Overdue, Paid, Cancelled → статус не меняется.
+func (s *Service) MarkMailFailed(ctx context.Context, actor Actor, id string, in MarkMailFailedInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
+		x, err := st.Invoices().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		out, err := s.markMailFailed(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		res = *out
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	return res, err
+}
+
+func (s *Service) markMailFailed(ctx context.Context, st Store, actor Actor, x *Invoice, in MarkMailFailedInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor, ActorSystem) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case InvoiceStatusIssued, InvoiceStatusPartiallyPaid, InvoiceStatusOverdue, InvoiceStatusPaid, InvoiceStatusCancelled:
+	case InvoiceStatusDraft:
+		return nil, ErrNotIssued
+	default:
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
+	}
+
+	// self.mailStatus == 'Sending'
+	if !(x.MailStatus == MailStatusSending) {
+		return nil, ErrNotSending
+	}
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	var setMailStatus MailStatus = MailStatusFailed // mailStatus = 'Failed'
+	var setMailError string = in.Reason             // mailError = input.reason
+	x.MailStatus = setMailStatus
+	x.MailError = specrt.Ptr(setMailError)
+	out.Events = append(out.Events, specrt.Event{Name: "InvoiceMailFailed", Aggregate: "Invoice", ID: x.ID, Data: InvoiceMailFailed{InvoiceID: x.ID, Email: specrt.Deref(x.Email), Reason: in.Reason}})
 
 	if err := checkInvoice(x); err != nil {
 		return nil, err

@@ -18,7 +18,8 @@ const files = scenPaths.map(p => ({ path: p, ...loadScenarios(p) }));
 
 let errors = 0;
 const fail = (id: string, msg: string) => { errors++; console.log(`  ✖ ${id}: ${msg}`); };
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+// null в сценарии — «поля нет» (необязательное поле без значения)
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 type World = Record<string, Dict>; // тип агрегата -> его состояние в сценарии
 
@@ -40,7 +41,7 @@ function reachable(agg: Aggregate): Set<string> {
     const s = queue.shift()!;
     for (const c of Object.values(agg.commands))
       if (c.from.includes(s))
-        for (const b of branchesOf(c)) if (!seen.has(b.to)) { seen.add(b.to); queue.push(b.to); }
+        for (const b of branchesOf(c)) if (b.to && !seen.has(b.to)) { seen.add(b.to); queue.push(b.to); }
   }
   return seen;
 }
@@ -124,7 +125,7 @@ function run(world: World, type: string, cmdName: string, args: Dict): Outcome {
   const branch = all[i];
 
   const next: World = structuredClone(world);
-  next[type] = { ...state, [agg.stateField]: branch.to };
+  next[type] = { ...state, [agg.stateField]: branch.to ?? state[agg.stateField] };
   // эффекты считаются по состоянию до команды
   const effects = Object.fromEntries(Object.entries(branch.set ?? {}).map(([f, e]) => [f, celValue(e, c)]));
   Object.assign(next[type], effects);

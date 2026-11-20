@@ -29,7 +29,7 @@ step "Эволюция: модель совпадает со снимком по
 node src/evolve.ts --check
 
 step "Go: vet + тесты из сценариев"
-(cd go && go vet ./... && go test -count=1 ./...)
+(cd go && go vet ./... && go test -p 1 -count=1 ./...)
 
 step "Сценарии через HTTP (DTO, коды ответов, представления)"
 (cd go && SPEC_VIA=http go test -count=1 ./tests/)
@@ -42,10 +42,10 @@ if [ -n "${SPEC_PG_URL:-}" ] || docker_ok; then
   # -p 1: пакеты делят одну базу и очищают таблицы
   (cd go && SPEC_PG_URL="$url" go test -p 1 -count=1 ./tests/ ./pg/ && SPEC_VIA=http SPEC_PG_URL="$url" go test -count=1 ./tests/)
 
-  step "Kafka (Docker, Redpanda): команда -> outbox -> Relay -> Kafka -> получатель"
+  step "Kafka (Docker, Redpanda): команда -> outbox -> Relay -> Kafka -> получатель; выставление -> письмо с PDF"
   if [ -n "${SPEC_KAFKA_BROKERS:-}" ] || docker_ok; then
     brokers="${SPEC_KAFKA_BROKERS:-$(scripts/kafka.sh)}"
-    (cd go && SPEC_PG_URL="$url" SPEC_KAFKA_BROKERS="$brokers" go test -count=1 -run TestDeliveryEndToEnd -v ./kafka/ | grep -E '^(--- |ok|FAIL)')
+    (cd go && SPEC_PG_URL="$url" SPEC_KAFKA_BROKERS="$brokers" go test -p 1 -count=1 -run EndToEnd -v ./kafka/ ./impl/mail/ | grep -E '^(--- |ok|FAIL)')
   else
     echo "пропущено: нет Docker и SPEC_KAFKA_BROKERS"
   fi

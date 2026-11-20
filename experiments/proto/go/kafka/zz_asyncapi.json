@@ -20,6 +20,9 @@
         "InvoiceIssued": {
           "$ref": "#/components/messages/InvoiceIssued"
         },
+        "InvoiceMailRequested": {
+          "$ref": "#/components/messages/InvoiceMailRequested"
+        },
         "InvoiceReplaced": {
           "$ref": "#/components/messages/InvoiceReplaced"
         },
@@ -34,6 +37,12 @@
         },
         "InvoiceOverdue": {
           "$ref": "#/components/messages/InvoiceOverdue"
+        },
+        "InvoiceMailSent": {
+          "$ref": "#/components/messages/InvoiceMailSent"
+        },
+        "InvoiceMailFailed": {
+          "$ref": "#/components/messages/InvoiceMailFailed"
         },
         "PenaltyAccrued": {
           "$ref": "#/components/messages/PenaltyAccrued"
@@ -82,6 +91,9 @@
           "$ref": "#/channels/invoice/messages/InvoiceIssued"
         },
         {
+          "$ref": "#/channels/invoice/messages/InvoiceMailRequested"
+        },
+        {
           "$ref": "#/channels/invoice/messages/InvoiceReplaced"
         },
         {
@@ -95,6 +107,12 @@
         },
         {
           "$ref": "#/channels/invoice/messages/InvoiceOverdue"
+        },
+        {
+          "$ref": "#/channels/invoice/messages/InvoiceMailSent"
+        },
+        {
+          "$ref": "#/channels/invoice/messages/InvoiceMailFailed"
         },
         {
           "$ref": "#/channels/invoice/messages/PenaltyAccrued"
@@ -222,6 +240,36 @@
           ]
         }
       },
+      "InvoiceMailRequested": {
+        "name": "InvoiceMailRequested",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "InvoiceMailRequested"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "InvoiceMailRequested"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/InvoiceMailRequested"
+                }
+              }
+            }
+          ]
+        }
+      },
       "InvoiceCancelled": {
         "name": "InvoiceCancelled",
         "contentType": "application/json",
@@ -276,6 +324,66 @@
                 },
                 "data": {
                   "$ref": "#/components/schemas/InvoiceOverdue"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "InvoiceMailSent": {
+        "name": "InvoiceMailSent",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "InvoiceMailSent"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "InvoiceMailSent"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/InvoiceMailSent"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "InvoiceMailFailed": {
+        "name": "InvoiceMailFailed",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "InvoiceMailFailed"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "InvoiceMailFailed"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/InvoiceMailFailed"
                 }
               }
             }
@@ -638,6 +746,22 @@
           }
         }
       },
+      "InvoiceMailRequested": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "invoiceId",
+          "email"
+        ],
+        "properties": {
+          "invoiceId": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          }
+        }
+      },
       "InvoiceCancelled": {
         "type": "object",
         "additionalProperties": false,
@@ -668,6 +792,42 @@
           "remaining": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "InvoiceMailSent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "invoiceId",
+          "email"
+        ],
+        "properties": {
+          "invoiceId": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          }
+        }
+      },
+      "InvoiceMailFailed": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "invoiceId",
+          "email",
+          "reason"
+        ],
+        "properties": {
+          "invoiceId": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
           }
         }
       },

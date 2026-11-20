@@ -24,6 +24,12 @@ type InvoiceIssued struct {
 	AllowPartial bool   `json:"allowPartial"`
 }
 
+// InvoiceMailRequested — данные события (поле Data у Event).
+type InvoiceMailRequested struct {
+	InvoiceID string `json:"invoiceId"`
+	Email     string `json:"email"`
+}
+
 // InvoiceCancelled — данные события (поле Data у Event).
 type InvoiceCancelled struct {
 	InvoiceID    string `json:"invoiceId"`
@@ -34,6 +40,19 @@ type InvoiceCancelled struct {
 type InvoiceOverdue struct {
 	InvoiceID string `json:"invoiceId"`
 	Remaining int64  `json:"remaining"`
+}
+
+// InvoiceMailSent — данные события (поле Data у Event).
+type InvoiceMailSent struct {
+	InvoiceID string `json:"invoiceId"`
+	Email     string `json:"email"`
+}
+
+// InvoiceMailFailed — данные события (поле Data у Event).
+type InvoiceMailFailed struct {
+	InvoiceID string `json:"invoiceId"`
+	Email     string `json:"email"`
+	Reason    string `json:"reason"`
 }
 
 // PenaltyAccrued — данные события (поле Data у Event).

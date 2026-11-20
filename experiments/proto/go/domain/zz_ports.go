@@ -47,8 +47,6 @@ type UnitOfWork interface {
 // InvoiceEffects — изменения данных, которые модель не описывает. Реализуется в impl/.
 type InvoiceEffects interface {
 	AddLine(x *Invoice, in AddLineInput) error
-	IssueInvoice(x *Invoice, in IssueInvoiceInput) error
-	ReplaceInvoice(x *Invoice, created *Invoice, in ReplaceInvoiceInput) error
 }
 
 type Effects struct {

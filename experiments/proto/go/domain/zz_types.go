@@ -28,6 +28,15 @@ const (
 	DiscountKindPercent DiscountKind = "Percent"
 )
 
+type MailStatus string
+
+const (
+	MailStatusNone    MailStatus = "None"
+	MailStatusSending MailStatus = "Sending"
+	MailStatusSent    MailStatus = "Sent"
+	MailStatusFailed  MailStatus = "Failed"
+)
+
 type PaymentStatus string
 
 const (
@@ -58,6 +67,9 @@ type Invoice struct {
 	PaidAmount     int64         `json:"paidAmount"`
 	DiscountKind   DiscountKind  `json:"discountKind"`
 	DiscountValue  int64         `json:"discountValue"`
+	Email          *string       `json:"email,omitempty"`
+	MailStatus     MailStatus    `json:"mailStatus"`
+	MailError      *string       `json:"mailError,omitempty"`
 	Penalty        int64         `json:"penalty"`
 	PenaltyLast    int64         `json:"penaltyLast"`
 	PenaltyDate    *string       `json:"penaltyDate,omitempty"`

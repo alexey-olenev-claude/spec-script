@@ -50,18 +50,22 @@ type InvoiceLine struct {
 
 // Invoice — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type Invoice struct {
-	ID            string        `json:"id"`
-	Status        InvoiceStatus `json:"status"`
-	Lines         []InvoiceLine `json:"lines"`
-	DueDate       *string       `json:"dueDate,omitempty"`
-	AllowPartial  bool          `json:"allowPartial"`
-	PaidAmount    int64         `json:"paidAmount"`
-	DiscountKind  DiscountKind  `json:"discountKind"`
-	DiscountValue int64         `json:"discountValue"`
-	CancelReason  *string       `json:"cancelReason,omitempty"`
-	Replaces      *string       `json:"replaces,omitempty"`
-	ReplacedBy    *string       `json:"replacedBy,omitempty"`
-	Version       int64         `json:"version"`
+	ID             string        `json:"id"`
+	Status         InvoiceStatus `json:"status"`
+	Lines          []InvoiceLine `json:"lines"`
+	DueDate        *string       `json:"dueDate,omitempty"`
+	AllowPartial   bool          `json:"allowPartial"`
+	PaidAmount     int64         `json:"paidAmount"`
+	DiscountKind   DiscountKind  `json:"discountKind"`
+	DiscountValue  int64         `json:"discountValue"`
+	Penalty        int64         `json:"penalty"`
+	PenaltyLast    int64         `json:"penaltyLast"`
+	PenaltyDate    *string       `json:"penaltyDate,omitempty"`
+	PenaltyCarried int64         `json:"penaltyCarried"`
+	CancelReason   *string       `json:"cancelReason,omitempty"`
+	Replaces       *string       `json:"replaces,omitempty"`
+	ReplacedBy     *string       `json:"replacedBy,omitempty"`
+	Version        int64         `json:"version"`
 }
 
 // Payment — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).

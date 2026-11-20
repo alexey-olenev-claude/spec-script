@@ -34,6 +34,9 @@
         },
         "InvoiceOverdue": {
           "$ref": "#/components/messages/InvoiceOverdue"
+        },
+        "PenaltyAccrued": {
+          "$ref": "#/components/messages/PenaltyAccrued"
         }
       }
     },
@@ -92,6 +95,9 @@
         },
         {
           "$ref": "#/channels/invoice/messages/InvoiceOverdue"
+        },
+        {
+          "$ref": "#/channels/invoice/messages/PenaltyAccrued"
         }
       ]
     },
@@ -270,6 +276,36 @@
                 },
                 "data": {
                   "$ref": "#/components/schemas/InvoiceOverdue"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "PenaltyAccrued": {
+        "name": "PenaltyAccrued",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "PenaltyAccrued"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "PenaltyAccrued"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/PenaltyAccrued"
                 }
               }
             }
@@ -630,6 +666,33 @@
             "type": "string"
           },
           "remaining": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PenaltyAccrued": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "invoiceId",
+          "day",
+          "penaltyLast",
+          "penalty"
+        ],
+        "properties": {
+          "invoiceId": {
+            "type": "string"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "penaltyLast": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "penalty": {
             "type": "integer",
             "format": "int64"
           }

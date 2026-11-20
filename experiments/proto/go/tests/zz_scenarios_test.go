@@ -618,6 +618,330 @@ func TestScenario_replace_chain(t *testing.T) {
 	h.events("InvoiceReplaced", "InvoiceIssued")
 }
 
+// Начислить пени за день просрочки — Долг 1000 ₽ (100000 коп.) — 0,1% в день, 1 ₽.
+func TestScenario_penalty_accrue(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"lines":[{"product":"Консультация","amount":100000}]}`)
+	h.st.PutInvoice(invoice)
+	var in domain.AccruePenaltyInput
+	h.patch(&in, `{"day":"2026-12-02"}`)
+	_, err := h.svc.AccruePenalty(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Overdue","penalty":100,"penaltyLast":100,"penaltyDate":"2026-12-02"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Overdue","penalty":100,"penaltyLast":100,"penaltyDate":"2026-12-02"}`)
+	h.events("PenaltyAccrued")
+	h.event("PenaltyAccrued", `{"invoiceId":"inv-1","day":"2026-12-02","penaltyLast":100,"penalty":100}`)
+}
+
+// Пени копятся по дням
+func TestScenario_penalty_accumulates(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"lines":[{"product":"Консультация","amount":100000}],"penalty":300,"penaltyLast":100,"penaltyDate":"2026-12-04"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.AccruePenaltyInput
+	h.patch(&in, `{"day":"2026-12-05"}`)
+	_, err := h.svc.AccruePenalty(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Overdue","penalty":400,"penaltyLast":100,"penaltyDate":"2026-12-05"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Overdue","penalty":400,"penaltyLast":100,"penaltyDate":"2026-12-05"}`)
+	h.events("PenaltyAccrued")
+	h.event("PenaltyAccrued", `{"penaltyLast":100,"penalty":400}`)
+}
+
+// Пени — с неоплаченного остатка — Строки 1000 ₽, оплачено 400 ₽ — пени с 600 ₽.
+func TestScenario_penalty_partially_paid(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"lines":[{"product":"Консультация","amount":100000}],"allowPartial":true,"paidAmount":40000}`)
+	h.st.PutInvoice(invoice)
+	var in domain.AccruePenaltyInput
+	h.patch(&in, `{"day":"2026-12-02"}`)
+	_, err := h.svc.AccruePenalty(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"penalty":60,"penaltyLast":60}`)
+	h.view("/invoices/"+invoice.ID, `{"penalty":60,"penaltyLast":60}`)
+	h.events("PenaltyAccrued")
+}
+
+// Пени — с суммы после скидки — Строки 1000 ₽, скидка 10% — долг 900 ₽.
+func TestScenario_penalty_discount(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"lines":[{"product":"Консультация","amount":100000}],"discountKind":"Percent","discountValue":10}`)
+	h.st.PutInvoice(invoice)
+	var in domain.AccruePenaltyInput
+	h.patch(&in, `{"day":"2026-12-02"}`)
+	_, err := h.svc.AccruePenalty(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"penalty":90,"penaltyLast":90}`)
+	h.view("/invoices/"+invoice.ID, `{"penalty":90,"penaltyLast":90}`)
+	h.events("PenaltyAccrued")
+}
+
+// Округление вниз до копейки — Долг 10,99 ₽ — 0,1% это 1,099 коп., начисляется 1 коп.
+func TestScenario_penalty_rounding(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"lines":[{"product":"Консультация","amount":1099}]}`)
+	h.st.PutInvoice(invoice)
+	var in domain.AccruePenaltyInput
+	h.patch(&in, `{"day":"2026-12-02"}`)
+	_, err := h.svc.AccruePenalty(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"penalty":1,"penaltyLast":1}`)
+	h.view("/invoices/"+invoice.ID, `{"penalty":1,"penaltyLast":1}`)
+	h.events("PenaltyAccrued")
+}
+
+// Последнее начисление урезается до предела — Долг 1000 ₽, пени уже 999,50 ₽ — начисляется 50 коп., а не 1 ₽.
+func TestScenario_penalty_cap(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"lines":[{"product":"Консультация","amount":100000}],"penalty":99950,"penaltyLast":100,"penaltyDate":"2029-09-01"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.AccruePenaltyInput
+	h.patch(&in, `{"day":"2029-09-02"}`)
+	_, err := h.svc.AccruePenalty(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"penalty":100000,"penaltyLast":50,"penaltyDate":"2029-09-02"}`)
+	h.view("/invoices/"+invoice.ID, `{"penalty":100000,"penaltyLast":50,"penaltyDate":"2029-09-02"}`)
+	h.events("PenaltyAccrued")
+}
+
+// На пределе пени не растут
+func TestScenario_penalty_at_cap(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"lines":[{"product":"Консультация","amount":100000}],"penalty":100000,"penaltyLast":50,"penaltyDate":"2029-09-02"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.AccruePenaltyInput
+	h.patch(&in, `{"day":"2029-09-03"}`)
+	_, err := h.svc.AccruePenalty(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"penalty":100000,"penaltyLast":0,"penaltyDate":"2029-09-03"}`)
+	h.view("/invoices/"+invoice.ID, `{"penalty":100000,"penaltyLast":0,"penaltyDate":"2029-09-03"}`)
+	h.events("PenaltyAccrued")
+}
+
+// На перенесённые пени пени не начисляются — В замене долг по строкам 1000 ₽ и перенесённые пени 5 ₽ — пени с 1000 ₽.
+func TestScenario_penalty_no_penalty_on_penalty(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"id":"inv-1-r","replaces":"inv-1","lines":[{"product":"Консультация","amount":100000}],"penaltyCarried":500}`)
+	h.st.PutInvoice(invoice)
+	var in domain.AccruePenaltyInput
+	h.patch(&in, `{"day":"2026-12-02"}`)
+	_, err := h.svc.AccruePenalty(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"penalty":100,"penaltyCarried":500}`)
+	h.view("/invoices/"+invoice.ID, `{"penalty":100,"penaltyCarried":500}`)
+	h.events("PenaltyAccrued")
+}
+
+// Долг по строкам оплачен — пени не начисляются — Оплата засчитывается сначала в долг по строкам, потом в перенесённые пени. Строки 1000 ₽, пени 5 ₽, оплачено 1002 ₽ — долг по строкам закрыт, остались только пени.
+
+func TestScenario_penalty_lines_paid(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"id":"inv-1-r","replaces":"inv-1","lines":[{"product":"Консультация","amount":100000}],"penaltyCarried":500,"allowPartial":true,"paidAmount":100200}`)
+	h.st.PutInvoice(invoice)
+	var in domain.AccruePenaltyInput
+	h.patch(&in, `{"day":"2026-12-02"}`)
+	_, err := h.svc.AccruePenalty(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"penalty":0,"penaltyLast":0}`)
+	h.view("/invoices/"+invoice.ID, `{"penalty":0,"penaltyLast":0}`)
+	h.events("PenaltyAccrued")
+}
+
+// Второй раз за день пени не начисляются — Если система запустит начисление повторно, долг не должен вырасти дважды.
+func TestScenario_penalty_same_day(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"penalty":1,"penaltyLast":1,"penaltyDate":"2026-12-05"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.AccruePenaltyInput
+	h.patch(&in, `{"day":"2026-12-05"}`)
+	_, err := h.svc.AccruePenalty(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.isErr(err, domain.ErrPenaltyAlreadyAccrued)
+}
+
+// В день срока оплаты пени ещё нет
+func TestScenario_penalty_before_due(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.st.PutInvoice(invoice)
+	var in domain.AccruePenaltyInput
+	h.patch(&in, `{"day":"2026-12-01"}`)
+	_, err := h.svc.AccruePenalty(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.isErr(err, domain.ErrPenaltyNotDue)
+}
+
+// Черновику пени не начисляются
+func TestScenario_penalty_draft(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.st.PutInvoice(invoice)
+	var in domain.AccruePenaltyInput
+	h.patch(&in, `{"day":"2026-12-02"}`)
+	_, err := h.svc.AccruePenalty(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.isErr(err, domain.ErrNotOverdue)
+}
+
+// Счёту до срока пени не начисляются
+func TestScenario_penalty_issued(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.st.PutInvoice(invoice)
+	var in domain.AccruePenaltyInput
+	h.patch(&in, `{"day":"2026-12-02"}`)
+	_, err := h.svc.AccruePenalty(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.isErr(err, domain.ErrNotOverdue)
+}
+
+// Частично оплаченному счёту до срока пени не начисляются
+func TestScenario_penalty_partially_paid_not_overdue(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPartiallyPaid)
+	h.st.PutInvoice(invoice)
+	var in domain.AccruePenaltyInput
+	h.patch(&in, `{"day":"2026-12-02"}`)
+	_, err := h.svc.AccruePenalty(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.isErr(err, domain.ErrNotOverdue)
+}
+
+// Оплаченному счёту пени не начисляются
+func TestScenario_penalty_paid(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPaid)
+	h.st.PutInvoice(invoice)
+	var in domain.AccruePenaltyInput
+	h.patch(&in, `{"day":"2026-12-02"}`)
+	_, err := h.svc.AccruePenalty(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.isErr(err, domain.ErrInvalidState)
+}
+
+// Отменённому счёту пени не начисляются
+func TestScenario_penalty_cancelled(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusCancelled)
+	h.st.PutInvoice(invoice)
+	var in domain.AccruePenaltyInput
+	h.patch(&in, `{"day":"2026-12-02"}`)
+	_, err := h.svc.AccruePenalty(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.isErr(err, domain.ErrInvalidState)
+}
+
+// При замене пени переходят в новый счёт — Долг 1000 ₽ и пени 5 ₽ — новый счёт на 1005 ₽. В старом пени остаются как история.
+func TestScenario_penalty_replace(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"lines":[{"product":"Консультация","amount":100000}],"penalty":500,"penaltyLast":100,"penaltyDate":"2026-12-06"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ReplaceInvoiceInput
+	h.patch(&in, `{"dueDate":"2027-01-15"}`)
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15"}`, func() error {
+		_, err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","penalty":500,"replacedBy":"inv-1-r"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","penalty":500,"replacedBy":"inv-1-r"}`)
+	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","penaltyCarried":500,"penalty":0,"penaltyLast":0,"penaltyDate":null}`)
+	h.createdAt("/invoices/" + invoice.ID + "-r")
+	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","penaltyCarried":500,"penalty":0,"penaltyLast":0,"penaltyDate":null}`)
+	h.events("InvoiceReplaced", "InvoiceIssued")
+	h.event("InvoiceIssued", `{"invoiceId":"inv-1-r","total":100500}`)
+}
+
+// Скидка на перенесённые пени не действует — Строки 1000 ₽, скидка 10%, пени 9 ₽ — новый счёт на 900 + 9 = 909 ₽.
+func TestScenario_penalty_replace_discount(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"lines":[{"product":"Консультация","amount":100000}],"discountKind":"Percent","discountValue":10,"penalty":900,"penaltyLast":90,"penaltyDate":"2026-12-11"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ReplaceInvoiceInput
+	h.patch(&in, `{"dueDate":"2027-01-15"}`)
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-01-15"}`, func() error {
+		_, err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","penaltyCarried":900,"discountKind":"Percent","discountValue":10}`)
+	h.createdAt("/invoices/" + invoice.ID + "-r")
+	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","penaltyCarried":900,"discountKind":"Percent","discountValue":10}`)
+	h.events("InvoiceReplaced", "InvoiceIssued")
+	h.event("InvoiceIssued", `{"total":90900}`)
+}
+
+// При повторной замене пени складываются
+func TestScenario_penalty_replace_chain(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"id":"inv-1-r","replaces":"inv-1","lines":[{"product":"Консультация","amount":100000}],"penaltyCarried":500,"penalty":200,"penaltyLast":100,"penaltyDate":"2027-01-17"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ReplaceInvoiceInput
+	h.patch(&in, `{"dueDate":"2027-02-15"}`)
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/replace", `{"dueDate":"2027-02-15"}`, func() error {
+		_, err := h.svc.ReplaceInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1-r","penaltyCarried":700,"penalty":0}`)
+	h.createdAt("/invoices/" + invoice.ID + "-r")
+	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","replaces":"inv-1-r","penaltyCarried":700,"penalty":0}`)
+	h.events("InvoiceReplaced", "InvoiceIssued")
+	h.event("InvoiceIssued", `{"total":100700}`)
+}
+
+// Перенесённые пени входят в сумму к оплате
+func TestScenario_penalty_pay_with_carried(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.patch(invoice, `{"id":"inv-1-r","replaces":"inv-1","lines":[{"product":"Консультация","amount":100000}],"penaltyCarried":500}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ApplyPaymentInput
+	h.patch(&in, `{"amount":100500}`)
+	_, err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid","paidAmount":100500}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Paid","paidAmount":100500}`)
+	h.events("InvoicePaid")
+	h.event("InvoicePaid", `{"paidAmount":100500}`)
+}
+
+// Без пеней счёт не оплачен полностью — Рассрочки нет — оплата только всей суммой, вместе с перенесёнными пенями.
+func TestScenario_penalty_pay_without_carried(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.patch(invoice, `{"id":"inv-1-r","replaces":"inv-1","lines":[{"product":"Консультация","amount":100000}],"penaltyCarried":500}`)
+	h.st.PutInvoice(invoice)
+	var in domain.ApplyPaymentInput
+	h.patch(&in, `{"amount":100000}`)
+	_, err := h.svc.ApplyPayment(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.isErr(err, domain.ErrPartialNotAllowed)
+}
+
+// При отмене пени списываются — Долга по отменённому счёту нет; начисленная сумма остаётся в счёте как история.
+func TestScenario_penalty_cancel(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.patch(invoice, `{"penalty":3,"penaltyLast":1,"penaltyDate":"2026-12-04"}`)
+	h.st.PutInvoice(invoice)
+	var in domain.CancelInvoiceInput
+	h.patch(&in, `{"reason":"клиент отказался"}`)
+	err := h.call(domain.ActorAccountant, "/invoices/"+invoice.ID+"/cancel", `{"reason":"клиент отказался"}`, func() error {
+		_, err := h.svc.CancelInvoice(h.ctx, domain.ActorAccountant, invoice.ID, in)
+		return err
+	})
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","penalty":3,"cancelReason":"клиент отказался"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","penalty":3,"cancelReason":"клиент отказался"}`)
+	h.events("InvoiceCancelled")
+}
+
 // Полная оплата
 func TestScenario_pay_full(t *testing.T) {
 	h := newHarness(t)

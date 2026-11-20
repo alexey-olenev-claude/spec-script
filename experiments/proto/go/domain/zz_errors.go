@@ -23,5 +23,7 @@ var (
 	ErrHasPayments            = &specrt.DomainError{Code: "HasPayments"}
 	ErrAlreadyPaid            = &specrt.DomainError{Code: "AlreadyPaid"}
 	ErrReasonRequired         = &specrt.DomainError{Code: "ReasonRequired"}
+	ErrPenaltyNotDue          = &specrt.DomainError{Code: "PenaltyNotDue"}
+	ErrPenaltyAlreadyAccrued  = &specrt.DomainError{Code: "PenaltyAlreadyAccrued"}
 	ErrAlreadyProcessed       = &specrt.DomainError{Code: "AlreadyProcessed"}
 )

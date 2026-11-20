@@ -59,7 +59,10 @@ extern dec to(target: Operation, state: EnumMember);
 /** В этом состоянии команда запрещена с этой ошибкой. */
 extern dec forbidden(target: Operation, state: EnumMember, error: Model);
 
-/** Условие на CEL; если ложно — ошибка. Можно несколько: проверяются сверху вниз. В CEL доступны self, связи и input — параметры команды. */
+/**
+ * Условие на CEL; если ложно — ошибка. Можно несколько: проверяются сверху вниз. В CEL доступны self, связи и input — параметры команды.
+ * Необязательное поле — только после has() в том же выражении: has(self.f) && …, !has(self.f) || …, has(self.f) ? … : ….
+ */
 extern dec guard(target: Operation, expr: valueof string, error: Model);
 
 /** Формальный эффект простой команды: поле self <- CEL (по состоянию до команды). В @branch — то же через set. */

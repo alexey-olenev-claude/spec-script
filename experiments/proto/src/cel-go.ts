@@ -74,7 +74,30 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
     const fail = (msg: string): never => { throw new Error(`CEL «${expr}»: ${msg}`); };
     const wrap = (o: Out) => (o.binary ? `(${o.code})` : o.code);
 
-    function field(obj: Out, f: string): Out {
+    // Сужение после has(): в `has(a.f) && <выр>`, `!has(a.f) || <выр>`, `has(a.f) ? <выр> : ...`
+    // необязательное a.f внутри <выр> — обычное значение (в Go — *a.F). Ключ — Go-код поля.
+    let narrowed = new Set<string>();
+    const narrow = <R>(codes: string[], fn: () => R): R => {
+      const saved = narrowed; narrowed = new Set([...saved, ...codes]);
+      try { return fn(); } finally { narrowed = saved; }
+    };
+    // поля, которые точно есть, если n истинно (negated: если n ложно)
+    function present(n: any, negated = false): string[] {
+      if (n.op === '!_') return present(n.args, !negated);
+      if (n.op === (negated ? '||' : '&&')) return [...present(n.args[0], negated), ...present(n.args[1], negated)];
+      if (!negated && n.op === 'call' && n.args[0] === 'has' && n.args[1][0]?.op === '.') {
+        const x = field(go(n.args[1][0].args[0]), n.args[1][0].args[1], true);
+        if (x.type.k === 'ptr') return [x.code];
+      }
+      return [];
+    }
+
+    function field(obj: Out, f: string, raw = false): Out {
+      const out = field0(obj, f);
+      return !raw && out.type.k === 'ptr' && narrowed.has(out.code) ? { code: `(*${out.code})`, type: out.type.of } : out;
+    }
+
+    function field0(obj: Out, f: string): Out {
       if (obj.type.k === 'ptr') fail(`поле «${f}» у необязательного значения: сначала has()`);
       if (obj.type.k !== 'model') fail(`у ${show(obj.type)} нет полей`);
       const name = (obj.type as any).name;
@@ -146,7 +169,8 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
           return { code: `!${wrap(x)}`, type: BOOL };
         }
         case '&&': case '||': {
-          const [a, b] = n.args.map(go);
+          const a = go(n.args[0]);
+          const b = narrow(present(n.args[0], n.op === '||'), () => go(n.args[1]));
           if (a.type.k !== 'bool' || b.type.k !== 'bool') fail(`${n.op} применяется к bool`);
           return { code: `${wrap(a)} ${n.op} ${wrap(b)}`, type: BOOL, binary: true };
         }
@@ -156,7 +180,7 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
           const cond = go(c);
           if (cond.type.k !== 'bool') fail(`условие в ?: должно быть bool, получено ${show(cond.type)}`);
           const isLit = (v: any) => v.op === 'value' && typeof v.args === 'string';
-          const a = isLit(l) ? null : go(l), b = isLit(r) ? null : go(r);
+          const a = isLit(l) ? null : narrow(present(c), () => go(l)), b = isLit(r) ? null : narrow(present(c, true), () => go(r));
           const t = (a ?? b ?? go(l)).type;
           const x = a ? a.code : literalAs(l, t), y = b ? b.code : literalAs(r, t);
           if (a && b && !same(a.type, b.type)) fail(`ветки ?: разных типов: ${show(a.type)} и ${show(b.type)}`);
@@ -191,7 +215,7 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
           }
           if (name === 'has') {
             if (args[0].op !== '.') fail(`has() принимает поле`);
-            const x = field(go(args[0].args[0]), args[0].args[1]);
+            const x = field(go(args[0].args[0]), args[0].args[1], true);
             if (x.type.k === 'ptr') return { code: `${x.code} != nil`, type: BOOL, binary: true };
             if (x.type.k === 'list') return { code: `len(${x.code}) > 0`, type: BOOL, binary: true };
             return fail(`has() для обязательного поля — всегда true`);

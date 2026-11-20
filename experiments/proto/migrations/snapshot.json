@@ -1,6 +1,6 @@
 {
   "_comment": "Состояние модели после последней миграции. Пишет node src/evolve.ts --write.",
-  "migration": 1,
+  "migration": 2,
   "rel": {
     "tables": [
       {
@@ -84,6 +84,38 @@
             "name": "discount_value",
             "path": [
               "discountValue"
+            ],
+            "kind": "bigint",
+            "nullable": false
+          },
+          {
+            "name": "penalty",
+            "path": [
+              "penalty"
+            ],
+            "kind": "bigint",
+            "nullable": false
+          },
+          {
+            "name": "penalty_last",
+            "path": [
+              "penaltyLast"
+            ],
+            "kind": "bigint",
+            "nullable": false
+          },
+          {
+            "name": "penalty_date",
+            "path": [
+              "penaltyDate"
+            ],
+            "kind": "date",
+            "nullable": true
+          },
+          {
+            "name": "penalty_carried",
+            "path": [
+              "penaltyCarried"
             ],
             "kind": "bigint",
             "nullable": false
@@ -1261,12 +1293,18 @@
             "paidAmount",
             "discountKind",
             "discountValue",
+            "penalty",
+            "penaltyLast",
+            "penaltyDate",
+            "penaltyCarried",
             "cancelReason",
             "replaces",
             "replacedBy",
             "subtotal",
             "discount",
             "total",
+            "penaltyBase",
+            "penaltyNext",
             "remaining"
           ],
           "properties": {
@@ -1316,6 +1354,25 @@
               "type": "integer",
               "format": "int64"
             },
+            "penalty": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "penaltyLast": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "penaltyDate": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            },
+            "penaltyCarried": {
+              "type": "integer",
+              "format": "int64"
+            },
             "cancelReason": {
               "type": [
                 "string",
@@ -1352,7 +1409,19 @@
               "type": "integer",
               "format": "int64",
               "readOnly": true,
-              "description": "вычисляемое: self.subtotal - self.discount"
+              "description": "вычисляемое: self.subtotal - self.discount + self.penaltyCarried + self.penalty"
+            },
+            "penaltyBase": {
+              "type": "integer",
+              "format": "int64",
+              "readOnly": true,
+              "description": "вычисляемое: self.subtotal - self.discount - self.paidAmount > 0 ? self.subtotal - self.discount - self.paidAmount : 0"
+            },
+            "penaltyNext": {
+              "type": "integer",
+              "format": "int64",
+              "readOnly": true,
+              "description": "вычисляемое: self.penaltyBase / 1000 < self.penaltyBase - self.penalty ? self.penaltyBase / 1000 : self.penaltyBase - self.penalty"
             },
             "remaining": {
               "type": "integer",
@@ -1560,6 +1629,9 @@
           },
           "InvoiceOverdue": {
             "$ref": "#/components/messages/InvoiceOverdue"
+          },
+          "PenaltyAccrued": {
+            "$ref": "#/components/messages/PenaltyAccrued"
           }
         }
       },
@@ -1618,6 +1690,9 @@
           },
           {
             "$ref": "#/channels/invoice/messages/InvoiceOverdue"
+          },
+          {
+            "$ref": "#/channels/invoice/messages/PenaltyAccrued"
           }
         ]
       },
@@ -1796,6 +1871,36 @@
                   },
                   "data": {
                     "$ref": "#/components/schemas/InvoiceOverdue"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "PenaltyAccrued": {
+          "name": "PenaltyAccrued",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "PenaltyAccrued"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "PenaltyAccrued"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/PenaltyAccrued"
                   }
                 }
               }
@@ -2156,6 +2261,33 @@
               "type": "string"
             },
             "remaining": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "PenaltyAccrued": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "invoiceId",
+            "day",
+            "penaltyLast",
+            "penalty"
+          ],
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            },
+            "day": {
+              "type": "string",
+              "format": "date"
+            },
+            "penaltyLast": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "penalty": {
               "type": "integer",
               "format": "int64"
             }

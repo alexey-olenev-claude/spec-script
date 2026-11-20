@@ -36,6 +36,14 @@ type InvoiceOverdue struct {
 	Remaining int64  `json:"remaining"`
 }
 
+// PenaltyAccrued — данные события (поле Data у Event).
+type PenaltyAccrued struct {
+	InvoiceID   string `json:"invoiceId"`
+	Day         string `json:"day"`
+	PenaltyLast int64  `json:"penaltyLast"`
+	Penalty     int64  `json:"penalty"`
+}
+
 // RefundCompleted — данные события (поле Data у Event).
 type RefundCompleted struct {
 	RefundID  string `json:"refundId"`

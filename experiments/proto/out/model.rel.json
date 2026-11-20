@@ -87,6 +87,38 @@
           "nullable": false
         },
         {
+          "name": "penalty",
+          "path": [
+            "penalty"
+          ],
+          "kind": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "penalty_last",
+          "path": [
+            "penaltyLast"
+          ],
+          "kind": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "penalty_date",
+          "path": [
+            "penaltyDate"
+          ],
+          "kind": "date",
+          "nullable": true
+        },
+        {
+          "name": "penalty_carried",
+          "path": [
+            "penaltyCarried"
+          ],
+          "kind": "bigint",
+          "nullable": false
+        },
+        {
           "name": "cancel_reason",
           "path": [
             "cancelReason"

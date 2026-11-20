@@ -10,18 +10,22 @@ import (
 
 // InvoiceRow — строка таблицы invoices.
 type InvoiceRow struct {
-	ID            string
-	Status        string
-	Lines         []byte
-	DueDate       *time.Time
-	AllowPartial  bool
-	PaidAmount    int64
-	DiscountKind  string
-	DiscountValue int64
-	CancelReason  *string
-	Replaces      *string
-	ReplacedBy    *string
-	Version       int64
+	ID             string
+	Status         string
+	Lines          []byte
+	DueDate        *time.Time
+	AllowPartial   bool
+	PaidAmount     int64
+	DiscountKind   string
+	DiscountValue  int64
+	Penalty        int64
+	PenaltyLast    int64
+	PenaltyDate    *time.Time
+	PenaltyCarried int64
+	CancelReason   *string
+	Replaces       *string
+	ReplacedBy     *string
+	Version        int64
 }
 
 // PaymentRow — строка таблицы payments.
@@ -43,7 +47,7 @@ type RefundRow struct {
 }
 
 func invoiceToRows(x *domain.Invoice) (r InvoiceRow) {
-	r = InvoiceRow{ID: x.ID, Status: string(x.Status), Lines: toJSON(x.Lines), DueDate: datePtr(x.DueDate), AllowPartial: x.AllowPartial, PaidAmount: x.PaidAmount, DiscountKind: string(x.DiscountKind), DiscountValue: x.DiscountValue, CancelReason: x.CancelReason, Replaces: x.Replaces, ReplacedBy: x.ReplacedBy, Version: x.Version}
+	r = InvoiceRow{ID: x.ID, Status: string(x.Status), Lines: toJSON(x.Lines), DueDate: datePtr(x.DueDate), AllowPartial: x.AllowPartial, PaidAmount: x.PaidAmount, DiscountKind: string(x.DiscountKind), DiscountValue: x.DiscountValue, Penalty: x.Penalty, PenaltyLast: x.PenaltyLast, PenaltyDate: datePtr(x.PenaltyDate), PenaltyCarried: x.PenaltyCarried, CancelReason: x.CancelReason, Replaces: x.Replaces, ReplacedBy: x.ReplacedBy, Version: x.Version}
 	return
 }
 
@@ -57,6 +61,10 @@ func invoiceFromRows(r InvoiceRow) *domain.Invoice {
 	x.PaidAmount = r.PaidAmount
 	x.DiscountKind = domain.DiscountKind(r.DiscountKind)
 	x.DiscountValue = r.DiscountValue
+	x.Penalty = r.Penalty
+	x.PenaltyLast = r.PenaltyLast
+	x.PenaltyDate = dateStrPtr(r.PenaltyDate)
+	x.PenaltyCarried = r.PenaltyCarried
 	x.CancelReason = r.CancelReason
 	x.Replaces = r.Replaces
 	x.ReplacedBy = r.ReplacedBy

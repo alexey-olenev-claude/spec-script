@@ -29,9 +29,29 @@ func (x *Invoice) Discount() int64 {
 	}()
 }
 
-// Total = self.subtotal - self.discount
+// Total = self.subtotal - self.discount + self.penaltyCarried + self.penalty
 func (x *Invoice) Total() int64 {
-	return x.Subtotal() - x.Discount()
+	return ((x.Subtotal() - x.Discount()) + x.PenaltyCarried) + x.Penalty
+}
+
+// PenaltyBase = self.subtotal - self.discount - self.paidAmount > 0 ? self.subtotal - self.discount - self.paidAmount : 0
+func (x *Invoice) PenaltyBase() int64 {
+	return func() int64 {
+		if ((x.Subtotal() - x.Discount()) - x.PaidAmount) > 0 {
+			return (x.Subtotal() - x.Discount()) - x.PaidAmount
+		}
+		return 0
+	}()
+}
+
+// PenaltyNext = self.penaltyBase / 1000 < self.penaltyBase - self.penalty ? self.penaltyBase / 1000 : self.penaltyBase - self.penalty
+func (x *Invoice) PenaltyNext() int64 {
+	return func() int64 {
+		if (x.PenaltyBase() / 1000) < (x.PenaltyBase() - x.Penalty) {
+			return x.PenaltyBase() / 1000
+		}
+		return x.PenaltyBase() - x.Penalty
+	}()
 }
 
 // Remaining = self.total - self.paidAmount
@@ -106,13 +126,25 @@ func checkInvoice(x *Invoice) error {
 	if !((x.Status == InvoiceStatusCancelled) == (x.CancelReason != nil)) {
 		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-cancel-reason"}
 	}
+	// self.penalty >= 0 && self.penaltyLast >= 0 && self.penaltyCarried >= 0
+	if !(((x.Penalty >= 0) && (x.PenaltyLast >= 0)) && (x.PenaltyCarried >= 0)) {
+		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-penalty-nonneg"}
+	}
+	// self.penalty <= self.penaltyBase
+	if !(x.Penalty <= x.PenaltyBase()) {
+		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-penalty-cap"}
+	}
+	// self.status in ['Overdue', 'Cancelled'] || (self.penalty == 0 && self.penaltyLast == 0 && !has(self.penaltyDate))
+	if !((x.Status == InvoiceStatusOverdue || x.Status == InvoiceStatusCancelled) || (((x.Penalty == 0) && (x.PenaltyLast == 0)) && (x.PenaltyDate == nil))) {
+		return &specrt.InvariantError{Aggregate: "Invoice", ID: "inv-penalty-overdue"}
+	}
 	return nil
 }
 
 // SampleInvoice — образец агрегата в нужном статусе (база + отличия для статуса).
 func SampleInvoice(status InvoiceStatus) *Invoice {
 	x := &Invoice{}
-	mustJSON(x, `{"id":"inv-1","lines":[{"product":"Консультация","amount":1000}],"dueDate":"2026-12-01","allowPartial":false,"paidAmount":0,"discountKind":"None","discountValue":0}`)
+	mustJSON(x, `{"id":"inv-1","lines":[{"product":"Консультация","amount":1000}],"dueDate":"2026-12-01","allowPartial":false,"paidAmount":0,"discountKind":"None","discountValue":0,"penalty":0,"penaltyLast":0,"penaltyCarried":0}`)
 	switch status {
 	case InvoiceStatusDraft:
 		mustJSON(x, `{"dueDate":null}`)
@@ -405,6 +437,7 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 		n.AllowPartial = *specrt.Clone(&x.AllowPartial)
 		n.DiscountKind = *specrt.Clone(&x.DiscountKind)
 		n.DiscountValue = *specrt.Clone(&x.DiscountValue)
+		n.PenaltyCarried = x.PenaltyCarried + x.Penalty // self.penaltyCarried + self.penalty
 		if err := s.fx.Invoice.ReplaceInvoice(x, n, in); err != nil {
 			return nil, err
 		}
@@ -428,6 +461,7 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 		n.PaidAmount = *specrt.Clone(&x.PaidAmount)
 		n.DiscountKind = *specrt.Clone(&x.DiscountKind)
 		n.DiscountValue = *specrt.Clone(&x.DiscountValue)
+		n.PenaltyCarried = x.PenaltyCarried + x.Penalty // self.penaltyCarried + self.penalty
 		if err := s.fx.Invoice.ReplaceInvoice(x, n, in); err != nil {
 			return nil, err
 		}
@@ -648,6 +682,79 @@ func (s *Service) markOverdue(ctx context.Context, st Store, actor Actor, x *Inv
 
 	x.Status = InvoiceStatusOverdue
 	out.Events = append(out.Events, specrt.Event{Name: "InvoiceOverdue", Aggregate: "Invoice", ID: x.ID, Data: InvoiceOverdue{InvoiceID: x.ID, Remaining: x.Remaining()}})
+
+	if err := checkInvoice(x); err != nil {
+		return nil, err
+	}
+	if err := st.Invoices().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+type AccruePenaltyInput struct {
+	Day string `json:"day"`
+}
+
+// AccruePenalty: Overdue → Overdue. Запускается таймером.
+func (s *Service) AccruePenalty(ctx context.Context, actor Actor, id string, in AccruePenaltyInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
+		x, err := st.Invoices().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		out, err := s.accruePenalty(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		res = *out
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	return res, err
+}
+
+func (s *Service) accruePenalty(ctx context.Context, st Store, actor Actor, x *Invoice, in AccruePenaltyInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor, ActorSystem) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case InvoiceStatusOverdue:
+	case InvoiceStatusDraft, InvoiceStatusIssued, InvoiceStatusPartiallyPaid:
+		return nil, ErrNotOverdue
+	case InvoiceStatusPaid, InvoiceStatusCancelled:
+		return nil, ErrInvalidState
+	default:
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
+	}
+
+	// has(self.dueDate) && input.day > self.dueDate
+	if !((x.DueDate != nil) && (in.Day > (*x.DueDate))) {
+		return nil, ErrPenaltyNotDue
+	}
+	// !(has(self.penaltyDate) && self.penaltyDate >= input.day)
+	if !(!((x.PenaltyDate != nil) && ((*x.PenaltyDate) >= in.Day))) {
+		return nil, ErrPenaltyAlreadyAccrued
+	}
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	var setPenalty int64 = x.Penalty + x.PenaltyNext() // penalty = self.penalty + self.penaltyNext
+	var setPenaltyLast int64 = x.PenaltyNext()         // penaltyLast = self.penaltyNext
+	var setPenaltyDate string = in.Day                 // penaltyDate = input.day
+	x.Penalty = setPenalty
+	x.PenaltyLast = setPenaltyLast
+	x.PenaltyDate = specrt.Ptr(setPenaltyDate)
+	x.Status = InvoiceStatusOverdue
+	out.Events = append(out.Events, specrt.Event{Name: "PenaltyAccrued", Aggregate: "Invoice", ID: x.ID, Data: PenaltyAccrued{InvoiceID: x.ID, Day: in.Day, PenaltyLast: x.PenaltyLast, Penalty: x.Penalty}})
 
 	if err := checkInvoice(x); err != nil {
 		return nil, err

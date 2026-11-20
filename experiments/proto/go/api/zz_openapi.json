@@ -1021,12 +1021,18 @@
           "paidAmount",
           "discountKind",
           "discountValue",
+          "penalty",
+          "penaltyLast",
+          "penaltyDate",
+          "penaltyCarried",
           "cancelReason",
           "replaces",
           "replacedBy",
           "subtotal",
           "discount",
           "total",
+          "penaltyBase",
+          "penaltyNext",
           "remaining"
         ],
         "properties": {
@@ -1076,6 +1082,25 @@
             "type": "integer",
             "format": "int64"
           },
+          "penalty": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "penaltyLast": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "penaltyDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "penaltyCarried": {
+            "type": "integer",
+            "format": "int64"
+          },
           "cancelReason": {
             "type": [
               "string",
@@ -1112,7 +1137,19 @@
             "type": "integer",
             "format": "int64",
             "readOnly": true,
-            "description": "вычисляемое: self.subtotal - self.discount"
+            "description": "вычисляемое: self.subtotal - self.discount + self.penaltyCarried + self.penalty"
+          },
+          "penaltyBase": {
+            "type": "integer",
+            "format": "int64",
+            "readOnly": true,
+            "description": "вычисляемое: self.subtotal - self.discount - self.paidAmount > 0 ? self.subtotal - self.discount - self.paidAmount : 0"
+          },
+          "penaltyNext": {
+            "type": "integer",
+            "format": "int64",
+            "readOnly": true,
+            "description": "вычисляемое: self.penaltyBase / 1000 < self.penaltyBase - self.penalty ? self.penaltyBase / 1000 : self.penaltyBase - self.penalty"
           },
           "remaining": {
             "type": "integer",

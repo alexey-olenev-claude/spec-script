@@ -23,6 +23,10 @@ model InvoiceTable {
   paid_amount: int64;
   discount_kind: string;
   discount_value: int64;
+  penalty: int64;
+  penalty_last: int64;
+  penalty_date?: plainDate;
+  penalty_carried: int64;
   cancel_reason?: string;
   replaces?: string;
   replaced_by?: string;

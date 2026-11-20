@@ -498,6 +498,293 @@ when:  ApplyPayment { amount: 1000 } by System
 then:  error OverdueNotPayable
 ```
 
+## Пени за просрочку
+
+Просроченному счёту система раз в день начисляет пени — 0,1% от неоплаченного долга по строкам (после скидки, без пеней), с округлением вниз до копейки. Первое начисление — на следующий день после срока оплаты, за один день — одно начисление. Пени не больше неоплаченного долга по строкам: последнее начисление урезается до предела, дальше пени не растут. При замене пени переходят в новый счёт отдельной суммой и входят в сумму к оплате; скидка на них не действует, пени на перенесённые пени не начисляются. При отмене пени списываются — сумма остаётся в счёте как история. Вручную пени не списываются.
+
+**Начислить пени за день просрочки** — Долг 1000 ₽ (100000 коп.) — 0,1% в день, 1 ₽.
+
+```
+given: Invoice { status: Overdue, lines: [ { product: Консультация, amount: 100000 } ] }
+when:  AccruePenalty { day: 2026-12-02 } by System
+then:  Invoice { status: Overdue, penalty: 100, penaltyLast: 100, penaltyDate: 2026-12-02 }
+       + PenaltyAccrued { invoiceId: inv-1, day: 2026-12-02, penaltyLast: 100, penalty: 100 }
+```
+
+**Пени копятся по дням**
+
+```
+given: Invoice {
+  status: Overdue,
+  lines: [ { product: Консультация, amount: 100000 } ],
+  penalty: 300,
+  penaltyLast: 100,
+  penaltyDate: 2026-12-04
+}
+when:  AccruePenalty { day: 2026-12-05 } by System
+then:  Invoice { status: Overdue, penalty: 400, penaltyLast: 100, penaltyDate: 2026-12-05 }
+       + PenaltyAccrued { penaltyLast: 100, penalty: 400 }
+```
+
+**Пени — с неоплаченного остатка** — Строки 1000 ₽, оплачено 400 ₽ — пени с 600 ₽.
+
+```
+given: Invoice {
+  status: Overdue,
+  lines: [ { product: Консультация, amount: 100000 } ],
+  allowPartial: true,
+  paidAmount: 40000
+}
+when:  AccruePenalty { day: 2026-12-02 } by System
+then:  Invoice { penalty: 60, penaltyLast: 60 }
+       + PenaltyAccrued
+```
+
+**Пени — с суммы после скидки** — Строки 1000 ₽, скидка 10% — долг 900 ₽.
+
+```
+given: Invoice {
+  status: Overdue,
+  lines: [ { product: Консультация, amount: 100000 } ],
+  discountKind: Percent,
+  discountValue: 10
+}
+when:  AccruePenalty { day: 2026-12-02 } by System
+then:  Invoice { penalty: 90, penaltyLast: 90 }
+       + PenaltyAccrued
+```
+
+**Округление вниз до копейки** — Долг 10,99 ₽ — 0,1% это 1,099 коп., начисляется 1 коп.
+
+```
+given: Invoice { status: Overdue, lines: [ { product: Консультация, amount: 1099 } ] }
+when:  AccruePenalty { day: 2026-12-02 } by System
+then:  Invoice { penalty: 1, penaltyLast: 1 }
+       + PenaltyAccrued
+```
+
+**Последнее начисление урезается до предела** — Долг 1000 ₽, пени уже 999,50 ₽ — начисляется 50 коп., а не 1 ₽.
+
+```
+given: Invoice {
+  status: Overdue,
+  lines: [ { product: Консультация, amount: 100000 } ],
+  penalty: 99950,
+  penaltyLast: 100,
+  penaltyDate: 2029-09-01
+}
+when:  AccruePenalty { day: 2029-09-02 } by System
+then:  Invoice { penalty: 100000, penaltyLast: 50, penaltyDate: 2029-09-02 }
+       + PenaltyAccrued
+```
+
+**На пределе пени не растут**
+
+```
+given: Invoice {
+  status: Overdue,
+  lines: [ { product: Консультация, amount: 100000 } ],
+  penalty: 100000,
+  penaltyLast: 50,
+  penaltyDate: 2029-09-02
+}
+when:  AccruePenalty { day: 2029-09-03 } by System
+then:  Invoice { penalty: 100000, penaltyLast: 0, penaltyDate: 2029-09-03 }
+       + PenaltyAccrued
+```
+
+**На перенесённые пени пени не начисляются** — В замене долг по строкам 1000 ₽ и перенесённые пени 5 ₽ — пени с 1000 ₽.
+
+```
+given: Invoice {
+  id: inv-1-r,
+  status: Overdue,
+  replaces: inv-1,
+  lines: [ { product: Консультация, amount: 100000 } ],
+  penaltyCarried: 500
+}
+when:  AccruePenalty { day: 2026-12-02 } by System
+then:  Invoice { penalty: 100, penaltyCarried: 500 }
+       + PenaltyAccrued
+```
+
+**Долг по строкам оплачен — пени не начисляются** — Оплата засчитывается сначала в долг по строкам, потом в перенесённые пени. Строки 1000 ₽, пени 5 ₽, оплачено 1002 ₽ — долг по строкам закрыт, остались только пени.
+
+
+```
+given: Invoice {
+  id: inv-1-r,
+  status: Overdue,
+  replaces: inv-1,
+  lines: [ { product: Консультация, amount: 100000 } ],
+  penaltyCarried: 500,
+  allowPartial: true,
+  paidAmount: 100200
+}
+when:  AccruePenalty { day: 2026-12-02 } by System
+then:  Invoice { penalty: 0, penaltyLast: 0 }
+       + PenaltyAccrued
+```
+
+**Второй раз за день пени не начисляются** — Если система запустит начисление повторно, долг не должен вырасти дважды.
+
+```
+given: Invoice { status: Overdue, penalty: 1, penaltyLast: 1, penaltyDate: 2026-12-05 }
+when:  AccruePenalty { day: 2026-12-05 } by System
+then:  error PenaltyAlreadyAccrued
+```
+
+**В день срока оплаты пени ещё нет**
+
+```
+given: Invoice { status: Overdue }
+when:  AccruePenalty { day: 2026-12-01 } by System
+then:  error PenaltyNotDue
+```
+
+**Черновику пени не начисляются**
+
+```
+given: Invoice { status: Draft }
+when:  AccruePenalty { day: 2026-12-02 } by System
+then:  error NotOverdue
+```
+
+**Счёту до срока пени не начисляются**
+
+```
+given: Invoice { status: Issued }
+when:  AccruePenalty { day: 2026-12-02 } by System
+then:  error NotOverdue
+```
+
+**Частично оплаченному счёту до срока пени не начисляются**
+
+```
+given: Invoice { status: PartiallyPaid }
+when:  AccruePenalty { day: 2026-12-02 } by System
+then:  error NotOverdue
+```
+
+**Оплаченному счёту пени не начисляются**
+
+```
+given: Invoice { status: Paid }
+when:  AccruePenalty { day: 2026-12-02 } by System
+then:  error InvalidState
+```
+
+**Отменённому счёту пени не начисляются**
+
+```
+given: Invoice { status: Cancelled }
+when:  AccruePenalty { day: 2026-12-02 } by System
+then:  error InvalidState
+```
+
+**При замене пени переходят в новый счёт** — Долг 1000 ₽ и пени 5 ₽ — новый счёт на 1005 ₽. В старом пени остаются как история.
+
+```
+given: Invoice {
+  status: Overdue,
+  lines: [ { product: Консультация, amount: 100000 } ],
+  penalty: 500,
+  penaltyLast: 100,
+  penaltyDate: 2026-12-06
+}
+when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
+then:  Invoice { status: Cancelled, penalty: 500, replacedBy: inv-1-r }
+       + создан Invoice {
+  status: Issued,
+  penaltyCarried: 500,
+  penalty: 0,
+  penaltyLast: 0,
+  penaltyDate: null
+}
+       + InvoiceReplaced
+       + InvoiceIssued { invoiceId: inv-1-r, total: 100500 }
+```
+
+**Скидка на перенесённые пени не действует** — Строки 1000 ₽, скидка 10%, пени 9 ₽ — новый счёт на 900 + 9 = 909 ₽.
+
+```
+given: Invoice {
+  status: Overdue,
+  lines: [ { product: Консультация, amount: 100000 } ],
+  discountKind: Percent,
+  discountValue: 10,
+  penalty: 900,
+  penaltyLast: 90,
+  penaltyDate: 2026-12-11
+}
+when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
+then:  создан Invoice {
+  status: Issued,
+  penaltyCarried: 900,
+  discountKind: Percent,
+  discountValue: 10
+}
+       + InvoiceReplaced
+       + InvoiceIssued { total: 90900 }
+```
+
+**При повторной замене пени складываются**
+
+```
+given: Invoice {
+  id: inv-1-r,
+  status: Overdue,
+  replaces: inv-1,
+  lines: [ { product: Консультация, amount: 100000 } ],
+  penaltyCarried: 500,
+  penalty: 200,
+  penaltyLast: 100,
+  penaltyDate: 2027-01-17
+}
+when:  ReplaceInvoice { dueDate: 2027-02-15 } by Accountant
+then:  создан Invoice { status: Issued, replaces: inv-1-r, penaltyCarried: 700, penalty: 0 }
+       + InvoiceReplaced
+       + InvoiceIssued { total: 100700 }
+```
+
+**Перенесённые пени входят в сумму к оплате**
+
+```
+given: Invoice {
+  id: inv-1-r,
+  status: Issued,
+  replaces: inv-1,
+  lines: [ { product: Консультация, amount: 100000 } ],
+  penaltyCarried: 500
+}
+when:  ApplyPayment { amount: 100500 } by System
+then:  Invoice { status: Paid, paidAmount: 100500 }
+       + InvoicePaid { paidAmount: 100500 }
+```
+
+**Без пеней счёт не оплачен полностью** — Рассрочки нет — оплата только всей суммой, вместе с перенесёнными пенями.
+
+```
+given: Invoice {
+  id: inv-1-r,
+  status: Issued,
+  replaces: inv-1,
+  lines: [ { product: Консультация, amount: 100000 } ],
+  penaltyCarried: 500
+}
+when:  ApplyPayment { amount: 100000 } by System
+then:  error PartialNotAllowed
+```
+
+**При отмене пени списываются** — Долга по отменённому счёту нет; начисленная сумма остаётся в счёте как история.
+
+```
+given: Invoice { status: Overdue, penalty: 3, penaltyLast: 1, penaltyDate: 2026-12-04 }
+when:  CancelInvoice { reason: клиент отказался } by Accountant
+then:  Invoice { status: Cancelled, penalty: 3, cancelReason: клиент отказался }
+       + InvoiceCancelled
+```
+
 ## Отмена
 
 При отмене бухгалтер указывает причину — она сохраняется в счёте. Счёт, отменённый заменой, получает причину «заменён».

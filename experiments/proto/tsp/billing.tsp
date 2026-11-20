@@ -24,7 +24,9 @@ model InvoiceLine {
 @terminalError(InvalidState)
 @derived("subtotal", "sum(self.lines.map(l, l.amount))")
 @derived("discount", "self.discountKind == 'Percent' ? self.subtotal * self.discountValue / 100 : (self.discountKind == 'Amount' ? self.discountValue : 0)")
-@derived("total", "self.subtotal - self.discount")
+@derived("total", "self.subtotal - self.discount + self.penaltyCarried + self.penalty")
+@derived("penaltyBase", "self.subtotal - self.discount - self.paidAmount > 0 ? self.subtotal - self.discount - self.paidAmount : 0")
+@derived("penaltyNext", "self.penaltyBase / 1000 < self.penaltyBase - self.penalty ? self.penaltyBase / 1000 : self.penaltyBase - self.penalty")
 @derived("remaining", "self.total - self.paidAmount")
 @invariant("inv-amount-nonneg", "self.lines.all(l, l.amount >= 0)")
 @invariant("inv-issued-has-lines", "self.status in ['Draft', 'Cancelled'] || size(self.lines) > 0")
@@ -41,7 +43,10 @@ model InvoiceLine {
 @invariant("inv-fixed-discount-no-partial", "!(self.allowPartial && self.discountKind == 'Amount')")
 @invariant("inv-issued-positive", "self.status in ['Draft', 'Cancelled'] || self.total > 0")
 @invariant("inv-cancel-reason", "(self.status == 'Cancelled') == has(self.cancelReason)")
-@sample(#{ id: "inv-1", lines: #[#{ product: "Консультация", amount: 1000 }], dueDate: "2026-12-01", allowPartial: false, paidAmount: 0, discountKind: DiscountKind.None, discountValue: 0 })
+@invariant("inv-penalty-nonneg", "self.penalty >= 0 && self.penaltyLast >= 0 && self.penaltyCarried >= 0")
+@invariant("inv-penalty-cap", "self.penalty <= self.penaltyBase")
+@invariant("inv-penalty-overdue", "self.status in ['Overdue', 'Cancelled'] || (self.penalty == 0 && self.penaltyLast == 0 && !has(self.penaltyDate))")
+@sample(#{ id: "inv-1", lines: #[#{ product: "Консультация", amount: 1000 }], dueDate: "2026-12-01", allowPartial: false, paidAmount: 0, discountKind: DiscountKind.None, discountValue: 0, penalty: 0, penaltyLast: 0, penaltyCarried: 0 })
 @sampleFor(InvoiceStatus.Draft, #{ dueDate: null })
 @sampleFor(InvoiceStatus.PartiallyPaid, #{ allowPartial: true, paidAmount: 400 })
 @sampleFor(InvoiceStatus.Paid, #{ paidAmount: 1000 })
@@ -59,6 +64,14 @@ model Invoice {
   discountKind: DiscountKind;
   /** Сумма скидки или процент от суммы строк (округляется вниз); без скидки — 0. */
   discountValue: int64;
+  /** Пени за просрочку этого счёта; у отменённого — история, долга нет. */
+  penalty: int64;
+  /** Последнее начисление пеней. */
+  penaltyLast: int64;
+  /** День последнего начисления пеней. */
+  penaltyDate?: plainDate;
+  /** Пени, перенесённые из заменённого счёта: входят в сумму к оплате, скидка и пени на них не начисляются. */
+  penaltyCarried: int64;
   /** Причина отмены — есть только у отменённого счёта. */
   cancelReason?: string;
   @ref(Invoice, "replaces") replaces?: string;
@@ -116,6 +129,7 @@ interface InvoiceCommands {
     to: InvoiceStatus.Cancelled,
     creates: #{ aggregate: "Invoice", status: InvoiceStatus.Issued,
                 link: "replaces", backlink: "replacedBy", copy: #["lines", "allowPartial", "discountKind", "discountValue"],
+                set: #{ penaltyCarried: "self.penaltyCarried + self.penalty" },
                 emits: #["InvoiceIssued"] },
     set: #{ cancelReason: "'заменён'" },
     emits: #["InvoiceReplaced"],
@@ -124,6 +138,7 @@ interface InvoiceCommands {
     to: InvoiceStatus.Cancelled,
     creates: #{ aggregate: "Invoice", status: InvoiceStatus.PartiallyPaid,
                 link: "replaces", backlink: "replacedBy", copy: #["lines", "allowPartial", "paidAmount", "discountKind", "discountValue"],
+                set: #{ penaltyCarried: "self.penaltyCarried + self.penalty" },
                 emits: #["InvoiceIssued"] },
     set: #{ cancelReason: "'заменён'" },
     emits: #["InvoiceReplaced"],
@@ -164,6 +179,23 @@ interface InvoiceCommands {
   @from(InvoiceStatus.Issued, InvoiceStatus.PartiallyPaid) @to(InvoiceStatus.Overdue)
   @emits(InvoiceOverdue)
   MarkOverdue(): void;
+
+  /**
+   * Пени за день просрочки: 0,1% неоплаченного долга по строкам (после скидки, без пеней), вниз до копейки.
+   * Не больше долга по строкам; оплата засчитывается сначала в долг по строкам. Раз в день, со дня после срока.
+   */
+  @by(Actor.System) @timer
+  @from(InvoiceStatus.Overdue) @to(InvoiceStatus.Overdue)
+  @forbidden(InvoiceStatus.Draft, NotOverdue)
+  @forbidden(InvoiceStatus.Issued, NotOverdue)
+  @forbidden(InvoiceStatus.PartiallyPaid, NotOverdue)
+  @guard("has(self.dueDate) && input.day > self.dueDate", PenaltyNotDue)
+  @guard("!(has(self.penaltyDate) && self.penaltyDate >= input.day)", PenaltyAlreadyAccrued)
+  @effect("penalty", "self.penalty + self.penaltyNext")
+  @effect("penaltyLast", "self.penaltyNext")
+  @effect("penaltyDate", "input.day")
+  @emits(PenaltyAccrued)
+  AccruePenalty(day: plainDate): void;
 }
 
 // ====================== Платёж ======================
@@ -258,6 +290,7 @@ interface RefundCommands {
 @event model InvoicePartiallyPaid { invoiceId: string; paidAmount: int64; remaining: int64; }
 @event model InvoiceCancelled { invoiceId: string; cancelReason: string; }
 @event model InvoiceOverdue { invoiceId: string; remaining: int64; }
+@event model PenaltyAccrued { invoiceId: string; day: plainDate; penaltyLast: int64; penalty: int64; }
 @event model PaymentApplied { paymentId: string; invoiceId: string; amount: int64; }
 @event model PaymentRejected { paymentId: string; invoiceId: string; amount: int64; }
 @event model RefundRequested { refundId: string; paymentId: string; amount: int64; }
@@ -282,3 +315,5 @@ interface RefundCommands {
 @error model DiscountTooLarge {}
 @error model InvoiceZeroTotal {}
 @error model FixedDiscountNoPartial {}
+@error model PenaltyNotDue {}
+@error model PenaltyAlreadyAccrued {}

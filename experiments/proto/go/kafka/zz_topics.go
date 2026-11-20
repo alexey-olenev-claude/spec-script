@@ -7,7 +7,7 @@ const Source = "billing"
 
 // Topics — тема для событий агрегата. Ключ сообщения — ID агрегата: события одного агрегата в одной партиции, по порядку.
 var Topics = map[string]string{
-	"Invoice": "billing.invoice", // LineAdded, DiscountSet, InvoiceIssued, InvoiceReplaced, InvoicePaid, InvoicePartiallyPaid, InvoiceCancelled, InvoiceOverdue
+	"Invoice": "billing.invoice", // LineAdded, DiscountSet, InvoiceIssued, InvoiceReplaced, InvoicePaid, InvoicePartiallyPaid, InvoiceCancelled, InvoiceOverdue, PenaltyAccrued
 	"Payment": "billing.payment", // PaymentApplied, PaymentRejected
 	"Refund":  "billing.refund",  // RefundRequested, RefundCompleted
 }

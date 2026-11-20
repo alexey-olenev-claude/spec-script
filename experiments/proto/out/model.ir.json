@@ -47,6 +47,19 @@
         "discountValue": {
           "type": "int"
         },
+        "penalty": {
+          "type": "int"
+        },
+        "penaltyLast": {
+          "type": "int"
+        },
+        "penaltyDate": {
+          "type": "plainDate",
+          "optional": true
+        },
+        "penaltyCarried": {
+          "type": "int"
+        },
         "cancelReason": {
           "type": "string",
           "optional": true
@@ -80,7 +93,9 @@
       "derived": {
         "subtotal": "sum(self.lines.map(l, l.amount))",
         "discount": "self.discountKind == 'Percent' ? self.subtotal * self.discountValue / 100 : (self.discountKind == 'Amount' ? self.discountValue : 0)",
-        "total": "self.subtotal - self.discount",
+        "total": "self.subtotal - self.discount + self.penaltyCarried + self.penalty",
+        "penaltyBase": "self.subtotal - self.discount - self.paidAmount > 0 ? self.subtotal - self.discount - self.paidAmount : 0",
+        "penaltyNext": "self.penaltyBase / 1000 < self.penaltyBase - self.penalty ? self.penaltyBase / 1000 : self.penaltyBase - self.penalty",
         "remaining": "self.total - self.paidAmount"
       },
       "examples": {
@@ -96,7 +111,10 @@
           "allowPartial": false,
           "paidAmount": 0,
           "discountKind": "None",
-          "discountValue": 0
+          "discountValue": 0,
+          "penalty": 0,
+          "penaltyLast": 0,
+          "penaltyCarried": 0
         },
         "Draft": {
           "dueDate": null
@@ -172,6 +190,18 @@
         {
           "id": "inv-cancel-reason",
           "expr": "(self.status == 'Cancelled') == has(self.cancelReason)"
+        },
+        {
+          "id": "inv-penalty-nonneg",
+          "expr": "self.penalty >= 0 && self.penaltyLast >= 0 && self.penaltyCarried >= 0"
+        },
+        {
+          "id": "inv-penalty-cap",
+          "expr": "self.penalty <= self.penaltyBase"
+        },
+        {
+          "id": "inv-penalty-overdue",
+          "expr": "self.status in ['Overdue', 'Cancelled'] || (self.penalty == 0 && self.penaltyLast == 0 && !has(self.penaltyDate))"
         }
       ],
       "commands": {
@@ -331,6 +361,9 @@
                   "discountKind",
                   "discountValue"
                 ],
+                "set": {
+                  "penaltyCarried": "self.penaltyCarried + self.penalty"
+                },
                 "emits": [
                   "InvoiceIssued"
                 ]
@@ -356,6 +389,9 @@
                   "discountKind",
                   "discountValue"
                 ],
+                "set": {
+                  "penaltyCarried": "self.penaltyCarried + self.penalty"
+                },
                 "emits": [
                   "InvoiceIssued"
                 ]
@@ -463,6 +499,44 @@
             "InvoiceOverdue"
           ],
           "params": {}
+        },
+        "AccruePenalty": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "Overdue"
+          ],
+          "to": "Overdue",
+          "timer": true,
+          "forbidden": {
+            "Draft": "NotOverdue",
+            "Issued": "NotOverdue",
+            "PartiallyPaid": "NotOverdue"
+          },
+          "guards": [
+            {
+              "expr": "has(self.dueDate) && input.day > self.dueDate",
+              "error": "PenaltyNotDue"
+            },
+            {
+              "expr": "!(has(self.penaltyDate) && self.penaltyDate >= input.day)",
+              "error": "PenaltyAlreadyAccrued"
+            }
+          ],
+          "emits": [
+            "PenaltyAccrued"
+          ],
+          "set": {
+            "penalty": "self.penalty + self.penaltyNext",
+            "penaltyLast": "self.penaltyNext",
+            "penaltyDate": "input.day"
+          },
+          "params": {
+            "day": {
+              "type": "plainDate"
+            }
+          }
         }
       }
     },
@@ -757,6 +831,20 @@
         "type": "int"
       }
     },
+    "PenaltyAccrued": {
+      "invoiceId": {
+        "type": "string"
+      },
+      "day": {
+        "type": "plainDate"
+      },
+      "penaltyLast": {
+        "type": "int"
+      },
+      "penalty": {
+        "type": "int"
+      }
+    },
     "RefundCompleted": {
       "refundId": {
         "type": "string"
@@ -846,6 +934,8 @@
     "HasPayments",
     "AlreadyPaid",
     "ReasonRequired",
+    "PenaltyNotDue",
+    "PenaltyAlreadyAccrued",
     "AlreadyProcessed"
   ],
   "actors": [
@@ -920,6 +1010,38 @@
             "name": "discount_value",
             "path": [
               "discountValue"
+            ],
+            "kind": "bigint",
+            "nullable": false
+          },
+          {
+            "name": "penalty",
+            "path": [
+              "penalty"
+            ],
+            "kind": "bigint",
+            "nullable": false
+          },
+          {
+            "name": "penalty_last",
+            "path": [
+              "penaltyLast"
+            ],
+            "kind": "bigint",
+            "nullable": false
+          },
+          {
+            "name": "penalty_date",
+            "path": [
+              "penaltyDate"
+            ],
+            "kind": "date",
+            "nullable": true
+          },
+          {
+            "name": "penalty_carried",
+            "path": [
+              "penaltyCarried"
             ],
             "kind": "bigint",
             "nullable": false

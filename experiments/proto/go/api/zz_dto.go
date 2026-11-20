@@ -21,40 +21,52 @@ func invoiceLineView(x domain.InvoiceLine) InvoiceLineView {
 
 // InvoiceView — ответ GET /invoices/{id}: поля и вычисляемые значения.
 type InvoiceView struct {
-	ID            string            `json:"id"`
-	Status        string            `json:"status"`
-	Lines         []InvoiceLineView `json:"lines"`
-	DueDate       *string           `json:"dueDate"`
-	AllowPartial  bool              `json:"allowPartial"`
-	PaidAmount    int64             `json:"paidAmount"`
-	DiscountKind  string            `json:"discountKind"`
-	DiscountValue int64             `json:"discountValue"`
-	CancelReason  *string           `json:"cancelReason"`
-	Replaces      *string           `json:"replaces"`
-	ReplacedBy    *string           `json:"replacedBy"`
-	Subtotal      int64             `json:"subtotal"`  // вычисляемое
-	Discount      int64             `json:"discount"`  // вычисляемое
-	Total         int64             `json:"total"`     // вычисляемое
-	Remaining     int64             `json:"remaining"` // вычисляемое
+	ID             string            `json:"id"`
+	Status         string            `json:"status"`
+	Lines          []InvoiceLineView `json:"lines"`
+	DueDate        *string           `json:"dueDate"`
+	AllowPartial   bool              `json:"allowPartial"`
+	PaidAmount     int64             `json:"paidAmount"`
+	DiscountKind   string            `json:"discountKind"`
+	DiscountValue  int64             `json:"discountValue"`
+	Penalty        int64             `json:"penalty"`
+	PenaltyLast    int64             `json:"penaltyLast"`
+	PenaltyDate    *string           `json:"penaltyDate"`
+	PenaltyCarried int64             `json:"penaltyCarried"`
+	CancelReason   *string           `json:"cancelReason"`
+	Replaces       *string           `json:"replaces"`
+	ReplacedBy     *string           `json:"replacedBy"`
+	Subtotal       int64             `json:"subtotal"`    // вычисляемое
+	Discount       int64             `json:"discount"`    // вычисляемое
+	Total          int64             `json:"total"`       // вычисляемое
+	PenaltyBase    int64             `json:"penaltyBase"` // вычисляемое
+	PenaltyNext    int64             `json:"penaltyNext"` // вычисляемое
+	Remaining      int64             `json:"remaining"`   // вычисляемое
 }
 
 func invoiceView(x *domain.Invoice) InvoiceView {
 	return InvoiceView{
-		ID:            x.ID,
-		Status:        string(x.Status),
-		Lines:         specrt.Map(x.Lines, func(e domain.InvoiceLine) InvoiceLineView { return invoiceLineView(e) }),
-		DueDate:       x.DueDate,
-		AllowPartial:  x.AllowPartial,
-		PaidAmount:    x.PaidAmount,
-		DiscountKind:  string(x.DiscountKind),
-		DiscountValue: x.DiscountValue,
-		CancelReason:  x.CancelReason,
-		Replaces:      x.Replaces,
-		ReplacedBy:    x.ReplacedBy,
-		Subtotal:      x.Subtotal(),
-		Discount:      x.Discount(),
-		Total:         x.Total(),
-		Remaining:     x.Remaining(),
+		ID:             x.ID,
+		Status:         string(x.Status),
+		Lines:          specrt.Map(x.Lines, func(e domain.InvoiceLine) InvoiceLineView { return invoiceLineView(e) }),
+		DueDate:        x.DueDate,
+		AllowPartial:   x.AllowPartial,
+		PaidAmount:     x.PaidAmount,
+		DiscountKind:   string(x.DiscountKind),
+		DiscountValue:  x.DiscountValue,
+		Penalty:        x.Penalty,
+		PenaltyLast:    x.PenaltyLast,
+		PenaltyDate:    x.PenaltyDate,
+		PenaltyCarried: x.PenaltyCarried,
+		CancelReason:   x.CancelReason,
+		Replaces:       x.Replaces,
+		ReplacedBy:     x.ReplacedBy,
+		Subtotal:       x.Subtotal(),
+		Discount:       x.Discount(),
+		Total:          x.Total(),
+		PenaltyBase:    x.PenaltyBase(),
+		PenaltyNext:    x.PenaltyNext(),
+		Remaining:      x.Remaining(),
 	}
 }
 

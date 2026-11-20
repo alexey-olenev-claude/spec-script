@@ -4,11 +4,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { planSchema, planApi } from './evolve.ts';
+import { planSchema, planApi, planEvents } from './evolve.ts';
 import type { Rel } from './rel.ts';
 
 const base: Rel = JSON.parse(readFileSync('out/model.rel.json', 'utf8'));
 const api0 = JSON.parse(readFileSync('go/api/zz_openapi.json', 'utf8'));
+const ev0 = JSON.parse(readFileSync('go/kafka/zz_asyncapi.json', 'utf8'));
 const change = (f: (r: Rel) => void) => { const r = structuredClone(base); f(r); return r; };
 const table = (r: Rel, n: string) => r.tables.find(t => t.name === n)!;
 const col = (r: Rel, t: string, c: string) => table(r, t).columns.find(x => x.name === c)!;
@@ -146,4 +147,26 @@ test('API: несовместимые и совместимые изменени
   ]);
   assert.deepEqual(p.compatible, ['InvoiceView.note: новое поле']);
   assert.deepEqual(planApi(api0, api0), { breaking: [], compatible: [] });
+});
+
+test('события: получатель только читает', () => {
+  const ev = structuredClone(ev0);
+  const s = ev.components.schemas;
+  delete s.InvoicePaid.properties.paidAmount;                             // удалено поле
+  s.InvoiceIssued.properties.currency = { type: 'string' };              // новое поле
+  s.InvoiceIssued.required.push('currency');                             // и обязательное — получателю не мешает
+  s.DiscountSet.properties.discountKind.enum.push('Gift');               // новое значение — получатель может не знать
+  delete ev.channels.refund.messages.RefundRequested;                    // событие больше не отправляется
+  ev.channels.payment.address = 'billing.payments.v2';                   // сменилась тема
+  ev.channels.invoice.messages.InvoiceArchived = { $ref: '#/components/messages/InvoiceArchived' };
+  const p = planEvents(ev0, ev);
+  assert.deepEqual(p.breaking.sort(), [
+    'событие DiscountSet.discountKind: новые значения Gift',
+    'событие InvoicePaid.paidAmount: поле удалено',
+    'событие PaymentApplied: тема billing.payment → billing.payments.v2',
+    'событие PaymentRejected: тема billing.payment → billing.payments.v2',
+    'событие RefundRequested: удалено',
+  ]);
+  assert.deepEqual(p.compatible.sort(), ['событие InvoiceArchived: новое (billing.invoice)', 'событие InvoiceIssued.currency: новое поле']);
+  assert.deepEqual(planEvents(ev0, ev0), { breaking: [], compatible: [] });
 });

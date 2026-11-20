@@ -189,14 +189,39 @@ export function planApi(old: any, cur: any): { breaking: string[]; compatible: s
     for (const m of Object.keys(ops)) if (!cur.paths?.[p]?.[m]) breaking.push(`${m.toUpperCase()} ${p}: маршрут удалён`);
   for (const [p, ops] of Object.entries<any>(cur.paths ?? {}))
     for (const m of Object.keys(ops)) if (!old.paths?.[p]?.[m]) compatible.push(`${m.toUpperCase()} ${p}: новый маршрут`);
+  compareSchemas(old.components?.schemas, cur.components?.schemas, name => name.endsWith('Request'), '', breaking, compatible);
+  return { breaking, compatible };
+}
+
+// События (AsyncAPI): получатель только читает. Удалено событие, сменилась тема — несовместимо.
+export function planEvents(old: any, cur: any): { breaking: string[]; compatible: string[] } {
+  const breaking: string[] = [], compatible: string[] = [];
+  const index = (doc: any) => {
+    const m = new Map<string, string>();   // событие -> тема
+    for (const ch of Object.values<any>(doc?.channels ?? {})) for (const e of Object.keys(ch.messages ?? {})) m.set(e, ch.address);
+    return m;
+  };
+  const o = index(old), c = index(cur);
+  for (const [e, t] of o) {
+    if (!c.has(e)) breaking.push(`событие ${e}: удалено`);
+    else if (c.get(e) !== t) breaking.push(`событие ${e}: тема ${t} → ${c.get(e)}`);
+  }
+  for (const [e, t] of c) if (!o.has(e)) compatible.push(`событие ${e}: новое (${t})`);
+  compareSchemas(old?.components?.schemas, cur?.components?.schemas, () => false, 'событие ', breaking, compatible);
+  return { breaking, compatible };
+}
+
+// Поля схем: в запросе (isReq) клиент пишет — опасно новое обязательное; в ответе и событии клиент читает —
+// опасны удаление, смена типа и новые значения enum.
+function compareSchemas(olds: any, curs: any, isReq: (name: string) => boolean, prefix: string, breaking: string[], compatible: string[]) {
   const shape = (s: any) => JSON.stringify({ ...s, enum: undefined, description: undefined, readOnly: undefined });
   const types = (s: any) => [s?.type].flat();
-  for (const [name, os] of Object.entries<any>(old.components?.schemas ?? {})) {
-    const ns = cur.components?.schemas?.[name];
+  for (const [name, os] of Object.entries<any>(olds ?? {})) {
+    const ns = curs?.[name];
     if (!ns || !os.properties) continue;
-    const req = name.endsWith('Request');
+    const req = isReq(name);
     for (const [prop, op] of Object.entries<any>(os.properties)) {
-      const np = ns.properties?.[prop], k = `${name}.${prop}`;
+      const np = ns.properties?.[prop], k = `${prefix}${name}.${prop}`;
       if (!np) { breaking.push(`${k}: поле удалено`); continue; }
       if (shape(op) !== shape(np)) {
         const looser = req ? types(np).includes('null') && !types(op).includes('null') : false;
@@ -211,12 +236,11 @@ export function planApi(old: any, cur: any): { breaking: string[]; compatible: s
       if (req && os.required?.includes(prop) && !ns.required?.includes(prop)) compatible.push(`${k}: стало необязательным`);
     }
     for (const prop of Object.keys(ns.properties ?? {})) if (!os.properties[prop]) {
-      const k = `${name}.${prop}`;
+      const k = `${prefix}${name}.${prop}`;
       if (req && ns.required?.includes(prop)) breaking.push(`${k}: новое обязательное поле запроса`);
       else compatible.push(`${k}: новое поле`);
     }
   }
-  return { breaking, compatible };
 }
 
 // ---------- CLI ----------
@@ -226,16 +250,17 @@ const readJSON = (p: string) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf
 export function current() {
   const rel = readJSON('out/model.rel.json');
   if (rel) delete rel._comment;
-  return { rel: rel as Rel | undefined, openapi: readJSON('go/api/zz_openapi.json') };
+  return { rel: rel as Rel | undefined, openapi: readJSON('go/api/zz_openapi.json'), events: readJSON('go/kafka/zz_asyncapi.json') };
 }
 
 export function plan(): Plan & { first: boolean; same: boolean; decisions: Decisions } {
   const snap = readJSON(SNAP), cur = current();
   const decisions: Decisions = existsSync(NEXT) ? parseYaml(readFileSync(NEXT, 'utf8')) ?? {} : {};
   if (!snap) return { first: true, same: false, decisions, sql: cur.rel ? [schemaSQL(cur.rel)] : [], problems: [], api: { breaking: [], compatible: [] } };
-  const same = JSON.stringify(snap.rel) === JSON.stringify(cur.rel) && JSON.stringify(snap.openapi) === JSON.stringify(cur.openapi);
+  const same = (['rel', 'openapi', 'events'] as const).every(k => JSON.stringify(snap[k]) === JSON.stringify(cur[k]));
   const schema = snap.rel && cur.rel ? planSchema(snap.rel, cur.rel, decisions) : { sql: [], problems: [] };
-  const api = planApi(snap.openapi, cur.openapi);
+  const http = planApi(snap.openapi, cur.openapi), events = planEvents(snap.events, cur.events);
+  const api = { breaking: [...http.breaking, ...events.breaking], compatible: [...http.compatible, ...events.compatible] };
   const accepted = decisions.api?.breaking ?? [];
   const problems = [...schema.problems,
     ...api.breaking.filter(b => !accepted.includes(b)).map(b => `API несовместимо: ${b} — если так и нужно → api: { breaking: ["${b}"] }`),
@@ -255,7 +280,7 @@ if (import.meta.main) {
       process.exit(1);
     }
     const n = existsSync(DIR) ? readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f)).length : 0;
-    console.log(`схема и API совпадают со снимком (миграций: ${n})`);
+    console.log(`схема, API и события совпадают со снимком (миграций: ${n})`);
     process.exit(0);
   }
 

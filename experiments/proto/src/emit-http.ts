@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { createCelGo, pascal, withInputs, type T } from './cel-go.ts';
 import { branchesOf } from './lib.ts';
 import { loadProfile } from './rel.ts';
+import { ref, objectOf as objectOfSchema } from './schema.ts';
 import { httpRoutes, httpEnabled, commandErrors, SYSTEM } from './http.ts';
 
 process.on('uncaughtException', e => { console.error(`✖ ${e.message}`); process.exit(1); });
@@ -175,27 +176,8 @@ for (const r of routes.commands) {
 }
 
 // ---------- OpenAPI ----------
-const ref = (n: string) => ({ $ref: `#/components/schemas/${n}` });
-function schemaOf(f: any): any {
-  const nul = (x: any) => (f.optional ? (x.$ref ? { oneOf: [x, { type: 'null' }] } : { ...x, type: [x.type, 'null'] }) : x);
-  switch (f.type) {
-    case 'string': return nul({ type: 'string' });
-    case 'plainDate': return nul({ type: 'string', format: 'date' });
-    case 'int': return nul({ type: 'integer', format: 'int64' });
-    case 'boolean': return nul({ type: 'boolean' });
-    case 'enum': return nul({ type: 'string', enum: f.values });
-    case 'list': return { type: 'array', items: schemaOf({ ...f.of, optional: false }) };
-    case 'model': return nul(ref(view(f.model)));
-    default:
-      if (String(f.type).startsWith('ref:')) return nul({ type: 'string', description: `ID: ${f.type.slice(4)}` });
-      throw new Error(`OpenAPI: тип ${f.type}`);
-  }
-}
 const tSchema = (t: T) => (t.k === 'int' ? { type: 'integer', format: 'int64' } : t.k === 'bool' ? { type: 'boolean' } : { type: 'string' });
-const objectOf = (fields: Record<string, any>, required: string[]) => ({
-  type: 'object', additionalProperties: false, required,
-  properties: Object.fromEntries(Object.entries(fields).map(([n, f]) => [n, schemaOf(f)])),
-});
+const objectOf = (fields: Record<string, any>, required: string[]) => objectOfSchema(fields, required, view);
 const schemas: Record<string, any> = {};
 for (const [name, fields] of Object.entries<any>(ir.types)) schemas[view(name)] = objectOf(fields, Object.keys(fields));
 for (const [name, a] of Object.entries<any>(ir.aggregates)) {

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 )
 
 // ---------- ошибки ----------
@@ -20,7 +21,7 @@ var (
 	ErrActorNotAllowed = &DomainError{Code: "ActorNotAllowed"}
 	ErrNotDecided      = &DomainError{Code: "NotDecided"} // ячейка состояние × команда не решена в модели
 	ErrNoBranch        = &DomainError{Code: "NoBranch"}
-	ErrConflict        = &DomainError{Code: "Conflict"} // агрегат изменён другой транзакцией после чтения
+	ErrConflict        = &DomainError{Code: "Conflict"}     // агрегат изменён другой транзакцией после чтения
 	ErrInvalidInput    = &DomainError{Code: "InvalidInput"} // параметр команды вне типа (например, значение enum не из списка)
 	// ErrPreconditionFailed — вызывающий ожидал другую версию агрегата (If-Match): он видел устаревшие данные.
 	ErrPreconditionFailed = &DomainError{Code: "PreconditionFailed"}
@@ -29,7 +30,9 @@ var (
 // InvariantError — после команды нарушен инвариант. Это ошибка реализации, а не пользователя.
 type InvariantError struct{ Aggregate, ID string }
 
-func (e *InvariantError) Error() string { return fmt.Sprintf("%s: нарушен инвариант %s", e.Aggregate, e.ID) }
+func (e *InvariantError) Error() string {
+	return fmt.Sprintf("%s: нарушен инвариант %s", e.Aggregate, e.ID)
+}
 
 // ---------- события ----------
 
@@ -40,9 +43,22 @@ type Event struct {
 	Data      any // структура события из модели (domain.<Имя>)
 }
 
-// Publisher — доставка событий из outbox во внешний мир (Kafka и т. п.). Команды им не пользуются.
+// Envelope — событие для внешнего мира: конверт сообщения (Kafka и т. п.). Формат один для всех событий.
+type Envelope struct {
+	ID          string          `json:"id"`          // уникален в источнике; повторная доставка — тот же ID (получатель отбрасывает дубли)
+	Type        string          `json:"type"`        // имя события из модели: InvoiceIssued
+	Source      string          `json:"source"`      // сервис-источник: billing
+	Aggregate   string          `json:"aggregate"`   // агрегат, о котором событие
+	AggregateID string          `json:"aggregateId"` // ключ сообщения: события одного агрегата приходят по порядку
+	Time        time.Time       `json:"time"`        // когда записано (UTC)
+	Data        json.RawMessage `json:"data"`        // данные события — схема по Type (контракт: go/kafka/zz_asyncapi.json)
+}
+
+// Publisher — отправка событий из outbox во внешний мир. Команды им не пользуются.
+// Возвращает nil, только если отправлены все события; иначе отправка повторится целиком
+// (доставка «хотя бы один раз»: часть событий может прийти дважды — с тем же ID).
 type Publisher interface {
-	Publish(ctx context.Context, events []Event) error
+	Publish(ctx context.Context, events []Envelope) error
 }
 
 // ---------- результат команды ----------

@@ -1523,5 +1523,784 @@
         }
       }
     }
+  },
+  "events": {
+    "asyncapi": "3.0.0",
+    "info": {
+      "title": "billing events",
+      "version": "0",
+      "description": "Сгенерировано из модели (src/emit-events.ts). Доставка из outbox «хотя бы один раз»: получатель отбрасывает дубли по id."
+    },
+    "defaultContentType": "application/json",
+    "channels": {
+      "invoice": {
+        "address": "billing.invoice",
+        "description": "события Invoice; ключ — ID агрегата",
+        "messages": {
+          "LineAdded": {
+            "$ref": "#/components/messages/LineAdded"
+          },
+          "DiscountSet": {
+            "$ref": "#/components/messages/DiscountSet"
+          },
+          "InvoiceIssued": {
+            "$ref": "#/components/messages/InvoiceIssued"
+          },
+          "InvoiceReplaced": {
+            "$ref": "#/components/messages/InvoiceReplaced"
+          },
+          "InvoicePaid": {
+            "$ref": "#/components/messages/InvoicePaid"
+          },
+          "InvoicePartiallyPaid": {
+            "$ref": "#/components/messages/InvoicePartiallyPaid"
+          },
+          "InvoiceCancelled": {
+            "$ref": "#/components/messages/InvoiceCancelled"
+          },
+          "InvoiceOverdue": {
+            "$ref": "#/components/messages/InvoiceOverdue"
+          }
+        }
+      },
+      "payment": {
+        "address": "billing.payment",
+        "description": "события Payment; ключ — ID агрегата",
+        "messages": {
+          "PaymentApplied": {
+            "$ref": "#/components/messages/PaymentApplied"
+          },
+          "PaymentRejected": {
+            "$ref": "#/components/messages/PaymentRejected"
+          }
+        }
+      },
+      "refund": {
+        "address": "billing.refund",
+        "description": "события Refund; ключ — ID агрегата",
+        "messages": {
+          "RefundRequested": {
+            "$ref": "#/components/messages/RefundRequested"
+          },
+          "RefundCompleted": {
+            "$ref": "#/components/messages/RefundCompleted"
+          }
+        }
+      }
+    },
+    "operations": {
+      "sendInvoiceEvents": {
+        "action": "send",
+        "channel": {
+          "$ref": "#/channels/invoice"
+        },
+        "messages": [
+          {
+            "$ref": "#/channels/invoice/messages/LineAdded"
+          },
+          {
+            "$ref": "#/channels/invoice/messages/DiscountSet"
+          },
+          {
+            "$ref": "#/channels/invoice/messages/InvoiceIssued"
+          },
+          {
+            "$ref": "#/channels/invoice/messages/InvoiceReplaced"
+          },
+          {
+            "$ref": "#/channels/invoice/messages/InvoicePaid"
+          },
+          {
+            "$ref": "#/channels/invoice/messages/InvoicePartiallyPaid"
+          },
+          {
+            "$ref": "#/channels/invoice/messages/InvoiceCancelled"
+          },
+          {
+            "$ref": "#/channels/invoice/messages/InvoiceOverdue"
+          }
+        ]
+      },
+      "sendPaymentEvents": {
+        "action": "send",
+        "channel": {
+          "$ref": "#/channels/payment"
+        },
+        "messages": [
+          {
+            "$ref": "#/channels/payment/messages/PaymentApplied"
+          },
+          {
+            "$ref": "#/channels/payment/messages/PaymentRejected"
+          }
+        ]
+      },
+      "sendRefundEvents": {
+        "action": "send",
+        "channel": {
+          "$ref": "#/channels/refund"
+        },
+        "messages": [
+          {
+            "$ref": "#/channels/refund/messages/RefundRequested"
+          },
+          {
+            "$ref": "#/channels/refund/messages/RefundCompleted"
+          }
+        ]
+      }
+    },
+    "components": {
+      "messages": {
+        "LineAdded": {
+          "name": "LineAdded",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "LineAdded"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "LineAdded"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/LineAdded"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "DiscountSet": {
+          "name": "DiscountSet",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "DiscountSet"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "DiscountSet"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/DiscountSet"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "InvoiceIssued": {
+          "name": "InvoiceIssued",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "InvoiceIssued"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "InvoiceIssued"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/InvoiceIssued"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "InvoiceCancelled": {
+          "name": "InvoiceCancelled",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "InvoiceCancelled"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "InvoiceCancelled"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/InvoiceCancelled"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "InvoiceOverdue": {
+          "name": "InvoiceOverdue",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "InvoiceOverdue"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "InvoiceOverdue"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/InvoiceOverdue"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "RefundCompleted": {
+          "name": "RefundCompleted",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "RefundCompleted"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "RefundCompleted"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/RefundCompleted"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "InvoiceReplaced": {
+          "name": "InvoiceReplaced",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "InvoiceReplaced"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "InvoiceReplaced"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/InvoiceReplaced"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "InvoicePaid": {
+          "name": "InvoicePaid",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "InvoicePaid"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "InvoicePaid"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/InvoicePaid"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "InvoicePartiallyPaid": {
+          "name": "InvoicePartiallyPaid",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "InvoicePartiallyPaid"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "InvoicePartiallyPaid"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/InvoicePartiallyPaid"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "PaymentApplied": {
+          "name": "PaymentApplied",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "PaymentApplied"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "PaymentApplied"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/PaymentApplied"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "PaymentRejected": {
+          "name": "PaymentRejected",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "PaymentRejected"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "PaymentRejected"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/PaymentRejected"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "RefundRequested": {
+          "name": "RefundRequested",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "RefundRequested"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "RefundRequested"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/RefundRequested"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "schemas": {
+        "Envelope": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "type",
+            "source",
+            "aggregate",
+            "aggregateId",
+            "time",
+            "data"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "уникален в источнике; повторная доставка — тот же id"
+            },
+            "type": {
+              "type": "string",
+              "description": "имя события"
+            },
+            "source": {
+              "type": "string",
+              "const": "billing"
+            },
+            "aggregate": {
+              "type": "string"
+            },
+            "aggregateId": {
+              "type": "string",
+              "description": "ключ сообщения"
+            },
+            "time": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "data": {
+              "description": "данные события — схема по type"
+            }
+          }
+        },
+        "LineAdded": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "invoiceId",
+            "product",
+            "amount"
+          ],
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            },
+            "product": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "DiscountSet": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "invoiceId",
+            "discountKind",
+            "discountValue"
+          ],
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            },
+            "discountKind": {
+              "type": "string",
+              "enum": [
+                "None",
+                "Amount",
+                "Percent"
+              ]
+            },
+            "discountValue": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "InvoiceIssued": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "invoiceId",
+            "total",
+            "dueDate",
+            "allowPartial"
+          ],
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            },
+            "total": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "dueDate": {
+              "type": "string",
+              "format": "date"
+            },
+            "allowPartial": {
+              "type": "boolean"
+            }
+          }
+        },
+        "InvoiceCancelled": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "invoiceId",
+            "cancelReason"
+          ],
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            },
+            "cancelReason": {
+              "type": "string"
+            }
+          }
+        },
+        "InvoiceOverdue": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "invoiceId",
+            "remaining"
+          ],
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            },
+            "remaining": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "RefundCompleted": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "refundId",
+            "paymentId",
+            "amount"
+          ],
+          "properties": {
+            "refundId": {
+              "type": "string"
+            },
+            "paymentId": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "InvoiceReplaced": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "invoiceId",
+            "replacedBy"
+          ],
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            },
+            "replacedBy": {
+              "type": "string"
+            }
+          }
+        },
+        "InvoicePaid": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "invoiceId",
+            "paidAmount"
+          ],
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            },
+            "paidAmount": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "InvoicePartiallyPaid": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "invoiceId",
+            "paidAmount",
+            "remaining"
+          ],
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            },
+            "paidAmount": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "remaining": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "PaymentApplied": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "paymentId",
+            "invoiceId",
+            "amount"
+          ],
+          "properties": {
+            "paymentId": {
+              "type": "string"
+            },
+            "invoiceId": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "PaymentRejected": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "paymentId",
+            "invoiceId",
+            "amount"
+          ],
+          "properties": {
+            "paymentId": {
+              "type": "string"
+            },
+            "invoiceId": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "RefundRequested": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "refundId",
+            "paymentId",
+            "amount"
+          ],
+          "properties": {
+            "refundId": {
+              "type": "string"
+            },
+            "paymentId": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        }
+      }
+    }
   }
 }

@@ -35,7 +35,12 @@ export type Profile = {
     models?: string;            // явные таблицы (Spec.Storage), например tsp/storage.tsp
     tables?: Record<string, { table?: string; columns?: Record<string, string>; indexes?: string[][] }>;
   };
-  events?: { delivery?: 'outbox' };
+  events?: {
+    delivery?: 'outbox';
+    broker?: 'kafka';                   // доставка из outbox (src/emit-events.ts)
+    source?: string;                    // источник в конверте события и префикс тем
+    topics?: Record<string, string>;    // тема агрегата вместо <source>.<агрегат в snake_case>
+  };
   api?: { kind?: 'http' };
 };
 

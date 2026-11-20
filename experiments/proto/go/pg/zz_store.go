@@ -20,6 +20,9 @@ type Store struct{ db *pgxpool.Pool }
 
 func New(db *pgxpool.Pool) *Store { return &Store{db: db} }
 
+// DB — пул соединений (для Relay и миграций).
+func (s *Store) DB() *pgxpool.Pool { return s.db }
+
 func (s *Store) Do(ctx context.Context, fn func(domain.Store) error) error {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {

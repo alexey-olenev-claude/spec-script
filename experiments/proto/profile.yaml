@@ -17,6 +17,9 @@ storage:
 
 events:
   delivery: outbox   # события пишутся в таблицу outbox в той же транзакции
+  broker: kafka      # отправка из outbox (pg.Relay -> kafka.Publisher), контракт — go/kafka/zz_asyncapi.json
+  source: billing    # источник в конверте; тема агрегата — billing.<агрегат> (billing.invoice)
+  # topics: { Invoice: billing.invoices.v1 }   # исключения
 
 api:
   kind: http   # HTTP API (src/http.ts): GET /invoices/{id}, POST /invoices/{id}/<команда>; участник — заголовок X-Actor

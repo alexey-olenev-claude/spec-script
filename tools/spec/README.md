@@ -66,8 +66,8 @@ claude plugin marketplace add <путь к spec-dev>
 claude plugin install spec@spec-dev
 ```
 
-Claude Code ставит копию плагина (`~/.claude/plugins/cache/...`): после правки скиллов — `claude plugin update spec@spec-dev`
-и новая сессия. Проекты ссылаются на рабочую копию `tools/spec` (`file:` в `package.json`, `replace` в `go.mod`), а не на копию плагина.
+Плагин из локального каталога читается прямо из `tools/spec`: правки скиллов действуют с новой сессии или после `/reload-plugins`.
+Проекты ссылаются на ту же рабочую копию (`file:` в `package.json`, `replace` в `go.mod`).
 
 ## Кто выполняет команду
 

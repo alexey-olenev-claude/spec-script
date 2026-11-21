@@ -28,7 +28,7 @@ for (const name of readdirSync('spec').filter(f => f.endsWith('.scenarios.yaml')
     out.push(`## ${sec.title}`);
     if (sec.text) out.push(sec.text.trim());
     for (const s of items) {
-      out.push(`**${s.title}**` + (s.why ? ` — ${s.why}` : ''));
+      out.push(`<a id="sc-${s.id.replace(/[^a-zA-Z0-9-]+/g, '-')}"></a>**${s.title}**` + (s.why ? ` — ${s.why}` : ''));   // якорь — для ссылок из out/model.md
       out.push(['```', `given: ${givenText(s)}`, `when:  ${whenText(s)}`, `then:  ${thenText(s)}`, '```'].join('\n'));
     }
   }

@@ -8,7 +8,7 @@
 
 Платёж зачисляется, если счёт выставлен или частично оплачен и денег хватает на остаток. Если пришло больше остатка, счёт оплачивается, а разница возвращается. Если пришло меньше, платёж зачисляется частично — только при рассрочке.
 
-**Платёж на точную сумму оплачивает счёт**
+<a id="sc-payment-exact"></a>**Платёж на точную сумму оплачивает счёт**
 
 ```
 given: Payment { status: Received, amount: 1000 }
@@ -20,7 +20,7 @@ then:  Payment { status: Applied }
        + InvoicePaid
 ```
 
-**Переплата — счёт оплачен, остаток возвращается**
+<a id="sc-payment-excess"></a>**Переплата — счёт оплачен, остаток возвращается**
 
 ```
 given: Payment { status: Received, amount: 1500 }
@@ -34,7 +34,7 @@ then:  Payment { status: Applied }
        + RefundRequested { refundId: pay-1-r, paymentId: pay-1, amount: 500 }
 ```
 
-**При рассрочке меньший платёж зачисляется частично**
+<a id="sc-payment-partial"></a>**При рассрочке меньший платёж зачисляется частично**
 
 ```
 given: Payment { status: Received, amount: 400 }
@@ -46,7 +46,7 @@ then:  Payment { status: Applied }
        + InvoicePartiallyPaid
 ```
 
-**Платёж на остаток закрывает частично оплаченный счёт**
+<a id="sc-payment-rest"></a>**Платёж на остаток закрывает частично оплаченный счёт**
 
 ```
 given: Payment { status: Received, amount: 600 }
@@ -58,7 +58,7 @@ then:  Payment { status: Applied }
        + InvoicePaid
 ```
 
-**Переплата остатка — счёт закрыт, разница возвращается**
+<a id="sc-payment-rest-excess"></a>**Переплата остатка — счёт закрыт, разница возвращается**
 
 ```
 given: Payment { status: Received, amount: 900 }
@@ -72,7 +72,7 @@ then:  Payment { status: Applied }
        + RefundRequested
 ```
 
-**Платёж на сумму без скидки — разница возвращается** — Клиент заплатил 1000, не учтя скидку 200. Счёт оплачен, 200 возвращаются.
+<a id="sc-payment-discount-excess"></a>**Платёж на сумму без скидки — разница возвращается** — Клиент заплатил 1000, не учтя скидку 200. Счёт оплачен, 200 возвращаются.
 
 ```
 given: Payment { status: Received, amount: 1000 }
@@ -90,7 +90,7 @@ then:  Payment { status: Applied }
 
 Если денег меньше остатка без рассрочки, или счёт просрочен, отменён, заменён или уже оплачен, платёж отклоняется и возвращается целиком.
 
-**Без рассрочки недоплата — отказ и возврат всей суммы**
+<a id="sc-payment-short"></a>**Без рассрочки недоплата — отказ и возврат всей суммы**
 
 ```
 given: Payment { status: Received, amount: 400 }
@@ -103,7 +103,7 @@ then:  Payment { status: Rejected }
        + RefundRequested { amount: 400 }
 ```
 
-**Платёж по просроченному счёту возвращается** — Клиент заплатил до срока, но деньги дошли после — счёт уже просрочен.
+<a id="sc-payment-overdue"></a>**Платёж по просроченному счёту возвращается** — Клиент заплатил до срока, но деньги дошли после — счёт уже просрочен.
 
 ```
 given: Payment { status: Received }
@@ -116,7 +116,7 @@ then:  Payment { status: Rejected }
        + RefundRequested
 ```
 
-**Платёж по заменённому счёту возвращается** — Клиент оплатил старый счёт, пока бухгалтер выставлял замену.
+<a id="sc-payment-replaced"></a>**Платёж по заменённому счёту возвращается** — Клиент оплатил старый счёт, пока бухгалтер выставлял замену.
 
 ```
 given: Payment { status: Received }
@@ -128,7 +128,7 @@ then:  Payment { status: Rejected }
        + RefundRequested
 ```
 
-**Второй платёж по оплаченному счёту возвращается**
+<a id="sc-payment-double"></a>**Второй платёж по оплаченному счёту возвращается**
 
 ```
 given: Payment { id: pay-2, status: Received }
@@ -143,7 +143,7 @@ then:  Payment { status: Rejected }
 
 ## Возврат
 
-**Банк подтвердил возврат**
+<a id="sc-refund-confirm"></a>**Банк подтвердил возврат**
 
 ```
 given: Refund { status: Requested }
@@ -156,7 +156,7 @@ then:  Refund { status: Completed }
 
 Банк может прислать один и тот же платёж дважды — второй раз он не обрабатывается.
 
-**Зачисленный платёж повторно не обрабатывается**
+<a id="sc-repeat-applied"></a>**Зачисленный платёж повторно не обрабатывается**
 
 ```
 given: Payment { status: Applied }
@@ -165,7 +165,7 @@ when:  ProcessPayment by System
 then:  error AlreadyProcessed
 ```
 
-**Отклонённый платёж повторно не обрабатывается**
+<a id="sc-repeat-rejected"></a>**Отклонённый платёж повторно не обрабатывается**
 
 ```
 given: Payment { status: Rejected }

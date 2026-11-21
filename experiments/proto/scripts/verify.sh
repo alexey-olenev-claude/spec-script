@@ -15,8 +15,9 @@ node src/tsp-to-ir.ts
 step "Сценарии по модели"
 node src/check.ts | grep -vE '^  ✔' | grep -v '^$'
 
-step "Генерация (Markdown, Go)"
+step "Генерация (Markdown: сценарии и модель, Go)"
 node src/render.ts
+node src/render-model.ts
 node src/emit-go.ts
 node src/emit-pg.ts
 node src/emit-http.ts
@@ -54,7 +55,7 @@ else
 fi
 
 step "Детерминизм: повторная генерация без изменений"
-h1=$(hash); node src/tsp-to-ir.ts >/dev/null; node src/render.ts >/dev/null; node src/emit-go.ts >/dev/null; node src/emit-pg.ts >/dev/null; node src/emit-http.ts >/dev/null; node src/emit-events.ts >/dev/null; h2=$(hash)
+h1=$(hash); node src/tsp-to-ir.ts >/dev/null; node src/render.ts >/dev/null; node src/render-model.ts >/dev/null; node src/emit-go.ts >/dev/null; node src/emit-pg.ts >/dev/null; node src/emit-http.ts >/dev/null; node src/emit-events.ts >/dev/null; h2=$(hash)
 [ "$h1" = "$h2" ] && echo "regen-diff = ∅" || { echo "✖ повторная генерация дала другой результат"; exit 1; }
 
 if [ "${1:-}" = "--ci" ]; then

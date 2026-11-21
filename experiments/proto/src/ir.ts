@@ -1,7 +1,7 @@
 // Сборка IR из скомпилированной программы TypeSpec + проверки модели.
 // Используется дважды: в $onValidate библиотеки (ошибки в редакторе) и в tsp-to-ir.ts (запись IR).
 
-import { isErrorModel, type Program, type Model, type Type, type Operation } from '@typespec/compiler';
+import { isErrorModel, getDoc, type Program, type Model, type Type, type Operation } from '@typespec/compiler';
 import { createCelGo, pascal, withInputs, type Scope, type T } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { storageIR } from './storage-ir.ts';
@@ -28,12 +28,18 @@ export function buildIR(program: Program, source = 'tsp') {
 
   const ir: any = { _comment: `Сгенерировано из ${source}. Не редактировать.`, aggregates: {}, types: {}, enums: {}, events: {}, errors: [] };
 
+  // описания из /** ... */ — для читаемого вида модели (src/render-model.ts): "Invoice", "Invoice.email", "Invoice.SetEmail"
+  const docs: Record<string, string> = {};
+  const doc = (k: string, t: Type) => { const d = getDoc(program, t as any); if (d) docs[k] = d.replace(/\s+/g, ' ').trim(); };
+
   // Тип поля в IR: string | int | plainDate | enum | list | model
   function fieldType(t: Type): any {
     switch (t.kind) {
       case 'Scalar': return { type: t.name === 'int64' || t.name === 'int32' ? 'int' : t.name };
       case 'Enum':
         ir.enums[t.name] = [...t.members.values()].map(name);
+        doc(t.name, t);
+        for (const mb of t.members.values()) doc(`${t.name}.${mb.name}`, mb);
         return { type: 'enum', enum: t.name, values: ir.enums[t.name] };
       case 'Model':
         if (t.indexer && t.name === 'Array') return { type: 'list', of: fieldType(t.indexer.value) };
@@ -45,6 +51,8 @@ export function buildIR(program: Program, source = 'tsp') {
   function addType(m: Model) {
     if (ir.types[m.name] || has('aggregate', m)) return;
     ir.types[m.name] = {};
+    doc(m.name, m);
+    for (const [pname, p] of m.properties) doc(`${m.name}.${pname}`, p);
     for (const [pname, p] of m.properties)
       ir.types[m.name][pname] = { ...fieldType(p.type), ...(p.optional ? { optional: true } : {}) };
   }
@@ -56,6 +64,8 @@ export function buildIR(program: Program, source = 'tsp') {
   for (const [t] of all('aggregate')) {
     const m = t as Model;
     aggModels.set(m.name, m);
+    doc(m.name, m);
+    for (const [pname, p] of m.properties) doc(`${m.name}.${pname}`, p);
     const fields: any = {}, relations: any = {};
     let stateField: string | undefined;
     for (const [pname, p] of m.properties) {
@@ -112,6 +122,7 @@ export function buildIR(program: Program, source = 'tsp') {
 
     for (const [opName, op] of t.operations) {
       ops.set(`${aggModel.name}.${opName}`, op);
+      doc(`${aggModel.name}.${opName}`, op);
       const cmd: any = { actors: (get('by', op) ?? []).map(name), from: (get('from', op) ?? []).map(name) };
       if (get('to', op)) cmd.to = get('to', op).name;
       if (has('keepStatus', op)) cmd.keepStatus = true;
@@ -165,9 +176,9 @@ export function buildIR(program: Program, source = 'tsp') {
   }
 
   // ---------- события и ошибки ----------
-  for (const [t] of all('event')) ir.events[(t as Model).name] = propsOf(t as Model);
+  for (const [t] of all('event')) { ir.events[(t as Model).name] = propsOf(t as Model); doc((t as Model).name, t); }
   for (const ns of program.getGlobalNamespaceType().namespaces.values())
-    for (const m of ns.models.values()) if (isErrorModel(program, m)) ir.errors.push(m.name);
+    for (const m of ns.models.values()) if (isErrorModel(program, m)) { ir.errors.push(m.name); doc(m.name, m); }
   ir.actors = [...new Set(Object.values<any>(ir.aggregates).flatMap(a => Object.values<any>(a.commands).flatMap(c => c.actors)))];
 
   for (const [aName, a] of Object.entries<any>(ir.aggregates))
@@ -262,6 +273,7 @@ export function buildIR(program: Program, source = 'tsp') {
   // явные таблицы (Spec.Storage) — только если подключён tsp/storage.tsp
   const storage = storageIR(program, ir, report);
   if (storage.length) ir.storage = { tables: storage };
+  if (Object.keys(docs).length) ir.docs = docs;
 
   return { ir, problems };
 }

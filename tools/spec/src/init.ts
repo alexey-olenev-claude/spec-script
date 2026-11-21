@@ -1,6 +1,6 @@
 // spec init <каталог> <имя> <go-модуль> — новый проект на инструментах Spec.
 // Создаёт пустую модель, профиль, Go-модуль с подключённым runtime и package.json; затем npm install.
-// Модель и сценарии наполняются дальше по скиллу spec-new.
+// Модель и сценарии наполняются дальше по скиллу spec:new.
 
 import { existsSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
@@ -52,7 +52,7 @@ namespace ${ns};
 // Участники: кто выполняет команды.
 enum Actor { System }
 
-// Агрегаты, команды, события и ошибки — по скиллу spec-new.
+// Агрегаты, команды, события и ошибки — по скиллу spec:new.
 `,
   'spec/.gitkeep': '',
   'migrations/.gitkeep': '',
@@ -82,6 +82,7 @@ replace specdev/spec => ${rel(join(TOOLS, 'runtime'), join(root, 'go'))}
     devDependencies: { '@specdev/spec': `file:${rel(TOOLS, root)}` },
   }, null, 2) + '\n',
   '.gitignore': 'node_modules/\n',
+  'CLAUDE.md': readFileSync(join(TOOLS, 'templates', 'project', 'CLAUDE.md.tmpl'), 'utf8').replaceAll('{{name}}', name),
   'go/go.sum': readFileSync(join(TOOLS, 'runtime', 'go.sum'), 'utf8'),
 };
 
@@ -95,4 +96,4 @@ for (const [f, body] of Object.entries(files)) {
   writeFileSync(p, body);
 }
 execFileSync('npm', ['install', '--silent'], { cwd: root, stdio: 'inherit' });
-console.log(`Создан проект ${name} в ${dir}. Дальше: скилл spec-new — сценарии и модель.`);
+console.log(`Создан проект ${name} в ${dir}. Дальше: скилл spec:new — сценарии и модель.`);

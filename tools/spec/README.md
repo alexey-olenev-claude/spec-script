@@ -56,6 +56,19 @@ Postgres и Kafka для тестов: `scripts/pg.sh`, `scripts/kafka.sh` (пе
 3. **Сценарии:** образцы и `given` по инвариантам, достижимость статуса, прогон команды по модели и сравнение с `then`.
 4. **Полнота:** матрица состояние × команда, покрытие веток сценариями.
 
+## Плагин Claude Code
+
+`tools/spec` — это и плагин `spec` (`.claude-plugin/plugin.json`): скиллы `spec:new` (новый проект) и `spec:change`
+(изменение требований). Каталог плагинов `spec-dev` — `.claude-plugin/marketplace.json` в корне репозитория.
+
+```
+claude plugin marketplace add <путь к spec-dev>
+claude plugin install spec@spec-dev
+```
+
+Claude Code ставит копию плагина (`~/.claude/plugins/cache/...`): после правки скиллов — `claude plugin update spec@spec-dev`
+и новая сессия. Проекты ссылаются на рабочую копию `tools/spec` (`file:` в `package.json`, `replace` в `go.mod`), а не на копию плагина.
+
 ## Кто выполняет команду
 
 `@by` задаёт роли. Если правило зависит от того, кто именно действует (автор, связанный родитель), —

@@ -1,0 +1,6 @@
+{
+  "name": "spec",
+  "description": "Spec → Code: бизнес-сценарии (YAML) и модель (TypeSpec + CEL) → детерминированный Go, читаемый вид, миграции. Скиллы: новый проект (spec:new) и изменение требований (spec:change).",
+  "version": "0.1.0",
+  "author": { "name": "Alexey Olenev" }
+}

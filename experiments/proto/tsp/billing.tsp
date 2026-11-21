@@ -8,6 +8,7 @@ enum Actor { Accountant, System }
 
 // ====================== Счёт ======================
 
+/** Состояние счёта: черновик, выставлен, частично оплачен, просрочен, оплачен, отменён. */
 enum InvoiceStatus { Draft, Issued, PartiallyPaid, Overdue, Paid, Cancelled }
 
 /** Скидка на счёт: нет, суммой или процентом от суммы строк. */
@@ -21,6 +22,7 @@ model InvoiceLine {
   amount: int64;
 }
 
+/** Счёт клиенту: строки, скидка, срок оплаты, оплаченное, пени и отправка клиенту. */
 @aggregate
 @initial(InvoiceStatus.Draft)
 @terminal(InvoiceStatus.Paid, InvoiceStatus.Cancelled)
@@ -91,6 +93,7 @@ model Invoice {
 
 @commands(Invoice)
 interface InvoiceCommands {
+  /** Добавить строку в черновик: товар или услуга и сумма. */
   @by(Actor.Accountant)
   @from(InvoiceStatus.Draft) @to(InvoiceStatus.Draft)
   @forbidden(InvoiceStatus.Issued, InvoiceLocked)
@@ -196,6 +199,7 @@ interface InvoiceCommands {
   })
   ApplyPayment(amount: int64): void;
 
+  /** Отменить счёт с указанием причины. Только если по нему ничего не оплачено. */
   @by(Actor.Accountant)
   @from(InvoiceStatus.Draft, InvoiceStatus.Issued, InvoiceStatus.Overdue) @to(InvoiceStatus.Cancelled)
   @forbidden(InvoiceStatus.PartiallyPaid, HasPayments)
@@ -265,9 +269,10 @@ interface InvoiceCommands {
 
 // ====================== Платёж ======================
 
+/** Состояние платежа: получен, зачислен в счёт, не зачислен (деньги возвращаются). */
 enum PaymentStatus { Received, Applied, Rejected }
 
-/** Платёж — факт поступления денег. Отклонить его нельзя: можно только зачислить в счёт или вернуть. */
+/** Платёж — факт поступления денег: его либо зачисляют в счёт, либо возвращают клиенту. */
 @aggregate
 @initial(PaymentStatus.Received)
 @terminal(PaymentStatus.Applied, PaymentStatus.Rejected)
@@ -283,6 +288,7 @@ model Payment {
 
 @commands(Payment)
 interface PaymentCommands {
+  /** Разнести поступивший платёж. Сумма ровно по долгу — зачисляется; больше долга — зачисляется долг, переплата возвращается; меньше — зачисляется, только если разрешена оплата частями. Иначе платёж не зачисляется и возвращается целиком — так же, если счёт не ждёт оплаты: черновик, просрочен, оплачен или отменён. */
   @by(Actor.System)
   @from(PaymentStatus.Received)
   @forbidden(PaymentStatus.Applied, AlreadyProcessed)
@@ -319,6 +325,7 @@ interface PaymentCommands {
 
 // ====================== Возврат ======================
 
+/** Состояние возврата: запрошен, выполнен. */
 enum RefundStatus { Requested, Completed }
 
 /** Возврат денег клиенту: весь платёж или переплата. */
@@ -337,6 +344,7 @@ model Refund {
 
 @commands(Refund)
 interface RefundCommands {
+  /** Деньги клиенту возвращены. */
   @by(Actor.System)
   @from(RefundStatus.Requested) @to(RefundStatus.Completed)
   @emits(RefundCompleted)
@@ -347,44 +355,82 @@ interface RefundCommands {
 
 // Поля заполняются по имени: <агрегат>Id — ID агрегата, иначе одноимённое поле агрегата
 // после команды (в том числе вычисляемое), иначе одноимённый параметр команды.
+/** В черновик добавлена строка. */
 @event model LineAdded { invoiceId: string; product: string; amount: int64; }
+/** Назначена или убрана скидка на счёт. */
 @event model DiscountSet { invoiceId: string; discountKind: DiscountKind; discountValue: int64; }
+/** Счёт выставлен клиенту — в том числе новый счёт при замене. */
 @event model InvoiceIssued { invoiceId: string; total: int64; dueDate: plainDate; allowPartial: boolean; }
+/** Просроченный счёт заменён новым и отменён. */
 @event model InvoiceReplaced { invoiceId: string; replacedBy: string; }
+/** Счёт оплачен полностью. */
 @event model InvoicePaid { invoiceId: string; paidAmount: int64; }
+/** По счёту поступила часть оплаты. */
 @event model InvoicePartiallyPaid { invoiceId: string; paidAmount: int64; remaining: int64; }
+/** Счёт отменён бухгалтером. */
 @event model InvoiceCancelled { invoiceId: string; cancelReason: string; }
+/** Срок оплаты прошёл, счёт просрочен. */
 @event model InvoiceOverdue { invoiceId: string; remaining: int64; }
+/** Нужно отправить клиенту письмо со счётом. */
 @event model InvoiceMailRequested { invoiceId: string; email: string; }
+/** Письмо со счётом отправлено. */
 @event model InvoiceMailSent { invoiceId: string; email: string; }
+/** Письмо со счётом отправить не удалось. */
 @event model InvoiceMailFailed { invoiceId: string; email: string; reason: string; }
+/** Начислены пени за день просрочки. */
 @event model PenaltyAccrued { invoiceId: string; day: plainDate; penaltyLast: int64; penalty: int64; }
+/** Платёж зачислен в счёт. */
 @event model PaymentApplied { paymentId: string; invoiceId: string; amount: int64; }
+/** Платёж не зачислен, деньги будут возвращены. */
 @event model PaymentRejected { paymentId: string; invoiceId: string; amount: int64; }
+/** Нужно вернуть клиенту деньги. */
 @event model RefundRequested { refundId: string; paymentId: string; amount: int64; }
+/** Деньги клиенту возвращены. */
 @event model RefundCompleted { refundId: string; paymentId: string; amount: int64; }
 
 // ====================== Ошибки ======================
 
+/** Счёт, платёж или возврат уже закрыт — с ним больше ничего не сделать. */
 @error model InvalidState {}
+/** Выставленный счёт не редактируется — его можно только заменить. */
 @error model InvoiceLocked {}
+/** Счёт уже выставлен. */
 @error model AlreadyIssued {}
+/** В счёте нет ни одной строки. */
 @error model InvoiceEmpty {}
+/** Действие доступно только для просроченного счёта. */
 @error model NotOverdue {}
+/** Счёт ещё не выставлен — это черновик. */
 @error model NotIssued {}
+/** Просроченный счёт не оплачивается — его нужно заменить. */
 @error model OverdueNotPayable {}
+/** Счёт уже оплачен. */
 @error model AlreadyPaid {}
+/** Платёж уже разнесён. */
 @error model AlreadyProcessed {}
+/** По счёту есть оплата — отменить нельзя. */
 @error model HasPayments {}
+/** Сумма больше, чем осталось оплатить. */
 @error model Overpayment {}
+/** Оплата частями по этому счёту не разрешена. */
 @error model PartialNotAllowed {}
+/** Нужно указать причину. */
 @error model ReasonRequired {}
+/** Неверная скидка: отрицательная, процент больше 100 или ненулевое значение без вида скидки. */
 @error model InvalidDiscount {}
+/** Скидка суммой больше суммы строк. */
 @error model DiscountTooLarge {}
+/** Сумма счёта после скидки — ноль. */
 @error model InvoiceZeroTotal {}
+/** Счёт со скидкой суммой нельзя выставить с оплатой частями. */
 @error model FixedDiscountNoPartial {}
+/** Срок оплаты ещё не прошёл — пени не начисляются. */
 @error model PenaltyNotDue {}
+/** Не указан email клиента. */
 @error model EmailRequired {}
+/** Письмо со счётом уже отправляется. */
 @error model AlreadySending {}
+/** Письмо со счётом сейчас не отправляется. */
 @error model NotSending {}
+/** Пени за этот день уже начислены. */
 @error model PenaltyAlreadyAccrued {}

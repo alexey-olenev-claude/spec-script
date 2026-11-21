@@ -4,14 +4,16 @@
 
 Как читать: поля агрегата — `так`, параметры команды — *так*, значения — «так». Проверки команды — условия, которые должны выполняться; если нет — команда отклоняется с указанной ошибкой. Инварианты — то, что верно для агрегата всегда. Примеры к каждой команде — сценарии.
 
-- [Invoice](#invoice)
-- [Payment](#payment) — Платёж — факт поступления денег. Отклонить его нельзя: можно только зачислить в счёт или вернуть.
+- [Invoice](#invoice) — Счёт клиенту: строки, скидка, срок оплаты, оплаченное, пени и отправка клиенту.
+- [Payment](#payment) — Платёж — факт поступления денег: его либо зачисляют в счёт, либо возвращают клиенту.
 - [Refund](#refund) — Возврат денег клиенту: весь платёж или переплата.
 - [События](#события)
 - [Ошибки](#ошибки)
 - [Перечисления](#перечисления)
 
 ## Invoice
+
+Счёт клиенту: строки, скидка, срок оплаты, оплаченное, пени и отправка клиенту.
 
 Статус — `status`: начальный «Draft», конечные «Paid», «Cancelled».
 
@@ -87,6 +89,8 @@ stateDiagram-v2
 ### Команды
 
 #### AddLine
+
+Добавить строку в черновик: товар или услуга и сумма.
 
 - **Кто:** Accountant.
 - **Параметры:** *product* (строка), *amount* (целое).
@@ -182,6 +186,8 @@ Email клиента, на который уйдёт счёт.
 - **Отказы:** [Без пеней счёт не оплачен полностью](invoice.scenarios.md#sc-penalty-pay-without-carried) (PartialNotAllowed) · [Зачислить больше суммы после скидки нельзя](invoice.scenarios.md#sc-pay-discount-overpay) (Overpayment) · [Без рассрочки частичная оплата запрещена](invoice.scenarios.md#sc-pay-partial-not-allowed) (PartialNotAllowed) · [Зачислить больше суммы счёта нельзя](invoice.scenarios.md#sc-pay-overpay) (Overpayment) · [Нельзя оплатить черновик](invoice.scenarios.md#sc-pay-draft) (NotIssued) · [Просроченный счёт оплатить нельзя](invoice.scenarios.md#sc-pay-overdue) (OverdueNotPayable)
 
 #### CancelInvoice
+
+Отменить счёт с указанием причины. Только если по нему ничего не оплачено.
 
 - **Кто:** Accountant.
 - **Параметры:** *reason* (строка).
@@ -297,7 +303,7 @@ Email клиента, на который уйдёт счёт.
 
 ## Payment
 
-Платёж — факт поступления денег. Отклонить его нельзя: можно только зачислить в счёт или вернуть.
+Платёж — факт поступления денег: его либо зачисляют в счёт, либо возвращают клиенту.
 
 Статус — `status`: начальный «Received», конечные «Applied», «Rejected».
 
@@ -333,6 +339,8 @@ stateDiagram-v2
 ### Команды
 
 #### ProcessPayment
+
+Разнести поступивший платёж. Сумма ровно по долгу — зачисляется; больше долга — зачисляется долг, переплата возвращается; меньше — зачисляется, только если разрешена оплата частями. Иначе платёж не зачисляется и возвращается целиком — так же, если счёт не ждёт оплаты: черновик, просрочен, оплачен или отменён.
 
 - **Кто:** система.
 - **Когда:** «Received».
@@ -387,6 +395,8 @@ stateDiagram-v2
 
 #### ConfirmRefund
 
+Деньги клиенту возвращены.
+
 - **Кто:** система.
 - **Когда:** «Requested» → «Completed».
 - **Отказ по статусу:** «Completed» — InvalidState (конечные).
@@ -403,80 +413,112 @@ stateDiagram-v2
 
 ### LineAdded
 
+В черновик добавлена строка.
+
 - **Поля:** `invoiceId` (строка), `product` (строка), `amount` (целое).
 - **Публикуют:** [Invoice.AddLine](#addline).
 
 ### DiscountSet
+
+Назначена или убрана скидка на счёт.
 
 - **Поля:** `invoiceId` (строка), `discountKind` ([DiscountKind](#discountkind)), `discountValue` (целое).
 - **Публикуют:** [Invoice.SetDiscount](#setdiscount).
 
 ### InvoiceIssued
 
+Счёт выставлен клиенту — в том числе новый счёт при замене.
+
 - **Поля:** `invoiceId` (строка), `total` (целое), `dueDate` (дата), `allowPartial` (да/нет).
 - **Публикуют:** [Invoice.IssueInvoice](#issueinvoice), [Invoice.ReplaceInvoice](#replaceinvoice).
 
 ### InvoiceMailRequested
+
+Нужно отправить клиенту письмо со счётом.
 
 - **Поля:** `invoiceId` (строка), `email` (строка).
 - **Публикуют:** [Invoice.IssueInvoice](#issueinvoice), [Invoice.ReplaceInvoice](#replaceinvoice), [Invoice.ResendInvoice](#resendinvoice).
 
 ### InvoiceCancelled
 
+Счёт отменён бухгалтером.
+
 - **Поля:** `invoiceId` (строка), `cancelReason` (строка).
 - **Публикуют:** [Invoice.CancelInvoice](#cancelinvoice).
 
 ### InvoiceMailSent
+
+Письмо со счётом отправлено.
 
 - **Поля:** `invoiceId` (строка), `email` (строка).
 - **Публикуют:** [Invoice.MarkMailSent](#markmailsent).
 
 ### InvoiceMailFailed
 
+Письмо со счётом отправить не удалось.
+
 - **Поля:** `invoiceId` (строка), `email` (строка), `reason` (строка).
 - **Публикуют:** [Invoice.MarkMailFailed](#markmailfailed).
 
 ### PenaltyAccrued
+
+Начислены пени за день просрочки.
 
 - **Поля:** `invoiceId` (строка), `day` (дата), `penaltyLast` (целое), `penalty` (целое).
 - **Публикуют:** [Invoice.AccruePenalty](#accruepenalty).
 
 ### RefundCompleted
 
+Деньги клиенту возвращены.
+
 - **Поля:** `refundId` (строка), `paymentId` (строка), `amount` (целое).
 - **Публикуют:** [Refund.ConfirmRefund](#confirmrefund).
 
 ### InvoiceReplaced
+
+Просроченный счёт заменён новым и отменён.
 
 - **Поля:** `invoiceId` (строка), `replacedBy` (строка).
 - **Публикуют:** [Invoice.ReplaceInvoice](#replaceinvoice).
 
 ### InvoicePaid
 
+Счёт оплачен полностью.
+
 - **Поля:** `invoiceId` (строка), `paidAmount` (целое).
 - **Публикуют:** [Invoice.ApplyPayment](#applypayment).
 
 ### InvoicePartiallyPaid
+
+По счёту поступила часть оплаты.
 
 - **Поля:** `invoiceId` (строка), `paidAmount` (целое), `remaining` (целое).
 - **Публикуют:** [Invoice.ApplyPayment](#applypayment).
 
 ### InvoiceOverdue
 
+Срок оплаты прошёл, счёт просрочен.
+
 - **Поля:** `invoiceId` (строка), `remaining` (целое).
 - **Публикуют:** [Invoice.MarkOverdue](#markoverdue).
 
 ### PaymentApplied
+
+Платёж зачислен в счёт.
 
 - **Поля:** `paymentId` (строка), `invoiceId` (строка), `amount` (целое).
 - **Публикуют:** [Payment.ProcessPayment](#processpayment).
 
 ### PaymentRejected
 
+Платёж не зачислен, деньги будут возвращены.
+
 - **Поля:** `paymentId` (строка), `invoiceId` (строка), `amount` (целое).
 - **Публикуют:** [Payment.ProcessPayment](#processpayment).
 
 ### RefundRequested
+
+Нужно вернуть клиенту деньги.
 
 - **Поля:** `refundId` (строка), `paymentId` (строка), `amount` (целое).
 - **Публикуют:** [Payment.ProcessPayment](#processpayment).
@@ -485,32 +527,34 @@ stateDiagram-v2
 
 | Ошибка | Описание | Где |
 | --- | --- | --- |
-| InvalidState | *пример:* [Оплаченному счёту пени не начисляются](invoice.scenarios.md#sc-penalty-paid) | [AddLine](#addline), [SetDiscount](#setdiscount), [SetEmail](#setemail), [IssueInvoice](#issueinvoice), [ReplaceInvoice](#replaceinvoice), [ApplyPayment](#applypayment), [CancelInvoice](#cancelinvoice), [MarkOverdue](#markoverdue), [ResendInvoice](#resendinvoice), [AccruePenalty](#accruepenalty), [ConfirmRefund](#confirmrefund) |
-| InvoiceLocked | *пример:* [В выставленный счёт строку не добавить](invoice.scenarios.md#sc-edit-issued) | [AddLine](#addline), [SetDiscount](#setdiscount), [SetEmail](#setemail) |
-| InvalidDiscount | *пример:* [Без вида скидки значение должно быть 0](invoice.scenarios.md#sc-discount-none-with-value) | [SetDiscount](#setdiscount) |
-| DiscountTooLarge | *пример:* [Скидка больше суммы строк запрещена](invoice.scenarios.md#sc-discount-too-large) | [SetDiscount](#setdiscount) |
-| EmailRequired | *пример:* [Без email счёт не выставить](invoice.scenarios.md#sc-mail-issue-no-email) | [SetEmail](#setemail), [IssueInvoice](#issueinvoice), [ReplaceInvoice](#replaceinvoice), [ResendInvoice](#resendinvoice) |
-| AlreadyIssued | *пример:* [Повторно выставить нельзя](invoice.scenarios.md#sc-issue-again) | [IssueInvoice](#issueinvoice) |
-| InvoiceEmpty | *пример:* [Нельзя выставить пустой счёт](invoice.scenarios.md#sc-issue-empty) | [IssueInvoice](#issueinvoice) |
-| InvoiceZeroTotal | *пример:* [Счёт на ноль после скидки не выставить](invoice.scenarios.md#sc-issue-zero-total) | [IssueInvoice](#issueinvoice) |
-| FixedDiscountNoPartial | *пример:* [Со скидкой суммой рассрочку не разрешить](invoice.scenarios.md#sc-issue-fixed-discount-partial) | [IssueInvoice](#issueinvoice) |
-| NotOverdue | *пример:* [Частично оплаченный счёт до срока заменить нельзя](invoice.scenarios.md#sc-replace-partially-paid) | [ReplaceInvoice](#replaceinvoice), [AccruePenalty](#accruepenalty) |
-| NotIssued | *пример:* [Нельзя оплатить черновик](invoice.scenarios.md#sc-pay-draft) | [ApplyPayment](#applypayment), [MarkOverdue](#markoverdue), [ResendInvoice](#resendinvoice), [MarkMailSent](#markmailsent), [MarkMailFailed](#markmailfailed) |
-| OverdueNotPayable | *пример:* [Просроченный счёт оплатить нельзя](invoice.scenarios.md#sc-pay-overdue) | [ApplyPayment](#applypayment) |
-| Overpayment | *пример:* [Зачислить больше суммы после скидки нельзя](invoice.scenarios.md#sc-pay-discount-overpay) | [ApplyPayment](#applypayment) |
-| PartialNotAllowed | *пример:* [Без пеней счёт не оплачен полностью](invoice.scenarios.md#sc-penalty-pay-without-carried) | [ApplyPayment](#applypayment) |
-| HasPayments | *пример:* [Частично оплаченный счёт отменить нельзя](invoice.scenarios.md#sc-cancel-partially-paid) | [CancelInvoice](#cancelinvoice) |
-| AlreadyPaid | *пример:* [Оплаченный счёт отменить нельзя](invoice.scenarios.md#sc-cancel-paid) | [CancelInvoice](#cancelinvoice) |
-| ReasonRequired | *пример:* [Без причины отменить нельзя](invoice.scenarios.md#sc-cancel-no-reason) | [CancelInvoice](#cancelinvoice) |
-| AlreadySending | *пример:* [Пока письмо отправляется, повторить нельзя](invoice.scenarios.md#sc-mail-resend-sending) | [ResendInvoice](#resendinvoice) |
-| NotSending | *пример:* [Отметка без отправки — ошибка](invoice.scenarios.md#sc-mail-mark-not-sending) | [MarkMailSent](#markmailsent), [MarkMailFailed](#markmailfailed) |
-| PenaltyNotDue | *пример:* [В день срока оплаты пени ещё нет](invoice.scenarios.md#sc-penalty-before-due) | [AccruePenalty](#accruepenalty) |
-| PenaltyAlreadyAccrued | *пример:* [Второй раз за день пени не начисляются](invoice.scenarios.md#sc-penalty-same-day) | [AccruePenalty](#accruepenalty) |
-| AlreadyProcessed | *пример:* [Зачисленный платёж повторно не обрабатывается](payment.scenarios.md#sc-repeat-applied) | [ProcessPayment](#processpayment) |
+| InvalidState | Счёт, платёж или возврат уже закрыт — с ним больше ничего не сделать. | [AddLine](#addline), [SetDiscount](#setdiscount), [SetEmail](#setemail), [IssueInvoice](#issueinvoice), [ReplaceInvoice](#replaceinvoice), [ApplyPayment](#applypayment), [CancelInvoice](#cancelinvoice), [MarkOverdue](#markoverdue), [ResendInvoice](#resendinvoice), [AccruePenalty](#accruepenalty), [ConfirmRefund](#confirmrefund) |
+| InvoiceLocked | Выставленный счёт не редактируется — его можно только заменить. | [AddLine](#addline), [SetDiscount](#setdiscount), [SetEmail](#setemail) |
+| InvalidDiscount | Неверная скидка: отрицательная, процент больше 100 или ненулевое значение без вида скидки. | [SetDiscount](#setdiscount) |
+| DiscountTooLarge | Скидка суммой больше суммы строк. | [SetDiscount](#setdiscount) |
+| EmailRequired | Не указан email клиента. | [SetEmail](#setemail), [IssueInvoice](#issueinvoice), [ReplaceInvoice](#replaceinvoice), [ResendInvoice](#resendinvoice) |
+| AlreadyIssued | Счёт уже выставлен. | [IssueInvoice](#issueinvoice) |
+| InvoiceEmpty | В счёте нет ни одной строки. | [IssueInvoice](#issueinvoice) |
+| InvoiceZeroTotal | Сумма счёта после скидки — ноль. | [IssueInvoice](#issueinvoice) |
+| FixedDiscountNoPartial | Счёт со скидкой суммой нельзя выставить с оплатой частями. | [IssueInvoice](#issueinvoice) |
+| NotOverdue | Действие доступно только для просроченного счёта. | [ReplaceInvoice](#replaceinvoice), [AccruePenalty](#accruepenalty) |
+| NotIssued | Счёт ещё не выставлен — это черновик. | [ApplyPayment](#applypayment), [MarkOverdue](#markoverdue), [ResendInvoice](#resendinvoice), [MarkMailSent](#markmailsent), [MarkMailFailed](#markmailfailed) |
+| OverdueNotPayable | Просроченный счёт не оплачивается — его нужно заменить. | [ApplyPayment](#applypayment) |
+| Overpayment | Сумма больше, чем осталось оплатить. | [ApplyPayment](#applypayment) |
+| PartialNotAllowed | Оплата частями по этому счёту не разрешена. | [ApplyPayment](#applypayment) |
+| HasPayments | По счёту есть оплата — отменить нельзя. | [CancelInvoice](#cancelinvoice) |
+| AlreadyPaid | Счёт уже оплачен. | [CancelInvoice](#cancelinvoice) |
+| ReasonRequired | Нужно указать причину. | [CancelInvoice](#cancelinvoice) |
+| AlreadySending | Письмо со счётом уже отправляется. | [ResendInvoice](#resendinvoice) |
+| NotSending | Письмо со счётом сейчас не отправляется. | [MarkMailSent](#markmailsent), [MarkMailFailed](#markmailfailed) |
+| PenaltyNotDue | Срок оплаты ещё не прошёл — пени не начисляются. | [AccruePenalty](#accruepenalty) |
+| PenaltyAlreadyAccrued | Пени за этот день уже начислены. | [AccruePenalty](#accruepenalty) |
+| AlreadyProcessed | Платёж уже разнесён. | [ProcessPayment](#processpayment) |
 
 ## Перечисления
 
 ### InvoiceStatus
+
+Состояние счёта: черновик, выставлен, частично оплачен, просрочен, оплачен, отменён.
 
 - «Draft»
 - «Issued»
@@ -538,11 +582,15 @@ stateDiagram-v2
 
 ### PaymentStatus
 
+Состояние платежа: получен, зачислен в счёт, не зачислен (деньги возвращаются).
+
 - «Received»
 - «Applied»
 - «Rejected»
 
 ### RefundStatus
+
+Состояние возврата: запрошен, выполнен.
 
 - «Requested»
 - «Completed»

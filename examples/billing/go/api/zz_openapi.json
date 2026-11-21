@@ -230,6 +230,15 @@
             }
           },
           {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          },
+          {
             "name": "If-Match",
             "in": "header",
             "required": false,
@@ -379,6 +388,15 @@
                 "Accountant"
               ]
             }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
           },
           {
             "name": "If-Match",
@@ -534,6 +552,15 @@
             }
           },
           {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          },
+          {
             "name": "If-Match",
             "in": "header",
             "required": false,
@@ -684,6 +711,15 @@
                 "Accountant"
               ]
             }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
           },
           {
             "name": "If-Match",
@@ -839,6 +875,15 @@
                 "Accountant"
               ]
             }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
           },
           {
             "name": "If-Match",
@@ -1016,6 +1061,15 @@
             }
           },
           {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          },
+          {
             "name": "If-Match",
             "in": "header",
             "required": false,
@@ -1167,6 +1221,15 @@
                 "Accountant"
               ]
             }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
           },
           {
             "name": "If-Match",

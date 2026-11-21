@@ -35,7 +35,7 @@ const whenText = (s: Scenario) => {
   const an = aggOf(s.when.command), c = an ? ir.aggregates[an].commands[s.when.command] : undefined;
   const cmd = an ? L(`${an}.${s.when.command}`, s.when.command) : s.when.command;
   const args = fieldsText(s.when.args, k => (an ? L(`${an}.${s.when.command}.${k}`, k) : k), k => c?.params?.[k]);
-  return `${L(`Actor.${s.when.actor}`, s.when.actor)} — ${cmd}${args}`;
+  return `${L(`Actor.${s.when.actor}`, s.when.actor)}${s.when.as ? ` ${s.when.as}` : ''} — ${cmd}${args}`;
 };
 const thenText = (s: Scenario) =>
   'error' in s.then

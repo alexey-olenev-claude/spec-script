@@ -197,7 +197,7 @@ func (s *Service) AddLine(ctx context.Context, actor Actor, id string, in AddLin
 }
 
 func (s *Service) addLine(ctx context.Context, st Store, actor Actor, x *Invoice, in AddLineInput) (*specrt.Outcome, error) {
-	if !specrt.OneOf(actor, ActorAccountant) {
+	if !specrt.OneOf(actor.Role, RoleAccountant) {
 		return nil, specrt.ErrActorNotAllowed
 	}
 	switch x.Status {
@@ -260,7 +260,7 @@ func (s *Service) SetDiscount(ctx context.Context, actor Actor, id string, in Se
 }
 
 func (s *Service) setDiscount(ctx context.Context, st Store, actor Actor, x *Invoice, in SetDiscountInput) (*specrt.Outcome, error) {
-	if !specrt.OneOf(actor, ActorAccountant) {
+	if !specrt.OneOf(actor.Role, RoleAccountant) {
 		return nil, specrt.ErrActorNotAllowed
 	}
 	if !(specrt.OneOf(in.Kind, DiscountKindNone, DiscountKindAmount, DiscountKindPercent)) {
@@ -347,7 +347,7 @@ func (s *Service) SetEmail(ctx context.Context, actor Actor, id string, in SetEm
 }
 
 func (s *Service) setEmail(ctx context.Context, st Store, actor Actor, x *Invoice, in SetEmailInput) (*specrt.Outcome, error) {
-	if !specrt.OneOf(actor, ActorAccountant) {
+	if !specrt.OneOf(actor.Role, RoleAccountant) {
 		return nil, specrt.ErrActorNotAllowed
 	}
 	switch x.Status {
@@ -412,7 +412,7 @@ func (s *Service) IssueInvoice(ctx context.Context, actor Actor, id string, in I
 }
 
 func (s *Service) issueInvoice(ctx context.Context, st Store, actor Actor, x *Invoice, in IssueInvoiceInput) (*specrt.Outcome, error) {
-	if !specrt.OneOf(actor, ActorAccountant) {
+	if !specrt.OneOf(actor.Role, RoleAccountant) {
 		return nil, specrt.ErrActorNotAllowed
 	}
 	switch x.Status {
@@ -495,7 +495,7 @@ func (s *Service) ReplaceInvoice(ctx context.Context, actor Actor, id string, in
 }
 
 func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *Invoice, in ReplaceInvoiceInput) (*specrt.Outcome, error) {
-	if !specrt.OneOf(actor, ActorAccountant) {
+	if !specrt.OneOf(actor.Role, RoleAccountant) {
 		return nil, specrt.ErrActorNotAllowed
 	}
 	switch x.Status {
@@ -631,7 +631,7 @@ func (s *Service) ApplyPayment(ctx context.Context, actor Actor, id string, in A
 }
 
 func (s *Service) applyPayment(ctx context.Context, st Store, actor Actor, x *Invoice, in ApplyPaymentInput) (*specrt.Outcome, error) {
-	if !specrt.OneOf(actor, ActorSystem) {
+	if !specrt.OneOf(actor.Role, RoleSystem) {
 		return nil, specrt.ErrActorNotAllowed
 	}
 	switch x.Status {
@@ -710,7 +710,7 @@ func (s *Service) CancelInvoice(ctx context.Context, actor Actor, id string, in 
 }
 
 func (s *Service) cancelInvoice(ctx context.Context, st Store, actor Actor, x *Invoice, in CancelInvoiceInput) (*specrt.Outcome, error) {
-	if !specrt.OneOf(actor, ActorAccountant) {
+	if !specrt.OneOf(actor.Role, RoleAccountant) {
 		return nil, specrt.ErrActorNotAllowed
 	}
 	switch x.Status {
@@ -780,7 +780,7 @@ func (s *Service) MarkOverdue(ctx context.Context, actor Actor, id string, in Ma
 }
 
 func (s *Service) markOverdue(ctx context.Context, st Store, actor Actor, x *Invoice, in MarkOverdueInput) (*specrt.Outcome, error) {
-	if !specrt.OneOf(actor, ActorSystem) {
+	if !specrt.OneOf(actor.Role, RoleSystem) {
 		return nil, specrt.ErrActorNotAllowed
 	}
 	switch x.Status {
@@ -843,7 +843,7 @@ func (s *Service) ResendInvoice(ctx context.Context, actor Actor, id string, in 
 }
 
 func (s *Service) resendInvoice(ctx context.Context, st Store, actor Actor, x *Invoice, in ResendInvoiceInput) (*specrt.Outcome, error) {
-	if !specrt.OneOf(actor, ActorAccountant) {
+	if !specrt.OneOf(actor.Role, RoleAccountant) {
 		return nil, specrt.ErrActorNotAllowed
 	}
 	switch x.Status {
@@ -926,7 +926,7 @@ func (s *Service) MarkMailSent(ctx context.Context, actor Actor, id string, in M
 }
 
 func (s *Service) markMailSent(ctx context.Context, st Store, actor Actor, x *Invoice, in MarkMailSentInput) (*specrt.Outcome, error) {
-	if !specrt.OneOf(actor, ActorSystem) {
+	if !specrt.OneOf(actor.Role, RoleSystem) {
 		return nil, specrt.ErrActorNotAllowed
 	}
 	switch x.Status {
@@ -988,7 +988,7 @@ func (s *Service) MarkMailFailed(ctx context.Context, actor Actor, id string, in
 }
 
 func (s *Service) markMailFailed(ctx context.Context, st Store, actor Actor, x *Invoice, in MarkMailFailedInput) (*specrt.Outcome, error) {
-	if !specrt.OneOf(actor, ActorSystem) {
+	if !specrt.OneOf(actor.Role, RoleSystem) {
 		return nil, specrt.ErrActorNotAllowed
 	}
 	switch x.Status {
@@ -1052,7 +1052,7 @@ func (s *Service) AccruePenalty(ctx context.Context, actor Actor, id string, in 
 }
 
 func (s *Service) accruePenalty(ctx context.Context, st Store, actor Actor, x *Invoice, in AccruePenaltyInput) (*specrt.Outcome, error) {
-	if !specrt.OneOf(actor, ActorSystem) {
+	if !specrt.OneOf(actor.Role, RoleSystem) {
 		return nil, specrt.ErrActorNotAllowed
 	}
 	switch x.Status {

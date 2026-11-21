@@ -47,7 +47,7 @@ func TestHTTP_Boundaries(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			h := httpHarness(t)
-			rec := h.http(domain.Actor(c.actor), c.method, c.path, c.body)
+			rec := h.http(domain.Actor{Role: domain.Role(c.actor)}, c.method, c.path, c.body)
 			if rec.Code != c.code {
 				t.Fatalf("код %d, ожидался %d: %s", rec.Code, c.code, rec.Body)
 			}
@@ -134,7 +134,7 @@ func TestHTTP_CreatedLocation(t *testing.T) {
 
 func TestHTTP_OpenAPI(t *testing.T) {
 	h := httpHarness(t)
-	rec := h.http("", http.MethodGet, "/openapi.json", "")
+	rec := h.http(domain.Actor{}, http.MethodGet, "/openapi.json", "")
 	var doc struct {
 		OpenAPI string                    `json:"openapi"`
 		Paths   map[string]map[string]any `json:"paths"`

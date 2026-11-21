@@ -36,6 +36,7 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
   function root(name: string): { model?: string; text: string; input?: boolean } | undefined {
     if (name === 'self') return { model: ctx?.agg, text: '' };
     if (name === 'input') return { text: '', input: true };
+    if (name === 'actor') return { text: '' };
     if (lambdaVars.has(name)) return { model: lambdaVars.get(name), text: '' };
     const rel = ir?.aggregates[ctx!.agg]?.relations?.[name];
     if (rel) return { model: rel.aggregate, text: labelOf(ir, `${ctx!.agg}.${rel.field}`, name) };
@@ -48,6 +49,7 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
     const r = root(n.args[0].args);
     if (!r) return undefined;
     const f = n.args[1];
+    if (n.args[0].args === 'actor' && f === 'id') return { text: '**тот, кто выполняет**', ty: { type: 'string' } };
     if (r.input) {
       const p = ctx?.cmd ? ir?.aggregates[ctx.agg]?.commands[ctx.cmd]?.params?.[f] : undefined;
       return { text: `*${ir && ctx?.cmd ? labelOf(ir, `${ctx.agg}.${ctx.cmd}.${f}`, f) : f}*`, ty: p };
@@ -109,6 +111,12 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
         if (name === 'all') return `для каждого из ${lambda(n)}`;
         if (name === 'exists') return `хотя бы для одного из ${lambda(n)}`;
         if (name === 'map') return lambda(n);
+        if (name === 'filter') {
+          // list.filter(v, v != X) -> «list без X»
+          const [, target, [v, body]] = n.args;
+          if (body.op === '!=' && body.args[0].op === 'id' && body.args[0].args === v.args) return `${go(target, 7)} без ${go(body.args[1], 7)}`;
+          return `(${lambda(n)})`;
+        }
         return '`' + expr + '`';
       }
       default:
@@ -139,7 +147,7 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
     lambdaVars.set(v.args, lt?.type === 'list' ? lt.of?.model : undefined);
     const b = go(body);
     lambdaVars.delete(v.args);
-    return name === 'map' ? `${b} по ${go(target)}` : `${go(target)}: ${b}`;
+    return name === 'map' ? `${b} по ${go(target)}` : name === 'filter' ? `${go(target)}, где ${b}` : `${go(target)}: ${b}`;
   }
 
   return go(ast, 0, want);

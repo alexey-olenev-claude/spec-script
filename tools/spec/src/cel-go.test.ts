@@ -39,3 +39,20 @@ test('has(a) ? выражение с a : без него', () => {
 test('сужение не выходит за выражение', () => {
   fails('(has(self.due) && true) || input.day > self.due', 'сначала has()');
 });
+
+test('actor и списки: in, + [x], filter', () => {
+  const ir2 = {
+    aggregates: { H: { fields: { ids: { type: 'list', of: { type: 'string' } }, author: { type: 'string' } }, derived: {} } },
+    types: { Actor: { id: { type: 'string' } }, In: { p: { type: 'string' } } },
+    enums: {},
+  };
+  const c2 = createCelGo(ir2, pascal);
+  const sc: Scope = { self: { go: 'x', type: { k: 'model', name: 'H' } }, input: { go: 'in', type: { k: 'model', name: 'In' } },
+    actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
+  const g = (e: string) => c2.translate(e, sc).code;
+  assert.equal(g('actor.id in self.ids'), 'slices.Contains(x.Ids, actor.ID)');
+  assert.equal(g('actor.id == self.author'), 'actor.ID == x.Author');
+  assert.equal(g('self.ids + [actor.id]'), 'specrt.Concat(x.Ids, []string{actor.ID})');
+  assert.equal(g('self.ids.filter(p, p != input.p)'), 'specrt.Filter(x.Ids, func(p string) bool { return p != in.P })');
+  assert.throws(() => g('self.ids + []'), (e: Error) => e.message.includes('пустой список'));
+});

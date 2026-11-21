@@ -225,7 +225,7 @@ export function buildIR(program: Program, source = 'tsp') {
       for (const [d, e] of Object.entries<string>(a.derived ?? {})) celCheck(e, self, decNode(m, 'derived', ([n]) => n === d));
       for (const [cName, c] of Object.entries<any>(a.commands)) {
         const op = ops.get(`${aName}.${cName}`)!;
-        const sc: Scope = { ...withRels, input: { go: 'in', type: { k: 'model', name: `${cName}Input` } } };
+        const sc: Scope = { ...withRels, input: { go: 'in', type: { k: 'model', name: `${cName}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
         for (const g of c.guards ?? []) celCheck(g.expr, sc, decNode(op, 'guard', ([e]) => e === g.expr), 'bool');
         for (const [f, e] of Object.entries<string>(c.set ?? {})) {
           const node = decNode(op, 'effect', ([fl]) => fl === f);

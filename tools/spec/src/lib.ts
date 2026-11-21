@@ -105,7 +105,8 @@ export const ownerOf = (ir: IR, cmdName: string): string | undefined =>
 
 // ---------- сценарии ----------
 
-export type When = { command: string; args: Dict; actor: string };
+// as — кто именно выполняет (actor.id в CEL); нет — пусто.
+export type When = { command: string; args: Dict; actor: string; as?: string };
 export type Then =
   | { error: string }
   | { states: Record<string, Dict>; created?: { type: string; data: Dict }; events: EventExpect[] };
@@ -132,7 +133,7 @@ export function parseWhen(o: Dict, id: string): When {
   const keys = Object.keys(typed(o));
   if (keys.length !== 1) throw new Error(`${id}: в when должна быть ровно одна команда, найдено: [${keys}]`);
   if (!o.by) throw new Error(`${id}: в when нет «by»`);
-  return { command: keys[0], args: o[keys[0]] ?? {}, actor: o.by };
+  return { command: keys[0], args: o[keys[0]] ?? {}, actor: o.by, ...(o.as !== undefined ? { as: String(o.as) } : {}) };
 }
 
 export function parseThen(o: Dict, id: string): Then {

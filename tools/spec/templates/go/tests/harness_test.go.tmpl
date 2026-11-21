@@ -59,7 +59,10 @@ func (h *harness) call(actor domain.Actor, path, body string, direct func() erro
 
 func (h *harness) http(actor domain.Actor, method, path, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
-	req.Header.Set(specrt.ActorHeader, string(actor))
+	req.Header.Set(specrt.ActorHeader, string(actor.Role))
+	if actor.ID != "" {
+		req.Header.Set(specrt.ActorIDHeader, actor.ID)
+	}
 	rec := httptest.NewRecorder()
 	h.api.ServeHTTP(rec, req)
 	return rec
@@ -82,7 +85,7 @@ func (h *harness) view(path, want string) {
 	if h.api == nil || len(api.External) == 0 {
 		return
 	}
-	rec := h.http(api.External[0], http.MethodGet, path, "")
+	rec := h.http(domain.Actor{Role: api.External[0]}, http.MethodGet, path, "")
 	if rec.Code != http.StatusOK {
 		h.t.Fatalf("GET %s: %d %s", path, rec.Code, rec.Body)
 	}

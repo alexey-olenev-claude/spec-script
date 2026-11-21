@@ -65,7 +65,8 @@ extern dec to(target: Operation, state: EnumMember);
 extern dec forbidden(target: Operation, state: EnumMember, error: Model);
 
 /**
- * Условие на CEL; если ложно — ошибка. Можно несколько: проверяются сверху вниз. В CEL доступны self, связи и input — параметры команды.
+ * Условие на CEL; если ложно — ошибка. Можно несколько: проверяются сверху вниз. В CEL доступны self, связи, input — параметры команды
+ * и actor.id — кто именно выполняет команду (в сценарии — `as:` рядом с `by:`).
  * Необязательное поле — только после has() в том же выражении: has(self.f) && …, !has(self.f) || …, has(self.f) ? … : ….
  */
 extern dec guard(target: Operation, expr: valueof string, error: Model);

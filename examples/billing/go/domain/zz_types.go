@@ -2,11 +2,24 @@
 
 package domain
 
-type Actor string
+// Role — роль участника (@by в модели).
+type Role string
 
 const (
-	ActorAccountant Actor = "Accountant"
-	ActorSystem     Actor = "System"
+	RoleAccountant Role = "Accountant"
+	RoleSystem     Role = "System"
+)
+
+// Actor — кто выполняет команду: роль и идентификатор (actor.id в CEL).
+type Actor struct {
+	Role Role
+	ID   string
+}
+
+// Участники без идентификатора — когда правила модели не смотрят, кто именно выполняет.
+var (
+	ActorAccountant = Actor{Role: RoleAccountant}
+	ActorSystem     = Actor{Role: RoleSystem}
 )
 
 type InvoiceStatus string

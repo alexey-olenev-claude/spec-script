@@ -140,7 +140,7 @@ const external = ir.actors.filter((x: string) => x !== SYSTEM);
 const fail = `if err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n`;
 let h = `package api\n\n`;
 h += `//go:embed zz_openapi.json\nvar openapi []byte\n\n`;
-h += `// External — участники, которые могут прийти по HTTP (System — только изнутри).\nvar External = []domain.Actor{${external.map((x: string) => `domain.Actor${x}`).join(', ')}}\n\n`;
+h += `// External — участники, которые могут прийти по HTTP (System — только изнутри).\nvar External = []domain.Role{${external.map((x: string) => `domain.Role${x}`).join(', ')}}\n\n`;
 h += `// New — HTTP API сервиса.\n//\n//\tGET  /openapi.json\n` +
   Object.values(routes.bases).map(b => `//\tGET  ${b}/{id}`).join('\n') + '\n' +
   routes.commands.map(r => `//\tPOST ${r.path}`).join('\n') + '\n' +
@@ -165,7 +165,8 @@ for (const r of routes.commands) {
     : '';
   h += `// ${lower(r.cmd)}: POST ${r.path} -> ${r.cmd}.\n` +
     `func ${lower(r.cmd)}(svc *domain.Service) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
-    `\t\tactor, err := specrt.Actor(r, External...)\n\t\t${fail}` +
+    `\t\trole, err := specrt.Actor(r, External...)\n\t\t${fail}` +
+    `\t\tactor := domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}\n` +
     `\t\topts, err := specrt.IfMatch(r)\n\t\t${fail}` +
     `\t\tvar req ${r.cmd}Request\n\t\tif err := specrt.DecodeJSON(r, &req); err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n` +
     `\t\tin, err := req.input()\n\t\t${fail}` +
@@ -203,6 +204,7 @@ const etag = { ETag: { description: 'версия агрегата', schema: { t
 const ok = (agg: string, description: string) => ({ description, headers: etag, content: { 'application/json': { schema: ref(view(agg)) } } });
 const idParam = { name: 'id', in: 'path', required: true, schema: { type: 'string' } };
 const actorParam = { name: 'X-Actor', in: 'header', required: true, schema: { type: 'string', enum: external } };
+const actorIdParam = { name: 'X-Actor-Id', in: 'header', required: false, schema: { type: 'string' }, description: 'кто именно выполняет команду (actor.id в модели)' };
 const paths: Record<string, any> = {};
 for (const [agg, b] of Object.entries(routes.bases))
   paths[`${b}/{id}`] = { get: {
@@ -216,7 +218,7 @@ for (const r of routes.commands) {
   paths[r.path] = { post: {
     operationId: lower(r.cmd), summary: `${r.cmd}: ${c.from.join(', ')} → ${to}`,
     description: `Кто может: ${c.actors.filter((x: string) => x !== SYSTEM).join(', ')}.`,
-    parameters: [idParam, actorParam,
+    parameters: [idParam, actorParam, actorIdParam,
       { name: 'If-Match', in: 'header', required: false, description: 'ETag из GET: выполнить, только если агрегат не менялся', schema: { type: 'string' } }],
     requestBody: { required: false, content: { 'application/json': { schema: ref(`${r.cmd}Request`) } } },
     responses: {

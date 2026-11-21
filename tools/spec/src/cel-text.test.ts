@@ -46,3 +46,9 @@ test('названия из @label', () => {
   assert.equal(celText("invoice.status == 'Draft'", { ir, agg: 'Payment' }), '`счёт.статус` = «черновик»');
   assert.equal(celText("true ? 'Overdue' : 'Draft'", ctx, { type: 'enum', enum: 'InvoiceStatus' }), 'если да, то «просрочен», иначе «черновик»');
 });
+
+test('кто выполняет и списки', () => {
+  assert.equal(celText('actor.id in self.parentIds'), '**тот, кто выполняет** ∈ `parentIds`');
+  assert.equal(celText('self.ids.filter(p, p != input.parentId)'), '`ids` без *parentId*');
+  assert.equal(celText('self.ids + [actor.id]'), '`ids` + {**тот, кто выполняет**}');
+});

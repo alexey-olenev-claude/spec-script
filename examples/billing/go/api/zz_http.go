@@ -14,7 +14,7 @@ import (
 var openapi []byte
 
 // External — участники, которые могут прийти по HTTP (System — только изнутри).
-var External = []domain.Actor{domain.ActorAccountant}
+var External = []domain.Role{domain.RoleAccountant}
 
 // New — HTTP API сервиса.
 //
@@ -114,11 +114,12 @@ func getRefund(svc *domain.Service) http.HandlerFunc {
 // addLine: POST /invoices/{id}/add-line -> AddLine.
 func addLine(svc *domain.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := specrt.Actor(r, External...)
+		role, err := specrt.Actor(r, External...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
+		actor := domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}
 		opts, err := specrt.IfMatch(r)
 		if err != nil {
 			specrt.WriteError(w, err)
@@ -152,11 +153,12 @@ func addLine(svc *domain.Service) http.HandlerFunc {
 // setDiscount: POST /invoices/{id}/set-discount -> SetDiscount.
 func setDiscount(svc *domain.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := specrt.Actor(r, External...)
+		role, err := specrt.Actor(r, External...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
+		actor := domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}
 		opts, err := specrt.IfMatch(r)
 		if err != nil {
 			specrt.WriteError(w, err)
@@ -190,11 +192,12 @@ func setDiscount(svc *domain.Service) http.HandlerFunc {
 // setEmail: POST /invoices/{id}/set-email -> SetEmail.
 func setEmail(svc *domain.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := specrt.Actor(r, External...)
+		role, err := specrt.Actor(r, External...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
+		actor := domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}
 		opts, err := specrt.IfMatch(r)
 		if err != nil {
 			specrt.WriteError(w, err)
@@ -228,11 +231,12 @@ func setEmail(svc *domain.Service) http.HandlerFunc {
 // issueInvoice: POST /invoices/{id}/issue -> IssueInvoice.
 func issueInvoice(svc *domain.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := specrt.Actor(r, External...)
+		role, err := specrt.Actor(r, External...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
+		actor := domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}
 		opts, err := specrt.IfMatch(r)
 		if err != nil {
 			specrt.WriteError(w, err)
@@ -266,11 +270,12 @@ func issueInvoice(svc *domain.Service) http.HandlerFunc {
 // replaceInvoice: POST /invoices/{id}/replace -> ReplaceInvoice.
 func replaceInvoice(svc *domain.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := specrt.Actor(r, External...)
+		role, err := specrt.Actor(r, External...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
+		actor := domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}
 		opts, err := specrt.IfMatch(r)
 		if err != nil {
 			specrt.WriteError(w, err)
@@ -315,11 +320,12 @@ func replaceInvoice(svc *domain.Service) http.HandlerFunc {
 // cancelInvoice: POST /invoices/{id}/cancel -> CancelInvoice.
 func cancelInvoice(svc *domain.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := specrt.Actor(r, External...)
+		role, err := specrt.Actor(r, External...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
+		actor := domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}
 		opts, err := specrt.IfMatch(r)
 		if err != nil {
 			specrt.WriteError(w, err)
@@ -353,11 +359,12 @@ func cancelInvoice(svc *domain.Service) http.HandlerFunc {
 // resendInvoice: POST /invoices/{id}/resend -> ResendInvoice.
 func resendInvoice(svc *domain.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := specrt.Actor(r, External...)
+		role, err := specrt.Actor(r, External...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
+		actor := domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}
 		opts, err := specrt.IfMatch(r)
 		if err != nil {
 			specrt.WriteError(w, err)

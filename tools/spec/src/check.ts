@@ -103,7 +103,7 @@ const ZERO: Record<string, unknown> = { int: 0, boolean: false, string: '', plai
 const zeroParams = (params: Record<string, { type: string; optional?: boolean }> = {}): Dict =>
   Object.fromEntries(Object.entries(params).filter(([, p]) => !p.optional && p.type in ZERO).map(([k, p]) => [k, ZERO[p.type]]));
 
-function run(world: World, type: string, cmdName: string, args: Dict): Outcome {
+function run(world: World, type: string, cmdName: string, args: Dict, actor: Dict = { id: '' }): Outcome {
   const agg = ir.aggregates[type];
   const cmd = agg.commands[cmdName];
   const state = world[type];
@@ -111,12 +111,16 @@ function run(world: World, type: string, cmdName: string, args: Dict): Outcome {
   if (d.kind === 'undecided') return { undecided: `${type}.${state[agg.stateField]} × ${cmdName}` };
   if (d.kind !== 'transition') return { error: d.error };
 
+  // связанный агрегат нужен, только если на него ссылаются выражения команды (как в Go: загружается только тогда)
+  const exprs = [...(cmd.guards ?? []).map(g => g.expr),
+    ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {}), ...Object.values(b.creates?.set ?? {}),
+      ...Object.values(b.invokes?.args ?? {}), b.invokes ? b.invokes.relation + '.' : ''])].join(' ');
   for (const [name, r] of Object.entries(agg.relations ?? {}))
-    if ((cmd.branches || cmd.guards) && r.aggregate !== type && !world[r.aggregate])
+    if (r.aggregate !== type && !world[r.aggregate] && new RegExp(`\\b${name}\\.`).test(exprs))
       return { error: `в given нет ${r.aggregate} (нужен связи «${name}»)` };
 
   // неуказанный параметр — нулевое значение по типу, как в Go (необязательный — отсутствует)
-  const c = { ...ctx(agg, state, world), input: { ...zeroParams((cmd as any).params), ...args } };
+  const c = { ...ctx(agg, state, world), input: { ...zeroParams((cmd as any).params), ...args }, actor };
   for (const g of cmd.guards ?? []) if (!cel(g.expr, c)) return { error: g.error };
 
   const all = branchesOf(cmd);
@@ -212,7 +216,7 @@ for (const sc of file.scenarios) {
   const world = buildWorld(sc);
   if (world) {
     coveredCells.add(`${type}|${world[type][agg.stateField]}×${sc.when.command}`);
-    const out = run(world, type, sc.when.command, sc.when.args);
+    const out = run(world, type, sc.when.command, sc.when.args, { id: sc.when.as ?? '' });
 
     if ('undecided' in out) fail(sc.id, `модель не определяет ${out.undecided}`);
     else if ('error' in sc.then) {
@@ -273,7 +277,7 @@ for (const [name, agg] of Object.entries(ir.aggregates)) {
       : '?';
   };
 
-  console.log(`\nМатрица ${name}  (→ переход, ✗ ошибка, ✗ (правило) — ${agg.terminalError} для конечных, ? не решено, * есть сценарий)\n`);
+  console.log(`\nМатрица ${name}  (→ переход, ✗ ошибка,${agg.terminalError ? ` ✗ (правило) — ${agg.terminalError} для конечных,` : ''} ? не решено, * есть сценарий)\n`);
   const w = Math.max(...states.flatMap(s => cmds.map(c => cell(s, c).length)), ...cmds.map(c => c.length)) + 4;
   const sw = Math.max(...states.map(x => x.length)) + 2;
   console.log(''.padEnd(sw) + cmds.map(c => c.padEnd(w)).join(''));

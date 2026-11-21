@@ -56,6 +56,16 @@ Postgres и Kafka для тестов: `scripts/pg.sh`, `scripts/kafka.sh` (пе
 3. **Сценарии:** образцы и `given` по инвариантам, достижимость статуса, прогон команды по модели и сравнение с `then`.
 4. **Полнота:** матрица состояние × команда, покрытие веток сценариями.
 
+## Кто выполняет команду
+
+`@by` задаёт роли. Если правило зависит от того, кто именно действует (автор, связанный родитель), —
+`actor.id` в CEL: `@guard("actor.id == self.authorId", NotAuthor)`, `@guard("actor.id in child.parentIds", NotLinked)`.
+В сценарии — `as:` рядом с `by:` (`by: Parent`, `as: par-1`). В Go — `domain.Actor{Role, ID}`
+(`domain.ActorSystem` и т. п. — без ID), по HTTP — заголовки `X-Actor` (роль) и `X-Actor-Id`.
+Прототип доверяет заголовкам; в продакшене их ставит шлюз после аутентификации.
+
+Списки в CEL: `self.ids + [actor.id]`, `self.ids.filter(p, p != input.parentId)`, `x in self.ids`.
+
 ## События во внешний мир
 
 Команда пишет события в `outbox` в той же транзакции, что и данные. `pg.Relay` читает outbox по порядку,

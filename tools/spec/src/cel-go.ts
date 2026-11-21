@@ -14,6 +14,7 @@ export const withInputs = (ir: any) => ({
   ...ir,
   types: {
     ...ir.types,
+    Actor: { id: { type: 'string' } }, // actor в CEL: кто выполняет команду
     ...Object.fromEntries(Object.values<any>(ir.aggregates).flatMap(a =>
       Object.entries<any>(a.commands).map(([cn, c]) => [`${cn}Input`, c.params]))),
   },
@@ -130,17 +131,17 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
       return { code: `${wrap(x)} ${op} ${wrap(y)}`, type: BOOL, binary: true };
     }
 
-    function lambda(listNode: any, args: any[], kind: 'all' | 'exists' | 'map'): Out {
+    function lambda(listNode: any, args: any[], kind: 'all' | 'exists' | 'map' | 'filter'): Out {
       const list = go(listNode);
       if (list.type.k !== 'list') fail(`${kind}() применяется к списку, а не к ${show(list.type)}`);
       const v = args[0].args as string;
       const elem = (list.type as any).of as T;
       const body = translate0(args[1], { ...scope, [v]: { go: v, type: elem } });
       if (kind !== 'map' && body.type.k !== 'bool') fail(`условие в ${kind}() должно быть bool`);
-      const fn = kind === 'all' ? 'All' : kind === 'exists' ? 'Exists' : 'Map';
+      const fn = { all: 'All', exists: 'Exists', map: 'Map', filter: 'Filter' }[kind];
       return {
         code: `specrt.${fn}(${list.code}, func(${v} ${goOf(elem)}) ${goOf(body.type)} { return ${body.code} })`,
-        type: kind === 'map' ? { k: 'list', of: body.type } : BOOL,
+        type: kind === 'map' ? { k: 'list', of: body.type } : kind === 'filter' ? list.type : BOOL,
       };
     }
 
@@ -193,8 +194,16 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
           return compare(n.op, n.args[0], n.args[1]);
         case '+': case '-': case '*': case '/': case '%': {
           const [a, b] = n.args.map(go);
+          if (n.op === '+' && a.type.k === 'list' && same(a.type, b.type))
+            return { code: `specrt.Concat(${a.code}, ${b.code})`, type: a.type };
           if (a.type.k !== 'int' || b.type.k !== 'int') fail(`${n.op}: ожидались int, получено ${show(a.type)} и ${show(b.type)}`);
           return { code: `${wrap(a)} ${n.op} ${wrap(b)}`, type: INT, binary: true };
+        }
+        case 'list': {
+          if (!n.args.length) return fail(`пустой список [] не поддержан: тип элемента неизвестен`);
+          const xs = n.args.map(go);
+          if (xs.some((x: Out) => !same(x.type, xs[0].type))) fail(`элементы списка разных типов`);
+          return { code: `[]${goOf(xs[0].type)}{${xs.map((x: Out) => x.code).join(', ')}}`, type: { k: 'list', of: xs[0].type } };
         }
         case 'in': {
           const [l, r] = n.args;
@@ -230,7 +239,7 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
         }
         case 'rcall': {
           const [name, target, args] = n.args;
-          if (name === 'all' || name === 'exists' || name === 'map') return lambda(target, args, name);
+          if (name === 'all' || name === 'exists' || name === 'map' || name === 'filter') return lambda(target, args, name);
           return fail(`метод .${name}() не поддержан`);
         }
         default:

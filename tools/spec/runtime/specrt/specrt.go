@@ -157,6 +157,22 @@ func Exists[T any](xs []T, f func(T) bool) bool {
 	return false
 }
 
+// Filter — элементы, для которых f истинно (новый срез).
+func Filter[T any](xs []T, f func(T) bool) []T {
+	out := make([]T, 0, len(xs))
+	for _, x := range xs {
+		if f(x) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// Concat — новый срез из a и b (CEL a + b для списков).
+func Concat[T any](a, b []T) []T {
+	return append(append(make([]T, 0, len(a)+len(b)), a...), b...)
+}
+
 // Clone — глубокая копия через JSON.
 func Clone[T any](x *T) *T {
 	b, _ := json.Marshal(x)

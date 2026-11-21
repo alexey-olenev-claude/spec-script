@@ -2,7 +2,7 @@
 // Создаёт пустую модель, профиль, Go-модуль с подключённым runtime и package.json; затем npm install.
 // Модель и сценарии наполняются дальше по скиллу spec-new.
 
-import { existsSync, mkdirSync, writeFileSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -13,7 +13,6 @@ if (!dir || !name || !module || !/^[a-z][a-z0-9-]*$/.test(name)) {
   process.exit(1);
 }
 const root = resolve(dir);
-if (existsSync(root) && readdirSync(root).length) { console.log(`✖ ${dir} не пустой`); process.exit(1); }
 
 const TOOLS = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const rel = (to: string, from: string) => relative(from, to) || '.';
@@ -85,6 +84,10 @@ replace specdev/spec => ${rel(join(TOOLS, 'runtime'), join(root, 'go'))}
   '.gitignore': 'node_modules/\n',
   'go/go.sum': readFileSync(join(TOOLS, 'runtime', 'go.sum'), 'utf8'),
 };
+
+// каталог может быть непустым (материалы, документы) — но существующие файлы не перезаписываются
+const taken = Object.keys(files).filter(f => existsSync(join(root, f)));
+if (taken.length) { console.log(`✖ в ${dir} уже есть: ${taken.join(', ')}`); process.exit(1); }
 
 for (const [f, body] of Object.entries(files)) {
   const p = join(root, f);

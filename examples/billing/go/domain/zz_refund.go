@@ -54,7 +54,7 @@ func (s *Service) ConfirmRefund(ctx context.Context, actor Actor, id string, in 
 }
 
 func (s *Service) confirmRefund(ctx context.Context, st Store, actor Actor, x *Refund, in ConfirmRefundInput) (*specrt.Outcome, error) {
-	if !specrt.OneOf(actor, ActorSystem) {
+	if !specrt.OneOf(actor.Role, RoleSystem) {
 		return nil, specrt.ErrActorNotAllowed
 	}
 	switch x.Status {

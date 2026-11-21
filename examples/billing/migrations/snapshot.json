@@ -1,5 +1,5 @@
 {
-  "_comment": "Состояние модели после последней миграции. Пишет node src/evolve.ts --write.",
+  "_comment": "Состояние модели после последней миграции. Пишет spec evolve --write.",
   "migration": 3,
   "rel": {
     "tables": [
@@ -533,6 +533,15 @@
               }
             },
             {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            },
+            {
               "name": "If-Match",
               "in": "header",
               "required": false,
@@ -682,6 +691,15 @@
                   "Accountant"
                 ]
               }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
             },
             {
               "name": "If-Match",
@@ -837,6 +855,15 @@
               }
             },
             {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            },
+            {
               "name": "If-Match",
               "in": "header",
               "required": false,
@@ -987,6 +1014,15 @@
                   "Accountant"
                 ]
               }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
             },
             {
               "name": "If-Match",
@@ -1142,6 +1178,15 @@
                   "Accountant"
                 ]
               }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
             },
             {
               "name": "If-Match",
@@ -1319,6 +1364,15 @@
               }
             },
             {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            },
+            {
               "name": "If-Match",
               "in": "header",
               "required": false,
@@ -1470,6 +1524,15 @@
                   "Accountant"
                 ]
               }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
             },
             {
               "name": "If-Match",
@@ -2288,36 +2351,6 @@
             ]
           }
         },
-        "InvoiceOverdue": {
-          "name": "InvoiceOverdue",
-          "contentType": "application/json",
-          "headers": {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "const": "InvoiceOverdue"
-              }
-            }
-          },
-          "payload": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/Envelope"
-              },
-              {
-                "properties": {
-                  "type": {
-                    "const": "InvoiceOverdue"
-                  },
-                  "data": {
-                    "$ref": "#/components/schemas/InvoiceOverdue"
-                  }
-                }
-              }
-            ]
-          }
-        },
         "InvoiceMailSent": {
           "name": "InvoiceMailSent",
           "contentType": "application/json",
@@ -2522,6 +2555,36 @@
                   },
                   "data": {
                     "$ref": "#/components/schemas/InvoicePartiallyPaid"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "InvoiceOverdue": {
+          "name": "InvoiceOverdue",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "InvoiceOverdue"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "InvoiceOverdue"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/InvoiceOverdue"
                   }
                 }
               }
@@ -2766,23 +2829,6 @@
             }
           }
         },
-        "InvoiceOverdue": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "invoiceId",
-            "remaining"
-          ],
-          "properties": {
-            "invoiceId": {
-              "type": "string"
-            },
-            "remaining": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        },
         "InvoiceMailSent": {
           "type": "object",
           "additionalProperties": false,
@@ -2915,6 +2961,23 @@
             "paidAmount": {
               "type": "integer",
               "format": "int64"
+            },
+            "remaining": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "InvoiceOverdue": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "invoiceId",
+            "remaining"
+          ],
+          "properties": {
+            "invoiceId": {
+              "type": "string"
             },
             "remaining": {
               "type": "integer",

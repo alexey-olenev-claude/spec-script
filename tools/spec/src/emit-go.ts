@@ -60,7 +60,9 @@ const aggs = Object.entries<any>(ir.aggregates);
 // ---------- zz_types.go ----------
 {
   let s = `package domain\n\n`;
-  s += `type Actor string\n\nconst (\n${ir.actors.map((a: string) => `\tActor${a} Actor = ${q(a)}`).join('\n')}\n)\n\n`;
+  s += `// Role — роль участника (@by в модели).\ntype Role string\n\nconst (\n${ir.actors.map((a: string) => `\tRole${a} Role = ${q(a)}`).join('\n')}\n)\n\n`;
+  s += `// Actor — кто выполняет команду: роль и идентификатор (actor.id в CEL).\ntype Actor struct {\n\tRole Role\n\tID   string\n}\n\n`;
+  s += `// Участники без идентификатора — когда правила модели не смотрят, кто именно выполняет.\nvar (\n${ir.actors.map((a: string) => `\tActor${a} = Actor{Role: Role${a}}`).join('\n')}\n)\n\n`;
   for (const [name, values] of Object.entries<string[]>(ir.enums))
     s += `type ${name} string\n\nconst (\n${values.map(v => `\t${enumConst(name, v)} ${name} = ${q(v)}`).join('\n')}\n)\n\n`;
   for (const [name, fields] of Object.entries<any>(ir.types))
@@ -180,7 +182,7 @@ for (const [name, a] of aggs) {
 
     // внутренний метод: вся логика команды
     s += `func (s *Service) ${lower(cn)}(ctx context.Context, st Store, actor Actor, x *${name}, in ${cn}Input) (*${RT}.Outcome, error) {\n`;
-    s += `\tif !${RT}.OneOf(actor, ${c.actors.map((x: string) => `Actor${x}`).join(', ')}) {\n\t\treturn nil, ${RT}.ErrActorNotAllowed\n\t}\n`;
+    s += `\tif !${RT}.OneOf(actor.Role, ${c.actors.map((x: string) => `Role${x}`).join(', ')}) {\n\t\treturn nil, ${RT}.ErrActorNotAllowed\n\t}\n`;
 
     // параметры-enum — из списка (нулевое значение Go "" сюда не проходит)
     for (const [pn, pd] of params) {
@@ -207,7 +209,7 @@ for (const [name, a] of aggs) {
     const exprs = [...(c.guards ?? []).map((g: any) => g.expr),
       ...branchesOf(c).flatMap((b: any) => [b.when, ...Object.values(b.creates?.set ?? {}), ...Object.values(b.set ?? {}), ...Object.values(b.invokes?.args ?? {})]),
       ...branchesOf(c).filter((b: any) => b.invokes).map((b: any) => b.invokes.relation + '.')].filter(Boolean).join(' ');
-    const scope: Scope = { ...selfScope, input: { go: 'in', type: { k: 'model', name: `${cn}Input` } } };
+    const scope: Scope = { ...selfScope, input: { go: 'in', type: { k: 'model', name: `${cn}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
     for (const [rn, r] of Object.entries<any>(a.relations ?? {})) {
       if (r.aggregate === name || !new RegExp(`\\b${rn}\\.`).test(exprs)) continue;
       scope[rn] = { go: rn, type: { k: 'model', name: r.aggregate } };
@@ -322,10 +324,11 @@ for (const [name, a] of aggs) {
       }
       s += `\tvar in domain.${sc.when.command}Input\n`;
       if (Object.keys(sc.when.args).length) s += `\th.patch(&in, ${bq(JSON.stringify(sc.when.args))})\n`;
-      const direct = `h.svc.${sc.when.command}(h.ctx, domain.Actor${sc.when.actor}, ${lower(type)}.ID, in)`;
+      const actorLit = sc.when.as !== undefined ? `domain.Actor{Role: domain.Role${sc.when.actor}, ID: ${q(sc.when.as)}}` : `domain.Actor${sc.when.actor}`;
+      const direct = `h.svc.${sc.when.command}(h.ctx, ${actorLit}, ${lower(type)}.ID, in)`;
       const route = http && sc.when.actor !== SYSTEM ? routeOf(routes, sc.when.command) : undefined;
       // через HTTP (SPEC_VIA=http) — если команда доступна снаружи; иначе напрямую
-      if (route) s += `\terr := h.call(domain.Actor${sc.when.actor}, ${pathExpr(route.path, lower(type))}, ${bq(JSON.stringify(sc.when.args))}, func() error {\n\t\t_, err := ${direct}\n\t\treturn err\n\t})\n`;
+      if (route) s += `\terr := h.call(${actorLit}, ${pathExpr(route.path, lower(type))}, ${bq(JSON.stringify(sc.when.args))}, func() error {\n\t\t_, err := ${direct}\n\t\treturn err\n\t})\n`;
       else s += `\t_, err := ${direct}\n`;
       if ('error' in sc.then) s += `\th.isErr(err, domain.Err${sc.then.error})\n`;
       else {

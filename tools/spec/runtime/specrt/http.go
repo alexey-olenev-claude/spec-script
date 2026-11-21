@@ -59,6 +59,9 @@ var ErrUnauthenticated = &DomainError{Code: "Unauthenticated"}
 // ActorHeader — заголовок с участником. Прототип доверяет клиенту; в продакшене его ставит шлюз после аутентификации.
 const ActorHeader = "X-Actor"
 
+// ActorIDHeader — кто именно выполняет команду (actor.id в модели). Как и ActorHeader, в продакшене — от шлюза.
+const ActorIDHeader = "X-Actor-Id"
+
 // Actor — участник из заголовка; допустимы только внешние (System через HTTP не принимается).
 func Actor[A ~string](r *http.Request, external ...A) (A, error) {
 	h := A(r.Header.Get(ActorHeader))

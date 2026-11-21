@@ -7,7 +7,7 @@ import { writeTemplates } from './templates.ts';
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { loadScenarios, branchesOf, ownerOf, agentParams, type Dict } from './lib.ts';
-import { createCelGo, pascal, withInputs, type Scope } from './cel-go.ts';
+import { createCelGo, pascal, withInputs, relsOf, relScope, type Scope } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { loadProfile, projectOf, RUNTIME } from './rel.ts';
 const MOD = projectOf().module;
@@ -208,18 +208,29 @@ for (const [name, a] of aggs) {
     // связанные агрегаты загружаются, только если на них ссылаются выражения команды
     const exprs = [...(c.guards ?? []).map((g: any) => g.expr),
       ...branchesOf(c).flatMap((b: any) => [b.when, ...Object.values(b.creates?.set ?? {}), ...Object.values(b.set ?? {}), ...Object.values(b.invokes?.args ?? {})]),
+      ...branchesOf(c).flatMap((b: any) => Object.values(b.invokesEach?.args ?? {})),
       ...branchesOf(c).filter((b: any) => b.invokes).map((b: any) => b.invokes.relation + '.')].filter(Boolean).join(' ');
     const scope: Scope = { ...selfScope, input: { go: 'in', type: { k: 'model', name: `${cn}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
-    for (const [rn, r] of Object.entries<any>(a.relations ?? {})) {
-      if (r.aggregate === name || !new RegExp(`\\b${rn}\\.`).test(exprs)) continue;
-      scope[rn] = { go: rn, type: { k: 'model', name: r.aggregate } };
-      s += `\t${rn}, err := ${repo(r.aggregate)}.Get(ctx, x.${pascal(r.field)})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
+    const rscope = relScope(a, name, c);
+    for (const [rn, r] of Object.entries(relsOf(a, c))) {
+      if (!rscope[rn] || !new RegExp(`\\b${rn}\\b`).test(exprs)) continue;
+      scope[rn] = rscope[rn];
+      const src = r.param ? `in.${pascal(r.param)}` : `x.${pascal(r.field!)}`;
+      if (r.many) // @refs: список агрегатов (значения — для чтения в CEL)
+        s += `\t${rn} := make([]${r.aggregate}, 0, len(${src}))\n\tfor _, rid := range ${src} {\n\t\tr, err := ${repo(r.aggregate)}.Get(ctx, rid)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\t${rn} = append(${rn}, *r)\n\t}\n`;
+      else
+        s += `\t${rn}, err := ${repo(r.aggregate)}.Get(ctx, x.${pascal(r.field!)})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
     }
     for (const g of c.guards ?? []) s += `\t// ${g.expr}\n\tif !(${boolExpr(g.expr, scope)}) {\n\t\treturn nil, Err${g.error}\n\t}\n`;
     s += `\tout := &${RT}.Outcome{}\n\tvar created []func() error\n\n`;
 
     const emitBranch = (b: any, indent: string) => {
       let o = '';
+      // invokesEach — по списку ДО команды (эффекты ниже могут его изменить), как и всё остальное в ветке
+      if (b.invokesEach) {
+        const r = relsOf(a, c)[b.invokesEach.relation];
+        o += `${indent}eachIDs := slices.Clone(${r.param ? `in.${pascal(r.param)}` : `x.${pascal(r.field!)}`})\n`;
+      }
       // эффекты: сначала все значения по состоянию ДО команды, присваивание — после
       const sets = Object.entries<string>(b.set ?? {});
       for (const [f, e] of sets) {
@@ -255,6 +266,16 @@ for (const [name, a] of aggs) {
         const argList = Object.entries<string>(b.invokes.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, scope).code}`).join(', ');
         o += `${indent}sub, err := s.${lower(b.invokes.command)}(ctx, st, ActorSystem, ${b.invokes.relation}, ${b.invokes.command}Input{${argList}})\n${indent}if err != nil {\n${indent}\treturn nil, err\n${indent}}\n${indent}out.Add(sub)\n`;
         if (!ir.aggregates[r.aggregate].commands[b.invokes.command]) throw new Error(`нет команды ${r.aggregate}.${b.invokes.command}`);
+      }
+      if (b.invokesEach) {
+        const r = relsOf(a, c)[b.invokesEach.relation], T = r.aggregate;
+        if (!ir.aggregates[T].commands[b.invokesEach.command]) throw new Error(`нет команды ${T}.${b.invokesEach.command}`);
+        const src = 'eachIDs';
+        const isc: Scope = { ...scope, item: { go: 'item', type: { k: 'model', name: T } } };
+        const argList = Object.entries<string>(b.invokesEach.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, isc).code}`).join(', ');
+        // каждый связанный агрегат — его собственной командой, в той же транзакции
+        o += `${indent}for _, rid := range ${src} {\n${indent}\titem, err := ${repo(T)}.Get(ctx, rid)\n${indent}\tif err != nil {\n${indent}\t\treturn nil, err\n${indent}\t}\n` +
+          `${indent}\tsub, err := s.${lower(b.invokesEach.command)}(ctx, st, ActorSystem, item, ${b.invokesEach.command}Input{${argList}})\n${indent}\tif err != nil {\n${indent}\t\treturn nil, err\n${indent}\t}\n${indent}\tout.Add(sub)\n${indent}}\n`;
       }
       for (const em of branchEmissions(name, b)) o += `${indent}out.Events = append(out.Events, ${eventLit(em.event, em.about, c, em.created ? 'n' : 'x')})\n`;
       return o;
@@ -316,36 +337,46 @@ for (const [name, a] of aggs) {
       const enumOf = (t: string) => ir.aggregates[t].fields[ir.aggregates[t].stateField].enum;
       const statusOf = (t: string) => ir.aggregates[t].stateField;
       s += `// ${sc.title}${sc.why ? ' — ' + sc.why : ''}\nfunc ${testName(sc.id)}(t *testing.T) {\n\th := newHarness(t)\n`;
-      for (const [t, data] of Object.entries(sc.given)) {
+      // несколько агрегатов одного вида: переменные invoice, invoice2, ...; id — из given или образца
+      const vars: Record<string, { v: string; id: string }[]> = {};
+      for (const [t, list] of Object.entries(sc.given)) list.forEach((data, i) => {
         const { [statusOf(t)]: st, ...rest } = data;
-        s += `\t${lower(t)} := domain.Sample${t}(domain.${enumConst(enumOf(t), st)})\n`;
-        if (Object.keys(rest).length) s += `\th.patch(${lower(t)}, ${bq(JSON.stringify(rest))})\n`;
-        s += `\th.st.Put${t}(${lower(t)})\n`;
-      }
+        const v = lower(t) + (i ? i + 1 : '');
+        (vars[t] ??= []).push({ v, id: data.id ?? ir.aggregates[t].examples?.[st]?.id ?? ir.aggregates[t].examples?.base?.id });
+        s += `\t${v} := domain.Sample${t}(domain.${enumConst(enumOf(t), st)})\n`;
+        if (Object.keys(rest).length) s += `\th.patch(${v}, ${bq(JSON.stringify(rest))})\n`;
+        s += `\th.st.Put${t}(${v})\n`;
+      });
+      const target = (sc.when.on ? vars[type].find(x => x.id === sc.when.on) : vars[type][0])!.v;
       s += `\tvar in domain.${sc.when.command}Input\n`;
       if (Object.keys(sc.when.args).length) s += `\th.patch(&in, ${bq(JSON.stringify(sc.when.args))})\n`;
       const actorLit = sc.when.as !== undefined ? `domain.Actor{Role: domain.Role${sc.when.actor}, ID: ${q(sc.when.as)}}` : `domain.Actor${sc.when.actor}`;
-      const direct = `h.svc.${sc.when.command}(h.ctx, ${actorLit}, ${lower(type)}.ID, in)`;
+      const direct = `h.svc.${sc.when.command}(h.ctx, ${actorLit}, ${target}.ID, in)`;
       const route = http && sc.when.actor !== SYSTEM ? routeOf(routes, sc.when.command) : undefined;
       // через HTTP (SPEC_VIA=http) — если команда доступна снаружи; иначе напрямую
-      if (route) s += `\terr := h.call(${actorLit}, ${pathExpr(route.path, lower(type))}, ${bq(JSON.stringify(sc.when.args))}, func() error {\n\t\t_, err := ${direct}\n\t\treturn err\n\t})\n`;
+      if (route) s += `\terr := h.call(${actorLit}, ${pathExpr(route.path, target)}, ${bq(JSON.stringify(sc.when.args))}, func() error {\n\t\t_, err := ${direct}\n\t\treturn err\n\t})\n`;
       else s += `\t_, err := ${direct}\n`;
       if ('error' in sc.then) s += `\th.isErr(err, domain.Err${sc.then.error})\n`;
       else {
         s += `\th.ok(err)\n`;
-        for (const [t, data] of Object.entries(sc.then.states)) {
-          s += `\th.expect(h.st.${t}(${lower(t)}.ID), ${bq(JSON.stringify(data))})\n`;
-          if (http) s += `\th.view(${q(routes.bases[t] + '/')}+${lower(t)}.ID, ${bq(JSON.stringify(data))})\n`;
-        }
+        for (const [t, list] of Object.entries(sc.then.states)) list.forEach((data, i) => {
+          const ref = data.id ? q(data.id) : `${vars[t]?.[i]?.v ?? lower(t)}.ID`;
+          s += `\th.expect(h.st.${t}(${ref}), ${bq(JSON.stringify(data))})\n`;
+          if (http) s += `\th.view(${q(routes.bases[t] + '/')}+${ref}, ${bq(JSON.stringify(data))})\n`;
+        });
         if (sc.then.created) {
-          const cid = `${lower(type)}.ID+"-r"`;
+          const cid = `${target}.ID+"-r"`;
           s += `\th.expect(h.st.${sc.then.created.type}(${cid}), ${bq(JSON.stringify(sc.then.created.data))})\n`;
           if (http && routeOf(routes, sc.when.command)?.creates === sc.then.created.type && sc.when.actor !== SYSTEM)
             s += `\th.createdAt(${q(routes.bases[sc.then.created.type] + '/')}+${cid})\n`;
           if (http) s += `\th.view(${q(routes.bases[sc.then.created.type] + '/')}+${cid}, ${bq(JSON.stringify(sc.then.created.data))})\n`;
         }
         s += `\th.events(${sc.then.events.map(e => q(e.name)).join(', ')})\n`;
-        for (const e of sc.then.events) if (e.data) s += `\th.event(${q(e.name)}, ${bq(JSON.stringify(e.data))})\n`;
+        const nth: Record<string, number> = {};
+        for (const e of sc.then.events) {
+          const k = nth[e.name] = (nth[e.name] ?? -1) + 1;
+          if (e.data) s += `\th.event(${q(e.name)}, ${k}, ${bq(JSON.stringify(e.data))})\n`;
+        }
       }
       s += `}\n\n`;
     }

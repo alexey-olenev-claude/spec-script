@@ -24,6 +24,7 @@ export type Branch = {
   to?: string;                                      // нет — статус не меняется (@keepStatus)
   emits: string[];
   invokes?: { relation: string; command: string; args?: Record<string, string> }; // вызов команды связанного агрегата в той же транзакции
+  invokesEach?: { relation: string; command: string; args?: Record<string, string> }; // то же для каждого из @refs (в args — item)
   set?: Record<string, string>;                    // эффекты: поле self <- CEL (по состоянию до команды)
   creates?: Creates;
 };
@@ -37,13 +38,14 @@ export type Command = {
   forbidden?: Record<string, string>;
   creates?: Creates;
   consistency?: 'transaction' | 'saga';
+  relations?: Record<string, { aggregate: string; param: string; many: true }>; // @refs на параметрах
 };
 
 export type Aggregate = {
   fields: Record<string, Field>; stateField: string; initial: string; terminal: string[];
   terminalError?: string;
   derived?: Record<string, string>;  // вычисляемые поля (CEL), например total
-  relations?: Record<string, { aggregate: string; field: string }>;
+  relations?: Record<string, { aggregate: string; field?: string; param?: string; many?: boolean }>;
   examples?: Record<string, Dict>;
   invariants: { id: string; expr: string }[];
   commands: Record<string, Command>;
@@ -60,7 +62,7 @@ export function agentParams(cmd: Command): string[] {
   const exprs = [
     ...(cmd.guards ?? []).map(g => g.expr),
     ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {}),
-      ...Object.values(b.creates?.set ?? {}), ...Object.values(b.invokes?.args ?? {})]),
+      ...Object.values(b.creates?.set ?? {}), ...Object.values(b.invokes?.args ?? {}), ...Object.values(b.invokesEach?.args ?? {})]),
   ].join(' ');
   return Object.keys((cmd as any).params ?? {}).filter(p => !new RegExp(`\\binput\\.${p}\\b`).test(exprs));
 }
@@ -105,16 +107,16 @@ export const ownerOf = (ir: IR, cmdName: string): string | undefined =>
 
 // ---------- сценарии ----------
 
-// as — кто именно выполняет (actor.id в CEL); нет — пусто.
-export type When = { command: string; args: Dict; actor: string; as?: string };
+// as — кто именно выполняет (actor.id в CEL); нет — пусто. on — id агрегата, если в given их несколько (иначе первый).
+export type When = { command: string; args: Dict; actor: string; as?: string; on?: string };
 export type Then =
   | { error: string }
-  | { states: Record<string, Dict>; created?: { type: string; data: Dict }; events: EventExpect[] };
+  | { states: Record<string, Dict[]>; created?: { type: string; data: Dict }; events: EventExpect[] };
 // Событие в then: имя или { Имя: { поле: значение } } — проверяются только перечисленные поля.
 export type EventExpect = { name: string; data?: Dict };
 export type Scenario = {
   id: string; section: string; title: string; why?: string;
-  given: Record<string, Dict>;   // тип агрегата -> отличия от образца
+  given: Record<string, Dict[]>; // тип агрегата -> отличия от образца (несколько агрегатов вида — списком)
   when: When; then: Then;
 };
 export type ScenarioFile = {
@@ -128,12 +130,15 @@ export const loadIR = (path: string): IR => JSON.parse(readFileSync(path, 'utf8'
 // Ключи с большой буквы — типы/команды, остальные — служебные (by, events, error, created).
 const typed = (o: Dict): Record<string, Dict> =>
   Object.fromEntries(Object.entries(o).filter(([k]) => /^[A-Z]/.test(k)).map(([k, v]) => [k, v ?? {}]));
+// то же, но значение — список: { Homework: {...} } и { Homework: [{...}, {...}] }
+const typedList = (o: Dict): Record<string, Dict[]> =>
+  Object.fromEntries(Object.entries(typed(o)).map(([k, v]) => [k, Array.isArray(v) ? v.map(x => x ?? {}) : [v]]));
 
 export function parseWhen(o: Dict, id: string): When {
   const keys = Object.keys(typed(o));
   if (keys.length !== 1) throw new Error(`${id}: в when должна быть ровно одна команда, найдено: [${keys}]`);
   if (!o.by) throw new Error(`${id}: в when нет «by»`);
-  return { command: keys[0], args: o[keys[0]] ?? {}, actor: o.by, ...(o.as !== undefined ? { as: String(o.as) } : {}) };
+  return { command: keys[0], args: o[keys[0]] ?? {}, actor: o.by, ...(o.as !== undefined ? { as: String(o.as) } : {}), ...(o.on !== undefined ? { on: String(o.on) } : {}) };
 }
 
 export function parseThen(o: Dict, id: string): Then {
@@ -150,14 +155,14 @@ export function parseThen(o: Dict, id: string): Then {
     if (k.length !== 1) throw new Error(`${id}: событие в then.events — имя или { Имя: { поля } }`);
     return { name: k[0], data: e[k[0]] ?? {} };
   });
-  return { states: typed(o), created, events };
+  return { states: typedList(o), created, events };
 }
 
 export function loadScenarios(path: string): ScenarioFile {
   const doc = parseYaml(readFileSync(path, 'utf8'));
   doc.scenarios = doc.scenarios.map((s: Dict) => ({
     ...s,
-    given: typed(s.given),
+    given: typedList(s.given),
     when: parseWhen(s.when, s.id),
     then: parseThen(s.then, s.id),
   }));
@@ -182,7 +187,11 @@ const toCel = (v: unknown): unknown =>
   : Array.isArray(v) ? v.map(toCel)
   : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toCel(x)]))
   : v;
-const fromCel = (v: unknown): unknown => (typeof v === 'bigint' ? Number(v) : v);
+const fromCel = (v: unknown): unknown =>
+  typeof v === 'bigint' ? Number(v)
+  : Array.isArray(v) ? v.map(fromCel)
+  : v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fromCel(x)]))
+  : v;
 
 export const celValue = (expr: string, ctx: Dict): unknown => fromCel(env.evaluate(expr, toCel(ctx) as Dict));
 export const cel = (expr: string, ctx: Dict): boolean => celValue(expr, ctx) === true;

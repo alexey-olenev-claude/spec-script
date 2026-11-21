@@ -26,7 +26,7 @@ func TestScenario_edit_add_line(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","lines":[{"product":"Консультация","amount":1000}]}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Draft","lines":[{"product":"Консультация","amount":1000}]}`)
 	h.events("LineAdded")
-	h.event("LineAdded", `{"invoiceId":"inv-1","product":"Консультация","amount":1000}`)
+	h.event("LineAdded", 0, `{"invoiceId":"inv-1","product":"Консультация","amount":1000}`)
 }
 
 // В выставленный счёт строку не добавить — Выставленный счёт уже у клиента. Чтобы изменить его, нужно выставить замену.
@@ -86,7 +86,7 @@ func TestScenario_discount_amount(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Draft","discountKind":"Amount","discountValue":200}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Draft","discountKind":"Amount","discountValue":200}`)
 	h.events("DiscountSet")
-	h.event("DiscountSet", `{"discountKind":"Amount","discountValue":200}`)
+	h.event("DiscountSet", 0, `{"discountKind":"Amount","discountValue":200}`)
 }
 
 // Процентная скидка заменяет скидку суммой — Скидка у счёта одна — новая заменяет прежнюю.
@@ -339,7 +339,7 @@ func TestScenario_issue_with_discount(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","discountKind":"Amount","discountValue":200,"dueDate":"2026-12-01"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Issued","discountKind":"Amount","discountValue":200,"dueDate":"2026-12-01"}`)
 	h.events("InvoiceIssued", "InvoiceMailRequested")
-	h.event("InvoiceIssued", `{"invoiceId":"inv-1","total":800,"dueDate":"2026-12-01","allowPartial":false}`)
+	h.event("InvoiceIssued", 0, `{"invoiceId":"inv-1","total":800,"dueDate":"2026-12-01","allowPartial":false}`)
 }
 
 // Со скидкой суммой рассрочку не разрешить — Скидка суммой даётся только при оплате целиком.
@@ -486,7 +486,7 @@ func TestScenario_replace_with_payments(t *testing.T) {
 	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"allowPartial":true,"dueDate":"2027-01-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
-	h.event("InvoiceIssued", `{"invoiceId":"inv-1-r","total":1000,"allowPartial":true}`)
+	h.event("InvoiceIssued", 0, `{"invoiceId":"inv-1-r","total":1000,"allowPartial":true}`)
 }
 
 // Скидка переходит в замену — Клиенту обещана скидка — замена из-за срока её не отменяет.
@@ -508,8 +508,8 @@ func TestScenario_replace_discount_kept(t *testing.T) {
 	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","replaces":"inv-1","discountKind":"Amount","discountValue":200,"dueDate":"2027-01-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
-	h.event("InvoiceReplaced", `{"invoiceId":"inv-1","replacedBy":"inv-1-r"}`)
-	h.event("InvoiceIssued", `{"invoiceId":"inv-1-r","total":800,"dueDate":"2027-01-15"}`)
+	h.event("InvoiceReplaced", 0, `{"invoiceId":"inv-1","replacedBy":"inv-1-r"}`)
+	h.event("InvoiceIssued", 0, `{"invoiceId":"inv-1-r","total":800,"dueDate":"2027-01-15"}`)
 }
 
 // Замена частично оплаченного счёта с процентной скидкой — Строки 1000, скидка 10% — к оплате 900, получено 400. Новый счёт с той же скидкой, 400 засчитываются, к доплате те же 500.
@@ -631,7 +631,7 @@ func TestScenario_penalty_accrue(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Overdue","penalty":100,"penaltyLast":100,"penaltyDate":"2026-12-02"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Overdue","penalty":100,"penaltyLast":100,"penaltyDate":"2026-12-02"}`)
 	h.events("PenaltyAccrued")
-	h.event("PenaltyAccrued", `{"invoiceId":"inv-1","day":"2026-12-02","penaltyLast":100,"penalty":100}`)
+	h.event("PenaltyAccrued", 0, `{"invoiceId":"inv-1","day":"2026-12-02","penaltyLast":100,"penalty":100}`)
 }
 
 // Пени копятся по дням
@@ -647,7 +647,7 @@ func TestScenario_penalty_accumulates(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Overdue","penalty":400,"penaltyLast":100,"penaltyDate":"2026-12-05"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Overdue","penalty":400,"penaltyLast":100,"penaltyDate":"2026-12-05"}`)
 	h.events("PenaltyAccrued")
-	h.event("PenaltyAccrued", `{"penaltyLast":100,"penalty":400}`)
+	h.event("PenaltyAccrued", 0, `{"penaltyLast":100,"penalty":400}`)
 }
 
 // Пени — с неоплаченного остатка — Строки 1000 ₽, оплачено 400 ₽ — пени с 600 ₽.
@@ -853,7 +853,7 @@ func TestScenario_penalty_replace(t *testing.T) {
 	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","penaltyCarried":500,"penalty":0,"penaltyLast":0,"penaltyDate":null}`)
 	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
-	h.event("InvoiceIssued", `{"invoiceId":"inv-1-r","total":100500}`)
+	h.event("InvoiceIssued", 0, `{"invoiceId":"inv-1-r","total":100500}`)
 }
 
 // Скидка на перенесённые пени не действует — Строки 1000 ₽, скидка 10%, пени 9 ₽ — новый счёт на 900 + 9 = 909 ₽.
@@ -873,7 +873,7 @@ func TestScenario_penalty_replace_discount(t *testing.T) {
 	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","penaltyCarried":900,"discountKind":"Percent","discountValue":10}`)
 	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
-	h.event("InvoiceIssued", `{"total":90900}`)
+	h.event("InvoiceIssued", 0, `{"total":90900}`)
 }
 
 // При повторной замене пени складываются
@@ -893,7 +893,7 @@ func TestScenario_penalty_replace_chain(t *testing.T) {
 	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","replaces":"inv-1-r","penaltyCarried":700,"penalty":0}`)
 	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
-	h.event("InvoiceIssued", `{"total":100700}`)
+	h.event("InvoiceIssued", 0, `{"total":100700}`)
 }
 
 // Перенесённые пени входят в сумму к оплате
@@ -909,7 +909,7 @@ func TestScenario_penalty_pay_with_carried(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid","paidAmount":100500}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Paid","paidAmount":100500}`)
 	h.events("InvoicePaid")
-	h.event("InvoicePaid", `{"paidAmount":100500}`)
+	h.event("InvoicePaid", 0, `{"paidAmount":100500}`)
 }
 
 // Без пеней счёт не оплачен полностью — Рассрочки нет — оплата только всей суммой, вместе с перенесёнными пенями.
@@ -1003,7 +1003,7 @@ func TestScenario_mail_issue_sends(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","mailStatus":"Sending"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Issued","mailStatus":"Sending"}`)
 	h.events("InvoiceIssued", "InvoiceMailRequested")
-	h.event("InvoiceMailRequested", `{"invoiceId":"inv-1","email":"client@example.com"}`)
+	h.event("InvoiceMailRequested", 0, `{"invoiceId":"inv-1","email":"client@example.com"}`)
 }
 
 // Без email счёт не выставить
@@ -1039,7 +1039,7 @@ func TestScenario_mail_replace_sends(t *testing.T) {
 	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","email":"client@example.com","mailStatus":"Sending"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
-	h.event("InvoiceMailRequested", `{"invoiceId":"inv-1-r","email":"client@example.com"}`)
+	h.event("InvoiceMailRequested", 0, `{"invoiceId":"inv-1-r","email":"client@example.com"}`)
 }
 
 // Замену можно отправить на новый email
@@ -1060,7 +1060,7 @@ func TestScenario_mail_replace_new_email(t *testing.T) {
 	h.createdAt("/invoices/" + invoice.ID + "-r")
 	h.view("/invoices/"+invoice.ID+"-r", `{"email":"new@example.com","mailStatus":"Sending"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
-	h.event("InvoiceMailRequested", `{"email":"new@example.com"}`)
+	h.event("InvoiceMailRequested", 0, `{"email":"new@example.com"}`)
 }
 
 // Старый счёт без email заменить можно, только указав email
@@ -1123,7 +1123,7 @@ func TestScenario_mail_sent(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","mailStatus":"Sent"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Issued","mailStatus":"Sent"}`)
 	h.events("InvoiceMailSent")
-	h.event("InvoiceMailSent", `{"invoiceId":"inv-1","email":"client@example.com"}`)
+	h.event("InvoiceMailSent", 0, `{"invoiceId":"inv-1","email":"client@example.com"}`)
 }
 
 // Счёт оплатили, пока письмо отправлялось — Клиенту нужен счёт как документ, даже если он уже оплачен.
@@ -1167,7 +1167,7 @@ func TestScenario_mail_failed(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Overdue","mailStatus":"Failed","mailError":"адрес не существует"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Overdue","mailStatus":"Failed","mailError":"адрес не существует"}`)
 	h.events("InvoiceMailFailed")
-	h.event("InvoiceMailFailed", `{"invoiceId":"inv-1","email":"client@example.com","reason":"адрес не существует"}`)
+	h.event("InvoiceMailFailed", 0, `{"invoiceId":"inv-1","email":"client@example.com","reason":"адрес не существует"}`)
 }
 
 // Отметка без отправки — ошибка — Повторная отметка не должна менять уже известный результат.
@@ -1229,7 +1229,7 @@ func TestScenario_mail_resend(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","mailStatus":"Sending","email":"client@example.com"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Issued","mailStatus":"Sending","email":"client@example.com"}`)
 	h.events("InvoiceMailRequested")
-	h.event("InvoiceMailRequested", `{"invoiceId":"inv-1","email":"client@example.com"}`)
+	h.event("InvoiceMailRequested", 0, `{"invoiceId":"inv-1","email":"client@example.com"}`)
 }
 
 // Повторно — на новый email — Клиент сменил email или потерял письмо.
@@ -1248,7 +1248,7 @@ func TestScenario_mail_resend_new_email(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued","mailStatus":"Sending","email":"new@example.com"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Issued","mailStatus":"Sending","email":"new@example.com"}`)
 	h.events("InvoiceMailRequested")
-	h.event("InvoiceMailRequested", `{"email":"new@example.com"}`)
+	h.event("InvoiceMailRequested", 0, `{"email":"new@example.com"}`)
 }
 
 // Частично оплаченный счёт можно отправить повторно
@@ -1510,7 +1510,7 @@ func TestScenario_pay_partial(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"PartiallyPaid","paidAmount":400}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"PartiallyPaid","paidAmount":400}`)
 	h.events("InvoicePartiallyPaid")
-	h.event("InvoicePartiallyPaid", `{"paidAmount":400,"remaining":600}`)
+	h.event("InvoicePartiallyPaid", 0, `{"paidAmount":400,"remaining":600}`)
 }
 
 // Ещё одна частичная оплата
@@ -1646,7 +1646,7 @@ func TestScenario_cancel_draft(t *testing.T) {
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","cancelReason":"не нужен"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","cancelReason":"не нужен"}`)
 	h.events("InvoiceCancelled")
-	h.event("InvoiceCancelled", `{"invoiceId":"inv-1","cancelReason":"не нужен"}`)
+	h.event("InvoiceCancelled", 0, `{"invoiceId":"inv-1","cancelReason":"не нужен"}`)
 }
 
 // Отменить выставленный счёт
@@ -1827,9 +1827,9 @@ func TestScenario_payment_excess(t *testing.T) {
 	h.expect(h.st.Refund(payment.ID+"-r"), `{"status":"Requested","paymentId":"pay-1","amount":500}`)
 	h.view("/refunds/"+payment.ID+"-r", `{"status":"Requested","paymentId":"pay-1","amount":500}`)
 	h.events("PaymentApplied", "InvoicePaid", "RefundRequested")
-	h.event("PaymentApplied", `{"paymentId":"pay-1","invoiceId":"inv-1","amount":1500}`)
-	h.event("InvoicePaid", `{"paidAmount":1000}`)
-	h.event("RefundRequested", `{"refundId":"pay-1-r","paymentId":"pay-1","amount":500}`)
+	h.event("PaymentApplied", 0, `{"paymentId":"pay-1","invoiceId":"inv-1","amount":1500}`)
+	h.event("InvoicePaid", 0, `{"paidAmount":1000}`)
+	h.event("RefundRequested", 0, `{"refundId":"pay-1-r","paymentId":"pay-1","amount":500}`)
 }
 
 // При рассрочке меньший платёж зачисляется частично
@@ -1930,8 +1930,8 @@ func TestScenario_payment_short(t *testing.T) {
 	h.expect(h.st.Refund(payment.ID+"-r"), `{"amount":400}`)
 	h.view("/refunds/"+payment.ID+"-r", `{"amount":400}`)
 	h.events("PaymentRejected", "RefundRequested")
-	h.event("PaymentRejected", `{"amount":400}`)
-	h.event("RefundRequested", `{"amount":400}`)
+	h.event("PaymentRejected", 0, `{"amount":400}`)
+	h.event("RefundRequested", 0, `{"amount":400}`)
 }
 
 // Платёж по просроченному счёту возвращается — Клиент заплатил до срока, но деньги дошли после — счёт уже просрочен.
@@ -2002,7 +2002,7 @@ func TestScenario_refund_confirm(t *testing.T) {
 	h.expect(h.st.Refund(refund.ID), `{"status":"Completed"}`)
 	h.view("/refunds/"+refund.ID, `{"status":"Completed"}`)
 	h.events("RefundCompleted")
-	h.event("RefundCompleted", `{"refundId":"pay-1-r","paymentId":"pay-1","amount":1000}`)
+	h.event("RefundCompleted", 0, `{"refundId":"pay-1-r","paymentId":"pay-1","amount":1000}`)
 }
 
 // Зачисленный платёж повторно не обрабатывается

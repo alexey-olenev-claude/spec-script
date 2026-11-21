@@ -2,7 +2,7 @@
 // Используется дважды: в $onValidate библиотеки (ошибки в редакторе) и в tsp-to-ir.ts (запись IR).
 
 import { isErrorModel, getDoc, type Program, type Model, type Type, type Operation } from '@typespec/compiler';
-import { createCelGo, pascal, withInputs, type Scope, type T } from './cel-go.ts';
+import { createCelGo, pascal, withInputs, relScope, relsOf, type Scope, type T } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { storageIR } from './storage-ir.ts';
 
@@ -81,6 +81,12 @@ export function buildIR(program: Program, source = 'tsp') {
         fields[pname].type = `ref:${ref.aggregate.name}`;
         relations[ref.name] = { aggregate: ref.aggregate.name, field: pname };
       }
+      const refs = get('refs', p);
+      if (refs) {
+        if (fields[pname].type !== 'list' || fields[pname].of.type !== 'string') report(`${m.name}.${pname}: @refs — поле должно быть string[]`, p);
+        else fields[pname].of.type = `ref:${refs.aggregate.name}`;
+        relations[refs.name] = { aggregate: refs.aggregate.name, field: pname, many: true };
+      }
     }
     if (!stateField) report(`${m.name}: нет поля с @status`, m);
     else if (fields[stateField].type !== 'enum') report(`${m.name}.${stateField}: @status должен быть enum`, m);
@@ -139,6 +145,13 @@ export function buildIR(program: Program, source = 'tsp') {
       if (get('emits', op)) cmd.emits = get('emits', op).map(name);
       if (get('effect', op)) cmd.set = Object.fromEntries(get('effect', op).map((e: any) => [e.field, e.expr]));
       cmd.params = propsOf(op.parameters);
+      // @refs на параметре: связь «выбранные агрегаты» в CEL команды
+      for (const [pname, p] of op.parameters.properties) {
+        const refs = get('refs', p);
+        if (!refs) continue;
+        if (cmd.params[pname].type !== 'list' || cmd.params[pname].of.type !== 'string') { report(`${aggModel.name}.${opName}.${pname}: @refs — параметр должен быть string[]`, p); continue; }
+        (cmd.relations ??= {})[refs.name] = { aggregate: refs.aggregate.name, param: pname, many: true };
+      }
       for (const [pname, p] of op.parameters.properties) doc(`${aggModel.name}.${opName}.${pname}`, p);
       for (const a of get('by', op) ?? []) { doc(a.enum.name, a.enum); doc(`${a.enum.name}.${a.name}`, a); }
       const cr = get('creates', op);
@@ -150,6 +163,7 @@ export function buildIR(program: Program, source = 'tsp') {
         emits: b.emits ?? [],
         ...(b.set ? { set: b.set } : {}),
         ...(b.invokes ? { invokes: { relation: b.invokes.split('.')[0], command: b.invokes.split('.')[1], args: b.args ?? {} } } : {}),
+        ...(b.invokesEach ? { invokesEach: { relation: b.invokesEach.split('.')[0], command: b.invokesEach.split('.')[1], args: b.eachArgs ?? {} } } : {}),
         ...(b.creates ? { creates: { ...b.creates, status: enumVal(b.creates.status) } } : {}),
       }));
 
@@ -217,15 +231,12 @@ export function buildIR(program: Program, source = 'tsp') {
     for (const [aName, a] of Object.entries<any>(ir.aggregates)) {
       const m = aggModels.get(aName)!;
       const self: Scope = { self: { go: 'x', type: { k: 'model', name: aName } } };
-      const withRels: Scope = { ...self };
-      for (const [rn, r] of Object.entries<any>(a.relations ?? {}))
-        if (r.aggregate !== aName) withRels[rn] = { go: rn, type: { k: 'model', name: r.aggregate } };
 
       for (const inv of a.invariants) celCheck(inv.expr, self, decNode(m, 'invariant', ([id]) => id === inv.id), 'bool');
       for (const [d, e] of Object.entries<string>(a.derived ?? {})) celCheck(e, self, decNode(m, 'derived', ([n]) => n === d));
       for (const [cName, c] of Object.entries<any>(a.commands)) {
         const op = ops.get(`${aName}.${cName}`)!;
-        const sc: Scope = { ...withRels, input: { go: 'in', type: { k: 'model', name: `${cName}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
+        const sc: Scope = { ...self, ...relScope(a, aName, c), input: { go: 'in', type: { k: 'model', name: `${cName}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
         for (const g of c.guards ?? []) celCheck(g.expr, sc, decNode(op, 'guard', ([e]) => e === g.expr), 'bool');
         for (const [f, e] of Object.entries<string>(c.set ?? {})) {
           const node = decNode(op, 'effect', ([fl]) => fl === f);
@@ -239,15 +250,21 @@ export function buildIR(program: Program, source = 'tsp') {
             if (!a.fields[f]) report(`${aName}.${cName}: set — у ${aName} нет поля «${f}»`, node);
             else celCheck(e, sc, node, cg.goOf(cg.fromField(a.fields[f])), cg.fromField(a.fields[f]));
           }
-          if (b.invokes) {
-            const rel = a.relations?.[b.invokes.relation];
-            const target = rel && ir.aggregates[rel.aggregate]?.commands[b.invokes.command];
-            for (const [p, e] of Object.entries<string>(b.invokes.args ?? {})) {
-              if (!target?.params[p]) report(`${aName}.${cName}: у ${b.invokes.command} нет параметра «${p}»`, node);
-              else celCheck(e, sc, node, cg.goOf(cg.fromField(target.params[p])), cg.fromField(target.params[p]));
+          for (const [inv, each] of [[b.invokes, false], [b.invokesEach, true]] as const) {
+            if (!inv) continue;
+            const rel = relsOf(a, c)[inv.relation];
+            const key = each ? 'invokesEach' : 'invokes';
+            if (!rel) { report(`${aName}.${cName}: ${key} — нет связи «${inv.relation}»`, node); continue; }
+            if (!!rel.many !== each) { report(`${aName}.${cName}: ${key} «${inv.relation}» — ${rel.many ? 'это @refs: нужен invokesEach' : 'это @ref: нужен invokes'}`, node); continue; }
+            const target = ir.aggregates[rel.aggregate]?.commands[inv.command];
+            if (!target) { report(`${aName}.${cName}: у ${rel.aggregate} нет команды ${inv.command}`, node); continue; }
+            const isc: Scope = each ? { ...sc, item: { go: 'item', type: { k: 'model', name: rel.aggregate } } } : sc;
+            for (const [p, e] of Object.entries<string>(inv.args ?? {})) {
+              if (!target.params[p]) report(`${aName}.${cName}: у ${inv.command} нет параметра «${p}»`, node);
+              else celCheck(e, isc, node, cg.goOf(cg.fromField(target.params[p])), cg.fromField(target.params[p]));
             }
-            for (const p of Object.keys(target?.params ?? {}))
-              if (!(p in (b.invokes.args ?? {})) && !target.params[p].optional) report(`${aName}.${cName}: не передан параметр «${p}» в ${b.invokes.command}`, node);
+            for (const p of Object.keys(target.params ?? {}))
+              if (!(p in (inv.args ?? {})) && !target.params[p].optional) report(`${aName}.${cName}: не передан параметр «${p}» в ${inv.command}`, node);
           }
           for (const [f, e] of Object.entries<string>(b.creates?.set ?? {})) {
             const field = ir.aggregates[b.creates.aggregate]?.fields[f];

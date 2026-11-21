@@ -21,6 +21,20 @@ export const withInputs = (ir: any) => ({
 });
 
 
+// Связи команды: поля агрегата (@ref, @refs) и параметры (@refs). many — список агрегатов.
+export type Rel = { aggregate: string; field?: string; param?: string; many?: boolean };
+export const relsOf = (agg: any, cmd?: any): Record<string, Rel> => ({ ...(agg.relations ?? {}), ...(cmd?.relations ?? {}) });
+
+// Связи как переменные CEL: ссылка — агрегат, @refs — список агрегатов. Ссылка на свой тип — не контекст.
+export function relScope(agg: any, aggName: string, cmd?: any): Scope {
+  const sc: Scope = {};
+  for (const [rn, r] of Object.entries(relsOf(agg, cmd))) {
+    if (r.many) sc[rn] = { go: rn, type: { k: 'list', of: { k: 'model', name: r.aggregate } } };
+    else if (r.aggregate !== aggName) sc[rn] = { go: rn, type: { k: 'model', name: r.aggregate } };
+  }
+  return sc;
+}
+
 export type T =
   | { k: 'int' } | { k: 'string' } | { k: 'bool' }
   | { k: 'enum'; name: string }
@@ -200,7 +214,7 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
           return { code: `${wrap(a)} ${n.op} ${wrap(b)}`, type: INT, binary: true };
         }
         case 'list': {
-          if (!n.args.length) return fail(`пустой список [] не поддержан: тип элемента неизвестен`);
+          if (!n.args.length) return fail(`пустой список [] — только как значение поля-списка (тип элемента иначе неизвестен)`);
           const xs = n.args.map(go);
           if (xs.some((x: Out) => !same(x.type, xs[0].type))) fail(`элементы списка разных типов`);
           return { code: `[]${goOf(xs[0].type)}{${xs.map((x: Out) => x.code).join(', ')}}`, type: { k: 'list', of: xs[0].type } };
@@ -251,6 +265,7 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
     try { ast = parse(expr).ast; } catch (e: any) { fail(`синтаксис: ${e.message.split('\n')[0]}`); }
     const target = want?.k === 'ptr' ? want.of : want;
     if (target?.k === 'enum' && ast.op === 'value' && typeof ast.args === 'string') return { code: literalAs(ast, target), type: target };
+    if (target?.k === 'list' && ast.op === 'list' && !ast.args.length) return { code: `[]${goOf(target.of)}{}`, type: target }; // [] в поле-список
     return go(ast);
   }
 

@@ -24,6 +24,8 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
   try { ast = parse(expr).ast; } catch { return '`' + expr + '`'; }
   const ir = ctx?.ir;
   const lambdaVars = new Map<string, string | undefined>();   // переменная -> модель элемента списка
+  // вложенные лямбды: переменные видны по имени (*s*.`номер` ≥ *t*.`номер`), иначе не различить
+  const named = (expr.match(/\.(all|exists|map|filter)\(/g) ?? []).length > 1;
 
   // поле модели: тип и название
   function fieldOf(model: string | undefined, f: string): { ty: Ty; label: string } {
@@ -37,7 +39,7 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
     if (name === 'self') return { model: ctx?.agg, text: '' };
     if (name === 'input') return { text: '', input: true };
     if (name === 'actor') return { text: '' };
-    if (lambdaVars.has(name)) return { model: lambdaVars.get(name), text: '' };
+    if (lambdaVars.has(name)) return { model: lambdaVars.get(name), text: named ? `*${name}*` : '' };
     const rel = ir?.aggregates[ctx!.agg]?.relations?.[name];
     if (rel) return { model: rel.aggregate, text: labelOf(ir, `${ctx!.agg}.${rel.field}`, name) };
     if (!ir) return { text: name };
@@ -55,9 +57,19 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
       return { text: `*${ir && ctx?.cmd ? labelOf(ir, `${ctx.agg}.${ctx.cmd}.${f}`, f) : f}*`, ty: p };
     }
     const { ty, label } = fieldOf(r.model, f);
+    if (r.text.startsWith('*')) return { text: `${r.text}.\`${label}\``, ty }; // переменная лямбды по имени
     return { text: '`' + (r.text ? r.text + '.' : '') + label + '`', ty };
   }
-  const typeOf = (n: any): Ty => path(n)?.ty;
+  // связь-список (@refs) по имени: название и модель элемента
+  const manyRel = (n: any) => {
+    if (n.op !== 'id' || !ir || !ctx?.agg) return undefined;
+    const rels = { ...(ir.aggregates[ctx.agg]?.relations ?? {}), ...(ctx.cmd ? ir.aggregates[ctx.agg]?.commands[ctx.cmd]?.relations ?? {} : {}) };
+    const r = rels[n.args];
+    if (!r?.many) return undefined;
+    const label = r.param ? labelOf(ir, `${ctx.agg}.${ctx.cmd}.${r.param}`, r.param) : labelOf(ir, `${ctx.agg}.${r.field}`, r.field);
+    return { text: r.param ? `*${label}*` : '`' + label + '`', model: r.aggregate as string };
+  };
+  const typeOf = (n: any): Ty => n.op === 'rcall' && n.args[0] === 'filter' ? typeOf(n.args[1]) : path(n)?.ty ?? (manyRel(n) ? { type: 'list', of: { type: 'model', model: manyRel(n)!.model } } : undefined);
 
   function value(v: string, w: Ty): string {
     if (v === '') return 'пусто';
@@ -73,8 +85,8 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
         if (typeof n.args === 'string') return value(n.args, w);
         if (typeof n.args === 'boolean') return n.args ? 'да' : 'нет';
         return String(n.args);
-      case 'id': return n.args;
-      case 'list': return `{${n.args.map((x: any) => go(x, 0, w)).join(', ')}}`;
+      case 'id': return lambdaVars.has(n.args) && named ? `*${n.args}*` : manyRel(n)?.text ?? n.args;
+      case 'list': return n.args.length ? `{${n.args.map((x: any) => go(x, 0, w)).join(', ')}}` : 'пусто';
       case '!_': {
         const x = n.args;
         if (x.op === 'call' && x.args[0] === 'has') return `${go(x.args[1][0])} не указан`;
@@ -108,8 +120,8 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
       }
       case 'rcall': {
         const [name] = n.args;
-        if (name === 'all') return `для каждого из ${lambda(n)}`;
-        if (name === 'exists') return `хотя бы для одного из ${lambda(n)}`;
+        if (name === 'all') return `для каждого ${named ? '' : 'из '}${lambda(n)}`;
+        if (name === 'exists') return `хотя бы для одного ${named ? '' : 'из '}${lambda(n)}`;
         if (name === 'map') return lambda(n);
         if (name === 'filter') {
           // list.filter(v, v != X) -> «list без X»
@@ -147,7 +159,8 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
     lambdaVars.set(v.args, lt?.type === 'list' ? lt.of?.model : undefined);
     const b = go(body);
     lambdaVars.delete(v.args);
-    return name === 'map' ? `${b} по ${go(target)}` : name === 'filter' ? `${go(target)}, где ${b}` : `${go(target)}: ${b}`;
+    const tgt = named ? `*${v.args}* из ${go(target)}` : go(target);
+    return name === 'map' ? `${b} по ${tgt}` : name === 'filter' ? `${tgt}, где ${b}` : `${tgt}: ${b}`;
   }
 
   return go(ast, 0, want);

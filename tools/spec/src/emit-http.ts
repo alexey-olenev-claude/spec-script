@@ -107,6 +107,12 @@ function reqType(f: any): string {
     case 'string': case 'plainDate': case 'enum': return '*string';
     case 'int': return '*int64';
     case 'boolean': return '*bool';
+    case 'list': {
+      // список простых значений (id, строки, числа); список структур через HTTP пока не принимается
+      const e = f.of, ok = ['string', 'int'].includes(e.type) || String(e.type).startsWith('ref:');
+      if (!ok || f.optional) throw new Error(`HTTP: параметр-список ${JSON.stringify(f)} не поддержан в запросе`);
+      return '*[]' + (e.type === 'int' ? 'int64' : 'string');
+    }
     default:
       if (String(f.type).startsWith('ref:')) return '*string';
       throw new Error(`HTTP: параметр типа ${f.type} не поддержан в запросе`);

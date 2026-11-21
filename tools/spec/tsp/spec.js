@@ -46,6 +46,7 @@ export const $decorators = {
     sample: (ctx, t, value) => ctx.program.stateMap(key('sample')).set(t, value),
     sampleFor: (ctx, t, state, value) => push(ctx, 'sampleFor', t, { state, value }),
     ref: (ctx, t, aggregate, name) => ctx.program.stateMap(key('ref')).set(t, { aggregate, name }),
+    refs: (ctx, t, aggregate, name) => ctx.program.stateMap(key('refs')).set(t, { aggregate, name }),
 
     commands: (ctx, t, aggregate) => ctx.program.stateMap(key('commands')).set(t, aggregate),
     by: (ctx, t, ...actors) => ctx.program.stateMap(key('by')).set(t, actors),

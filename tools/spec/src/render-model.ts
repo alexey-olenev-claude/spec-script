@@ -179,6 +179,11 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
         const rel = a.relations?.[b.invokes.relation];
         parts.push(`вызывает: ${rel ? `[${cmdL(rel.aggregate, b.invokes.command)}](#${id(b.invokes.command)})` : `${b.invokes.relation}.${b.invokes.command}`}`);
       }
+      if (b.invokesEach) {
+        const rel = { ...(a.relations ?? {}), ...(c.relations ?? {}) }[b.invokesEach.relation];
+        const what = rel?.param ? `*${L(`${name}.${cn}.${rel.param}`, rel.param)}*` : rel ? `\`${fieldL(name, rel.field)}\`` : b.invokesEach.relation;
+        parts.push(`для каждого из ${what}: ${rel ? `[${cmdL(rel.aggregate, b.invokesEach.command)}](#${id(b.invokesEach.command)})` : b.invokesEach.command}`);
+      }
       return parts;
     };
     const eventsOf = (b: any) => branchEmissions(name, b).map(x => evLink(x.event) + (x.created ? ' (о созданном)' : ''));

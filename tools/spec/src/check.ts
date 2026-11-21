@@ -21,18 +21,27 @@ const fail = (id: string, msg: string) => { errors++; console.log(`  ✖ ${id}: 
 // null в сценарии — «поля нет» (необязательное поле без значения)
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-type World = Record<string, Dict>; // тип агрегата -> его состояние в сценарии
+type World = Record<string, Record<string, Dict>>; // тип агрегата -> id -> состояние в сценарии
+const relsOf = (agg: Aggregate, cmd?: any) => ({ ...(agg.relations ?? {}), ...(cmd?.relations ?? {}) }) as Record<string, any>;
 
 const violated = (agg: Aggregate, state: Dict) =>
   agg.invariants.filter(inv => !cel(inv.expr, { self: withDerived(agg, state) }));
 
-// контекст CEL: self + связанные агрегаты по имени связи
-const ctx = (agg: Aggregate, self: Dict, world: World): Dict => ({
-  self: withDerived(agg, self),
-  ...Object.fromEntries(Object.entries(agg.relations ?? {})
-    .filter(([, r]) => world[r.aggregate] && ir.aggregates[r.aggregate] !== agg) // ссылки на свой тип — не контекст
-    .map(([name, r]) => [name, withDerived(ir.aggregates[r.aggregate], world[r.aggregate])])),
-});
+// id связанных агрегатов: ссылка — одно, @refs — список (из поля или параметра команды)
+const relIds = (r: any, self: Dict, input: Dict): string[] =>
+  r.many ? [...(r.param ? input[r.param] : self[r.field]) ?? []] : self[r.field] != null ? [self[r.field]] : [];
+
+// контекст CEL: self + связанные агрегаты по имени связи (ссылка на свой тип — не контекст)
+const ctx = (agg: Aggregate, self: Dict, world: World, cmd?: any, input: Dict = {}): Dict => {
+  const out: Dict = { self: withDerived(agg, self) };
+  for (const [name, r] of Object.entries(relsOf(agg, cmd))) {
+    const target = ir.aggregates[r.aggregate];
+    const found = relIds(r, self, input).map(id => world[r.aggregate]?.[id]).filter(Boolean).map(s => withDerived(target, s!));
+    if (r.many) out[name] = found;
+    else if (target !== agg && found.length) out[name] = found[0];
+  }
+  return out;
+};
 
 function reachable(agg: Aggregate): Set<string> {
   const seen = new Set([agg.initial]);
@@ -59,7 +68,7 @@ for (const [name, agg] of Object.entries(ir.aggregates))
 function buildWorld(sc: Scenario): World | null {
   const world: World = {};
   let ok = true;
-  for (const [type, data] of Object.entries(sc.given)) {
+  for (const [type, list] of Object.entries(sc.given)) for (const data of list) {
     const agg = ir.aggregates[type];
     if (!agg) { fail(sc.id, `given: нет агрегата ${type}`); ok = false; continue; }
     for (const [k, v] of Object.entries(data)) {
@@ -72,14 +81,18 @@ function buildWorld(sc: Scenario): World | null {
     const status = data[agg.stateField];
     if (!agg.fields[agg.stateField].values!.includes(status)) { fail(sc.id, `given: у ${type} неизвестный статус «${status}»`); ok = false; continue; }
     if (!reachable(agg).has(status)) { fail(sc.id, `given: ${type}.${status} недостижим`); ok = false; }
-    world[type] = instantiate(agg, status, data);
-    for (const inv of violated(agg, world[type])) { fail(sc.id, `given: ${type} нарушает ${inv.id}`); ok = false; }
+    const s = instantiate(agg, status, data);
+    if (world[type]?.[s.id]) { fail(sc.id, `given: два ${type} с id ${s.id} — укажите id`); ok = false; continue; }
+    (world[type] ??= {})[s.id] = s;
+    for (const inv of violated(agg, s)) { fail(sc.id, `given: ${type} ${s.id} нарушает ${inv.id}`); ok = false; }
   }
-  // связи: ссылка должна указывать на агрегат из given
-  for (const [type, state] of Object.entries(world))
-    for (const [name, r] of Object.entries(ir.aggregates[type].relations ?? {}))
-      if (r.aggregate !== type && world[r.aggregate] && state[r.field] !== world[r.aggregate].id)
-        fail(sc.id, `given: ${type}.${r.field} = ${state[r.field]}, а ${r.aggregate}.id = ${world[r.aggregate].id} (связь ${name})`);
+  // связи: если агрегат нужного вида есть в given, ссылка должна указывать на него
+  for (const [type, byId] of Object.entries(world)) for (const state of Object.values(byId))
+    for (const [name, r] of Object.entries(relsOf(ir.aggregates[type])))
+      if (r.aggregate !== type && world[r.aggregate] && !r.many) // @refs: в given — только те, что нужны команде (проверяется при прогоне)
+        for (const id of relIds(r, state, {}))
+          if (!world[r.aggregate][id])
+            fail(sc.id, `given: ${type}.${r.field} = ${id}, а в given ${r.aggregate}: ${Object.keys(world[r.aggregate]).join(', ')} (связь ${name})`);
   return ok ? world : null;
 }
 
@@ -87,7 +100,7 @@ function buildWorld(sc: Scenario): World | null {
 type Outcome =
   | { error: string }
   | { undecided: string }
-  | { world: World; created?: { type: string; state: Dict }; events: Ev[]; branches: string[] };
+  | { world: World; created?: { type: string; state: Dict }; events: Ev[]; branches: string[]; cells: string[] };
 type Ev = { name: string; data: Dict };
 
 // Данные события — по правилу из events.ts, по состоянию после команды.
@@ -103,10 +116,10 @@ const ZERO: Record<string, unknown> = { int: 0, boolean: false, string: '', plai
 const zeroParams = (params: Record<string, { type: string; optional?: boolean }> = {}): Dict =>
   Object.fromEntries(Object.entries(params).filter(([, p]) => !p.optional && p.type in ZERO).map(([k, p]) => [k, ZERO[p.type]]));
 
-function run(world: World, type: string, cmdName: string, args: Dict, actor: Dict = { id: '' }): Outcome {
+function run(world: World, type: string, id: string, cmdName: string, args: Dict, actor: Dict = { id: '' }): Outcome {
   const agg = ir.aggregates[type];
   const cmd = agg.commands[cmdName];
-  const state = world[type];
+  const state = world[type][id];
   const d = decide(agg, state[agg.stateField], cmdName);
   if (d.kind === 'undecided') return { undecided: `${type}.${state[agg.stateField]} × ${cmdName}` };
   if (d.kind !== 'transition') return { error: d.error };
@@ -114,13 +127,16 @@ function run(world: World, type: string, cmdName: string, args: Dict, actor: Dic
   // связанный агрегат нужен, только если на него ссылаются выражения команды (как в Go: загружается только тогда)
   const exprs = [...(cmd.guards ?? []).map(g => g.expr),
     ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {}), ...Object.values(b.creates?.set ?? {}),
-      ...Object.values(b.invokes?.args ?? {}), b.invokes ? b.invokes.relation + '.' : ''])].join(' ');
-  for (const [name, r] of Object.entries(agg.relations ?? {}))
-    if (r.aggregate !== type && !world[r.aggregate] && new RegExp(`\\b${name}\\.`).test(exprs))
-      return { error: `в given нет ${r.aggregate} (нужен связи «${name}»)` };
-
+      ...Object.values(b.invokes?.args ?? {}), ...Object.values(b.invokesEach?.args ?? {}),
+      b.invokes ? b.invokes.relation + '.' : '', b.invokesEach ? b.invokesEach.relation + ' ' : ''])].join(' ');
   // неуказанный параметр — нулевое значение по типу, как в Go (необязательный — отсутствует)
-  const c = { ...ctx(agg, state, world), input: { ...zeroParams((cmd as any).params), ...args }, actor };
+  const input = { ...zeroParams((cmd as any).params), ...args };
+  for (const [name, r] of Object.entries(relsOf(agg, cmd)))
+    if ((r.many || r.aggregate !== type) && new RegExp(`\\b${name}\\b`).test(exprs))
+      for (const rid of relIds(r, state, input))
+        if (!world[r.aggregate]?.[rid]) return { error: `в given нет ${r.aggregate} ${rid} (нужен связи «${name}»)` };
+
+  const c = { ...ctx(agg, state, world, cmd, input), input, actor };
   for (const g of cmd.guards ?? []) if (!cel(g.expr, c)) return { error: g.error };
 
   const all = branchesOf(cmd);
@@ -129,23 +145,39 @@ function run(world: World, type: string, cmdName: string, args: Dict, actor: Dic
   const branch = all[i];
 
   const next: World = structuredClone(world);
-  next[type] = { ...state, [agg.stateField]: branch.to ?? state[agg.stateField] };
+  const me = next[type][id] = { ...state, [agg.stateField]: branch.to ?? state[agg.stateField] };
   // эффекты считаются по состоянию до команды
   const effects = Object.fromEntries(Object.entries(branch.set ?? {}).map(([f, e]) => [f, celValue(e, c)]));
-  Object.assign(next[type], effects);
+  Object.assign(me, effects);
   const events: Ev[] = [];
   let created: { type: string; state: Dict } | undefined;
   const branches = [`${type}.${cmdName}#${i}`];
+  const cells = [`${type}|${state[agg.stateField]}×${cmdName}`]; // в том числе ячейки вызванных команд
 
   if (branch.invokes) {
     // вызов команды связанного агрегата — та же транзакция: его ошибка откатывает всё
     const r = agg.relations![branch.invokes.relation];
     const subArgs = Object.fromEntries(Object.entries(branch.invokes.args ?? {}).map(([p, e]) => [p, celValue(e, c)]));
-    const sub = run(next, r.aggregate, branch.invokes.command, subArgs);
+    const sub = run(next, r.aggregate, state[r.field!], branch.invokes.command, subArgs);
     if (!('world' in sub)) return sub;
     Object.assign(next, sub.world);
     events.push(...sub.events);
     branches.push(...sub.branches);
+    cells.push(...sub.cells);
+  }
+  if (branch.invokesEach) {
+    // каждый из @refs — его собственной командой, по очереди, в той же транзакции
+    const r = relsOf(agg, cmd)[branch.invokesEach.relation];
+    for (const rid of relIds(r, state, input)) {
+      const item = withDerived(ir.aggregates[r.aggregate], next[r.aggregate][rid]);
+      const subArgs = Object.fromEntries(Object.entries(branch.invokesEach.args ?? {}).map(([p, e]) => [p, celValue(e, { ...c, item })]));
+      const sub = run(next, r.aggregate, rid, branch.invokesEach.command, subArgs);
+      if (!('world' in sub)) return sub;
+      Object.assign(next, sub.world);
+      events.push(...sub.events);
+      branches.push(...sub.branches);
+      cells.push(...sub.cells);
+    }
   }
 
   if (branch.creates) {
@@ -155,15 +187,15 @@ function run(world: World, type: string, cmdName: string, args: Dict, actor: Dic
     const s = instantiate(target, cr.status, { ...copied, id: `${state.id}-r`, [cr.link]: state.id });
     for (const [k, e] of Object.entries(cr.set ?? {})) s[k] = celValue(e, c);
     for (const [k, v] of Object.entries(args)) if (target.fields[k]) s[k] = v;
-    if (cr.backlink) next[type][cr.backlink] = s.id;
+    if (cr.backlink) next[type][id][cr.backlink] = s.id;
     created = { type: cr.aggregate, state: s };
   } else {
     // упрощение: аргументы команды с именами полей записываются в состояние (настоящие эффекты — позже)
-    for (const [k, v] of Object.entries(args)) if (agg.fields[k]) next[type][k] = v;
+    for (const [k, v] of Object.entries(args)) if (agg.fields[k]) next[type][id][k] = v;
   }
-  for (const e of branch.emits) events.push({ name: e, data: eventData(e, type, cmd, next[type], c.input) });
+  for (const e of branch.emits) events.push({ name: e, data: eventData(e, type, cmd, next[type][id], c.input) });
   if (created) for (const e of branch.creates?.emits ?? []) events.push({ name: e, data: eventData(e, created.type, cmd, created.state, c.input) });
-  return { world: next, created, events, branches };
+  return { world: next, created, events, branches, cells };
 }
 
 // ---------- проход по сценариям ----------
@@ -188,7 +220,7 @@ function formalFields(cmd: any, agg: Aggregate, args: Dict) {
       [t.stateField, b.creates.link, ...(b.creates.copy ?? []), ...Object.keys(b.creates.set ?? {}), ...Object.keys(args)].forEach(f => created.add(f));
       if (b.creates.backlink) own.add(b.creates.backlink);
     }
-    if (b.invokes) own.add('*related'); // связанные агрегаты меняются их собственными командами — формально
+    if (b.invokes || b.invokesEach) own.add('*related'); // связанные агрегаты меняются их собственными командами — формально
   }
   return { own, created };
 }
@@ -214,9 +246,11 @@ for (const sc of file.scenarios) {
   }
 
   const world = buildWorld(sc);
-  if (world) {
-    coveredCells.add(`${type}|${world[type][agg.stateField]}×${sc.when.command}`);
-    const out = run(world, type, sc.when.command, sc.when.args, { id: sc.when.as ?? '' });
+  const targetId = world && (sc.when.on ?? Object.keys(world[type])[0]);
+  if (world && !world[type][targetId!]) fail(sc.id, `when.on: в given нет ${type} ${sc.when.on}`);
+  else if (world) {
+    coveredCells.add(`${type}|${world[type][targetId!][agg.stateField]}×${sc.when.command}`);
+    const out = run(world, type, targetId!, sc.when.command, sc.when.args, { id: sc.when.as ?? '' });
 
     if ('undecided' in out) fail(sc.id, `модель не определяет ${out.undecided}`);
     else if ('error' in sc.then) {
@@ -225,16 +259,21 @@ for (const sc of file.scenarios) {
     } else if ('error' in out) fail(sc.id, `ожидался успех, а модель даёт ошибку ${out.error}`);
     else {
       out.branches.forEach(b => coveredBranches.add(b));
+      out.cells.forEach(c => coveredCells.add(c));
       const agentFx = hasAgentEffects(cmd);
       const formal = formalFields(cmd, agg, sc.when.args);
-      for (const [t, data] of Object.entries(sc.then.states)) {
-        if (!out.world[t]) { fail(sc.id, `then: ${t} нет в сценарии`); continue; }
+      for (const [t, list] of Object.entries(sc.then.states)) list.forEach((data, i) => {
+        // агрегат в then — по id, иначе по порядку в given
+        const tid = data.id ?? Object.keys(world[t] ?? {})[i];
+        const got = out.world[t]?.[tid];
+        if (!got) { fail(sc.id, `then: ${t} ${tid ?? `#${i + 1}`} нет в сценарии`); return; }
+        const name = Object.keys(world[t]).length > 1 ? `${t} ${tid}` : t;
         for (const [k, v] of Object.entries(data))
-          if (same(out.world[t][k], v)) continue;
-          else if (agentFx && t === type && !formal.own.has(k)) skip(sc.when.command, k, sc.id);
+          if (same(got[k], v)) continue;
+          else if (agentFx && t === type && tid === targetId && !formal.own.has(k)) skip(sc.when.command, k, sc.id);
           else
-            fail(sc.id, `then: ${t}.${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(out.world[t][k])}`);
-      }
+            fail(sc.id, `then: ${name}.${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(got[k])}`);
+      });
       if (out.created && !sc.then.created) fail(sc.id, `команда создаёт ${out.created.type}, но в then нет «created»`);
       if (!out.created && sc.then.created) fail(sc.id, `в then есть «created», но команда ничего не создаёт`);
       if (out.created && sc.then.created)
@@ -244,16 +283,18 @@ for (const sc of file.scenarios) {
           else
             fail(sc.id, `then.created: ${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(out.created.state[k])}`);
 
-      for (const [t, s] of Object.entries(out.world))
-        for (const inv of violated(ir.aggregates[t], s)) fail(sc.id, `после команды ${t} нарушает ${inv.id}`);
+      for (const [t, byId] of Object.entries(out.world)) for (const s of Object.values(byId))
+        for (const inv of violated(ir.aggregates[t], s)) fail(sc.id, `после команды ${t} ${s.id} нарушает ${inv.id}`);
       if (out.created)
         for (const inv of violated(ir.aggregates[out.created.type], out.created.state))
           fail(sc.id, `созданный ${out.created.type} нарушает ${inv.id}`);
 
       const exp = sc.then.events.map(e => e.name).sort().join(', '), got = out.events.map(e => e.name).sort().join(', ');
       if (exp !== got) fail(sc.id, `then: события [${exp}], модель даёт [${got}]`);
+      const seen: Record<string, number> = {}; // одноимённые события — по порядку появления
       for (const e of sc.then.events) {
-        const o = out.events.find(x => x.name === e.name);
+        const k = seen[e.name] = (seen[e.name] ?? -1) + 1;
+        const o = out.events.filter(x => x.name === e.name)[k];
         if (o && e.data) for (const [k, v] of Object.entries(e.data)) {
           if (!(k in o.data)) fail(sc.id, `then: у события ${e.name} нет поля «${k}»`);
           else if (!same(o.data[k], v)) fail(sc.id, `then: ${e.name}.${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(o.data[k])}`);
@@ -284,6 +325,17 @@ for (const [name, agg] of Object.entries(ir.aggregates)) {
   for (const s of states)
     console.log(s.padEnd(sw) + cmds.map(c => (cell(s, c) + (coveredCells.has(`${name}|${s}×${c}`) ? ' *' : '')).padEnd(w)).join(''));
 
+  // команда, поведение которой не зависит от статуса (из всех незавершённых, статус не меняет и не читает):
+  // одного сценария достаточно для всех её ячеек
+  const live = states.filter(s => !agg.terminal.includes(s));
+  const independent = (c: string) => {
+    const cmd = agg.commands[c];
+    const exprs = [...(cmd.guards ?? []).map(g => g.expr), ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {})])].join(' ');
+    return live.every(s => cmd.from.includes(s)) && !Object.keys(cmd.forbidden ?? {}).length
+      && branchesOf(cmd).every(b => !b.to) && !new RegExp(`\\bself\\.${agg.stateField}\\b`).test(exprs);
+  };
+  for (const c of cmds) if (independent(c) && live.some(s => coveredCells.has(`${name}|${s}×${c}`)))
+    live.forEach(s => coveredCells.add(`${name}|${s}×${c}`));
   const open = states.flatMap(s => cmds.filter(c => decide(agg, s, c).kind === 'undecided').map(c => `${s} × ${c}`));
   const uncovered = states.flatMap(s => cmds
     .filter(c => ['transition', 'forbidden'].includes(decide(agg, s, c).kind) && !coveredCells.has(`${name}|${s}×${c}`))
@@ -311,7 +363,7 @@ for (const [aName, agg] of Object.entries(ir.aggregates))
     const ok = files.flatMap(f => f.scenarios).filter(sc => sc.when.command === cName && !('error' in sc.then));
     const asserted = new Set(ok.flatMap(sc => {
       const t = sc.then as any;
-      return [...Object.keys(t.states?.[aName] ?? {}), ...Object.keys(t.created?.data ?? {})];
+      return [...(t.states?.[aName] ?? []).flatMap((d: Dict) => Object.keys(d)), ...Object.keys(t.created?.data ?? {})];
     }).filter(f => f !== agg.stateField));
     if (!asserted.size)
       warnings.push(`${aName}.${cName}: ни один сценарий не проверяет, что команда меняет (кроме статуса) — параметры: ${params.join(', ')}`);

@@ -139,11 +139,15 @@ export function buildRel(ir: any, profile: Profile): Rel {
       const name = lo.table ?? `${snake(agg)}_${snake(fname)}`;
       const parentColumn = `${snake(agg)}_id`;
       if (f.of.type === 'model') {
+        for (const [ef, e] of Object.entries<any>(ir.types[f.of.model]))
+          if (e.type === 'list') problems.push(`${agg}.${fname}: у элемента ${f.of.model} список «${ef}» — вложенные списки в дочерней таблице не поддержаны: храните ${fname} в jsonb (@json в явной таблице)`);
         tables.push({ name, aggregate: agg, role: 'list', field: fname, elem: { model: f.of.model }, parentColumn,
           columns: columns(ir.types[f.of.model], lo.columns ?? {}, `${agg}.${fname}`), indexes: [] });
       } else {
-        const s = scalar(f.of);
-        if (!s) { problems.push(`${agg}.${fname}: список ${f.of.type} не поддержан`); continue; }
+        const s0 = scalar(f.of);
+        if (!s0) { problems.push(`${agg}.${fname}: список ${f.of.type} не поддержан`); continue; }
+        // @refs: без внешнего ключа — список перезаписывается целиком при каждом сохранении, ссылки проверяет модель
+        const { references: _, ...s } = s0;
         tables.push({ name, aggregate: agg, role: 'list', field: fname, elem: { scalar: s.kind, enum: s.enum }, parentColumn,
           columns: [{ name: 'value', path: [], nullable: false, ...s }], indexes: [] });
       }

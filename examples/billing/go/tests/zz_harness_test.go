@@ -160,11 +160,15 @@ func (h *harness) events(want ...string) {
 	}
 }
 
-// event сравнивает поля события из want с данными опубликованного события с этим именем.
-func (h *harness) event(name, want string) {
+// event сравнивает поля nth-го (с нуля) события с этим именем.
+func (h *harness) event(name string, nth int, want string) {
 	h.t.Helper()
 	for _, e := range h.st.Events() {
 		if e.Name != name {
+			continue
+		}
+		if nth > 0 {
+			nth--
 			continue
 		}
 		var g, w map[string]any

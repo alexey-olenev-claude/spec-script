@@ -44,6 +44,12 @@ extern dec sampleFor(target: Model, state: EnumMember, value: valueof unknown);
 /** Ссылка на другой агрегат; name — имя связи в CEL-выражениях. */
 extern dec ref(target: ModelProperty, aggregate: Model, name: valueof string);
 
+/**
+ * Ссылки на несколько агрегатов (поле или параметр команды — список id); name — имя связи в CEL:
+ * там это список агрегатов (`homeworks.all(h, h.status != 'Deleted')`). Команды каждого — invokesEach в @branch.
+ */
+extern dec refs(target: ModelProperty, aggregate: Model, name: valueof string);
+
 /** Доменное событие. */
 extern dec event(target: Model);
 
@@ -95,6 +101,7 @@ extern dec creates(target: Operation, aggregate: Model, state: EnumMember, opts:
 /**
  * Ветка команды. Ветки проверяются сверху вниз, срабатывает первая подходящая.
  * opts: { when?, to, emits, set?: { поле: CEL }, invokes?: "связь.Команда", args?: { параметр: CEL },
+ *         invokesEach?: "связь.Команда", eachArgs?: { параметр: CEL с item — текущий агрегат },
  *         creates?: { aggregate, status, link, backlink?, copy?, set?, emits? } }
  * emits — события о самом агрегате, creates.emits — о созданном. Поля события заполняются по имени:
  * <агрегат>Id — ID, иначе поле агрегата после команды (в том числе вычисляемое), иначе параметр команды.

@@ -52,3 +52,7 @@ test('кто выполняет и списки', () => {
   assert.equal(celText('self.ids.filter(p, p != input.parentId)'), '`ids` без *parentId*');
   assert.equal(celText('self.ids + [actor.id]'), '`ids` + {**тот, кто выполняет**}');
 });
+
+test('вложенные лямбды — переменные по имени', () => {
+  assert.equal(celText('self.st.exists(s, self.st.all(t, t.n >= s.n))'), 'хотя бы для одного *s* из `st`: для каждого *t* из `st`: *t*.`n` ≥ *s*.`n`');
+});

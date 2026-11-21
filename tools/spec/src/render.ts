@@ -30,18 +30,18 @@ function aggText(type: string, data: Record<string, unknown> = {}) {
 const aggOf = (cmd: string) => Object.keys(ir.aggregates).find(an => ir.aggregates[an].commands[cmd]);
 
 const pad = '\n        ';
-const givenText = (s: Scenario) => Object.entries(s.given).map(([t, d]) => aggText(t, d)).join(pad);
+const givenText = (s: Scenario) => Object.entries(s.given).flatMap(([t, list]) => list.map(d => aggText(t, d))).join(pad);
 const whenText = (s: Scenario) => {
   const an = aggOf(s.when.command), c = an ? ir.aggregates[an].commands[s.when.command] : undefined;
   const cmd = an ? L(`${an}.${s.when.command}`, s.when.command) : s.when.command;
   const args = fieldsText(s.when.args, k => (an ? L(`${an}.${s.when.command}.${k}`, k) : k), k => c?.params?.[k]);
-  return `${L(`Actor.${s.when.actor}`, s.when.actor)}${s.when.as ? ` ${s.when.as}` : ''} — ${cmd}${args}`;
+  return `${L(`Actor.${s.when.actor}`, s.when.actor)}${s.when.as ? ` ${s.when.as}` : ''} — ${cmd}${s.when.on ? ` (${s.when.on})` : ''}${args}`;
 };
 const thenText = (s: Scenario) =>
   'error' in s.then
     ? `отказ «${L(s.then.error, s.then.error)}»`
     : [
-        ...Object.entries(s.then.states).map(([t, d]) => aggText(t, d)),
+        ...Object.entries(s.then.states).flatMap(([t, list]) => list.map(d => aggText(t, d))),
         s.then.created && `создан: ${aggText(s.then.created.type, s.then.created.data)}`,
         ...s.then.events.map(e => `событие «${L(e.name, e.name)}»` +
           (e.data ? fieldsText(e.data, k => eventFieldLabel(ir, k), k => ir.events[e.name]?.[k]) : '')),

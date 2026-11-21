@@ -45,8 +45,16 @@ func (t *txStore) Invoices() domain.InvoiceRepo { return invoiceRepo{t} }
 type invoiceRepo struct{ t *txStore }
 
 func (r invoiceRepo) Get(ctx context.Context, id string) (*domain.Invoice, error) {
+	return r.load(ctx, id, true)
+}
+
+func (r invoiceRepo) load(ctx context.Context, id string, lock bool) (*domain.Invoice, error) {
 	var x InvoiceRow
-	err := r.t.tx.QueryRow(ctx, "SELECT id, status, lines, due_date, allow_partial, paid_amount, discount_kind, discount_value, email, mail_status, mail_error, penalty, penalty_last, penalty_date, penalty_carried, cancel_reason, replaces, replaced_by, version FROM invoices WHERE id = $1 FOR UPDATE", id).Scan(&x.ID, &x.Status, &x.Lines, &x.DueDate, &x.AllowPartial, &x.PaidAmount, &x.DiscountKind, &x.DiscountValue, &x.Email, &x.MailStatus, &x.MailError, &x.Penalty, &x.PenaltyLast, &x.PenaltyDate, &x.PenaltyCarried, &x.CancelReason, &x.Replaces, &x.ReplacedBy, &x.Version)
+	query := "SELECT id, status, lines, due_date, allow_partial, paid_amount, discount_kind, discount_value, email, mail_status, mail_error, penalty, penalty_last, penalty_date, penalty_carried, cancel_reason, replaces, replaced_by, version FROM invoices WHERE id = $1"
+	if lock {
+		query += " FOR UPDATE"
+	}
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.Lines, &x.DueDate, &x.AllowPartial, &x.PaidAmount, &x.DiscountKind, &x.DiscountValue, &x.Email, &x.MailStatus, &x.MailError, &x.Penalty, &x.PenaltyLast, &x.PenaltyDate, &x.PenaltyCarried, &x.CancelReason, &x.Replaces, &x.ReplacedBy, &x.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, specrt.ErrNotFound
 	}
@@ -87,8 +95,16 @@ func (t *txStore) Payments() domain.PaymentRepo { return paymentRepo{t} }
 type paymentRepo struct{ t *txStore }
 
 func (r paymentRepo) Get(ctx context.Context, id string) (*domain.Payment, error) {
+	return r.load(ctx, id, true)
+}
+
+func (r paymentRepo) load(ctx context.Context, id string, lock bool) (*domain.Payment, error) {
 	var x PaymentRow
-	err := r.t.tx.QueryRow(ctx, "SELECT id, status, invoice_id, amount, version FROM payments WHERE id = $1 FOR UPDATE", id).Scan(&x.ID, &x.Status, &x.InvoiceID, &x.Amount, &x.Version)
+	query := "SELECT id, status, invoice_id, amount, version FROM payments WHERE id = $1"
+	if lock {
+		query += " FOR UPDATE"
+	}
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.InvoiceID, &x.Amount, &x.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, specrt.ErrNotFound
 	}
@@ -129,8 +145,16 @@ func (t *txStore) Refunds() domain.RefundRepo { return refundRepo{t} }
 type refundRepo struct{ t *txStore }
 
 func (r refundRepo) Get(ctx context.Context, id string) (*domain.Refund, error) {
+	return r.load(ctx, id, true)
+}
+
+func (r refundRepo) load(ctx context.Context, id string, lock bool) (*domain.Refund, error) {
 	var x RefundRow
-	err := r.t.tx.QueryRow(ctx, "SELECT id, status, payment_id, amount, version FROM refunds WHERE id = $1 FOR UPDATE", id).Scan(&x.ID, &x.Status, &x.PaymentID, &x.Amount, &x.Version)
+	query := "SELECT id, status, payment_id, amount, version FROM refunds WHERE id = $1"
+	if lock {
+		query += " FOR UPDATE"
+	}
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.PaymentID, &x.Amount, &x.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, specrt.ErrNotFound
 	}

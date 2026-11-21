@@ -524,6 +524,7 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 		var setCancelReason string = "заменён" // cancelReason = 'заменён'
 		n := &Invoice{Status: InvoiceStatusIssued}
 		n.ID = s.ids.New("Invoice", x.ID)
+		n.Lines = []InvoiceLine{}
 		n.Replaces = &x.ID
 		n.Lines = *specrt.Clone(&x.Lines)
 		n.AllowPartial = *specrt.Clone(&x.AllowPartial)
@@ -558,6 +559,7 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 		var setCancelReason string = "заменён" // cancelReason = 'заменён'
 		n := &Invoice{Status: InvoiceStatusPartiallyPaid}
 		n.ID = s.ids.New("Invoice", x.ID)
+		n.Lines = []InvoiceLine{}
 		n.Replaces = &x.ID
 		n.Lines = *specrt.Clone(&x.Lines)
 		n.AllowPartial = *specrt.Clone(&x.AllowPartial)

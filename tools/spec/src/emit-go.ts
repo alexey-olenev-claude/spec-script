@@ -246,6 +246,8 @@ for (const [name, a] of aggs) {
         const cr = b.creates, T = cr.aggregate, tgt = ir.aggregates[T];
         o += `${indent}n := &${T}{${pascal(tgt.stateField)}: ${enumConst(tgt.fields[tgt.stateField].enum, cr.status)}}\n`;
         o += `${indent}n.ID = s.ids.New(${q(T)}, x.ID)\n`;
+        // списки — пустые, а не nil: так же, как после чтения из хранилища (JSON [] и в памяти, и в Postgres, и по HTTP)
+        for (const [f, fd] of Object.entries<any>(tgt.fields)) if (fd.type === 'list') o += `${indent}n.${pascal(f)} = ${goType(fd)}{}\n`;
         const lf = tgt.fields[cr.link];
         o += `${indent}n.${pascal(cr.link)} = ${lf.optional ? '&x.ID' : 'x.ID'}\n`;
         for (const f of cr.copy ?? []) o += `${indent}n.${pascal(f)} = *${RT}.Clone(&x.${pascal(f)})\n`;

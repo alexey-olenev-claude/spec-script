@@ -6,7 +6,7 @@
 import { writeTemplates } from './templates.ts';
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { loadScenarios, branchesOf, ownerOf, viewOwnerOf, agentParams, celValue, type Dict } from './lib.ts';
+import { loadScenarios, branchesOf, ownerOf, viewOwnerOf, agentParams, celValue, errGo, type Dict } from './lib.ts';
 import { createCelGo, pascal, withInputs, relsOf, relScope, goEnum, type Scope } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { loadProfile, projectOf, RUNTIME } from './rel.ts';
@@ -297,7 +297,8 @@ for (const [name, a] of aggs) {
       }
       if (b.invokes) {
         const r = a.relations[b.invokes.relation];
-        const argList = Object.entries<string>(b.invokes.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, scope).code}`).join(', ');
+        const tp = ir.aggregates[r.aggregate].commands[b.invokes.command].params;
+        const argList = Object.entries<string>(b.invokes.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, scope, cg.fromField(tp[p])).code}`).join(', ');
         o += `${indent}sub, err := s.${lower(b.invokes.command)}(ctx, st, ActorSystem, ${b.invokes.relation}, ${b.invokes.command}Input{${argList}})\n${indent}if err != nil {\n${indent}\treturn nil, err\n${indent}}\n${indent}out.Add(sub)\n`;
         if (!ir.aggregates[r.aggregate].commands[b.invokes.command]) throw new Error(`нет команды ${r.aggregate}.${b.invokes.command}`);
       }
@@ -306,7 +307,8 @@ for (const [name, a] of aggs) {
         if (!ir.aggregates[T].commands[b.invokesEach.command]) throw new Error(`нет команды ${T}.${b.invokesEach.command}`);
         const src = 'eachIDs';
         const isc: Scope = { ...scope, item: { go: 'item', type: { k: 'model', name: T } } };
-        const argList = Object.entries<string>(b.invokesEach.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, isc).code}`).join(', ');
+        const tp = ir.aggregates[T].commands[b.invokesEach.command].params;
+        const argList = Object.entries<string>(b.invokesEach.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, isc, cg.fromField(tp[p])).code}`).join(', ');
         // каждый связанный агрегат — его собственной командой, в той же транзакции
         o += `${indent}for _, rid := range ${src} {\n${indent}\titem, err := ${repo(T)}.Get(ctx, rid)\n${indent}\tif err != nil {\n${indent}\t\treturn nil, err\n${indent}\t}\n` +
           `${indent}\tsub, err := s.${lower(b.invokesEach.command)}(ctx, st, ActorSystem, item, ${b.invokesEach.command}Input{${argList}})\n${indent}\tif err != nil {\n${indent}\t\treturn nil, err\n${indent}\t}\n${indent}\tout.Add(sub)\n${indent}}\n`;
@@ -455,7 +457,7 @@ for (const [name, a] of aggs) {
         const qs = Object.keys(ir.aggregates[T].views[qv.view].params).filter(k => k in qv.args)
           .map(k => `${encodeURIComponent(k)}=${encodeURIComponent(String(qv.args[k]))}`).join('&');
         s += `\t${'error' in sc.then ? '_' : 'ids'}, err := h.query(${actorLit}, ${q(route ? route.path + (qs ? '?' + qs : '') : '')}, ${direct})\n`;
-        if ('error' in sc.then) s += `\th.isErr(err, domain.Err${sc.then.error})\n`;
+        if ('error' in sc.then) s += `\th.isErr(err, ${errGo(sc.then.error)})\n`;
         else s += `\th.ok(err)\n\th.ids(ids${sc.then.ids.map(x => ', ' + q(x)).join('')})\n`;
         s += `}\n\n`;
         continue;
@@ -481,7 +483,7 @@ for (const [name, a] of aggs) {
       // через HTTP (SPEC_VIA=http) — если команда доступна снаружи; иначе напрямую
       if (route) s += `\terr := h.call(${actorLit}, ${F ? q(route.path) : pathExpr(route.path, tv!.v)}, ${bq(JSON.stringify(sc.when.args))}, func() error {\n\t\t_, err := ${direct}\n\t\treturn err\n\t})\n`;
       else s += `\t_, err := ${direct}\n`;
-      if ('error' in sc.then) s += `\th.isErr(err, domain.Err${sc.then.error})\n`;
+      if ('error' in sc.then) s += `\th.isErr(err, ${errGo(sc.then.error)})\n`;
       else {
         s += `\th.ok(err)\n`;
         for (const [t, list] of Object.entries(sc.then.states)) list.forEach((data, i) => {

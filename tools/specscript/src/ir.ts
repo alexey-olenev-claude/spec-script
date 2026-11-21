@@ -156,12 +156,12 @@ export function buildIR(program: Program, source = 'tsp') {
       if (get('effect', op)) cmd.set = Object.fromEntries(get('effect', op).map((e: any) => [e.field, e.expr]));
       if (has('factory', op)) cmd.factory = Object.fromEntries(Object.entries(get('factory', op)).filter(([k]) => k === 'id'));
       cmd.params = propsOf(op.parameters);
-      // @ref на параметре фабрики: связанный агрегат по id из параметра (в CEL — по имени связи)
+      // @ref на параметре: связанный агрегат по id из параметра (в CEL — по имени связи), читается в той же транзакции;
+      // нет агрегата с таким id — NotFound
       for (const [pname, p] of op.parameters.properties) {
         const ref = get('ref', p);
         if (!ref) continue;
-        if (!cmd.factory) { report(`${aggModel.name}.${opName}.${pname}: @ref на параметре — только у фабрики и представления`, p); continue; }
-        if (cmd.params[pname].type !== 'string') { report(`${aggModel.name}.${opName}.${pname}: @ref — параметр должен быть string`, p); continue; }
+        if (cmd.params[pname].type !== 'string' || cmd.params[pname].optional) { report(`${aggModel.name}.${opName}.${pname}: @ref — параметр должен быть обязательной string`, p); continue; }
         cmd.params[pname].type = `ref:${ref.aggregate.name}`;
         (cmd.relations ??= {})[ref.name] = { aggregate: ref.aggregate.name, param: pname };
       }

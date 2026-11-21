@@ -1,7 +1,7 @@
 // HTTP-маршруты выводятся из модели — одно правило для генератора API и тестов.
 //   GET  /<агрегаты>/{id}                 — чтение (поля + вычисляемые)
 //   POST /<агрегаты>/{id}/<команда>       — команда; имя без суффикса-агрегата: IssueInvoice -> issue
-//   POST /<агрегаты>                      — фабрика (@factory): 201 + Location
+//   POST /<агрегаты>                      — фабрика (@factory): 201 + Location; несколько фабрик — POST /<агрегаты>/<имя>
 //   GET  /<агрегаты>/views/<представление>?<параметры> — представление: { items: [...] }
 // Наружу — команды, которые может вызвать не только System, и не внутренние (internal) и не таймеры.
 // Команда, создающая агрегат, отвечает 201 + Location созданного (если в этот раз он создан).
@@ -29,9 +29,12 @@ export function httpRoutes(ir: any): Routes {
     for (const [cmd, c] of Object.entries<any>(a.commands)) {
       if (c.internal || c.timer || !c.actors.some((x: string) => x !== SYSTEM)) continue;
       if (c.factory) {
-        // фабрика: POST /<агрегаты> -> 201 + Location созданного
-        if (commands.some(r => r.agg === agg && r.factory)) throw new Error(`HTTP: у ${agg} две фабрики — POST ${base} только для одной`);
-        commands.push({ agg, cmd, path: base, creates: agg, factory: true });
+        // фабрика: POST /<агрегаты> -> 201 + Location созданного; несколько фабрик — POST /<агрегаты>/<имя>
+        const routed = Object.values<any>(a.commands).filter(x => x.factory && !x.internal && !x.timer && x.actors.some((y: string) => y !== SYSTEM));
+        const seg = kebab(cmd.endsWith(agg) && cmd !== agg ? cmd.slice(0, -agg.length) : cmd);
+        if (routed.length > 1 && seen.has(seg)) throw new Error(`HTTP: у ${agg} две команды с маршрутом ${seg}`);
+        seen.add(seg);
+        commands.push({ agg, cmd, path: routed.length > 1 ? `${base}/${seg}` : base, creates: agg, factory: true });
         continue;
       }
       const short = cmd.endsWith(agg) && cmd !== agg ? cmd.slice(0, -agg.length) : cmd;

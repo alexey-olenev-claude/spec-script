@@ -4,6 +4,8 @@ package api
 
 import (
 	_ "embed"
+	"errors"
+	"fmt"
 	"net/http"
 
 	"specdev/billing/domain"
@@ -17,8 +19,9 @@ var openapi []byte
 var External = []domain.Role{domain.RoleAccountant}
 
 // ActorFunc — кто выполняет запрос. allowed — роли, которым операция разрешена (@by; для GET агрегата — все External):
-// у пользователя с несколькими ролями (Admin и Parent) хук выбирает подходящую. Ошибка — 401 Unauthenticated.
-// Роль не из allowed — 403 ActorNotAllowed (проверяет сервис).
+// у пользователя с несколькими ролями (Admin и Parent) хук выбирает подходящую.
+// Ошибка модели (specrt.DomainError) — как есть: ErrUnauthenticated — 401, ErrActorNotAllowed — 403;
+// прочие (база недоступна) — 500. Роль не из allowed — 403 ActorNotAllowed (проверяет сервис).
 type ActorFunc func(r *http.Request, allowed []domain.Role) (domain.Actor, error)
 
 // Option — настройка API.
@@ -41,10 +44,11 @@ func HeaderActor(r *http.Request, _ []domain.Role) (domain.Actor, error) {
 
 func (c config) who(r *http.Request, allowed ...domain.Role) (domain.Actor, error) {
 	a, err := c.actor(r, allowed)
-	if err != nil {
-		return domain.Actor{}, specrt.ErrUnauthenticated
+	var de *specrt.DomainError
+	if err != nil && !errors.As(err, &de) {
+		return domain.Actor{}, fmt.Errorf("участник запроса: %w", err) // не ошибка модели — 500
 	}
-	return a, nil
+	return a, err
 }
 
 // New — HTTP API сервиса.

@@ -3,7 +3,7 @@
 
 import { readdirSync } from 'node:fs';
 import {
-  loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf, viewOwnerOf, agentParams,
+  loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
   type Aggregate, type Dict, type Scenario, type QueryScenario,
 } from './lib.ts';
 import { eventSource } from './events.ts';
@@ -28,8 +28,10 @@ const violated = (agg: Aggregate, state: Dict) =>
   agg.invariants.filter(inv => !cel(inv.expr, { self: withDerived(agg, state) }));
 
 // id связанных агрегатов: ссылка — одно, @refs — список (из поля или параметра команды)
-const relIds = (r: any, self: Dict, input: Dict): string[] =>
-  r.many ? [...(r.param ? input[r.param] : self[r.field]) ?? []] : self[r.field] != null ? [self[r.field]] : [];
+const relIds = (r: any, self: Dict, input: Dict): string[] => {
+  const v = r.param ? input[r.param] : self[r.field];
+  return r.many ? [...(v ?? [])] : v != null ? [v] : [];
+};
 
 // контекст CEL: self + связанные агрегаты по имени связи (ссылка на свой тип — не контекст)
 const ctx = (agg: Aggregate, self: Dict, world: World, cmd?: any, input: Dict = {}): Dict => {
@@ -38,7 +40,7 @@ const ctx = (agg: Aggregate, self: Dict, world: World, cmd?: any, input: Dict = 
     const target = ir.aggregates[r.aggregate];
     const found = relIds(r, self, input).map(id => world[r.aggregate]?.[id]).filter(Boolean).map(s => withDerived(target, s!));
     if (r.many) out[name] = found;
-    else if (target !== agg && found.length) out[name] = found[0];
+    else if ((r.param || target !== agg) && found.length) out[name] = found[0];
   }
   return out;
 };
@@ -162,8 +164,7 @@ function run(world: World, type: string, id: string | undefined, cmdName: string
     for (const [name, r] of Object.entries<any>(cmd.relations ?? {})) {
       if (!new RegExp(`\\b${name}\\b`).test(exprs)) continue;
       const ids: string[] = r.many ? input[r.param] ?? [] : [input[r.param]];
-      const miss = ids.find(x => !world[r.aggregate]?.[x]);
-      if (miss !== undefined) return { error: `в given нет ${r.aggregate} ${miss} (нужен связи «${name}»)` };
+      if (ids.some(x => !world[r.aggregate]?.[x])) return { error: 'NotFound' };   // нет агрегата по id из параметра
       const full = ids.map(x => withDerived(ir.aggregates[r.aggregate], world[r.aggregate][x]));
       base[name] = r.many ? full : full[0];
     }
@@ -178,10 +179,11 @@ function run(world: World, type: string, id: string | undefined, cmdName: string
     if (d.kind === 'undecided') return { undecided: `${type}.${state[agg.stateField]} × ${cmdName}` };
     if (d.kind !== 'transition') return { error: d.error };
     // связанный агрегат нужен, только если на него ссылаются выражения команды (как в Go: загружается только тогда)
+    // по параметру — нет агрегата с таким id: NotFound, как в Go; по полю — неполный given
     for (const [name, r] of Object.entries(relsOf(agg, cmd)))
-      if ((r.many || r.aggregate !== type) && new RegExp(`\\b${name}\\b`).test(exprs))
+      if ((r.many || r.param || r.aggregate !== type) && new RegExp(`\\b${name}\\b`).test(exprs))
         for (const rid of relIds(r, state, input))
-          if (!world[r.aggregate]?.[rid]) return { error: `в given нет ${r.aggregate} ${rid} (нужен связи «${name}»)` };
+          if (!world[r.aggregate]?.[rid]) return { error: r.param ? 'NotFound' : `в given нет ${r.aggregate} ${rid} (нужен связи «${name}»)` };
     c = { ...ctx(agg, state, world, cmd, input), input, actor };
     for (const g of cmd.guards ?? []) if (!cel(g.expr, c)) return { error: g.error };
   }
@@ -281,8 +283,7 @@ function runQuery(world: World, type: string, view: string, args: Dict, actor: D
     if (!new RegExp(`\\b${name}\\b`).test(gexprs)) continue;
     const ids: string[] = r.many ? input[r.param] ?? [] : [input[r.param]];
     const found = ids.map(id => world[r.aggregate]?.[id]);
-    const miss = ids.find((_, i) => !found[i]);
-    if (miss !== undefined) return { error: `в given нет ${r.aggregate} ${miss} (нужен связи «${name}»)` };
+    if (found.some(x => !x)) return { error: 'NotFound' };   // нет агрегата по id из параметра
     const full = found.map(x => withDerived(ir.aggregates[r.aggregate], x!));
     base[name] = r.many ? full : full[0];
   }
@@ -305,8 +306,9 @@ function checkQuery(sc: QueryScenario) {
   const type = viewOwnerOf(ir, sc.query.view);
   if (!type) { fail(sc.id, `нет представления ${sc.query.view}`); return; }
   const v = ir.aggregates[type].views![sc.query.view];
-  if (!v.actors.includes(sc.query.actor))
-    fail(sc.id, `${sc.query.actor} не может смотреть ${sc.query.view} (разрешено: ${v.actors.join(', ')})`);
+  const denied = !v.actors.includes(sc.query.actor);
+  if (denied && !('error' in sc.then && sc.then.error === 'ActorNotAllowed'))
+    fail(sc.id, `${sc.query.actor} не может смотреть ${sc.query.view} (разрешено: ${v.actors.join(', ')}; отказ — then: { error: ActorNotAllowed })`);
   for (const [k, x] of Object.entries(sc.query.args)) {
     const p = v.params[k];
     if (!p) fail(sc.id, `у ${sc.query.view} нет параметра «${k}»`);
@@ -316,13 +318,13 @@ function checkQuery(sc: QueryScenario) {
     if (!p.optional && p.type !== 'boolean' && !(k in sc.query.args)) fail(sc.id, `не передан параметр «${k}» представления ${sc.query.view}`);
   const world = buildWorld(sc as any);
   if (!world) return;
-  const out = runQuery(world, type, sc.query.view, sc.query.args, { id: sc.query.as ?? '' });
+  const out = denied ? { error: 'ActorNotAllowed' } : runQuery(world, type, sc.query.view, sc.query.args, { id: sc.query.as ?? '' });
   coveredViews.add(`${type}.${sc.query.view}`);
   if ('error' in sc.then) {
     if (!('error' in out)) fail(sc.id, `ожидалась ошибка ${sc.then.error}, а модель показывает [${out.ids.join(', ')}]`);
     else if (out.error !== sc.then.error) fail(sc.id, `ожидалась ошибка ${sc.then.error}, модель даёт ${out.error}`);
     else coveredViewErrors.add(`${type}.${sc.query.view}:${out.error}`);
-  } else if ('error' in out) fail(sc.id, `ожидался список, а модель даёт ошибку ${out.error}`);
+  } else if ('error' in out) fail(sc.id, `ожидался список, а модель даёт ошибку ${out.error}${out.error === 'NotFound' ? ' — нет агрегата по id из параметра: добавьте его в given' : ''}`);
   else if (out.ids.join(',') !== sc.then.ids.join(','))
     fail(sc.id, `then: ids [${sc.then.ids.join(', ')}], модель даёт [${out.ids.join(', ')}]`);
 }
@@ -361,14 +363,17 @@ console.log(`\nСценарии: ${file.path}\n`);
 for (const sc of file.scenarios) {
   const before = errors;
   if (!file.sections[sc.section]) fail(sc.id, `нет раздела «${sc.section}»`);
+  if ('error' in sc.then && !(ir as any).errors.includes(sc.then.error) && !BUILTIN_ERRORS.includes(sc.then.error))
+    fail(sc.id, `then.error: нет ошибки ${sc.then.error} (ошибки модели — @error; встроенные: ${BUILTIN_ERRORS.join(', ')})`);
   if (sc.query) { checkQuery(sc); if (errors === before) console.log(`  ✔ ${sc.id}`); continue; }
 
   const type = ownerOf(ir, sc.when.command);
   if (!type) { fail(sc.id, `нет команды ${sc.when.command}`); continue; }
   const agg = ir.aggregates[type];
   const cmd = agg.commands[sc.when.command];
-  if (!cmd.actors.includes(sc.when.actor))
-    fail(sc.id, `${sc.when.actor} не может выполнять ${sc.when.command} (разрешено: ${cmd.actors.join(', ')})`);
+  const denied = !cmd.actors.includes(sc.when.actor);
+  if (denied && !('error' in sc.then && sc.then.error === 'ActorNotAllowed'))
+    fail(sc.id, `${sc.when.actor} не может выполнять ${sc.when.command} (разрешено: ${cmd.actors.join(', ')}; отказ — then: { error: ActorNotAllowed })`);
   const factory = !!cmd.factory;
   if (!factory && !sc.given[type]) { fail(sc.id, `${sc.when.command} — команда ${type}, но в given нет ${type}`); continue; }
   if (factory && sc.when.on) fail(sc.id, `when.on у фабрики не нужен: агрегат создаётся`);
@@ -383,13 +388,13 @@ for (const sc of file.scenarios) {
   if (world && !factory && !world[type][targetId!]) fail(sc.id, `when.on: в given нет ${type} ${sc.when.on}`);
   else if (world) {
     coveredCells.add(`${type}|${factory ? '*' : world[type][targetId!][agg.stateField]}×${sc.when.command}`);
-    const out = run(world, type, targetId, sc.when.command, sc.when.args, { id: sc.when.as ?? '' });
+    const out = denied ? { error: 'ActorNotAllowed' } as const : run(world, type, targetId, sc.when.command, sc.when.args, { id: sc.when.as ?? '' });
 
     if ('undecided' in out) fail(sc.id, `модель не определяет ${out.undecided}`);
     else if ('error' in sc.then) {
       if (!('error' in out)) fail(sc.id, `ожидалась ошибка ${sc.then.error}, а модель выполняет команду успешно`);
       else if (out.error !== sc.then.error) fail(sc.id, `ожидалась ошибка ${sc.then.error}, модель даёт ${out.error}`);
-    } else if ('error' in out) fail(sc.id, `ожидался успех, а модель даёт ошибку ${out.error}`);
+    } else if ('error' in out) fail(sc.id, `ожидался успех, а модель даёт ошибку ${out.error}${out.error === 'NotFound' ? ' — нет агрегата по id из параметра: добавьте его в given' : ''}`);
     else {
       out.branches.forEach(b => coveredBranches.add(b));
       out.cells.forEach(c => coveredCells.add(c));

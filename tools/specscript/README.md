@@ -78,11 +78,22 @@ claude plugin install specscript@spec-dev
 Прототип доверяет заголовкам; в продакшене их ставит шлюз после аутентификации.
 
 Списки в CEL: `self.ids + [actor.id]`, `self.ids.filter(p, p != input.parentId)`, `x in self.ids`.
+Литерал пишется по типу места: в поле `roles: Actor[]` — `"['Admin', 'Parent']"`, в том числе в ветках
+`"input.alsoParent ? ['Admin', 'Parent'] : ['Admin']"` (значения проверяются по enum).
+
+Связь по параметру — `@ref` на параметре любой команды: `LinkParent(@ref(Account, "parent") parentId: string)`
+с `@guard("'Parent' in parent.roles", NotAParent)`. Агрегат читается в той же транзакции до проверок;
+нет такого — `NotFound` (404). В сценарии связанный агрегат — в `given`, иначе `then: { error: NotFound }`.
+
+Встроенные ошибки в `then.error` (в Go — `specrt.Err…`): `NotFound`, `AlreadyExists`, `ActorNotAllowed`
+(участник не из `@by` — сценарий отказа), `InvalidInput`, `Conflict`, `PreconditionFailed`, `Unauthenticated`;
+остальные — `@error` модели (`spec check` проверяет имя).
 
 По HTTP участника по умолчанию дают заголовки (`api.HeaderActor`). Свой способ — хук:
 `api.New(svc, api.WithActor(func(r *http.Request, allowed []domain.Role) (domain.Actor, error) {...}))`.
 `allowed` — роли из `@by` операции (для `GET /<агрегаты>/{id}` — все внешние): пользователю с ролями Admin и Parent
-хук выбирает подходящую. Ошибка хука — 401; роль не из `allowed` — 403 (проверяет сервис).
+хук выбирает подходящую. Ошибка модели из хука — как есть (`specrt.ErrUnauthenticated` — 401,
+`specrt.ErrActorNotAllowed` — 403), прочие (хранилище сессий недоступно) — 500; роль не из `allowed` — 403 (проверяет сервис).
 
 ## Строки в CEL
 
@@ -133,7 +144,8 @@ interface AccountCommands {
   `creates` в ветке фабрики видит `self` — новый агрегат после `set` (`id: "self.id"` — тот же id).
 - Статус — `to` ветки или `@to`, иначе `@initial`. Поля без `set` — нулевые, списки — пустые.
 - id — `IDs.New` (в сценариях и тестах `account-new`) или `@factory(#{ id: CEL })`; занят — `AlreadyExists` (HTTP 409).
-- Go: `Service.CreateAccount(ctx, actor, in)` → `Outcome.Created` (созданный фабрикой — первый). HTTP: `POST /accounts` → 201 + `Location`.
+- Go: `Service.CreateAccount(ctx, actor, in)` → `Outcome.Created` (созданный фабрикой — первый). HTTP: `POST /accounts` → 201 + `Location`;
+  если фабрик с HTTP несколько — `POST /accounts/<имя>` (`CreateAccount` → `/accounts/create`; смена пути — несовместимое изменение API).
 - Сценарий: `given` может быть пустым; в `then.created` — все созданные: `{ Account: {...}, Child: {...} }`.
 - Матрица: у фабрики нет строки статуса — `specscript check` показывает её отдельно («Создание Account»).
 - `creates` у любой команды: `link` (ссылка на создателя) — необязательно, `id` — CEL для id нового.

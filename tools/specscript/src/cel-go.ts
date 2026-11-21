@@ -30,7 +30,7 @@ export function relScope(agg: any, aggName: string, cmd?: any): Scope {
   const sc: Scope = {};
   for (const [rn, r] of Object.entries(relsOf(agg, cmd))) {
     if (r.many) sc[rn] = { go: rn, type: { k: 'list', of: { k: 'model', name: r.aggregate } } };
-    else if (r.aggregate !== aggName) sc[rn] = { go: rn, type: { k: 'model', name: r.aggregate } };
+    else if (r.param || r.aggregate !== aggName) sc[rn] = { go: rn, type: { k: 'model', name: r.aggregate } };
   }
   return sc;
 }
@@ -309,12 +309,28 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
       }
     }
 
+    // значение по типу места, куда оно пишется: строковый литерал поля-enum — значение enum,
+    // ['Admin', 'Parent'] в поле list<enum> — список значений, [] — пустой список того же типа; то же в ветках ?:
+    function typed(n: any, t: T | undefined): Out {
+      if (t?.k === 'enum' && n.op === 'value' && typeof n.args === 'string') return { code: literalAs(n, t), type: t };
+      if (t?.k === 'list' && n.op === 'list') {
+        const xs = n.args.map((x: any) => typed(x, t.of));
+        for (const x of xs) if (!same(x.type, t.of)) fail(`элемент списка — ${show(x.type)}, ожидался ${show(t.of)}`);
+        return { code: `[]${goOf(t.of)}{${xs.map((x: Out) => x.code).join(', ')}}`, type: t };
+      }
+      if (t && n.op === '?:' && (n.args[1].op === 'list' || n.args[2].op === 'list' || t.k === 'enum')) {
+        const cond = go(n.args[0]);
+        if (cond.type.k !== 'bool') fail(`условие в ?: должно быть bool, получено ${show(cond.type)}`);
+        const a = narrow(present(n.args[0]), () => typed(n.args[1], t)), b = narrow(present(n.args[0], true), () => typed(n.args[2], t));
+        if (!same(a.type, b.type)) fail(`ветки ?: разных типов: ${show(a.type)} и ${show(b.type)}`);
+        return { code: `func() ${goOf(a.type)} { if ${cond.code} { return ${a.code} }; return ${b.code} }()`, type: a.type };
+      }
+      return go(n);
+    }
+
     let ast: any;
     try { ast = parse(expr).ast; } catch (e: any) { fail(`синтаксис: ${e.message.split('\n')[0]}`); }
-    const target = want?.k === 'ptr' ? want.of : want;
-    if (target?.k === 'enum' && ast.op === 'value' && typeof ast.args === 'string') return { code: literalAs(ast, target), type: target };
-    if (target?.k === 'list' && ast.op === 'list' && !ast.args.length) return { code: `[]${goOf(target.of)}{}`, type: target }; // [] в поле-список
-    return go(ast);
+    return typed(ast, want?.k === 'ptr' ? want.of : want);
   }
 
   return { translate, fromField, goOf };

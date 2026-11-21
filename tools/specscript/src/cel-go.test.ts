@@ -84,3 +84,16 @@ test('строки: методы, size — в символах, matches — то
   bad("input.note.trim()", 'сначала has()');
   assert.equal(t("has(input.note) && input.note.trim() != ''"), '(in.Note != nil) && (strings.TrimSpace((*in.Note)) != "")');
 });
+
+test('список enum по типу поля, в том числе в ветках ?:', () => {
+  const ir4 = { aggregates: {}, enums: { Actor: ['Admin', 'Parent'] }, roleEnum: 'Actor',
+    types: { In: { also: { type: 'boolean' } } } };
+  const cg4 = createCelGo(ir4, pascal);
+  const sc: Scope = { input: { go: 'in', type: { k: 'model', name: 'In' } } };
+  const roles = { k: 'list', of: { k: 'enum', name: 'Actor' } } as const;
+  assert.equal(cg4.translate("['Admin', 'Parent']", sc, roles).code, '[]Role{RoleAdmin, RoleParent}');
+  assert.equal(cg4.translate("input.also ? ['Admin', 'Parent'] : ['Admin']", sc, roles).code,
+    'func() []Role { if in.Also { return []Role{RoleAdmin, RoleParent} }; return []Role{RoleAdmin} }()');
+  assert.equal(cg4.translate("input.also ? ['Admin'] : []", sc, roles).code, 'func() []Role { if in.Also { return []Role{RoleAdmin} }; return []Role{} }()');
+  assert.throws(() => cg4.translate("['Admin', 'Teacher']", sc, roles), (e: Error) => e.message.includes('не значение Actor'));
+});

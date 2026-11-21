@@ -175,8 +175,9 @@ let h = `package api\n\n`;
 h += `//go:embed zz_openapi.json\nvar openapi []byte\n\n`;
 h += `// External — участники, которые могут прийти по HTTP (System — только изнутри).\nvar External = []domain.Role{${external.map((x: string) => `domain.Role${x}`).join(', ')}}\n\n`;
 h += `// ActorFunc — кто выполняет запрос. allowed — роли, которым операция разрешена (@by; для GET агрегата — все External):
-// у пользователя с несколькими ролями (Admin и Parent) хук выбирает подходящую. Ошибка — 401 Unauthenticated.
-// Роль не из allowed — 403 ActorNotAllowed (проверяет сервис).
+// у пользователя с несколькими ролями (Admin и Parent) хук выбирает подходящую.
+// Ошибка модели (specrt.DomainError) — как есть: ErrUnauthenticated — 401, ErrActorNotAllowed — 403;
+// прочие (база недоступна) — 500. Роль не из allowed — 403 ActorNotAllowed (проверяет сервис).
 type ActorFunc func(r *http.Request, allowed []domain.Role) (domain.Actor, error)
 
 // Option — настройка API.
@@ -199,10 +200,11 @@ func HeaderActor(r *http.Request, _ []domain.Role) (domain.Actor, error) {
 
 func (c config) who(r *http.Request, allowed ...domain.Role) (domain.Actor, error) {
 \ta, err := c.actor(r, allowed)
-\tif err != nil {
-\t\treturn domain.Actor{}, specrt.ErrUnauthenticated
+\tvar de *specrt.DomainError
+\tif err != nil && !errors.As(err, &de) {
+\t\treturn domain.Actor{}, fmt.Errorf("участник запроса: %w", err) // не ошибка модели — 500
 \t}
-\treturn a, nil
+\treturn a, err
 }
 
 `;
@@ -240,7 +242,7 @@ for (const r of routes.commands.filter(r => r.factory))
     `\t\tin, err := req.input()\n\t\t${fail}` +
     `\t\tout, err := svc.${r.cmd}(r.Context(), actor, in)\n\t\t${fail}` +
     `\t\tid := out.Created[0].ID\n\t\tx, err := svc.Get${r.agg}(r.Context(), id)\n\t\t${fail}` +
-    `\t\tw.Header().Set("Location", ${q(r.path + '/')}+id)\n\t\twrite${r.agg}(w, http.StatusCreated, x)\n\t}\n}\n\n`;
+    `\t\tw.Header().Set("Location", ${q(routes.bases[r.agg] + '/')}+id)\n\t\twrite${r.agg}(w, http.StatusCreated, x)\n\t}\n}\n\n`;
 
 for (const r of routes.commands.filter(r => !r.factory)) {
   const answer = r.creates
@@ -361,7 +363,7 @@ const files: Record<string, string> = { 'zz_dto.go': dto, 'zz_http.go': h };
 mkdirSync(DIR, { recursive: true });
 for (const f of readdirSync(DIR)) if (f.startsWith('zz_')) rmSync(`${DIR}/${f}`);
 const imports = (body: string) => {
-  const std = [...(/go:embed/.test(body) ? ['_ "embed"'] : []), ...(/\bhttp\./.test(body) ? ['"net/http"'] : [])];
+  const std = [...(/go:embed/.test(body) ? ['_ "embed"'] : []), ...(/\berrors\./.test(body) ? ['"errors"'] : []), ...(/\bfmt\./.test(body) ? ['"fmt"'] : []), ...(/\bhttp\./.test(body) ? ['"net/http"'] : [])];
   const own = [`${PROJECT.module}/domain`, `${RUNTIME}/specrt`].filter(p => new RegExp(`\\b${p.split('/').pop()}\\.`).test(body));
   return body.replace(/^(package \w+\n\n)/, `$1import (\n${[...std.map(p => `\t${p}`), ...(std.length ? [''] : []), ...own.map(p => `\t"${p}"`)].join('\n')}\n)\n\n`);
 };

@@ -41,7 +41,11 @@ extern dec sample(target: Model, value: valueof unknown);
 /** Отличия образца для конкретного состояния. null — поля нет. */
 extern dec sampleFor(target: Model, state: EnumMember, value: valueof unknown);
 
-/** Ссылка на другой агрегат; name — имя связи в CEL-выражениях. */
+/**
+ * Ссылка на другой агрегат; name — имя связи в CEL-выражениях. На поле агрегата — его связь;
+ * на параметре команды, фабрики или представления — агрегат по id из параметра: читается в той же транзакции
+ * до проверок @guard; нет такого — NotFound (HTTP 404; в сценарии then: { error: NotFound }).
+ */
 extern dec ref(target: ModelProperty, aggregate: Model, name: valueof string);
 
 /**

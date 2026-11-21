@@ -76,9 +76,12 @@ export function agentParams(cmd: Command): string[] {
   const exprs = [
     ...(cmd.guards ?? []).map(g => g.expr),
     ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {}),
-      ...Object.values(b.creates?.set ?? {}), ...Object.values(b.invokes?.args ?? {}), ...Object.values(b.invokesEach?.args ?? {})]),
+      ...Object.values(b.creates?.set ?? {}), b.creates?.id ?? '', ...Object.values(b.invokes?.args ?? {}), ...Object.values(b.invokesEach?.args ?? {})]),
+    cmd.factory?.id ?? '',
   ].join(' ');
-  return Object.keys((cmd as any).params ?? {}).filter(p => !new RegExp(`\\binput\\.${p}\\b`).test(exprs));
+  // параметр связи (@ref/@refs) используется, если выражения читают связь
+  const viaRel = new Set(Object.entries<any>(cmd.relations ?? {}).filter(([n]) => new RegExp(`\\b${n}\\b`).test(exprs)).map(([, r]) => r.param));
+  return Object.keys((cmd as any).params ?? {}).filter(p => !viaRel.has(p) && !new RegExp(`\\binput\\.${p}\\b`).test(exprs));
 }
 
 // Состояние для статуса: умолчания полей <- образец base <- образец статуса <- отличия из сценария.
@@ -114,6 +117,10 @@ export function decide(agg: Aggregate, status: string, cmdName: string): Decisio
   if (agg.terminalError && agg.terminal.includes(status)) return { kind: 'terminal', error: agg.terminalError };
   return { kind: 'undecided' };
 }
+
+// Ошибки инструментов (specrt), а не модели: в сценарии then.error они пишутся так же, в Go — specrt.Err<Имя>.
+export const BUILTIN_ERRORS = ['NotFound', 'AlreadyExists', 'ActorNotAllowed', 'InvalidInput', 'Conflict', 'PreconditionFailed', 'Unauthenticated'];
+export const errGo = (e: string) => (BUILTIN_ERRORS.includes(e) ? `specrt.Err${e}` : `domain.Err${e}`);
 
 // Найти агрегат, которому принадлежит команда.
 export const ownerOf = (ir: IR, cmdName: string): string | undefined =>

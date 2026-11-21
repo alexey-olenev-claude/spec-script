@@ -92,7 +92,7 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
         if (typeof n.args === 'boolean') return n.args ? 'да' : 'нет';
         return String(n.args);
       case 'id': return lambdaVars.has(n.args) && named ? `*${n.args}*` : manyRel(n)?.text ?? n.args;
-      case 'list': return n.args.length ? `{${n.args.map((x: any) => go(x, 0, w)).join(', ')}}` : 'пусто';
+      case 'list': return n.args.length ? `{${n.args.map((x: any) => go(x, 0, w?.type === 'list' ? w.of : w)).join(', ')}}` : 'пусто';
       case '!_': {
         const x = n.args;
         if (x.op === 'call' && x.args[0] === 'has') return `${go(x.args[1][0])} не указан`;

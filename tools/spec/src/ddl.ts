@@ -7,6 +7,8 @@ export const sqlType = (c: Column) => (c.kind === 'int' ? 'integer' : c.kind);
 export const checkName = (t: string, c: string) => `${t}_${c}_check`;
 export const fkName = (t: string, c: string) => `${t}_${c}_fk`;
 export const indexName = (t: string, cols: string[]) => `${t}_${cols.join('_')}_idx`;
+export const uniqueName = (t: string, cols: string[]) => `${t}_${cols.join('_')}_key`;
+export const createUnique = (t: string, cols: string[]) => `CREATE UNIQUE INDEX ${uniqueName(t, cols)} ON ${t} (${cols.join(', ')});`;
 export const checkExpr = (c: Column) => `${c.name} IN (${c.check!.map(v => `'${v}'`).join(', ')})`;
 
 export const colDDL = (t: string, c: Column, pk = false) =>
@@ -42,6 +44,7 @@ export function schemaSQL(rel: Rel): string {
   for (const t of rel.tables) {
     sql += createTable(rel, t) + '\n';
     for (const ix of t.indexes) sql += createIndex(t.name, ix) + '\n';
+    for (const u of t.unique ?? []) sql += createUnique(t.name, u.columns) + '\n';
     for (const c of t.columns) if (c.references) fks.push(addFK(t.name, c));
     sql += '\n';
   }

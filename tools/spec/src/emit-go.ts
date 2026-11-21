@@ -6,8 +6,8 @@
 import { writeTemplates } from './templates.ts';
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { loadScenarios, branchesOf, ownerOf, viewOwnerOf, agentParams, type Dict } from './lib.ts';
-import { createCelGo, pascal, withInputs, relsOf, relScope, type Scope } from './cel-go.ts';
+import { loadScenarios, branchesOf, ownerOf, viewOwnerOf, agentParams, celValue, type Dict } from './lib.ts';
+import { createCelGo, pascal, withInputs, relsOf, relScope, goEnum, type Scope } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { loadProfile, projectOf, RUNTIME } from './rel.ts';
 const MOD = projectOf().module;
@@ -26,7 +26,7 @@ const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
 const plural = (s: string) => s + 's';
 const q = (s: string) => JSON.stringify(s);               // строковый литерал Go = JSON-строка
 const bq = (s: string) => '`' + s + '`';                  // raw-строка для JSON и CEL
-const enumConst = (enumName: string, v: string) => `${enumName}${v}`;
+const enumConst = (enumName: string, v: string) => `${goEnum(ir, enumName)}${v}`;
 const cg = createCelGo(withInputs(ir), pascal);
 // Эффекты-хуки для агента нужны, если у команды есть параметры, которые модель не использует формально.
 const needsHook = (c: any) => agentParams(c).length > 0;
@@ -41,7 +41,7 @@ function goType(f: Dict): string {
     case 'string': case 'plainDate': return f.optional ? '*string' : 'string';
     case 'int': return f.optional ? '*int64' : 'int64';
     case 'boolean': return f.optional ? '*bool' : 'bool';
-    case 'enum': return f.enum;
+    case 'enum': return goEnum(ir, f.enum);
     case 'list': return '[]' + goType(f.of);
     case 'model': return f.optional ? '*' + f.model : f.model;
     default:
@@ -60,10 +60,12 @@ const aggs = Object.entries<any>(ir.aggregates);
 // ---------- zz_types.go ----------
 {
   let s = `package domain\n\n`;
-  s += `// Role — роль участника (@by в модели).\ntype Role string\n\nconst (\n${ir.actors.map((a: string) => `\tRole${a} Role = ${q(a)}`).join('\n')}\n)\n\n`;
+  // все значения enum ролей, если он — тип поля или параметра; иначе — роли из @by
+  const roles: string[] = ir.enums[ir.roleEnum] ?? ir.actors;
+  s += `// Role — роль участника (@by в модели${ir.enums[ir.roleEnum] ? `; enum ${ir.roleEnum}` : ''}).\ntype Role string\n\nconst (\n${roles.map((a: string) => `\tRole${a} Role = ${q(a)}`).join('\n')}\n)\n\n`;
   s += `// Actor — кто выполняет команду: роль и идентификатор (actor.id в CEL).\ntype Actor struct {\n\tRole Role\n\tID   string\n}\n\n`;
   s += `// Участники без идентификатора — когда правила модели не смотрят, кто именно выполняет.\nvar (\n${ir.actors.map((a: string) => `\tActor${a} = Actor{Role: Role${a}}`).join('\n')}\n)\n\n`;
-  for (const [name, values] of Object.entries<string[]>(ir.enums))
+  for (const [name, values] of Object.entries<string[]>(ir.enums).filter(([n]) => n !== ir.roleEnum))
     s += `type ${name} string\n\nconst (\n${values.map(v => `\t${enumConst(name, v)} ${name} = ${q(v)}`).join('\n')}\n)\n\n`;
   for (const [name, fields] of Object.entries<any>(ir.types))
     s += `type ${name} struct {\n${structFields(fields)}\n}\n\n`;
@@ -175,8 +177,13 @@ for (const [name, a] of aggs) {
 
     // публичный метод: транзакция; события — в outbox той же транзакции
     const doc = c.keepStatus ? 'статус не меняется' : branchesOf(c).map((b: any) => b.to).join(' | ');
-    s += `// ${cn}: ${c.from.join(', ')} → ${doc}.${c.internal ? ' Внутренняя команда.' : ''}${c.timer ? ' Запускается таймером.' : ''}\n`;
-    s += `func (s *Service) ${cn}(ctx context.Context, actor Actor, id string, in ${cn}Input, opts ...${RT}.CallOpt) (${RT}.Outcome, error) {\n` +
+    const F = !!c.factory;
+    s += `// ${cn}: ${F ? 'создаёт ' + name : c.from.join(', ')} → ${doc}.${c.internal ? ' Внутренняя команда.' : ''}${c.timer ? ' Запускается таймером.' : ''}${F ? ' Созданный — первый в Outcome.Created.' : ''}\n`;
+    if (F) s += `func (s *Service) ${cn}(ctx context.Context, actor Actor, in ${cn}Input) (${RT}.Outcome, error) {\n` +
+      `\tvar res ${RT}.Outcome\n\terr := s.uow.Do(ctx, func(st Store) error {\n` +
+      `\t\tout, err := s.${lower(cn)}(ctx, st, actor, in)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
+      `\t\tres = *out\n\t\treturn st.Outbox().Add(ctx, out.Events)\n\t})\n\treturn res, err\n}\n\n`;
+    else s += `func (s *Service) ${cn}(ctx context.Context, actor Actor, id string, in ${cn}Input, opts ...${RT}.CallOpt) (${RT}.Outcome, error) {\n` +
       `\tvar res ${RT}.Outcome\n` +
       `\terr := s.uow.Do(ctx, func(st Store) error {\n` +
       `\t\tx, err := ${repo(name)}.Get(ctx, id)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
@@ -185,11 +192,15 @@ for (const [name, a] of aggs) {
       `\t\tres = *out\n\t\treturn st.Outbox().Add(ctx, out.Events)\n\t})\n\treturn res, err\n}\n\n`;
 
     // внутренний метод: вся логика команды
-    s += `func (s *Service) ${lower(cn)}(ctx context.Context, st Store, actor Actor, x *${name}, in ${cn}Input) (*${RT}.Outcome, error) {\n`;
+    s += `func (s *Service) ${lower(cn)}(ctx context.Context, st Store, actor Actor, ${F ? '' : `x *${name}, `}in ${cn}Input) (*${RT}.Outcome, error) {\n`;
     s += `\tif !${RT}.OneOf(actor.Role, ${c.actors.map((x: string) => `Role${x}`).join(', ')}) {\n\t\treturn nil, ${RT}.ErrActorNotAllowed\n\t}\n`;
 
     // параметры-enum — из списка (нулевое значение Go "" сюда не проходит)
     for (const [pn, pd] of params) {
+      if (pd.type === 'list' && pd.of.type === 'enum') {
+        s += `\tfor _, e := range in.${pascal(pn)} {\n\t\tif !${RT}.OneOf(e, ${pd.of.values.map((m: string) => enumConst(pd.of.enum, m)).join(', ')}) {\n\t\t\treturn nil, ${RT}.ErrInvalidInput\n\t\t}\n\t}\n`;
+        continue;
+      }
       if (pd.type !== 'enum') continue;
       const v = pd.optional ? `*in.${pascal(pn)}` : `in.${pascal(pn)}`;
       const cond = `${RT}.OneOf(${v}, ${pd.values.map((m: string) => enumConst(pd.enum, m)).join(', ')})`;
@@ -203,30 +214,41 @@ for (const [name, a] of aggs) {
     const terminalRest = a.terminalError ? a.terminal.filter((t: string) => !c.from.includes(t) && !c.forbidden?.[t]) : [];
     if (terminalRest.length) (byError[a.terminalError] ??= []).push(...terminalRest);
     const decided = new Set([...c.from, ...Object.values(byError).flat()]);
-    s += `\tswitch x.${S} {\n\tcase ${c.from.map((v: string) => enumConst(enumName, v)).join(', ')}:\n`;
-    for (const [err, sts] of Object.entries(byError))
-      s += `\tcase ${sts.map(v => enumConst(enumName, v)).join(', ')}:\n\t\treturn nil, Err${err}\n`;
-    s += `\tdefault:\n\t\treturn nil, ${RT}.ErrNotDecided${states.every(v => decided.has(v)) ? ' // все статусы решены; сюда попадает только мусор в данных' : ''}\n\t}\n\n`;
+    if (!F) {
+      s += `\tswitch x.${S} {\n\tcase ${c.from.map((v: string) => enumConst(enumName, v)).join(', ')}:\n`;
+      for (const [err, sts] of Object.entries(byError))
+        s += `\tcase ${sts.map(v => enumConst(enumName, v)).join(', ')}:\n\t\treturn nil, Err${err}\n`;
+      s += `\tdefault:\n\t\treturn nil, ${RT}.ErrNotDecided${states.every(v => decided.has(v)) ? ' // все статусы решены; сюда попадает только мусор в данных' : ''}\n\t}\n\n`;
+    }
 
     // переменные CEL и связанные агрегаты
     // связанные агрегаты загружаются, только если на них ссылаются выражения команды
     const exprs = [...(c.guards ?? []).map((g: any) => g.expr),
-      ...branchesOf(c).flatMap((b: any) => [b.when, ...Object.values(b.creates?.set ?? {}), ...Object.values(b.set ?? {}), ...Object.values(b.invokes?.args ?? {})]),
+      ...branchesOf(c).flatMap((b: any) => [b.when, b.creates?.id, ...Object.values(b.creates?.set ?? {}), ...Object.values(b.set ?? {}), ...Object.values(b.invokes?.args ?? {})]),
       ...branchesOf(c).flatMap((b: any) => Object.values(b.invokesEach?.args ?? {})),
       ...branchesOf(c).filter((b: any) => b.invokes).map((b: any) => b.invokes.relation + '.')].filter(Boolean).join(' ');
-    const scope: Scope = { ...selfScope, input: { go: 'in', type: { k: 'model', name: `${cn}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
-    const rscope = relScope(a, name, c);
-    for (const [rn, r] of Object.entries(relsOf(a, c))) {
+    // фабрика: self нет (агрегат создаётся), связи — по параметрам; creates видит self — новый агрегат после set
+    const scope: Scope = { ...(F ? {} : selfScope), input: { go: 'in', type: { k: 'model', name: `${cn}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
+    const rscope = F ? relScope({}, '', c) : relScope(a, name, c);
+    for (const [rn, r] of Object.entries(F ? c.relations ?? {} : relsOf(a, c)) as [string, any][]) {
       if (!rscope[rn] || !new RegExp(`\\b${rn}\\b`).test(exprs)) continue;
       scope[rn] = rscope[rn];
       const src = r.param ? `in.${pascal(r.param)}` : `x.${pascal(r.field!)}`;
       if (r.many) // @refs: список агрегатов (значения — для чтения в CEL)
         s += `\t${rn} := make([]${r.aggregate}, 0, len(${src}))\n\tfor _, rid := range ${src} {\n\t\tr, err := ${repo(r.aggregate)}.Get(ctx, rid)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\t${rn} = append(${rn}, *r)\n\t}\n`;
       else
-        s += `\t${rn}, err := ${repo(r.aggregate)}.Get(ctx, x.${pascal(r.field!)})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
+        s += `\t${rn}, err := ${repo(r.aggregate)}.Get(ctx, ${src})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
     }
     for (const g of c.guards ?? []) s += `\t// ${g.expr}\n\tif !(${boolExpr(g.expr, scope)}) {\n\t\treturn nil, Err${g.error}\n\t}\n`;
-    s += `\tout := &${RT}.Outcome{}\n\tvar created []func() error\n\n`;
+    s += `\tout := &${RT}.Outcome{}\n\tvar created []func() error\n`;
+    if (F) {
+      s += `\tx := &${name}{}\n`;
+      s += c.factory.id ? `\tx.ID = ${cg.translate(c.factory.id, scope).code} // ${c.factory.id}\n` : `\tx.ID = s.ids.New(${q(name)}, "")\n`;
+      for (const [f, fd] of Object.entries<any>(a.fields)) if (fd.type === 'list') s += `\tx.${pascal(f)} = ${goType(fd)}{}\n`;
+      s += `\tout.Created = append(out.Created, ${RT}.Ref{Aggregate: ${q(name)}, ID: x.ID})\n`;
+    }
+    const crScope: Scope = F ? { ...scope, ...selfScope } : scope;
+    s += `\n`;
 
     const emitBranch = (b: any, indent: string) => {
       let o = '';
@@ -242,17 +264,21 @@ for (const [name, a] of aggs) {
         // явный тип: литерал (0, "") иначе получит тип Go по умолчанию (int), а не тип поля
         o += `${indent}var set${pascal(f)} ${cg.goOf(t.type)} = ${t.code} // ${f} = ${e}\n`;
       }
+      // фабрика: новый агрегат получает поля до creates — creates видит его после set
+      if (F) {
+        for (const [f] of sets) o += `${indent}x.${pascal(f)} = ${a.fields[f].optional ? `${RT}.Ptr(set${pascal(f)})` : `set${pascal(f)}`}\n`;
+        if (b.to) o += `${indent}x.${S} = ${enumConst(enumName, b.to)}\n`;
+      }
       if (b.creates) {
         const cr = b.creates, T = cr.aggregate, tgt = ir.aggregates[T];
         o += `${indent}n := &${T}{${pascal(tgt.stateField)}: ${enumConst(tgt.fields[tgt.stateField].enum, cr.status)}}\n`;
-        o += `${indent}n.ID = s.ids.New(${q(T)}, x.ID)\n`;
+        o += cr.id ? `${indent}n.ID = ${cg.translate(cr.id, crScope).code} // ${cr.id}\n` : `${indent}n.ID = s.ids.New(${q(T)}, x.ID)\n`;
         // списки — пустые, а не nil: так же, как после чтения из хранилища (JSON [] и в памяти, и в Postgres, и по HTTP)
         for (const [f, fd] of Object.entries<any>(tgt.fields)) if (fd.type === 'list') o += `${indent}n.${pascal(f)} = ${goType(fd)}{}\n`;
-        const lf = tgt.fields[cr.link];
-        o += `${indent}n.${pascal(cr.link)} = ${lf.optional ? '&x.ID' : 'x.ID'}\n`;
+        if (cr.link) o += `${indent}n.${pascal(cr.link)} = ${tgt.fields[cr.link].optional ? '&x.ID' : 'x.ID'}\n`;
         for (const f of cr.copy ?? []) o += `${indent}n.${pascal(f)} = *${RT}.Clone(&x.${pascal(f)})\n`;
         for (const [f, e] of Object.entries<string>(cr.set ?? {})) {
-          const want = cg.fromField(tgt.fields[f]), t = cg.translate(e, scope, want);
+          const want = cg.fromField(tgt.fields[f]), t = cg.translate(e, crScope, want);
           const ptr = cg.goOf(want) === '*' + cg.goOf(t.type);
           if (cg.goOf(t.type) !== cg.goOf(want) && !ptr) throw new Error(`CEL «${e}»: тип ${cg.goOf(t.type)}, а поле ${T}.${f} — ${cg.goOf(want)}`);
           o += `${indent}n.${pascal(f)} = ${ptr ? `${RT}.Ptr(${t.code})` : t.code} // ${e}\n`;
@@ -265,8 +291,10 @@ for (const [name, a] of aggs) {
       } else if (needsHook(c)) {
         o += `${indent}if err := s.fx.${name}.${cn}(x, in); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
       }
-      for (const [f] of sets) o += `${indent}x.${pascal(f)} = ${a.fields[f].optional ? `${RT}.Ptr(set${pascal(f)})` : `set${pascal(f)}`}\n`;
-      if (b.to) o += `${indent}x.${S} = ${enumConst(enumName, b.to)}\n`;
+      if (!F) {
+        for (const [f] of sets) o += `${indent}x.${pascal(f)} = ${a.fields[f].optional ? `${RT}.Ptr(set${pascal(f)})` : `set${pascal(f)}`}\n`;
+        if (b.to) o += `${indent}x.${S} = ${enumConst(enumName, b.to)}\n`;
+      }
       if (b.invokes) {
         const r = a.relations[b.invokes.relation];
         const argList = Object.entries<string>(b.invokes.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, scope).code}`).join(', ');
@@ -296,7 +324,7 @@ for (const [name, a] of aggs) {
     } else s += emitBranch(bs[0], '\t');
 
     s += `\n\tif err := check${name}(x); err != nil {\n\t\treturn nil, err\n\t}\n`;
-    s += `\tif err := ${repo(name)}.Save(ctx, x); err != nil {\n\t\treturn nil, err\n\t}\n`;
+    s += `\tif err := ${repo(name)}.${F ? 'Create' : 'Save'}(ctx, x); err != nil {\n\t\treturn nil, err\n\t}\n`;
     s += `\tfor _, create := range created {\n\t\tif err := create(); err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t}\n`;
     s += `\treturn out, nil\n}\n\n`;
   }
@@ -372,8 +400,19 @@ for (const [name, a] of aggs) {
     s += `func (t *memTx) ${plural(n)}() ${n}Repo { return mem${n}Repo{t.d.${plural(n)}} }\n\n`;
     s += `type mem${n}Repo struct{ m map[string]*${n} }\n\n`;
     s += `func (r mem${n}Repo) Get(_ context.Context, id string) (*${n}, error) {\n\tx, ok := r.m[id]\n\tif !ok {\n\t\treturn nil, ${RT}.ErrNotFound\n\t}\n\treturn ${RT}.Clone(x), nil\n}\n\n`;
-    s += `// Save записывает, только если версия не менялась с чтения, и увеличивает её.\nfunc (r mem${n}Repo) Save(_ context.Context, x *${n}) error {\n\tcur, ok := r.m[x.ID]\n\tif !ok {\n\t\treturn ${RT}.ErrNotFound\n\t}\n\tif cur.Version != x.Version {\n\t\treturn ${RT}.ErrConflict\n\t}\n\tx.Version++\n\tr.m[x.ID] = ${RT}.Clone(x)\n\treturn nil\n}\n\n`;
-    s += `func (r mem${n}Repo) Create(_ context.Context, x *${n}) error {\n\tr.m[x.ID] = ${RT}.Clone(x)\n\treturn nil\n}\n\n`;
+    const uq = ir.aggregates[n].unique ?? [];
+    const uqCheck = uq.length ? `\tif err := r.unique(x); err != nil {\n\t\treturn err\n\t}\n` : '';
+    s += `// Save записывает, только если версия не менялась с чтения, и увеличивает её.\nfunc (r mem${n}Repo) Save(_ context.Context, x *${n}) error {\n\tcur, ok := r.m[x.ID]\n\tif !ok {\n\t\treturn ${RT}.ErrNotFound\n\t}\n\tif cur.Version != x.Version {\n\t\treturn ${RT}.ErrConflict\n\t}\n${uqCheck}\tx.Version++\n\tr.m[x.ID] = ${RT}.Clone(x)\n\treturn nil\n}\n\n`;
+    s += `func (r mem${n}Repo) Create(_ context.Context, x *${n}) error {\n\tif _, ok := r.m[x.ID]; ok {\n\t\treturn ${RT}.ErrAlreadyExists\n\t}\n${uqCheck}\tr.m[x.ID] = ${RT}.Clone(x)\n\treturn nil\n}\n\n`;
+    if (uq.length) {
+      // @unique — как уникальный индекс в Postgres: среди остальных агрегатов вида значение не повторяется
+      s += `func (r mem${n}Repo) unique(x *${n}) error {\n\tfor id, o := range r.m {\n\t\tif id == x.ID {\n\t\t\tcontinue\n\t\t}\n`;
+      for (const u of uq) {
+        const F = pascal(u.field), opt = ir.aggregates[n].fields[u.field].optional;
+        s += `\t\tif ${opt ? `x.${F} != nil && o.${F} != nil && *x.${F} == *o.${F}` : `x.${F} == o.${F}`} {\n\t\t\treturn Err${u.error}\n\t\t}\n`;
+      }
+      s += `\t}\n\treturn nil\n}\n\n`;
+    }
     for (const vn of Object.keys(ir.aggregates[n].views ?? {}))
       s += `// ${vn}: в памяти — все (фильтр и порядок — в Service).\nfunc (r mem${n}Repo) ${vn}(_ context.Context, _ ${vn}Input) ([]*${n}, error) {\n\treturn r.all(), nil\n}\n\n`;
     if (ir.aggregates[n].views)
@@ -432,14 +471,15 @@ for (const [name, a] of aggs) {
         if (Object.keys(rest).length) s += `\th.patch(${v}, ${bq(JSON.stringify(rest))})\n`;
         s += `\th.st.Put${t}(${v})\n`;
       });
-      const target = (sc.when.on ? vars[type].find(x => x.id === sc.when.on) : vars[type][0])!.v;
+      const cmdIR = ir.aggregates[type].commands[sc.when.command], F = !!cmdIR.factory;
+      const tv = F ? undefined : (sc.when.on ? vars[type].find(x => x.id === sc.when.on) : vars[type][0])!;
       s += `\tvar in domain.${sc.when.command}Input\n`;
       if (Object.keys(sc.when.args).length) s += `\th.patch(&in, ${bq(JSON.stringify(sc.when.args))})\n`;
       const actorLit = sc.when.as !== undefined ? `domain.Actor{Role: domain.Role${sc.when.actor}, ID: ${q(sc.when.as)}}` : `domain.Actor${sc.when.actor}`;
-      const direct = `h.svc.${sc.when.command}(h.ctx, ${actorLit}, ${target}.ID, in)`;
+      const direct = `h.svc.${sc.when.command}(h.ctx, ${actorLit}, ${F ? '' : `${tv!.v}.ID, `}in)`;
       const route = http && sc.when.actor !== SYSTEM ? routeOf(routes, sc.when.command) : undefined;
       // через HTTP (SPEC_VIA=http) — если команда доступна снаружи; иначе напрямую
-      if (route) s += `\terr := h.call(${actorLit}, ${pathExpr(route.path, target)}, ${bq(JSON.stringify(sc.when.args))}, func() error {\n\t\t_, err := ${direct}\n\t\treturn err\n\t})\n`;
+      if (route) s += `\terr := h.call(${actorLit}, ${F ? q(route.path) : pathExpr(route.path, tv!.v)}, ${bq(JSON.stringify(sc.when.args))}, func() error {\n\t\t_, err := ${direct}\n\t\treturn err\n\t})\n`;
       else s += `\t_, err := ${direct}\n`;
       if ('error' in sc.then) s += `\th.isErr(err, domain.Err${sc.then.error})\n`;
       else {
@@ -449,12 +489,22 @@ for (const [name, a] of aggs) {
           s += `\th.expect(h.st.${t}(${ref}), ${bq(JSON.stringify(data))})\n`;
           if (http) s += `\th.view(${q(routes.bases[t] + '/')}+${ref}, ${bq(JSON.stringify(data))})\n`;
         });
-        if (sc.then.created) {
-          const cid = `${target}.ID+"-r"`;
-          s += `\th.expect(h.st.${sc.then.created.type}(${cid}), ${bq(JSON.stringify(sc.then.created.data))})\n`;
-          if (http && routeOf(routes, sc.when.command)?.creates === sc.then.created.type && sc.when.actor !== SYSTEM)
-            s += `\th.createdAt(${q(routes.bases[sc.then.created.type] + '/')}+${cid})\n`;
-          if (http) s += `\th.view(${q(routes.bases[sc.then.created.type] + '/')}+${cid}, ${bq(JSON.stringify(sc.then.created.data))})\n`;
+        // id созданных — по тем же правилам, что в модели (DerivedIDs, id: CEL); указан в then.created — он
+        const ctxCel = { input: sc.when.args, actor: { id: sc.when.as ?? '' } };
+        const mainId = F ? (cmdIR.factory.id ? String(celValue(cmdIR.factory.id, ctxCel)) : `${type.toLowerCase()}-new`) : tv!.id;
+        for (const cr of sc.then.created) {
+          let cid: string;
+          if (cr.data.id) cid = String(cr.data.id);
+          else if (F && cr.type === type) cid = mainId;
+          else {
+            const def = branchesOf(cmdIR).map((b: any) => b.creates).find((x: any) => x?.aggregate === cr.type);
+            try { cid = def?.id ? String(celValue(def.id, { ...ctxCel, self: { id: mainId } })) : `${mainId}-r`; }
+            catch { throw new Error(`${sc.id}: id созданного ${cr.type} не вычислить — укажите id в then.created`); }
+          }
+          s += `\th.expect(h.st.${cr.type}(${q(cid)}), ${bq(JSON.stringify(cr.data))})\n`;
+          if (http && routeOf(routes, sc.when.command)?.creates === cr.type && sc.when.actor !== SYSTEM)
+            s += `\th.createdAt(${q(routes.bases[cr.type] + '/' + cid)})\n`;
+          if (http) s += `\th.view(${q(routes.bases[cr.type] + '/' + cid)}, ${bq(JSON.stringify(cr.data))})\n`;
         }
         s += `\th.events(${sc.then.events.map(e => q(e.name)).join(', ')})\n`;
         const nth: Record<string, number> = {};

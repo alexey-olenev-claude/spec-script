@@ -47,6 +47,9 @@ type Out = { code: string; type: T; binary?: boolean };
 
 const INT: T = { k: 'int' }, STR: T = { k: 'string' }, BOOL: T = { k: 'bool' };
 
+// Go-имя enum: enum ролей (@by) — domain.Role (Actor — структура «кто выполняет»)
+export const goEnum = (ir: any, name: string) => (name === ir.roleEnum ? 'Role' : name);
+
 export function createCelGo(ir: any, pascal: (s: string) => string) {
   const show = (t: T): string =>
     t.k === 'enum' || t.k === 'model' ? t.name : t.k === 'list' ? `list<${show(t.of)}>` : t.k === 'ptr' ? `optional<${show(t.of)}>` : t.k;
@@ -72,7 +75,7 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
   // Go-тип для параметров замыканий
   const goOf = (t: T): string =>
     t.k === 'int' ? 'int64' : t.k === 'string' ? 'string' : t.k === 'bool' ? 'bool'
-    : t.k === 'enum' || t.k === 'model' ? t.name : t.k === 'list' ? '[]' + goOf(t.of) : '*' + goOf(t.of);
+    : t.k === 'enum' ? goEnum(ir, t.name) : t.k === 'model' ? t.name : t.k === 'list' ? '[]' + goOf(t.of) : '*' + goOf(t.of);
 
   // вычисляемые поля агрегата: их тип выводится из выражения
   const derivedTypes = new Map<string, T>();
@@ -128,7 +131,7 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
     function literalAs(v: any, want: T): string {
       if (want.k === 'enum' && typeof v.args === 'string') {
         if (!ir.enums[want.name].includes(v.args)) fail(`«${v.args}» — не значение ${want.name} (${ir.enums[want.name].join(', ')})`);
-        return want.name + v.args;
+        return goEnum(ir, want.name) + v.args;
       }
       return go(v).code;
     }
@@ -227,6 +230,9 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
             return { code: alts.join(' || '), type: BOOL, binary: true };
           }
           const right = go(r);
+          // 'Student' in input.roles: строковый литерал в списке enum — значение enum
+          if (right.type.k === 'list' && right.type.of.k === 'enum' && l.op === 'value' && typeof l.args === 'string')
+            return { code: `slices.Contains(${right.code}, ${literalAs(l, right.type.of)})`, type: BOOL };
           if (right.type.k !== 'list' || !same(right.type.of, left.type)) fail(`in: ${show(left.type)} в ${show(right.type)}`);
           return { code: `slices.Contains(${right.code}, ${left.code})`, type: BOOL };
         }

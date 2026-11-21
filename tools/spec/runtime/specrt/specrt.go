@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -21,8 +22,9 @@ var (
 	ErrActorNotAllowed = &DomainError{Code: "ActorNotAllowed"}
 	ErrNotDecided      = &DomainError{Code: "NotDecided"} // ячейка состояние × команда не решена в модели
 	ErrNoBranch        = &DomainError{Code: "NoBranch"}
-	ErrConflict        = &DomainError{Code: "Conflict"}     // агрегат изменён другой транзакцией после чтения
-	ErrInvalidInput    = &DomainError{Code: "InvalidInput"} // параметр команды вне типа (например, значение enum не из списка)
+	ErrConflict        = &DomainError{Code: "Conflict"}      // агрегат изменён другой транзакцией после чтения
+	ErrAlreadyExists   = &DomainError{Code: "AlreadyExists"} // фабрика: агрегат с таким id уже есть
+	ErrInvalidInput    = &DomainError{Code: "InvalidInput"}  // параметр команды вне типа (например, значение enum не из списка)
 	// ErrPreconditionFailed — вызывающий ожидал другую версию агрегата (If-Match): он видел устаревшие данные.
 	ErrPreconditionFailed = &DomainError{Code: "PreconditionFailed"}
 )
@@ -112,14 +114,19 @@ func CheckVersion(version int64, opts []CallOpt) error {
 // ---------- ID ----------
 
 type IDs interface {
-	// New выдаёт ID для агрегата, созданного командой над агрегатом source.
+	// New выдаёт ID для агрегата, созданного командой над агрегатом source ("" — фабрикой).
 	New(aggregate, source string) string
 }
 
-// DerivedIDs — детерминированные ID: source + "-r". Удобно для тестов и сценариев.
+// DerivedIDs — детерминированные ID: source + "-r", для фабрики — "<агрегат в нижнем регистре>-new". Для тестов и сценариев.
 type DerivedIDs struct{}
 
-func (DerivedIDs) New(_, source string) string { return source + "-r" }
+func (DerivedIDs) New(aggregate, source string) string {
+	if source == "" {
+		return strings.ToLower(aggregate) + "-new"
+	}
+	return source + "-r"
+}
 
 // ---------- функции для оттранслированного CEL ----------
 

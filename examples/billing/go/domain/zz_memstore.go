@@ -72,6 +72,9 @@ func (r memInvoiceRepo) Save(_ context.Context, x *Invoice) error {
 }
 
 func (r memInvoiceRepo) Create(_ context.Context, x *Invoice) error {
+	if _, ok := r.m[x.ID]; ok {
+		return specrt.ErrAlreadyExists
+	}
 	r.m[x.ID] = specrt.Clone(x)
 	return nil
 }
@@ -108,6 +111,9 @@ func (r memPaymentRepo) Save(_ context.Context, x *Payment) error {
 }
 
 func (r memPaymentRepo) Create(_ context.Context, x *Payment) error {
+	if _, ok := r.m[x.ID]; ok {
+		return specrt.ErrAlreadyExists
+	}
 	r.m[x.ID] = specrt.Clone(x)
 	return nil
 }
@@ -144,6 +150,9 @@ func (r memRefundRepo) Save(_ context.Context, x *Refund) error {
 }
 
 func (r memRefundRepo) Create(_ context.Context, x *Refund) error {
+	if _, ok := r.m[x.ID]; ok {
+		return specrt.ErrAlreadyExists
+	}
 	r.m[x.ID] = specrt.Clone(x)
 	return nil
 }

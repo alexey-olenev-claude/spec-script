@@ -11,7 +11,8 @@ export type Field = { type: string; values?: string[]; default?: unknown; option
 // Создание нового агрегата командой.
 export type Creates = {
   aggregate: string; status: string;
-  link: string;                   // поле нового агрегата, которое ссылается на исходный
+  link?: string;                  // поле нового агрегата, которое ссылается на исходный
+  id?: string;                    // CEL: id нового агрегата (нет — IDs)
   backlink?: string;              // поле исходного агрегата, которое ссылается на новый
   copy?: string[];                // поля, копируемые из исходного
   set?: Record<string, string>;   // поля, вычисляемые CEL-выражением
@@ -38,7 +39,8 @@ export type Command = {
   forbidden?: Record<string, string>;
   creates?: Creates;
   consistency?: 'transaction' | 'saga';
-  relations?: Record<string, { aggregate: string; param: string; many: true }>; // @refs на параметрах
+  relations?: Record<string, { aggregate: string; param: string; many?: true }>; // @refs на параметрах, @ref у фабрики
+  factory?: { id?: string };                       // фабрика: создаёт агрегат своего вида, self нет
 };
 
 // Представление: именованная выборка агрегатов только для чтения.
@@ -58,6 +60,7 @@ export type Aggregate = {
   relations?: Record<string, { aggregate: string; field?: string; param?: string; many?: boolean }>;
   examples?: Record<string, Dict>;
   invariants: { id: string; expr: string }[];
+  unique?: { field: string; error: string }[];  // @unique: значение поля не повторяется среди агрегатов вида
   commands: Record<string, Command>;
   views?: Record<string, View>;
 };
@@ -124,7 +127,7 @@ export const viewOwnerOf = (ir: IR, view: string): string | undefined =>
 export type When = { command: string; args: Dict; actor: string; as?: string; on?: string };
 export type Then =
   | { error: string }
-  | { states: Record<string, Dict[]>; created?: { type: string; data: Dict }; events: EventExpect[] };
+  | { states: Record<string, Dict[]>; created: { type: string; data: Dict }[]; events: EventExpect[] };
 // Событие в then: имя или { Имя: { поле: значение } } — проверяются только перечисленные поля.
 export type EventExpect = { name: string; data?: Dict };
 // Запрос к представлению: query: { Имя: { параметры }, by, as }; then: { ids: [...] } (по порядку) или { error }.
@@ -161,12 +164,9 @@ export function parseWhen(o: Dict, id: string): When {
 
 export function parseThen(o: Dict, id: string): Then {
   if (o.error) return { error: o.error };
-  let created;
-  if (o.created) {
-    const c = Object.entries(typed(o.created));
-    if (c.length !== 1) throw new Error(`${id}: в then.created должен быть ровно один агрегат`);
-    created = { type: c[0][0], data: c[0][1] };
-  }
+  // created: { Account: {...}, Child: {...} } — созданные агрегаты (по одному каждого вида)
+  const created = Object.entries(typed(o.created ?? {})).map(([type, data]) => ({ type, data }));
+  if (o.created && !created.length) throw new Error(`${id}: в then.created нет агрегата`);
   const events = (o.events ?? []).map((e: any): EventExpect => {
     if (typeof e === 'string') return { name: e };
     const k = Object.keys(e ?? {});

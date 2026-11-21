@@ -102,7 +102,10 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
   // поля
   out.push('### Поля');
   const rows = Object.entries<any>(a.fields).filter(([f]) => f !== a.stateField)
-    .map(([f, fd]) => `| ${fieldL(name, f)} | ${code(f)} | ${typeText(fd)} | ${cell(describe(`${name}.${f}`))} |`);
+    .map(([f, fd]) => {
+      const u = (a.unique ?? []).find((x: any) => x.field === f);
+      return `| ${fieldL(name, f)} | ${code(f)} | ${typeText(fd)}${u ? `, **уникально** (иначе ${errLink(u.error)})` : ''} | ${cell(describe(`${name}.${f}`))} |`;
+    });
   out.push(['| Поле | В коде | Тип | Описание |', '| --- | --- | --- | --- |', ...rows].join('\n'));
   if (a.derived) {
     out.push('### Вычисляемые поля');
@@ -132,7 +135,8 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
 
   // кто что может: статус × команда
   out.push('### Что можно в каждом статусе');
-  const cmds = Object.keys(a.commands);
+  const cmds = Object.keys(a.commands).filter(c => !a.commands[c].factory);
+  const factories = Object.keys(a.commands).filter(c => a.commands[c].factory);
   const decideText = (s: string, c: string) => {
     const d: any = decide(a, s, c);
     if (d.kind === 'transition') d.to = [...new Set(branchesIn(a, a.commands[c], s).map((b: any) => b.to ?? s))];
@@ -141,7 +145,9 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
   };
   out.push([`| Статус | ${cmds.map(c => `[${cmdL(name, c)}](#${id(c)})`).join(' | ')} |`, `| --- |${cmds.map(() => ' --- |').join('')}`,
     ...statuses.map(s => `| ${stateL(a, s)} | ${cmds.map(c => decideText(s, c)).join(' | ')} |`)].join('\n'));
-  out.push('✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.');
+  out.push('✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.' +
+    (factories.length ? `\n\n**Создание** (статуса до команды нет): ` +
+      factories.map(c => `[${cmdL(name, c)}](#${id(c)}) → ${[...new Set(branchesOf(a.commands[c]).map((b: any) => `«${stateL(a, b.to)}»`))].join(' / ')}`).join(', ') + '.' : ''));
 
   // команды
   out.push('### Команды');
@@ -154,7 +160,8 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
     const params = Object.entries<any>(c.params ?? {});
     if (params.length) li.push(`**Параметры:** ${params.map(([p, f]) => `*${L(`${name}.${cn}.${p}`, p)}* (${typeText(f)})`).join(', ')}.`);
     const bs = branchesOf(c);
-    if (c.keepStatus) li.push(`**Когда:** ${states(a, c.from)} — статус не меняется.`);
+    if (c.factory) li.push(`**Создаёт:** «${L(name, name)}»${!c.branches ? ` в статусе «${stateL(a, c.to)}»` : ''}; id — ${c.factory.id ? celText(c.factory.id, cctx) : 'новый'}.`);
+    else if (c.keepStatus) li.push(`**Когда:** ${states(a, c.from)} — статус не меняется.`);
     else if (!c.branches) li.push(`**Когда:** ${states(a, c.from)} → «${stateL(a, c.to)}».`);
     else li.push(`**Когда:** ${states(a, c.from)}.`);
     const refusals = Object.entries<string>(c.forbidden ?? {}).map(([s, e]) => `«${stateL(a, s)}» — ${errLink(e)}`);
@@ -172,9 +179,10 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
         const cr = b.creates, ca = ir.aggregates[cr.aggregate];
         // выражения в set считаются по текущему агрегату (self — он)
         const sets = Object.entries<string>(cr.set ?? {}).map(([f, e]) => `\`${fieldL(cr.aggregate, f)}\` ← ${celText(e, cctx, ca?.fields[f])}`);
-        parts.push(`создаёт: ${L(cr.aggregate, cr.aggregate).toLowerCase()} в статусе «${ca ? stateL(ca, cr.status) : cr.status}» (ссылка \`${fieldL(cr.aggregate, cr.link)}\`` +
-          (cr.copy?.length ? `; копирует ${cr.copy.map((f: string) => `\`${fieldL(name, f)}\``).join(', ')}` : '') +
-          (sets.length ? `; ${sets.join(', ')}` : '') + ')');
+        parts.push(`создаёт: ${L(cr.aggregate, cr.aggregate).toLowerCase()} в статусе «${ca ? stateL(ca, cr.status) : cr.status}» (` +
+          [cr.link ? `ссылка \`${fieldL(cr.aggregate, cr.link)}\`` : '', cr.id ? (cr.id === 'self.id' ? 'тот же id' : `id — ${celText(cr.id, cctx)}`) : '',
+           cr.copy?.length ? `копирует ${cr.copy.map((f: string) => `\`${fieldL(name, f)}\``).join(', ')}` : '',
+           sets.join(', ')].filter(Boolean).join('; ') + ')');
       }
       if (b.invokes) {
         const rel = a.relations?.[b.invokes.relation];

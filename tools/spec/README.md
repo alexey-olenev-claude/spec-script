@@ -93,6 +93,43 @@ claude plugin install spec@spec-dev
 Ячейка матрицы засчитывается и тогда, когда команду вызвала другая команда; команде, которая не зависит
 от статуса (из всех незавершённых, статус не меняет и не читает), достаточно одного сценария.
 
+## Создание без родителя (фабрика)
+
+`@factory` — команда создаёт агрегат своего вида; существующий не нужен (self нет, нет `@from`):
+
+```tsp
+@commands(Account)
+interface AccountCommands {
+  @factory                                   // @factory(#{ id: "input.login" }) — id из параметров
+  @by(Actor.Admin)
+  @guard("size(input.login) > 0", LoginRequired)
+  @branch(#{ when: "'Student' in input.roles", set: #{ login: "input.login", roles: "input.roles" }, emits: #["AccountCreated"],
+             creates: #{ aggregate: "Child", status: ChildStatus.NoDraft, id: "self.id", emits: #["ChildCreated"] } })
+  @branch(#{ set: #{ login: "input.login", roles: "input.roles" }, emits: #["AccountCreated"] })
+  CreateAccount(login: string, roles: Actor[]): void;
+}
+```
+
+- В `@guard`, `when`, `set` — `input`, `actor` и связи по параметрам (`@ref(Child, "child") childId: string`).
+  `creates` в ветке фабрики видит `self` — новый агрегат после `set` (`id: "self.id"` — тот же id).
+- Статус — `to` ветки или `@to`, иначе `@initial`. Поля без `set` — нулевые, списки — пустые.
+- id — `IDs.New` (в сценариях и тестах `account-new`) или `@factory(#{ id: CEL })`; занят — `AlreadyExists` (HTTP 409).
+- Go: `Service.CreateAccount(ctx, actor, in)` → `Outcome.Created` (созданный фабрикой — первый). HTTP: `POST /accounts` → 201 + `Location`.
+- Сценарий: `given` может быть пустым; в `then.created` — все созданные: `{ Account: {...}, Child: {...} }`.
+- Матрица: у фабрики нет строки статуса — `spec check` показывает её отдельно («Создание Account»).
+- `creates` у любой команды: `link` (ссылка на создателя) — необязательно, `id` — CEL для id нового.
+
+Enum ролей (`@by`) можно использовать и как тип поля (`roles: Actor[]`): в Go это `domain.Role`.
+
+## Уникальность
+
+`@unique(LoginTaken) login: string` — значение не повторяется среди всех агрегатов вида; иначе ошибка модели.
+Проверяется при каждой записи — создании и любой команде, которая меняет поле. MemStore проверяет сам, Postgres —
+уникальным индексом (`accounts_login_key`); нарушение — `LoginTaken` (422), а не 500; две одновременные записи —
+одна проходит, другая получает ошибку (`go/pg/zz_unique_test.go`). Сценарий — `given` с агрегатом с тем же значением
+→ `then: { error: LoginTaken }`. `spec evolve`: на новой таблице индекс создаётся сразу, на таблице с данными —
+только с решением `unique: [Account.login]` в `migrations/next.yaml` (повторы — убрать в `sql`).
+
 ## Представления
 
 Именованная выборка агрегатов только для чтения — для экранов и таймеров. Объявляется рядом с агрегатом:

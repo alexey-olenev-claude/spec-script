@@ -26,6 +26,7 @@ export type Table = {
   parentColumn?: string;        // для list: колонка со ссылкой на корень
   columns: Column[];            // без служебных (version, parent, pos)
   indexes: string[][];          // колонки
+  unique?: { columns: string[]; error: string }[];  // @unique: уникальный индекс; нарушение — эта ошибка модели
 };
 export type Rel = { tables: Table[] };
 
@@ -131,7 +132,8 @@ export function buildRel(ir: any, profile: Profile): Rel {
       ...(x?.indexes ?? []),
       ...(o.indexes ?? []).map(ix => ix.map(byField)),
     ];
-    tables.push({ name: x?.name ?? tableOf(agg), aggregate: agg, role: 'root', columns: cols, indexes });
+    const unique = (a.unique ?? []).map((u: any) => ({ columns: [byField(u.field)], error: u.error }));
+    tables.push({ name: x?.name ?? tableOf(agg), aggregate: agg, role: 'root', columns: cols, indexes, ...(unique.length ? { unique } : {}) });
 
     for (const [fname, f] of Object.entries<any>(a.fields)) {
       if (f.type !== 'list' || cols.some(c => c.json && c.path[0] === fname)) continue;

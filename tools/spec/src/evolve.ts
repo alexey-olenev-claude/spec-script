@@ -11,7 +11,7 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import type { Column, Rel, Table } from './rel.ts';
-import { addFK, checkExpr, checkName, createIndex, createTable, fkName, indexName, sqlType, schemaSQL } from './ddl.ts';
+import { addFK, checkExpr, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName } from './ddl.ts';
 
 export type Decisions = {
   rename?: Record<string, string>;                    // "Агрегат": "Новое" | "Агрегат.поле[.поле]": "новоеИмя"
@@ -19,6 +19,7 @@ export type Decisions = {
   enum?: Record<string, Record<string, string>>;      // ключ колонки: { старое значение: новое }
   convert?: Record<string, string>;                   // ключ колонки: выражение USING
   drop?: string[];                                    // ключи колонок и таблиц, которые можно удалить (данные теряются)
+  unique?: string[];                                  // ключи колонок: новый @unique на таблице с данными — повторов нет (или убраны в sql)
   sql?: string[];                                     // свои операторы: после добавления колонок, до проверок и удалений
   api?: { breaking?: string[] };                      // подтверждённые несовместимые изменения API (ключи из отчёта)
 };
@@ -49,16 +50,17 @@ function renamed(rel: Rel, rename: Record<string, string>): Rel {
 
 // Ограничения и индексы как множество «имя -> определение»: разница — что снять и что добавить.
 type Named = Map<string, { table: string; def: string }>;
-function constraints(rel: Rel): { checks: Named; fks: Named; indexes: Named } {
-  const checks: Named = new Map(), fks: Named = new Map(), indexes: Named = new Map();
+function constraints(rel: Rel): { checks: Named; fks: Named; indexes: Named; uniques: Named } {
+  const checks: Named = new Map(), fks: Named = new Map(), indexes: Named = new Map(), uniques: Named = new Map();
   for (const t of rel.tables) {
     for (const c of t.columns) {
       if (c.check) checks.set(checkName(t.name, c.name), { table: t.name, def: checkExpr(c) });
       if (c.references) fks.set(fkName(t.name, c.name), { table: t.name, def: `${c.name}->${c.references}` });
     }
     for (const ix of t.indexes) indexes.set(indexName(t.name, ix), { table: t.name, def: ix.join(',') });
+    for (const u of t.unique ?? []) uniques.set(uniqueName(t.name, u.columns), { table: t.name, def: u.columns.join(',') });
   }
-  return { checks, fks, indexes };
+  return { checks, fks, indexes, uniques };
 }
 
 export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; problems: string[] } {
@@ -88,7 +90,8 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
   for (const kind of ['fks', 'checks'] as const)
     for (const [n, v] of oc[kind]) if (nc[kind].get(n)?.def !== v.def || nc[kind].get(n)?.table !== renamedTable(v.table))
       if (curBy.has(tableKey(o.tables.find(x => x.name === v.table)!))) B.drop.push(`ALTER TABLE ${v.table} DROP CONSTRAINT ${n};`);
-  for (const [n, v] of oc.indexes) if (nc.indexes.get(n)?.def !== v.def || nc.indexes.get(n)?.table !== renamedTable(v.table)) B.drop.push(`DROP INDEX IF EXISTS ${n};`);
+  for (const kind of ['indexes', 'uniques'] as const)
+    for (const [n, v] of oc[kind]) if (nc[kind].get(n)?.def !== v.def || nc[kind].get(n)?.table !== renamedTable(v.table)) B.drop.push(`DROP INDEX IF EXISTS ${n};`);
 
   // 2. таблицы
   for (const [key, t] of curBy) {
@@ -166,6 +169,22 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
         B.add2.push(kind === 'fks' ? addFK(t.name, c) : `ALTER TABLE ${t.name} ADD CONSTRAINT ${n} CHECK (${checkExpr(c)});`);
       }
     }
+
+  // уникальность: на новой таблице — сразу; на таблице с данными — только с решением (могут быть повторы)
+  for (const [n, v] of nc.uniques) {
+    const was = oc.uniques.get(n);
+    if (was && was.def === v.def && renamedTable(was.table) === v.table) continue;
+    const t = cur.tables.find(x => x.name === v.table)!;
+    const cols = v.def.split(',');
+    const existed = [...oc.uniques.values()].some(o => o.def === v.def && renamedTable(o.table) === v.table);   // таблицу переименовали
+    if (oldBy.has(tableKey(t)) && !existed) {
+      const key = `${tableKey(t)}.${cols.map(c => colKey(t.columns.find(x => x.name === c)!)).join(',')}`;
+      if (!(d.unique ?? []).includes(key)) { problems.push(`${key} стало уникальным: в существующих записях могут быть повторы — проверьте (и уберите их в sql) → unique: [${key}]`); continue; }
+      used.add(`unique:${key}`);
+    }
+    B.add2.push(createUnique(t.name, cols));
+  }
+  for (const k of d.unique ?? []) if (!used.has(`unique:${k}`)) problems.push(`next.yaml: unique ${k} — такого изменения нет`);
 
   for (const kind of ['backfill', 'enum', 'convert'] as const)
     for (const k of Object.keys(d[kind] ?? {})) if (!used.has(`${kind}:${k}`)) problems.push(`next.yaml: ${kind}.${k} — такого изменения нет`);

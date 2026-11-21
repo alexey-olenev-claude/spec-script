@@ -30,7 +30,7 @@ function aggText(type: string, data: Record<string, unknown> = {}) {
 const aggOf = (cmd: string) => Object.keys(ir.aggregates).find(an => ir.aggregates[an].commands[cmd]);
 
 const pad = '\n        ';
-const givenText = (s: Scenario) => Object.entries(s.given).flatMap(([t, list]) => list.map(d => aggText(t, d))).join(pad);
+const givenText = (s: Scenario) => Object.entries(s.given).flatMap(([t, list]) => list.map(d => aggText(t, d))).join(pad) || 'ничего';
 const whenText = (s: Scenario) => {
   const an = aggOf(s.when.command), c = an ? ir.aggregates[an].commands[s.when.command] : undefined;
   const cmd = an ? L(`${an}.${s.when.command}`, s.when.command) : s.when.command;
@@ -54,7 +54,7 @@ const thenText = (s: Scenario): string =>
     ? `отказ «${L(s.then.error, s.then.error)}»`
     : [
         ...Object.entries((s.then as any).states as Record<string, any[]>).flatMap(([t, list]) => list.map(d => aggText(t, d))),
-        (s.then as any).created && `создан: ${aggText((s.then as any).created.type, (s.then as any).created.data)}`,
+        ...((s.then as any).created as any[]).map(c => `создан: ${aggText(c.type, c.data)}`),
         ...((s.then as any).events as any[]).map(e => `событие «${L(e.name, e.name)}»` +
           (e.data ? fieldsText(e.data, k => eventFieldLabel(ir, k), k => ir.events[e.name]?.[k]) : '')),
       ].filter(Boolean).join(pad + '+ ');

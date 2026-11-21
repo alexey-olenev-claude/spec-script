@@ -50,6 +50,13 @@ extern dec ref(target: ModelProperty, aggregate: Model, name: valueof string);
  */
 extern dec refs(target: ModelProperty, aggregate: Model, name: valueof string);
 
+/**
+ * Значение поля уникально среди всех агрегатов этого вида; иначе — error (@error модели).
+ * Проверяется при каждой записи (создание, любая команда): в памяти — хранилищем, в Postgres — уникальным индексом
+ * (одновременные записи: одна проходит, другая получает error). Необязательное поле: уникальны указанные значения.
+ */
+extern dec unique(target: ModelProperty, error: Model);
+
 /** Доменное событие. */
 extern dec event(target: Model);
 
@@ -92,17 +99,30 @@ extern dec timer(target: Operation);
 /** Команда вызывается только из других команд. */
 extern dec internalCommand(target: Operation);
 
+/**
+ * Фабрика: команда создаёт агрегат своего вида — существующий не нужен (self нет, нет @from).
+ * Статус — из @to или to ветки, иначе @initial. Поля — set в @branch / @effect (CEL по input, actor и связям параметров:
+ * `@ref(Child, "child") childId: string`). opts: { id?: CEL } — id нового агрегата; нет — выдаёт IDs
+ * (в сценариях и тестах — «<агрегат в нижнем регистре>-new», например account-new).
+ * creates в ветке фабрики видит self — новый агрегат после set: `creates: #{ aggregate: "Child", id: "self.id", ... }`.
+ * Если агрегат с таким id уже есть — AlreadyExists (HTTP 409). HTTP: POST /<агрегаты> → 201 + Location.
+ */
+extern dec factory(target: Operation, opts?: valueof unknown);
+
 /** Команда меняет несколько агрегатов в одной транзакции. */
 extern dec transactional(target: Operation);
 
-/** Команда создаёт агрегат. opts: { link, backlink?, copy?, set?, emits? } — emits: события о созданном агрегате. */
+/**
+ * Команда создаёт агрегат. opts: { link?, backlink?, copy?, set?, id?, emits? } — emits: события о созданном агрегате;
+ * link — поле нового агрегата со ссылкой на этот; id — CEL: id нового (например "self.id" — тот же, что у этого агрегата).
+ */
 extern dec creates(target: Operation, aggregate: Model, state: EnumMember, opts: valueof unknown);
 
 /**
  * Ветка команды. Ветки проверяются сверху вниз, срабатывает первая подходящая.
  * opts: { when?, to, emits, set?: { поле: CEL }, invokes?: "связь.Команда", args?: { параметр: CEL },
  *         invokesEach?: "связь.Команда", eachArgs?: { параметр: CEL с item — текущий агрегат },
- *         creates?: { aggregate, status, link, backlink?, copy?, set?, emits? } }
+ *         creates?: { aggregate, status, link?, backlink?, copy?, set?, id?, emits? } }
  * emits — события о самом агрегате, creates.emits — о созданном. Поля события заполняются по имени:
  * <агрегат>Id — ID, иначе поле агрегата после команды (в том числе вычисляемое), иначе параметр команды.
  * set — формальные эффекты: значения считаются по состоянию ДО команды и записываются в self.

@@ -56,3 +56,12 @@ test('actor и списки: in, + [x], filter', () => {
   assert.equal(g('self.ids.filter(p, p != input.p)'), 'specrt.Filter(x.Ids, func(p string) bool { return p != in.P })');
   assert.throws(() => g('self.ids + []'), (e: Error) => e.message.includes('пустой список'));
 });
+
+test('строка в списке enum — значение enum; enum ролей в Go — Role', () => {
+  const ir2 = { aggregates: {}, enums: { Actor: ['Parent', 'Student'] }, roleEnum: 'Actor',
+    types: { In: { roles: { type: 'list', of: { type: 'enum', enum: 'Actor', values: ['Parent', 'Student'] } } } } };
+  const cg2 = createCelGo(ir2, pascal);
+  const sc: Scope = { input: { go: 'in', type: { k: 'model', name: 'In' } } };
+  assert.equal(cg2.translate("'Student' in input.roles", sc).code, 'slices.Contains(in.Roles, RoleStudent)');
+  assert.throws(() => cg2.translate("'Teacher' in input.roles", sc), (e: Error) => e.message.includes('не значение Actor'));
+});

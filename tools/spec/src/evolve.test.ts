@@ -185,3 +185,11 @@ test('представление: новое — совместимо; пара�
   assert.deepEqual(planApi(p1, p2).breaking, ['GET /invoices/views/open: параметр customer удалён', 'GET /invoices/views/open: параметр since: стал обязательным']);
   assert.deepEqual(planApi(p0, api0).breaking, ['GET /invoices/views/open: маршрут удалён']);
 });
+
+test('@unique: на новой таблице — индекс сразу; на таблице с данными — только с решением', () => {
+  const r = change(r => { table(r, 'invoices').unique = [{ columns: ['email'], error: 'EmailTaken' }]; });
+  const p = planSchema(base, r, {});
+  problem(p.problems, 'Invoice.email стало уникальным');
+  assert.deepEqual(planSchema(base, r, { unique: ['Invoice.email'] }), { sql: ['CREATE UNIQUE INDEX invoices_email_key ON invoices (email);'], problems: [] });
+  assert.deepEqual(planSchema(r, base, {}), { sql: ['DROP INDEX IF EXISTS invoices_email_key;'], problems: [] });
+});

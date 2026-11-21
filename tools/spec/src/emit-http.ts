@@ -7,7 +7,7 @@
 
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { createCelGo, pascal, withInputs, type T } from './cel-go.ts';
+import { createCelGo, pascal, withInputs, goEnum, type T } from './cel-go.ts';
 import { branchesOf } from './lib.ts';
 import { loadProfile, projectOf, RUNTIME } from './rel.ts';
 const PROJECT = projectOf();
@@ -59,7 +59,7 @@ function toView(f: any, v: string): string {
       return f.optional ? `func() *${view(f.model)} { if ${v} == nil { return nil }; r := ${viewFn(f.model)}(*${v}); return &r }()` : `${viewFn(f.model)}(${v})`;
     case 'list': {
       const e = f.of;
-      const elemGo = e.type === 'enum' ? `domain.${e.enum}` : e.type === 'model' ? `domain.${e.model}` : viewType(e);
+      const elemGo = e.type === 'enum' ? `domain.${goEnum(ir, e.enum)}` : e.type === 'model' ? `domain.${e.model}` : viewType(e);
       return `specrt.Map(${v}, func(e ${elemGo}) ${viewType(e)} { return ${toView({ ...e, optional: false }, 'e')} })`;
     }
     default: return v;
@@ -109,7 +109,7 @@ function reqType(f: any): string {
     case 'boolean': return '*bool';
     case 'list': {
       // список простых значений (id, строки, числа); список структур через HTTP пока не принимается
-      const e = f.of, ok = ['string', 'int'].includes(e.type) || String(e.type).startsWith('ref:');
+      const e = f.of, ok = ['string', 'int', 'enum'].includes(e.type) || String(e.type).startsWith('ref:');
       if (!ok || f.optional) throw new Error(`HTTP: параметр-список ${JSON.stringify(f)} не поддержан в запросе`);
       return '*[]' + (e.type === 'int' ? 'int64' : 'string');
     }
@@ -126,7 +126,8 @@ for (const r of routes.commands) {
   dto += `// ${R} — тело POST ${r.path}.\ntype ${R} struct {\n${params.map(([n, f]) => `\t${pascal(n)} ${reqType(f)} ${tag(n)}`).join('\n')}\n}\n\n`;
   dto += `func (r ${R}) input() (in domain.${r.cmd}Input, err error) {\n`;
   for (const [n, f] of params) {
-    const P = pascal(n), conv = (v: string) => (f.type === 'enum' ? `domain.${f.enum}(${v})` : v);
+    const P = pascal(n), conv = (v: string) => (f.type === 'enum' ? `domain.${goEnum(ir, f.enum)}(${v})`
+      : f.type === 'list' && f.of.type === 'enum' ? `specrt.Map(${v}, func(s string) domain.${goEnum(ir, f.of.enum)} { return domain.${goEnum(ir, f.of.enum)}(s) })` : v);
     if (f.optional) {
       if (f.type === 'enum') throw new Error('HTTP: необязательный параметр-enum не поддержан');
       dto += `\tin.${P} = r.${P}\n`;
@@ -157,7 +158,7 @@ for (const r of routes.views) {
     if (f.optional && f.type === 'enum') throw new Error('HTTP: необязательный параметр-enum не поддержан');
     dto += `\t${tmp}, err := q.${getter}(${q(n)})\n\tif err != nil {\n\t\treturn in, err\n\t}\n`;
     if (f.optional) dto += `\tin.${P} = ${tmp}\n`;
-    else dto += `\tif ${tmp} == nil {\n\t\treturn in, &specrt.InputError{Field: ${q(n)}, Detail: "обязательный параметр"}\n\t}\n\tin.${P} = ${f.type === 'enum' ? `domain.${f.enum}(*${tmp})` : `*${tmp}`}\n`;
+    else dto += `\tif ${tmp} == nil {\n\t\treturn in, &specrt.InputError{Field: ${q(n)}, Detail: "обязательный параметр"}\n\t}\n\tin.${P} = ${f.type === 'enum' ? `domain.${goEnum(ir, f.enum)}(*${tmp})` : `*${tmp}`}\n`;
     if (f.type === 'plainDate') dto += f.optional
       ? `\tif in.${P} != nil {\n\t\tif err = specrt.Date(${q(n)}, *in.${P}); err != nil {\n\t\t\treturn in, err\n\t\t}\n\t}\n`
       : `\tif err = specrt.Date(${q(n)}, in.${P}); err != nil {\n\t\treturn in, err\n\t}\n`;
@@ -198,7 +199,18 @@ for (const r of routes.views)
     `\t\txs, err := svc.${r.view}(r.Context(), actor, in)\n\t\t${fail}` +
     `\t\tspecrt.WriteJSON(w, http.StatusOK, ${r.agg}List{Items: specrt.Map(xs, ${viewFn(r.agg)})})\n\t}\n}\n\n`;
 
-for (const r of routes.commands) {
+for (const r of routes.commands.filter(r => r.factory))
+  h += `// ${lower(r.cmd)}: POST ${r.path} -> ${r.cmd} (создаёт ${r.agg}): 201, Location и представление созданного.\n` +
+    `func ${lower(r.cmd)}(svc *domain.Service) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
+    `\t\trole, err := specrt.Actor(r, External...)\n\t\t${fail}` +
+    `\t\tactor := domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}\n` +
+    `\t\tvar req ${r.cmd}Request\n\t\tif err := specrt.DecodeJSON(r, &req); err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n` +
+    `\t\tin, err := req.input()\n\t\t${fail}` +
+    `\t\tout, err := svc.${r.cmd}(r.Context(), actor, in)\n\t\t${fail}` +
+    `\t\tid := out.Created[0].ID\n\t\tx, err := svc.Get${r.agg}(r.Context(), id)\n\t\t${fail}` +
+    `\t\tw.Header().Set("Location", ${q(r.path + '/')}+id)\n\t\twrite${r.agg}(w, http.StatusCreated, x)\n\t}\n}\n\n`;
+
+for (const r of routes.commands.filter(r => !r.factory)) {
   const answer = r.creates
     ? `\t\t// создан агрегат — 201, Location и его представление; иначе — ${view(r.agg)} после команды\n` +
       `\t\tif cid, ok := out.CreatedOf(${q(r.creates)}); ok {\n\t\t\tn, err := svc.Get${r.creates}(r.Context(), cid)\n\t\t\t${fail.replace(/\n\t\t/g, '\n\t\t\t')}` +
@@ -277,6 +289,21 @@ for (const r of routes.commands) {
   const c = ir.aggregates[r.agg].commands[r.cmd];
   const to = c.keepStatus ? 'статус не меняется' : [...new Set(branchesOf(c).map((b: any) => b.to))].join(' | ');
   const model = commandErrors(ir, r.agg, r.cmd);
+  if (r.factory) {
+    paths[r.path] = { post: {
+      operationId: lower(r.cmd), summary: `${r.cmd}: создаёт ${r.agg} → ${to}`,
+      description: `Кто может: ${c.actors.filter((x: string) => x !== SYSTEM).join(', ')}.`,
+      parameters: [actorParam, actorIdParam],
+      requestBody: { required: false, content: { 'application/json': { schema: ref(`${r.cmd}Request`) } } },
+      responses: {
+        201: { ...ok(r.agg, `создан ${r.agg}`), headers: { ...etag, Location: { schema: { type: 'string' } } } },
+        400: err('запрос не соответствует DTO или значение вне типа'), 401: err('нет участника'), 403: err('команда не разрешена участнику'),
+        404: err('не найден связанный агрегат'), 409: err('агрегат с таким id уже есть'),
+        ...(model.length ? { 422: err('отказ по правилу модели', model) } : {}),
+      },
+    } };
+    continue;
+  }
   paths[r.path] = { post: {
     operationId: lower(r.cmd), summary: `${r.cmd}: ${c.from.join(', ')} → ${to}`,
     description: `Кто может: ${c.actors.filter((x: string) => x !== SYSTEM).join(', ')}.`,

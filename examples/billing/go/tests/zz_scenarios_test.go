@@ -461,9 +461,9 @@ func TestScenario_replace_overdue(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
-	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1","dueDate":"2027-01-15"}`)
-	h.createdAt("/invoices/" + invoice.ID + "-r")
-	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","replaces":"inv-1","dueDate":"2027-01-15"}`)
+	h.expect(h.st.Invoice("inv-1-r"), `{"status":"Issued","replaces":"inv-1","dueDate":"2027-01-15"}`)
+	h.createdAt("/invoices/inv-1-r")
+	h.view("/invoices/inv-1-r", `{"status":"Issued","replaces":"inv-1","dueDate":"2027-01-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 }
 
@@ -482,9 +482,9 @@ func TestScenario_replace_with_payments(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
-	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"allowPartial":true,"dueDate":"2027-01-15"}`)
-	h.createdAt("/invoices/" + invoice.ID + "-r")
-	h.view("/invoices/"+invoice.ID+"-r", `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"allowPartial":true,"dueDate":"2027-01-15"}`)
+	h.expect(h.st.Invoice("inv-1-r"), `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"allowPartial":true,"dueDate":"2027-01-15"}`)
+	h.createdAt("/invoices/inv-1-r")
+	h.view("/invoices/inv-1-r", `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"allowPartial":true,"dueDate":"2027-01-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 	h.event("InvoiceIssued", 0, `{"invoiceId":"inv-1-r","total":1000,"allowPartial":true}`)
 }
@@ -504,9 +504,9 @@ func TestScenario_replace_discount_kept(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
-	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1","discountKind":"Amount","discountValue":200,"dueDate":"2027-01-15"}`)
-	h.createdAt("/invoices/" + invoice.ID + "-r")
-	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","replaces":"inv-1","discountKind":"Amount","discountValue":200,"dueDate":"2027-01-15"}`)
+	h.expect(h.st.Invoice("inv-1-r"), `{"status":"Issued","replaces":"inv-1","discountKind":"Amount","discountValue":200,"dueDate":"2027-01-15"}`)
+	h.createdAt("/invoices/inv-1-r")
+	h.view("/invoices/inv-1-r", `{"status":"Issued","replaces":"inv-1","discountKind":"Amount","discountValue":200,"dueDate":"2027-01-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 	h.event("InvoiceReplaced", 0, `{"invoiceId":"inv-1","replacedBy":"inv-1-r"}`)
 	h.event("InvoiceIssued", 0, `{"invoiceId":"inv-1-r","total":800,"dueDate":"2027-01-15"}`)
@@ -528,9 +528,9 @@ func TestScenario_replace_discount_percent_with_payments(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","replacedBy":"inv-1-r","cancelReason":"заменён"}`)
-	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"discountKind":"Percent","discountValue":10}`)
-	h.createdAt("/invoices/" + invoice.ID + "-r")
-	h.view("/invoices/"+invoice.ID+"-r", `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"discountKind":"Percent","discountValue":10}`)
+	h.expect(h.st.Invoice("inv-1-r"), `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"discountKind":"Percent","discountValue":10}`)
+	h.createdAt("/invoices/inv-1-r")
+	h.view("/invoices/inv-1-r", `{"status":"PartiallyPaid","replaces":"inv-1","paidAmount":400,"discountKind":"Percent","discountValue":10}`)
 	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 }
 
@@ -549,9 +549,9 @@ func TestScenario_replace_discount_chain(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r-r","cancelReason":"заменён"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","replacedBy":"inv-1-r-r","cancelReason":"заменён"}`)
-	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1-r","discountKind":"Percent","discountValue":10,"dueDate":"2027-02-15"}`)
-	h.createdAt("/invoices/" + invoice.ID + "-r")
-	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","replaces":"inv-1-r","discountKind":"Percent","discountValue":10,"dueDate":"2027-02-15"}`)
+	h.expect(h.st.Invoice("inv-1-r-r"), `{"status":"Issued","replaces":"inv-1-r","discountKind":"Percent","discountValue":10,"dueDate":"2027-02-15"}`)
+	h.createdAt("/invoices/inv-1-r-r")
+	h.view("/invoices/inv-1-r-r", `{"status":"Issued","replaces":"inv-1-r","discountKind":"Percent","discountValue":10,"dueDate":"2027-02-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 }
 
@@ -612,9 +612,9 @@ func TestScenario_replace_chain(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","replacedBy":"inv-1-r-r","cancelReason":"заменён"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","replacedBy":"inv-1-r-r","cancelReason":"заменён"}`)
-	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1-r","dueDate":"2027-02-15"}`)
-	h.createdAt("/invoices/" + invoice.ID + "-r")
-	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","replaces":"inv-1-r","dueDate":"2027-02-15"}`)
+	h.expect(h.st.Invoice("inv-1-r-r"), `{"status":"Issued","replaces":"inv-1-r","dueDate":"2027-02-15"}`)
+	h.createdAt("/invoices/inv-1-r-r")
+	h.view("/invoices/inv-1-r-r", `{"status":"Issued","replaces":"inv-1-r","dueDate":"2027-02-15"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 }
 
@@ -849,9 +849,9 @@ func TestScenario_penalty_replace(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","penalty":500,"replacedBy":"inv-1-r"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","penalty":500,"replacedBy":"inv-1-r"}`)
-	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","penaltyCarried":500,"penalty":0,"penaltyLast":0,"penaltyDate":null}`)
-	h.createdAt("/invoices/" + invoice.ID + "-r")
-	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","penaltyCarried":500,"penalty":0,"penaltyLast":0,"penaltyDate":null}`)
+	h.expect(h.st.Invoice("inv-1-r"), `{"status":"Issued","penaltyCarried":500,"penalty":0,"penaltyLast":0,"penaltyDate":null}`)
+	h.createdAt("/invoices/inv-1-r")
+	h.view("/invoices/inv-1-r", `{"status":"Issued","penaltyCarried":500,"penalty":0,"penaltyLast":0,"penaltyDate":null}`)
 	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 	h.event("InvoiceIssued", 0, `{"invoiceId":"inv-1-r","total":100500}`)
 }
@@ -869,9 +869,9 @@ func TestScenario_penalty_replace_discount(t *testing.T) {
 		return err
 	})
 	h.ok(err)
-	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","penaltyCarried":900,"discountKind":"Percent","discountValue":10}`)
-	h.createdAt("/invoices/" + invoice.ID + "-r")
-	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","penaltyCarried":900,"discountKind":"Percent","discountValue":10}`)
+	h.expect(h.st.Invoice("inv-1-r"), `{"status":"Issued","penaltyCarried":900,"discountKind":"Percent","discountValue":10}`)
+	h.createdAt("/invoices/inv-1-r")
+	h.view("/invoices/inv-1-r", `{"status":"Issued","penaltyCarried":900,"discountKind":"Percent","discountValue":10}`)
 	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 	h.event("InvoiceIssued", 0, `{"total":90900}`)
 }
@@ -889,9 +889,9 @@ func TestScenario_penalty_replace_chain(t *testing.T) {
 		return err
 	})
 	h.ok(err)
-	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","replaces":"inv-1-r","penaltyCarried":700,"penalty":0}`)
-	h.createdAt("/invoices/" + invoice.ID + "-r")
-	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","replaces":"inv-1-r","penaltyCarried":700,"penalty":0}`)
+	h.expect(h.st.Invoice("inv-1-r-r"), `{"status":"Issued","replaces":"inv-1-r","penaltyCarried":700,"penalty":0}`)
+	h.createdAt("/invoices/inv-1-r-r")
+	h.view("/invoices/inv-1-r-r", `{"status":"Issued","replaces":"inv-1-r","penaltyCarried":700,"penalty":0}`)
 	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 	h.event("InvoiceIssued", 0, `{"total":100700}`)
 }
@@ -1035,9 +1035,9 @@ func TestScenario_mail_replace_sends(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Cancelled","mailStatus":"Sent"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Cancelled","mailStatus":"Sent"}`)
-	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"status":"Issued","email":"client@example.com","mailStatus":"Sending"}`)
-	h.createdAt("/invoices/" + invoice.ID + "-r")
-	h.view("/invoices/"+invoice.ID+"-r", `{"status":"Issued","email":"client@example.com","mailStatus":"Sending"}`)
+	h.expect(h.st.Invoice("inv-1-r"), `{"status":"Issued","email":"client@example.com","mailStatus":"Sending"}`)
+	h.createdAt("/invoices/inv-1-r")
+	h.view("/invoices/inv-1-r", `{"status":"Issued","email":"client@example.com","mailStatus":"Sending"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 	h.event("InvoiceMailRequested", 0, `{"invoiceId":"inv-1-r","email":"client@example.com"}`)
 }
@@ -1056,9 +1056,9 @@ func TestScenario_mail_replace_new_email(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Invoice(invoice.ID), `{"email":"client@example.com"}`)
 	h.view("/invoices/"+invoice.ID, `{"email":"client@example.com"}`)
-	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"email":"new@example.com","mailStatus":"Sending"}`)
-	h.createdAt("/invoices/" + invoice.ID + "-r")
-	h.view("/invoices/"+invoice.ID+"-r", `{"email":"new@example.com","mailStatus":"Sending"}`)
+	h.expect(h.st.Invoice("inv-1-r"), `{"email":"new@example.com","mailStatus":"Sending"}`)
+	h.createdAt("/invoices/inv-1-r")
+	h.view("/invoices/inv-1-r", `{"email":"new@example.com","mailStatus":"Sending"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 	h.event("InvoiceMailRequested", 0, `{"email":"new@example.com"}`)
 }
@@ -1091,9 +1091,9 @@ func TestScenario_mail_replace_old_with_email(t *testing.T) {
 		return err
 	})
 	h.ok(err)
-	h.expect(h.st.Invoice(invoice.ID+"-r"), `{"email":"client@example.com","mailStatus":"Sending"}`)
-	h.createdAt("/invoices/" + invoice.ID + "-r")
-	h.view("/invoices/"+invoice.ID+"-r", `{"email":"client@example.com","mailStatus":"Sending"}`)
+	h.expect(h.st.Invoice("inv-1-r"), `{"email":"client@example.com","mailStatus":"Sending"}`)
+	h.createdAt("/invoices/inv-1-r")
+	h.view("/invoices/inv-1-r", `{"email":"client@example.com","mailStatus":"Sending"}`)
 	h.events("InvoiceReplaced", "InvoiceIssued", "InvoiceMailRequested")
 }
 
@@ -1824,8 +1824,8 @@ func TestScenario_payment_excess(t *testing.T) {
 	h.view("/payments/"+payment.ID, `{"status":"Applied"}`)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Paid"}`)
-	h.expect(h.st.Refund(payment.ID+"-r"), `{"status":"Requested","paymentId":"pay-1","amount":500}`)
-	h.view("/refunds/"+payment.ID+"-r", `{"status":"Requested","paymentId":"pay-1","amount":500}`)
+	h.expect(h.st.Refund("pay-1-r"), `{"status":"Requested","paymentId":"pay-1","amount":500}`)
+	h.view("/refunds/pay-1-r", `{"status":"Requested","paymentId":"pay-1","amount":500}`)
 	h.events("PaymentApplied", "InvoicePaid", "RefundRequested")
 	h.event("PaymentApplied", 0, `{"paymentId":"pay-1","invoiceId":"inv-1","amount":1500}`)
 	h.event("InvoicePaid", 0, `{"paidAmount":1000}`)
@@ -1886,8 +1886,8 @@ func TestScenario_payment_rest_excess(t *testing.T) {
 	h.view("/payments/"+payment.ID, `{"status":"Applied"}`)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid","paidAmount":1000}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Paid","paidAmount":1000}`)
-	h.expect(h.st.Refund(payment.ID+"-r"), `{"amount":300}`)
-	h.view("/refunds/"+payment.ID+"-r", `{"amount":300}`)
+	h.expect(h.st.Refund("pay-1-r"), `{"amount":300}`)
+	h.view("/refunds/pay-1-r", `{"amount":300}`)
 	h.events("PaymentApplied", "InvoicePaid", "RefundRequested")
 }
 
@@ -1907,8 +1907,8 @@ func TestScenario_payment_discount_excess(t *testing.T) {
 	h.view("/payments/"+payment.ID, `{"status":"Applied"}`)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid","paidAmount":800}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Paid","paidAmount":800}`)
-	h.expect(h.st.Refund(payment.ID+"-r"), `{"amount":200}`)
-	h.view("/refunds/"+payment.ID+"-r", `{"amount":200}`)
+	h.expect(h.st.Refund("pay-1-r"), `{"amount":200}`)
+	h.view("/refunds/pay-1-r", `{"amount":200}`)
 	h.events("PaymentApplied", "InvoicePaid", "RefundRequested")
 }
 
@@ -1927,8 +1927,8 @@ func TestScenario_payment_short(t *testing.T) {
 	h.view("/payments/"+payment.ID, `{"status":"Rejected"}`)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Issued"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Issued"}`)
-	h.expect(h.st.Refund(payment.ID+"-r"), `{"amount":400}`)
-	h.view("/refunds/"+payment.ID+"-r", `{"amount":400}`)
+	h.expect(h.st.Refund("pay-1-r"), `{"amount":400}`)
+	h.view("/refunds/pay-1-r", `{"amount":400}`)
 	h.events("PaymentRejected", "RefundRequested")
 	h.event("PaymentRejected", 0, `{"amount":400}`)
 	h.event("RefundRequested", 0, `{"amount":400}`)
@@ -1948,8 +1948,8 @@ func TestScenario_payment_overdue(t *testing.T) {
 	h.view("/payments/"+payment.ID, `{"status":"Rejected"}`)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Overdue"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Overdue"}`)
-	h.expect(h.st.Refund(payment.ID+"-r"), `{"amount":1000}`)
-	h.view("/refunds/"+payment.ID+"-r", `{"amount":1000}`)
+	h.expect(h.st.Refund("pay-1-r"), `{"amount":1000}`)
+	h.view("/refunds/pay-1-r", `{"amount":1000}`)
 	h.events("PaymentRejected", "RefundRequested")
 }
 
@@ -1966,8 +1966,8 @@ func TestScenario_payment_replaced(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Payment(payment.ID), `{"status":"Rejected"}`)
 	h.view("/payments/"+payment.ID, `{"status":"Rejected"}`)
-	h.expect(h.st.Refund(payment.ID+"-r"), `{"amount":1000}`)
-	h.view("/refunds/"+payment.ID+"-r", `{"amount":1000}`)
+	h.expect(h.st.Refund("pay-1-r"), `{"amount":1000}`)
+	h.view("/refunds/pay-1-r", `{"amount":1000}`)
 	h.events("PaymentRejected", "RefundRequested")
 }
 
@@ -1986,8 +1986,8 @@ func TestScenario_payment_double(t *testing.T) {
 	h.view("/payments/"+payment.ID, `{"status":"Rejected"}`)
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"Paid"}`)
 	h.view("/invoices/"+invoice.ID, `{"status":"Paid"}`)
-	h.expect(h.st.Refund(payment.ID+"-r"), `{"paymentId":"pay-2","amount":1000}`)
-	h.view("/refunds/"+payment.ID+"-r", `{"paymentId":"pay-2","amount":1000}`)
+	h.expect(h.st.Refund("pay-2-r"), `{"paymentId":"pay-2","amount":1000}`)
+	h.view("/refunds/pay-2-r", `{"paymentId":"pay-2","amount":1000}`)
 	h.events("PaymentRejected", "RefundRequested")
 }
 

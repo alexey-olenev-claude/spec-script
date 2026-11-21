@@ -42,8 +42,8 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
     if (name === 'input') return { text: '', input: true };
     if (name === 'actor') return { text: '' };
     if (lambdaVars.has(name)) return { model: lambdaVars.get(name), text: named ? `*${name}*` : '' };
-    if (ctx?.guard) {
-      const pr = ir?.aggregates[ctx.agg]?.views?.[ctx.cmd!]?.relations?.[name];
+    if (ctx?.cmd && (ctx.guard || !ctx.view)) {   // связь по параметру: проверка представления, фабрика
+      const pr = cmdOf()?.relations?.[name];
       if (pr && !pr.many) return { model: pr.aggregate, text: labelOf(ir, `${ctx.agg}.${ctx.cmd}.${pr.param}`, pr.param) };
     }
     const rel = ir?.aggregates[ctx!.agg]?.relations?.[name];

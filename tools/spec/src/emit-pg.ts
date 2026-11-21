@@ -9,11 +9,11 @@
 
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { pascal } from './cel-go.ts';
+import { pascal, goEnum } from './cel-go.ts';
 import { writeTemplates } from './templates.ts';
 import { buildRel, loadProfile, projectOf, RUNTIME, type Column, type Table } from './rel.ts';
 const MOD = projectOf().module;
-import { schemaSQL } from './ddl.ts';
+import { schemaSQL, uniqueName } from './ddl.ts';
 import { sqlFilter } from './sql-filter.ts';
 
 process.on('uncaughtException', e => { console.error(`✖ ${e.message}`); process.exit(1); });
@@ -57,7 +57,7 @@ function toRow(c: Column, v: string): string {
 function fromRow(c: Column, r: string): string {
   const x = `${r}.${goName(c.name)}`;
   if (c.kind === 'date') return c.nullable ? `dateStrPtr(${x})` : `dateStr(${x})`;
-  if (c.enum) return c.nullable ? `enumPtr[domain.${c.enum}](${x})` : `domain.${c.enum}(${x})`;
+  if (c.enum) return c.nullable ? `enumPtr[domain.${goEnum(ir, c.enum)}](${x})` : `domain.${goEnum(ir, c.enum)}(${x})`;
   return x;
 }
 for (const t of rel.tables) for (const c of t.columns)
@@ -92,7 +92,7 @@ for (const t of roots) {
   for (const l of lists) {
     const v = lowerFirst(pascal(l.field!)), F = pascal(l.field!);
     const elem = l.elem!.model ? `domain.${l.elem!.model}{${l.columns.map(c => `${c.path.map(pascal).join('.')}: ${fromRow(c, 'e')}`).join(', ')}}` : fromRow(l.columns[0], 'e');
-    const elemType = l.elem!.model ? `domain.${l.elem!.model}` : l.elem!.enum ? `domain.${l.elem!.enum}` : rowGo(l.columns[0]);
+    const elemType = l.elem!.model ? `domain.${l.elem!.model}` : l.elem!.enum ? `domain.${goEnum(ir, l.elem!.enum)}` : rowGo(l.columns[0]);
     rows += `\tx.${F} = make([]${elemType}, 0, len(${v}))\n\tfor _, e := range ${v} {\n\t\tx.${F} = append(x.${F}, ${elem})\n\t}\n`;
   }
   rows += `\treturn x\n}\n\n`;
@@ -108,7 +108,7 @@ const allGo = (t: Table) => [
 ];
 const params = (n: number, from = 1) => Array.from({ length: n }, (_, i) => `$${i + from}`).join(', ');
 
-let st = `package pg\n\nimport (\n\t"context"\n\t"encoding/json"\n\t"errors"\n\t"time"\n\n\t"github.com/jackc/pgx/v5"\n\t"github.com/jackc/pgx/v5/pgxpool"\n\n\t"${MOD}/domain"\n\t"${RUNTIME}/specrt"\n)\n\n`;
+let st = `package pg\n\nimport (\n\t"context"\n\t"encoding/json"\n\t"errors"\n\t"time"\n\n\t"github.com/jackc/pgx/v5"\n\t"github.com/jackc/pgx/v5/pgconn"\n\t"github.com/jackc/pgx/v5/pgxpool"\n\n\t"${MOD}/domain"\n\t"${RUNTIME}/specrt"\n)\n\n`;
 st += `// Store — UnitOfWork на Postgres: одна команда — одна транзакция, события — в outbox той же транзакции.\ntype Store struct{ db *pgxpool.Pool }\n\nfunc New(db *pgxpool.Pool) *Store { return &Store{db: db} }\n\n// DB — пул соединений (для Relay и миграций).\nfunc (s *Store) DB() *pgxpool.Pool { return s.db }\n\n`;
 st += `func (s *Store) Do(ctx context.Context, fn func(domain.Store) error) error {\n\ttx, err := s.db.Begin(ctx)\n\tif err != nil {\n\t\treturn err\n\t}\n\tdefer tx.Rollback(ctx)\n\tif err := fn(&txStore{tx: tx}); err != nil {\n\t\treturn err\n\t}\n\treturn tx.Commit(ctx)\n}\n\n`;
 st += `// txStore — репозитории внутри транзакции.\ntype txStore struct{ tx pgx.Tx }\n\n`;
@@ -146,12 +146,12 @@ for (const t of roots) {
   st += `\trow${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;
   const set = nonId.map((c, i) => `${c.name} = $${i + 2}`).join(', ');
   st += `\ttag, err := r.t.tx.Exec(ctx, ${q(`UPDATE ${t.name} SET ${set}, version = version + 1 WHERE id = $1 AND version = $${nonId.length + 2}`)}, row.ID, ${nonId.map(c => `row.${goName(c.name)}`).join(', ')}, x.Version)\n`;
-  st += `\tif err != nil {\n\t\treturn err\n\t}\n\tif tag.RowsAffected() == 0 {\n\t\treturn specrt.ErrConflict\n\t}\n\tx.Version++\n`;
+  st += `\tif err != nil {\n\t\treturn pgErr(err)\n\t}\n\tif tag.RowsAffected() == 0 {\n\t\treturn specrt.ErrConflict\n\t}\n\tx.Version++\n`;
   for (const l of lists) st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`DELETE FROM ${l.name} WHERE ${l.parentColumn} = $1`)}, x.ID); err != nil {\n\t\treturn err\n\t}\n`;
   st += `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')})\n}\n\n`;
   // Create
   st += `func (r ${R}) Create(ctx context.Context, x *domain.${A}) error {\n\trow${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;
-  st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`INSERT INTO ${t.name} (${mapped(t).map(c => c.name).join(', ')}, version) VALUES (${params(mapped(t).length + 1)})`)}, ${mapped(t).map(c => `row.${goName(c.name)}`).join(', ')}, row.Version); err != nil {\n\t\treturn err\n\t}\n`;
+  st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`INSERT INTO ${t.name} (${mapped(t).map(c => c.name).join(', ')}, version) VALUES (${params(mapped(t).length + 1)})`)}, ${mapped(t).map(c => `row.${goName(c.name)}`).join(', ')}, row.Version); err != nil {\n\t\treturn pgErr(err)\n\t}\n`;
   st += `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')})\n}\n\n`;
   // дочерние строки
   st += `func insert${A}Lists(ctx context.Context, tx pgx.Tx${lists.map(l => `, ${lowerFirst(pascal(l.field!))} []${rowType(l)}`).join('')}) error {\n`;
@@ -160,6 +160,13 @@ for (const t of roots) {
     st += `\tfor _, e := range ${v} {\n\t\tif _, err := tx.Exec(ctx, ${q(`INSERT INTO ${l.name} (${allCols(l).join(', ')}) VALUES (${params(allCols(l).length)})`)}, ${allGo(l).map(f => `e.${f}`).join(', ')}); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n`;
   }
   st += `\treturn nil\n}\n\n`;
+}
+// нарушение уникальности — ошибка модели (одновременные записи: вторая получает её), а не 500
+{
+  const cases = roots.flatMap(t => [
+    `\tcase ${q(t.name + '_pkey')}:\n\t\treturn specrt.ErrAlreadyExists`,
+    ...(t.unique ?? []).map(u => `\tcase ${q(uniqueName(t.name, u.columns))}:\n\t\treturn domain.Err${u.error}`)]);
+  st += `// pgErr: нарушение уникального индекса (23505) — доменная ошибка: id занят или @unique.\nfunc pgErr(err error) error {\n\tvar pe *pgconn.PgError\n\tif !errors.As(err, &pe) || pe.Code != "23505" {\n\t\treturn err\n\t}\n\tswitch pe.ConstraintName {\n${cases.join('\n')}\n\t}\n\treturn err\n}\n\n`;
 }
 st += `type outbox struct{ tx pgx.Tx }\n\nfunc (o outbox) Add(ctx context.Context, events []specrt.Event) error {\n\tfor _, e := range events {\n\t\tdata, err := json.Marshal(e.Data)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t\tif _, err := o.tx.Exec(ctx, "INSERT INTO outbox (name, aggregate, aggregate_id, data) VALUES ($1, $2, $3, $4)", e.Name, e.Aggregate, e.ID, data); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn nil\n}\n\n`;
 st += `// ---------- значения ----------\n\nconst dateLayout = "2006-01-02"\n\n`;
@@ -196,7 +203,20 @@ for (const f of migs) {
   mg += `\t{Version: ${Number(f.slice(0, 4))}, Name: ${q(f.slice(5, -4))}, SQL: \`${body}\`},\n`;
 }
 mg += `}\n`;
-const goFiles = { 'zz_rows.go': rows, 'zz_store.go': st, 'zz_testing.go': fx, 'zz_migrations.go': mg };
+// @unique: две одновременные записи с одним значением — одна проходит, другая получает ошибку модели
+let ut = '';
+for (const t of roots) for (const u of ir.aggregates[t.aggregate].unique ?? []) {
+  const A = t.aggregate, a = ir.aggregates[A], f = u.field;
+  if (a.fields[f].optional) continue;   // у образца значения может не быть
+  const initial = `domain.${goEnum(ir, a.fields[a.stateField].enum)}${a.initial}`;
+  ut += `func TestUnique_${A}_${f}(t *testing.T) {\n\turl := os.Getenv("SPEC_PG_URL")\n\tif url == "" {\n\t\tt.Skip("нет SPEC_PG_URL")\n\t}\n\tf := ForTest(t, url)\n\tctx := context.Background()\n\terrs := make(chan error, 2)\n` +
+    `\tfor _, id := range []string{"u-1", "u-2"} {\n\t\tgo func() {\n\t\t\tx := domain.Sample${A}(${initial}) // одно значение ${f} у обоих\n\t\t\tx.ID = id\n` +
+    `\t\t\terrs <- f.Do(ctx, func(st domain.Store) error {\n\t\t\t\tif _, err := st.(*txStore).tx.Exec(ctx, "SET LOCAL session_replication_role = replica"); err != nil {\n\t\t\t\t\treturn err\n\t\t\t\t}\n\t\t\t\treturn st.${plural(A)}().Create(ctx, x)\n\t\t\t})\n\t\t}()\n\t}\n` +
+    `\tok, taken := 0, 0\n\tfor range 2 {\n\t\tswitch err := <-errs; {\n\t\tcase err == nil:\n\t\t\tok++\n\t\tcase errors.Is(err, domain.Err${u.error}):\n\t\t\ttaken++\n\t\tdefault:\n\t\t\tt.Fatal(err)\n\t\t}\n\t}\n` +
+    `\tif ok != 1 || taken != 1 {\n\t\tt.Fatalf("успешно %d, ${u.error} %d — ожидалось 1 и 1", ok, taken)\n\t}\n}\n\n`;
+}
+const goFiles: Record<string, string> = { 'zz_rows.go': rows, 'zz_store.go': st, 'zz_testing.go': fx, 'zz_migrations.go': mg };
+if (ut) goFiles['zz_unique_test.go'] = `package pg\n\nimport (\n\t"context"\n\t"errors"\n\t"os"\n\t"testing"\n\n\t"${MOD}/domain"\n)\n\n` + ut;
 // импорты без использования (модель без агрегатов, без дат) убираются: Go их не допускает
 function pruneImports(src: string): string {
   return src.replace(/^import \(\n([\s\S]*?)\n\)/m, (_, block: string) => {

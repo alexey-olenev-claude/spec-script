@@ -1,4 +1,4 @@
-<!-- Сгенерировано из spec/invoice.scenarios.yaml. Не редактировать. -->
+<!-- Сгенерировано из spec/invoice.scenarios.yaml и модели (названия — @label). Не редактировать. -->
 
 # Счёт: выставление и оплата
 
@@ -11,34 +11,34 @@
 <a id="sc-edit-add-line"></a>**Добавить строку в черновик**
 
 ```
-given: Invoice { status: Draft, lines: [] }
-when:  AddLine { product: Консультация, amount: 1000 } by Accountant
-then:  Invoice { status: Draft, lines: [ { product: Консультация, amount: 1000 } ] }
-       + LineAdded { invoiceId: inv-1, product: Консультация, amount: 1000 }
+Дано:   счёт «черновик» { строки: [] }
+Когда:  бухгалтер — Добавить строку { товар или услуга: Консультация, сумма: 1000 }
+Тогда:  счёт «черновик» { строки: [{ товар или услуга: Консультация, сумма строки: 1000 }] }
+        + событие «Строка добавлена» { счёт: inv-1, товар или услуга: Консультация, сумма: 1000 }
 ```
 
 <a id="sc-edit-issued"></a>**В выставленный счёт строку не добавить** — Выставленный счёт уже у клиента. Чтобы изменить его, нужно выставить замену.
 
 ```
-given: Invoice { status: Issued }
-when:  AddLine { product: Доработка, amount: 500 } by Accountant
-then:  error InvoiceLocked
+Дано:   счёт «выставлен»
+Когда:  бухгалтер — Добавить строку { товар или услуга: Доработка, сумма: 500 }
+Тогда:  отказ «Счёт не редактируется»
 ```
 
 <a id="sc-edit-overdue"></a>**В просроченный счёт строку не добавить**
 
 ```
-given: Invoice { status: Overdue }
-when:  AddLine { product: Доработка, amount: 500 } by Accountant
-then:  error InvoiceLocked
+Дано:   счёт «просрочен»
+Когда:  бухгалтер — Добавить строку { товар или услуга: Доработка, сумма: 500 }
+Тогда:  отказ «Счёт не редактируется»
 ```
 
 <a id="sc-edit-partially-paid"></a>**В частично оплаченный счёт строку не добавить**
 
 ```
-given: Invoice { status: PartiallyPaid }
-when:  AddLine { product: Доработка, amount: 500 } by Accountant
-then:  error InvoiceLocked
+Дано:   счёт «частично оплачен»
+Когда:  бухгалтер — Добавить строку { товар или услуга: Доработка, сумма: 500 }
+Тогда:  отказ «Счёт не редактируется»
 ```
 
 ## Скидка
@@ -48,110 +48,110 @@ then:  error InvoiceLocked
 <a id="sc-discount-amount"></a>**Скидка суммой в черновике**
 
 ```
-given: Invoice { status: Draft }
-when:  SetDiscount { kind: Amount, value: 200 } by Accountant
-then:  Invoice { status: Draft, discountKind: Amount, discountValue: 200 }
-       + DiscountSet { discountKind: Amount, discountValue: 200 }
+Дано:   счёт «черновик»
+Когда:  бухгалтер — Назначить скидку { вид скидки: суммой, размер скидки: 200 }
+Тогда:  счёт «черновик» { вид скидки: суммой, размер скидки: 200 }
+        + событие «Скидка назначена» { вид скидки: суммой, размер скидки: 200 }
 ```
 
 <a id="sc-discount-percent"></a>**Процентная скидка заменяет скидку суммой** — Скидка у счёта одна — новая заменяет прежнюю.
 
 ```
-given: Invoice { status: Draft, discountKind: Amount, discountValue: 200 }
-when:  SetDiscount { kind: Percent, value: 10 } by Accountant
-then:  Invoice { status: Draft, discountKind: Percent, discountValue: 10 }
-       + DiscountSet
+Дано:   счёт «черновик» { вид скидки: суммой, размер скидки: 200 }
+Когда:  бухгалтер — Назначить скидку { вид скидки: процентом, размер скидки: 10 }
+Тогда:  счёт «черновик» { вид скидки: процентом, размер скидки: 10 }
+        + событие «Скидка назначена»
 ```
 
 <a id="sc-discount-amount-replaces-percent"></a>**Скидка суммой заменяет процентную**
 
 ```
-given: Invoice { status: Draft, discountKind: Percent, discountValue: 10 }
-when:  SetDiscount { kind: Amount, value: 300 } by Accountant
-then:  Invoice { status: Draft, discountKind: Amount, discountValue: 300 }
-       + DiscountSet
+Дано:   счёт «черновик» { вид скидки: процентом, размер скидки: 10 }
+Когда:  бухгалтер — Назначить скидку { вид скидки: суммой, размер скидки: 300 }
+Тогда:  счёт «черновик» { вид скидки: суммой, размер скидки: 300 }
+        + событие «Скидка назначена»
 ```
 
 <a id="sc-discount-remove"></a>**Скидка 0 убирает скидку**
 
 ```
-given: Invoice { status: Draft, discountKind: Percent, discountValue: 10 }
-when:  SetDiscount { kind: Amount, value: 0 } by Accountant
-then:  Invoice { status: Draft, discountKind: None, discountValue: 0 }
-       + DiscountSet
+Дано:   счёт «черновик» { вид скидки: процентом, размер скидки: 10 }
+Когда:  бухгалтер — Назначить скидку { вид скидки: суммой, размер скидки: 0 }
+Тогда:  счёт «черновик» { вид скидки: нет, размер скидки: 0 }
+        + событие «Скидка назначена»
 ```
 
 <a id="sc-discount-remove-none"></a>**Убрать скидку явно**
 
 ```
-given: Invoice { status: Draft, discountKind: Amount, discountValue: 200 }
-when:  SetDiscount { kind: None, value: 0 } by Accountant
-then:  Invoice { status: Draft, discountKind: None, discountValue: 0 }
-       + DiscountSet
+Дано:   счёт «черновик» { вид скидки: суммой, размер скидки: 200 }
+Когда:  бухгалтер — Назначить скидку { вид скидки: нет, размер скидки: 0 }
+Тогда:  счёт «черновик» { вид скидки: нет, размер скидки: 0 }
+        + событие «Скидка назначена»
 ```
 
 <a id="sc-discount-none-with-value"></a>**Без вида скидки значение должно быть 0**
 
 ```
-given: Invoice { status: Draft }
-when:  SetDiscount { kind: None, value: 100 } by Accountant
-then:  error InvalidDiscount
+Дано:   счёт «черновик»
+Когда:  бухгалтер — Назначить скидку { вид скидки: нет, размер скидки: 100 }
+Тогда:  отказ «Неверная скидка»
 ```
 
 <a id="sc-discount-too-large"></a>**Скидка больше суммы строк запрещена**
 
 ```
-given: Invoice { status: Draft }
-when:  SetDiscount { kind: Amount, value: 1500 } by Accountant
-then:  error DiscountTooLarge
+Дано:   счёт «черновик»
+Когда:  бухгалтер — Назначить скидку { вид скидки: суммой, размер скидки: 1500 }
+Тогда:  отказ «Скидка больше суммы строк»
 ```
 
 <a id="sc-discount-negative"></a>**Отрицательная скидка запрещена**
 
 ```
-given: Invoice { status: Draft }
-when:  SetDiscount { kind: Amount, value: -100 } by Accountant
-then:  error InvalidDiscount
+Дано:   счёт «черновик»
+Когда:  бухгалтер — Назначить скидку { вид скидки: суммой, размер скидки: -100 }
+Тогда:  отказ «Неверная скидка»
 ```
 
 <a id="sc-discount-percent-over-100"></a>**Скидка больше 100% запрещена**
 
 ```
-given: Invoice { status: Draft }
-when:  SetDiscount { kind: Percent, value: 150 } by Accountant
-then:  error InvalidDiscount
+Дано:   счёт «черновик»
+Когда:  бухгалтер — Назначить скидку { вид скидки: процентом, размер скидки: 150 }
+Тогда:  отказ «Неверная скидка»
 ```
 
 <a id="sc-discount-percent-negative"></a>**Отрицательный процент запрещён**
 
 ```
-given: Invoice { status: Draft }
-when:  SetDiscount { kind: Percent, value: -5 } by Accountant
-then:  error InvalidDiscount
+Дано:   счёт «черновик»
+Когда:  бухгалтер — Назначить скидку { вид скидки: процентом, размер скидки: -5 }
+Тогда:  отказ «Неверная скидка»
 ```
 
 <a id="sc-discount-issued"></a>**В выставленном счёте скидку не назначить** — Выставленный счёт уже у клиента — его не меняют, как и строки.
 
 ```
-given: Invoice { status: Issued }
-when:  SetDiscount { kind: Amount, value: 200 } by Accountant
-then:  error InvoiceLocked
+Дано:   счёт «выставлен»
+Когда:  бухгалтер — Назначить скидку { вид скидки: суммой, размер скидки: 200 }
+Тогда:  отказ «Счёт не редактируется»
 ```
 
 <a id="sc-discount-partially-paid"></a>**В частично оплаченном счёте скидку не назначить**
 
 ```
-given: Invoice { status: PartiallyPaid }
-when:  SetDiscount { kind: Percent, value: 10 } by Accountant
-then:  error InvoiceLocked
+Дано:   счёт «частично оплачен»
+Когда:  бухгалтер — Назначить скидку { вид скидки: процентом, размер скидки: 10 }
+Тогда:  отказ «Счёт не редактируется»
 ```
 
 <a id="sc-discount-overdue"></a>**В просроченном счёте скидку не назначить**
 
 ```
-given: Invoice { status: Overdue }
-when:  SetDiscount { kind: Amount, value: 200 } by Accountant
-then:  error InvoiceLocked
+Дано:   счёт «просрочен»
+Когда:  бухгалтер — Назначить скидку { вид скидки: суммой, размер скидки: 200 }
+Тогда:  отказ «Счёт не редактируется»
 ```
 
 ## Выставление
@@ -161,107 +161,97 @@ then:  error InvoiceLocked
 <a id="sc-issue-happy"></a>**Выставить счёт со строками**
 
 ```
-given: Invoice { status: Draft, lines: [ { product: Консультация, amount: 1000 } ] }
-when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
-then:  Invoice { status: Issued, dueDate: 2026-12-01 }
-       + InvoiceIssued
-       + InvoiceMailRequested
+Дано:   счёт «черновик» { строки: [{ товар или услуга: Консультация, сумма строки: 1000 }] }
+Когда:  бухгалтер — Выставить счёт { срок оплаты: 2026-12-01 }
+Тогда:  счёт «выставлен» { срок оплаты: 2026-12-01 }
+        + событие «Счёт выставлен»
+        + событие «Нужно отправить счёт»
 ```
 
 <a id="sc-issue-partial"></a>**Выставить счёт с рассрочкой**
 
 ```
-given: Invoice { status: Draft }
-when:  IssueInvoice { dueDate: 2026-12-01, allowPartial: true } by Accountant
-then:  Invoice { status: Issued, allowPartial: true, paidAmount: 0 }
-       + InvoiceIssued
-       + InvoiceMailRequested
+Дано:   счёт «черновик»
+Когда:  бухгалтер — Выставить счёт { срок оплаты: 2026-12-01, оплата частями: да }
+Тогда:  счёт «выставлен» { оплата частями: да, оплачено: 0 }
+        + событие «Счёт выставлен»
+        + событие «Нужно отправить счёт»
 ```
 
 <a id="sc-issue-empty"></a>**Нельзя выставить пустой счёт** — Пустой счёт нельзя провести в бухгалтерии.
 
 ```
-given: Invoice { status: Draft, lines: [] }
-when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
-then:  error InvoiceEmpty
+Дано:   счёт «черновик» { строки: [] }
+Когда:  бухгалтер — Выставить счёт { срок оплаты: 2026-12-01 }
+Тогда:  отказ «Нет строк»
 ```
 
 <a id="sc-issue-with-discount"></a>**Выставить счёт со скидкой**
 
 ```
-given: Invoice { status: Draft, discountKind: Amount, discountValue: 200 }
-when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
-then:  Invoice {
-  status: Issued,
-  discountKind: Amount,
-  discountValue: 200,
-  dueDate: 2026-12-01
-}
-       + InvoiceIssued { invoiceId: inv-1, total: 800, dueDate: 2026-12-01, allowPartial: false }
-       + InvoiceMailRequested
+Дано:   счёт «черновик» { вид скидки: суммой, размер скидки: 200 }
+Когда:  бухгалтер — Выставить счёт { срок оплаты: 2026-12-01 }
+Тогда:  счёт «выставлен» { вид скидки: суммой, размер скидки: 200, срок оплаты: 2026-12-01 }
+        + событие «Счёт выставлен» { счёт: inv-1, к оплате: 800, срок оплаты: 2026-12-01, оплата частями: нет }
+        + событие «Нужно отправить счёт»
 ```
 
 <a id="sc-issue-fixed-discount-partial"></a>**Со скидкой суммой рассрочку не разрешить** — Скидка суммой даётся только при оплате целиком.
 
 ```
-given: Invoice { status: Draft, discountKind: Amount, discountValue: 200 }
-when:  IssueInvoice { dueDate: 2026-12-01, allowPartial: true } by Accountant
-then:  error FixedDiscountNoPartial
+Дано:   счёт «черновик» { вид скидки: суммой, размер скидки: 200 }
+Когда:  бухгалтер — Выставить счёт { срок оплаты: 2026-12-01, оплата частями: да }
+Тогда:  отказ «Скидка суммой и оплата частями»
 ```
 
 <a id="sc-issue-percent-discount-partial"></a>**С процентной скидкой рассрочка разрешена**
 
 ```
-given: Invoice { status: Draft, discountKind: Percent, discountValue: 10 }
-when:  IssueInvoice { dueDate: 2026-12-01, allowPartial: true } by Accountant
-then:  Invoice {
-  status: Issued,
-  allowPartial: true,
-  discountKind: Percent,
-  discountValue: 10
-}
-       + InvoiceIssued
-       + InvoiceMailRequested
+Дано:   счёт «черновик» { вид скидки: процентом, размер скидки: 10 }
+Когда:  бухгалтер — Выставить счёт { срок оплаты: 2026-12-01, оплата частями: да }
+Тогда:  счёт «выставлен» { оплата частями: да, вид скидки: процентом, размер скидки: 10 }
+        + событие «Счёт выставлен»
+        + событие «Нужно отправить счёт»
 ```
 
 <a id="sc-issue-zero-total"></a>**Счёт на ноль после скидки не выставить** — Выставлять клиенту нечего — такой счёт отменяют, а не выставляют.
 
 ```
-given: Invoice { status: Draft, discountKind: Percent, discountValue: 100 }
-when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
-then:  error InvoiceZeroTotal
+Дано:   счёт «черновик» { вид скидки: процентом, размер скидки: 100 }
+Когда:  бухгалтер — Выставить счёт { срок оплаты: 2026-12-01 }
+Тогда:  отказ «К оплате — ноль»
 ```
 
 <a id="sc-issue-zero-total-amount"></a>**Скидка суммой на весь счёт — выставить нельзя**
 
 ```
-given: Invoice { status: Draft, discountKind: Amount, discountValue: 1000 }
-when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
-then:  error InvoiceZeroTotal
+Дано:   счёт «черновик» { вид скидки: суммой, размер скидки: 1000 }
+Когда:  бухгалтер — Выставить счёт { срок оплаты: 2026-12-01 }
+Тогда:  отказ «К оплате — ноль»
 ```
 
 <a id="sc-issue-again"></a>**Повторно выставить нельзя** — Для повторного выставления есть замена.
 
 ```
-given: Invoice { status: Issued }
-when:  IssueInvoice { dueDate: 2027-01-15 } by Accountant
-then:  error AlreadyIssued
+Дано:   счёт «выставлен»
+Когда:  бухгалтер — Выставить счёт { срок оплаты: 2027-01-15 }
+Тогда:  отказ «Уже выставлен»
 ```
 
 <a id="sc-issue-again-partially-paid"></a>**Повторно выставить частично оплаченный нельзя**
 
 ```
-given: Invoice { status: PartiallyPaid }
-when:  IssueInvoice { dueDate: 2027-01-15 } by Accountant
-then:  error AlreadyIssued
+Дано:   счёт «частично оплачен»
+Когда:  бухгалтер — Выставить счёт { срок оплаты: 2027-01-15 }
+Тогда:  отказ «Уже выставлен»
 ```
 
 <a id="sc-issue-again-overdue"></a>**Повторно выставить просроченный нельзя**
 
 ```
-given: Invoice { status: Overdue }
-when:  IssueInvoice { dueDate: 2027-01-15 } by Accountant
-then:  error AlreadyIssued
+Дано:   счёт «просрочен»
+Когда:  бухгалтер — Выставить счёт { срок оплаты: 2027-01-15 }
+Тогда:  отказ «Уже выставлен»
 ```
 
 ## Замена
@@ -271,134 +261,98 @@ then:  error AlreadyIssued
 <a id="sc-replace-overdue"></a>**Заменить просроченный счёт** — Клиент не оплатил вовремя — выставляем новый счёт с новым сроком.
 
 ```
-given: Invoice { status: Overdue }
-when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
-then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
-       + создан Invoice { status: Issued, replaces: inv-1, dueDate: 2027-01-15 }
-       + InvoiceReplaced
-       + InvoiceIssued
-       + InvoiceMailRequested
+Дано:   счёт «просрочен»
+Когда:  бухгалтер — Заменить счёт { новый срок оплаты: 2027-01-15 }
+Тогда:  счёт «отменён» { заменён счётом: inv-1-r, причина отмены: заменён }
+        + создан: счёт «выставлен» { заменяет счёт: inv-1, срок оплаты: 2027-01-15 }
+        + событие «Счёт заменён»
+        + событие «Счёт выставлен»
+        + событие «Нужно отправить счёт»
 ```
 
 <a id="sc-replace-with-payments"></a>**Замена частично оплаченного просроченного счёта** — Новый счёт на полную сумму, уже полученные 400 засчитываются в него.
 
 ```
-given: Invoice { status: Overdue, allowPartial: true, paidAmount: 400 }
-when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
-then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
-       + создан Invoice {
-  status: PartiallyPaid,
-  replaces: inv-1,
-  paidAmount: 400,
-  allowPartial: true,
-  dueDate: 2027-01-15
-}
-       + InvoiceReplaced
-       + InvoiceIssued { invoiceId: inv-1-r, total: 1000, allowPartial: true }
-       + InvoiceMailRequested
+Дано:   счёт «просрочен» { оплата частями: да, оплачено: 400 }
+Когда:  бухгалтер — Заменить счёт { новый срок оплаты: 2027-01-15 }
+Тогда:  счёт «отменён» { заменён счётом: inv-1-r, причина отмены: заменён }
+        + создан: счёт «частично оплачен» { заменяет счёт: inv-1, оплачено: 400, оплата частями: да, срок оплаты: 2027-01-15 }
+        + событие «Счёт заменён»
+        + событие «Счёт выставлен» { счёт: inv-1-r, к оплате: 1000, оплата частями: да }
+        + событие «Нужно отправить счёт»
 ```
 
 <a id="sc-replace-discount-kept"></a>**Скидка переходит в замену** — Клиенту обещана скидка — замена из-за срока её не отменяет.
 
 ```
-given: Invoice { status: Overdue, discountKind: Amount, discountValue: 200 }
-when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
-then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
-       + создан Invoice {
-  status: Issued,
-  replaces: inv-1,
-  discountKind: Amount,
-  discountValue: 200,
-  dueDate: 2027-01-15
-}
-       + InvoiceReplaced { invoiceId: inv-1, replacedBy: inv-1-r }
-       + InvoiceIssued { invoiceId: inv-1-r, total: 800, dueDate: 2027-01-15 }
-       + InvoiceMailRequested
+Дано:   счёт «просрочен» { вид скидки: суммой, размер скидки: 200 }
+Когда:  бухгалтер — Заменить счёт { новый срок оплаты: 2027-01-15 }
+Тогда:  счёт «отменён» { заменён счётом: inv-1-r, причина отмены: заменён }
+        + создан: счёт «выставлен» { заменяет счёт: inv-1, вид скидки: суммой, размер скидки: 200, срок оплаты: 2027-01-15 }
+        + событие «Счёт заменён» { счёт: inv-1, заменён счётом: inv-1-r }
+        + событие «Счёт выставлен» { счёт: inv-1-r, к оплате: 800, срок оплаты: 2027-01-15 }
+        + событие «Нужно отправить счёт»
 ```
 
 <a id="sc-replace-discount-percent-with-payments"></a>**Замена частично оплаченного счёта с процентной скидкой** — Строки 1000, скидка 10% — к оплате 900, получено 400. Новый счёт с той же скидкой, 400 засчитываются, к доплате те же 500.
 
 
 ```
-given: Invoice {
-  status: Overdue,
-  allowPartial: true,
-  discountKind: Percent,
-  discountValue: 10,
-  paidAmount: 400
-}
-when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
-then:  Invoice { status: Cancelled, replacedBy: inv-1-r, cancelReason: заменён }
-       + создан Invoice {
-  status: PartiallyPaid,
-  replaces: inv-1,
-  paidAmount: 400,
-  discountKind: Percent,
-  discountValue: 10
-}
-       + InvoiceReplaced
-       + InvoiceIssued
-       + InvoiceMailRequested
+Дано:   счёт «просрочен» { оплата частями: да, вид скидки: процентом, размер скидки: 10, оплачено: 400 }
+Когда:  бухгалтер — Заменить счёт { новый срок оплаты: 2027-01-15 }
+Тогда:  счёт «отменён» { заменён счётом: inv-1-r, причина отмены: заменён }
+        + создан: счёт «частично оплачен» { заменяет счёт: inv-1, оплачено: 400, вид скидки: процентом, размер скидки: 10 }
+        + событие «Счёт заменён»
+        + событие «Счёт выставлен»
+        + событие «Нужно отправить счёт»
 ```
 
 <a id="sc-replace-discount-chain"></a>**При повторной замене скидка переходит дальше**
 
 ```
-given: Invoice {
-  id: inv-1-r,
-  status: Overdue,
-  replaces: inv-1,
-  discountKind: Percent,
-  discountValue: 10
-}
-when:  ReplaceInvoice { dueDate: 2027-02-15 } by Accountant
-then:  Invoice { status: Cancelled, replacedBy: inv-1-r-r, cancelReason: заменён }
-       + создан Invoice {
-  status: Issued,
-  replaces: inv-1-r,
-  discountKind: Percent,
-  discountValue: 10,
-  dueDate: 2027-02-15
-}
-       + InvoiceReplaced
-       + InvoiceIssued
-       + InvoiceMailRequested
+Дано:   счёт «просрочен» { номер: inv-1-r, заменяет счёт: inv-1, вид скидки: процентом, размер скидки: 10 }
+Когда:  бухгалтер — Заменить счёт { новый срок оплаты: 2027-02-15 }
+Тогда:  счёт «отменён» { заменён счётом: inv-1-r-r, причина отмены: заменён }
+        + создан: счёт «выставлен» { заменяет счёт: inv-1-r, вид скидки: процентом, размер скидки: 10, срок оплаты: 2027-02-15 }
+        + событие «Счёт заменён»
+        + событие «Счёт выставлен»
+        + событие «Нужно отправить счёт»
 ```
 
 <a id="sc-replace-partially-paid"></a>**Частично оплаченный счёт до срока заменить нельзя**
 
 ```
-given: Invoice { status: PartiallyPaid }
-when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
-then:  error NotOverdue
+Дано:   счёт «частично оплачен»
+Когда:  бухгалтер — Заменить счёт { новый срок оплаты: 2027-01-15 }
+Тогда:  отказ «Не просрочен»
 ```
 
 <a id="sc-replace-issued"></a>**Выставленный счёт заменить нельзя** — По нему в этот момент может идти оплата.
 
 ```
-given: Invoice { status: Issued }
-when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
-then:  error NotOverdue
+Дано:   счёт «выставлен»
+Когда:  бухгалтер — Заменить счёт { новый срок оплаты: 2027-01-15 }
+Тогда:  отказ «Не просрочен»
 ```
 
 <a id="sc-replace-draft"></a>**Черновик заменить нельзя** — Черновик можно просто отредактировать.
 
 ```
-given: Invoice { status: Draft }
-when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
-then:  error NotOverdue
+Дано:   счёт «черновик»
+Когда:  бухгалтер — Заменить счёт { новый срок оплаты: 2027-01-15 }
+Тогда:  отказ «Не просрочен»
 ```
 
 <a id="sc-replace-chain"></a>**Просроченную замену можно заменить снова**
 
 ```
-given: Invoice { id: inv-1-r, status: Overdue, replaces: inv-1 }
-when:  ReplaceInvoice { dueDate: 2027-02-15 } by Accountant
-then:  Invoice { status: Cancelled, replacedBy: inv-1-r-r, cancelReason: заменён }
-       + создан Invoice { status: Issued, replaces: inv-1-r, dueDate: 2027-02-15 }
-       + InvoiceReplaced
-       + InvoiceIssued
-       + InvoiceMailRequested
+Дано:   счёт «просрочен» { номер: inv-1-r, заменяет счёт: inv-1 }
+Когда:  бухгалтер — Заменить счёт { новый срок оплаты: 2027-02-15 }
+Тогда:  счёт «отменён» { заменён счётом: inv-1-r-r, причина отмены: заменён }
+        + создан: счёт «выставлен» { заменяет счёт: inv-1-r, срок оплаты: 2027-02-15 }
+        + событие «Счёт заменён»
+        + событие «Счёт выставлен»
+        + событие «Нужно отправить счёт»
 ```
 
 ## Оплата
@@ -408,104 +362,95 @@ then:  Invoice { status: Cancelled, replacedBy: inv-1-r-r, cancelReason: зам�
 <a id="sc-pay-full"></a>**Полная оплата**
 
 ```
-given: Invoice { status: Issued }
-when:  ApplyPayment { amount: 1000 } by System
-then:  Invoice { status: Paid, paidAmount: 1000 }
-       + InvoicePaid
+Дано:   счёт «выставлен»
+Когда:  система — Зачислить оплату { сумма: 1000 }
+Тогда:  счёт «оплачен» { оплачено: 1000 }
+        + событие «Счёт оплачен»
 ```
 
 <a id="sc-pay-partial"></a>**Частичная оплата при рассрочке**
 
 ```
-given: Invoice { status: Issued, allowPartial: true }
-when:  ApplyPayment { amount: 400 } by System
-then:  Invoice { status: PartiallyPaid, paidAmount: 400 }
-       + InvoicePartiallyPaid { paidAmount: 400, remaining: 600 }
+Дано:   счёт «выставлен» { оплата частями: да }
+Когда:  система — Зачислить оплату { сумма: 400 }
+Тогда:  счёт «частично оплачен» { оплачено: 400 }
+        + событие «Счёт оплачен частично» { оплачено: 400, осталось оплатить: 600 }
 ```
 
 <a id="sc-pay-partial-more"></a>**Ещё одна частичная оплата**
 
 ```
-given: Invoice { status: PartiallyPaid, paidAmount: 400 }
-when:  ApplyPayment { amount: 200 } by System
-then:  Invoice { status: PartiallyPaid, paidAmount: 600 }
-       + InvoicePartiallyPaid
+Дано:   счёт «частично оплачен» { оплачено: 400 }
+Когда:  система — Зачислить оплату { сумма: 200 }
+Тогда:  счёт «частично оплачен» { оплачено: 600 }
+        + событие «Счёт оплачен частично»
 ```
 
 <a id="sc-pay-rest"></a>**Оплата остатка закрывает счёт**
 
 ```
-given: Invoice { status: PartiallyPaid, paidAmount: 400 }
-when:  ApplyPayment { amount: 600 } by System
-then:  Invoice { status: Paid, paidAmount: 1000 }
-       + InvoicePaid
+Дано:   счёт «частично оплачен» { оплачено: 400 }
+Когда:  система — Зачислить оплату { сумма: 600 }
+Тогда:  счёт «оплачен» { оплачено: 1000 }
+        + событие «Счёт оплачен»
 ```
 
 <a id="sc-pay-discount"></a>**Счёт со скидкой оплачивается суммой после скидки**
 
 ```
-given: Invoice { status: Issued, discountKind: Amount, discountValue: 200 }
-when:  ApplyPayment { amount: 800 } by System
-then:  Invoice { status: Paid, paidAmount: 800 }
-       + InvoicePaid
+Дано:   счёт «выставлен» { вид скидки: суммой, размер скидки: 200 }
+Когда:  система — Зачислить оплату { сумма: 800 }
+Тогда:  счёт «оплачен» { оплачено: 800 }
+        + событие «Счёт оплачен»
 ```
 
 <a id="sc-pay-discount-percent-rounding"></a>**Процентная скидка округляется вниз до копейки** — Строки 1000 + 333 = 1333, скидка 15% = 199,95 → 199. К оплате 1134.
 
 ```
-given: Invoice {
-  status: Issued,
-  lines:
-    [
-      { product: Консультация, amount: 1000 },
-      { product: Доработка, amount: 333 }
-    ],
-  discountKind: Percent,
-  discountValue: 15
-}
-when:  ApplyPayment { amount: 1134 } by System
-then:  Invoice { status: Paid, paidAmount: 1134 }
-       + InvoicePaid
+Дано:   счёт «выставлен» { строки: [{ товар или услуга: Консультация, сумма строки: 1000 }; { товар или услуга: Доработка, сумма строки: 333 }], вид скидки: процентом, размер скидки: 15 }
+Когда:  система — Зачислить оплату { сумма: 1134 }
+Тогда:  счёт «оплачен» { оплачено: 1134 }
+        + событие «Счёт оплачен»
 ```
 
 <a id="sc-pay-discount-overpay"></a>**Зачислить больше суммы после скидки нельзя**
 
 ```
-given: Invoice { status: Issued, discountKind: Amount, discountValue: 200 }
-when:  ApplyPayment { amount: 1000 } by System
-then:  error Overpayment
+Дано:   счёт «выставлен» { вид скидки: суммой, размер скидки: 200 }
+Когда:  система — Зачислить оплату { сумма: 1000 }
+Тогда:  отказ «Переплата»
 ```
 
 <a id="sc-pay-partial-not-allowed"></a>**Без рассрочки частичная оплата запрещена**
 
 ```
-given: Invoice { status: Issued, allowPartial: false }
-when:  ApplyPayment { amount: 400 } by System
-then:  error PartialNotAllowed
+Дано:   счёт «выставлен» { оплата частями: нет }
+Когда:  система — Зачислить оплату { сумма: 400 }
+Тогда:  отказ «Частями нельзя»
 ```
 
 <a id="sc-pay-overpay"></a>**Зачислить больше суммы счёта нельзя** — Переплату платёж возвращает сам — в счёт попадает только остаток.
 
 ```
-given: Invoice { status: PartiallyPaid, paidAmount: 400 }
-when:  ApplyPayment { amount: 700 } by System
-then:  error Overpayment
+Дано:   счёт «частично оплачен» { оплачено: 400 }
+Когда:  система — Зачислить оплату { сумма: 700 }
+Тогда:  отказ «Переплата»
 ```
 
 <a id="sc-pay-draft"></a>**Нельзя оплатить черновик**
 
 ```
-given: Invoice { status: Draft }
-when:  ApplyPayment { amount: 1000 } by System
-then:  error NotIssued
+Дано:   счёт «черновик»
+Когда:  система — Зачислить оплату { сумма: 1000 }
+Тогда:  отказ «Не выставлен»
 ```
 
 <a id="sc-pay-overdue"></a>**Просроченный счёт оплатить нельзя** — Просроченный счёт можно только заменить новым — так оплата не придёт по счёту, который в этот момент заменяют.
 
 ```
-given: Invoice { status: Overdue }
-when:  ApplyPayment { amount: 1000 } by System
-then:  error OverdueNotPayable
+Дано:   счёт «просрочен»
+Когда:  система — Зачислить оплату { сумма: 1000 }
+Тогда:  отказ «Просроченный не оплачивается»
 ```
 
 ## Пени за просрочку
@@ -515,287 +460,199 @@ then:  error OverdueNotPayable
 <a id="sc-penalty-accrue"></a>**Начислить пени за день просрочки** — Долг 1000 ₽ (100000 коп.) — 0,1% в день, 1 ₽.
 
 ```
-given: Invoice { status: Overdue, lines: [ { product: Консультация, amount: 100000 } ] }
-when:  AccruePenalty { day: 2026-12-02 } by System
-then:  Invoice { status: Overdue, penalty: 100, penaltyLast: 100, penaltyDate: 2026-12-02 }
-       + PenaltyAccrued { invoiceId: inv-1, day: 2026-12-02, penaltyLast: 100, penalty: 100 }
+Дано:   счёт «просрочен» { строки: [{ товар или услуга: Консультация, сумма строки: 100000 }] }
+Когда:  система — Начислить пени { день: 2026-12-02 }
+Тогда:  счёт «просрочен» { пени: 100, последнее начисление пеней: 100, день начисления пеней: 2026-12-02 }
+        + событие «Пени начислены» { счёт: inv-1, день: 2026-12-02, последнее начисление пеней: 100, пени: 100 }
 ```
 
 <a id="sc-penalty-accumulates"></a>**Пени копятся по дням**
 
 ```
-given: Invoice {
-  status: Overdue,
-  lines: [ { product: Консультация, amount: 100000 } ],
-  penalty: 300,
-  penaltyLast: 100,
-  penaltyDate: 2026-12-04
-}
-when:  AccruePenalty { day: 2026-12-05 } by System
-then:  Invoice { status: Overdue, penalty: 400, penaltyLast: 100, penaltyDate: 2026-12-05 }
-       + PenaltyAccrued { penaltyLast: 100, penalty: 400 }
+Дано:   счёт «просрочен» { строки: [{ товар или услуга: Консультация, сумма строки: 100000 }], пени: 300, последнее начисление пеней: 100, день начисления пеней: 2026-12-04 }
+Когда:  система — Начислить пени { день: 2026-12-05 }
+Тогда:  счёт «просрочен» { пени: 400, последнее начисление пеней: 100, день начисления пеней: 2026-12-05 }
+        + событие «Пени начислены» { последнее начисление пеней: 100, пени: 400 }
 ```
 
 <a id="sc-penalty-partially-paid"></a>**Пени — с неоплаченного остатка** — Строки 1000 ₽, оплачено 400 ₽ — пени с 600 ₽.
 
 ```
-given: Invoice {
-  status: Overdue,
-  lines: [ { product: Консультация, amount: 100000 } ],
-  allowPartial: true,
-  paidAmount: 40000
-}
-when:  AccruePenalty { day: 2026-12-02 } by System
-then:  Invoice { penalty: 60, penaltyLast: 60 }
-       + PenaltyAccrued
+Дано:   счёт «просрочен» { строки: [{ товар или услуга: Консультация, сумма строки: 100000 }], оплата частями: да, оплачено: 40000 }
+Когда:  система — Начислить пени { день: 2026-12-02 }
+Тогда:  счёт { пени: 60, последнее начисление пеней: 60 }
+        + событие «Пени начислены»
 ```
 
 <a id="sc-penalty-discount"></a>**Пени — с суммы после скидки** — Строки 1000 ₽, скидка 10% — долг 900 ₽.
 
 ```
-given: Invoice {
-  status: Overdue,
-  lines: [ { product: Консультация, amount: 100000 } ],
-  discountKind: Percent,
-  discountValue: 10
-}
-when:  AccruePenalty { day: 2026-12-02 } by System
-then:  Invoice { penalty: 90, penaltyLast: 90 }
-       + PenaltyAccrued
+Дано:   счёт «просрочен» { строки: [{ товар или услуга: Консультация, сумма строки: 100000 }], вид скидки: процентом, размер скидки: 10 }
+Когда:  система — Начислить пени { день: 2026-12-02 }
+Тогда:  счёт { пени: 90, последнее начисление пеней: 90 }
+        + событие «Пени начислены»
 ```
 
 <a id="sc-penalty-rounding"></a>**Округление вниз до копейки** — Долг 10,99 ₽ — 0,1% это 1,099 коп., начисляется 1 коп.
 
 ```
-given: Invoice { status: Overdue, lines: [ { product: Консультация, amount: 1099 } ] }
-when:  AccruePenalty { day: 2026-12-02 } by System
-then:  Invoice { penalty: 1, penaltyLast: 1 }
-       + PenaltyAccrued
+Дано:   счёт «просрочен» { строки: [{ товар или услуга: Консультация, сумма строки: 1099 }] }
+Когда:  система — Начислить пени { день: 2026-12-02 }
+Тогда:  счёт { пени: 1, последнее начисление пеней: 1 }
+        + событие «Пени начислены»
 ```
 
 <a id="sc-penalty-cap"></a>**Последнее начисление урезается до предела** — Долг 1000 ₽, пени уже 999,50 ₽ — начисляется 50 коп., а не 1 ₽.
 
 ```
-given: Invoice {
-  status: Overdue,
-  lines: [ { product: Консультация, amount: 100000 } ],
-  penalty: 99950,
-  penaltyLast: 100,
-  penaltyDate: 2029-09-01
-}
-when:  AccruePenalty { day: 2029-09-02 } by System
-then:  Invoice { penalty: 100000, penaltyLast: 50, penaltyDate: 2029-09-02 }
-       + PenaltyAccrued
+Дано:   счёт «просрочен» { строки: [{ товар или услуга: Консультация, сумма строки: 100000 }], пени: 99950, последнее начисление пеней: 100, день начисления пеней: 2029-09-01 }
+Когда:  система — Начислить пени { день: 2029-09-02 }
+Тогда:  счёт { пени: 100000, последнее начисление пеней: 50, день начисления пеней: 2029-09-02 }
+        + событие «Пени начислены»
 ```
 
 <a id="sc-penalty-at-cap"></a>**На пределе пени не растут**
 
 ```
-given: Invoice {
-  status: Overdue,
-  lines: [ { product: Консультация, amount: 100000 } ],
-  penalty: 100000,
-  penaltyLast: 50,
-  penaltyDate: 2029-09-02
-}
-when:  AccruePenalty { day: 2029-09-03 } by System
-then:  Invoice { penalty: 100000, penaltyLast: 0, penaltyDate: 2029-09-03 }
-       + PenaltyAccrued
+Дано:   счёт «просрочен» { строки: [{ товар или услуга: Консультация, сумма строки: 100000 }], пени: 100000, последнее начисление пеней: 50, день начисления пеней: 2029-09-02 }
+Когда:  система — Начислить пени { день: 2029-09-03 }
+Тогда:  счёт { пени: 100000, последнее начисление пеней: 0, день начисления пеней: 2029-09-03 }
+        + событие «Пени начислены»
 ```
 
 <a id="sc-penalty-no-penalty-on-penalty"></a>**На перенесённые пени пени не начисляются** — В замене долг по строкам 1000 ₽ и перенесённые пени 5 ₽ — пени с 1000 ₽.
 
 ```
-given: Invoice {
-  id: inv-1-r,
-  status: Overdue,
-  replaces: inv-1,
-  lines: [ { product: Консультация, amount: 100000 } ],
-  penaltyCarried: 500
-}
-when:  AccruePenalty { day: 2026-12-02 } by System
-then:  Invoice { penalty: 100, penaltyCarried: 500 }
-       + PenaltyAccrued
+Дано:   счёт «просрочен» { номер: inv-1-r, заменяет счёт: inv-1, строки: [{ товар или услуга: Консультация, сумма строки: 100000 }], перенесённые пени: 500 }
+Когда:  система — Начислить пени { день: 2026-12-02 }
+Тогда:  счёт { пени: 100, перенесённые пени: 500 }
+        + событие «Пени начислены»
 ```
 
 <a id="sc-penalty-lines-paid"></a>**Долг по строкам оплачен — пени не начисляются** — Оплата засчитывается сначала в долг по строкам, потом в перенесённые пени. Строки 1000 ₽, пени 5 ₽, оплачено 1002 ₽ — долг по строкам закрыт, остались только пени.
 
 
 ```
-given: Invoice {
-  id: inv-1-r,
-  status: Overdue,
-  replaces: inv-1,
-  lines: [ { product: Консультация, amount: 100000 } ],
-  penaltyCarried: 500,
-  allowPartial: true,
-  paidAmount: 100200
-}
-when:  AccruePenalty { day: 2026-12-02 } by System
-then:  Invoice { penalty: 0, penaltyLast: 0 }
-       + PenaltyAccrued
+Дано:   счёт «просрочен» { номер: inv-1-r, заменяет счёт: inv-1, строки: [{ товар или услуга: Консультация, сумма строки: 100000 }], перенесённые пени: 500, оплата частями: да, оплачено: 100200 }
+Когда:  система — Начислить пени { день: 2026-12-02 }
+Тогда:  счёт { пени: 0, последнее начисление пеней: 0 }
+        + событие «Пени начислены»
 ```
 
 <a id="sc-penalty-same-day"></a>**Второй раз за день пени не начисляются** — Если система запустит начисление повторно, долг не должен вырасти дважды.
 
 ```
-given: Invoice { status: Overdue, penalty: 1, penaltyLast: 1, penaltyDate: 2026-12-05 }
-when:  AccruePenalty { day: 2026-12-05 } by System
-then:  error PenaltyAlreadyAccrued
+Дано:   счёт «просрочен» { пени: 1, последнее начисление пеней: 1, день начисления пеней: 2026-12-05 }
+Когда:  система — Начислить пени { день: 2026-12-05 }
+Тогда:  отказ «Пени за день уже начислены»
 ```
 
 <a id="sc-penalty-before-due"></a>**В день срока оплаты пени ещё нет**
 
 ```
-given: Invoice { status: Overdue }
-when:  AccruePenalty { day: 2026-12-01 } by System
-then:  error PenaltyNotDue
+Дано:   счёт «просрочен»
+Когда:  система — Начислить пени { день: 2026-12-01 }
+Тогда:  отказ «Срок ещё не прошёл»
 ```
 
 <a id="sc-penalty-draft"></a>**Черновику пени не начисляются**
 
 ```
-given: Invoice { status: Draft }
-when:  AccruePenalty { day: 2026-12-02 } by System
-then:  error NotOverdue
+Дано:   счёт «черновик»
+Когда:  система — Начислить пени { день: 2026-12-02 }
+Тогда:  отказ «Не просрочен»
 ```
 
 <a id="sc-penalty-issued"></a>**Счёту до срока пени не начисляются**
 
 ```
-given: Invoice { status: Issued }
-when:  AccruePenalty { day: 2026-12-02 } by System
-then:  error NotOverdue
+Дано:   счёт «выставлен»
+Когда:  система — Начислить пени { день: 2026-12-02 }
+Тогда:  отказ «Не просрочен»
 ```
 
 <a id="sc-penalty-partially-paid-not-overdue"></a>**Частично оплаченному счёту до срока пени не начисляются**
 
 ```
-given: Invoice { status: PartiallyPaid }
-when:  AccruePenalty { day: 2026-12-02 } by System
-then:  error NotOverdue
+Дано:   счёт «частично оплачен»
+Когда:  система — Начислить пени { день: 2026-12-02 }
+Тогда:  отказ «Не просрочен»
 ```
 
 <a id="sc-penalty-paid"></a>**Оплаченному счёту пени не начисляются**
 
 ```
-given: Invoice { status: Paid }
-when:  AccruePenalty { day: 2026-12-02 } by System
-then:  error InvalidState
+Дано:   счёт «оплачен»
+Когда:  система — Начислить пени { день: 2026-12-02 }
+Тогда:  отказ «Уже закрыт»
 ```
 
 <a id="sc-penalty-cancelled"></a>**Отменённому счёту пени не начисляются**
 
 ```
-given: Invoice { status: Cancelled }
-when:  AccruePenalty { day: 2026-12-02 } by System
-then:  error InvalidState
+Дано:   счёт «отменён»
+Когда:  система — Начислить пени { день: 2026-12-02 }
+Тогда:  отказ «Уже закрыт»
 ```
 
 <a id="sc-penalty-replace"></a>**При замене пени переходят в новый счёт** — Долг 1000 ₽ и пени 5 ₽ — новый счёт на 1005 ₽. В старом пени остаются как история.
 
 ```
-given: Invoice {
-  status: Overdue,
-  lines: [ { product: Консультация, amount: 100000 } ],
-  penalty: 500,
-  penaltyLast: 100,
-  penaltyDate: 2026-12-06
-}
-when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
-then:  Invoice { status: Cancelled, penalty: 500, replacedBy: inv-1-r }
-       + создан Invoice {
-  status: Issued,
-  penaltyCarried: 500,
-  penalty: 0,
-  penaltyLast: 0,
-  penaltyDate: null
-}
-       + InvoiceReplaced
-       + InvoiceIssued { invoiceId: inv-1-r, total: 100500 }
-       + InvoiceMailRequested
+Дано:   счёт «просрочен» { строки: [{ товар или услуга: Консультация, сумма строки: 100000 }], пени: 500, последнее начисление пеней: 100, день начисления пеней: 2026-12-06 }
+Когда:  бухгалтер — Заменить счёт { новый срок оплаты: 2027-01-15 }
+Тогда:  счёт «отменён» { пени: 500, заменён счётом: inv-1-r }
+        + создан: счёт «выставлен» { перенесённые пени: 500, пени: 0, последнее начисление пеней: 0, день начисления пеней: — }
+        + событие «Счёт заменён»
+        + событие «Счёт выставлен» { счёт: inv-1-r, к оплате: 100500 }
+        + событие «Нужно отправить счёт»
 ```
 
 <a id="sc-penalty-replace-discount"></a>**Скидка на перенесённые пени не действует** — Строки 1000 ₽, скидка 10%, пени 9 ₽ — новый счёт на 900 + 9 = 909 ₽.
 
 ```
-given: Invoice {
-  status: Overdue,
-  lines: [ { product: Консультация, amount: 100000 } ],
-  discountKind: Percent,
-  discountValue: 10,
-  penalty: 900,
-  penaltyLast: 90,
-  penaltyDate: 2026-12-11
-}
-when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
-then:  создан Invoice {
-  status: Issued,
-  penaltyCarried: 900,
-  discountKind: Percent,
-  discountValue: 10
-}
-       + InvoiceReplaced
-       + InvoiceIssued { total: 90900 }
-       + InvoiceMailRequested
+Дано:   счёт «просрочен» { строки: [{ товар или услуга: Консультация, сумма строки: 100000 }], вид скидки: процентом, размер скидки: 10, пени: 900, последнее начисление пеней: 90, день начисления пеней: 2026-12-11 }
+Когда:  бухгалтер — Заменить счёт { новый срок оплаты: 2027-01-15 }
+Тогда:  создан: счёт «выставлен» { перенесённые пени: 900, вид скидки: процентом, размер скидки: 10 }
+        + событие «Счёт заменён»
+        + событие «Счёт выставлен» { к оплате: 90900 }
+        + событие «Нужно отправить счёт»
 ```
 
 <a id="sc-penalty-replace-chain"></a>**При повторной замене пени складываются**
 
 ```
-given: Invoice {
-  id: inv-1-r,
-  status: Overdue,
-  replaces: inv-1,
-  lines: [ { product: Консультация, amount: 100000 } ],
-  penaltyCarried: 500,
-  penalty: 200,
-  penaltyLast: 100,
-  penaltyDate: 2027-01-17
-}
-when:  ReplaceInvoice { dueDate: 2027-02-15 } by Accountant
-then:  создан Invoice { status: Issued, replaces: inv-1-r, penaltyCarried: 700, penalty: 0 }
-       + InvoiceReplaced
-       + InvoiceIssued { total: 100700 }
-       + InvoiceMailRequested
+Дано:   счёт «просрочен» { номер: inv-1-r, заменяет счёт: inv-1, строки: [{ товар или услуга: Консультация, сумма строки: 100000 }], перенесённые пени: 500, пени: 200, последнее начисление пеней: 100, день начисления пеней: 2027-01-17 }
+Когда:  бухгалтер — Заменить счёт { новый срок оплаты: 2027-02-15 }
+Тогда:  создан: счёт «выставлен» { заменяет счёт: inv-1-r, перенесённые пени: 700, пени: 0 }
+        + событие «Счёт заменён»
+        + событие «Счёт выставлен» { к оплате: 100700 }
+        + событие «Нужно отправить счёт»
 ```
 
 <a id="sc-penalty-pay-with-carried"></a>**Перенесённые пени входят в сумму к оплате**
 
 ```
-given: Invoice {
-  id: inv-1-r,
-  status: Issued,
-  replaces: inv-1,
-  lines: [ { product: Консультация, amount: 100000 } ],
-  penaltyCarried: 500
-}
-when:  ApplyPayment { amount: 100500 } by System
-then:  Invoice { status: Paid, paidAmount: 100500 }
-       + InvoicePaid { paidAmount: 100500 }
+Дано:   счёт «выставлен» { номер: inv-1-r, заменяет счёт: inv-1, строки: [{ товар или услуга: Консультация, сумма строки: 100000 }], перенесённые пени: 500 }
+Когда:  система — Зачислить оплату { сумма: 100500 }
+Тогда:  счёт «оплачен» { оплачено: 100500 }
+        + событие «Счёт оплачен» { оплачено: 100500 }
 ```
 
 <a id="sc-penalty-pay-without-carried"></a>**Без пеней счёт не оплачен полностью** — Рассрочки нет — оплата только всей суммой, вместе с перенесёнными пенями.
 
 ```
-given: Invoice {
-  id: inv-1-r,
-  status: Issued,
-  replaces: inv-1,
-  lines: [ { product: Консультация, amount: 100000 } ],
-  penaltyCarried: 500
-}
-when:  ApplyPayment { amount: 100000 } by System
-then:  error PartialNotAllowed
+Дано:   счёт «выставлен» { номер: inv-1-r, заменяет счёт: inv-1, строки: [{ товар или услуга: Консультация, сумма строки: 100000 }], перенесённые пени: 500 }
+Когда:  система — Зачислить оплату { сумма: 100000 }
+Тогда:  отказ «Частями нельзя»
 ```
 
 <a id="sc-penalty-cancel"></a>**При отмене пени списываются** — Долга по отменённому счёту нет; начисленная сумма остаётся в счёте как история.
 
 ```
-given: Invoice { status: Overdue, penalty: 3, penaltyLast: 1, penaltyDate: 2026-12-04 }
-when:  CancelInvoice { reason: клиент отказался } by Accountant
-then:  Invoice { status: Cancelled, penalty: 3, cancelReason: клиент отказался }
-       + InvoiceCancelled
+Дано:   счёт «просрочен» { пени: 3, последнее начисление пеней: 1, день начисления пеней: 2026-12-04 }
+Когда:  бухгалтер — Отменить счёт { причина: клиент отказался }
+Тогда:  счёт «отменён» { пени: 3, причина отмены: клиент отказался }
+        + событие «Счёт отменён»
 ```
 
 ## Отправка счёта клиенту
@@ -805,316 +662,316 @@ Email клиента бухгалтер указывает в черновике
 <a id="sc-mail-set-email"></a>**Указать email клиента в черновике**
 
 ```
-given: Invoice { status: Draft, email: null }
-when:  SetEmail { email: client@example.com } by Accountant
-then:  Invoice { status: Draft, email: client@example.com, mailStatus: None }
+Дано:   счёт «черновик» { email клиента: — }
+Когда:  бухгалтер — Указать email { email: client@example.com }
+Тогда:  счёт «черновик» { email клиента: client@example.com, отправка клиенту: нет }
 ```
 
 <a id="sc-mail-set-email-empty"></a>**Пустой email не указать**
 
 ```
-given: Invoice { status: Draft }
-when:  SetEmail { email: "" } by Accountant
-then:  error EmailRequired
+Дано:   счёт «черновик»
+Когда:  бухгалтер — Указать email { email:  }
+Тогда:  отказ «Нет email»
 ```
 
 <a id="sc-mail-set-email-issued"></a>**Email выставленного счёта меняется только при повторной отправке**
 
 ```
-given: Invoice { status: Issued }
-when:  SetEmail { email: new@example.com } by Accountant
-then:  error InvoiceLocked
+Дано:   счёт «выставлен»
+Когда:  бухгалтер — Указать email { email: new@example.com }
+Тогда:  отказ «Счёт не редактируется»
 ```
 
 <a id="sc-mail-issue-sends"></a>**При выставлении счёт уходит клиенту**
 
 ```
-given: Invoice { status: Draft }
-when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
-then:  Invoice { status: Issued, mailStatus: Sending }
-       + InvoiceIssued
-       + InvoiceMailRequested { invoiceId: inv-1, email: client@example.com }
+Дано:   счёт «черновик»
+Когда:  бухгалтер — Выставить счёт { срок оплаты: 2026-12-01 }
+Тогда:  счёт «выставлен» { отправка клиенту: отправляется }
+        + событие «Счёт выставлен»
+        + событие «Нужно отправить счёт» { счёт: inv-1, email клиента: client@example.com }
 ```
 
 <a id="sc-mail-issue-no-email"></a>**Без email счёт не выставить**
 
 ```
-given: Invoice { status: Draft, email: null }
-when:  IssueInvoice { dueDate: 2026-12-01 } by Accountant
-then:  error EmailRequired
+Дано:   счёт «черновик» { email клиента: — }
+Когда:  бухгалтер — Выставить счёт { срок оплаты: 2026-12-01 }
+Тогда:  отказ «Нет email»
 ```
 
 <a id="sc-mail-replace-sends"></a>**Замена уходит клиенту на тот же email**
 
 ```
-given: Invoice { status: Overdue }
-when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
-then:  Invoice { status: Cancelled, mailStatus: Sent }
-       + создан Invoice { status: Issued, email: client@example.com, mailStatus: Sending }
-       + InvoiceReplaced
-       + InvoiceIssued
-       + InvoiceMailRequested { invoiceId: inv-1-r, email: client@example.com }
+Дано:   счёт «просрочен»
+Когда:  бухгалтер — Заменить счёт { новый срок оплаты: 2027-01-15 }
+Тогда:  счёт «отменён» { отправка клиенту: отправлен }
+        + создан: счёт «выставлен» { email клиента: client@example.com, отправка клиенту: отправляется }
+        + событие «Счёт заменён»
+        + событие «Счёт выставлен»
+        + событие «Нужно отправить счёт» { счёт: inv-1-r, email клиента: client@example.com }
 ```
 
 <a id="sc-mail-replace-new-email"></a>**Замену можно отправить на новый email**
 
 ```
-given: Invoice { status: Overdue }
-when:  ReplaceInvoice { dueDate: 2027-01-15, email: new@example.com } by Accountant
-then:  Invoice { email: client@example.com }
-       + создан Invoice { email: new@example.com, mailStatus: Sending }
-       + InvoiceReplaced
-       + InvoiceIssued
-       + InvoiceMailRequested { email: new@example.com }
+Дано:   счёт «просрочен»
+Когда:  бухгалтер — Заменить счёт { новый срок оплаты: 2027-01-15, новый email: new@example.com }
+Тогда:  счёт { email клиента: client@example.com }
+        + создан: счёт { email клиента: new@example.com, отправка клиенту: отправляется }
+        + событие «Счёт заменён»
+        + событие «Счёт выставлен»
+        + событие «Нужно отправить счёт» { email клиента: new@example.com }
 ```
 
 <a id="sc-mail-replace-old-no-email"></a>**Старый счёт без email заменить можно, только указав email**
 
 ```
-given: Invoice { status: Overdue, email: null }
-when:  ReplaceInvoice { dueDate: 2027-01-15 } by Accountant
-then:  error EmailRequired
+Дано:   счёт «просрочен» { email клиента: — }
+Когда:  бухгалтер — Заменить счёт { новый срок оплаты: 2027-01-15 }
+Тогда:  отказ «Нет email»
 ```
 
 <a id="sc-mail-replace-old-with-email"></a>**Замена старого счёта с указанным email**
 
 ```
-given: Invoice { status: Overdue, email: null }
-when:  ReplaceInvoice { dueDate: 2027-01-15, email: client@example.com } by Accountant
-then:  создан Invoice { email: client@example.com, mailStatus: Sending }
-       + InvoiceReplaced
-       + InvoiceIssued
-       + InvoiceMailRequested
+Дано:   счёт «просрочен» { email клиента: — }
+Когда:  бухгалтер — Заменить счёт { новый срок оплаты: 2027-01-15, новый email: client@example.com }
+Тогда:  создан: счёт { email клиента: client@example.com, отправка клиенту: отправляется }
+        + событие «Счёт заменён»
+        + событие «Счёт выставлен»
+        + событие «Нужно отправить счёт»
 ```
 
 <a id="sc-mail-replace-empty-email"></a>**При замене пустой email не указать**
 
 ```
-given: Invoice { status: Overdue }
-when:  ReplaceInvoice { dueDate: 2027-01-15, email: "" } by Accountant
-then:  error EmailRequired
+Дано:   счёт «просрочен»
+Когда:  бухгалтер — Заменить счёт { новый срок оплаты: 2027-01-15, новый email:  }
+Тогда:  отказ «Нет email»
 ```
 
 <a id="sc-mail-sent"></a>**Письмо отправлено**
 
 ```
-given: Invoice { status: Issued, mailStatus: Sending }
-when:  MarkMailSent by System
-then:  Invoice { status: Issued, mailStatus: Sent }
-       + InvoiceMailSent { invoiceId: inv-1, email: client@example.com }
+Дано:   счёт «выставлен» { отправка клиенту: отправляется }
+Когда:  система — Отметить отправку
+Тогда:  счёт «выставлен» { отправка клиенту: отправлен }
+        + событие «Счёт отправлен» { счёт: inv-1, email клиента: client@example.com }
 ```
 
 <a id="sc-mail-sent-after-paid"></a>**Счёт оплатили, пока письмо отправлялось** — Клиенту нужен счёт как документ, даже если он уже оплачен.
 
 ```
-given: Invoice { status: Paid, mailStatus: Sending }
-when:  MarkMailSent by System
-then:  Invoice { status: Paid, mailStatus: Sent }
-       + InvoiceMailSent
+Дано:   счёт «оплачен» { отправка клиенту: отправляется }
+Когда:  система — Отметить отправку
+Тогда:  счёт «оплачен» { отправка клиенту: отправлен }
+        + событие «Счёт отправлен»
 ```
 
 <a id="sc-mail-sent-after-cancel"></a>**Счёт отменили, пока письмо отправлялось**
 
 ```
-given: Invoice { status: Cancelled, mailStatus: Sending }
-when:  MarkMailSent by System
-then:  Invoice { status: Cancelled, mailStatus: Sent }
-       + InvoiceMailSent
+Дано:   счёт «отменён» { отправка клиенту: отправляется }
+Когда:  система — Отметить отправку
+Тогда:  счёт «отменён» { отправка клиенту: отправлен }
+        + событие «Счёт отправлен»
 ```
 
 <a id="sc-mail-failed"></a>**Отправить не удалось** — Система уже повторила попытки; бухгалтер видит «не удалось» и может отправить заново.
 
 ```
-given: Invoice { status: Overdue, mailStatus: Sending }
-when:  MarkMailFailed { reason: адрес не существует } by System
-then:  Invoice { status: Overdue, mailStatus: Failed, mailError: адрес не существует }
-       + InvoiceMailFailed { invoiceId: inv-1, email: client@example.com, reason: адрес не существует }
+Дано:   счёт «просрочен» { отправка клиенту: отправляется }
+Когда:  система — Отметить неудачную отправку { причина: адрес не существует }
+Тогда:  счёт «просрочен» { отправка клиенту: не удалось, ошибка отправки: адрес не существует }
+        + событие «Счёт не отправлен» { счёт: inv-1, email клиента: client@example.com, причина: адрес не существует }
 ```
 
 <a id="sc-mail-mark-not-sending"></a>**Отметка без отправки — ошибка** — Повторная отметка не должна менять уже известный результат.
 
 ```
-given: Invoice { status: Issued, mailStatus: Sent }
-when:  MarkMailSent by System
-then:  error NotSending
+Дано:   счёт «выставлен» { отправка клиенту: отправлен }
+Когда:  система — Отметить отправку
+Тогда:  отказ «Не отправляется»
 ```
 
 <a id="sc-mail-failed-not-sending"></a>**Отметка о неудаче без отправки — ошибка**
 
 ```
-given: Invoice { status: Issued, mailStatus: Failed }
-when:  MarkMailFailed { reason: таймаут } by System
-then:  error NotSending
+Дано:   счёт «выставлен» { отправка клиенту: не удалось }
+Когда:  система — Отметить неудачную отправку { причина: таймаут }
+Тогда:  отказ «Не отправляется»
 ```
 
 <a id="sc-mail-mark-draft"></a>**Черновик не отправляется**
 
 ```
-given: Invoice { status: Draft }
-when:  MarkMailSent by System
-then:  error NotIssued
+Дано:   счёт «черновик»
+Когда:  система — Отметить отправку
+Тогда:  отказ «Не выставлен»
 ```
 
 <a id="sc-mail-failed-draft"></a>**Черновик не отправляется — и неудачи у него нет**
 
 ```
-given: Invoice { status: Draft }
-when:  MarkMailFailed { reason: таймаут } by System
-then:  error NotIssued
+Дано:   счёт «черновик»
+Когда:  система — Отметить неудачную отправку { причина: таймаут }
+Тогда:  отказ «Не выставлен»
 ```
 
 <a id="sc-mail-resend"></a>**Отправить счёт повторно**
 
 ```
-given: Invoice { status: Issued, mailStatus: Failed }
-when:  ResendInvoice by Accountant
-then:  Invoice { status: Issued, mailStatus: Sending, email: client@example.com }
-       + InvoiceMailRequested { invoiceId: inv-1, email: client@example.com }
+Дано:   счёт «выставлен» { отправка клиенту: не удалось }
+Когда:  бухгалтер — Отправить повторно
+Тогда:  счёт «выставлен» { отправка клиенту: отправляется, email клиента: client@example.com }
+        + событие «Нужно отправить счёт» { счёт: inv-1, email клиента: client@example.com }
 ```
 
 <a id="sc-mail-resend-new-email"></a>**Повторно — на новый email** — Клиент сменил email или потерял письмо.
 
 ```
-given: Invoice { status: Issued, mailStatus: Sent }
-when:  ResendInvoice { email: new@example.com } by Accountant
-then:  Invoice { status: Issued, mailStatus: Sending, email: new@example.com }
-       + InvoiceMailRequested { email: new@example.com }
+Дано:   счёт «выставлен» { отправка клиенту: отправлен }
+Когда:  бухгалтер — Отправить повторно { новый email: new@example.com }
+Тогда:  счёт «выставлен» { отправка клиенту: отправляется, email клиента: new@example.com }
+        + событие «Нужно отправить счёт» { email клиента: new@example.com }
 ```
 
 <a id="sc-mail-resend-partially-paid"></a>**Частично оплаченный счёт можно отправить повторно**
 
 ```
-given: Invoice { status: PartiallyPaid }
-when:  ResendInvoice by Accountant
-then:  Invoice { status: PartiallyPaid, mailStatus: Sending }
-       + InvoiceMailRequested
+Дано:   счёт «частично оплачен»
+Когда:  бухгалтер — Отправить повторно
+Тогда:  счёт «частично оплачен» { отправка клиенту: отправляется }
+        + событие «Нужно отправить счёт»
 ```
 
 <a id="sc-mail-resend-overdue"></a>**Просроченный счёт можно отправить повторно**
 
 ```
-given: Invoice { status: Overdue }
-when:  ResendInvoice by Accountant
-then:  Invoice { status: Overdue, mailStatus: Sending }
-       + InvoiceMailRequested
+Дано:   счёт «просрочен»
+Когда:  бухгалтер — Отправить повторно
+Тогда:  счёт «просрочен» { отправка клиенту: отправляется }
+        + событие «Нужно отправить счёт»
 ```
 
 <a id="sc-mail-resend-sending"></a>**Пока письмо отправляется, повторить нельзя** — Иначе клиент получит два письма.
 
 ```
-given: Invoice { status: Issued, mailStatus: Sending }
-when:  ResendInvoice by Accountant
-then:  error AlreadySending
+Дано:   счёт «выставлен» { отправка клиенту: отправляется }
+Когда:  бухгалтер — Отправить повторно
+Тогда:  отказ «Уже отправляется»
 ```
 
 <a id="sc-mail-resend-old-no-email"></a>**Старый счёт без email повторно не отправить, не указав email**
 
 ```
-given: Invoice { status: Issued, email: null }
-when:  ResendInvoice by Accountant
-then:  error EmailRequired
+Дано:   счёт «выставлен» { email клиента: — }
+Когда:  бухгалтер — Отправить повторно
+Тогда:  отказ «Нет email»
 ```
 
 <a id="sc-mail-resend-old-with-email"></a>**Старый счёт без email — отправить, указав email**
 
 ```
-given: Invoice { status: Issued, email: null }
-when:  ResendInvoice { email: client@example.com } by Accountant
-then:  Invoice { email: client@example.com, mailStatus: Sending }
-       + InvoiceMailRequested
+Дано:   счёт «выставлен» { email клиента: — }
+Когда:  бухгалтер — Отправить повторно { новый email: client@example.com }
+Тогда:  счёт { email клиента: client@example.com, отправка клиенту: отправляется }
+        + событие «Нужно отправить счёт»
 ```
 
 <a id="sc-mail-resend-empty-email"></a>**Повторно на пустой email — нельзя**
 
 ```
-given: Invoice { status: Issued }
-when:  ResendInvoice { email: "" } by Accountant
-then:  error EmailRequired
+Дано:   счёт «выставлен»
+Когда:  бухгалтер — Отправить повторно { новый email:  }
+Тогда:  отказ «Нет email»
 ```
 
 <a id="sc-mail-resend-draft"></a>**Черновик не отправить повторно**
 
 ```
-given: Invoice { status: Draft }
-when:  ResendInvoice by Accountant
-then:  error NotIssued
+Дано:   счёт «черновик»
+Когда:  бухгалтер — Отправить повторно
+Тогда:  отказ «Не выставлен»
 ```
 
 <a id="sc-mail-resend-paid"></a>**Оплаченный счёт повторно не отправляется**
 
 ```
-given: Invoice { status: Paid }
-when:  ResendInvoice by Accountant
-then:  error InvalidState
+Дано:   счёт «оплачен»
+Когда:  бухгалтер — Отправить повторно
+Тогда:  отказ «Уже закрыт»
 ```
 
 <a id="sc-mail-resend-cancelled"></a>**Отменённый счёт повторно не отправляется**
 
 ```
-given: Invoice { status: Cancelled }
-when:  ResendInvoice by Accountant
-then:  error InvalidState
+Дано:   счёт «отменён»
+Когда:  бухгалтер — Отправить повторно
+Тогда:  отказ «Уже закрыт»
 ```
 
 <a id="sc-mail-set-email-partially-paid"></a>**Email частично оплаченного счёта не поменять — только при повторной отправке**
 
 ```
-given: Invoice { status: PartiallyPaid }
-when:  SetEmail { email: new@example.com } by Accountant
-then:  error InvoiceLocked
+Дано:   счёт «частично оплачен»
+Когда:  бухгалтер — Указать email { email: new@example.com }
+Тогда:  отказ «Счёт не редактируется»
 ```
 
 <a id="sc-mail-set-email-overdue"></a>**Email просроченного счёта не поменять — только при замене или повторной отправке**
 
 ```
-given: Invoice { status: Overdue }
-when:  SetEmail { email: new@example.com } by Accountant
-then:  error InvoiceLocked
+Дано:   счёт «просрочен»
+Когда:  бухгалтер — Указать email { email: new@example.com }
+Тогда:  отказ «Счёт не редактируется»
 ```
 
 <a id="sc-mail-sent-partially-paid"></a>**Письмо по частично оплаченному счёту отправлено**
 
 ```
-given: Invoice { status: PartiallyPaid, mailStatus: Sending }
-when:  MarkMailSent by System
-then:  Invoice { status: PartiallyPaid, mailStatus: Sent }
-       + InvoiceMailSent
+Дано:   счёт «частично оплачен» { отправка клиенту: отправляется }
+Когда:  система — Отметить отправку
+Тогда:  счёт «частично оплачен» { отправка клиенту: отправлен }
+        + событие «Счёт отправлен»
 ```
 
 <a id="sc-mail-sent-overdue"></a>**Письмо по просроченному счёту отправлено**
 
 ```
-given: Invoice { status: Overdue, mailStatus: Sending }
-when:  MarkMailSent by System
-then:  Invoice { status: Overdue, mailStatus: Sent }
-       + InvoiceMailSent
+Дано:   счёт «просрочен» { отправка клиенту: отправляется }
+Когда:  система — Отметить отправку
+Тогда:  счёт «просрочен» { отправка клиенту: отправлен }
+        + событие «Счёт отправлен»
 ```
 
 <a id="sc-mail-failed-partially-paid"></a>**Письмо по частично оплаченному счёту не ушло**
 
 ```
-given: Invoice { status: PartiallyPaid, mailStatus: Sending }
-when:  MarkMailFailed { reason: таймаут } by System
-then:  Invoice { status: PartiallyPaid, mailStatus: Failed }
-       + InvoiceMailFailed
+Дано:   счёт «частично оплачен» { отправка клиенту: отправляется }
+Когда:  система — Отметить неудачную отправку { причина: таймаут }
+Тогда:  счёт «частично оплачен» { отправка клиенту: не удалось }
+        + событие «Счёт не отправлен»
 ```
 
 <a id="sc-mail-failed-after-paid"></a>**Счёт оплатили, а письмо не ушло**
 
 ```
-given: Invoice { status: Paid, mailStatus: Sending }
-when:  MarkMailFailed { reason: таймаут } by System
-then:  Invoice { status: Paid, mailStatus: Failed }
-       + InvoiceMailFailed
+Дано:   счёт «оплачен» { отправка клиенту: отправляется }
+Когда:  система — Отметить неудачную отправку { причина: таймаут }
+Тогда:  счёт «оплачен» { отправка клиенту: не удалось }
+        + событие «Счёт не отправлен»
 ```
 
 <a id="sc-mail-failed-after-cancel"></a>**Счёт отменили, а письмо не ушло**
 
 ```
-given: Invoice { status: Cancelled, mailStatus: Sending }
-when:  MarkMailFailed { reason: таймаут } by System
-then:  Invoice { status: Cancelled, mailStatus: Failed }
-       + InvoiceMailFailed
+Дано:   счёт «отменён» { отправка клиенту: отправляется }
+Когда:  система — Отметить неудачную отправку { причина: таймаут }
+Тогда:  счёт «отменён» { отправка клиенту: не удалось }
+        + событие «Счёт не отправлен»
 ```
 
 ## Просрочка
@@ -1124,35 +981,35 @@ then:  Invoice { status: Cancelled, mailStatus: Failed }
 <a id="sc-overdue-issued"></a>**Выставленный счёт просрочен**
 
 ```
-given: Invoice { status: Issued }
-when:  MarkOverdue by System
-then:  Invoice { status: Overdue }
-       + InvoiceOverdue
+Дано:   счёт «выставлен»
+Когда:  система — Отметить просрочку
+Тогда:  счёт «просрочен»
+        + событие «Счёт просрочен»
 ```
 
 <a id="sc-overdue-partially-paid"></a>**Частично оплаченный счёт просрочен**
 
 ```
-given: Invoice { status: PartiallyPaid }
-when:  MarkOverdue by System
-then:  Invoice { status: Overdue }
-       + InvoiceOverdue
+Дано:   счёт «частично оплачен»
+Когда:  система — Отметить просрочку
+Тогда:  счёт «просрочен»
+        + событие «Счёт просрочен»
 ```
 
 <a id="sc-overdue-draft"></a>**Черновик не просрочивается**
 
 ```
-given: Invoice { status: Draft }
-when:  MarkOverdue by System
-then:  error NotIssued
+Дано:   счёт «черновик»
+Когда:  система — Отметить просрочку
+Тогда:  отказ «Не выставлен»
 ```
 
 <a id="sc-overdue-again"></a>**Просроченный счёт остаётся как есть** — Таймер может сработать повторно — счёт не меняется, событие не публикуется.
 
 ```
-given: Invoice { status: Overdue }
-when:  MarkOverdue by System
-then:  Invoice { status: Overdue }
+Дано:   счёт «просрочен»
+Когда:  система — Отметить просрочку
+Тогда:  счёт «просрочен»
 ```
 
 ## Отмена
@@ -1162,58 +1019,58 @@ then:  Invoice { status: Overdue }
 <a id="sc-cancel-draft"></a>**Отменить черновик**
 
 ```
-given: Invoice { status: Draft }
-when:  CancelInvoice { reason: не нужен } by Accountant
-then:  Invoice { status: Cancelled, cancelReason: не нужен }
-       + InvoiceCancelled { invoiceId: inv-1, cancelReason: не нужен }
+Дано:   счёт «черновик»
+Когда:  бухгалтер — Отменить счёт { причина: не нужен }
+Тогда:  счёт «отменён» { причина отмены: не нужен }
+        + событие «Счёт отменён» { счёт: inv-1, причина отмены: не нужен }
 ```
 
 <a id="sc-cancel-issued"></a>**Отменить выставленный счёт**
 
 ```
-given: Invoice { status: Issued }
-when:  CancelInvoice { reason: клиент отказался } by Accountant
-then:  Invoice { status: Cancelled, cancelReason: клиент отказался }
-       + InvoiceCancelled
+Дано:   счёт «выставлен»
+Когда:  бухгалтер — Отменить счёт { причина: клиент отказался }
+Тогда:  счёт «отменён» { причина отмены: клиент отказался }
+        + событие «Счёт отменён»
 ```
 
 <a id="sc-cancel-overdue"></a>**Отменить просроченный счёт**
 
 ```
-given: Invoice { status: Overdue }
-when:  CancelInvoice { reason: клиент отказался } by Accountant
-then:  Invoice { status: Cancelled, cancelReason: клиент отказался }
-       + InvoiceCancelled
+Дано:   счёт «просрочен»
+Когда:  бухгалтер — Отменить счёт { причина: клиент отказался }
+Тогда:  счёт «отменён» { причина отмены: клиент отказался }
+        + событие «Счёт отменён»
 ```
 
 <a id="sc-cancel-no-reason"></a>**Без причины отменить нельзя**
 
 ```
-given: Invoice { status: Issued }
-when:  CancelInvoice { reason: "" } by Accountant
-then:  error ReasonRequired
+Дано:   счёт «выставлен»
+Когда:  бухгалтер — Отменить счёт { причина:  }
+Тогда:  отказ «Нет причины»
 ```
 
 <a id="sc-cancel-partially-paid"></a>**Частично оплаченный счёт отменить нельзя**
 
 ```
-given: Invoice { status: PartiallyPaid }
-when:  CancelInvoice { reason: клиент отказался } by Accountant
-then:  error HasPayments
+Дано:   счёт «частично оплачен»
+Когда:  бухгалтер — Отменить счёт { причина: клиент отказался }
+Тогда:  отказ «Есть оплата»
 ```
 
 <a id="sc-cancel-overdue-with-payments"></a>**Просроченный счёт с оплатами отменить нельзя** — По нему уже получены деньги — его можно только заменить.
 
 ```
-given: Invoice { status: Overdue, allowPartial: true, paidAmount: 400 }
-when:  CancelInvoice { reason: клиент отказался } by Accountant
-then:  error HasPayments
+Дано:   счёт «просрочен» { оплата частями: да, оплачено: 400 }
+Когда:  бухгалтер — Отменить счёт { причина: клиент отказался }
+Тогда:  отказ «Есть оплата»
 ```
 
 <a id="sc-cancel-paid"></a>**Оплаченный счёт отменить нельзя** — Деньги уже получены, нужен возврат, а не отмена.
 
 ```
-given: Invoice { status: Paid }
-when:  CancelInvoice { reason: ошибка } by Accountant
-then:  error AlreadyPaid
+Дано:   счёт «оплачен»
+Когда:  бухгалтер — Отменить счёт { причина: ошибка }
+Тогда:  отказ «Уже оплачен»
 ```

@@ -9,6 +9,7 @@ import { readdirSync, writeFileSync } from 'node:fs';
 import { loadIR, loadScenarios, branchesOf, decide, agentParams, type Scenario } from './lib.ts';
 import { celText, type CelCtx } from './cel-text.ts';
 import { branchEmissions } from './events.ts';
+import { eventFieldLabel } from './labels.ts';
 
 const ir: any = loadIR('out/model.ir.json');
 const docs: Record<string, string> = ir.docs ?? {};
@@ -207,14 +208,8 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
   }
 }
 
-// события; поле события называется как поле агрегата или параметр команды, <агрегат>Id — сам агрегат
-const eventFieldL = (f: string): string => {
-  for (const an of Object.keys(ir.aggregates)) if (labels[`${an}.${f}`]) return labels[`${an}.${f}`];
-  for (const [an, a] of Object.entries<any>(ir.aggregates))
-    for (const cn of Object.keys(a.commands)) if (labels[`${an}.${cn}.${f}`]) return labels[`${an}.${cn}.${f}`];
-  const agg = f.endsWith('Id') && Object.keys(ir.aggregates).find(an => id(an) + 'id' === id(f));
-  return agg ? L(agg, agg).toLowerCase() : f;
-};
+// события
+const eventFieldL = (f: string) => eventFieldLabel(ir, f);
 out.push('## События');
 const emitters = new Map<string, string[]>();
 for (const [an, a] of Object.entries<any>(ir.aggregates))

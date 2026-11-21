@@ -1,25 +1,56 @@
-// YAML-сценарии -> Markdown для чтения.
-// Запуск: node src/render.ts  (все spec/*.scenarios.yaml -> out/*.scenarios.md)
+// YAML-сценарии -> Markdown для чтения: на бизнес-названиях из модели (@label), значения enum — названиями.
+//   given: Invoice { status: Draft }  ->  Дано:   счёт «черновик»
+//   when:  MarkOverdue by System      ->  Когда:  система — Отметить просрочку
+//   then:  error NotIssued            ->  Тогда:  отказ «Не выставлен»
+// Запуск: node src/render.ts  (после npm run ir; все spec/*.scenarios.yaml -> out/*.scenarios.md)
 
 import { readdirSync, writeFileSync } from 'node:fs';
-import { loadScenarios, compact, type Scenario } from './lib.ts';
+import { loadIR, loadScenarios, type Scenario } from './lib.ts';
+import { labelOf, eventFieldLabel, valueText } from './labels.ts';
 
-const pad = '\n       ';
-const givenText = (s: Scenario) => Object.entries(s.given).map(([t, d]) => compact(t, d)).join(pad);
-const whenText = (s: Scenario) => `${compact(s.when.command, s.when.args)} by ${s.when.actor}`;
+const ir: any = loadIR('out/model.ir.json');
+const L = (key: string, fallback?: string) => labelOf(ir, key, fallback);
+
+// поля через запятую: «название: значение»
+const fieldsText = (data: Record<string, unknown>, label: (k: string) => string, type: (k: string) => any) => {
+  const parts = Object.entries(data).map(([k, v]) => `${label(k)}: ${valueText(ir, type(k), v)}`);
+  return parts.length ? ` { ${parts.join(', ')} }` : '';
+};
+
+// агрегат: «счёт «черновик» { оплачено: 400 }» — статус отдельно, остальные поля в скобках
+function aggText(type: string, data: Record<string, unknown> = {}) {
+  const a = ir.aggregates[type];
+  if (!a) return type + fieldsText(data, k => k, () => undefined);
+  const { [a.stateField]: status, ...rest } = data as any;
+  const st = status !== undefined ? ` «${valueText(ir, a.fields[a.stateField], status)}»` : '';
+  return L(type, type).toLowerCase() + st + fieldsText(rest, k => L(`${type}.${k}`, k), k => a.fields[k] ?? (a.derived?.[k] !== undefined ? { type: 'int' } : undefined));
+}
+
+// агрегат, к которому относится команда
+const aggOf = (cmd: string) => Object.keys(ir.aggregates).find(an => ir.aggregates[an].commands[cmd]);
+
+const pad = '\n        ';
+const givenText = (s: Scenario) => Object.entries(s.given).map(([t, d]) => aggText(t, d)).join(pad);
+const whenText = (s: Scenario) => {
+  const an = aggOf(s.when.command), c = an ? ir.aggregates[an].commands[s.when.command] : undefined;
+  const cmd = an ? L(`${an}.${s.when.command}`, s.when.command) : s.when.command;
+  const args = fieldsText(s.when.args, k => (an ? L(`${an}.${s.when.command}.${k}`, k) : k), k => c?.params?.[k]);
+  return `${L(`Actor.${s.when.actor}`, s.when.actor)} — ${cmd}${args}`;
+};
 const thenText = (s: Scenario) =>
   'error' in s.then
-    ? `error ${s.then.error}`
+    ? `отказ «${L(s.then.error, s.then.error)}»`
     : [
-        ...Object.entries(s.then.states).map(([t, d]) => compact(t, d)),
-        s.then.created && `создан ${compact(s.then.created.type, s.then.created.data)}`,
-        ...s.then.events.map(e => (e.data ? compact(e.name, e.data) : e.name)),
+        ...Object.entries(s.then.states).map(([t, d]) => aggText(t, d)),
+        s.then.created && `создан: ${aggText(s.then.created.type, s.then.created.data)}`,
+        ...s.then.events.map(e => `событие «${L(e.name, e.name)}»` +
+          (e.data ? fieldsText(e.data, k => eventFieldLabel(ir, k), k => ir.events[e.name]?.[k]) : '')),
       ].filter(Boolean).join(pad + '+ ');
 
 for (const name of readdirSync('spec').filter(f => f.endsWith('.scenarios.yaml')).sort()) {
   const src = `spec/${name}`, dst = `out/${name.replace(/\.yaml$/, '.md')}`;
   const file = loadScenarios(src);
-  const out: string[] = [`<!-- Сгенерировано из ${src}. Не редактировать. -->`, `# ${file.title}`];
+  const out: string[] = [`<!-- Сгенерировано из ${src} и модели (названия — @label). Не редактировать. -->`, `# ${file.title}`];
   if (file.intro) out.push(file.intro.trim());
 
   for (const [key, sec] of Object.entries(file.sections)) {
@@ -29,7 +60,7 @@ for (const name of readdirSync('spec').filter(f => f.endsWith('.scenarios.yaml')
     if (sec.text) out.push(sec.text.trim());
     for (const s of items) {
       out.push(`<a id="sc-${s.id.replace(/[^a-zA-Z0-9-]+/g, '-')}"></a>**${s.title}**` + (s.why ? ` — ${s.why}` : ''));   // якорь — для ссылок из out/model.md
-      out.push(['```', `given: ${givenText(s)}`, `when:  ${whenText(s)}`, `then:  ${thenText(s)}`, '```'].join('\n'));
+      out.push(['```', `Дано:   ${givenText(s)}`, `Когда:  ${whenText(s)}`, `Тогда:  ${thenText(s)}`, '```'].join('\n'));
     }
   }
   writeFileSync(dst, out.join('\n\n') + '\n');

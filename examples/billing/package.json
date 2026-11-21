@@ -1,0 +1,15 @@
+{
+  "name": "billing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "spec check",
+    "render": "spec render",
+    "gen": "spec gen",
+    "evolve": "spec evolve",
+    "verify": "spec verify"
+  },
+  "devDependencies": {
+    "@specdev/spec": "file:../../tools/spec"
+  }
+}

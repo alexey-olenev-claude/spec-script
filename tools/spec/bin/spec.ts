@@ -1,0 +1,37 @@
+#!/usr/bin/env node
+// spec — инструменты Spec для проекта. Запускается из корня проекта (там profile.yaml).
+//   spec ir        модель -> IR (out/model.ir.json)
+//   spec check     IR + проверка сценариев, матрица состояние × команда
+//   spec render    читаемый вид: out/model.md, out/*.scenarios.md
+//   spec gen       генерация Go (domain, tests, pg, api, kafka)
+//   spec evolve    разница схемы и API с последней миграцией; spec evolve --write <имя>
+//   spec verify    всё целиком: модель, сценарии, генерация, go test, Postgres, Kafka, детерминизм
+//   spec init <каталог> <имя> <go-модуль>   новый проект
+
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const TOOLS = join(dirname(fileURLToPath(import.meta.url)), '..');
+const src = (f: string) => join(TOOLS, 'src', f);
+
+function run(cmd: string, args: string[], quiet = false): void {
+  const r = spawnSync(cmd, args, { stdio: quiet ? ['inherit', 'ignore', 'inherit'] : 'inherit', env: { ...process.env, SPEC_TOOLS: TOOLS } });
+  if (r.status !== 0) process.exit(r.status ?? 1);
+}
+const node = (f: string, args: string[] = [], quiet = false) => run(process.execPath, [src(f), ...args], quiet);
+const gen = (quiet = false) => ['emit-go.ts', 'emit-pg.ts', 'emit-http.ts', 'emit-events.ts'].forEach(f => node(f, [], quiet));
+
+const [cmd, ...args] = process.argv.slice(2);
+switch (cmd) {
+  case 'ir': node('tsp-to-ir.ts', args); break;
+  case 'check': node('tsp-to-ir.ts'); node('check.ts', args); break;
+  case 'render': node('tsp-to-ir.ts', [], true); node('render.ts'); node('render-model.ts'); break;
+  case 'gen': node('tsp-to-ir.ts'); gen(); break;
+  case 'evolve': node('tsp-to-ir.ts', [], true); gen(true); node('evolve.ts', args); break;
+  case 'verify': run('bash', [join(TOOLS, 'scripts', 'verify.sh'), ...args]); break;
+  case 'init': node('init.ts', args); break;
+  default:
+    console.log('spec <ir|check|render|gen|evolve|verify|init> — см. tools/spec/README.md');
+    process.exit(cmd ? 1 : 0);
+}

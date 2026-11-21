@@ -1,0 +1,71 @@
+# Spec — инструменты
+
+Сценарии (YAML) + модель (TypeSpec + CEL) → детерминированный Go, читаемый вид для людей, миграции и контракты.
+Проект на этих инструментах — например, `examples/billing/`.
+
+## Проект
+
+```
+profile.yaml              project: { name, module, model } + хранилище, события, API
+spec/*.scenarios.yaml     сценарии — источник истины для поведения
+tsp/*.tsp                 модель; первая строка — import "@specdev/spec";
+migrations/               миграции схемы и снимок модели (spec evolve --write)
+go/go.mod                 модуль проекта; require + replace specdev/spec => <tools/spec>/runtime
+go/impl/                  единственный Go-код, который пишется руками (агентом)
+out/, go/*/zz_*           сгенерировано — не править
+package.json              devDependencies: "@specdev/spec": "file:<tools/spec>"
+```
+
+## Команды (из корня проекта, `npx spec …` или `npm run …`)
+
+```bash
+spec ir                    # модель -> out/model.ir.json (ошибки модели — здесь)
+spec check                 # + проверка сценариев, матрица состояние × команда
+spec render                # out/model.md, out/*.scenarios.md — читаемый вид
+spec gen                   # go/domain, go/tests, go/pg, go/api, go/kafka (zz_*)
+spec evolve                # что изменилось со времени последней миграции: SQL, API, события
+spec evolve --write <имя>  # записать migrations/NNNN_<имя>.sql и снимок
+spec verify [--ci]         # всё: сценарии напрямую, через HTTP, на Postgres и Kafka в Docker; детерминизм
+```
+
+Postgres и Kafka для тестов: `scripts/pg.sh`, `scripts/kafka.sh` (печатают `SPEC_PG_URL`, `SPEC_KAFKA_BROKERS`; `stop` — убрать).
+Тесты самих инструментов: `npm test` (здесь; Relay — с `SPEC_PG_URL`).
+
+## Что где
+
+| Где | Что |
+| --- | --- |
+| `bin/spec.ts` | Команда `spec` |
+| `tsp/spec.tsp`, `tsp/storage.tsp`, `tsp/spec.js` | Язык: `@aggregate`, `@from`, `@branch`, `@label`, …; явные таблицы `Spec.Storage` |
+| `src/tsp-to-ir.ts`, `src/ir.ts` | Сборка IR из TypeSpec + проверки модели |
+| `src/check.ts`, `src/lib.ts` | Проверка сценариев по IR, матрица состояние × команда |
+| `src/render.ts`, `src/render-model.ts`, `src/cel-text.ts`, `src/labels.ts` | Читаемый вид: сценарии «Дано / Когда / Тогда», модель с диаграммой и матрицей; CEL — текстом; названия — `@label` |
+| `src/emit-go.ts`, `src/cel-go.ts` | Go: типы, команды, порты, хранилище в памяти, тесты из сценариев |
+| `src/emit-pg.ts`, `src/rel.ts`, `src/storage-ir.ts`, `src/ddl.ts` | Postgres: реляционная модель, схема, репозитории, outbox |
+| `src/emit-http.ts`, `src/http.ts` | HTTP: DTO, маршруты, OpenAPI |
+| `src/emit-events.ts`, `src/events.ts`, `src/schema.ts` | События: темы Kafka, AsyncAPI; JSON Schema — общая с OpenAPI |
+| `src/evolve.ts` | План миграции и изменений API и событий по разнице снимка и модели |
+| `src/templates.ts`, `templates/go/` | Общий Go-код проекта, от модели не зависит: помощники тестов, обёртки над `runtime` |
+| `runtime/` | Go-модуль `specdev/spec`: `specrt` (ошибки, события, конверт, HTTP), `pgrt` (Relay, миграции), `kafkart` |
+| `scripts/verify.sh` | `spec verify` |
+
+Что проверяется:
+
+1. **TypeSpec:** ссылки на типы, статусы, ошибки, события в `@emits`.
+2. **Библиотека Spec (`$onValidate`):** статус из чужого агрегата, `@to` вместе с `@branch`, неизвестная связь, команда или событие в `@branch`, все CEL-выражения (поля, значения enum, типы). Ошибки видны в `spec ir` (и в редакторе с расширением TypeSpec).
+3. **Сценарии:** образцы и `given` по инвариантам, достижимость статуса, прогон команды по модели и сравнение с `then`.
+4. **Полнота:** матрица состояние × команда, покрытие веток сценариями.
+
+## События во внешний мир
+
+Команда пишет события в `outbox` в той же транзакции, что и данные. `pg.Relay` читает outbox по порядку,
+отправляет пачку через `specrt.Publisher` и удаляет отправленное — тоже одной транзакцией.
+
+- **Конверт** (`specrt.Envelope`) один для всех событий: `id`, `type`, `source`, `aggregate`, `aggregateId`, `time`, `data`.
+- **Kafka** (`kafka.Publisher`): тема — по агрегату (`<source>.invoice`; исключения — `events.topics` в профиле),
+  ключ — ID агрегата, поэтому события одного агрегата приходят по порядку; заголовки `type` и `id`.
+- **Хотя бы один раз:** если отправка прошла, а транзакция Relay не зафиксировалась, события уйдут повторно
+  с тем же `id` — получатель отбрасывает дубли.
+- **Один Relay на базу** (advisory lock): несколько экземпляров сервиса не перемешивают порядок.
+- **Контракт** — `go/kafka/zz_asyncapi.json`; `spec evolve` сравнивает его со снимком: удалено событие или поле,
+  сменилась тема, новое значение enum — несовместимо (получатель может их не знать).

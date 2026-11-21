@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Полная проверка проекта: модель -> сценарии -> генерация -> Go -> детерминизм.
+# Запускается из корня проекта: spec verify [--ci]
+#   --ci — ещё и сгенерированное в git должно совпадать с моделью
+set -euo pipefail
+T="${SPEC_TOOLS:?запускайте через spec verify}"
+[ -f profile.yaml ] || { echo "✖ нет profile.yaml: запускайте из корня проекта"; exit 1; }
+
+step() { printf '\n== %s\n' "$1"; }
+GEN=(out go/domain go/tests go/pg go/api go/kafka)
+hash() { find "${GEN[@]}" -type f \( -name 'zz_*' -o -path 'out/*' \) 2>/dev/null | sort | xargs cat | shasum; }
+gen() { for f in render.ts render-model.ts emit-go.ts emit-pg.ts emit-http.ts emit-events.ts; do node "$T/src/$f"; done; }
+
+step "Модель (TypeSpec + проверки Spec) -> IR"
+node "$T/src/tsp-to-ir.ts"
+
+step "Сценарии по модели"
+node "$T/src/check.ts" | grep -vE '^  ✔' | grep -v '^$'
+
+step "Генерация (Markdown: сценарии и модель, Go)"
+gen
+
+step "Эволюция: модель совпадает со снимком последней миграции"
+node "$T/src/evolve.ts" --check
+
+step "Go: vet + тесты из сценариев"
+(cd go && go vet ./... && go test -p 1 -count=1 ./...)
+
+step "Сценарии через HTTP (DTO, коды ответов, представления)"
+(cd go && SPEC_VIA=http go test -count=1 ./tests/)
+
+docker_ok() { command -v docker >/dev/null && docker info >/dev/null 2>&1; }
+
+step "Postgres (Docker): сценарии напрямую и через HTTP, миграции = схема модели"
+if [ -n "${SPEC_PG_URL:-}" ] || docker_ok; then
+  url="${SPEC_PG_URL:-$("$T/scripts/pg.sh")}"
+  # -p 1: пакеты делят одну базу и очищают таблицы
+  (cd go && SPEC_PG_URL="$url" go test -p 1 -count=1 ./tests/ ./pg/ && SPEC_VIA=http SPEC_PG_URL="$url" go test -count=1 ./tests/)
+
+  if [ -d go/kafka ]; then
+    step "Kafka (Docker, Redpanda): сквозные тесты проекта (TestXxxEndToEnd)"
+    if [ -n "${SPEC_KAFKA_BROKERS:-}" ] || docker_ok; then
+      brokers="${SPEC_KAFKA_BROKERS:-$("$T/scripts/kafka.sh")}"
+      (cd go && SPEC_PG_URL="$url" SPEC_KAFKA_BROKERS="$brokers" go test -p 1 -count=1 -run EndToEnd -v ./... | grep -E '^(--- |ok|FAIL)' | grep -v 'no test files')
+    else
+      echo "пропущено: нет Docker и SPEC_KAFKA_BROKERS"
+    fi
+  fi
+else
+  echo "пропущено: нет Docker и SPEC_PG_URL"
+fi
+
+step "Детерминизм: повторная генерация без изменений"
+h1=$(hash); node "$T/src/tsp-to-ir.ts" >/dev/null; gen >/dev/null; h2=$(hash)
+[ "$h1" = "$h2" ] && echo "regen-diff = ∅" || { echo "✖ повторная генерация дала другой результат"; exit 1; }
+
+if [ "${1:-}" = "--ci" ]; then
+  step "CI: сгенерированное в git совпадает с моделью"
+  git diff --exit-code -- "${GEN[@]}" || { echo "✖ сгенерированные файлы устарели: запустите spec verify и закоммитьте"; exit 1; }
+fi
+
+printf '\n✔ verify пройден\n'

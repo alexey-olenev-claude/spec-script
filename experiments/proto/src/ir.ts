@@ -30,7 +30,12 @@ export function buildIR(program: Program, source = 'tsp') {
 
   // описания из /** ... */ — для читаемого вида модели (src/render-model.ts): "Invoice", "Invoice.email", "Invoice.SetEmail"
   const docs: Record<string, string> = {};
-  const doc = (k: string, t: Type) => { const d = getDoc(program, t as any); if (d) docs[k] = d.replace(/\s+/g, ' ').trim(); };
+  // названия из @label — те же ключи
+  const labels: Record<string, string> = {};
+  const doc = (k: string, t: Type) => {
+    const d = getDoc(program, t as any); if (d) docs[k] = d.replace(/\s+/g, ' ').trim();
+    const l = get('label', t); if (l) labels[k] = l;
+  };
 
   // Тип поля в IR: string | int | plainDate | enum | list | model
   function fieldType(t: Type): any {
@@ -106,7 +111,7 @@ export function buildIR(program: Program, source = 'tsp') {
       terminal: (get('terminal', m) ?? []).map(name),
       ...(get('terminalError', m) ? { terminalError: get('terminalError', m).name } : {}),
       ...(Object.keys(relations).length ? { relations } : {}),
-      ...(get('derived', m) ? { derived: Object.fromEntries(get('derived', m).map((d: any) => [d.name, d.expr])) } : {}),
+      ...(get('derived', m) ? { derived: Object.fromEntries(get('derived', m).map((d: any) => { if (d.label) labels[`${m.name}.${d.name}`] = d.label; return [d.name, d.expr]; })) } : {}),
       examples,
       invariants: get('invariant', m) ?? [],
       commands: {},
@@ -134,6 +139,8 @@ export function buildIR(program: Program, source = 'tsp') {
       if (get('emits', op)) cmd.emits = get('emits', op).map(name);
       if (get('effect', op)) cmd.set = Object.fromEntries(get('effect', op).map((e: any) => [e.field, e.expr]));
       cmd.params = propsOf(op.parameters);
+      for (const [pname, p] of op.parameters.properties) doc(`${aggModel.name}.${opName}.${pname}`, p);
+      for (const a of get('by', op) ?? []) { doc(a.enum.name, a.enum); doc(`${a.enum.name}.${a.name}`, a); }
       const cr = get('creates', op);
       if (cr) cmd.creates = { aggregate: cr.aggregate.name, status: cr.state.name, ...cr.opts };
       const branches = get('branch', op);
@@ -274,6 +281,7 @@ export function buildIR(program: Program, source = 'tsp') {
   const storage = storageIR(program, ir, report);
   if (storage.length) ir.storage = { tables: storage };
   if (Object.keys(docs).length) ir.docs = docs;
+  if (Object.keys(labels).length) ir.labels = labels;
 
   return { ir, problems };
 }

@@ -4,22 +4,26 @@ using Spec;
 
 namespace Billing;
 
-enum Actor { Accountant, System }
+enum Actor { @label("бухгалтер") Accountant, @label("система") System }
 
 // ====================== Счёт ======================
 
 /** Состояние счёта: черновик, выставлен, частично оплачен, просрочен, оплачен, отменён. */
-enum InvoiceStatus { Draft, Issued, PartiallyPaid, Overdue, Paid, Cancelled }
+@label("Статус счёта")
+enum InvoiceStatus { @label("черновик") Draft, @label("выставлен") Issued, @label("частично оплачен") PartiallyPaid, @label("просрочен") Overdue, @label("оплачен") Paid, @label("отменён") Cancelled }
 
 /** Скидка на счёт: нет, суммой или процентом от суммы строк. */
-enum DiscountKind { None, Amount, Percent }
+@label("Вид скидки")
+enum DiscountKind { @label("нет") None, @label("суммой") Amount, @label("процентом") Percent }
 
 /** Отправка счёта клиенту: нет (черновик), отправляется, отправлен, не удалось. */
-enum MailStatus { None, Sending, Sent, Failed }
+@label("Отправка клиенту")
+enum MailStatus { @label("нет") None, @label("отправляется") Sending, @label("отправлен") Sent, @label("не удалось") Failed }
 
+@label("Строка счёта")
 model InvoiceLine {
-  product: string;
-  amount: int64;
+  @label("товар или услуга") product: string;
+  @label("сумма строки") amount: int64;
 }
 
 /** Счёт клиенту: строки, скидка, срок оплаты, оплаченное, пени и отправка клиенту. */
@@ -27,12 +31,12 @@ model InvoiceLine {
 @initial(InvoiceStatus.Draft)
 @terminal(InvoiceStatus.Paid, InvoiceStatus.Cancelled)
 @terminalError(InvalidState)
-@derived("subtotal", "sum(self.lines.map(l, l.amount))")
-@derived("discount", "self.discountKind == 'Percent' ? self.subtotal * self.discountValue / 100 : (self.discountKind == 'Amount' ? self.discountValue : 0)")
-@derived("total", "self.subtotal - self.discount + self.penaltyCarried + self.penalty")
-@derived("penaltyBase", "self.subtotal - self.discount - self.paidAmount > 0 ? self.subtotal - self.discount - self.paidAmount : 0")
-@derived("penaltyNext", "self.penaltyBase / 1000 < self.penaltyBase - self.penalty ? self.penaltyBase / 1000 : self.penaltyBase - self.penalty")
-@derived("remaining", "self.total - self.paidAmount")
+@derived("subtotal", "sum(self.lines.map(l, l.amount))", "сумма строк")
+@derived("discount", "self.discountKind == 'Percent' ? self.subtotal * self.discountValue / 100 : (self.discountKind == 'Amount' ? self.discountValue : 0)", "скидка")
+@derived("total", "self.subtotal - self.discount + self.penaltyCarried + self.penalty", "к оплате")
+@derived("penaltyBase", "self.subtotal - self.discount - self.paidAmount > 0 ? self.subtotal - self.discount - self.paidAmount : 0", "долг по строкам")
+@derived("penaltyNext", "self.penaltyBase / 1000 < self.penaltyBase - self.penalty ? self.penaltyBase / 1000 : self.penaltyBase - self.penalty", "пени за день")
+@derived("remaining", "self.total - self.paidAmount", "осталось оплатить")
 @invariant("inv-amount-nonneg", "self.lines.all(l, l.amount >= 0)")
 @invariant("inv-issued-has-lines", "self.status in ['Draft', 'Cancelled'] || size(self.lines) > 0")
 @invariant("inv-issued-has-due", "self.status in ['Draft', 'Cancelled'] || has(self.dueDate)")
@@ -58,37 +62,38 @@ model InvoiceLine {
 @sampleFor(InvoiceStatus.PartiallyPaid, #{ allowPartial: true, paidAmount: 400 })
 @sampleFor(InvoiceStatus.Paid, #{ paidAmount: 1000 })
 @sampleFor(InvoiceStatus.Cancelled, #{ cancelReason: "ошибка в счёте" })
+@label("Счёт")
 model Invoice {
-  id: string;
-  @status status: InvoiceStatus;
-  lines: InvoiceLine[];
-  dueDate?: plainDate;
+  @label("номер") id: string;
+  @label("статус") @status status: InvoiceStatus;
+  @label("строки") lines: InvoiceLine[];
+  @label("срок оплаты") dueDate?: plainDate;
   /** Разрешена ли оплата частями. */
-  allowPartial: boolean;
+  @label("оплата частями") allowPartial: boolean;
   /** Сколько уже оплачено. */
-  paidAmount: int64;
+  @label("оплачено") paidAmount: int64;
   /** Вид скидки на счёт. Скидка суммой — не вместе с рассрочкой. */
-  discountKind: DiscountKind;
+  @label("вид скидки") discountKind: DiscountKind;
   /** Сумма скидки или процент от суммы строк (округляется вниз); без скидки — 0. */
-  discountValue: int64;
+  @label("размер скидки") discountValue: int64;
   /** Email клиента: указывается в черновике; у счетов, выставленных до появления отправки, может не быть. */
-  email?: string;
+  @label("email клиента") email?: string;
   /** Отправка счёта клиенту. */
-  mailStatus: MailStatus;
+  @label("отправка клиенту") mailStatus: MailStatus;
   /** Причина последней неудачной отправки (после успешной остаётся как история). */
-  mailError?: string;
+  @label("ошибка отправки") mailError?: string;
   /** Пени за просрочку этого счёта; у отменённого — история, долга нет. */
-  penalty: int64;
+  @label("пени") penalty: int64;
   /** Последнее начисление пеней. */
-  penaltyLast: int64;
+  @label("последнее начисление пеней") penaltyLast: int64;
   /** День последнего начисления пеней. */
-  penaltyDate?: plainDate;
+  @label("день начисления пеней") penaltyDate?: plainDate;
   /** Пени, перенесённые из заменённого счёта: входят в сумму к оплате, скидка и пени на них не начисляются. */
-  penaltyCarried: int64;
+  @label("перенесённые пени") penaltyCarried: int64;
   /** Причина отмены — есть только у отменённого счёта. */
-  cancelReason?: string;
-  @ref(Invoice, "replaces") replaces?: string;
-  @ref(Invoice, "replacedBy") replacedBy?: string;
+  @label("причина отмены") cancelReason?: string;
+  @label("заменяет счёт") @ref(Invoice, "replaces") replaces?: string;
+  @label("заменён счётом") @ref(Invoice, "replacedBy") replacedBy?: string;
 }
 
 @commands(Invoice)
@@ -100,7 +105,8 @@ interface InvoiceCommands {
   @forbidden(InvoiceStatus.PartiallyPaid, InvoiceLocked)
   @forbidden(InvoiceStatus.Overdue, InvoiceLocked)
   @emits(LineAdded)
-  AddLine(product: string, amount: int64): void;
+  @label("Добавить строку")
+  AddLine(@label("товар или услуга") product: string, @label("сумма") amount: int64): void;
 
   /** Скидка на счёт; заменяет прежнюю. Значение 0 — без скидки. */
   @by(Actor.Accountant)
@@ -115,7 +121,8 @@ interface InvoiceCommands {
   @effect("discountKind", "input.value == 0 ? 'None' : input.kind")
   @effect("discountValue", "input.value")
   @emits(DiscountSet)
-  SetDiscount(kind: DiscountKind, value: int64): void;
+  @label("Назначить скидку")
+  SetDiscount(@label("вид скидки") kind: DiscountKind, @label("размер скидки") value: int64): void;
 
   /** Email клиента, на который уйдёт счёт. */
   @by(Actor.Accountant)
@@ -125,7 +132,8 @@ interface InvoiceCommands {
   @forbidden(InvoiceStatus.Overdue, InvoiceLocked)
   @guard("size(input.email) > 0", EmailRequired)
   @effect("email", "input.email")
-  SetEmail(email: string): void;
+  @label("Указать email")
+  SetEmail(@label("email") email: string): void;
 
   /** Выставить счёт; письмо с PDF уходит клиенту следом. */
   @by(Actor.Accountant)
@@ -141,7 +149,8 @@ interface InvoiceCommands {
   @effect("allowPartial", "input.allowPartial")
   @effect("mailStatus", "'Sending'")
   @emits(InvoiceIssued, InvoiceMailRequested)
-  IssueInvoice(dueDate: plainDate, allowPartial: boolean): void;
+  @label("Выставить счёт")
+  IssueInvoice(@label("срок оплаты") dueDate: plainDate, @label("оплата частями") allowPartial: boolean): void;
 
   /**
    * Новый счёт отменяет просроченный и ссылается на него. Выставленный заменять нельзя: по нему может идти оплата.
@@ -177,7 +186,8 @@ interface InvoiceCommands {
     set: #{ cancelReason: "'заменён'" },
     emits: #["InvoiceReplaced"],
   })
-  ReplaceInvoice(dueDate: plainDate, email?: string): void;
+  @label("Заменить счёт")
+  ReplaceInvoice(@label("новый срок оплаты") dueDate: plainDate, @label("новый email") email?: string): void;
 
   /** Зачислить сумму в счёт. Вызывается из Payment.ProcessPayment. */
   @by(Actor.System) @internalCommand
@@ -197,7 +207,8 @@ interface InvoiceCommands {
     set: #{ paidAmount: "self.paidAmount + input.amount" },
     emits: #["InvoicePartiallyPaid"],
   })
-  ApplyPayment(amount: int64): void;
+  @label("Зачислить оплату")
+  ApplyPayment(@label("сумма") amount: int64): void;
 
   /** Отменить счёт с указанием причины. Только если по нему ничего не оплачено. */
   @by(Actor.Accountant)
@@ -208,7 +219,8 @@ interface InvoiceCommands {
   @guard("size(input.reason) > 0", ReasonRequired)
   @effect("cancelReason", "input.reason")
   @emits(InvoiceCancelled)
-  CancelInvoice(reason: string): void;
+  @label("Отменить счёт")
+  CancelInvoice(@label("причина") reason: string): void;
 
   /** Отметить счёт просроченным, когда прошёл срок оплаты. Повторный вызов для просроченного счёта ничего не меняет. */
   @by(Actor.System) @timer
@@ -216,6 +228,7 @@ interface InvoiceCommands {
   @forbidden(InvoiceStatus.Draft, NotIssued)
   @branch(#{ when: "self.status == 'Overdue'", emits: #[] })
   @branch(#{ to: InvoiceStatus.Overdue, emits: #["InvoiceOverdue"] })
+  @label("Отметить просрочку")
   MarkOverdue(): void;
 
   /** Отправить счёт клиенту ещё раз — в том числе на новый email. */
@@ -228,7 +241,8 @@ interface InvoiceCommands {
   @effect("email", "has(input.email) ? input.email : (has(self.email) ? self.email : '')")
   @effect("mailStatus", "'Sending'")
   @emits(InvoiceMailRequested)
-  ResendInvoice(email?: string): void;
+  @label("Отправить повторно")
+  ResendInvoice(@label("новый email") email?: string): void;
 
   /** Письмо со счётом отправлено. Вызывает отправка (impl); счёт к этому времени мог быть оплачен или отменён. */
   @by(Actor.System)
@@ -237,6 +251,7 @@ interface InvoiceCommands {
   @guard("self.mailStatus == 'Sending'", NotSending)
   @effect("mailStatus", "'Sent'")
   @emits(InvoiceMailSent)
+  @label("Отметить отправку")
   MarkMailSent(): void;
 
   /** Отправить не удалось — после всех повторов. */
@@ -247,7 +262,8 @@ interface InvoiceCommands {
   @effect("mailStatus", "'Failed'")
   @effect("mailError", "input.reason")
   @emits(InvoiceMailFailed)
-  MarkMailFailed(reason: string): void;
+  @label("Отметить неудачную отправку")
+  MarkMailFailed(@label("причина") reason: string): void;
 
   /**
    * Пени за день просрочки: 0,1% неоплаченного долга по строкам (после скидки, без пеней), вниз до копейки.
@@ -264,13 +280,15 @@ interface InvoiceCommands {
   @effect("penaltyLast", "self.penaltyNext")
   @effect("penaltyDate", "input.day")
   @emits(PenaltyAccrued)
-  AccruePenalty(day: plainDate): void;
+  @label("Начислить пени")
+  AccruePenalty(@label("день") day: plainDate): void;
 }
 
 // ====================== Платёж ======================
 
 /** Состояние платежа: получен, зачислен в счёт, не зачислен (деньги возвращаются). */
-enum PaymentStatus { Received, Applied, Rejected }
+@label("Статус платежа")
+enum PaymentStatus { @label("получен") Received, @label("зачислен") Applied, @label("не зачислен") Rejected }
 
 /** Платёж — факт поступления денег: его либо зачисляют в счёт, либо возвращают клиенту. */
 @aggregate
@@ -279,11 +297,12 @@ enum PaymentStatus { Received, Applied, Rejected }
 @terminalError(InvalidState)
 @invariant("pay-amount-positive", "self.amount > 0")
 @sample(#{ id: "pay-1", invoiceId: "inv-1", amount: 1000 })
+@label("Платёж")
 model Payment {
-  id: string;
-  @status status: PaymentStatus;
-  @ref(Invoice, "invoice") invoiceId: string;
-  amount: int64;
+  @label("номер") id: string;
+  @label("статус") @status status: PaymentStatus;
+  @label("счёт") @ref(Invoice, "invoice") invoiceId: string;
+  @label("сумма") amount: int64;
 }
 
 @commands(Payment)
@@ -320,13 +339,15 @@ interface PaymentCommands {
                 set: #{ amount: "self.amount" }, emits: #["RefundRequested"] },
     emits: #["PaymentRejected"],
   })
+  @label("Разнести платёж")
   ProcessPayment(): void;
 }
 
 // ====================== Возврат ======================
 
 /** Состояние возврата: запрошен, выполнен. */
-enum RefundStatus { Requested, Completed }
+@label("Статус возврата")
+enum RefundStatus { @label("запрошен") Requested, @label("выполнен") Completed }
 
 /** Возврат денег клиенту: весь платёж или переплата. */
 @aggregate
@@ -335,11 +356,12 @@ enum RefundStatus { Requested, Completed }
 @terminalError(InvalidState)
 @invariant("refund-amount-positive", "self.amount > 0")
 @sample(#{ id: "pay-1-r", paymentId: "pay-1", amount: 1000 })
+@label("Возврат")
 model Refund {
-  id: string;
-  @status status: RefundStatus;
-  @ref(Payment, "payment") paymentId: string;
-  amount: int64;
+  @label("номер") id: string;
+  @label("статус") @status status: RefundStatus;
+  @label("платёж") @ref(Payment, "payment") paymentId: string;
+  @label("сумма") amount: int64;
 }
 
 @commands(Refund)
@@ -348,6 +370,7 @@ interface RefundCommands {
   @by(Actor.System)
   @from(RefundStatus.Requested) @to(RefundStatus.Completed)
   @emits(RefundCompleted)
+  @label("Подтвердить возврат")
   ConfirmRefund(): void;
 }
 
@@ -356,81 +379,81 @@ interface RefundCommands {
 // Поля заполняются по имени: <агрегат>Id — ID агрегата, иначе одноимённое поле агрегата
 // после команды (в том числе вычисляемое), иначе одноимённый параметр команды.
 /** В черновик добавлена строка. */
-@event model LineAdded { invoiceId: string; product: string; amount: int64; }
+@label("Строка добавлена") @event model LineAdded { invoiceId: string; product: string; amount: int64; }
 /** Назначена или убрана скидка на счёт. */
-@event model DiscountSet { invoiceId: string; discountKind: DiscountKind; discountValue: int64; }
+@label("Скидка назначена") @event model DiscountSet { invoiceId: string; discountKind: DiscountKind; discountValue: int64; }
 /** Счёт выставлен клиенту — в том числе новый счёт при замене. */
-@event model InvoiceIssued { invoiceId: string; total: int64; dueDate: plainDate; allowPartial: boolean; }
+@label("Счёт выставлен") @event model InvoiceIssued { invoiceId: string; total: int64; dueDate: plainDate; allowPartial: boolean; }
 /** Просроченный счёт заменён новым и отменён. */
-@event model InvoiceReplaced { invoiceId: string; replacedBy: string; }
+@label("Счёт заменён") @event model InvoiceReplaced { invoiceId: string; replacedBy: string; }
 /** Счёт оплачен полностью. */
-@event model InvoicePaid { invoiceId: string; paidAmount: int64; }
+@label("Счёт оплачен") @event model InvoicePaid { invoiceId: string; paidAmount: int64; }
 /** По счёту поступила часть оплаты. */
-@event model InvoicePartiallyPaid { invoiceId: string; paidAmount: int64; remaining: int64; }
+@label("Счёт оплачен частично") @event model InvoicePartiallyPaid { invoiceId: string; paidAmount: int64; remaining: int64; }
 /** Счёт отменён бухгалтером. */
-@event model InvoiceCancelled { invoiceId: string; cancelReason: string; }
+@label("Счёт отменён") @event model InvoiceCancelled { invoiceId: string; cancelReason: string; }
 /** Срок оплаты прошёл, счёт просрочен. */
-@event model InvoiceOverdue { invoiceId: string; remaining: int64; }
+@label("Счёт просрочен") @event model InvoiceOverdue { invoiceId: string; remaining: int64; }
 /** Нужно отправить клиенту письмо со счётом. */
-@event model InvoiceMailRequested { invoiceId: string; email: string; }
+@label("Нужно отправить счёт") @event model InvoiceMailRequested { invoiceId: string; email: string; }
 /** Письмо со счётом отправлено. */
-@event model InvoiceMailSent { invoiceId: string; email: string; }
+@label("Счёт отправлен") @event model InvoiceMailSent { invoiceId: string; email: string; }
 /** Письмо со счётом отправить не удалось. */
-@event model InvoiceMailFailed { invoiceId: string; email: string; reason: string; }
+@label("Счёт не отправлен") @event model InvoiceMailFailed { invoiceId: string; email: string; reason: string; }
 /** Начислены пени за день просрочки. */
-@event model PenaltyAccrued { invoiceId: string; day: plainDate; penaltyLast: int64; penalty: int64; }
+@label("Пени начислены") @event model PenaltyAccrued { invoiceId: string; day: plainDate; penaltyLast: int64; penalty: int64; }
 /** Платёж зачислен в счёт. */
-@event model PaymentApplied { paymentId: string; invoiceId: string; amount: int64; }
+@label("Платёж зачислен") @event model PaymentApplied { paymentId: string; invoiceId: string; amount: int64; }
 /** Платёж не зачислен, деньги будут возвращены. */
-@event model PaymentRejected { paymentId: string; invoiceId: string; amount: int64; }
+@label("Платёж не зачислен") @event model PaymentRejected { paymentId: string; invoiceId: string; amount: int64; }
 /** Нужно вернуть клиенту деньги. */
-@event model RefundRequested { refundId: string; paymentId: string; amount: int64; }
+@label("Возврат запрошен") @event model RefundRequested { refundId: string; paymentId: string; amount: int64; }
 /** Деньги клиенту возвращены. */
-@event model RefundCompleted { refundId: string; paymentId: string; amount: int64; }
+@label("Возврат выполнен") @event model RefundCompleted { refundId: string; paymentId: string; amount: int64; }
 
 // ====================== Ошибки ======================
 
 /** Счёт, платёж или возврат уже закрыт — с ним больше ничего не сделать. */
-@error model InvalidState {}
+@label("Уже закрыт") @error model InvalidState {}
 /** Выставленный счёт не редактируется — его можно только заменить. */
-@error model InvoiceLocked {}
+@label("Счёт не редактируется") @error model InvoiceLocked {}
 /** Счёт уже выставлен. */
-@error model AlreadyIssued {}
+@label("Уже выставлен") @error model AlreadyIssued {}
 /** В счёте нет ни одной строки. */
-@error model InvoiceEmpty {}
+@label("Нет строк") @error model InvoiceEmpty {}
 /** Действие доступно только для просроченного счёта. */
-@error model NotOverdue {}
+@label("Не просрочен") @error model NotOverdue {}
 /** Счёт ещё не выставлен — это черновик. */
-@error model NotIssued {}
+@label("Не выставлен") @error model NotIssued {}
 /** Просроченный счёт не оплачивается — его нужно заменить. */
-@error model OverdueNotPayable {}
+@label("Просроченный не оплачивается") @error model OverdueNotPayable {}
 /** Счёт уже оплачен. */
-@error model AlreadyPaid {}
+@label("Уже оплачен") @error model AlreadyPaid {}
 /** Платёж уже разнесён. */
-@error model AlreadyProcessed {}
+@label("Платёж уже разнесён") @error model AlreadyProcessed {}
 /** По счёту есть оплата — отменить нельзя. */
-@error model HasPayments {}
+@label("Есть оплата") @error model HasPayments {}
 /** Сумма больше, чем осталось оплатить. */
-@error model Overpayment {}
+@label("Переплата") @error model Overpayment {}
 /** Оплата частями по этому счёту не разрешена. */
-@error model PartialNotAllowed {}
+@label("Частями нельзя") @error model PartialNotAllowed {}
 /** Нужно указать причину. */
-@error model ReasonRequired {}
+@label("Нет причины") @error model ReasonRequired {}
 /** Неверная скидка: отрицательная, процент больше 100 или ненулевое значение без вида скидки. */
-@error model InvalidDiscount {}
+@label("Неверная скидка") @error model InvalidDiscount {}
 /** Скидка суммой больше суммы строк. */
-@error model DiscountTooLarge {}
+@label("Скидка больше суммы строк") @error model DiscountTooLarge {}
 /** Сумма счёта после скидки — ноль. */
-@error model InvoiceZeroTotal {}
+@label("К оплате — ноль") @error model InvoiceZeroTotal {}
 /** Счёт со скидкой суммой нельзя выставить с оплатой частями. */
-@error model FixedDiscountNoPartial {}
+@label("Скидка суммой и оплата частями") @error model FixedDiscountNoPartial {}
 /** Срок оплаты ещё не прошёл — пени не начисляются. */
-@error model PenaltyNotDue {}
+@label("Срок ещё не прошёл") @error model PenaltyNotDue {}
 /** Не указан email клиента. */
-@error model EmailRequired {}
+@label("Нет email") @error model EmailRequired {}
 /** Письмо со счётом уже отправляется. */
-@error model AlreadySending {}
+@label("Уже отправляется") @error model AlreadySending {}
 /** Письмо со счётом сейчас не отправляется. */
-@error model NotSending {}
+@label("Не отправляется") @error model NotSending {}
 /** Пени за этот день уже начислены. */
-@error model PenaltyAlreadyAccrued {}
+@label("Пени за день уже начислены") @error model PenaltyAlreadyAccrued {}

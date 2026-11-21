@@ -26,3 +26,23 @@ test('списки', () => {
   assert.equal(celText('sum(self.lines.map(l, l.amount))'), 'сумма `amount` по `lines`');
   assert.equal(celText('self.lines.all(l, l.amount >= 0)'), 'для каждого из `lines`: `amount` ≥ 0');
 });
+
+test('названия из @label', () => {
+  const ir = {
+    aggregates: {
+      Invoice: { fields: { status: { type: 'enum', enum: 'InvoiceStatus' }, paidAmount: { type: 'int' }, lines: { type: 'list', of: { type: 'model', model: 'InvoiceLine' } } },
+        derived: { total: '' }, commands: { Pay: { params: { amount: { type: 'int' } } } } },
+      Payment: { fields: { invoiceId: { type: 'ref:Invoice' } }, relations: { invoice: { aggregate: 'Invoice', field: 'invoiceId' } }, commands: {} },
+    },
+    types: { InvoiceLine: { amount: { type: 'int' } } },
+    labels: { 'Invoice.paidAmount': 'оплачено', 'Invoice.total': 'к оплате', 'Invoice.Pay.amount': 'сумма', 'Invoice.status': 'статус',
+      'InvoiceStatus.Overdue': 'просрочен', 'InvoiceStatus.Draft': 'черновик', 'InvoiceLine.amount': 'сумма строки', 'Invoice.lines': 'строки', 'Payment.invoiceId': 'счёт' },
+  };
+  const ctx = { ir, agg: 'Invoice', cmd: 'Pay' };
+  assert.equal(celText('self.paidAmount + input.amount <= self.total', ctx), '`оплачено` + *сумма* ≤ `к оплате`');
+  assert.equal(celText("self.status == 'Overdue'", ctx), '`статус` = «просрочен»');
+  assert.equal(celText("self.status in ['Draft', 'Overdue']", ctx), '`статус` ∈ {«черновик», «просрочен»}');
+  assert.equal(celText('sum(self.lines.map(l, l.amount))', ctx), 'сумма `сумма строки` по `строки`');
+  assert.equal(celText("invoice.status == 'Draft'", { ir, agg: 'Payment' }), '`счёт.статус` = «черновик»');
+  assert.equal(celText("true ? 'Overdue' : 'Draft'", ctx, { type: 'enum', enum: 'InvoiceStatus' }), 'если да, то «просрочен», иначе «черновик»');
+});

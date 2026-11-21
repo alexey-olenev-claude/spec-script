@@ -2,595 +2,682 @@
 
 # Модель системы
 
-Как читать: поля агрегата — `так`, параметры команды — *так*, значения — «так». Проверки команды — условия, которые должны выполняться; если нет — команда отклоняется с указанной ошибкой. Инварианты — то, что верно для агрегата всегда. Примеры к каждой команде — сценарии.
+Как читать: поля — `так`, параметры команды — *так*, значения — «так». Рядом с названием — имя в коде. Проверки команды — условия, которые должны выполняться; если нет — команда отклоняется с указанной ошибкой. Инварианты — то, что верно всегда. Примеры к каждой команде — сценарии.
 
-- [Invoice](#invoice) — Счёт клиенту: строки, скидка, срок оплаты, оплаченное, пени и отправка клиенту.
-- [Payment](#payment) — Платёж — факт поступления денег: его либо зачисляют в счёт, либо возвращают клиенту.
-- [Refund](#refund) — Возврат денег клиенту: весь платёж или переплата.
+- [Счёт](#invoice) — Счёт клиенту: строки, скидка, срок оплаты, оплаченное, пени и отправка клиенту.
+- [Платёж](#payment) — Платёж — факт поступления денег: его либо зачисляют в счёт, либо возвращают клиенту.
+- [Возврат](#refund) — Возврат денег клиенту: весь платёж или переплата.
 - [События](#события)
 - [Ошибки](#ошибки)
 - [Перечисления](#перечисления)
 
-## Invoice
+<a id="invoice"></a>
+
+## Счёт · `Invoice`
 
 Счёт клиенту: строки, скидка, срок оплаты, оплаченное, пени и отправка клиенту.
 
-Статус — `status`: начальный «Draft», конечные «Paid», «Cancelled».
+Статус — `статус`: начальный «черновик», конечные «оплачен», «отменён».
 
 ### Поля
 
-| Поле | Тип | Описание |
-| --- | --- | --- |
-| `id` | строка |  |
-| `lines` | список InvoiceLine |  |
-| `dueDate` | дата, необязательное |  |
-| `allowPartial` | да/нет | Разрешена ли оплата частями. |
-| `paidAmount` | целое | Сколько уже оплачено. |
-| `discountKind` | [DiscountKind](#discountkind) | Вид скидки на счёт. Скидка суммой — не вместе с рассрочкой. |
-| `discountValue` | целое | Сумма скидки или процент от суммы строк (округляется вниз); без скидки — 0. |
-| `email` | строка, необязательное | Email клиента: указывается в черновике; у счетов, выставленных до появления отправки, может не быть. |
-| `mailStatus` | [MailStatus](#mailstatus) | Отправка счёта клиенту. |
-| `mailError` | строка, необязательное | Причина последней неудачной отправки (после успешной остаётся как история). |
-| `penalty` | целое | Пени за просрочку этого счёта; у отменённого — история, долга нет. |
-| `penaltyLast` | целое | Последнее начисление пеней. |
-| `penaltyDate` | дата, необязательное | День последнего начисления пеней. |
-| `penaltyCarried` | целое | Пени, перенесённые из заменённого счёта: входят в сумму к оплате, скидка и пени на них не начисляются. |
-| `cancelReason` | строка, необязательное | Причина отмены — есть только у отменённого счёта. |
-| `replaces` | ссылка на Invoice, необязательное |  |
-| `replacedBy` | ссылка на Invoice, необязательное |  |
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| номер | `id` | строка |  |
+| строки | `lines` | список: Строка счёта |  |
+| срок оплаты | `dueDate` | дата, необязательное |  |
+| оплата частями | `allowPartial` | да/нет | Разрешена ли оплата частями. |
+| оплачено | `paidAmount` | целое | Сколько уже оплачено. |
+| вид скидки | `discountKind` | [Вид скидки](#discountkind) | Вид скидки на счёт. Скидка суммой — не вместе с рассрочкой. |
+| размер скидки | `discountValue` | целое | Сумма скидки или процент от суммы строк (округляется вниз); без скидки — 0. |
+| email клиента | `email` | строка, необязательное | Email клиента: указывается в черновике; у счетов, выставленных до появления отправки, может не быть. |
+| отправка клиенту | `mailStatus` | [Отправка клиенту](#mailstatus) | Отправка счёта клиенту. |
+| ошибка отправки | `mailError` | строка, необязательное | Причина последней неудачной отправки (после успешной остаётся как история). |
+| пени | `penalty` | целое | Пени за просрочку этого счёта; у отменённого — история, долга нет. |
+| последнее начисление пеней | `penaltyLast` | целое | Последнее начисление пеней. |
+| день начисления пеней | `penaltyDate` | дата, необязательное | День последнего начисления пеней. |
+| перенесённые пени | `penaltyCarried` | целое | Пени, перенесённые из заменённого счёта: входят в сумму к оплате, скидка и пени на них не начисляются. |
+| причина отмены | `cancelReason` | строка, необязательное | Причина отмены — есть только у отменённого счёта. |
+| заменяет счёт | `replaces` | ссылка: счёт, необязательное |  |
+| заменён счётом | `replacedBy` | ссылка: счёт, необязательное |  |
 
 ### Вычисляемые поля
 
-| Поле | Как считается |
-| --- | --- |
-| `subtotal` | сумма `amount` по `lines` |
-| `discount` | если `discountKind` = «Percent», то `subtotal` × `discountValue` ÷ 100, иначе (если `discountKind` = «Amount», то `discountValue`, иначе 0) |
-| `total` | `subtotal` − `discount` + `penaltyCarried` + `penalty` |
-| `penaltyBase` | если `subtotal` − `discount` − `paidAmount` > 0, то `subtotal` − `discount` − `paidAmount`, иначе 0 |
-| `penaltyNext` | если `penaltyBase` ÷ 1000 < `penaltyBase` − `penalty`, то `penaltyBase` ÷ 1000, иначе `penaltyBase` − `penalty` |
-| `remaining` | `total` − `paidAmount` |
+| Поле | В коде | Как считается |
+| --- | --- | --- |
+| сумма строк | `subtotal` | сумма `сумма строки` по `строки` |
+| скидка | `discount` | если `вид скидки` = «процентом», то `сумма строк` × `размер скидки` ÷ 100, иначе (если `вид скидки` = «суммой», то `размер скидки`, иначе 0) |
+| к оплате | `total` | `сумма строк` − `скидка` + `перенесённые пени` + `пени` |
+| долг по строкам | `penaltyBase` | если `сумма строк` − `скидка` − `оплачено` > 0, то `сумма строк` − `скидка` − `оплачено`, иначе 0 |
+| пени за день | `penaltyNext` | если `долг по строкам` ÷ 1000 < `долг по строкам` − `пени`, то `долг по строкам` ÷ 1000, иначе `долг по строкам` − `пени` |
+| осталось оплатить | `remaining` | `к оплате` − `оплачено` |
 
 ### Статусы
 
 ```mermaid
 stateDiagram-v2
+  state "черновик" as Draft
+  state "выставлен" as Issued
+  state "частично оплачен" as PartiallyPaid
+  state "просрочен" as Overdue
+  state "оплачен" as Paid
+  state "отменён" as Cancelled
   [*] --> Draft
-  Draft --> Draft: AddLine, SetDiscount, SetEmail
-  Draft --> Issued: IssueInvoice
-  Overdue --> Cancelled: ReplaceInvoice, CancelInvoice
-  Issued --> Paid: ApplyPayment
-  PartiallyPaid --> Paid: ApplyPayment
-  Issued --> PartiallyPaid: ApplyPayment
-  PartiallyPaid --> PartiallyPaid: ApplyPayment
-  Draft --> Cancelled: CancelInvoice
-  Issued --> Cancelled: CancelInvoice
-  Issued --> Overdue: MarkOverdue
-  PartiallyPaid --> Overdue: MarkOverdue
-  Overdue --> Overdue: MarkOverdue, AccruePenalty
+  Draft --> Draft: Добавить строку, Назначить скидку, Указать email
+  Draft --> Issued: Выставить счёт
+  Overdue --> Cancelled: Заменить счёт, Отменить счёт
+  Issued --> Paid: Зачислить оплату
+  Issued --> PartiallyPaid: Зачислить оплату
+  PartiallyPaid --> Paid: Зачислить оплату
+  PartiallyPaid --> PartiallyPaid: Зачислить оплату
+  Draft --> Cancelled: Отменить счёт
+  Issued --> Cancelled: Отменить счёт
+  Issued --> Overdue: Отметить просрочку
+  PartiallyPaid --> Overdue: Отметить просрочку
+  Overdue --> Overdue: Начислить пени
   Paid --> [*]
   Cancelled --> [*]
 ```
 
-Не меняют статус: ResendInvoice, MarkMailSent, MarkMailFailed.
+Не меняют статус: [Отправить повторно](#resendinvoice), [Отметить отправку](#markmailsent), [Отметить неудачную отправку](#markmailfailed).
 
 ### Что можно в каждом статусе
 
-| Статус | AddLine | SetDiscount | SetEmail | IssueInvoice | ReplaceInvoice | ApplyPayment | CancelInvoice | MarkOverdue | ResendInvoice | MarkMailSent | MarkMailFailed | AccruePenalty |
+| Статус | [Добавить строку](#addline) | [Назначить скидку](#setdiscount) | [Указать email](#setemail) | [Выставить счёт](#issueinvoice) | [Заменить счёт](#replaceinvoice) | [Зачислить оплату](#applypayment) | [Отменить счёт](#cancelinvoice) | [Отметить просрочку](#markoverdue) | [Отправить повторно](#resendinvoice) | [Отметить отправку](#markmailsent) | [Отметить неудачную отправку](#markmailfailed) | [Начислить пени](#accruepenalty) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Draft | ✓ | ✓ | ✓ | → Issued | ✗ NotOverdue | ✗ NotIssued | → Cancelled | ✗ NotIssued | ✗ NotIssued | ✗ NotIssued | ✗ NotIssued | ✗ NotOverdue |
-| Issued | ✗ InvoiceLocked | ✗ InvoiceLocked | ✗ InvoiceLocked | ✗ AlreadyIssued | ✗ NotOverdue | → Paid / PartiallyPaid | → Cancelled | → Issued / Overdue | ✓ | ✓ | ✓ | ✗ NotOverdue |
-| PartiallyPaid | ✗ InvoiceLocked | ✗ InvoiceLocked | ✗ InvoiceLocked | ✗ AlreadyIssued | ✗ NotOverdue | → Paid / PartiallyPaid | ✗ HasPayments | → PartiallyPaid / Overdue | ✓ | ✓ | ✓ | ✗ NotOverdue |
-| Overdue | ✗ InvoiceLocked | ✗ InvoiceLocked | ✗ InvoiceLocked | ✗ AlreadyIssued | → Cancelled | ✗ OverdueNotPayable | → Cancelled | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Paid | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✗ AlreadyPaid | ✗ InvalidState | ✗ InvalidState | ✓ | ✓ | ✗ InvalidState |
-| Cancelled | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✓ | ✓ | ✗ InvalidState |
+| черновик | ✓ | ✓ | ✓ | → выставлен | ✗ Не просрочен | ✗ Не выставлен | → отменён | ✗ Не выставлен | ✗ Не выставлен | ✗ Не выставлен | ✗ Не выставлен | ✗ Не просрочен |
+| выставлен | ✗ Счёт не редактируется | ✗ Счёт не редактируется | ✗ Счёт не редактируется | ✗ Уже выставлен | ✗ Не просрочен | → оплачен / частично оплачен | → отменён | → просрочен | ✓ | ✓ | ✓ | ✗ Не просрочен |
+| частично оплачен | ✗ Счёт не редактируется | ✗ Счёт не редактируется | ✗ Счёт не редактируется | ✗ Уже выставлен | ✗ Не просрочен | → оплачен / частично оплачен | ✗ Есть оплата | → просрочен | ✓ | ✓ | ✓ | ✗ Не просрочен |
+| просрочен | ✗ Счёт не редактируется | ✗ Счёт не редактируется | ✗ Счёт не редактируется | ✗ Уже выставлен | → отменён | ✗ Просроченный не оплачивается | → отменён | ✓ | ✓ | ✓ | ✓ | ✓ |
+| оплачен | ✗ Уже закрыт | ✗ Уже закрыт | ✗ Уже закрыт | ✗ Уже закрыт | ✗ Уже закрыт | ✗ Уже закрыт | ✗ Уже оплачен | ✗ Уже закрыт | ✗ Уже закрыт | ✓ | ✓ | ✗ Уже закрыт |
+| отменён | ✗ Уже закрыт | ✗ Уже закрыт | ✗ Уже закрыт | ✗ Уже закрыт | ✗ Уже закрыт | ✗ Уже закрыт | ✗ Уже закрыт | ✗ Уже закрыт | ✗ Уже закрыт | ✓ | ✓ | ✗ Уже закрыт |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
 ### Команды
 
-#### AddLine
+<a id="addline"></a>
+
+#### Добавить строку · `AddLine`
 
 Добавить строку в черновик: товар или услуга и сумма.
 
-- **Кто:** Accountant.
-- **Параметры:** *product* (строка), *amount* (целое).
-- **Когда:** «Draft» → «Draft».
-- **Отказ по статусу:** «Issued» — InvoiceLocked; «PartiallyPaid» — InvoiceLocked; «Overdue» — InvoiceLocked; «Paid», «Cancelled» — InvalidState (конечные).
-- **События:** [LineAdded](#lineadded).
-- **Пишет код агента** (impl): что команда делает с *product*, *amount* — модель не описывает.
+- **Кто:** бухгалтер.
+- **Параметры:** *товар или услуга* (строка), *сумма* (целое).
+- **Когда:** «черновик» → «черновик».
+- **Отказ по статусу:** «выставлен» — [Счёт не редактируется](#invoicelocked); «частично оплачен» — [Счёт не редактируется](#invoicelocked); «просрочен» — [Счёт не редактируется](#invoicelocked); «оплачен», «отменён» — [Уже закрыт](#invalidstate) (конечные).
+- **События:** [Строка добавлена](#lineadded).
+- **Пишет код агента** (impl): что команда делает с *товар или услуга*, *сумма* — модель не описывает.
 - **Примеры:** [Добавить строку в черновик](invoice.scenarios.md#sc-edit-add-line)
-- **Отказы:** [В выставленный счёт строку не добавить](invoice.scenarios.md#sc-edit-issued) (InvoiceLocked) · [В просроченный счёт строку не добавить](invoice.scenarios.md#sc-edit-overdue) (InvoiceLocked) · [В частично оплаченный счёт строку не добавить](invoice.scenarios.md#sc-edit-partially-paid) (InvoiceLocked)
+- **Отказы:** [В выставленный счёт строку не добавить](invoice.scenarios.md#sc-edit-issued) (Счёт не редактируется) · [В просроченный счёт строку не добавить](invoice.scenarios.md#sc-edit-overdue) (Счёт не редактируется) · [В частично оплаченный счёт строку не добавить](invoice.scenarios.md#sc-edit-partially-paid) (Счёт не редактируется)
 
-#### SetDiscount
+<a id="setdiscount"></a>
+
+#### Назначить скидку · `SetDiscount`
 
 Скидка на счёт; заменяет прежнюю. Значение 0 — без скидки.
 
-- **Кто:** Accountant.
-- **Параметры:** *kind* ([DiscountKind](#discountkind)), *value* (целое).
-- **Когда:** «Draft» → «Draft».
-- **Отказ по статусу:** «Issued» — InvoiceLocked; «PartiallyPaid» — InvoiceLocked; «Overdue» — InvoiceLocked; «Paid», «Cancelled» — InvalidState (конечные).
+- **Кто:** бухгалтер.
+- **Параметры:** *вид скидки* ([Вид скидки](#discountkind)), *размер скидки* (целое).
+- **Когда:** «черновик» → «черновик».
+- **Отказ по статусу:** «выставлен» — [Счёт не редактируется](#invoicelocked); «частично оплачен» — [Счёт не редактируется](#invoicelocked); «просрочен» — [Счёт не редактируется](#invoicelocked); «оплачен», «отменён» — [Уже закрыт](#invalidstate) (конечные).
 - **Проверки:**
-   1. *value* ≥ 0 — иначе InvalidDiscount
-   2. *kind* ≠ «None» **или** *value* = 0 — иначе InvalidDiscount
-   3. *kind* ≠ «Percent» **или** *value* ≤ 100 — иначе InvalidDiscount
-   4. *kind* ≠ «Amount» **или** *value* ≤ `subtotal` — иначе DiscountTooLarge
-- **Меняет:** `discountKind` ← если *value* = 0, то «None», иначе *kind*; `discountValue` ← *value*.
-- **События:** [DiscountSet](#discountset).
+   1. *размер скидки* ≥ 0 — иначе [Неверная скидка](#invaliddiscount)
+   2. *вид скидки* ≠ «нет» **или** *размер скидки* = 0 — иначе [Неверная скидка](#invaliddiscount)
+   3. *вид скидки* ≠ «процентом» **или** *размер скидки* ≤ 100 — иначе [Неверная скидка](#invaliddiscount)
+   4. *вид скидки* ≠ «суммой» **или** *размер скидки* ≤ `сумма строк` — иначе [Скидка больше суммы строк](#discounttoolarge)
+- **Меняет:** `вид скидки` ← если *размер скидки* = 0, то «нет», иначе *вид скидки*; `размер скидки` ← *размер скидки*.
+- **События:** [Скидка назначена](#discountset).
 - **Примеры:** [Скидка суммой в черновике](invoice.scenarios.md#sc-discount-amount) · [Процентная скидка заменяет скидку суммой](invoice.scenarios.md#sc-discount-percent) · [Скидка суммой заменяет процентную](invoice.scenarios.md#sc-discount-amount-replaces-percent) · [Скидка 0 убирает скидку](invoice.scenarios.md#sc-discount-remove) · [Убрать скидку явно](invoice.scenarios.md#sc-discount-remove-none)
-- **Отказы:** [Без вида скидки значение должно быть 0](invoice.scenarios.md#sc-discount-none-with-value) (InvalidDiscount) · [Скидка больше суммы строк запрещена](invoice.scenarios.md#sc-discount-too-large) (DiscountTooLarge) · [Отрицательная скидка запрещена](invoice.scenarios.md#sc-discount-negative) (InvalidDiscount) · [Скидка больше 100% запрещена](invoice.scenarios.md#sc-discount-percent-over-100) (InvalidDiscount) · [Отрицательный процент запрещён](invoice.scenarios.md#sc-discount-percent-negative) (InvalidDiscount) · [В выставленном счёте скидку не назначить](invoice.scenarios.md#sc-discount-issued) (InvoiceLocked) · [В частично оплаченном счёте скидку не назначить](invoice.scenarios.md#sc-discount-partially-paid) (InvoiceLocked) · [В просроченном счёте скидку не назначить](invoice.scenarios.md#sc-discount-overdue) (InvoiceLocked)
+- **Отказы:** [Без вида скидки значение должно быть 0](invoice.scenarios.md#sc-discount-none-with-value) (Неверная скидка) · [Скидка больше суммы строк запрещена](invoice.scenarios.md#sc-discount-too-large) (Скидка больше суммы строк) · [Отрицательная скидка запрещена](invoice.scenarios.md#sc-discount-negative) (Неверная скидка) · [Скидка больше 100% запрещена](invoice.scenarios.md#sc-discount-percent-over-100) (Неверная скидка) · [Отрицательный процент запрещён](invoice.scenarios.md#sc-discount-percent-negative) (Неверная скидка) · [В выставленном счёте скидку не назначить](invoice.scenarios.md#sc-discount-issued) (Счёт не редактируется) · [В частично оплаченном счёте скидку не назначить](invoice.scenarios.md#sc-discount-partially-paid) (Счёт не редактируется) · [В просроченном счёте скидку не назначить](invoice.scenarios.md#sc-discount-overdue) (Счёт не редактируется)
 
-#### SetEmail
+<a id="setemail"></a>
+
+#### Указать email · `SetEmail`
 
 Email клиента, на который уйдёт счёт.
 
-- **Кто:** Accountant.
+- **Кто:** бухгалтер.
 - **Параметры:** *email* (строка).
-- **Когда:** «Draft» → «Draft».
-- **Отказ по статусу:** «Issued» — InvoiceLocked; «PartiallyPaid» — InvoiceLocked; «Overdue» — InvoiceLocked; «Paid», «Cancelled» — InvalidState (конечные).
+- **Когда:** «черновик» → «черновик».
+- **Отказ по статусу:** «выставлен» — [Счёт не редактируется](#invoicelocked); «частично оплачен» — [Счёт не редактируется](#invoicelocked); «просрочен» — [Счёт не редактируется](#invoicelocked); «оплачен», «отменён» — [Уже закрыт](#invalidstate) (конечные).
 - **Проверки:**
-   1. *email* не пусто — иначе EmailRequired
-- **Меняет:** `email` ← *email*.
+   1. *email* не пусто — иначе [Нет email](#emailrequired)
+- **Меняет:** `email клиента` ← *email*.
 - **Примеры:** [Указать email клиента в черновике](invoice.scenarios.md#sc-mail-set-email)
-- **Отказы:** [Пустой email не указать](invoice.scenarios.md#sc-mail-set-email-empty) (EmailRequired) · [Email выставленного счёта меняется только при повторной отправке](invoice.scenarios.md#sc-mail-set-email-issued) (InvoiceLocked) · [Email частично оплаченного счёта не поменять — только при повторной отправке](invoice.scenarios.md#sc-mail-set-email-partially-paid) (InvoiceLocked) · [Email просроченного счёта не поменять — только при замене или повторной отправке](invoice.scenarios.md#sc-mail-set-email-overdue) (InvoiceLocked)
+- **Отказы:** [Пустой email не указать](invoice.scenarios.md#sc-mail-set-email-empty) (Нет email) · [Email выставленного счёта меняется только при повторной отправке](invoice.scenarios.md#sc-mail-set-email-issued) (Счёт не редактируется) · [Email частично оплаченного счёта не поменять — только при повторной отправке](invoice.scenarios.md#sc-mail-set-email-partially-paid) (Счёт не редактируется) · [Email просроченного счёта не поменять — только при замене или повторной отправке](invoice.scenarios.md#sc-mail-set-email-overdue) (Счёт не редактируется)
 
-#### IssueInvoice
+<a id="issueinvoice"></a>
+
+#### Выставить счёт · `IssueInvoice`
 
 Выставить счёт; письмо с PDF уходит клиенту следом.
 
-- **Кто:** Accountant.
-- **Параметры:** *dueDate* (дата), *allowPartial* (да/нет).
-- **Когда:** «Draft» → «Issued».
-- **Отказ по статусу:** «Issued» — AlreadyIssued; «PartiallyPaid» — AlreadyIssued; «Overdue» — AlreadyIssued; «Paid», «Cancelled» — InvalidState (конечные).
+- **Кто:** бухгалтер.
+- **Параметры:** *срок оплаты* (дата), *оплата частями* (да/нет).
+- **Когда:** «черновик» → «выставлен».
+- **Отказ по статусу:** «выставлен» — [Уже выставлен](#alreadyissued); «частично оплачен» — [Уже выставлен](#alreadyissued); «просрочен» — [Уже выставлен](#alreadyissued); «оплачен», «отменён» — [Уже закрыт](#invalidstate) (конечные).
 - **Проверки:**
-   1. `lines` не пусто — иначе InvoiceEmpty
-   2. `total` > 0 — иначе InvoiceZeroTotal
-   3. не *allowPartial* **или** `discountKind` ≠ «Amount» — иначе FixedDiscountNoPartial
-   4. `email` указан — иначе EmailRequired
-- **Меняет:** `dueDate` ← *dueDate*; `allowPartial` ← *allowPartial*; `mailStatus` ← «Sending».
-- **События:** [InvoiceIssued](#invoiceissued), [InvoiceMailRequested](#invoicemailrequested).
+   1. `строки` не пусто — иначе [Нет строк](#invoiceempty)
+   2. `к оплате` > 0 — иначе [К оплате — ноль](#invoicezerototal)
+   3. не *оплата частями* **или** `вид скидки` ≠ «суммой» — иначе [Скидка суммой и оплата частями](#fixeddiscountnopartial)
+   4. `email клиента` указан — иначе [Нет email](#emailrequired)
+- **Меняет:** `срок оплаты` ← *срок оплаты*; `оплата частями` ← *оплата частями*; `отправка клиенту` ← «отправляется».
+- **События:** [Счёт выставлен](#invoiceissued), [Нужно отправить счёт](#invoicemailrequested).
 - **Примеры:** [Выставить счёт со строками](invoice.scenarios.md#sc-issue-happy) · [Выставить счёт с рассрочкой](invoice.scenarios.md#sc-issue-partial) · [Выставить счёт со скидкой](invoice.scenarios.md#sc-issue-with-discount) · [С процентной скидкой рассрочка разрешена](invoice.scenarios.md#sc-issue-percent-discount-partial) · [При выставлении счёт уходит клиенту](invoice.scenarios.md#sc-mail-issue-sends)
-- **Отказы:** [Нельзя выставить пустой счёт](invoice.scenarios.md#sc-issue-empty) (InvoiceEmpty) · [Со скидкой суммой рассрочку не разрешить](invoice.scenarios.md#sc-issue-fixed-discount-partial) (FixedDiscountNoPartial) · [Счёт на ноль после скидки не выставить](invoice.scenarios.md#sc-issue-zero-total) (InvoiceZeroTotal) · [Скидка суммой на весь счёт — выставить нельзя](invoice.scenarios.md#sc-issue-zero-total-amount) (InvoiceZeroTotal) · [Повторно выставить нельзя](invoice.scenarios.md#sc-issue-again) (AlreadyIssued) · [Повторно выставить частично оплаченный нельзя](invoice.scenarios.md#sc-issue-again-partially-paid) (AlreadyIssued) · [Повторно выставить просроченный нельзя](invoice.scenarios.md#sc-issue-again-overdue) (AlreadyIssued) · [Без email счёт не выставить](invoice.scenarios.md#sc-mail-issue-no-email) (EmailRequired)
+- **Отказы:** [Нельзя выставить пустой счёт](invoice.scenarios.md#sc-issue-empty) (Нет строк) · [Со скидкой суммой рассрочку не разрешить](invoice.scenarios.md#sc-issue-fixed-discount-partial) (Скидка суммой и оплата частями) · [Счёт на ноль после скидки не выставить](invoice.scenarios.md#sc-issue-zero-total) (К оплате — ноль) · [Скидка суммой на весь счёт — выставить нельзя](invoice.scenarios.md#sc-issue-zero-total-amount) (К оплате — ноль) · [Повторно выставить нельзя](invoice.scenarios.md#sc-issue-again) (Уже выставлен) · [Повторно выставить частично оплаченный нельзя](invoice.scenarios.md#sc-issue-again-partially-paid) (Уже выставлен) · [Повторно выставить просроченный нельзя](invoice.scenarios.md#sc-issue-again-overdue) (Уже выставлен) · [Без email счёт не выставить](invoice.scenarios.md#sc-mail-issue-no-email) (Нет email)
 
-#### ReplaceInvoice
+<a id="replaceinvoice"></a>
+
+#### Заменить счёт · `ReplaceInvoice`
 
 Новый счёт отменяет просроченный и ссылается на него. Выставленный заменять нельзя: по нему может идти оплата. Новый счёт — на полную сумму, уже оплаченное засчитывается в него. Скидка переходит как есть. Новый счёт уходит клиенту на тот же email или на указанный.
 
-- **Кто:** Accountant.
-- **Параметры:** *dueDate* (дата), *email* (строка, необязательное).
-- **Когда:** «Overdue».
-- **Отказ по статусу:** «Draft» — NotOverdue; «Issued» — NotOverdue; «PartiallyPaid» — NotOverdue; «Paid», «Cancelled» — InvalidState (конечные).
+- **Кто:** бухгалтер.
+- **Параметры:** *новый срок оплаты* (дата), *новый email* (строка, необязательное).
+- **Когда:** «просрочен».
+- **Отказ по статусу:** «черновик» — [Не просрочен](#notoverdue); «выставлен» — [Не просрочен](#notoverdue); «частично оплачен» — [Не просрочен](#notoverdue); «оплачен», «отменён» — [Уже закрыт](#invalidstate) (конечные).
 - **Проверки:**
-   1. *email* указан **или** `email` указан — иначе EmailRequired
-   2. *email* не указан **или** *email* не пусто — иначе EmailRequired
+   1. *новый email* указан **или** `email клиента` указан — иначе [Нет email](#emailrequired)
+   2. *новый email* не указан **или** *новый email* не пусто — иначе [Нет email](#emailrequired)
 - **Варианты** (первый подходящий):
-   1. если `paidAmount` = 0 → «Cancelled»: `cancelReason` ← «заменён»; создаёт Invoice в «Issued» (ссылка `replaces`; копирует `lines`, `allowPartial`, `discountKind`, `discountValue`; `penaltyCarried` ← `penaltyCarried` + `penalty`, `dueDate` ← *dueDate*, `mailStatus` ← «Sending», `email` ← если *email* указан, то *email*, иначе (если `email` указан, то `email`, иначе пусто)); события: [InvoiceReplaced](#invoicereplaced), [InvoiceIssued](#invoiceissued) (о созданном), [InvoiceMailRequested](#invoicemailrequested) (о созданном)
-   2. иначе → «Cancelled»: `cancelReason` ← «заменён»; создаёт Invoice в «PartiallyPaid» (ссылка `replaces`; копирует `lines`, `allowPartial`, `paidAmount`, `discountKind`, `discountValue`; `penaltyCarried` ← `penaltyCarried` + `penalty`, `dueDate` ← *dueDate*, `mailStatus` ← «Sending», `email` ← если *email* указан, то *email*, иначе (если `email` указан, то `email`, иначе пусто)); события: [InvoiceReplaced](#invoicereplaced), [InvoiceIssued](#invoiceissued) (о созданном), [InvoiceMailRequested](#invoicemailrequested) (о созданном)
+   1. если `оплачено` = 0 → «отменён»: `причина отмены` ← «заменён»; создаёт: счёт в статусе «выставлен» (ссылка `заменяет счёт`; копирует `строки`, `оплата частями`, `вид скидки`, `размер скидки`; `перенесённые пени` ← `перенесённые пени` + `пени`, `срок оплаты` ← *новый срок оплаты*, `отправка клиенту` ← «отправляется», `email клиента` ← если *новый email* указан, то *новый email*, иначе (если `email клиента` указан, то `email клиента`, иначе пусто)); события: [Счёт заменён](#invoicereplaced), [Счёт выставлен](#invoiceissued) (о созданном), [Нужно отправить счёт](#invoicemailrequested) (о созданном)
+   2. иначе → «отменён»: `причина отмены` ← «заменён»; создаёт: счёт в статусе «частично оплачен» (ссылка `заменяет счёт`; копирует `строки`, `оплата частями`, `оплачено`, `вид скидки`, `размер скидки`; `перенесённые пени` ← `перенесённые пени` + `пени`, `срок оплаты` ← *новый срок оплаты*, `отправка клиенту` ← «отправляется», `email клиента` ← если *новый email* указан, то *новый email*, иначе (если `email клиента` указан, то `email клиента`, иначе пусто)); события: [Счёт заменён](#invoicereplaced), [Счёт выставлен](#invoiceissued) (о созданном), [Нужно отправить счёт](#invoicemailrequested) (о созданном)
 - **Примеры:** [Заменить просроченный счёт](invoice.scenarios.md#sc-replace-overdue) · [Замена частично оплаченного просроченного счёта](invoice.scenarios.md#sc-replace-with-payments) · [Скидка переходит в замену](invoice.scenarios.md#sc-replace-discount-kept) · [Замена частично оплаченного счёта с процентной скидкой](invoice.scenarios.md#sc-replace-discount-percent-with-payments) · [При повторной замене скидка переходит дальше](invoice.scenarios.md#sc-replace-discount-chain) · [Просроченную замену можно заменить снова](invoice.scenarios.md#sc-replace-chain) · [При замене пени переходят в новый счёт](invoice.scenarios.md#sc-penalty-replace) · [Скидка на перенесённые пени не действует](invoice.scenarios.md#sc-penalty-replace-discount) · [При повторной замене пени складываются](invoice.scenarios.md#sc-penalty-replace-chain) · [Замена уходит клиенту на тот же email](invoice.scenarios.md#sc-mail-replace-sends) · [Замену можно отправить на новый email](invoice.scenarios.md#sc-mail-replace-new-email) · [Замена старого счёта с указанным email](invoice.scenarios.md#sc-mail-replace-old-with-email)
-- **Отказы:** [Частично оплаченный счёт до срока заменить нельзя](invoice.scenarios.md#sc-replace-partially-paid) (NotOverdue) · [Выставленный счёт заменить нельзя](invoice.scenarios.md#sc-replace-issued) (NotOverdue) · [Черновик заменить нельзя](invoice.scenarios.md#sc-replace-draft) (NotOverdue) · [Старый счёт без email заменить можно, только указав email](invoice.scenarios.md#sc-mail-replace-old-no-email) (EmailRequired) · [При замене пустой email не указать](invoice.scenarios.md#sc-mail-replace-empty-email) (EmailRequired)
+- **Отказы:** [Частично оплаченный счёт до срока заменить нельзя](invoice.scenarios.md#sc-replace-partially-paid) (Не просрочен) · [Выставленный счёт заменить нельзя](invoice.scenarios.md#sc-replace-issued) (Не просрочен) · [Черновик заменить нельзя](invoice.scenarios.md#sc-replace-draft) (Не просрочен) · [Старый счёт без email заменить можно, только указав email](invoice.scenarios.md#sc-mail-replace-old-no-email) (Нет email) · [При замене пустой email не указать](invoice.scenarios.md#sc-mail-replace-empty-email) (Нет email)
 
-#### ApplyPayment
+<a id="applypayment"></a>
+
+#### Зачислить оплату · `ApplyPayment`
 
 Зачислить сумму в счёт. Вызывается из Payment.ProcessPayment.
 
 - **Кто:** система (только из других команд).
-- **Параметры:** *amount* (целое).
-- **Когда:** «Issued», «PartiallyPaid».
-- **Отказ по статусу:** «Draft» — NotIssued; «Overdue» — OverdueNotPayable; «Paid», «Cancelled» — InvalidState (конечные).
+- **Параметры:** *сумма* (целое).
+- **Когда:** «выставлен», «частично оплачен».
+- **Отказ по статусу:** «черновик» — [Не выставлен](#notissued); «просрочен» — [Просроченный не оплачивается](#overduenotpayable); «оплачен», «отменён» — [Уже закрыт](#invalidstate) (конечные).
 - **Проверки:**
-   1. `paidAmount` + *amount* ≤ `total` — иначе Overpayment
-   2. `paidAmount` + *amount* = `total` **или** `allowPartial` — иначе PartialNotAllowed
+   1. `оплачено` + *сумма* ≤ `к оплате` — иначе [Переплата](#overpayment)
+   2. `оплачено` + *сумма* = `к оплате` **или** `оплата частями` — иначе [Частями нельзя](#partialnotallowed)
 - **Варианты** (первый подходящий):
-   1. если `paidAmount` + *amount* = `total` → «Paid»: `paidAmount` ← `paidAmount` + *amount*; события: [InvoicePaid](#invoicepaid)
-   2. иначе → «PartiallyPaid»: `paidAmount` ← `paidAmount` + *amount*; события: [InvoicePartiallyPaid](#invoicepartiallypaid)
+   1. если `оплачено` + *сумма* = `к оплате` → «оплачен»: `оплачено` ← `оплачено` + *сумма*; события: [Счёт оплачен](#invoicepaid)
+   2. иначе → «частично оплачен»: `оплачено` ← `оплачено` + *сумма*; события: [Счёт оплачен частично](#invoicepartiallypaid)
 - **Примеры:** [Перенесённые пени входят в сумму к оплате](invoice.scenarios.md#sc-penalty-pay-with-carried) · [Полная оплата](invoice.scenarios.md#sc-pay-full) · [Частичная оплата при рассрочке](invoice.scenarios.md#sc-pay-partial) · [Ещё одна частичная оплата](invoice.scenarios.md#sc-pay-partial-more) · [Оплата остатка закрывает счёт](invoice.scenarios.md#sc-pay-rest) · [Счёт со скидкой оплачивается суммой после скидки](invoice.scenarios.md#sc-pay-discount) · [Процентная скидка округляется вниз до копейки](invoice.scenarios.md#sc-pay-discount-percent-rounding)
-- **Отказы:** [Без пеней счёт не оплачен полностью](invoice.scenarios.md#sc-penalty-pay-without-carried) (PartialNotAllowed) · [Зачислить больше суммы после скидки нельзя](invoice.scenarios.md#sc-pay-discount-overpay) (Overpayment) · [Без рассрочки частичная оплата запрещена](invoice.scenarios.md#sc-pay-partial-not-allowed) (PartialNotAllowed) · [Зачислить больше суммы счёта нельзя](invoice.scenarios.md#sc-pay-overpay) (Overpayment) · [Нельзя оплатить черновик](invoice.scenarios.md#sc-pay-draft) (NotIssued) · [Просроченный счёт оплатить нельзя](invoice.scenarios.md#sc-pay-overdue) (OverdueNotPayable)
+- **Отказы:** [Без пеней счёт не оплачен полностью](invoice.scenarios.md#sc-penalty-pay-without-carried) (Частями нельзя) · [Зачислить больше суммы после скидки нельзя](invoice.scenarios.md#sc-pay-discount-overpay) (Переплата) · [Без рассрочки частичная оплата запрещена](invoice.scenarios.md#sc-pay-partial-not-allowed) (Частями нельзя) · [Зачислить больше суммы счёта нельзя](invoice.scenarios.md#sc-pay-overpay) (Переплата) · [Нельзя оплатить черновик](invoice.scenarios.md#sc-pay-draft) (Не выставлен) · [Просроченный счёт оплатить нельзя](invoice.scenarios.md#sc-pay-overdue) (Просроченный не оплачивается)
 
-#### CancelInvoice
+<a id="cancelinvoice"></a>
+
+#### Отменить счёт · `CancelInvoice`
 
 Отменить счёт с указанием причины. Только если по нему ничего не оплачено.
 
-- **Кто:** Accountant.
-- **Параметры:** *reason* (строка).
-- **Когда:** «Draft», «Issued», «Overdue» → «Cancelled».
-- **Отказ по статусу:** «PartiallyPaid» — HasPayments; «Paid» — AlreadyPaid; «Cancelled» — InvalidState (конечные).
+- **Кто:** бухгалтер.
+- **Параметры:** *причина* (строка).
+- **Когда:** «черновик», «выставлен», «просрочен» → «отменён».
+- **Отказ по статусу:** «частично оплачен» — [Есть оплата](#haspayments); «оплачен» — [Уже оплачен](#alreadypaid); «отменён» — [Уже закрыт](#invalidstate) (конечные).
 - **Проверки:**
-   1. `paidAmount` = 0 — иначе HasPayments
-   2. *reason* не пусто — иначе ReasonRequired
-- **Меняет:** `cancelReason` ← *reason*.
-- **События:** [InvoiceCancelled](#invoicecancelled).
+   1. `оплачено` = 0 — иначе [Есть оплата](#haspayments)
+   2. *причина* не пусто — иначе [Нет причины](#reasonrequired)
+- **Меняет:** `причина отмены` ← *причина*.
+- **События:** [Счёт отменён](#invoicecancelled).
 - **Примеры:** [При отмене пени списываются](invoice.scenarios.md#sc-penalty-cancel) · [Отменить черновик](invoice.scenarios.md#sc-cancel-draft) · [Отменить выставленный счёт](invoice.scenarios.md#sc-cancel-issued) · [Отменить просроченный счёт](invoice.scenarios.md#sc-cancel-overdue)
-- **Отказы:** [Без причины отменить нельзя](invoice.scenarios.md#sc-cancel-no-reason) (ReasonRequired) · [Частично оплаченный счёт отменить нельзя](invoice.scenarios.md#sc-cancel-partially-paid) (HasPayments) · [Просроченный счёт с оплатами отменить нельзя](invoice.scenarios.md#sc-cancel-overdue-with-payments) (HasPayments) · [Оплаченный счёт отменить нельзя](invoice.scenarios.md#sc-cancel-paid) (AlreadyPaid)
+- **Отказы:** [Без причины отменить нельзя](invoice.scenarios.md#sc-cancel-no-reason) (Нет причины) · [Частично оплаченный счёт отменить нельзя](invoice.scenarios.md#sc-cancel-partially-paid) (Есть оплата) · [Просроченный счёт с оплатами отменить нельзя](invoice.scenarios.md#sc-cancel-overdue-with-payments) (Есть оплата) · [Оплаченный счёт отменить нельзя](invoice.scenarios.md#sc-cancel-paid) (Уже оплачен)
 
-#### MarkOverdue
+<a id="markoverdue"></a>
+
+#### Отметить просрочку · `MarkOverdue`
 
 Отметить счёт просроченным, когда прошёл срок оплаты. Повторный вызов для просроченного счёта ничего не меняет.
 
 - **Кто:** система (по таймеру).
-- **Когда:** «Issued», «PartiallyPaid», «Overdue».
-- **Отказ по статусу:** «Draft» — NotIssued; «Paid», «Cancelled» — InvalidState (конечные).
+- **Когда:** «выставлен», «частично оплачен», «просрочен».
+- **Отказ по статусу:** «черновик» — [Не выставлен](#notissued); «оплачен», «отменён» — [Уже закрыт](#invalidstate) (конечные).
 - **Варианты** (первый подходящий):
-   1. если `status` = «Overdue» → статус не меняется
-   2. иначе → «Overdue»: события: [InvoiceOverdue](#invoiceoverdue)
+   1. если `статус` = «просрочен» → статус не меняется
+   2. иначе → «просрочен»: события: [Счёт просрочен](#invoiceoverdue)
 - **Примеры:** [Выставленный счёт просрочен](invoice.scenarios.md#sc-overdue-issued) · [Частично оплаченный счёт просрочен](invoice.scenarios.md#sc-overdue-partially-paid) · [Просроченный счёт остаётся как есть](invoice.scenarios.md#sc-overdue-again)
-- **Отказы:** [Черновик не просрочивается](invoice.scenarios.md#sc-overdue-draft) (NotIssued)
+- **Отказы:** [Черновик не просрочивается](invoice.scenarios.md#sc-overdue-draft) (Не выставлен)
 
-#### ResendInvoice
+<a id="resendinvoice"></a>
+
+#### Отправить повторно · `ResendInvoice`
 
 Отправить счёт клиенту ещё раз — в том числе на новый email.
 
-- **Кто:** Accountant.
-- **Параметры:** *email* (строка, необязательное).
-- **Когда:** «Issued», «PartiallyPaid», «Overdue» — статус не меняется.
-- **Отказ по статусу:** «Draft» — NotIssued; «Paid», «Cancelled» — InvalidState (конечные).
+- **Кто:** бухгалтер.
+- **Параметры:** *новый email* (строка, необязательное).
+- **Когда:** «выставлен», «частично оплачен», «просрочен» — статус не меняется.
+- **Отказ по статусу:** «черновик» — [Не выставлен](#notissued); «оплачен», «отменён» — [Уже закрыт](#invalidstate) (конечные).
 - **Проверки:**
-   1. `mailStatus` ≠ «Sending» — иначе AlreadySending
-   2. *email* указан **или** `email` указан — иначе EmailRequired
-   3. *email* не указан **или** *email* не пусто — иначе EmailRequired
-- **Меняет:** `email` ← если *email* указан, то *email*, иначе (если `email` указан, то `email`, иначе пусто); `mailStatus` ← «Sending».
-- **События:** [InvoiceMailRequested](#invoicemailrequested).
+   1. `отправка клиенту` ≠ «отправляется» — иначе [Уже отправляется](#alreadysending)
+   2. *новый email* указан **или** `email клиента` указан — иначе [Нет email](#emailrequired)
+   3. *новый email* не указан **или** *новый email* не пусто — иначе [Нет email](#emailrequired)
+- **Меняет:** `email клиента` ← если *новый email* указан, то *новый email*, иначе (если `email клиента` указан, то `email клиента`, иначе пусто); `отправка клиенту` ← «отправляется».
+- **События:** [Нужно отправить счёт](#invoicemailrequested).
 - **Примеры:** [Отправить счёт повторно](invoice.scenarios.md#sc-mail-resend) · [Повторно — на новый email](invoice.scenarios.md#sc-mail-resend-new-email) · [Частично оплаченный счёт можно отправить повторно](invoice.scenarios.md#sc-mail-resend-partially-paid) · [Просроченный счёт можно отправить повторно](invoice.scenarios.md#sc-mail-resend-overdue) · [Старый счёт без email — отправить, указав email](invoice.scenarios.md#sc-mail-resend-old-with-email)
-- **Отказы:** [Пока письмо отправляется, повторить нельзя](invoice.scenarios.md#sc-mail-resend-sending) (AlreadySending) · [Старый счёт без email повторно не отправить, не указав email](invoice.scenarios.md#sc-mail-resend-old-no-email) (EmailRequired) · [Повторно на пустой email — нельзя](invoice.scenarios.md#sc-mail-resend-empty-email) (EmailRequired) · [Черновик не отправить повторно](invoice.scenarios.md#sc-mail-resend-draft) (NotIssued) · [Оплаченный счёт повторно не отправляется](invoice.scenarios.md#sc-mail-resend-paid) (InvalidState) · [Отменённый счёт повторно не отправляется](invoice.scenarios.md#sc-mail-resend-cancelled) (InvalidState)
+- **Отказы:** [Пока письмо отправляется, повторить нельзя](invoice.scenarios.md#sc-mail-resend-sending) (Уже отправляется) · [Старый счёт без email повторно не отправить, не указав email](invoice.scenarios.md#sc-mail-resend-old-no-email) (Нет email) · [Повторно на пустой email — нельзя](invoice.scenarios.md#sc-mail-resend-empty-email) (Нет email) · [Черновик не отправить повторно](invoice.scenarios.md#sc-mail-resend-draft) (Не выставлен) · [Оплаченный счёт повторно не отправляется](invoice.scenarios.md#sc-mail-resend-paid) (Уже закрыт) · [Отменённый счёт повторно не отправляется](invoice.scenarios.md#sc-mail-resend-cancelled) (Уже закрыт)
 
-#### MarkMailSent
+<a id="markmailsent"></a>
+
+#### Отметить отправку · `MarkMailSent`
 
 Письмо со счётом отправлено. Вызывает отправка (impl); счёт к этому времени мог быть оплачен или отменён.
 
 - **Кто:** система.
-- **Когда:** «Issued», «PartiallyPaid», «Overdue», «Paid», «Cancelled» — статус не меняется.
-- **Отказ по статусу:** «Draft» — NotIssued.
+- **Когда:** «выставлен», «частично оплачен», «просрочен», «оплачен», «отменён» — статус не меняется.
+- **Отказ по статусу:** «черновик» — [Не выставлен](#notissued).
 - **Проверки:**
-   1. `mailStatus` = «Sending» — иначе NotSending
-- **Меняет:** `mailStatus` ← «Sent».
-- **События:** [InvoiceMailSent](#invoicemailsent).
+   1. `отправка клиенту` = «отправляется» — иначе [Не отправляется](#notsending)
+- **Меняет:** `отправка клиенту` ← «отправлен».
+- **События:** [Счёт отправлен](#invoicemailsent).
 - **Примеры:** [Письмо отправлено](invoice.scenarios.md#sc-mail-sent) · [Счёт оплатили, пока письмо отправлялось](invoice.scenarios.md#sc-mail-sent-after-paid) · [Счёт отменили, пока письмо отправлялось](invoice.scenarios.md#sc-mail-sent-after-cancel) · [Письмо по частично оплаченному счёту отправлено](invoice.scenarios.md#sc-mail-sent-partially-paid) · [Письмо по просроченному счёту отправлено](invoice.scenarios.md#sc-mail-sent-overdue)
-- **Отказы:** [Отметка без отправки — ошибка](invoice.scenarios.md#sc-mail-mark-not-sending) (NotSending) · [Черновик не отправляется](invoice.scenarios.md#sc-mail-mark-draft) (NotIssued)
+- **Отказы:** [Отметка без отправки — ошибка](invoice.scenarios.md#sc-mail-mark-not-sending) (Не отправляется) · [Черновик не отправляется](invoice.scenarios.md#sc-mail-mark-draft) (Не выставлен)
 
-#### MarkMailFailed
+<a id="markmailfailed"></a>
+
+#### Отметить неудачную отправку · `MarkMailFailed`
 
 Отправить не удалось — после всех повторов.
 
 - **Кто:** система.
-- **Параметры:** *reason* (строка).
-- **Когда:** «Issued», «PartiallyPaid», «Overdue», «Paid», «Cancelled» — статус не меняется.
-- **Отказ по статусу:** «Draft» — NotIssued.
+- **Параметры:** *причина* (строка).
+- **Когда:** «выставлен», «частично оплачен», «просрочен», «оплачен», «отменён» — статус не меняется.
+- **Отказ по статусу:** «черновик» — [Не выставлен](#notissued).
 - **Проверки:**
-   1. `mailStatus` = «Sending» — иначе NotSending
-- **Меняет:** `mailStatus` ← «Failed»; `mailError` ← *reason*.
-- **События:** [InvoiceMailFailed](#invoicemailfailed).
+   1. `отправка клиенту` = «отправляется» — иначе [Не отправляется](#notsending)
+- **Меняет:** `отправка клиенту` ← «не удалось»; `ошибка отправки` ← *причина*.
+- **События:** [Счёт не отправлен](#invoicemailfailed).
 - **Примеры:** [Отправить не удалось](invoice.scenarios.md#sc-mail-failed) · [Письмо по частично оплаченному счёту не ушло](invoice.scenarios.md#sc-mail-failed-partially-paid) · [Счёт оплатили, а письмо не ушло](invoice.scenarios.md#sc-mail-failed-after-paid) · [Счёт отменили, а письмо не ушло](invoice.scenarios.md#sc-mail-failed-after-cancel)
-- **Отказы:** [Отметка о неудаче без отправки — ошибка](invoice.scenarios.md#sc-mail-failed-not-sending) (NotSending) · [Черновик не отправляется — и неудачи у него нет](invoice.scenarios.md#sc-mail-failed-draft) (NotIssued)
+- **Отказы:** [Отметка о неудаче без отправки — ошибка](invoice.scenarios.md#sc-mail-failed-not-sending) (Не отправляется) · [Черновик не отправляется — и неудачи у него нет](invoice.scenarios.md#sc-mail-failed-draft) (Не выставлен)
 
-#### AccruePenalty
+<a id="accruepenalty"></a>
+
+#### Начислить пени · `AccruePenalty`
 
 Пени за день просрочки: 0,1% неоплаченного долга по строкам (после скидки, без пеней), вниз до копейки. Не больше долга по строкам; оплата засчитывается сначала в долг по строкам. Раз в день, со дня после срока.
 
 - **Кто:** система (по таймеру).
-- **Параметры:** *day* (дата).
-- **Когда:** «Overdue» → «Overdue».
-- **Отказ по статусу:** «Draft» — NotOverdue; «Issued» — NotOverdue; «PartiallyPaid» — NotOverdue; «Paid», «Cancelled» — InvalidState (конечные).
+- **Параметры:** *день* (дата).
+- **Когда:** «просрочен» → «просрочен».
+- **Отказ по статусу:** «черновик» — [Не просрочен](#notoverdue); «выставлен» — [Не просрочен](#notoverdue); «частично оплачен» — [Не просрочен](#notoverdue); «оплачен», «отменён» — [Уже закрыт](#invalidstate) (конечные).
 - **Проверки:**
-   1. `dueDate` указан **и** *day* > `dueDate` — иначе PenaltyNotDue
-   2. не (`penaltyDate` указан **и** `penaltyDate` ≥ *day*) — иначе PenaltyAlreadyAccrued
-- **Меняет:** `penalty` ← `penalty` + `penaltyNext`; `penaltyLast` ← `penaltyNext`; `penaltyDate` ← *day*.
-- **События:** [PenaltyAccrued](#penaltyaccrued).
+   1. `срок оплаты` указан **и** *день* > `срок оплаты` — иначе [Срок ещё не прошёл](#penaltynotdue)
+   2. не (`день начисления пеней` указан **и** `день начисления пеней` ≥ *день*) — иначе [Пени за день уже начислены](#penaltyalreadyaccrued)
+- **Меняет:** `пени` ← `пени` + `пени за день`; `последнее начисление пеней` ← `пени за день`; `день начисления пеней` ← *день*.
+- **События:** [Пени начислены](#penaltyaccrued).
 - **Примеры:** [Начислить пени за день просрочки](invoice.scenarios.md#sc-penalty-accrue) · [Пени копятся по дням](invoice.scenarios.md#sc-penalty-accumulates) · [Пени — с неоплаченного остатка](invoice.scenarios.md#sc-penalty-partially-paid) · [Пени — с суммы после скидки](invoice.scenarios.md#sc-penalty-discount) · [Округление вниз до копейки](invoice.scenarios.md#sc-penalty-rounding) · [Последнее начисление урезается до предела](invoice.scenarios.md#sc-penalty-cap) · [На пределе пени не растут](invoice.scenarios.md#sc-penalty-at-cap) · [На перенесённые пени пени не начисляются](invoice.scenarios.md#sc-penalty-no-penalty-on-penalty) · [Долг по строкам оплачен — пени не начисляются](invoice.scenarios.md#sc-penalty-lines-paid)
-- **Отказы:** [Второй раз за день пени не начисляются](invoice.scenarios.md#sc-penalty-same-day) (PenaltyAlreadyAccrued) · [В день срока оплаты пени ещё нет](invoice.scenarios.md#sc-penalty-before-due) (PenaltyNotDue) · [Черновику пени не начисляются](invoice.scenarios.md#sc-penalty-draft) (NotOverdue) · [Счёту до срока пени не начисляются](invoice.scenarios.md#sc-penalty-issued) (NotOverdue) · [Частично оплаченному счёту до срока пени не начисляются](invoice.scenarios.md#sc-penalty-partially-paid-not-overdue) (NotOverdue) · [Оплаченному счёту пени не начисляются](invoice.scenarios.md#sc-penalty-paid) (InvalidState) · [Отменённому счёту пени не начисляются](invoice.scenarios.md#sc-penalty-cancelled) (InvalidState)
+- **Отказы:** [Второй раз за день пени не начисляются](invoice.scenarios.md#sc-penalty-same-day) (Пени за день уже начислены) · [В день срока оплаты пени ещё нет](invoice.scenarios.md#sc-penalty-before-due) (Срок ещё не прошёл) · [Черновику пени не начисляются](invoice.scenarios.md#sc-penalty-draft) (Не просрочен) · [Счёту до срока пени не начисляются](invoice.scenarios.md#sc-penalty-issued) (Не просрочен) · [Частично оплаченному счёту до срока пени не начисляются](invoice.scenarios.md#sc-penalty-partially-paid-not-overdue) (Не просрочен) · [Оплаченному счёту пени не начисляются](invoice.scenarios.md#sc-penalty-paid) (Уже закрыт) · [Отменённому счёту пени не начисляются](invoice.scenarios.md#sc-penalty-cancelled) (Уже закрыт)
 
 ### Инварианты
 
-| | Всегда верно |
+| Всегда верно | В коде |
 | --- | --- |
-| inv-amount-nonneg | для каждого из `lines`: `amount` ≥ 0 |
-| inv-issued-has-lines | `status` ∈ {«Draft», «Cancelled»} **или** `lines` не пусто |
-| inv-issued-has-due | `status` ∈ {«Draft», «Cancelled»} **или** `dueDate` указан |
-| inv-replaced-is-cancelled | `replacedBy` не указан **или** `status` = «Cancelled» |
-| inv-paid-range | `paidAmount` ≥ 0 **и** `paidAmount` ≤ `total` |
-| inv-unpaid | не (`status` ∈ {«Draft», «Issued»}) **или** `paidAmount` = 0 |
-| inv-partial | `status` ≠ «PartiallyPaid» **или** (`allowPartial` **и** `paidAmount` > 0 **и** `paidAmount` < `total`) |
-| inv-paid-full | `status` ≠ «Paid» **или** `paidAmount` = `total` |
-| inv-discount-value | `discountValue` ≥ 0 |
-| inv-discount-none | `discountKind` ≠ «None» **или** `discountValue` = 0 |
-| inv-discount-amount | `discountKind` ≠ «Amount» **или** `discountValue` ≤ `subtotal` |
-| inv-discount-percent | `discountKind` ≠ «Percent» **или** `discountValue` ≤ 100 |
-| inv-fixed-discount-no-partial | не (`allowPartial` **и** `discountKind` = «Amount») |
-| inv-issued-positive | `status` ∈ {«Draft», «Cancelled»} **или** `total` > 0 |
-| inv-cancel-reason | (`status` = «Cancelled») ⇔ (`cancelReason` указан) |
-| inv-mail-draft | `status` ≠ «Draft» **или** `mailStatus` = «None» |
-| inv-mail-issued | `mailStatus` ≠ «None» **или** `status` ∈ {«Draft», «Cancelled»} |
-| inv-penalty-nonneg | `penalty` ≥ 0 **и** `penaltyLast` ≥ 0 **и** `penaltyCarried` ≥ 0 |
-| inv-penalty-cap | `penalty` ≤ `penaltyBase` |
-| inv-penalty-overdue | `status` ∈ {«Overdue», «Cancelled»} **или** (`penalty` = 0 **и** `penaltyLast` = 0 **и** `penaltyDate` не указан) |
+| для каждого из `строки`: `сумма строки` ≥ 0 | `inv-amount-nonneg` |
+| `статус` ∈ {«черновик», «отменён»} **или** `строки` не пусто | `inv-issued-has-lines` |
+| `статус` ∈ {«черновик», «отменён»} **или** `срок оплаты` указан | `inv-issued-has-due` |
+| `заменён счётом` не указан **или** `статус` = «отменён» | `inv-replaced-is-cancelled` |
+| `оплачено` ≥ 0 **и** `оплачено` ≤ `к оплате` | `inv-paid-range` |
+| не (`статус` ∈ {«черновик», «выставлен»}) **или** `оплачено` = 0 | `inv-unpaid` |
+| `статус` ≠ «частично оплачен» **или** (`оплата частями` **и** `оплачено` > 0 **и** `оплачено` < `к оплате`) | `inv-partial` |
+| `статус` ≠ «оплачен» **или** `оплачено` = `к оплате` | `inv-paid-full` |
+| `размер скидки` ≥ 0 | `inv-discount-value` |
+| `вид скидки` ≠ «нет» **или** `размер скидки` = 0 | `inv-discount-none` |
+| `вид скидки` ≠ «суммой» **или** `размер скидки` ≤ `сумма строк` | `inv-discount-amount` |
+| `вид скидки` ≠ «процентом» **или** `размер скидки` ≤ 100 | `inv-discount-percent` |
+| не (`оплата частями` **и** `вид скидки` = «суммой») | `inv-fixed-discount-no-partial` |
+| `статус` ∈ {«черновик», «отменён»} **или** `к оплате` > 0 | `inv-issued-positive` |
+| (`статус` = «отменён») ⇔ (`причина отмены` указан) | `inv-cancel-reason` |
+| `статус` ≠ «черновик» **или** `отправка клиенту` = «нет» | `inv-mail-draft` |
+| `отправка клиенту` ≠ «нет» **или** `статус` ∈ {«черновик», «отменён»} | `inv-mail-issued` |
+| `пени` ≥ 0 **и** `последнее начисление пеней` ≥ 0 **и** `перенесённые пени` ≥ 0 | `inv-penalty-nonneg` |
+| `пени` ≤ `долг по строкам` | `inv-penalty-cap` |
+| `статус` ∈ {«просрочен», «отменён»} **или** (`пени` = 0 **и** `последнее начисление пеней` = 0 **и** `день начисления пеней` не указан) | `inv-penalty-overdue` |
 
-## Payment
+<a id="payment"></a>
+
+## Платёж · `Payment`
 
 Платёж — факт поступления денег: его либо зачисляют в счёт, либо возвращают клиенту.
 
-Статус — `status`: начальный «Received», конечные «Applied», «Rejected».
+Статус — `статус`: начальный «получен», конечные «зачислен», «не зачислен».
 
 ### Поля
 
-| Поле | Тип | Описание |
-| --- | --- | --- |
-| `id` | строка |  |
-| `invoiceId` | ссылка на Invoice |  |
-| `amount` | целое |  |
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| номер | `id` | строка |  |
+| счёт | `invoiceId` | ссылка: счёт |  |
+| сумма | `amount` | целое |  |
 
 ### Статусы
 
 ```mermaid
 stateDiagram-v2
+  state "получен" as Received
+  state "зачислен" as Applied
+  state "не зачислен" as Rejected
   [*] --> Received
-  Received --> Applied: ProcessPayment
-  Received --> Rejected: ProcessPayment
+  Received --> Applied: Разнести платёж
+  Received --> Rejected: Разнести платёж
   Applied --> [*]
   Rejected --> [*]
 ```
 
 ### Что можно в каждом статусе
 
-| Статус | ProcessPayment |
+| Статус | [Разнести платёж](#processpayment) |
 | --- | --- |
-| Received | → Applied / Rejected |
-| Applied | ✗ AlreadyProcessed |
-| Rejected | ✗ AlreadyProcessed |
+| получен | → зачислен / не зачислен |
+| зачислен | ✗ Платёж уже разнесён |
+| не зачислен | ✗ Платёж уже разнесён |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
 ### Команды
 
-#### ProcessPayment
+<a id="processpayment"></a>
+
+#### Разнести платёж · `ProcessPayment`
 
 Разнести поступивший платёж. Сумма ровно по долгу — зачисляется; больше долга — зачисляется долг, переплата возвращается; меньше — зачисляется, только если разрешена оплата частями. Иначе платёж не зачисляется и возвращается целиком — так же, если счёт не ждёт оплаты: черновик, просрочен, оплачен или отменён.
 
 - **Кто:** система.
-- **Когда:** «Received».
-- **Отказ по статусу:** «Applied» — AlreadyProcessed; «Rejected» — AlreadyProcessed.
+- **Когда:** «получен».
+- **Отказ по статусу:** «зачислен» — [Платёж уже разнесён](#alreadyprocessed); «не зачислен» — [Платёж уже разнесён](#alreadyprocessed).
 - **Варианты** (первый подходящий):
-   1. если `invoice.status` ∈ {«Issued», «PartiallyPaid»} **и** `amount` = `invoice.remaining` → «Applied»: вызывает invoice.ApplyPayment; события: [PaymentApplied](#paymentapplied)
-   2. если `invoice.status` ∈ {«Issued», «PartiallyPaid»} **и** `amount` > `invoice.remaining` → «Applied»: создаёт Refund в «Requested» (ссылка `paymentId`; `amount` ← `amount` − `invoice.remaining`); вызывает invoice.ApplyPayment; события: [PaymentApplied](#paymentapplied), [RefundRequested](#refundrequested) (о созданном)
-   3. если `invoice.status` ∈ {«Issued», «PartiallyPaid»} **и** `invoice.allowPartial` → «Applied»: вызывает invoice.ApplyPayment; события: [PaymentApplied](#paymentapplied)
-   4. иначе → «Rejected»: создаёт Refund в «Requested» (ссылка `paymentId`; `amount` ← `amount`); события: [PaymentRejected](#paymentrejected), [RefundRequested](#refundrequested) (о созданном)
+   1. если `счёт.статус` ∈ {«выставлен», «частично оплачен»} **и** `сумма` = `счёт.осталось оплатить` → «зачислен»: вызывает: [Зачислить оплату](#applypayment); события: [Платёж зачислен](#paymentapplied)
+   2. если `счёт.статус` ∈ {«выставлен», «частично оплачен»} **и** `сумма` > `счёт.осталось оплатить` → «зачислен»: создаёт: возврат в статусе «запрошен» (ссылка `платёж`; `сумма` ← `сумма` − `счёт.осталось оплатить`); вызывает: [Зачислить оплату](#applypayment); события: [Платёж зачислен](#paymentapplied), [Возврат запрошен](#refundrequested) (о созданном)
+   3. если `счёт.статус` ∈ {«выставлен», «частично оплачен»} **и** `счёт.оплата частями` → «зачислен»: вызывает: [Зачислить оплату](#applypayment); события: [Платёж зачислен](#paymentapplied)
+   4. иначе → «не зачислен»: создаёт: возврат в статусе «запрошен» (ссылка `платёж`; `сумма` ← `сумма`); события: [Платёж не зачислен](#paymentrejected), [Возврат запрошен](#refundrequested) (о созданном)
 - **Примеры:** [Платёж на точную сумму оплачивает счёт](payment.scenarios.md#sc-payment-exact) · [Переплата — счёт оплачен, остаток возвращается](payment.scenarios.md#sc-payment-excess) · [При рассрочке меньший платёж зачисляется частично](payment.scenarios.md#sc-payment-partial) · [Платёж на остаток закрывает частично оплаченный счёт](payment.scenarios.md#sc-payment-rest) · [Переплата остатка — счёт закрыт, разница возвращается](payment.scenarios.md#sc-payment-rest-excess) · [Платёж на сумму без скидки — разница возвращается](payment.scenarios.md#sc-payment-discount-excess) · [Без рассрочки недоплата — отказ и возврат всей суммы](payment.scenarios.md#sc-payment-short) · [Платёж по просроченному счёту возвращается](payment.scenarios.md#sc-payment-overdue) · [Платёж по заменённому счёту возвращается](payment.scenarios.md#sc-payment-replaced) · [Второй платёж по оплаченному счёту возвращается](payment.scenarios.md#sc-payment-double)
-- **Отказы:** [Зачисленный платёж повторно не обрабатывается](payment.scenarios.md#sc-repeat-applied) (AlreadyProcessed) · [Отклонённый платёж повторно не обрабатывается](payment.scenarios.md#sc-repeat-rejected) (AlreadyProcessed)
+- **Отказы:** [Зачисленный платёж повторно не обрабатывается](payment.scenarios.md#sc-repeat-applied) (Платёж уже разнесён) · [Отклонённый платёж повторно не обрабатывается](payment.scenarios.md#sc-repeat-rejected) (Платёж уже разнесён)
 
 ### Инварианты
 
-| | Всегда верно |
+| Всегда верно | В коде |
 | --- | --- |
-| pay-amount-positive | `amount` > 0 |
+| `сумма` > 0 | `pay-amount-positive` |
 
-## Refund
+<a id="refund"></a>
+
+## Возврат · `Refund`
 
 Возврат денег клиенту: весь платёж или переплата.
 
-Статус — `status`: начальный «Requested», конечные «Completed».
+Статус — `статус`: начальный «запрошен», конечные «выполнен».
 
 ### Поля
 
-| Поле | Тип | Описание |
-| --- | --- | --- |
-| `id` | строка |  |
-| `paymentId` | ссылка на Payment |  |
-| `amount` | целое |  |
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| номер | `id` | строка |  |
+| платёж | `paymentId` | ссылка: платёж |  |
+| сумма | `amount` | целое |  |
 
 ### Статусы
 
 ```mermaid
 stateDiagram-v2
+  state "запрошен" as Requested
+  state "выполнен" as Completed
   [*] --> Requested
-  Requested --> Completed: ConfirmRefund
+  Requested --> Completed: Подтвердить возврат
   Completed --> [*]
 ```
 
 ### Что можно в каждом статусе
 
-| Статус | ConfirmRefund |
+| Статус | [Подтвердить возврат](#confirmrefund) |
 | --- | --- |
-| Requested | → Completed |
-| Completed | ✗ InvalidState |
+| запрошен | → выполнен |
+| выполнен | ✗ Уже закрыт |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
 ### Команды
 
-#### ConfirmRefund
+<a id="confirmrefund"></a>
+
+#### Подтвердить возврат · `ConfirmRefund`
 
 Деньги клиенту возвращены.
 
 - **Кто:** система.
-- **Когда:** «Requested» → «Completed».
-- **Отказ по статусу:** «Completed» — InvalidState (конечные).
-- **События:** [RefundCompleted](#refundcompleted).
+- **Когда:** «запрошен» → «выполнен».
+- **Отказ по статусу:** «выполнен» — [Уже закрыт](#invalidstate) (конечные).
+- **События:** [Возврат выполнен](#refundcompleted).
 - **Примеры:** [Банк подтвердил возврат](payment.scenarios.md#sc-refund-confirm)
 
 ### Инварианты
 
-| | Всегда верно |
+| Всегда верно | В коде |
 | --- | --- |
-| refund-amount-positive | `amount` > 0 |
+| `сумма` > 0 | `refund-amount-positive` |
 
 ## События
 
-### LineAdded
+<a id="lineadded"></a>
+
+### Строка добавлена · `LineAdded`
 
 В черновик добавлена строка.
 
-- **Поля:** `invoiceId` (строка), `product` (строка), `amount` (целое).
-- **Публикуют:** [Invoice.AddLine](#addline).
+- **Поля:** счёт — `invoiceId` (строка), товар или услуга — `product` (строка), сумма — `amount` (целое).
+- **Публикуют:** [Добавить строку](#addline).
 
-### DiscountSet
+<a id="discountset"></a>
+
+### Скидка назначена · `DiscountSet`
 
 Назначена или убрана скидка на счёт.
 
-- **Поля:** `invoiceId` (строка), `discountKind` ([DiscountKind](#discountkind)), `discountValue` (целое).
-- **Публикуют:** [Invoice.SetDiscount](#setdiscount).
+- **Поля:** счёт — `invoiceId` (строка), вид скидки — `discountKind` ([Вид скидки](#discountkind)), размер скидки — `discountValue` (целое).
+- **Публикуют:** [Назначить скидку](#setdiscount).
 
-### InvoiceIssued
+<a id="invoiceissued"></a>
+
+### Счёт выставлен · `InvoiceIssued`
 
 Счёт выставлен клиенту — в том числе новый счёт при замене.
 
-- **Поля:** `invoiceId` (строка), `total` (целое), `dueDate` (дата), `allowPartial` (да/нет).
-- **Публикуют:** [Invoice.IssueInvoice](#issueinvoice), [Invoice.ReplaceInvoice](#replaceinvoice).
+- **Поля:** счёт — `invoiceId` (строка), к оплате — `total` (целое), срок оплаты — `dueDate` (дата), оплата частями — `allowPartial` (да/нет).
+- **Публикуют:** [Выставить счёт](#issueinvoice), [Заменить счёт](#replaceinvoice).
 
-### InvoiceMailRequested
+<a id="invoicemailrequested"></a>
+
+### Нужно отправить счёт · `InvoiceMailRequested`
 
 Нужно отправить клиенту письмо со счётом.
 
-- **Поля:** `invoiceId` (строка), `email` (строка).
-- **Публикуют:** [Invoice.IssueInvoice](#issueinvoice), [Invoice.ReplaceInvoice](#replaceinvoice), [Invoice.ResendInvoice](#resendinvoice).
+- **Поля:** счёт — `invoiceId` (строка), email клиента — `email` (строка).
+- **Публикуют:** [Выставить счёт](#issueinvoice), [Заменить счёт](#replaceinvoice), [Отправить повторно](#resendinvoice).
 
-### InvoiceCancelled
+<a id="invoicecancelled"></a>
+
+### Счёт отменён · `InvoiceCancelled`
 
 Счёт отменён бухгалтером.
 
-- **Поля:** `invoiceId` (строка), `cancelReason` (строка).
-- **Публикуют:** [Invoice.CancelInvoice](#cancelinvoice).
+- **Поля:** счёт — `invoiceId` (строка), причина отмены — `cancelReason` (строка).
+- **Публикуют:** [Отменить счёт](#cancelinvoice).
 
-### InvoiceMailSent
+<a id="invoicemailsent"></a>
+
+### Счёт отправлен · `InvoiceMailSent`
 
 Письмо со счётом отправлено.
 
-- **Поля:** `invoiceId` (строка), `email` (строка).
-- **Публикуют:** [Invoice.MarkMailSent](#markmailsent).
+- **Поля:** счёт — `invoiceId` (строка), email клиента — `email` (строка).
+- **Публикуют:** [Отметить отправку](#markmailsent).
 
-### InvoiceMailFailed
+<a id="invoicemailfailed"></a>
+
+### Счёт не отправлен · `InvoiceMailFailed`
 
 Письмо со счётом отправить не удалось.
 
-- **Поля:** `invoiceId` (строка), `email` (строка), `reason` (строка).
-- **Публикуют:** [Invoice.MarkMailFailed](#markmailfailed).
+- **Поля:** счёт — `invoiceId` (строка), email клиента — `email` (строка), причина — `reason` (строка).
+- **Публикуют:** [Отметить неудачную отправку](#markmailfailed).
 
-### PenaltyAccrued
+<a id="penaltyaccrued"></a>
+
+### Пени начислены · `PenaltyAccrued`
 
 Начислены пени за день просрочки.
 
-- **Поля:** `invoiceId` (строка), `day` (дата), `penaltyLast` (целое), `penalty` (целое).
-- **Публикуют:** [Invoice.AccruePenalty](#accruepenalty).
+- **Поля:** счёт — `invoiceId` (строка), день — `day` (дата), последнее начисление пеней — `penaltyLast` (целое), пени — `penalty` (целое).
+- **Публикуют:** [Начислить пени](#accruepenalty).
 
-### RefundCompleted
+<a id="refundcompleted"></a>
+
+### Возврат выполнен · `RefundCompleted`
 
 Деньги клиенту возвращены.
 
-- **Поля:** `refundId` (строка), `paymentId` (строка), `amount` (целое).
-- **Публикуют:** [Refund.ConfirmRefund](#confirmrefund).
+- **Поля:** возврат — `refundId` (строка), платёж — `paymentId` (строка), сумма — `amount` (целое).
+- **Публикуют:** [Подтвердить возврат](#confirmrefund).
 
-### InvoiceReplaced
+<a id="invoicereplaced"></a>
+
+### Счёт заменён · `InvoiceReplaced`
 
 Просроченный счёт заменён новым и отменён.
 
-- **Поля:** `invoiceId` (строка), `replacedBy` (строка).
-- **Публикуют:** [Invoice.ReplaceInvoice](#replaceinvoice).
+- **Поля:** счёт — `invoiceId` (строка), заменён счётом — `replacedBy` (строка).
+- **Публикуют:** [Заменить счёт](#replaceinvoice).
 
-### InvoicePaid
+<a id="invoicepaid"></a>
+
+### Счёт оплачен · `InvoicePaid`
 
 Счёт оплачен полностью.
 
-- **Поля:** `invoiceId` (строка), `paidAmount` (целое).
-- **Публикуют:** [Invoice.ApplyPayment](#applypayment).
+- **Поля:** счёт — `invoiceId` (строка), оплачено — `paidAmount` (целое).
+- **Публикуют:** [Зачислить оплату](#applypayment).
 
-### InvoicePartiallyPaid
+<a id="invoicepartiallypaid"></a>
+
+### Счёт оплачен частично · `InvoicePartiallyPaid`
 
 По счёту поступила часть оплаты.
 
-- **Поля:** `invoiceId` (строка), `paidAmount` (целое), `remaining` (целое).
-- **Публикуют:** [Invoice.ApplyPayment](#applypayment).
+- **Поля:** счёт — `invoiceId` (строка), оплачено — `paidAmount` (целое), осталось оплатить — `remaining` (целое).
+- **Публикуют:** [Зачислить оплату](#applypayment).
 
-### InvoiceOverdue
+<a id="invoiceoverdue"></a>
+
+### Счёт просрочен · `InvoiceOverdue`
 
 Срок оплаты прошёл, счёт просрочен.
 
-- **Поля:** `invoiceId` (строка), `remaining` (целое).
-- **Публикуют:** [Invoice.MarkOverdue](#markoverdue).
+- **Поля:** счёт — `invoiceId` (строка), осталось оплатить — `remaining` (целое).
+- **Публикуют:** [Отметить просрочку](#markoverdue).
 
-### PaymentApplied
+<a id="paymentapplied"></a>
+
+### Платёж зачислен · `PaymentApplied`
 
 Платёж зачислен в счёт.
 
-- **Поля:** `paymentId` (строка), `invoiceId` (строка), `amount` (целое).
-- **Публикуют:** [Payment.ProcessPayment](#processpayment).
+- **Поля:** платёж — `paymentId` (строка), счёт — `invoiceId` (строка), сумма — `amount` (целое).
+- **Публикуют:** [Разнести платёж](#processpayment).
 
-### PaymentRejected
+<a id="paymentrejected"></a>
+
+### Платёж не зачислен · `PaymentRejected`
 
 Платёж не зачислен, деньги будут возвращены.
 
-- **Поля:** `paymentId` (строка), `invoiceId` (строка), `amount` (целое).
-- **Публикуют:** [Payment.ProcessPayment](#processpayment).
+- **Поля:** платёж — `paymentId` (строка), счёт — `invoiceId` (строка), сумма — `amount` (целое).
+- **Публикуют:** [Разнести платёж](#processpayment).
 
-### RefundRequested
+<a id="refundrequested"></a>
+
+### Возврат запрошен · `RefundRequested`
 
 Нужно вернуть клиенту деньги.
 
-- **Поля:** `refundId` (строка), `paymentId` (строка), `amount` (целое).
-- **Публикуют:** [Payment.ProcessPayment](#processpayment).
+- **Поля:** возврат — `refundId` (строка), платёж — `paymentId` (строка), сумма — `amount` (целое).
+- **Публикуют:** [Разнести платёж](#processpayment).
 
 ## Ошибки
 
-| Ошибка | Описание | Где |
-| --- | --- | --- |
-| InvalidState | Счёт, платёж или возврат уже закрыт — с ним больше ничего не сделать. | [AddLine](#addline), [SetDiscount](#setdiscount), [SetEmail](#setemail), [IssueInvoice](#issueinvoice), [ReplaceInvoice](#replaceinvoice), [ApplyPayment](#applypayment), [CancelInvoice](#cancelinvoice), [MarkOverdue](#markoverdue), [ResendInvoice](#resendinvoice), [AccruePenalty](#accruepenalty), [ConfirmRefund](#confirmrefund) |
-| InvoiceLocked | Выставленный счёт не редактируется — его можно только заменить. | [AddLine](#addline), [SetDiscount](#setdiscount), [SetEmail](#setemail) |
-| InvalidDiscount | Неверная скидка: отрицательная, процент больше 100 или ненулевое значение без вида скидки. | [SetDiscount](#setdiscount) |
-| DiscountTooLarge | Скидка суммой больше суммы строк. | [SetDiscount](#setdiscount) |
-| EmailRequired | Не указан email клиента. | [SetEmail](#setemail), [IssueInvoice](#issueinvoice), [ReplaceInvoice](#replaceinvoice), [ResendInvoice](#resendinvoice) |
-| AlreadyIssued | Счёт уже выставлен. | [IssueInvoice](#issueinvoice) |
-| InvoiceEmpty | В счёте нет ни одной строки. | [IssueInvoice](#issueinvoice) |
-| InvoiceZeroTotal | Сумма счёта после скидки — ноль. | [IssueInvoice](#issueinvoice) |
-| FixedDiscountNoPartial | Счёт со скидкой суммой нельзя выставить с оплатой частями. | [IssueInvoice](#issueinvoice) |
-| NotOverdue | Действие доступно только для просроченного счёта. | [ReplaceInvoice](#replaceinvoice), [AccruePenalty](#accruepenalty) |
-| NotIssued | Счёт ещё не выставлен — это черновик. | [ApplyPayment](#applypayment), [MarkOverdue](#markoverdue), [ResendInvoice](#resendinvoice), [MarkMailSent](#markmailsent), [MarkMailFailed](#markmailfailed) |
-| OverdueNotPayable | Просроченный счёт не оплачивается — его нужно заменить. | [ApplyPayment](#applypayment) |
-| Overpayment | Сумма больше, чем осталось оплатить. | [ApplyPayment](#applypayment) |
-| PartialNotAllowed | Оплата частями по этому счёту не разрешена. | [ApplyPayment](#applypayment) |
-| HasPayments | По счёту есть оплата — отменить нельзя. | [CancelInvoice](#cancelinvoice) |
-| AlreadyPaid | Счёт уже оплачен. | [CancelInvoice](#cancelinvoice) |
-| ReasonRequired | Нужно указать причину. | [CancelInvoice](#cancelinvoice) |
-| AlreadySending | Письмо со счётом уже отправляется. | [ResendInvoice](#resendinvoice) |
-| NotSending | Письмо со счётом сейчас не отправляется. | [MarkMailSent](#markmailsent), [MarkMailFailed](#markmailfailed) |
-| PenaltyNotDue | Срок оплаты ещё не прошёл — пени не начисляются. | [AccruePenalty](#accruepenalty) |
-| PenaltyAlreadyAccrued | Пени за этот день уже начислены. | [AccruePenalty](#accruepenalty) |
-| AlreadyProcessed | Платёж уже разнесён. | [ProcessPayment](#processpayment) |
+| Ошибка | В коде | Описание | Где |
+| --- | --- | --- | --- |
+| <a id="invalidstate"></a>Уже закрыт | `InvalidState` | Счёт, платёж или возврат уже закрыт — с ним больше ничего не сделать. | [Добавить строку](#addline), [Назначить скидку](#setdiscount), [Указать email](#setemail), [Выставить счёт](#issueinvoice), [Заменить счёт](#replaceinvoice), [Зачислить оплату](#applypayment), [Отменить счёт](#cancelinvoice), [Отметить просрочку](#markoverdue), [Отправить повторно](#resendinvoice), [Начислить пени](#accruepenalty), [Подтвердить возврат](#confirmrefund) |
+| <a id="invoicelocked"></a>Счёт не редактируется | `InvoiceLocked` | Выставленный счёт не редактируется — его можно только заменить. | [Добавить строку](#addline), [Назначить скидку](#setdiscount), [Указать email](#setemail) |
+| <a id="invaliddiscount"></a>Неверная скидка | `InvalidDiscount` | Неверная скидка: отрицательная, процент больше 100 или ненулевое значение без вида скидки. | [Назначить скидку](#setdiscount) |
+| <a id="discounttoolarge"></a>Скидка больше суммы строк | `DiscountTooLarge` | Скидка суммой больше суммы строк. | [Назначить скидку](#setdiscount) |
+| <a id="emailrequired"></a>Нет email | `EmailRequired` | Не указан email клиента. | [Указать email](#setemail), [Выставить счёт](#issueinvoice), [Заменить счёт](#replaceinvoice), [Отправить повторно](#resendinvoice) |
+| <a id="alreadyissued"></a>Уже выставлен | `AlreadyIssued` | Счёт уже выставлен. | [Выставить счёт](#issueinvoice) |
+| <a id="invoiceempty"></a>Нет строк | `InvoiceEmpty` | В счёте нет ни одной строки. | [Выставить счёт](#issueinvoice) |
+| <a id="invoicezerototal"></a>К оплате — ноль | `InvoiceZeroTotal` | Сумма счёта после скидки — ноль. | [Выставить счёт](#issueinvoice) |
+| <a id="fixeddiscountnopartial"></a>Скидка суммой и оплата частями | `FixedDiscountNoPartial` | Счёт со скидкой суммой нельзя выставить с оплатой частями. | [Выставить счёт](#issueinvoice) |
+| <a id="notoverdue"></a>Не просрочен | `NotOverdue` | Действие доступно только для просроченного счёта. | [Заменить счёт](#replaceinvoice), [Начислить пени](#accruepenalty) |
+| <a id="notissued"></a>Не выставлен | `NotIssued` | Счёт ещё не выставлен — это черновик. | [Зачислить оплату](#applypayment), [Отметить просрочку](#markoverdue), [Отправить повторно](#resendinvoice), [Отметить отправку](#markmailsent), [Отметить неудачную отправку](#markmailfailed) |
+| <a id="overduenotpayable"></a>Просроченный не оплачивается | `OverdueNotPayable` | Просроченный счёт не оплачивается — его нужно заменить. | [Зачислить оплату](#applypayment) |
+| <a id="overpayment"></a>Переплата | `Overpayment` | Сумма больше, чем осталось оплатить. | [Зачислить оплату](#applypayment) |
+| <a id="partialnotallowed"></a>Частями нельзя | `PartialNotAllowed` | Оплата частями по этому счёту не разрешена. | [Зачислить оплату](#applypayment) |
+| <a id="haspayments"></a>Есть оплата | `HasPayments` | По счёту есть оплата — отменить нельзя. | [Отменить счёт](#cancelinvoice) |
+| <a id="alreadypaid"></a>Уже оплачен | `AlreadyPaid` | Счёт уже оплачен. | [Отменить счёт](#cancelinvoice) |
+| <a id="reasonrequired"></a>Нет причины | `ReasonRequired` | Нужно указать причину. | [Отменить счёт](#cancelinvoice) |
+| <a id="alreadysending"></a>Уже отправляется | `AlreadySending` | Письмо со счётом уже отправляется. | [Отправить повторно](#resendinvoice) |
+| <a id="notsending"></a>Не отправляется | `NotSending` | Письмо со счётом сейчас не отправляется. | [Отметить отправку](#markmailsent), [Отметить неудачную отправку](#markmailfailed) |
+| <a id="penaltynotdue"></a>Срок ещё не прошёл | `PenaltyNotDue` | Срок оплаты ещё не прошёл — пени не начисляются. | [Начислить пени](#accruepenalty) |
+| <a id="penaltyalreadyaccrued"></a>Пени за день уже начислены | `PenaltyAlreadyAccrued` | Пени за этот день уже начислены. | [Начислить пени](#accruepenalty) |
+| <a id="alreadyprocessed"></a>Платёж уже разнесён | `AlreadyProcessed` | Платёж уже разнесён. | [Разнести платёж](#processpayment) |
 
 ## Перечисления
 
-### InvoiceStatus
+<a id="invoicestatus"></a>
+
+### Статус счёта · `InvoiceStatus`
 
 Состояние счёта: черновик, выставлен, частично оплачен, просрочен, оплачен, отменён.
 
-- «Draft»
-- «Issued»
-- «PartiallyPaid»
-- «Overdue»
-- «Paid»
-- «Cancelled»
+- «черновик» — `Draft`
+- «выставлен» — `Issued`
+- «частично оплачен» — `PartiallyPaid`
+- «просрочен» — `Overdue`
+- «оплачен» — `Paid`
+- «отменён» — `Cancelled`
 
-### DiscountKind
+<a id="discountkind"></a>
+
+### Вид скидки · `DiscountKind`
 
 Скидка на счёт: нет, суммой или процентом от суммы строк.
 
-- «None»
-- «Amount»
-- «Percent»
+- «нет» — `None`
+- «суммой» — `Amount`
+- «процентом» — `Percent`
 
-### MailStatus
+<a id="mailstatus"></a>
+
+### Отправка клиенту · `MailStatus`
 
 Отправка счёта клиенту: нет (черновик), отправляется, отправлен, не удалось.
 
-- «None»
-- «Sending»
-- «Sent»
-- «Failed»
+- «нет» — `None`
+- «отправляется» — `Sending`
+- «отправлен» — `Sent`
+- «не удалось» — `Failed`
 
-### PaymentStatus
+<a id="paymentstatus"></a>
+
+### Статус платежа · `PaymentStatus`
 
 Состояние платежа: получен, зачислен в счёт, не зачислен (деньги возвращаются).
 
-- «Received»
-- «Applied»
-- «Rejected»
+- «получен» — `Received`
+- «зачислен» — `Applied`
+- «не зачислен» — `Rejected`
 
-### RefundStatus
+<a id="refundstatus"></a>
+
+### Статус возврата · `RefundStatus`
 
 Состояние возврата: запрошен, выполнен.
 
-- «Requested»
-- «Completed»
+- «запрошен» — `Requested`
+- «выполнен» — `Completed`

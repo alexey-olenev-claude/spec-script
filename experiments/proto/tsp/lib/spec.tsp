@@ -7,6 +7,11 @@ using TypeSpec.Reflection;
 
 namespace Spec;
 
+// ---------- названия ----------
+
+/** Название для людей — в читаемом виде модели (out/model.md) вместо имени из кода. */
+extern dec label(target: unknown, name: valueof string);
+
 // ---------- агрегат ----------
 
 /** Агрегат: граница согласованности, меняется только целиком. */
@@ -27,8 +32,8 @@ extern dec terminalError(target: Model, error: Model);
 /** Инвариант на CEL: должен выполняться всегда. */
 extern dec invariant(target: Model, id: valueof string, expr: valueof string);
 
-/** Вычисляемое поле на CEL. */
-extern dec derived(target: Model, name: valueof string, expr: valueof string);
+/** Вычисляемое поле на CEL; label — название для людей. */
+extern dec derived(target: Model, name: valueof string, expr: valueof string, label?: valueof string);
 
 /** Образец агрегата для сценариев (база). */
 extern dec sample(target: Model, value: valueof unknown);

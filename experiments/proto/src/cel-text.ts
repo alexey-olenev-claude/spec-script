@@ -1,41 +1,78 @@
 // CEL -> текст для людей (читаемый вид модели, src/render-model.ts).
-// Поля агрегата — `поле`, параметры команды — *параметр*, связанный агрегат — `связь.поле`.
+// Поля агрегата — `поле`, параметры команды — *параметр*, связанный агрегат — `связь.поле`, значения — «значение».
 //   self.paidAmount + input.amount <= self.total   ->  `paidAmount` + *amount* ≤ `total`
 //   !has(self.email)                               ->  `email` не указан
 //   self.lines.all(l, l.amount >= 0)               ->  для каждого из `lines`: `amount` ≥ 0
+// С контекстом (IR, агрегат, команда) вместо имён из кода — названия из @label:
+//   `оплачено` + *сумма* ≤ `к оплате`;  `статус` = «просрочен»
 
 import { parse } from '@marcbachmann/cel-js';
+
+export type CelCtx = { ir: any; agg: string; cmd?: string };
+type Ty = { type?: string; enum?: string; of?: Ty; model?: string } | undefined;
 
 const OPS: Record<string, string> = { '==': '=', '!=': '≠', '<': '<', '<=': '≤', '>': '>', '>=': '≥', '+': '+', '-': '−', '*': '×', '/': '÷', '%': 'mod' };
 // приоритет: больше — связывает сильнее
 const PREC: Record<string, number> = { '?:': 1, '||': 2, '&&': 3, '==': 4, '!=': 4, '<': 4, '<=': 4, '>': 4, '>=': 4, in: 4, '+': 5, '-': 5, '*': 6, '/': 6, '%': 6 };
 
-export function celText(expr: string): string {
+// название для людей: @label из IR, иначе имя из кода
+export const labelOf = (ir: any, key: string, fallback = key.split('.').pop()!) => ir?.labels?.[key] ?? fallback;
+
+/** want — тип результата (например, enum поля, в которое пишется значение): строковые литералы показываются как значения enum. */
+export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
   let ast: any;
   try { ast = parse(expr).ast; } catch { return '`' + expr + '`'; }
-  const lambdaVars = new Set<string>();
+  const ir = ctx?.ir;
+  const lambdaVars = new Map<string, string | undefined>();   // переменная -> модель элемента списка
 
-  // путь поля: self.a.b -> `a.b`; input.x -> *x*; l.amount (переменная лямбды) -> `amount`
-  function path(n: any): string | undefined {
-    if (n.op === 'id') return n.args === 'self' || lambdaVars.has(n.args) ? '' : n.args === 'input' ? '$input' : n.args;
-    if (n.op !== '.') return undefined;
-    const base = path(n.args[0]);
-    if (base === undefined) return undefined;
-    if (base === '$input') return `*${n.args[1]}*`;
-    return '`' + (base ? base.replace(/`/g, '') + '.' : '') + n.args[1] + '`';
+  // поле модели: тип и название
+  function fieldOf(model: string | undefined, f: string): { ty: Ty; label: string } {
+    if (!ir || !model) return { ty: undefined, label: f };
+    const a = ir.aggregates[model];
+    const ty = a ? (a.fields[f] ?? (a.derived?.[f] !== undefined ? { type: 'int' } : undefined)) : ir.types[model]?.[f];
+    return { ty, label: labelOf(ir, `${model}.${f}`, f) };
+  }
+  // корень пути: self, input, связь, переменная лямбды
+  function root(name: string): { model?: string; text: string; input?: boolean } | undefined {
+    if (name === 'self') return { model: ctx?.agg, text: '' };
+    if (name === 'input') return { text: '', input: true };
+    if (lambdaVars.has(name)) return { model: lambdaVars.get(name), text: '' };
+    const rel = ir?.aggregates[ctx!.agg]?.relations?.[name];
+    if (rel) return { model: rel.aggregate, text: labelOf(ir, `${ctx!.agg}.${rel.field}`, name) };
+    if (!ir) return { text: name };
+    return undefined;
+  }
+  // путь поля: self.a -> `a`; input.x -> *x*; invoice.status -> `invoice.status`
+  function path(n: any): { text: string; ty: Ty } | undefined {
+    if (n.op !== '.' || n.args[0].op !== 'id') return undefined;
+    const r = root(n.args[0].args);
+    if (!r) return undefined;
+    const f = n.args[1];
+    if (r.input) {
+      const p = ctx?.cmd ? ir?.aggregates[ctx.agg]?.commands[ctx.cmd]?.params?.[f] : undefined;
+      return { text: `*${ir && ctx?.cmd ? labelOf(ir, `${ctx.agg}.${ctx.cmd}.${f}`, f) : f}*`, ty: p };
+    }
+    const { ty, label } = fieldOf(r.model, f);
+    return { text: '`' + (r.text ? r.text + '.' : '') + label + '`', ty };
+  }
+  const typeOf = (n: any): Ty => path(n)?.ty;
+
+  function value(v: string, w: Ty): string {
+    if (v === '') return 'пусто';
+    return `«${w?.type === 'enum' && ir ? labelOf(ir, `${w.enum}.${v}`, v) : v}»`;
   }
 
-  function go(n: any, outer = 0): string {
+  function go(n: any, outer = 0, w?: Ty): string {
     const wrap = (s: string, p: number) => (p < outer ? `(${s})` : s);
     const p = path(n);
-    if (p !== undefined && p !== '' && p !== '$input') return p;
+    if (p) return p.text;
     switch (n.op) {
       case 'value':
-        if (typeof n.args === 'string') return n.args === '' ? 'пусто' : `«${n.args}»`;
+        if (typeof n.args === 'string') return value(n.args, w);
         if (typeof n.args === 'boolean') return n.args ? 'да' : 'нет';
         return String(n.args);
       case 'id': return n.args;
-      case 'list': return `{${n.args.map((x: any) => go(x)).join(', ')}}`;
+      case 'list': return `{${n.args.map((x: any) => go(x, 0, w)).join(', ')}}`;
       case '!_': {
         const x = n.args;
         if (x.op === 'call' && x.args[0] === 'has') return `${go(x.args[1][0])} не указан`;
@@ -50,11 +87,11 @@ export function celText(expr: string): string {
       }
       case '?:': {
         const [c, a, b] = n.args;
-        return wrap(`если ${go(c, 2)}, то ${go(a, 2)}, иначе ${go(b, 2)}`, 1);
+        return wrap(`если ${go(c, 2)}, то ${go(a, 2, w)}, иначе ${go(b, 2, w)}`, 1);
       }
       case 'in': {
         const [l, r] = n.args;
-        return wrap(`${go(l, 5)} ∈ ${go(r, 5)}`, 4);
+        return wrap(`${go(l, 5)} ∈ ${go(r, 5, typeOf(l))}`, 4);
       }
       case 'call': {
         const [name, args] = n.args;
@@ -83,7 +120,9 @@ export function celText(expr: string): string {
           return wrap(`(${go(n.args[0])}) ${n.op === '==' ? '⇔' : '⇎'} (${go(n.args[1])})`, 4);
         if (OPS[n.op]) {
           const pr = PREC[n.op];
-          return wrap(`${go(n.args[0], pr)} ${OPS[n.op]} ${go(n.args[1], pr + 1)}`, pr);
+          const [l, r] = n.args;
+          const cmp = PREC[n.op] === 4;   // сравнение: литерал справа — значение того же типа, что слева
+          return wrap(`${go(l, pr, cmp ? typeOf(r) : w)} ${OPS[n.op]} ${go(r, pr + 1, cmp ? typeOf(l) : w)}`, pr);
         }
         return '`' + expr + '`';
     }
@@ -96,11 +135,12 @@ export function celText(expr: string): string {
   // list.all(v, body) -> `list`: body;  sum(list.map(v, body)) -> body по `list`
   function lambda(n: any): string {
     const [name, target, [v, body]] = n.args;
-    lambdaVars.add(v.args);
+    const lt = typeOf(target);
+    lambdaVars.set(v.args, lt?.type === 'list' ? lt.of?.model : undefined);
     const b = go(body);
     lambdaVars.delete(v.args);
     return name === 'map' ? `${b} по ${go(target)}` : `${go(target)}: ${b}`;
   }
 
-  return go(ast);
+  return go(ast, 0, want);
 }

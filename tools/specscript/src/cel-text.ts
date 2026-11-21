@@ -126,6 +126,14 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
       }
       case 'rcall': {
         const [name] = n.args;
+        // строки: «*логин* без пробелов по краям в нижнем регистре подходит под `^[a-z]+$`»
+        const [, tgt, sargs] = n.args;
+        if (name === 'trim') return `${go(tgt, 7)} без пробелов по краям`;
+        if (name === 'lowerAscii') return `${go(tgt, 7)} в нижнем регистре`;
+        if (name === 'matches') return wrap(`${go(tgt, 7)} подходит под \`${sargs[0]?.args}\``, 4);
+        if (name === 'startsWith') return wrap(`${go(tgt, 7)} начинается с ${go(sargs[0], 7)}`, 4);
+        if (name === 'endsWith') return wrap(`${go(tgt, 7)} заканчивается на ${go(sargs[0], 7)}`, 4);
+        if (name === 'contains') return wrap(`${go(tgt, 7)} содержит ${go(sargs[0], 7)}`, 4);
         if (name === 'all') return `для каждого ${named ? '' : 'из '}${lambda(n)}`;
         if (name === 'exists') return `хотя бы для одного ${named ? '' : 'из '}${lambda(n)}`;
         if (name === 'map') return lambda(n);
@@ -155,7 +163,8 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
   }
 
   function boolish(n: any): boolean {
-    return ['==', '!=', '<', '<=', '>', '>=', 'in', '&&', '||', '!_'].includes(n.op) || (n.op === 'call' && n.args[0] === 'has');
+    return ['==', '!=', '<', '<=', '>', '>=', 'in', '&&', '||', '!_'].includes(n.op) || (n.op === 'call' && n.args[0] === 'has')
+      || (n.op === 'rcall' && ['matches', 'startsWith', 'endsWith', 'contains'].includes(n.args[0]));
   }
 
   // list.all(v, body) -> `list`: body;  sum(list.map(v, body)) -> body по `list`

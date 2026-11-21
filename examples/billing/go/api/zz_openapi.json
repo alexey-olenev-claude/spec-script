@@ -3,7 +3,7 @@
   "info": {
     "title": "billing",
     "version": "0",
-    "description": "Сгенерировано из модели (src/emit-http.ts). Участник — заголовок X-Actor."
+    "description": "Сгенерировано из модели (src/emit-http.ts). Участник — по умолчанию заголовки X-Actor и X-Actor-Id (api.WithActor — свой способ)."
   },
   "paths": {
     "/invoices/{id}": {

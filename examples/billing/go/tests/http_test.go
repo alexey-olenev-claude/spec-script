@@ -155,3 +155,42 @@ func TestHTTP_OpenAPI(t *testing.T) {
 		}
 	}
 }
+
+// Свой способ узнать участника: сессия с несколькими ролями; хук выбирает роль из разрешённых операции.
+func TestHTTP_WithActor(t *testing.T) {
+	var seen [][]domain.Role
+	session := func(r *http.Request, allowed []domain.Role) (domain.Actor, error) {
+		seen = append(seen, allowed)
+		if r.Header.Get("Cookie") != "session=ok" {
+			return domain.Actor{}, http.ErrNoCookie
+		}
+		for _, mine := range []domain.Role{"Auditor", domain.RoleAccountant} { // роли пользователя
+			for _, a := range allowed {
+				if a == mine {
+					return domain.Actor{Role: a, ID: "u-1"}, nil
+				}
+			}
+		}
+		return domain.Actor{Role: "Auditor", ID: "u-1"}, nil
+	}
+	h := httpHarness(t)
+	h.api = api.New(h.svc, api.WithActor(session))
+	call := func(cookie string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", "/invoices/inv-1/add-line", strings.NewReader(`{"product":"x","amount":1}`))
+		if cookie != "" {
+			req.Header.Set("Cookie", cookie)
+		}
+		rec := httptest.NewRecorder()
+		h.api.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := call(""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("без сессии: %d, ожидался 401: %s", rec.Code, rec.Body)
+	}
+	if rec := call("session=ok"); rec.Code != http.StatusOK {
+		t.Fatalf("с сессией: %d %s", rec.Code, rec.Body)
+	}
+	if len(seen) != 2 || len(seen[1]) != 1 || seen[1][0] != domain.RoleAccountant {
+		t.Fatalf("allowed: %v, ожидалось [[Accountant] [Accountant]]", seen)
+	}
+}

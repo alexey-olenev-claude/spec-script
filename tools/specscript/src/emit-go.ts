@@ -540,7 +540,7 @@ for (const dir of ['go/domain', 'go/tests']) {
 }
 
 const KNOWN: Record<string, string> = {
-  context: 'context', json: 'encoding/json', cmp: 'cmp', maps: 'maps', url: 'net/url', http: 'net/http', api: `${MOD}/api`, slices: 'slices', testing: 'testing', os: 'os', pg: `${MOD}/pg`,
+  context: 'context', json: 'encoding/json', cmp: 'cmp', maps: 'maps', url: 'net/url', strings: 'strings', utf8: 'unicode/utf8', http: 'net/http', api: `${MOD}/api`, slices: 'slices', testing: 'testing', os: 'os', pg: `${MOD}/pg`,
   [RT]: `${RUNTIME}/${RT}`, domain: `${MOD}/domain`,
 };
 function withImports(body: string): string {

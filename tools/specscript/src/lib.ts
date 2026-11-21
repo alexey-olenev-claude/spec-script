@@ -209,8 +209,41 @@ export const compact = (type: string, data: Dict): string => {
 // Деньги — целые числа (минимальные единицы). CEL строго различает int и double,
 // поэтому целые JS-числа передаются как BigInt (int в CEL) и возвращаются обратно.
 
+// Строки — так же, как в Go (specrt): у встроенных в cel-js trim/lowerAscii/matches другая семантика
+// (lowerAscii трогает кириллицу, trim — другой набор пробелов, matches — RegExp без флага u).
+// Их имена переопределить нельзя, поэтому вызовы переименовываются перед вычислением (вне литералов).
+//   trim — пробельные символы по краям, как strings.TrimSpace (unicode.IsSpace);
+//   lowerAscii — только A–Z; matches — поиск в любом месте, как regexp.MatchString (выражение проверено на RE2 в модели).
+const SPACE = '[\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]';
+const trimRe = new RegExp(`^${SPACE}+|${SPACE}+$`, 'gu');
+const reCache = new Map<string, RegExp>();
 const env = new Environment({ unlistedVariablesAreDyn: true })
-  .registerFunction('sum(list<dyn>): int', (l: bigint[]) => l.reduce((a, b) => a + b, 0n));
+  .registerFunction('sum(list<dyn>): int', (l: bigint[]) => l.reduce((a, b) => a + b, 0n))
+  .registerFunction('string.specTrim(): string', (x: string) => x.replace(trimRe, ''))
+  .registerFunction('string.specLowerAscii(): string', (x: string) => x.replace(/[A-Z]/g, c => c.toLowerCase()))
+  .registerFunction('string.specMatches(string): bool', (x: string, re: string) => {
+    if (!reCache.has(re)) reCache.set(re, new RegExp(re, 'u'));
+    return reCache.get(re)!.test(x);
+  });
+
+const renamed = new Map<string, string>();
+function rewrite(expr: string): string {
+  if (renamed.has(expr)) return renamed.get(expr)!;
+  let out = '', i = 0;
+  while (i < expr.length) {
+    const ch = expr[i];
+    if (ch === "'" || ch === '"') {   // литерал — как есть
+      let j = i + 1;
+      while (j < expr.length && expr[j] !== ch) j += expr[j] === '\\' ? 2 : 1;
+      out += expr.slice(i, j + 1); i = j + 1; continue;
+    }
+    const m = /^\.(trim|lowerAscii|matches)\s*\(/.exec(expr.slice(i));
+    if (m) { out += `.spec${m[1][0].toUpperCase()}${m[1].slice(1)}(`; i += m[0].length; continue; }
+    out += ch; i++;
+  }
+  renamed.set(expr, out);
+  return out;
+}
 
 const toCel = (v: unknown): unknown =>
   typeof v === 'number' && Number.isInteger(v) ? BigInt(v)
@@ -223,7 +256,7 @@ const fromCel = (v: unknown): unknown =>
   : v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fromCel(x)]))
   : v;
 
-export const celValue = (expr: string, ctx: Dict): unknown => fromCel(env.evaluate(expr, toCel(ctx) as Dict));
+export const celValue = (expr: string, ctx: Dict): unknown => fromCel(env.evaluate(rewrite(expr), toCel(ctx) as Dict));
 export const cel = (expr: string, ctx: Dict): boolean => celValue(expr, ctx) === true;
 
 // Состояние + вычисляемые поля

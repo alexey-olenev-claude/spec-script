@@ -6,7 +6,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -236,4 +238,33 @@ func CompareBool(a, b bool) int {
 		return -1
 	}
 	return 1
+}
+
+// ---------- строки (CEL) ----------
+
+// LowerASCII — нижний регистр только для A–Z; остальные символы (кириллица и т. п.) как есть.
+func LowerASCII(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'A' && r <= 'Z' {
+			return r + ('a' - 'A')
+		}
+		return r
+	}, s)
+}
+
+var (
+	reMu    sync.Mutex
+	reCache = map[string]*regexp.Regexp{}
+)
+
+// Matches — есть ли совпадение с выражением RE2 в любом месте строки (CEL matches). Выражение проверено моделью.
+func Matches(s, re string) bool {
+	reMu.Lock()
+	r, ok := reCache[re]
+	if !ok {
+		r = regexp.MustCompile(re)
+		reCache[re] = r
+	}
+	reMu.Unlock()
+	return r.MatchString(s)
 }

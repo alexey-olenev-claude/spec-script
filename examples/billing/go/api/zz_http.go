@@ -16,6 +16,37 @@ var openapi []byte
 // External — участники, которые могут прийти по HTTP (System — только изнутри).
 var External = []domain.Role{domain.RoleAccountant}
 
+// ActorFunc — кто выполняет запрос. allowed — роли, которым операция разрешена (@by; для GET агрегата — все External):
+// у пользователя с несколькими ролями (Admin и Parent) хук выбирает подходящую. Ошибка — 401 Unauthenticated.
+// Роль не из allowed — 403 ActorNotAllowed (проверяет сервис).
+type ActorFunc func(r *http.Request, allowed []domain.Role) (domain.Actor, error)
+
+// Option — настройка API.
+type Option func(*config)
+
+type config struct{ actor ActorFunc }
+
+// WithActor — свой способ узнать участника (сессия, токен) вместо заголовков X-Actor / X-Actor-Id.
+func WithActor(f ActorFunc) Option { return func(c *config) { c.actor = f } }
+
+// HeaderActor — по умолчанию: роль из X-Actor (одна из External), идентификатор из X-Actor-Id.
+// Прототип доверяет клиенту; в продакшене — WithActor или шлюз, который ставит заголовки после аутентификации.
+func HeaderActor(r *http.Request, _ []domain.Role) (domain.Actor, error) {
+	role, err := specrt.Actor(r, External...)
+	if err != nil {
+		return domain.Actor{}, err
+	}
+	return domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}, nil
+}
+
+func (c config) who(r *http.Request, allowed ...domain.Role) (domain.Actor, error) {
+	a, err := c.actor(r, allowed)
+	if err != nil {
+		return domain.Actor{}, specrt.ErrUnauthenticated
+	}
+	return a, nil
+}
+
 // New — HTTP API сервиса.
 //
 //	GET  /openapi.json
@@ -29,22 +60,26 @@ var External = []domain.Role{domain.RoleAccountant}
 //	POST /invoices/{id}/replace
 //	POST /invoices/{id}/cancel
 //	POST /invoices/{id}/resend
-func New(svc *domain.Service) http.Handler {
+func New(svc *domain.Service, opts ...Option) http.Handler {
+	c := config{actor: HeaderActor}
+	for _, o := range opts {
+		o(&c)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /openapi.json", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(openapi)
 	})
-	mux.HandleFunc("GET /invoices/{id}", getInvoice(svc))
-	mux.HandleFunc("GET /payments/{id}", getPayment(svc))
-	mux.HandleFunc("GET /refunds/{id}", getRefund(svc))
-	mux.HandleFunc("POST /invoices/{id}/add-line", addLine(svc))
-	mux.HandleFunc("POST /invoices/{id}/set-discount", setDiscount(svc))
-	mux.HandleFunc("POST /invoices/{id}/set-email", setEmail(svc))
-	mux.HandleFunc("POST /invoices/{id}/issue", issueInvoice(svc))
-	mux.HandleFunc("POST /invoices/{id}/replace", replaceInvoice(svc))
-	mux.HandleFunc("POST /invoices/{id}/cancel", cancelInvoice(svc))
-	mux.HandleFunc("POST /invoices/{id}/resend", resendInvoice(svc))
+	mux.HandleFunc("GET /invoices/{id}", getInvoice(svc, c))
+	mux.HandleFunc("GET /payments/{id}", getPayment(svc, c))
+	mux.HandleFunc("GET /refunds/{id}", getRefund(svc, c))
+	mux.HandleFunc("POST /invoices/{id}/add-line", addLine(svc, c))
+	mux.HandleFunc("POST /invoices/{id}/set-discount", setDiscount(svc, c))
+	mux.HandleFunc("POST /invoices/{id}/set-email", setEmail(svc, c))
+	mux.HandleFunc("POST /invoices/{id}/issue", issueInvoice(svc, c))
+	mux.HandleFunc("POST /invoices/{id}/replace", replaceInvoice(svc, c))
+	mux.HandleFunc("POST /invoices/{id}/cancel", cancelInvoice(svc, c))
+	mux.HandleFunc("POST /invoices/{id}/resend", resendInvoice(svc, c))
 	return mux
 }
 
@@ -54,9 +89,9 @@ func writeInvoice(w http.ResponseWriter, code int, x *domain.Invoice) {
 	specrt.WriteJSON(w, code, invoiceView(x))
 }
 
-func getInvoice(svc *domain.Service) http.HandlerFunc {
+func getInvoice(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := specrt.Actor(r, External...); err != nil {
+		if _, err := c.who(r, External...); err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
@@ -75,9 +110,9 @@ func writePayment(w http.ResponseWriter, code int, x *domain.Payment) {
 	specrt.WriteJSON(w, code, paymentView(x))
 }
 
-func getPayment(svc *domain.Service) http.HandlerFunc {
+func getPayment(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := specrt.Actor(r, External...); err != nil {
+		if _, err := c.who(r, External...); err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
@@ -96,9 +131,9 @@ func writeRefund(w http.ResponseWriter, code int, x *domain.Refund) {
 	specrt.WriteJSON(w, code, refundView(x))
 }
 
-func getRefund(svc *domain.Service) http.HandlerFunc {
+func getRefund(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := specrt.Actor(r, External...); err != nil {
+		if _, err := c.who(r, External...); err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
@@ -112,14 +147,13 @@ func getRefund(svc *domain.Service) http.HandlerFunc {
 }
 
 // addLine: POST /invoices/{id}/add-line -> AddLine.
-func addLine(svc *domain.Service) http.HandlerFunc {
+func addLine(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		role, err := specrt.Actor(r, External...)
+		actor, err := c.who(r, domain.RoleAccountant)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		actor := domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}
 		opts, err := specrt.IfMatch(r)
 		if err != nil {
 			specrt.WriteError(w, err)
@@ -151,14 +185,13 @@ func addLine(svc *domain.Service) http.HandlerFunc {
 }
 
 // setDiscount: POST /invoices/{id}/set-discount -> SetDiscount.
-func setDiscount(svc *domain.Service) http.HandlerFunc {
+func setDiscount(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		role, err := specrt.Actor(r, External...)
+		actor, err := c.who(r, domain.RoleAccountant)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		actor := domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}
 		opts, err := specrt.IfMatch(r)
 		if err != nil {
 			specrt.WriteError(w, err)
@@ -190,14 +223,13 @@ func setDiscount(svc *domain.Service) http.HandlerFunc {
 }
 
 // setEmail: POST /invoices/{id}/set-email -> SetEmail.
-func setEmail(svc *domain.Service) http.HandlerFunc {
+func setEmail(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		role, err := specrt.Actor(r, External...)
+		actor, err := c.who(r, domain.RoleAccountant)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		actor := domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}
 		opts, err := specrt.IfMatch(r)
 		if err != nil {
 			specrt.WriteError(w, err)
@@ -229,14 +261,13 @@ func setEmail(svc *domain.Service) http.HandlerFunc {
 }
 
 // issueInvoice: POST /invoices/{id}/issue -> IssueInvoice.
-func issueInvoice(svc *domain.Service) http.HandlerFunc {
+func issueInvoice(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		role, err := specrt.Actor(r, External...)
+		actor, err := c.who(r, domain.RoleAccountant)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		actor := domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}
 		opts, err := specrt.IfMatch(r)
 		if err != nil {
 			specrt.WriteError(w, err)
@@ -268,14 +299,13 @@ func issueInvoice(svc *domain.Service) http.HandlerFunc {
 }
 
 // replaceInvoice: POST /invoices/{id}/replace -> ReplaceInvoice.
-func replaceInvoice(svc *domain.Service) http.HandlerFunc {
+func replaceInvoice(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		role, err := specrt.Actor(r, External...)
+		actor, err := c.who(r, domain.RoleAccountant)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		actor := domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}
 		opts, err := specrt.IfMatch(r)
 		if err != nil {
 			specrt.WriteError(w, err)
@@ -318,14 +348,13 @@ func replaceInvoice(svc *domain.Service) http.HandlerFunc {
 }
 
 // cancelInvoice: POST /invoices/{id}/cancel -> CancelInvoice.
-func cancelInvoice(svc *domain.Service) http.HandlerFunc {
+func cancelInvoice(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		role, err := specrt.Actor(r, External...)
+		actor, err := c.who(r, domain.RoleAccountant)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		actor := domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}
 		opts, err := specrt.IfMatch(r)
 		if err != nil {
 			specrt.WriteError(w, err)
@@ -357,14 +386,13 @@ func cancelInvoice(svc *domain.Service) http.HandlerFunc {
 }
 
 // resendInvoice: POST /invoices/{id}/resend -> ResendInvoice.
-func resendInvoice(svc *domain.Service) http.HandlerFunc {
+func resendInvoice(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		role, err := specrt.Actor(r, External...)
+		actor, err := c.who(r, domain.RoleAccountant)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		actor := domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}
 		opts, err := specrt.IfMatch(r)
 		if err != nil {
 			specrt.WriteError(w, err)

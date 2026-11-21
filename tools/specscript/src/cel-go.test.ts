@@ -65,3 +65,22 @@ test('строка в списке enum — значение enum; enum роле
   assert.equal(cg2.translate("'Student' in input.roles", sc).code, 'slices.Contains(in.Roles, RoleStudent)');
   assert.throws(() => cg2.translate("'Teacher' in input.roles", sc), (e: Error) => e.message.includes('не значение Actor'));
 });
+
+test('строки: методы, size — в символах, matches — только RE2-совместимый литерал', () => {
+  const ir3 = { aggregates: {}, enums: {}, types: { In: { login: { type: 'string' }, note: { type: 'string', optional: true } } } };
+  const cg3 = createCelGo(ir3, pascal);
+  const sc: Scope = { input: { go: 'in', type: { k: 'model', name: 'In' } } };
+  const t = (e: string) => cg3.translate(e, sc).code;
+  assert.equal(t("input.login.trim().lowerAscii()"), 'specrt.LowerASCII(strings.TrimSpace(in.Login))');
+  assert.equal(t("input.login.matches('^[a-z]{3}$')"), 'specrt.Matches(in.Login, "^[a-z]{3}$")');
+  assert.equal(t("input.login.startsWith('a') && input.login.contains(input.login)"), '(strings.HasPrefix(in.Login, "a")) && (strings.Contains(in.Login, in.Login))'.replace(/\((strings[^()]*\([^()]*\))\)/g, '$1'));
+  assert.equal(t("size(input.login)"), 'int64(utf8.RuneCountInString(in.Login))');
+  const bad = (e: string, msg: string) => assert.throws(() => t(e), (x: Error) => x.message.includes(msg), e);
+  bad("input.login.matches(input.login)", 'только литералом');
+  bad("input.login.matches('(?=a)b')", 'просмотр вперёд');
+  bad("input.login.matches('(?i)ab')", 'флаги');
+  bad("input.login.matches('a\\\\sb')", '\\s в Go и JS');
+  bad("input.login.matches('[a-')", 'не регулярное выражение');
+  bad("input.note.trim()", 'сначала has()');
+  assert.equal(t("has(input.note) && input.note.trim() != ''"), '(in.Note != nil) && (strings.TrimSpace((*in.Note)) != "")');
+});

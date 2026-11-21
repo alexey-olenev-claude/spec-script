@@ -168,42 +168,74 @@ for (const r of routes.views) {
 
 // ---------- маршруты ----------
 const external = ir.actors.filter((x: string) => x !== SYSTEM);
+// роли операции, которые могут прийти по HTTP (System — только изнутри)
+const roleList = (actors: string[]) => actors.filter(x => x !== SYSTEM).map(x => `domain.Role${x}`).join(', ');
 const fail = `if err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n`;
 let h = `package api\n\n`;
 h += `//go:embed zz_openapi.json\nvar openapi []byte\n\n`;
 h += `// External — участники, которые могут прийти по HTTP (System — только изнутри).\nvar External = []domain.Role{${external.map((x: string) => `domain.Role${x}`).join(', ')}}\n\n`;
+h += `// ActorFunc — кто выполняет запрос. allowed — роли, которым операция разрешена (@by; для GET агрегата — все External):
+// у пользователя с несколькими ролями (Admin и Parent) хук выбирает подходящую. Ошибка — 401 Unauthenticated.
+// Роль не из allowed — 403 ActorNotAllowed (проверяет сервис).
+type ActorFunc func(r *http.Request, allowed []domain.Role) (domain.Actor, error)
+
+// Option — настройка API.
+type Option func(*config)
+
+type config struct{ actor ActorFunc }
+
+// WithActor — свой способ узнать участника (сессия, токен) вместо заголовков X-Actor / X-Actor-Id.
+func WithActor(f ActorFunc) Option { return func(c *config) { c.actor = f } }
+
+// HeaderActor — по умолчанию: роль из X-Actor (одна из External), идентификатор из X-Actor-Id.
+// Прототип доверяет клиенту; в продакшене — WithActor или шлюз, который ставит заголовки после аутентификации.
+func HeaderActor(r *http.Request, _ []domain.Role) (domain.Actor, error) {
+\trole, err := specrt.Actor(r, External...)
+\tif err != nil {
+\t\treturn domain.Actor{}, err
+\t}
+\treturn domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}, nil
+}
+
+func (c config) who(r *http.Request, allowed ...domain.Role) (domain.Actor, error) {
+\ta, err := c.actor(r, allowed)
+\tif err != nil {
+\t\treturn domain.Actor{}, specrt.ErrUnauthenticated
+\t}
+\treturn a, nil
+}
+
+`;
 h += `// New — HTTP API сервиса.\n//\n//\tGET  /openapi.json\n` +
   Object.values(routes.bases).map(b => `//\tGET  ${b}/{id}`).join('\n') + '\n' +
   routes.views.map(r => `//\tGET  ${r.path}`).join('\n') + (routes.views.length ? '\n' : '') +
   routes.commands.map(r => `//\tPOST ${r.path}`).join('\n') + '\n' +
-  `func New(svc *domain.Service) http.Handler {\n\tmux := http.NewServeMux()\n` +
+  `func New(svc *domain.Service, opts ...Option) http.Handler {\n\tc := config{actor: HeaderActor}\n\tfor _, o := range opts {\n\t\to(&c)\n\t}\n\tmux := http.NewServeMux()\n` +
   `\tmux.HandleFunc("GET /openapi.json", func(w http.ResponseWriter, _ *http.Request) {\n\t\tw.Header().Set("Content-Type", "application/json")\n\t\t_, _ = w.Write(openapi)\n\t})\n`;
-for (const [agg, b] of Object.entries(routes.bases)) h += `\tmux.HandleFunc(${q(`GET ${b}/{id}`)}, get${agg}(svc))\n`;
-for (const r of routes.views) h += `\tmux.HandleFunc(${q(`GET ${r.path}`)}, ${lower(r.view)}(svc))\n`;
-for (const r of routes.commands) h += `\tmux.HandleFunc(${q(`POST ${r.path}`)}, ${lower(r.cmd)}(svc))\n`;
+for (const [agg, b] of Object.entries(routes.bases)) h += `\tmux.HandleFunc(${q(`GET ${b}/{id}`)}, get${agg}(svc, c))\n`;
+for (const r of routes.views) h += `\tmux.HandleFunc(${q(`GET ${r.path}`)}, ${lower(r.view)}(svc, c))\n`;
+for (const r of routes.commands) h += `\tmux.HandleFunc(${q(`POST ${r.path}`)}, ${lower(r.cmd)}(svc, c))\n`;
 h += `\treturn mux\n}\n\n`;
 
 for (const agg of Object.keys(routes.bases))
   h += `// write${agg} — представление с версией в ETag.\nfunc write${agg}(w http.ResponseWriter, code int, x *domain.${agg}) {\n\tw.Header().Set("ETag", specrt.ETag(x.Version))\n\tspecrt.WriteJSON(w, code, ${viewFn(agg)}(x))\n}\n\n` +
-    `func get${agg}(svc *domain.Service) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
-    `\t\tif _, err := specrt.Actor(r, External...); err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n` +
+    `func get${agg}(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
+    `\t\tif _, err := c.who(r, External...); err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n` +
     `\t\tx, err := svc.Get${agg}(r.Context(), r.PathValue("id"))\n\t\t${fail}` +
     `\t\twrite${agg}(w, http.StatusOK, x)\n\t}\n}\n\n`;
 
 for (const r of routes.views)
   h += `// ${lower(r.view)}: GET ${r.path} -> ${r.view}.\n` +
-    `func ${lower(r.view)}(svc *domain.Service) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
-    `\t\trole, err := specrt.Actor(r, External...)\n\t\t${fail}` +
-    `\t\tactor := domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}\n` +
+    `func ${lower(r.view)}(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
+    `\t\tactor, err := c.who(r, ${roleList(ir.aggregates[r.agg].views[r.view].actors)})\n\t\t${fail}` +
     `\t\tin, err := ${lower(r.view)}Input(specrt.Query(r))\n\t\t${fail}` +
     `\t\txs, err := svc.${r.view}(r.Context(), actor, in)\n\t\t${fail}` +
     `\t\tspecrt.WriteJSON(w, http.StatusOK, ${r.agg}List{Items: specrt.Map(xs, ${viewFn(r.agg)})})\n\t}\n}\n\n`;
 
 for (const r of routes.commands.filter(r => r.factory))
   h += `// ${lower(r.cmd)}: POST ${r.path} -> ${r.cmd} (создаёт ${r.agg}): 201, Location и представление созданного.\n` +
-    `func ${lower(r.cmd)}(svc *domain.Service) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
-    `\t\trole, err := specrt.Actor(r, External...)\n\t\t${fail}` +
-    `\t\tactor := domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}\n` +
+    `func ${lower(r.cmd)}(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
+    `\t\tactor, err := c.who(r, ${roleList(ir.aggregates[r.agg].commands[r.cmd].actors)})\n\t\t${fail}` +
     `\t\tvar req ${r.cmd}Request\n\t\tif err := specrt.DecodeJSON(r, &req); err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n` +
     `\t\tin, err := req.input()\n\t\t${fail}` +
     `\t\tout, err := svc.${r.cmd}(r.Context(), actor, in)\n\t\t${fail}` +
@@ -217,9 +249,8 @@ for (const r of routes.commands.filter(r => !r.factory)) {
       `\t\t\tw.Header().Set("Location", ${q(routes.bases[r.creates] + '/')}+cid)\n\t\t\twrite${r.creates}(w, http.StatusCreated, n)\n\t\t\treturn\n\t\t}\n`
     : '';
   h += `// ${lower(r.cmd)}: POST ${r.path} -> ${r.cmd}.\n` +
-    `func ${lower(r.cmd)}(svc *domain.Service) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
-    `\t\trole, err := specrt.Actor(r, External...)\n\t\t${fail}` +
-    `\t\tactor := domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}\n` +
+    `func ${lower(r.cmd)}(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
+    `\t\tactor, err := c.who(r, ${roleList(ir.aggregates[r.agg].commands[r.cmd].actors)})\n\t\t${fail}` +
     `\t\topts, err := specrt.IfMatch(r)\n\t\t${fail}` +
     `\t\tvar req ${r.cmd}Request\n\t\tif err := specrt.DecodeJSON(r, &req); err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n` +
     `\t\tin, err := req.input()\n\t\t${fail}` +
@@ -321,7 +352,7 @@ for (const r of routes.commands) {
 }
 const openapi = JSON.stringify({
   openapi: '3.1.0',
-  info: { title: PROJECT.name, version: '0', description: 'Сгенерировано из модели (src/emit-http.ts). Участник — заголовок X-Actor.' },
+  info: { title: PROJECT.name, version: '0', description: 'Сгенерировано из модели (src/emit-http.ts). Участник — по умолчанию заголовки X-Actor и X-Actor-Id (api.WithActor — свой способ).' },
   paths, components: { schemas },
 }, null, 2) + '\n';
 

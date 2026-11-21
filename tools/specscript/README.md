@@ -79,6 +79,25 @@ claude plugin install specscript@spec-dev
 
 Списки в CEL: `self.ids + [actor.id]`, `self.ids.filter(p, p != input.parentId)`, `x in self.ids`.
 
+По HTTP участника по умолчанию дают заголовки (`api.HeaderActor`). Свой способ — хук:
+`api.New(svc, api.WithActor(func(r *http.Request, allowed []domain.Role) (domain.Actor, error) {...}))`.
+`allowed` — роли из `@by` операции (для `GET /<агрегаты>/{id}` — все внешние): пользователю с ролями Admin и Parent
+хук выбирает подходящую. Ошибка хука — 401; роль не из `allowed` — 403 (проверяет сервис).
+
+## Строки в CEL
+
+| CEL | Что | Go |
+| --- | --- | --- |
+| `s.trim()` | без пробельных символов по краям (Unicode, как `unicode.IsSpace`) | `strings.TrimSpace` |
+| `s.lowerAscii()` | нижний регистр только A–Z; кириллица и прочее — как есть | `specrt.LowerASCII` |
+| `s.matches('^[a-z0-9._-]{3,32}$')` | совпадение в любом месте строки (якоря — `^…$`) | `specrt.Matches` (RE2) |
+| `s.startsWith(x)`, `s.endsWith(x)`, `s.contains(x)` | начало, конец, подстрока | `strings.HasPrefix` / `HasSuffix` / `Contains` |
+| `size(s)` | число символов, а не байтов | `utf8.RuneCountInString` |
+
+`matches` — только литерал; выражение проверяется в модели на общее подмножество Go RE2 и JS (симулятор):
+без просмотра вперёд/назад, обратных ссылок, флагов `(?i)`, `\s`, `\u`/`\x`/`\p{…}`. Нормализация — в `set`:
+`login: "input.login.trim().lowerAscii()"`; тогда `@unique` сравнивает уже нормализованные значения.
+
 ## Связь «один ко многим»
 
 `@refs(Homework, "draftHomeworks") draftHomeworkIds: string[]` — на поле агрегата или параметре команды.

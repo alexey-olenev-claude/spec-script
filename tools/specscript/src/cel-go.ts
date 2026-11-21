@@ -35,6 +35,29 @@ export function relScope(agg: any, aggName: string, cmd?: any): Scope {
   return sc;
 }
 
+// Методы строк: число аргументов, тип результата, функция Go. Семантика — как в симуляторе (lib.ts).
+const RTP = 'specrt';
+const STRING_METHODS: Record<string, [number, T, string]> = {
+  trim: [0, { k: 'string' }, 'strings.TrimSpace'],
+  lowerAscii: [0, { k: 'string' }, `${RTP}.LowerASCII`],
+  startsWith: [1, { k: 'bool' }, 'strings.HasPrefix'],
+  endsWith: [1, { k: 'bool' }, 'strings.HasSuffix'],
+  contains: [1, { k: 'bool' }, 'strings.Contains'],
+  matches: [1, { k: 'bool' }, `${RTP}.Matches`],
+};
+
+// Регулярное выражение должно одинаково работать в Go (RE2) и в симуляторе (RegExp с флагом u):
+// разрешено общее подмножество — без просмотра вперёд/назад, обратных ссылок, флагов (?i) и т. п.
+export function re2Problem(re: string): string | undefined {
+  if (/\(\?[=!]|\(\?<[=!]/.test(re)) return 'просмотр вперёд/назад — нет в RE2 (Go regexp)';
+  if (/\\[1-9]|\\k</.test(re)) return 'обратные ссылки — нет в RE2 (Go regexp)';
+  if (/\(\?(?!:)/.test(re)) return 'флаги и именованные группы (?…) не поддержаны: пишите явно, например [Aa] вместо (?i)';
+  if (/\\[pP]\{|\\[uUxc]/.test(re)) return 'экранирование \\u, \\x, \\p{…} пишется в Go и JS по-разному — укажите символ как есть';
+  try { new RegExp(re, 'u'); } catch (e: any) { return `не регулярное выражение: ${e.message}`; }
+  if (/\\[sS]/.test(re)) return '\\s в Go и JS — разные наборы пробелов: перечислите символы явно, например [ \\t]';
+  return undefined;
+}
+
 export type T =
   | { k: 'int' } | { k: 'string' } | { k: 'bool' }
   | { k: 'enum'; name: string }
@@ -241,6 +264,8 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
           if (name === 'size') {
             const x = go(args[0]);
             if (x.type.k !== 'list' && x.type.k !== 'string') fail(`size() от ${show(x.type)}`);
+            // строка — число символов (как в CEL), а не байтов
+            if (x.type.k === 'string') return { code: `int64(utf8.RuneCountInString(${x.code}))`, type: INT };
             return { code: `int64(len(${x.code}))`, type: INT };
           }
           if (name === 'has') {
@@ -260,6 +285,23 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
         case 'rcall': {
           const [name, target, args] = n.args;
           if (name === 'all' || name === 'exists' || name === 'map' || name === 'filter') return lambda(target, args, name);
+          if (STRING_METHODS[name]) {
+            const x = go(target);
+            if (x.type.k === 'ptr') fail(`.${name}() у необязательного значения: сначала has()`);
+            if (x.type.k !== 'string') fail(`.${name}() — метод строки, а не ${show(x.type)}`);
+            const [arity, out, fn] = STRING_METHODS[name];
+            if (args.length !== arity) fail(`.${name}() — ${arity ? 'один аргумент' : 'без аргументов'}`);
+            if (name === 'matches') {
+              if (args[0].op !== 'value' || typeof args[0].args !== 'string') fail(`matches() — выражение только литералом: проверяется в модели`);
+              const bad = re2Problem(args[0].args);
+              if (bad) fail(`matches('${args[0].args}'): ${bad}`);
+              return { code: `${RTP}.Matches(${x.code}, ${JSON.stringify(args[0].args)})`, type: BOOL };
+            }
+            if (!arity) return { code: `${fn}(${x.code})`, type: out };
+            const a = go(args[0]);
+            if (a.type.k !== 'string') fail(`.${name}() — аргумент строка, а не ${show(a.type)}`);
+            return { code: `${fn}(${x.code}, ${a.code})`, type: out };
+          }
           return fail(`метод .${name}() не поддержан`);
         }
         default:

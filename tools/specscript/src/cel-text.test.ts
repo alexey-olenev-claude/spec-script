@@ -56,3 +56,9 @@ test('кто выполняет и списки', () => {
 test('вложенные лямбды — переменные по имени', () => {
   assert.equal(celText('self.st.exists(s, self.st.all(t, t.n >= s.n))'), 'хотя бы для одного *s* из `st`: для каждого *t* из `st`: *t*.`n` ≥ *s*.`n`');
 });
+
+test('строки: trim, lowerAscii, matches, startsWith', () => {
+  assert.equal(celText("input.login.trim().lowerAscii().matches('^[a-z0-9._-]{3,32}$')"),
+    '*login* без пробелов по краям в нижнем регистре подходит под `^[a-z0-9._-]{3,32}$`');
+  assert.equal(celText("self.email.endsWith('@x.ru') && !self.title.contains('тест')"), '`email` заканчивается на «@x.ru» **и** не (`title` содержит «тест»)');
+});

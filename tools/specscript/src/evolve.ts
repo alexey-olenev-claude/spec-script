@@ -297,7 +297,9 @@ export function plan(): Plan & { first: boolean; same: boolean; decisions: Decis
   // порядок ключей не важен: он зависит от порядка ссылок в модели, а не от контракта
   const canon = (v: any): any => Array.isArray(v) ? v.map(canon)
     : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
-  const same = (['rel', 'openapi', 'events'] as const).every(k => JSON.stringify(canon(snap[k])) === JSON.stringify(canon(cur[k])));
+  // описание API (info.description) — документация, не контракт
+  const noDoc = (v: any) => v?.info ? { ...v, info: { ...v.info, description: undefined } } : v;
+  const same = (['rel', 'openapi', 'events'] as const).every(k => JSON.stringify(canon(noDoc(snap[k]))) === JSON.stringify(canon(noDoc(cur[k]))));
   const schema = snap.rel && cur.rel ? planSchema(snap.rel, cur.rel, decisions) : { sql: [], problems: [] };
   const http = planApi(snap.openapi, cur.openapi), events = planEvents(snap.events, cur.events);
   const api = { breaking: [...http.breaking, ...events.breaking], compatible: [...http.compatible, ...events.compatible] };

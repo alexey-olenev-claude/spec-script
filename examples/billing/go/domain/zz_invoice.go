@@ -5,6 +5,7 @@ package domain
 import (
 	"context"
 	"encoding/json"
+	"unicode/utf8"
 
 	"specdev/specscript/specrt"
 )
@@ -361,7 +362,7 @@ func (s *Service) setEmail(ctx context.Context, st Store, actor Actor, x *Invoic
 	}
 
 	// size(input.email) > 0
-	if !(int64(len(in.Email)) > 0) {
+	if !(int64(utf8.RuneCountInString(in.Email)) > 0) {
 		return nil, ErrEmailRequired
 	}
 	out := &specrt.Outcome{}
@@ -513,7 +514,7 @@ func (s *Service) replaceInvoice(ctx context.Context, st Store, actor Actor, x *
 		return nil, ErrEmailRequired
 	}
 	// !has(input.email) || size(input.email) > 0
-	if !((in.Email == nil) || (int64(len((*in.Email))) > 0)) {
+	if !((in.Email == nil) || (int64(utf8.RuneCountInString((*in.Email))) > 0)) {
 		return nil, ErrEmailRequired
 	}
 	out := &specrt.Outcome{}
@@ -732,7 +733,7 @@ func (s *Service) cancelInvoice(ctx context.Context, st Store, actor Actor, x *I
 		return nil, ErrHasPayments
 	}
 	// size(input.reason) > 0
-	if !(int64(len(in.Reason)) > 0) {
+	if !(int64(utf8.RuneCountInString(in.Reason)) > 0) {
 		return nil, ErrReasonRequired
 	}
 	out := &specrt.Outcome{}
@@ -867,7 +868,7 @@ func (s *Service) resendInvoice(ctx context.Context, st Store, actor Actor, x *I
 		return nil, ErrEmailRequired
 	}
 	// !has(input.email) || size(input.email) > 0
-	if !((in.Email == nil) || (int64(len((*in.Email))) > 0)) {
+	if !((in.Email == nil) || (int64(utf8.RuneCountInString((*in.Email))) > 0)) {
 		return nil, ErrEmailRequired
 	}
 	out := &specrt.Outcome{}

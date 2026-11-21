@@ -51,6 +51,7 @@ export type View = {
   guards?: { expr: string; error: string }[];   // до выборки: input, actor, связи параметров
   filter?: string;                              // на каждый агрегат: self, его связи, input, actor
   order: { field: string; desc?: boolean }[];   // последний ключ — всегда id
+  projection?: { model: string; fields: Record<string, string> };  // результат — модель-проекция, поля — CEL
 };
 
 export type Aggregate = {
@@ -63,6 +64,8 @@ export type Aggregate = {
   unique?: { field: string; error: string }[];  // @unique: значение поля не повторяется среди агрегатов вида
   commands: Record<string, Command>;
   views?: Record<string, View>;
+  hasMany?: Record<string, { aggregate: string; field: string; list?: true }>;   // обратные связи (только чтение)
+  read?: { none?: true; actors?: string[]; guards?: string[] };                 // чтение по id
 };
 export type IR = { aggregates: Record<string, Aggregate> };
 
@@ -139,14 +142,19 @@ export type Then =
 export type EventExpect = { name: string; data?: Dict };
 // Запрос к представлению: query: { Имя: { параметры }, by, as }; then: { ids: [...] } (по порядку) или { error }.
 export type Query = { view: string; args: Dict; actor: string; as?: string };
-export type QueryThen = { error: string } | { ids: string[] };
+// then запроса: ids — агрегаты по порядку; items — проекции по порядку (сравниваются указанные поля)
+export type QueryThen = { error: string } | { ids: string[] } | { items: Dict[] };
+// Чтение по id: read: { Homework: hw-1, by, as }; then: { Homework: { поля } } или { error }.
+export type Read = { type: string; id: string; actor: string; as?: string };
+export type ReadThen = { error: string } | { fields: Dict };
 type Common = {
   id: string; section: string; title: string; why?: string;
   given: Record<string, Dict[]>; // тип агрегата -> отличия от образца (несколько агрегатов вида — списком)
 };
-export type CommandScenario = Common & { when: When; then: Then; query?: undefined };
-export type QueryScenario = Common & { query: Query; then: QueryThen; when?: undefined };
-export type Scenario = CommandScenario | QueryScenario;
+export type CommandScenario = Common & { when: When; then: Then; query?: undefined; read?: undefined };
+export type QueryScenario = Common & { query: Query; then: QueryThen; when?: undefined; read?: undefined };
+export type ReadScenario = Common & { read: Read; then: ReadThen; when?: undefined; query?: undefined };
+export type Scenario = CommandScenario | QueryScenario | ReadScenario;
 export type ScenarioFile = {
   title: string; intro?: string;
   sections: Record<string, { title: string; text?: string }>;
@@ -192,14 +200,30 @@ export function parseQuery(o: Dict, id: string): Query {
 
 export function parseQueryThen(o: Dict, id: string): QueryThen {
   if (o.error) return { error: o.error };
-  if (!Array.isArray(o.ids)) throw new Error(`${id}: then запроса — { ids: [id, ...] } (по порядку; [] — пусто) или { error }`);
+  if (Array.isArray(o.items)) return { items: o.items.map((x: any) => x ?? {}) };
+  if (!Array.isArray(o.ids)) throw new Error(`${id}: then запроса — { ids: [id, ...] } (по порядку; [] — пусто), { items: [{ поля }, ...] } для проекции или { error }`);
   return { ids: o.ids.map(String) };
+}
+
+export function parseRead(o: Dict, id: string): Read {
+  const keys = Object.keys(typed(o));
+  if (keys.length !== 1) throw new Error(`${id}: в read — ровно один агрегат: { Homework: hw-1, by, as }`);
+  if (!o.by) throw new Error(`${id}: в read нет «by»`);
+  return { type: keys[0], id: String(o[keys[0]]), actor: o.by, ...(o.as !== undefined ? { as: String(o.as) } : {}) };
+}
+
+export function parseReadThen(o: Dict, id: string): ReadThen {
+  if (o.error) return { error: o.error };
+  const t = Object.entries(typed(o));
+  if (t.length !== 1) throw new Error(`${id}: then чтения — { Агрегат: { поля } } или { error }`);
+  return { fields: t[0][1] };
 }
 
 export function loadScenarios(path: string): ScenarioFile {
   const doc = parseYaml(readFileSync(path, 'utf8'));
   doc.scenarios = doc.scenarios.map((s: Dict) => {
-    if (s.query && s.when) throw new Error(`${s.id}: в сценарии и when, и query — нужно одно`);
+    if ([s.query, s.when, s.read].filter(Boolean).length > 1) throw new Error(`${s.id}: в сценарии нужно одно из when, query, read`);
+    if (s.read) return { ...s, given: typedList(s.given ?? {}), read: parseRead(s.read, s.id), then: parseReadThen(s.then ?? {}, s.id) };
     if (s.query) return { ...s, given: typedList(s.given ?? {}), query: parseQuery(s.query, s.id), then: parseQueryThen(s.then ?? {}, s.id) };
     return { ...s, given: typedList(s.given), when: parseWhen(s.when, s.id), then: parseThen(s.then, s.id) };
   });
@@ -224,7 +248,14 @@ export const compact = (type: string, data: Dict): string => {
 const SPACE = '[\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]';
 const trimRe = new RegExp(`^${SPACE}+|${SPACE}+$`, 'gu');
 const reCache = new Map<string, RegExp>();
-const env = new Environment({ unlistedVariablesAreDyn: true })
+// литералы словаря — структуры проекций (поля разных типов): без требования однородности
+const env = new Environment({ unlistedVariablesAreDyn: true, homogeneousAggregateLiterals: false })
+  .registerFunction('addDays(string, int): string', (d: string, n: bigint) => {
+    const t = new Date(d + 'T00:00:00Z');
+    if (isNaN(t.getTime())) return d;
+    t.setUTCDate(t.getUTCDate() + Number(n));
+    return t.toISOString().slice(0, 10);
+  })
   .registerFunction('sum(list<dyn>): int', (l: bigint[]) => l.reduce((a, b) => a + b, 0n))
   .registerFunction('string.specTrim(): string', (x: string) => x.replace(trimRe, ''))
   .registerFunction('string.specLowerAscii(): string', (x: string) => x.replace(/[A-Z]/g, c => c.toLowerCase()))
@@ -260,6 +291,7 @@ const toCel = (v: unknown): unknown =>
 const fromCel = (v: unknown): unknown =>
   typeof v === 'bigint' ? Number(v)
   : Array.isArray(v) ? v.map(fromCel)
+  : v instanceof Map ? Object.fromEntries([...v].map(([k, x]) => [k, fromCel(x)]))
   : v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fromCel(x)]))
   : v;
 

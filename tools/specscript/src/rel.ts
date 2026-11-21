@@ -150,8 +150,10 @@ export function buildRel(ir: any, profile: Profile): Rel {
         if (!s0) { problems.push(`${agg}.${fname}: список ${f.of.type} не поддержан`); continue; }
         // @refs: без внешнего ключа — список перезаписывается целиком при каждом сохранении, ссылки проверяет модель
         const { references: _, ...s } = s0;
+        // по значению ищет обратная связь (@hasMany) — индекс
+        const back = Object.values<any>(ir.aggregates).some((x: any) => Object.values<any>(x.hasMany ?? {}).some(h => h.aggregate === agg && h.field === fname));
         tables.push({ name, aggregate: agg, role: 'list', field: fname, elem: { scalar: s.kind, enum: s.enum }, parentColumn,
-          columns: [{ name: 'value', path: [], nullable: false, ...s }], indexes: [] });
+          columns: [{ name: 'value', path: [], nullable: false, ...s }], indexes: back ? [['value']] : [] });
       }
     }
   }

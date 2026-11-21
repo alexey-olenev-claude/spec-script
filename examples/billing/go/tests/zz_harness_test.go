@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -125,19 +126,97 @@ func (h *harness) createdAt(location string) {
 	}
 }
 
-// view сравнивает поля из want с ответом GET (только в режиме HTTP).
-func (h *harness) view(path, want string) {
+// view сравнивает поля из want с представлением агрегата в API (только в режиме HTTP): то, что отдал бы GET.
+// Через api.View, а не запрос GET: правило чтения может не пускать участника сценария.
+func (h *harness) view(x any, want string) {
 	h.t.Helper()
-	if h.api == nil || len(api.External) == 0 {
+	if h.api == nil {
 		return
 	}
-	rec := h.http(domain.Actor{Role: api.External[0]}, http.MethodGet, path, "")
-	if rec.Code != http.StatusOK {
-		h.t.Fatalf("GET %s: %d %s", path, rec.Code, rec.Body)
+	h.fields("API ", asMap(api.View(x)), want)
+}
+
+func asMap(x any) map[string]any {
+	var g map[string]any
+	b, _ := json.Marshal(x)
+	_ = json.Unmarshal(b, &g)
+	return g
+}
+
+// read читает агрегат по id через HTTP GET (если включено и path не пуст) или напрямую (Service.Read…).
+func (h *harness) read(actor domain.Actor, path string, direct func() (any, error)) (map[string]any, error) {
+	h.t.Helper()
+	if h.api == nil || path == "" {
+		x, err := direct()
+		if err != nil {
+			return nil, err
+		}
+		return asMap(api.View(x)), nil
+	}
+	rec := h.http(actor, http.MethodGet, path, "")
+	if err := h.httpErr("GET "+path, rec); err != nil {
+		return nil, err
 	}
 	var g map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &g)
-	h.fields("GET "+path, g, want)
+	return g, nil
+}
+
+// items — проекции из представления: через HTTP или напрямую (в JSON, как в API).
+func (h *harness) items(actor domain.Actor, path string, direct func() (any, error)) ([]map[string]any, error) {
+	h.t.Helper()
+	var raw []byte
+	if h.api == nil || path == "" {
+		xs, err := direct()
+		if err != nil {
+			return nil, err
+		}
+		raw, _ = json.Marshal(map[string]any{"items": xs})
+	} else {
+		rec := h.http(actor, http.MethodGet, path, "")
+		if err := h.httpErr("GET "+path, rec); err != nil {
+			return nil, err
+		}
+		raw = rec.Body.Bytes()
+	}
+	var body struct {
+		Items []map[string]any `json:"items"`
+	}
+	if err := json.Unmarshal(raw, &body); err != nil || body.Items == nil {
+		h.t.Fatalf("ожидалось { items: [...] }, получено %s", raw)
+	}
+	return body.Items, nil
+}
+
+// itemsAre сравнивает проекции по порядку: число и перечисленные поля каждой.
+func (h *harness) itemsAre(got []map[string]any, want string) {
+	h.t.Helper()
+	var w []map[string]any
+	_ = json.Unmarshal([]byte(want), &w)
+	if len(got) != len(w) {
+		h.t.Fatalf("представление: %d элемент(ов), ожидалось %d: %v", len(got), len(w), got)
+	}
+	for i := range w {
+		b, _ := json.Marshal(w[i])
+		h.fields(fmt.Sprintf("[%d] ", i), got[i], string(b))
+	}
+}
+
+// httpErr — ошибка из ответа (код должен соответствовать ошибке); nil — 200.
+func (h *harness) httpErr(what string, rec *httptest.ResponseRecorder) error {
+	h.t.Helper()
+	if rec.Code == http.StatusOK {
+		return nil
+	}
+	var b specrt.ErrorBody
+	if err := json.Unmarshal(rec.Body.Bytes(), &b); err != nil || b.Error == "" {
+		h.t.Fatalf("%s: %d, тело не ошибка: %s", what, rec.Code, rec.Body)
+	}
+	err := &specrt.DomainError{Code: b.Error}
+	if want, _ := specrt.Status(err); want != rec.Code {
+		h.t.Fatalf("%s: ошибка %s пришла с кодом %d, ожидался %d", what, b.Error, rec.Code, want)
+	}
+	return err
 }
 
 // patch накладывает JSON поверх структуры (null обнуляет поле).

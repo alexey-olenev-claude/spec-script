@@ -268,3 +268,21 @@ func Matches(s, re string) bool {
 	reMu.Unlock()
 	return r.MatchString(s)
 }
+
+// At — xs[i] из CEL; вне границ — нулевое значение (в модели индекс пишется под проверкой size).
+func At[T any](xs []T, i int64) T {
+	if i < 0 || i >= int64(len(xs)) {
+		var zero T
+		return zero
+	}
+	return xs[i]
+}
+
+// AddDays — дата ГГГГ-ММ-ДД на n дней позже (n < 0 — раньше). Неверная дата — как есть (её не пропускает DTO).
+func AddDays(date string, n int64) string {
+	t, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return date
+	}
+	return t.AddDate(0, 0, int(n)).Format(time.DateOnly)
+}

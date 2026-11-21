@@ -61,6 +61,29 @@ extern dec refs(target: ModelProperty, aggregate: Model, name: valueof string);
  */
 extern dec unique(target: ModelProperty, error: Model);
 
+/**
+ * Обратная связь «один ко многим» (только чтение): агрегаты aggregate, у которых поле field — id этого агрегата
+ * (field: string) или содержит его (field: string[]). В CEL — список агрегатов по имени name:
+ * `@hasMany("homeworks", Homework, "childId")` у Child → `size(homeworks.filter(h, h.status == 'Overdue'))`.
+ * Доступна в @filter и @project представлений и в @readGuard; в командах — нет (команда меняет один агрегат и его ссылки).
+ */
+extern dec hasMany(target: Model, name: valueof string, aggregate: Model, field: valueof string);
+
+/**
+ * Кто читает агрегат по id (Service.Read<Агрегат>, HTTP GET /<агрегаты>/{id}). Роль не из списка — ActorNotAllowed (403).
+ * Без @readBy и @noRead — читает любой внешний участник (как раньше).
+ */
+extern dec readBy(target: Model, ...actors: EnumMember[]);
+
+/**
+ * Условие чтения по id на CEL: self, его связи (@ref, @refs, @hasMany), actor (actor.id, actor.role). Можно несколько — все должны выполняться.
+ * Ложно — NotFound (404): чужой агрегат неотличим от несуществующего.
+ */
+extern dec readGuard(target: Model, expr: valueof string);
+
+/** Агрегат по id не читается снаружи: только представления. Service.Get<Агрегат> (без участника) — для impl. */
+extern dec noRead(target: Model);
+
 /** Доменное событие. */
 extern dec event(target: Model);
 
@@ -83,7 +106,7 @@ extern dec forbidden(target: Operation, state: EnumMember, error: Model);
 
 /**
  * Условие на CEL; если ложно — ошибка. Можно несколько: проверяются сверху вниз. В CEL доступны self, связи, input — параметры команды
- * и actor.id — кто именно выполняет команду (в сценарии — `as:` рядом с `by:`).
+ * и actor.id — кто именно выполняет команду (в сценарии — `as:` рядом с `by:`), actor.role — его роль.
  * Необязательное поле — только после has() в том же выражении: has(self.f) && …, !has(self.f) || …, has(self.f) ? … : ….
  * Строки: trim(), lowerAscii(), matches('литерал RE2'), startsWith/endsWith/contains, size() — в символах (README инструментов).
  */
@@ -154,6 +177,14 @@ extern dec views(target: Interface, aggregate: Model);
  * поэтому результат в памяти и в Postgres одинаковый.
  */
 extern dec filter(target: Operation, expr: valueof string);
+
+/**
+ * Проекция: результат представления — не агрегат, а модель (`: Journey[]`), поля которой считаются CEL
+ * по self, его связям (@ref, @refs, @hasMany), input и actor: #{ поле: "CEL", ... }. Структура внутри — литерал
+ * словаря по типу поля: `self.stages.map(s, {'n': s.n, 'text': s.text})` в поле JourneyStage[].
+ * Необязательные поля можно не указывать. Порядок (@orderBy) — по полям агрегата, до проекции.
+ */
+extern dec project(target: Operation, fields: valueof unknown);
 
 /** Порядок: поля агрегата по возрастанию, "-поле" — по убыванию. Последний ключ всегда id. */
 extern dec orderBy(target: Operation, ...fields: valueof string[]);

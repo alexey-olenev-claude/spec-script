@@ -4,7 +4,7 @@
 import { readdirSync } from 'node:fs';
 import {
   loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
-  type Aggregate, type Dict, type Scenario, type QueryScenario,
+  type Aggregate, type Dict, type Scenario, type QueryScenario, type ReadScenario,
 } from './lib.ts';
 import { eventSource } from './events.ts';
 
@@ -151,7 +151,7 @@ function cmdExprs(cmd: any): string {
 }
 
 // id — агрегат команды; у фабрики не нужен (агрегат создаётся)
-function run(world: World, type: string, id: string | undefined, cmdName: string, args: Dict, actor: Dict = { id: '' }): Outcome {
+function run(world: World, type: string, id: string | undefined, cmdName: string, args: Dict, actor: Dict = { id: '', role: 'System' }): Outcome {
   const agg = ir.aggregates[type];
   const cmd = agg.commands[cmdName];
   const factory = !!cmd.factory;
@@ -273,7 +273,23 @@ function order(list: Dict[], keys: { field: string; desc?: boolean }[]): Dict[] 
   });
 }
 
-function runQuery(world: World, type: string, view: string, args: Dict, actor: Dict): { error: string } | { ids: string[] } {
+// Контекст CEL для чтения: self, его связи и обратные связи (@hasMany) — те, на которые ссылается выражение.
+// Связь по полю, которой нет в given, — неполный сценарий.
+function readCtx(type: string, self: Dict, world: World, exprs: string): { error: string } | { ctx: Dict } {
+  const agg = ir.aggregates[type];
+  for (const [name, r] of Object.entries(relsOf(agg)))
+    if ((r.many || r.aggregate !== type) && new RegExp(`\\b${name}\\b`).test(exprs))
+      for (const rid of relIds(r, self, {}))
+        if (!world[r.aggregate]?.[rid]) return { error: `в given нет ${r.aggregate} ${rid} (нужен связи «${name}» у ${type} ${self.id})` };
+  const c = ctx(agg, self, world);
+  for (const [hn, h] of Object.entries(agg.hasMany ?? {}))
+    c[hn] = Object.values(world[h.aggregate] ?? {})
+      .filter(x => (h.list ? (x[h.field] ?? []).includes(self.id) : x[h.field] === self.id))
+      .sort((a, b) => cmpVal(a.id, b.id)).map(x => withDerived(ir.aggregates[h.aggregate], x));
+  return { ctx: c };
+}
+
+function runQuery(world: World, type: string, view: string, args: Dict, actor: Dict): { error: string } | { ids: string[]; items?: Dict[] } {
   const agg = ir.aggregates[type], v = agg.views![view];
   const input = { ...zeroParams(v.params), ...args };
   const base: Dict = { input, actor };
@@ -291,15 +307,23 @@ function runQuery(world: World, type: string, view: string, args: Dict, actor: D
   const picked: Dict[] = [];
   for (const self of Object.values(world[type] ?? {})) {
     if (v.filter) {
-      for (const [name, r] of Object.entries(relsOf(agg)))
-        if ((r.many || r.aggregate !== type) && new RegExp(`\\b${name}\\b`).test(v.filter))
-          for (const rid of relIds(r, self, {}))
-            if (!world[r.aggregate]?.[rid]) return { error: `в given нет ${r.aggregate} ${rid} (нужен связи «${name}» у ${type} ${self.id})` };
-      if (!cel(v.filter, { ...ctx(agg, self, world), ...base })) continue;
+      const rc = readCtx(type, self, world, v.filter);
+      if ('error' in rc) return rc;
+      if (!cel(v.filter, { ...rc.ctx, ...base })) continue;
     }
     picked.push(self);
   }
-  return { ids: order(picked, v.order).map(x => x.id) };
+  const sorted = order(picked, v.order);
+  if (!v.projection) return { ids: sorted.map(x => x.id) };
+  // проекция: поля считаются по агрегату после фильтра и порядка
+  const pexprs = Object.values(v.projection.fields).join(' ');
+  const items: Dict[] = [];
+  for (const self of sorted) {
+    const rc = readCtx(type, self, world, pexprs);
+    if ('error' in rc) return rc;
+    items.push(Object.fromEntries(Object.entries(v.projection.fields).map(([f, e]) => [f, celValue(e, { ...rc.ctx, ...base })])));
+  }
+  return { ids: sorted.map(x => x.id), items };
 }
 
 function checkQuery(sc: QueryScenario) {
@@ -318,15 +342,53 @@ function checkQuery(sc: QueryScenario) {
     if (!p.optional && p.type !== 'boolean' && !(k in sc.query.args)) fail(sc.id, `не передан параметр «${k}» представления ${sc.query.view}`);
   const world = buildWorld(sc as any);
   if (!world) return;
-  const out = denied ? { error: 'ActorNotAllowed' } : runQuery(world, type, sc.query.view, sc.query.args, { id: sc.query.as ?? '' });
+  const out = denied ? { error: 'ActorNotAllowed' } : runQuery(world, type, sc.query.view, sc.query.args, { id: sc.query.as ?? '', role: sc.query.actor });
   coveredViews.add(`${type}.${sc.query.view}`);
   if ('error' in sc.then) {
     if (!('error' in out)) fail(sc.id, `ожидалась ошибка ${sc.then.error}, а модель показывает [${out.ids.join(', ')}]`);
     else if (out.error !== sc.then.error) fail(sc.id, `ожидалась ошибка ${sc.then.error}, модель даёт ${out.error}`);
     else coveredViewErrors.add(`${type}.${sc.query.view}:${out.error}`);
   } else if ('error' in out) fail(sc.id, `ожидался список, а модель даёт ошибку ${out.error}${out.error === 'NotFound' ? ' — нет агрегата по id из параметра: добавьте его в given' : ''}`);
+  else if ('items' in sc.then) {
+    if (!out.items) { fail(sc.id, `then.items — у проекции; ${sc.query.view} отдаёт агрегаты: then: { ids: [...] }`); return; }
+    if (out.items.length !== sc.then.items.length) fail(sc.id, `then: ${sc.then.items.length} элемент(ов), модель даёт ${out.items.length}: ${JSON.stringify(out.items)}`);
+    else sc.then.items.forEach((want, i) => {
+      for (const [k, x] of Object.entries(want))
+        if (!(k in out.items![i])) fail(sc.id, `then.items[${i}]: у проекции нет поля «${k}»`);
+        else if (!same(out.items![i][k], x)) fail(sc.id, `then.items[${i}].${k} = ${JSON.stringify(x)}, модель даёт ${JSON.stringify(out.items![i][k])}`);
+    });
+  } else if (out.items) fail(sc.id, `${sc.query.view} — проекция: then: { items: [{ поля }, ...] }`);
   else if (out.ids.join(',') !== sc.then.ids.join(','))
     fail(sc.id, `then: ids [${sc.then.ids.join(', ')}], модель даёт [${out.ids.join(', ')}]`);
+}
+
+// ---------- чтение по id ----------
+const coveredReads = new Set<string>();   // "Type:ok" / "Type:NotFound" / ...
+function checkRead(sc: ReadScenario) {
+  const { type, id, actor } = sc.read;
+  const agg = ir.aggregates[type];
+  if (!agg) { fail(sc.id, `read: нет агрегата ${type}`); return; }
+  const world = buildWorld(sc as any);
+  if (!world) return;
+  const out = ((): { error: string } | { state: Dict } => {
+    const rule = agg.read;
+    if (actor === 'System' || rule?.none || (rule?.actors && !rule.actors.includes(actor))) return { error: 'ActorNotAllowed' };
+    const self = world[type]?.[id];
+    if (!self) return { error: 'NotFound' };
+    for (const g of rule?.guards ?? []) {
+      const rc = readCtx(type, self, world, g);
+      if ('error' in rc) return rc;
+      if (!cel(g, { ...rc.ctx, actor: { id: sc.read.as ?? '', role: actor } })) return { error: 'NotFound' };   // чужое неотличимо от несуществующего
+    }
+    return { state: withDerived(agg, self) };
+  })();
+  coveredReads.add(`${type}:${'error' in out ? out.error : 'ok'}`);
+  if ('error' in sc.then) {
+    if (!('error' in out)) fail(sc.id, `ожидалась ошибка ${sc.then.error}, а чтение проходит`);
+    else if (out.error !== sc.then.error) fail(sc.id, `ожидалась ошибка ${sc.then.error}, модель даёт ${out.error}`);
+  } else if ('error' in out) fail(sc.id, `ожидалось чтение, а модель даёт ошибку ${out.error}`);
+  else for (const [k, v] of Object.entries(sc.then.fields))
+    if (!same(out.state[k], v)) fail(sc.id, `then: ${type}.${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(out.state[k])}`);
 }
 
 // ---------- проход по сценариям ----------
@@ -366,6 +428,7 @@ for (const sc of file.scenarios) {
   if ('error' in sc.then && !(ir as any).errors.includes(sc.then.error) && !BUILTIN_ERRORS.includes(sc.then.error))
     fail(sc.id, `then.error: нет ошибки ${sc.then.error} (ошибки модели — @error; встроенные: ${BUILTIN_ERRORS.join(', ')})`);
   if (sc.query) { checkQuery(sc); if (errors === before) console.log(`  ✔ ${sc.id}`); continue; }
+  if (sc.read) { checkRead(sc); if (errors === before) console.log(`  ✔ ${sc.id}`); continue; }
 
   const type = ownerOf(ir, sc.when.command);
   if (!type) { fail(sc.id, `нет команды ${sc.when.command}`); continue; }
@@ -388,7 +451,7 @@ for (const sc of file.scenarios) {
   if (world && !factory && !world[type][targetId!]) fail(sc.id, `when.on: в given нет ${type} ${sc.when.on}`);
   else if (world) {
     coveredCells.add(`${type}|${factory ? '*' : world[type][targetId!][agg.stateField]}×${sc.when.command}`);
-    const out = denied ? { error: 'ActorNotAllowed' } as const : run(world, type, targetId, sc.when.command, sc.when.args, { id: sc.when.as ?? '' });
+    const out = denied ? { error: 'ActorNotAllowed' } as const : run(world, type, targetId, sc.when.command, sc.when.args, { id: sc.when.as ?? '', role: sc.when.actor });
 
     if ('undecided' in out) fail(sc.id, `модель не определяет ${out.undecided}`);
     else if ('error' in sc.then) {
@@ -504,7 +567,13 @@ for (const [aName, agg] of Object.entries(ir.aggregates))
     if (!coveredViews.has(`${aName}.${vName}`)) viewGaps.push(`${vName}: нет сценария`);
     for (const g of v.guards ?? []) if (!coveredViewErrors.has(`${aName}.${vName}:${g.error}`)) viewGaps.push(`${vName}: нет сценария отказа ${g.error}`);
   }
-if (Object.values(ir.aggregates).some(a => a.views)) {
+// правило чтения: есть сценарий чтения и, если есть условие, — сценарий отказа
+for (const [aName, agg] of Object.entries(ir.aggregates)) {
+  if (!agg.read || agg.read.none) continue;
+  if (!coveredReads.has(`${aName}:ok`)) viewGaps.push(`чтение ${aName}: нет сценария read`);
+  if (agg.read.guards && !coveredReads.has(`${aName}:NotFound`)) viewGaps.push(`чтение ${aName}: нет сценария отказа по условию (NotFound)`);
+}
+if (Object.values(ir.aggregates).some(a => a.views || a.read)) {
   console.log(`\nПредставления без сценария (${viewGaps.length}):`);
   viewGaps.forEach(q => console.log(`  - ${q}`));
 }

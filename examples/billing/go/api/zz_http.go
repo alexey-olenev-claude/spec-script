@@ -93,13 +93,15 @@ func writeInvoice(w http.ResponseWriter, code int, x *domain.Invoice) {
 	specrt.WriteJSON(w, code, invoiceView(x))
 }
 
+// getInvoice: GET /invoices/{id} -> ReadInvoice: правило чтения модели; чужой — 404, роль не та — 403.
 func getInvoice(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := c.who(r, External...); err != nil {
+		actor, err := c.who(r, domain.RoleAccountant)
+		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		x, err := svc.GetInvoice(r.Context(), r.PathValue("id"))
+		x, err := svc.ReadInvoice(r.Context(), actor, r.PathValue("id"))
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -114,13 +116,15 @@ func writePayment(w http.ResponseWriter, code int, x *domain.Payment) {
 	specrt.WriteJSON(w, code, paymentView(x))
 }
 
+// getPayment: GET /payments/{id} -> ReadPayment: правило чтения модели; чужой — 404, роль не та — 403.
 func getPayment(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := c.who(r, External...); err != nil {
+		actor, err := c.who(r, domain.RoleAccountant)
+		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		x, err := svc.GetPayment(r.Context(), r.PathValue("id"))
+		x, err := svc.ReadPayment(r.Context(), actor, r.PathValue("id"))
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -135,13 +139,15 @@ func writeRefund(w http.ResponseWriter, code int, x *domain.Refund) {
 	specrt.WriteJSON(w, code, refundView(x))
 }
 
+// getRefund: GET /refunds/{id} -> ReadRefund: правило чтения модели; чужой — 404, роль не та — 403.
 func getRefund(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := c.who(r, External...); err != nil {
+		actor, err := c.who(r, domain.RoleAccountant)
+		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		x, err := svc.GetRefund(r.Context(), r.PathValue("id"))
+		x, err := svc.ReadRefund(r.Context(), actor, r.PathValue("id"))
 		if err != nil {
 			specrt.WriteError(w, err)
 			return

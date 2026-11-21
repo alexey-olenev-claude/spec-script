@@ -1180,6 +1180,10 @@
     "AlreadyProcessed"
   ],
   "roleEnum": "Actor",
+  "roles": [
+    "Accountant",
+    "System"
+  ],
   "actors": [
     "Accountant",
     "System"

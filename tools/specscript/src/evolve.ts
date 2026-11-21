@@ -225,6 +225,19 @@ export function planApi(old: any, cur: any): { breaking: string[]; compatible: s
         if (x.required && !y.required) compatible.push(`${k(x)}: стал необязательным`);
       }
       for (const [id, y] of news) if (!olds.has(id)) (y.required ? breaking : compatible).push(`${k(y)}: новый${y.required ? ' обязательный' : ''}`);
+      // правило чтения: убрали роль или изменили условие — клиент может потерять доступ; добавили роль, убрали условие — нет
+      // старый снимок без x-read: читали все внешние роли (значения X-Actor), без условия
+      const legacy = (o: any) => o['x-read'] ?? (m === 'get' && /\{id\}$/.test(p) ? { roles: o.parameters?.find((x: any) => x.name === 'X-Actor')?.schema?.enum ?? [] } : undefined);
+      const or = legacy(op), nr = legacy(nop);
+      if (or || nr) {
+        const at = `${m.toUpperCase()} ${p}: кто видит`;
+        const lost = (or?.roles ?? []).filter((x: string) => !(nr?.roles ?? []).includes(x));
+        const gained = (nr?.roles ?? []).filter((x: string) => !(or?.roles ?? []).includes(x));
+        if (lost.length) breaking.push(`${at} — убраны роли ${lost.join(', ')}`);
+        if (gained.length) compatible.push(`${at} — добавлены роли ${gained.join(', ')}`);
+        const og = JSON.stringify(or?.guards ?? []), ng = JSON.stringify(nr?.guards ?? []);
+        if (og !== ng) (nr?.guards?.length ? breaking : compatible).push(`${at} — условие ${nr?.guards?.length ? 'изменилось' : 'убрано'}`);
+      }
     }
   compareSchemas(old.components?.schemas, cur.components?.schemas, name => name.endsWith('Request'), '', breaking, compatible);
   return { breaking, compatible };

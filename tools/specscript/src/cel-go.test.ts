@@ -97,3 +97,21 @@ test('список enum по типу поля, в том числе в ветк
   assert.equal(cg4.translate("input.also ? ['Admin'] : []", sc, roles).code, 'func() []Role { if in.Also { return []Role{RoleAdmin} }; return []Role{} }()');
   assert.throws(() => cg4.translate("['Admin', 'Teacher']", sc, roles), (e: Error) => e.message.includes('не значение Actor'));
 });
+
+test('проекции: литерал структуры по типу, map в список структур, индекс, addDays, унарный минус', () => {
+  const ir5 = { aggregates: {}, enums: {},
+    types: { St: { n: { type: 'int' }, text: { type: 'string' }, note: { type: 'string', optional: true } },
+      Src: { stages: { type: 'list', of: { type: 'model', model: 'St' } }, day: { type: 'plainDate' }, title: { type: 'string' } } } };
+  const cg5 = createCelGo(ir5, pascal);
+  const sc: Scope = { self: { go: 'x', type: { k: 'model', name: 'Src' } } };
+  const sts = { k: 'list', of: { k: 'model', name: 'St' } } as const;
+  assert.equal(cg5.translate("self.stages.map(s, {'n': s.n + 1, 'text': s.text})", sc, sts).code,
+    'specrt.Map(x.Stages, func(s St) St { return St{N: s.N + 1, Text: s.Text} })');
+  assert.equal(cg5.translate("{'n': 1, 'text': 'a', 'note': 'b'}", sc, { k: 'model', name: 'St' }).code, 'St{N: 1, Text: "a", Note: specrt.Ptr("b")}');
+  assert.throws(() => cg5.translate("{'n': 1}", sc, { k: 'model', name: 'St' }), (e: Error) => e.message.includes('нет поля «text»'));
+  assert.throws(() => cg5.translate("{'n': 'x', 'text': 'a'}", sc, { k: 'model', name: 'St' }), (e: Error) => e.message.includes('St.n'));
+  assert.equal(cg5.translate("size(self.stages) > 0 ? self.stages[0].text : ''", sc).code,
+    'func() string { if int64(len(x.Stages)) > 0 { return specrt.At(x.Stages, 0).Text }; return "" }()');
+  assert.equal(cg5.translate("addDays(self.day, -13)", sc).code, 'specrt.AddDays(x.Day, -13)');
+  assert.throws(() => cg5.translate("addDays(self.title, 1)", sc), (e: Error) => e.message.includes('первый аргумент — дата'));
+});

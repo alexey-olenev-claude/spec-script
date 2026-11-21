@@ -58,6 +58,7 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
     if (!r) return undefined;
     const f = n.args[1];
     if (n.args[0].args === 'actor' && f === 'id') return { text: '**тот, кто выполняет**', ty: { type: 'string' } };
+    if (n.args[0].args === 'actor' && f === 'role') return { text: '**роль того, кто выполняет**', ty: { type: 'enum', enum: ir?.roleEnum } };
     if (r.input) {
       const p = ctx?.cmd ? cmdOf()?.params?.[f] : undefined;
       return { text: `*${ir && ctx?.cmd ? labelOf(ir, `${ctx.agg}.${ctx.cmd}.${f}`, f) : f}*`, ty: p };
@@ -70,6 +71,8 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
   const manyRel = (n: any) => {
     if (n.op !== 'id' || !ir || !ctx?.agg) return undefined;
     const rels = ctx.guard ? cmdOf()?.relations ?? {} : { ...(ir.aggregates[ctx.agg]?.relations ?? {}), ...(ctx.cmd && !ctx.view ? cmdOf()?.relations ?? {} : {}) };
+    const h = ir.aggregates[ctx.agg]?.hasMany?.[n.args];
+    if (h) return { text: '`' + labelOf(ir, `${ctx.agg}.${n.args}`, n.args) + '`', model: h.aggregate as string };   // @hasMany
     const r = rels[n.args];
     if (!r?.many) return undefined;
     const label = r.param ? labelOf(ir, `${ctx.agg}.${ctx.cmd}.${r.param}`, r.param) : labelOf(ir, `${ctx.agg}.${r.field}`, r.field);
@@ -92,6 +95,9 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
         if (typeof n.args === 'boolean') return n.args ? 'да' : 'нет';
         return String(n.args);
       case 'id': return lambdaVars.has(n.args) && named ? `*${n.args}*` : manyRel(n)?.text ?? n.args;
+      case '.': return `${go(n.args[0], 7)}.\`${n.args[1]}\``;   // поле не по пути (xs[0].name)
+      case '[]': return `${go(n.args[0], 7)}[${go(n.args[1])}]`;
+      case 'map': return `{${n.args.map(([k, v]: any[]) => `${k.args}: ${go(v)}`).join(', ')}}`;
       case 'list': return n.args.length ? `{${n.args.map((x: any) => go(x, 0, w?.type === 'list' ? w.of : w)).join(', ')}}` : 'пусто';
       case '!_': {
         const x = n.args;
@@ -117,6 +123,10 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
         const [name, args] = n.args;
         if (name === 'has') return `${go(args[0])} указан`;
         if (name === 'size') return `размер ${go(args[0], 7)}`;
+        if (name === 'addDays') {
+          const k = args[1], lit = k.op === 'value' ? Number(k.args) : k.op === '-_' && k.args.op === 'value' ? -Number(k.args.args) : undefined;
+          return lit === undefined ? `${go(args[0], 5)} + ${go(k, 6)} дн.` : `${go(args[0], 5)} ${lit < 0 ? '−' : '+'} ${Math.abs(lit)} дн.`;
+        }
         if (name === 'sum') {
           const a = args[0];
           if (a.op === 'rcall' && a.args[0] === 'map') return `сумма ${lambda(a)}`;

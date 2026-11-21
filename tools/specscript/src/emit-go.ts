@@ -7,7 +7,7 @@ import { writeTemplates } from './templates.ts';
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { loadScenarios, branchesOf, ownerOf, viewOwnerOf, agentParams, celValue, errGo, type Dict } from './lib.ts';
-import { createCelGo, pascal, withInputs, relsOf, relScope, goEnum, type Scope } from './cel-go.ts';
+import { createCelGo, pascal, withInputs, relsOf, relScope, readScope, goEnum, type Scope } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { loadProfile, projectOf, RUNTIME } from './rel.ts';
 const MOD = projectOf().module;
@@ -56,6 +56,9 @@ const structFields = (fields: Dict) => Object.entries(fields)
 
 const files: Record<string, string> = {};
 const aggs = Object.entries<any>(ir.aggregates);
+// поля агрегата, по которым его ищут обратные связи (@hasMany других агрегатов)
+const backFields = (agg: string): string[] => [...new Set(aggs.flatMap(([, a]) =>
+  Object.values<any>(a.hasMany ?? {}).filter(h => h.aggregate === agg).map(h => h.field as string)))].sort();
 
 // ---------- zz_types.go ----------
 {
@@ -105,6 +108,8 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
   let s = `package domain\n\n`;
   for (const [name, a] of aggs) {
     s += `type ${name}Repo interface {\n\tGet(ctx context.Context, id string) (*${name}, error)\n\tSave(ctx context.Context, x *${name}) error\n\tCreate(ctx context.Context, x *${name}) error\n`;
+    for (const f of backFields(name))
+      s += `\t// By${pascal(f)} — агрегаты, у которых ${f} ${a.fields[f].type === 'list' ? 'содержит' : '='} id (@hasMany; только чтение).\n\tBy${pascal(f)}(ctx context.Context, id string) ([]${name}, error)\n`;
     for (const vn of Object.keys(a.views ?? {}))
       s += `\t// ${vn} — кандидаты для представления ${vn}: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.\n\t${vn}(ctx context.Context, in ${vn}Input) ([]*${name}, error)\n`;
     s += `}\n\n`;
@@ -330,12 +335,57 @@ for (const [name, a] of aggs) {
     s += `\tfor _, create := range created {\n\t\tif err := create(); err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t}\n`;
     s += `\treturn out, nil\n}\n\n`;
   }
+  // связи агрегата для чтения (@ref, @refs, @hasMany), на которые ссылаются выражения: код загрузки внутри цикла по x.
+  // pre — до цикла (кеш по id: связанный агрегат читается один раз), per — для очередного x; t — отступ.
+  const readLoads = (exprs: string, t: string) => {
+    const scope: Scope = { ...selfScope };
+    const irs = readScope(a, name);
+    let pre = '', per = '';
+    for (const [rn, r] of Object.entries<any>(relsOf(a))) {
+      if (!irs[rn] || !new RegExp(`\\b${rn}\\b`).test(exprs)) continue;
+      scope[rn] = irs[rn];
+      pre += `${t}${rn}Of := ${RT}.Cached(func(id string) (*${r.aggregate}, error) { return ${repo(r.aggregate)}.Get(ctx, id) })\n`;
+      if (r.many)
+        per += `${t}${rn} := make([]${r.aggregate}, 0, len(x.${pascal(r.field)}))\n${t}for _, rid := range x.${pascal(r.field)} {\n${t}\tr, err := ${rn}Of(rid)\n${t}\tif err != nil {\n${t}\t\treturn err\n${t}\t}\n${t}\t${rn} = append(${rn}, *r)\n${t}}\n`;
+      else
+        per += `${t}${rn}, err := ${rn}Of(x.${pascal(r.field)})\n${t}if err != nil {\n${t}\treturn err\n${t}}\n`;
+    }
+    for (const [hn, h] of Object.entries<any>(a.hasMany ?? {})) {
+      if (!new RegExp(`\\b${hn}\\b`).test(exprs)) continue;
+      scope[hn] = irs[hn];
+      per += `${t}${hn}, err := ${repo(h.aggregate)}.By${pascal(h.field)}(ctx, x.ID) // @hasMany: ${h.aggregate}.${h.field}\n${t}if err != nil {\n${t}\treturn err\n${t}}\n`;
+    }
+    return { pre, per, scope };
+  };
+
+  // чтение по id: роль (@readBy) и условие (@readGuard); условие ложно — NotFound (чужое неотличимо от несуществующего)
+  {
+    const rd = a.read ?? {};
+    const roles: string[] = rd.none ? [] : (rd.actors ?? ir.actors.filter((x: string) => x !== SYSTEM));
+    s += `// Read${name} — чтение по id для участника: ${rd.none ? 'никому (@noRead)' : `роли ${roles.join(', ') || '—'}${rd.guards ? `; условие: ${rd.guards.join(' && ')}` : ''}`}.\n`;
+    s += `// Роль не та — ActorNotAllowed; условие ложно — NotFound. Get${name} (без участника) — для impl.\n`;
+    s += `func (s *Service) Read${name}(ctx context.Context, actor Actor, id string) (*${name}, error) {\n`;
+    if (!roles.length) s += `\treturn nil, ${RT}.ErrActorNotAllowed\n}\n\n`;
+    else {
+      s += `\tif !${RT}.OneOf(actor.Role, ${roles.map(x => `Role${x}`).join(', ')}) {\n\t\treturn nil, ${RT}.ErrActorNotAllowed\n\t}\n`;
+      s += `\tvar x *${name}\n\terr := s.uow.Do(ctx, func(st Store) error {\n\t\tvar err error\n\t\tif x, err = ${repo(name)}.Get(ctx, id); err != nil {\n\t\t\treturn err\n\t\t}\n`;
+      if (rd.guards) {
+        const L = readLoads(rd.guards.join(' '), '\t\t');
+        const sc: Scope = { ...L.scope, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
+        s += L.pre + L.per;
+        for (const g of rd.guards) s += `\t\t// ${g}\n\t\tif !(${boolExpr(g, sc)}) {\n\t\t\treturn ${RT}.ErrNotFound\n\t\t}\n`;
+      }
+      s += `\t\treturn nil\n\t})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\treturn x, nil\n}\n\n`;
+    }
+  }
+
   // представления
   for (const [vn, v] of Object.entries<any>(a.views ?? {})) {
     s += `type ${vn}Input struct {\n${structFields(v.params)}\n}\n\n`;
-    const T = name;
-    s += `// ${vn} — представление: ${v.filter ?? 'все'}${v.order.length ? `; порядок: ${v.order.map((o: any) => (o.desc ? '-' : '') + o.field).join(', ')}` : ''}.\n`;
-    s += `func (s *Service) ${vn}(ctx context.Context, actor Actor, in ${vn}Input) ([]*${T}, error) {\n\tvar res []*${T}\n\terr := s.uow.Do(ctx, func(st Store) error {\n`;
+    const T = name, P = v.projection?.model;
+    const R = P ?? `*${T}`;   // элемент результата: агрегат или проекция
+    s += `// ${vn} — представление: ${v.filter ?? 'все'}${v.order.length ? `; порядок: ${v.order.map((o: any) => (o.desc ? '-' : '') + o.field).join(', ')}` : ''}${P ? `; проекция ${P}` : ''}.\n`;
+    s += `func (s *Service) ${vn}(ctx context.Context, actor Actor, in ${vn}Input) ([]${R}, error) {\n\tvar res []${R}\n\terr := s.uow.Do(ctx, func(st Store) error {\n`;
     s += `\t\tif !${RT}.OneOf(actor.Role, ${v.actors.map((x: string) => `Role${x}`).join(', ')}) {\n\t\t\treturn ${RT}.ErrActorNotAllowed\n\t\t}\n`;
     for (const [pn, pd] of Object.entries<any>(v.params)) {
       if (pd.type !== 'enum') continue;
@@ -358,29 +408,30 @@ for (const [name, a] of aggs) {
     }
     for (const g of v.guards ?? []) s += `\t\t// ${g.expr}\n\t\tif !(${boolExpr(g.expr, gscope)}) {\n\t\t\treturn Err${g.error}\n\t\t}\n`;
     s += `\t\txs, err := ${repo(name)}.${vn}(ctx, in)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n`;
+    s += `\t\tvar picked []*${T}\n`;
     if (v.filter) {
-      // связи агрегата, на которые ссылается фильтр: читаются один раз на id
-      const fscope: Scope = { ...base, ...selfScope };
-      const irs = relScope(a, name);
-      const used = Object.entries<any>(relsOf(a)).filter(([rn]) => irs[rn] && new RegExp(`\\b${rn}\\b`).test(v.filter));
-      for (const [rn, r] of used) {
-        fscope[rn] = irs[rn];
-        s += `\t\t${rn}Of := ${RT}.Cached(func(id string) (*${r.aggregate}, error) { return ${repo(r.aggregate)}.Get(ctx, id) })\n`;
-      }
-      s += `\t\tfor _, x := range xs {\n`;
-      for (const [rn, r] of used) {
-        if (r.many)
-          s += `\t\t\t${rn} := make([]${r.aggregate}, 0, len(x.${pascal(r.field)}))\n\t\t\tfor _, rid := range x.${pascal(r.field)} {\n\t\t\t\tr, err := ${rn}Of(rid)\n\t\t\t\tif err != nil {\n\t\t\t\t\treturn err\n\t\t\t\t}\n\t\t\t\t${rn} = append(${rn}, *r)\n\t\t\t}\n`;
-        else
-          s += `\t\t\t${rn}, err := ${rn}Of(x.${pascal(r.field)})\n\t\t\tif err != nil {\n\t\t\t\treturn err\n\t\t\t}\n`;
-      }
-      s += `\t\t\t// ${v.filter}\n\t\t\tif ${boolExpr(v.filter, fscope)} {\n\t\t\t\tres = append(res, x)\n\t\t\t}\n\t\t}\n`;
-    } else s += `\t\tres = xs\n`;
+      const L = readLoads(v.filter, '\t\t\t');
+      s += L.pre.replace(/^\t/gm, '') + `\t\tfor _, x := range xs {\n` + L.per;
+      s += `\t\t\t// ${v.filter}\n\t\t\tif ${boolExpr(v.filter, { ...base, ...L.scope })} {\n\t\t\t\tpicked = append(picked, x)\n\t\t\t}\n\t\t}\n`;
+    } else s += `\t\tpicked = xs\n`;
     const cmpOf = (f: string, x: string, y: string) => a.fields[f].type === 'boolean' ? `${RT}.CompareBool(${x}.${pascal(f)}, ${y}.${pascal(f)})` : `cmp.Compare(${x}.${pascal(f)}, ${y}.${pascal(f)})`;
-    s += `\t\tslices.SortFunc(res, func(a, b *${T}) int {\n`;
+    s += `\t\tslices.SortFunc(picked, func(a, b *${T}) int {\n`;
     for (const o of v.order) s += `\t\t\tif c := ${o.desc ? cmpOf(o.field, 'b', 'a') : cmpOf(o.field, 'a', 'b')}; c != 0 {\n\t\t\t\treturn c\n\t\t\t}\n`;
     s += `\t\t\treturn cmp.Compare(a.ID, b.ID)\n\t\t})\n`;
-    s += `\t\treturn nil\n\t})\n\tif res == nil {\n\t\tres = []*${T}{}\n\t}\n\treturn res, err\n}\n\n`;
+    if (P) {
+      // проекция: поля по агрегату после фильтра и порядка
+      const pf = v.projection.fields as Record<string, string>, pm = ir.types[P];
+      const L = readLoads(Object.values(pf).join(' '), '\t\t\t');
+      const sc: Scope = { ...base, ...L.scope };
+      s += L.pre.replace(/^\t/gm, '') + `\t\tfor _, x := range picked {\n` + L.per;
+      s += `\t\t\tres = append(res, ${P}{\n`;
+      for (const [f, e] of Object.entries(pf)) {
+        const want = cg.fromField(pm[f]), t = cg.translate(e, sc, want);
+        s += `\t\t\t\t${pascal(f)}: ${want.k === 'ptr' && cg.goOf(t.type) !== cg.goOf(want) ? `${RT}.Ptr(${t.code})` : t.code}, // ${e}\n`;
+      }
+      s += `\t\t\t})\n\t\t}\n`;
+    } else s += `\t\tres = picked\n`;
+    s += `\t\treturn nil\n\t})\n\tif res == nil {\n\t\tres = []${R}{}\n\t}\n\treturn res, err\n}\n\n`;
   }
   if (aggs[0][0] === name) s += `func mustJSON(x any, s string) {\n\tif err := json.Unmarshal([]byte(s), x); err != nil {\n\t\tpanic(err)\n\t}\n}\n`;
   files[`domain/zz_${lower(name)}.go`] = s;
@@ -417,7 +468,11 @@ for (const [name, a] of aggs) {
     }
     for (const vn of Object.keys(ir.aggregates[n].views ?? {}))
       s += `// ${vn}: в памяти — все (фильтр и порядок — в Service).\nfunc (r mem${n}Repo) ${vn}(_ context.Context, _ ${vn}Input) ([]*${n}, error) {\n\treturn r.all(), nil\n}\n\n`;
-    if (ir.aggregates[n].views)
+    for (const f of backFields(n)) {
+      const list = ir.aggregates[n].fields[f].type === 'list';
+      s += `func (r mem${n}Repo) By${pascal(f)}(_ context.Context, id string) ([]${n}, error) {\n\tout := []${n}{}\n\tfor _, x := range r.all() {\n\t\tif ${list ? `slices.Contains(x.${pascal(f)}, id)` : `x.${pascal(f)} == id`} {\n\t\t\tout = append(out, *x)\n\t\t}\n\t}\n\treturn out, nil\n}\n\n`;
+    }
+    if (ir.aggregates[n].views || backFields(n).length)
       s += `func (r mem${n}Repo) all() []*${n} {\n\tout := make([]*${n}, 0, len(r.m))\n\tfor _, id := range slices.Sorted(maps.Keys(r.m)) {\n\t\tout = append(out, ${RT}.Clone(r.m[id]))\n\t}\n\treturn out\n}\n\n`;
     s += `// Put${n} кладёт агрегат напрямую (для тестов). ${n} читает его обратно.\nfunc (m *MemStore) Put${n}(x *${n}) { m.d.${plural(n)}[x.ID] = ${RT}.Clone(x) }\n\n`;
     s += `func (m *MemStore) ${n}(id string) *${n} { return m.d.${plural(n)}[id] }\n\n`;
@@ -439,6 +494,23 @@ for (const [name, a] of aggs) {
       const enumOf = (t: string) => ir.aggregates[t].fields[ir.aggregates[t].stateField].enum;
       const statusOf = (t: string) => ir.aggregates[t].stateField;
       s += `// ${sc.title}${sc.why ? ' — ' + sc.why : ''}\nfunc ${testName(sc.id)}(t *testing.T) {\n\th := newHarness(t)\n`;
+      if (sc.read) {
+        for (const [t, list] of Object.entries(sc.given)) list.forEach((data, i) => {
+          const { [statusOf(t)]: st, ...rest } = data;
+          const v = lower(t) + (i ? i + 1 : '');
+          s += `\t${v} := domain.Sample${t}(domain.${enumConst(enumOf(t), st)})\n`;
+          if (Object.keys(rest).length) s += `\th.patch(${v}, ${bq(JSON.stringify(rest))})\n`;
+          s += `\th.st.Put${t}(${v})\n`;
+        });
+        const rd = sc.read;
+        const actorLit = rd.as !== undefined ? `domain.Actor{Role: domain.Role${rd.actor}, ID: ${q(rd.as)}}` : `domain.Actor${rd.actor}`;
+        const path = http && rd.actor !== SYSTEM && !ir.aggregates[rd.type].read?.none ? routes.bases[rd.type] + '/' + encodeURIComponent(rd.id) : '';
+        s += `\t${'error' in sc.then ? '_' : 'got'}, err := h.read(${actorLit}, ${q(path)}, func() (any, error) {\n\t\treturn h.svc.Read${rd.type}(h.ctx, ${actorLit}, ${q(rd.id)})\n\t})\n`;
+        if ('error' in sc.then) s += `\th.isErr(err, ${errGo(sc.then.error)})\n`;
+        else s += `\th.ok(err)\n\th.fields("", got, ${bq(JSON.stringify(sc.then.fields))})\n`;
+        s += `}\n\n`;
+        continue;
+      }
       if (sc.query) {
         for (const [t, list] of Object.entries(sc.given)) list.forEach((data, i) => {
           const { [statusOf(t)]: st, ...rest } = data;
@@ -456,9 +528,17 @@ for (const [name, a] of aggs) {
         // параметры запроса — в порядке объявления (детерминированно)
         const qs = Object.keys(ir.aggregates[T].views[qv.view].params).filter(k => k in qv.args)
           .map(k => `${encodeURIComponent(k)}=${encodeURIComponent(String(qv.args[k]))}`).join('&');
-        s += `\t${'error' in sc.then ? '_' : 'ids'}, err := h.query(${actorLit}, ${q(route ? route.path + (qs ? '?' + qs : '') : '')}, ${direct})\n`;
-        if ('error' in sc.then) s += `\th.isErr(err, ${errGo(sc.then.error)})\n`;
-        else s += `\th.ok(err)\n\th.ids(ids${sc.then.ids.map(x => ', ' + q(x)).join('')})\n`;
+        const path = q(route ? route.path + (qs ? '?' + qs : '') : '');
+        if (ir.aggregates[T].views[qv.view].projection) {
+          // проекция: поля каждого элемента по порядку
+          s += `\t${'error' in sc.then ? '_' : 'items'}, err := h.items(${actorLit}, ${path}, func() (any, error) {\n\t\treturn h.svc.${qv.view}(h.ctx, ${actorLit}, in)\n\t})\n`;
+          if ('error' in sc.then) s += `\th.isErr(err, ${errGo(sc.then.error)})\n`;
+          else s += `\th.ok(err)\n\th.itemsAre(items, ${bq(JSON.stringify((sc.then as any).items))})\n`;
+        } else {
+          s += `\t${'error' in sc.then ? '_' : 'ids'}, err := h.query(${actorLit}, ${path}, ${direct})\n`;
+          if ('error' in sc.then) s += `\th.isErr(err, ${errGo(sc.then.error)})\n`;
+          else s += `\th.ok(err)\n\th.ids(ids${(sc.then as any).ids.map((x: string) => ', ' + q(x)).join('')})\n`;
+        }
         s += `}\n\n`;
         continue;
       }
@@ -489,7 +569,7 @@ for (const [name, a] of aggs) {
         for (const [t, list] of Object.entries(sc.then.states)) list.forEach((data, i) => {
           const ref = data.id ? q(data.id) : `${vars[t]?.[i]?.v ?? lower(t)}.ID`;
           s += `\th.expect(h.st.${t}(${ref}), ${bq(JSON.stringify(data))})\n`;
-          if (http) s += `\th.view(${q(routes.bases[t] + '/')}+${ref}, ${bq(JSON.stringify(data))})\n`;
+          if (http) s += `\th.view(h.st.${t}(${ref}), ${bq(JSON.stringify(data))})\n`;
         });
         // id созданных — по тем же правилам, что в модели (DerivedIDs, id: CEL); указан в then.created — он
         const ctxCel = { input: sc.when.args, actor: { id: sc.when.as ?? '' } };
@@ -506,7 +586,7 @@ for (const [name, a] of aggs) {
           s += `\th.expect(h.st.${cr.type}(${q(cid)}), ${bq(JSON.stringify(cr.data))})\n`;
           if (http && routeOf(routes, sc.when.command)?.creates === cr.type && sc.when.actor !== SYSTEM)
             s += `\th.createdAt(${q(routes.bases[cr.type] + '/' + cid)})\n`;
-          if (http) s += `\th.view(${q(routes.bases[cr.type] + '/' + cid)}, ${bq(JSON.stringify(cr.data))})\n`;
+          if (http) s += `\th.view(h.st.${cr.type}(${q(cid)}), ${bq(JSON.stringify(cr.data))})\n`;
         }
         s += `\th.events(${sc.then.events.map(e => q(e.name)).join(', ')})\n`;
         const nth: Record<string, number> = {};

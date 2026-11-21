@@ -62,6 +62,11 @@ export const $decorators = {
     creates: (ctx, t, aggregate, state, opts) => ctx.program.stateMap(key('creates')).set(t, { aggregate, state, opts }),
     branch: (ctx, t, opts) => push(ctx, 'branch', t, opts),
 
+    hasMany: (ctx, t, name, aggregate, field) => push(ctx, 'hasMany', t, { name, aggregate, field }),
+    readBy: (ctx, t, ...actors) => ctx.program.stateMap(key('readBy')).set(t, actors),
+    readGuard: (ctx, t, expr) => push(ctx, 'readGuard', t, expr),
+    noRead: set('noRead'),
+    project: (ctx, t, fields) => ctx.program.stateMap(key('project')).set(t, fields),
     views: (ctx, t, aggregate) => ctx.program.stateMap(key('views')).set(t, aggregate),
     filter: (ctx, t, expr) => ctx.program.stateMap(key('filter')).set(t, expr),
     orderBy: (ctx, t, ...fields) => ctx.program.stateMap(key('orderBy')).set(t, fields),

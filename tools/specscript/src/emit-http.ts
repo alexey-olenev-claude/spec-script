@@ -144,9 +144,15 @@ for (const r of routes.commands) {
 
 // ---------- представления: параметры из строки запроса ----------
 // Обязательность — как у команд (boolean: нет параметра — false); лишний параметр — 400.
-const listAggs = [...new Set(routes.views.map(r => r.agg))];
+// элемент ответа представления: агрегат или проекция (@project)
+const itemOf = (r: { agg: string; view: string }) => ir.aggregates[r.agg].views[r.view].projection?.model ?? r.agg;
+const listAggs = [...new Set(routes.views.map(itemOf))];
 for (const agg of listAggs)
-  dto += `// ${agg}List — ответ представления: агрегаты по порядку.\ntype ${agg}List struct {\n\tItems []${view(agg)} \`json:"items"\`\n}\n\n`;
+  dto += `// ${agg}List — ответ представления: ${ir.aggregates[agg] ? 'агрегаты' : 'проекции'} по порядку.\ntype ${agg}List struct {\n\tItems []${view(agg)} \`json:"items"\`\n}\n\n`;
+// View — то же представление, что отдаёт API (для тестов: сравнить поля без запроса GET)
+dto += `// View — представление значения домена в API (агрегат — с вычисляемыми полями). Для тестов.\nfunc View(x any) any {\n\tswitch v := x.(type) {\n` +
+  Object.keys(ir.aggregates).map(n => `\tcase *domain.${n}:\n\t\treturn ${viewFn(n)}(v)\n`).join('') +
+  Object.keys(ir.types).map(n => `\tcase domain.${n}:\n\t\treturn ${viewFn(n)}(v)\n`).join('') + `\t}\n\treturn x\n}\n\n`;
 for (const r of routes.views) {
   const v = ir.aggregates[r.agg].views[r.view];
   dto += `// ${lower(r.view)}Input — параметры GET ${r.path}.\nfunc ${lower(r.view)}Input(q *specrt.QueryParams) (in domain.${r.view}Input, err error) {\n`;
@@ -209,22 +215,28 @@ func (c config) who(r *http.Request, allowed ...domain.Role) (domain.Actor, erro
 
 `;
 h += `// New — HTTP API сервиса.\n//\n//\tGET  /openapi.json\n` +
-  Object.values(routes.bases).map(b => `//\tGET  ${b}/{id}`).join('\n') + '\n' +
+  Object.entries(routes.bases).filter(([a]) => !ir.aggregates[a].read?.none).map(([, b]) => `//\tGET  ${b}/{id}`).join('\n') + '\n' +
   routes.views.map(r => `//\tGET  ${r.path}`).join('\n') + (routes.views.length ? '\n' : '') +
   routes.commands.map(r => `//\tPOST ${r.path}`).join('\n') + '\n' +
   `func New(svc *domain.Service, opts ...Option) http.Handler {\n\tc := config{actor: HeaderActor}\n\tfor _, o := range opts {\n\t\to(&c)\n\t}\n\tmux := http.NewServeMux()\n` +
   `\tmux.HandleFunc("GET /openapi.json", func(w http.ResponseWriter, _ *http.Request) {\n\t\tw.Header().Set("Content-Type", "application/json")\n\t\t_, _ = w.Write(openapi)\n\t})\n`;
-for (const [agg, b] of Object.entries(routes.bases)) h += `\tmux.HandleFunc(${q(`GET ${b}/{id}`)}, get${agg}(svc, c))\n`;
+// чтение по id: только агрегаты без @noRead
+const readable = (agg: string) => !ir.aggregates[agg].read?.none;
+const readRoles = (agg: string) => ir.aggregates[agg].read?.actors ?? external;
+for (const [agg, b] of Object.entries(routes.bases)) if (readable(agg)) h += `\tmux.HandleFunc(${q(`GET ${b}/{id}`)}, get${agg}(svc, c))\n`;
 for (const r of routes.views) h += `\tmux.HandleFunc(${q(`GET ${r.path}`)}, ${lower(r.view)}(svc, c))\n`;
 for (const r of routes.commands) h += `\tmux.HandleFunc(${q(`POST ${r.path}`)}, ${lower(r.cmd)}(svc, c))\n`;
 h += `\treturn mux\n}\n\n`;
 
-for (const agg of Object.keys(routes.bases))
-  h += `// write${agg} — представление с версией в ETag.\nfunc write${agg}(w http.ResponseWriter, code int, x *domain.${agg}) {\n\tw.Header().Set("ETag", specrt.ETag(x.Version))\n\tspecrt.WriteJSON(w, code, ${viewFn(agg)}(x))\n}\n\n` +
-    `func get${agg}(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
-    `\t\tif _, err := c.who(r, External...); err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n` +
-    `\t\tx, err := svc.Get${agg}(r.Context(), r.PathValue("id"))\n\t\t${fail}` +
-    `\t\twrite${agg}(w, http.StatusOK, x)\n\t}\n}\n\n`;
+for (const agg of Object.keys(routes.bases)) {
+  h += `// write${agg} — представление с версией в ETag.\nfunc write${agg}(w http.ResponseWriter, code int, x *domain.${agg}) {\n\tw.Header().Set("ETag", specrt.ETag(x.Version))\n\tspecrt.WriteJSON(w, code, ${viewFn(agg)}(x))\n}\n\n`;
+  if (readable(agg))
+    h += `// get${agg}: GET ${routes.bases[agg]}/{id} -> Read${agg}: правило чтения модели; чужой — 404, роль не та — 403.\n` +
+      `func get${agg}(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
+      `\t\tactor, err := c.who(r, ${readRoles(agg).map((x: string) => `domain.Role${x}`).join(', ')})\n\t\t${fail}` +
+      `\t\tx, err := svc.Read${agg}(r.Context(), actor, r.PathValue("id"))\n\t\t${fail}` +
+      `\t\twrite${agg}(w, http.StatusOK, x)\n\t}\n}\n\n`;
+}
 
 for (const r of routes.views)
   h += `// ${lower(r.view)}: GET ${r.path} -> ${r.view}.\n` +
@@ -232,7 +244,7 @@ for (const r of routes.views)
     `\t\tactor, err := c.who(r, ${roleList(ir.aggregates[r.agg].views[r.view].actors)})\n\t\t${fail}` +
     `\t\tin, err := ${lower(r.view)}Input(specrt.Query(r))\n\t\t${fail}` +
     `\t\txs, err := svc.${r.view}(r.Context(), actor, in)\n\t\t${fail}` +
-    `\t\tspecrt.WriteJSON(w, http.StatusOK, ${r.agg}List{Items: specrt.Map(xs, ${viewFn(r.agg)})})\n\t}\n}\n\n`;
+    `\t\tspecrt.WriteJSON(w, http.StatusOK, ${itemOf(r)}List{Items: specrt.Map(xs, ${viewFn(itemOf(r))})})\n\t}\n}\n\n`;
 
 for (const r of routes.commands.filter(r => r.factory))
   h += `// ${lower(r.cmd)}: POST ${r.path} -> ${r.cmd} (создаёт ${r.agg}): 201, Location и представление созданного.\n` +
@@ -292,11 +304,17 @@ const idParam = { name: 'id', in: 'path', required: true, schema: { type: 'strin
 const actorParam = { name: 'X-Actor', in: 'header', required: true, schema: { type: 'string', enum: external } };
 const actorIdParam = { name: 'X-Actor-Id', in: 'header', required: false, schema: { type: 'string' }, description: 'кто именно выполняет команду (actor.id в модели)' };
 const paths: Record<string, any> = {};
-for (const [agg, b] of Object.entries(routes.bases))
+for (const [agg, b] of Object.entries(routes.bases)) {
+  if (!readable(agg)) continue;
+  const rd = ir.aggregates[agg].read;
   paths[`${b}/{id}`] = { get: {
-    operationId: `get${agg}`, parameters: [idParam, actorParam],
-    responses: { 200: ok(agg, agg), 401: err('нет участника'), 404: err('не найден') },
+    operationId: `get${agg}`, parameters: [idParam, actorParam, actorIdParam],
+    description: `Кто видит: ${readRoles(agg).join(', ')}${rd?.guards ? `; условие: ${rd.guards.join(' && ')}` : ''}.`,
+    // правило чтения — часть контракта: spec evolve сравнивает его со снимком
+    'x-read': { roles: readRoles(agg), ...(rd?.guards ? { guards: rd.guards } : {}) },
+    responses: { 200: ok(agg, agg), 401: err('нет участника'), 403: err('роль не читает этот агрегат'), 404: err('не найден или не виден участнику') },
   } };
+}
 for (const agg of listAggs)
   schemas[`${agg}List`] = { type: 'object', required: ['items'], properties: { items: { type: 'array', items: ref(view(agg)) } } };
 for (const r of routes.views) {
@@ -311,7 +329,7 @@ for (const r of routes.views) {
       ...Object.entries<any>(v.params).map(([n, f]) => ({ name: n, in: 'query', required: !f.optional && f.type !== 'boolean', schema: pSchema(f) })),
       actorParam, actorIdParam],
     responses: {
-      200: { description: `${r.agg} по порядку`, content: { 'application/json': { schema: ref(`${r.agg}List`) } } },
+      200: { description: `${itemOf(r)} по порядку`, content: { 'application/json': { schema: ref(`${itemOf(r)}List`) } } },
       400: err('параметр не соответствует типу или неизвестен'), 401: err('нет участника'), 403: err('представление не разрешено участнику'),
       404: err('не найден связанный агрегат'),
       ...(errs.length ? { 422: err('отказ по правилу модели', errs) } : {}),

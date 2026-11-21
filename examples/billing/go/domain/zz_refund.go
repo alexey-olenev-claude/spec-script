@@ -84,3 +84,23 @@ func (s *Service) confirmRefund(ctx context.Context, st Store, actor Actor, x *R
 	}
 	return out, nil
 }
+
+// ReadRefund — чтение по id для участника: роли Accountant.
+// Роль не та — ActorNotAllowed; условие ложно — NotFound. GetRefund (без участника) — для impl.
+func (s *Service) ReadRefund(ctx context.Context, actor Actor, id string) (*Refund, error) {
+	if !specrt.OneOf(actor.Role, RoleAccountant) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	var x *Refund
+	err := s.uow.Do(ctx, func(st Store) error {
+		var err error
+		if x, err = st.Refunds().Get(ctx, id); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return x, nil
+}

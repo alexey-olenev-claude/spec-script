@@ -54,7 +54,7 @@ const files = readdirSync('spec').filter(f => f.endsWith('.scenarios.yaml')).sor
 const byCommand = new Map<string, { sc: Scenario; md: string }[]>();
 for (const f of files)
   for (const sc of loadScenarios(`spec/${f}`).scenarios) {
-    const key = sc.query ? sc.query.view : sc.when.command;   // команды и представления: имена не совпадают (проверяет модель)
+    const key = sc.read ? `read:${sc.read.type}` : sc.query ? sc.query.view : sc.when.command;   // команды и представления: имена не совпадают (проверяет модель)
     const list = byCommand.get(key) ?? [];
     list.push({ sc, md: f.replace(/\.yaml$/, '.md') });
     byCommand.set(key, list);
@@ -98,6 +98,16 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
   const statuses: string[] = a.fields[a.stateField].values;
   out.push(`Статус — \`${fieldL(name, a.stateField)}\`: начальный «${stateL(a, a.initial)}»` +
     (a.terminal.length ? `, конечные ${states(a, a.terminal)}` : '') + '.');
+  // кто видит по id (Read, GET /…/{id})
+  {
+    const rd = a.read;
+    const roles = (rd?.actors ?? ir.actors.filter((x: string) => x !== SYSTEM)).map((x: string) => L(`Actor.${x}`, x)).join(', ');
+    out.push(rd?.none ? '**Кто видит по id:** никто — только через представления.'
+      : `**Кто видит по id:** ${roles}${rd?.guards ? `; условие: ${rd.guards.map((g: string) => celText(g, ctx)).join(' **и** ')}` : ''}` +
+        `${rd ? '' : ' (правила чтения нет)'}.${rd?.guards ? ' Если условие не выполнено — агрегат как будто не существует (404).' : ''}`);
+  }
+  if (a.hasMany) out.push('**Связанные (только чтение):** ' + Object.entries<any>(a.hasMany).map(([hn, h]) =>
+    `\`${hn}\` — ${L(h.aggregate, h.aggregate).toLowerCase()}, у которых \`${fieldL(h.aggregate, h.field)}\` ${h.list ? 'содержит' : '='} id`).join('; ') + '.');
 
   // поля
   out.push('### Поля');
@@ -229,7 +239,13 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
       if (params.length) li.push(`**Параметры:** ${params.map(([p, f]) => `*${L(`${name}.${vn}.${p}`, p)}* (${typeText(f)})`).join(', ')}.`);
       if (v.guards?.length) li.push('**Проверки:**\n' + v.guards.map((g: any, i: number) =>
         `   ${i + 1}. ${celText(g.expr, { ir, agg: name, cmd: vn, view: true, guard: true })} — иначе ${errLink(g.error)}`).join('\n'));
-      li.push(`**Показывает:** ${L(name, name).toLowerCase()}${v.filter ? `, где ${celText(v.filter, { ir, agg: name, cmd: vn, view: true })}` : ' — все'}.`);
+      const vctx: CelCtx = { ir, agg: name, cmd: vn, view: true };
+      li.push(`**Показывает:** ${v.projection ? `по одному на каждый «${L(name, name)}»` : L(name, name).toLowerCase()}${v.filter ? `, где ${celText(v.filter, vctx)}` : ' — все'}.`);
+      if (v.projection) {
+        const pm = v.projection.model;
+        li.push(`**Состав** (${L(pm, pm)}):\n` + Object.entries<string>(v.projection.fields).map(([f, e]) =>
+          `   - ${L(`${pm}.${f}`, f)} \`${f}\` ← ${celText(e, vctx, ir.types[pm][f])}`).join('\n'));
+      }
       li.push(`**Порядок:** ${[...v.order.map((o: any) => `\`${fieldL(name, o.field)}\`${o.desc ? ' по убыванию' : ''}`), `\`${fieldL(name, 'id')}\``].join(', ')}.`);
       const scs = byCommand.get(vn) ?? [];
       const ok = scs.filter(x => !('error' in x.sc.then)), bad = scs.filter(x => 'error' in x.sc.then);

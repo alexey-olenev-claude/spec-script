@@ -225,3 +225,18 @@ func (r ResendInvoiceRequest) input() (in domain.ResendInvoiceInput, err error) 
 	in.Email = r.Email
 	return in, nil
 }
+
+// View — представление значения домена в API (агрегат — с вычисляемыми полями). Для тестов.
+func View(x any) any {
+	switch v := x.(type) {
+	case *domain.Invoice:
+		return invoiceView(v)
+	case *domain.Payment:
+		return paymentView(v)
+	case *domain.Refund:
+		return refundView(v)
+	case domain.InvoiceLine:
+		return invoiceLineView(v)
+	}
+	return x
+}

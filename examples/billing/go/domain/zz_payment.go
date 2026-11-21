@@ -135,3 +135,23 @@ func (s *Service) processPayment(ctx context.Context, st Store, actor Actor, x *
 	}
 	return out, nil
 }
+
+// ReadPayment — чтение по id для участника: роли Accountant.
+// Роль не та — ActorNotAllowed; условие ложно — NotFound. GetPayment (без участника) — для impl.
+func (s *Service) ReadPayment(ctx context.Context, actor Actor, id string) (*Payment, error) {
+	if !specrt.OneOf(actor.Role, RoleAccountant) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	var x *Payment
+	err := s.uow.Do(ctx, func(st Store) error {
+		var err error
+		if x, err = st.Payments().Get(ctx, id); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return x, nil
+}

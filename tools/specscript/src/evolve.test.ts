@@ -193,3 +193,12 @@ test('@unique: на новой таблице — индекс сразу; на 
   assert.deepEqual(planSchema(base, r, { unique: ['Invoice.email'] }), { sql: ['CREATE UNIQUE INDEX invoices_email_key ON invoices (email);'], problems: [] });
   assert.deepEqual(planSchema(r, base, {}), { sql: ['DROP INDEX IF EXISTS invoices_email_key;'], problems: [] });
 });
+
+test('правило чтения: убрали роль, добавили или изменили условие — несовместимо; добавили роль — совместимо', () => {
+  const get = (xr: any) => ({ paths: { '/a/{id}': { get: { parameters: [{ name: 'X-Actor', in: 'header', schema: { enum: ['P', 'S', 'A'] } }], ...(xr ? { 'x-read': xr } : {}) } } }, components: {} });
+  assert.deepEqual(planApi(get(undefined), get({ roles: ['P', 'S', 'A'] })), { breaking: [], compatible: [] });
+  assert.deepEqual(planApi(get(undefined), get({ roles: ['P'], guards: ['actor.id == self.id'] })).breaking,
+    ['GET /a/{id}: кто видит — убраны роли S, A', 'GET /a/{id}: кто видит — условие изменилось']);
+  assert.deepEqual(planApi(get({ roles: ['P'], guards: ['g'] }), get({ roles: ['P', 'A'] })),
+    { breaking: [], compatible: ['GET /a/{id}: кто видит — добавлены роли A', 'GET /a/{id}: кто видит — условие убрано'] });
+});

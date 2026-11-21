@@ -28,8 +28,23 @@
                 "Accountant"
               ]
             }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
           }
         ],
+        "description": "Кто видит: Accountant.",
+        "x-read": {
+          "roles": [
+            "Accountant"
+          ]
+        },
         "responses": {
           "200": {
             "description": "Invoice",
@@ -59,8 +74,18 @@
               }
             }
           },
+          "403": {
+            "description": "роль не читает этот агрегат",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "не найден",
+            "description": "не найден или не виден участнику",
             "content": {
               "application/json": {
                 "schema": {
@@ -94,8 +119,23 @@
                 "Accountant"
               ]
             }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
           }
         ],
+        "description": "Кто видит: Accountant.",
+        "x-read": {
+          "roles": [
+            "Accountant"
+          ]
+        },
         "responses": {
           "200": {
             "description": "Payment",
@@ -125,8 +165,18 @@
               }
             }
           },
+          "403": {
+            "description": "роль не читает этот агрегат",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "не найден",
+            "description": "не найден или не виден участнику",
             "content": {
               "application/json": {
                 "schema": {
@@ -160,8 +210,23 @@
                 "Accountant"
               ]
             }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
           }
         ],
+        "description": "Кто видит: Accountant.",
+        "x-read": {
+          "roles": [
+            "Accountant"
+          ]
+        },
         "responses": {
           "200": {
             "description": "Refund",
@@ -191,8 +256,18 @@
               }
             }
           },
+          "403": {
+            "description": "роль не читает этот агрегат",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "не найден",
+            "description": "не найден или не виден участнику",
             "content": {
               "application/json": {
                 "schema": {

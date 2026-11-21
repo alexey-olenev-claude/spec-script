@@ -137,7 +137,17 @@ for (const t of roots) {
     st += `// ${vn}: ${f.where.length ? 'в SQL — ' + f.where.join(' AND ') : 'все строки'}; остальное условие — в Service.\n`;
     st += `func (r ${R}) ${vn}(ctx context.Context, in domain.${vn}Input) ([]*domain.${A}, error) {\n\treturn r.list(ctx, ${q(sql)}${f.args.map(x => ', ' + x).join('')})\n}\n\n`;
   }
-  if (views.length)
+  // обратные связи (@hasMany): по колонке корневой таблицы или по дочерней таблице списка
+  const backs = [...new Set(Object.values<any>(ir.aggregates).flatMap((a: any) => Object.values<any>(a.hasMany ?? {}).filter(h => h.aggregate === A).map(h => h.field as string)))].sort();
+  for (const f of backs) {
+    const col = t.columns.find(c => c.path.length === 1 && c.path[0] === f && !c.json);
+    const lt = listsOf(A).find(l => l.field === f);
+    const sql = col ? `SELECT id FROM ${t.name} WHERE ${col.name} = $1 ORDER BY id`
+      : lt ? `SELECT DISTINCT ${lt.parentColumn} FROM ${lt.name} WHERE value = $1 ORDER BY ${lt.parentColumn}` : undefined;
+    if (!sql) throw new Error(`${A}.${f}: @hasMany по полю в jsonb не поддержан — храните его колонкой или дочерней таблицей`);
+    st += `func (r ${R}) By${pascal(f)}(ctx context.Context, id string) ([]domain.${A}, error) {\n\txs, err := r.list(ctx, ${q(sql)}, id)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tout := make([]domain.${A}, 0, len(xs))\n\tfor _, x := range xs {\n\t\tout = append(out, *x)\n\t}\n\treturn out, nil\n}\n\n`;
+  }
+  if (views.length || backs.length)
     st += `func (r ${R}) list(ctx context.Context, query string, args ...any) ([]*domain.${A}, error) {\n\trows, err := r.t.tx.Query(ctx, query, args...)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n` +
       `\tids, err := pgx.CollectRows(rows, pgx.RowTo[string])\n\tif err != nil {\n\t\treturn nil, err\n\t}\n` +
       `\tout := make([]*domain.${A}, 0, len(ids))\n\tfor _, id := range ids {\n\t\tx, err := r.load(ctx, id, false)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\tout = append(out, x)\n\t}\n\treturn out, nil\n}\n\n`;

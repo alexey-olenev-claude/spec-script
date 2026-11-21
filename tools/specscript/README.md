@@ -161,6 +161,52 @@ Enum ролей (`@by`) можно использовать и как тип п�
 → `then: { error: LoginTaken }`. `specscript evolve`: на новой таблице индекс создаётся сразу, на таблице с данными —
 только с решением `unique: [Account.login]` в `migrations/next.yaml` (повторы — убрать в `sql`).
 
+## Кто видит агрегат по id
+
+```tsp
+@readBy(Actor.Parent, Actor.Admin)
+@readGuard("actor.role == 'Admin' || actor.id in self.parentIds")
+model Child { ... }
+```
+
+- `@readBy` — роли; другая роль — `ActorNotAllowed` (403). `@readGuard` — условие на CEL: `self`, его связи
+  (`@ref`, `@refs`, `@hasMany`), `actor.id`, `actor.role`; ложно — `NotFound` (404): чужой агрегат неотличим от несуществующего.
+- Без правила — читает любой внешний участник (как раньше). `@noRead` — по id не читается (только представления).
+- Go: `Service.Read<Агрегат>(ctx, actor, id)` — с правилом; `Service.Get<Агрегат>(ctx, id)` — без участника, для `impl/`.
+  HTTP `GET /<агрегаты>/{id}` — через `Read`. Ответ команды — агрегат после неё (без правила чтения: её выполнил сам участник).
+- Сценарий: `read: { Child: kid-1, by: Parent, as: par-1 }` → `then: { Child: { поля } }` или `then: { error: NotFound }`.
+- `spec evolve`: правило — в OpenAPI (`x-read`); убрали роль или добавили/изменили условие — несовместимо, добавили роль — совместимо.
+
+## Обратная связь и проекции
+
+`@hasMany("homeworks", Homework, "childId")` у Child — задания ребёнка (у которых `childId` = id; поле-список —
+«содержит id»). Только для чтения: `@filter`, `@project`, `@readGuard`. Хранилище ищет по колонке (индекс ссылки) или
+по дочерней таблице списка (индекс по значению).
+
+Проекция — представление, которое отдаёт не агрегат, а модель с полями на CEL:
+
+```tsp
+model JourneyStage { n: int64; text: string; done: int64; total: int64; }
+model Journey { stages: JourneyStage[]; hiddenAhead: boolean; }
+
+@views(Child)
+interface ChildScreens {
+  @by(Actor.Student) @guard("actor.id == input.childId", NotOwnHomework)
+  @filter("self.id == input.childId")
+  @project(#{
+    stages: "self.stages.filter(s, <открыт>).map(s, {'n': s.n, 'text': s.text, 'done': size(...), 'total': size(s.homeworkIds)})",
+    hiddenAhead: "self.stages.exists(s, !<открыт>)",
+  })
+  StudentJourney(childId: string): Journey[];
+}
+```
+
+- Структура — литерал словаря `{'поле': значение}`; тип — по месту (поле проекции, элемент `map`), поля проверяются.
+- Списки: `xs[i]` (вне границ в Go — нулевое значение; пишите `size(xs) > i ? xs[i].name : ''`).
+- Даты: `addDays(дата, n)` — на n дней позже, `-13` — раньше: «за 14 дней, включая сегодня» — `h.completedOn >= addDays(input.today, -13)`.
+- Go: тип проекции в `domain`, `Service.StudentJourney` → `[]Journey`; HTTP — `{ "items": [JourneyView...] }`.
+- Сценарий: `then: { items: [{ поля }, ...] }` — по порядку; у каждого элемента сравниваются указанные поля.
+
 ## Представления
 
 Именованная выборка агрегатов только для чтения — для экранов и таймеров. Объявляется рядом с агрегатом:

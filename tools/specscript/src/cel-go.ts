@@ -12,9 +12,11 @@ export const pascal = (s: string) => {
 // Параметры команд как типы `<Команда>Input` — чтобы CEL видел input.amount и т. п.
 export const withInputs = (ir: any) => ({
   ...ir,
+  enums: { ...ir.enums, ...(ir.roleEnum ? { [ir.roleEnum]: ir.roles ?? ir.actors } : {}) },
   types: {
     ...ir.types,
-    Actor: { id: { type: 'string' } }, // actor в CEL: кто выполняет команду
+    // actor в CEL: кто выполняет команду — id и роль
+    Actor: { id: { type: 'string' }, ...(ir.roleEnum ? { role: { type: 'enum', enum: ir.roleEnum, values: ir.roles ?? ir.actors } } : {}) },
     ...Object.fromEntries(Object.values<any>(ir.aggregates).flatMap(a =>
       [...Object.entries<any>(a.commands), ...Object.entries<any>(a.views ?? {})].map(([cn, c]) => [`${cn}Input`, c.params]))),
   },
@@ -58,8 +60,15 @@ export function re2Problem(re: string): string | undefined {
   return undefined;
 }
 
+// Переменные для чтения: связи агрегата и обратные (@hasMany) — список агрегатов.
+export function readScope(agg: any, aggName: string): Scope {
+  const sc = relScope(agg, aggName);
+  for (const [hn, h] of Object.entries<any>(agg.hasMany ?? {})) sc[hn] = { go: hn, type: { k: 'list', of: { k: 'model', name: h.aggregate } } };
+  return sc;
+}
+
 export type T =
-  | { k: 'int' } | { k: 'string' } | { k: 'bool' }
+  | { k: 'int' } | { k: 'string'; date?: true } | { k: 'bool' }
   | { k: 'enum'; name: string }
   | { k: 'list'; of: T }
   | { k: 'model'; name: string }
@@ -82,7 +91,8 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
   function fromField(f: any): T {
     let t: T;
     switch (f.type) {
-      case 'string': case 'plainDate': t = STR; break;
+      case 'string': t = STR; break;
+      case 'plainDate': t = { k: 'string', date: true }; break;   // дата ГГГГ-ММ-ДД: сравнивается как строка
       case 'int': t = INT; break;
       case 'boolean': t = BOOL; break;
       case 'enum': t = { k: 'enum', name: f.enum }; break;
@@ -171,12 +181,15 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
       return { code: `${wrap(x)} ${op} ${wrap(y)}`, type: BOOL, binary: true };
     }
 
-    function lambda(listNode: any, args: any[], kind: 'all' | 'exists' | 'map' | 'filter'): Out {
+    // bodyWant — тип элемента результата map (литерал структуры в теле)
+    function lambda(listNode: any, args: any[], kind: 'all' | 'exists' | 'map' | 'filter', bodyWant?: T): Out {
       const list = go(listNode);
       if (list.type.k !== 'list') fail(`${kind}() применяется к списку, а не к ${show(list.type)}`);
       const v = args[0].args as string;
       const elem = (list.type as any).of as T;
-      const body = translate0(args[1], { ...scope, [v]: { go: v, type: elem } });
+      const saved = scope; scope = { ...scope, [v]: { go: v, type: elem } };
+      let body: Out;
+      try { body = bodyWant ? typed(args[1], bodyWant) : go(args[1]); } finally { scope = saved; }
       if (kind !== 'map' && body.type.k !== 'bool') fail(`условие в ${kind}() должно быть bool`);
       const fn = { all: 'All', exists: 'Exists', map: 'Map', filter: 'Filter' }[kind];
       return {
@@ -204,11 +217,23 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
         }
         case '.':
           return field(go(n.args[0]), n.args[1]);
+        case '[]': {
+          // xs[i]: вне границ в Go — нулевое значение, в CEL — ошибка; пишите size(xs) > i ? xs[i]… : …
+          const xs = go(n.args[0]), i = go(n.args[1]);
+          if (xs.type.k !== 'list') fail(`[] — у списка, а не у ${show(xs.type)}`);
+          if (i.type.k !== 'int') fail(`индекс списка — int`);
+          return { code: `specrt.At(${xs.code}, ${i.code})`, type: (xs.type as any).of };
+        }
         case '!_': {
           const x = go(n.args);
           if (x.type.k !== 'bool') fail(`! применяется к bool`);
           if (/^[\w.]+ != nil$/.test(x.code)) return { code: x.code.replace(' != nil', ' == nil'), type: BOOL, binary: true }; // !has(x)
           return { code: `!${wrap(x)}`, type: BOOL };
+        }
+        case '-_': {
+          const x = go(n.args);
+          if (x.type.k !== 'int') fail(`унарный минус — для int`);
+          return { code: `-${wrap(x)}`, type: INT };
         }
         case '&&': case '||': {
           const a = go(n.args[0]);
@@ -275,6 +300,14 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
             if (x.type.k === 'list') return { code: `len(${x.code}) > 0`, type: BOOL, binary: true };
             return fail(`has() для обязательного поля — всегда true`);
           }
+          if (name === 'addDays') {
+            // addDays(дата, n) — дата на n дней позже (n < 0 — раньше), по календарю, без часовых поясов
+            if (args.length !== 2) fail(`addDays(дата, дни)`);
+            const d = go(args[0]), k = go(args[1]);
+            if (d.type.k !== 'string' || !(d.type as any).date) fail(`addDays: первый аргумент — дата (поле или параметр plainDate), получено ${show(d.type)}`);
+            if (k.type.k !== 'int') fail(`addDays: второй аргумент — целое число дней`);
+            return { code: `specrt.AddDays(${d.code}, ${k.code})`, type: { k: 'string', date: true } };
+          }
           if (name === 'sum') {
             const x = go(args[0]);
             if (x.type.k !== 'list' || x.type.of.k !== 'int') fail(`sum() принимает list<int>, получено ${show(x.type)}`);
@@ -318,7 +351,27 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
         for (const x of xs) if (!same(x.type, t.of)) fail(`элемент списка — ${show(x.type)}, ожидался ${show(t.of)}`);
         return { code: `[]${goOf(t.of)}{${xs.map((x: Out) => x.code).join(', ')}}`, type: t };
       }
-      if (t && n.op === '?:' && (n.args[1].op === 'list' || n.args[2].op === 'list' || t.k === 'enum')) {
+      // литерал словаря по типу модели: {'n': s.n, 'text': s.text} в поле JourneyStage — структура
+      if (t?.k === 'model' && n.op === 'map') {
+        const fields = ir.types[t.name];
+        if (!fields) fail(`литерал структуры: ${t.name} — не модель`);
+        const parts: string[] = [];
+        const seen = new Set<string>();
+        for (const [kn, vn] of n.args) {
+          if (kn.op !== 'value' || typeof kn.args !== 'string') fail(`ключ литерала структуры — строка с именем поля`);
+          const f = fields[kn.args];
+          if (!f) fail(`у ${t.name} нет поля «${kn.args}»`);
+          seen.add(kn.args);
+          const want = fromField(f), base = want.k === 'ptr' ? want.of : want;
+          const x = typed(vn, base);
+          if (!same(x.type, base)) fail(`${t.name}.${kn.args}: ожидался ${show(base)}, получено ${show(x.type)}`);
+          parts.push(`${pascal(kn.args)}: ${want.k === 'ptr' ? `specrt.Ptr(${x.code})` : x.code}`);
+        }
+        for (const [f, fd] of Object.entries<any>(fields)) if (!fd.optional && !seen.has(f)) fail(`литерал ${t.name}: нет поля «${f}»`);
+        return { code: `${t.name}{${parts.join(', ')}}`, type: t };
+      }
+      if (t?.k === 'list' && t.of.k === 'model' && n.op === 'rcall' && n.args[0] === 'map') return lambda(n.args[1], n.args[2], 'map', t.of);
+      if (t && n.op === '?:' && (n.args[1].op === 'list' || n.args[2].op === 'list' || t.k === 'enum' || t.k === 'model')) {
         const cond = go(n.args[0]);
         if (cond.type.k !== 'bool') fail(`условие в ?: должно быть bool, получено ${show(cond.type)}`);
         const a = narrow(present(n.args[0]), () => typed(n.args[1], t)), b = narrow(present(n.args[0], true), () => typed(n.args[2], t));

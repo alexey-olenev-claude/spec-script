@@ -2,7 +2,7 @@
 // Используется дважды: в $onValidate библиотеки (ошибки в редакторе) и в tsp-to-ir.ts (запись IR).
 
 import { isErrorModel, getDoc, type Program, type Model, type Type, type Operation } from '@typespec/compiler';
-import { createCelGo, pascal, withInputs, relScope, relsOf, type Scope, type T } from './cel-go.ts';
+import { createCelGo, pascal, withInputs, relScope, relsOf, readScope, type Scope, type T } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { storageIR } from './storage-ir.ts';
 
@@ -132,7 +132,30 @@ export function buildIR(program: Program, source = 'tsp') {
       invariants: get('invariant', m) ?? [],
       commands: {},
     };
+    const agg = ir.aggregates[m.name];
+    // чтение по id: кто и при каком условии
+    if (has('noRead', m)) agg.read = { none: true };
+    else if (get('readBy', m) || get('readGuard', m)) agg.read = {
+      ...(get('readBy', m) ? { actors: get('readBy', m).map(name) } : {}),
+      ...(get('readGuard', m) ? { guards: get('readGuard', m) } : {}),
+    };
+    if (has('noRead', m) && (get('readBy', m) || get('readGuard', m))) report(`${m.name}: @noRead вместе с @readBy/@readGuard`, m);
+    for (const a of get('readBy', m) ?? []) { doc(a.enum.name, a.enum); doc(`${a.enum.name}.${a.name}`, a); }
+    for (const h of get('hasMany', m) ?? []) {
+      if (relations[h.name]) report(`${m.name}: @hasMany «${h.name}» — имя уже занято связью`, m);
+      (agg.hasMany ??= {})[h.name] = { aggregate: h.aggregate.name, field: h.field };
+    }
   }
+  // @hasMany: поле агрегата-цели — id (string, @ref) или список id (string[], @refs)
+  for (const [aName, a] of Object.entries<any>(ir.aggregates))
+    for (const [hn, h] of Object.entries<any>(a.hasMany ?? {})) {
+      const t = ir.aggregates[h.aggregate], f = t?.fields[h.field];
+      const ok = f && !f.optional && (f.type === 'string' || f.type.startsWith?.('ref:') || f.type === 'list' && (f.of.type === 'string' || String(f.of.type).startsWith('ref:')));
+      if (!t) report(`${aName}: @hasMany «${hn}» — ${h.aggregate} не @aggregate`, aggModels.get(aName));
+      else if (!ok) report(`${aName}: @hasMany «${hn}» — у ${h.aggregate} нужно обязательное поле «${h.field}»: string или string[] с id`, aggModels.get(aName));
+      else h.list = f.type === 'list' || undefined;
+      if (!h.list) delete h.list;
+    }
 
   // ---------- команды ----------
   const ops = new Map<string, Operation>(); // "Agg.Cmd" -> операция
@@ -262,11 +285,20 @@ export function buildIR(program: Program, source = 'tsp') {
       if (!v.actors.length) report(`${where}: нет @by`, op);
       for (const k of ['from', 'to', 'branch', 'effect', 'emits', 'keepStatus', 'forbidden', 'creates', 'timer', 'internalCommand', 'transactional'])
         if (has(k, op)) report(`${where}: @${k} — у представления нет (оно только читает)`, decNode(op, k));
-      // результат — список агрегатов этого вида
+      // результат — список агрегатов этого вида или проекций (@project)
       const rt: any = op.returnType;
-      const okReturn = rt.kind === 'Intrinsic' && rt.name === 'void'
-        || rt.kind === 'Model' && rt.name === 'Array' && rt.indexer?.value === aggModel;
-      if (!okReturn) report(`${where}: результат представления — ${aggModel.name}[]`, op);
+      const elem = rt.kind === 'Model' && rt.name === 'Array' ? rt.indexer?.value : undefined;
+      const proj = get('project', op);
+      if (proj) {
+        if (elem?.kind !== 'Model' || has('aggregate', elem)) report(`${where}: @project — результат — список модели-проекции (не агрегата), например Journey[]`, op);
+        else {
+          fieldType(elem);   // тип проекции — в ir.types
+          v.projection = { model: elem.name, fields: proj };
+        }
+      } else {
+        const okReturn = rt.kind === 'Intrinsic' && rt.name === 'void' || elem === aggModel;
+        if (!okReturn) report(`${where}: результат представления — ${aggModel.name}[] (или проекция с @project)`, op);
+      }
       for (const o of v.order) {
         const f = agg.fields[o.field];
         if (!f) report(`${where}: @orderBy — у ${aggModel.name} нет поля «${o.field}»`, decNode(op, 'orderBy'));
@@ -281,9 +313,13 @@ export function buildIR(program: Program, source = 'tsp') {
   for (const ns of program.getGlobalNamespaceType().namespaces.values())
     for (const m of ns.models.values()) if (isErrorModel(program, m)) { ir.errors.push(m.name); doc(m.name, m); }
   // enum ролей (@by): в Go это domain.Role — имя Actor занято структурой «кто выполняет»
-  const roleEnums = new Set([...ops.values(), ...viewOps.values()].flatMap(op => (get('by', op) ?? []).map((a: any) => a.enum.name)));
+  const byMembers = [...[...ops.values(), ...viewOps.values()].flatMap(op => get('by', op) ?? []), ...[...aggModels.values()].flatMap(m => get('readBy', m) ?? [])];
+  const roleEnums = new Set(byMembers.map((a: any) => a.enum.name));
   if (roleEnums.size > 1) report(`@by: роли из разных enum (${[...roleEnums].join(', ')}) — нужен один`, program.getGlobalNamespaceType());
-  if (roleEnums.size) ir.roleEnum = [...roleEnums][0];
+  if (roleEnums.size) {
+    ir.roleEnum = [...roleEnums][0];
+    ir.roles = [...byMembers[0].enum.members.keys()];   // все роли (actor.role в CEL)
+  }
   ir.actors = [...new Set(Object.values<any>(ir.aggregates).flatMap(a =>
     [...Object.values<any>(a.commands), ...Object.values<any>(a.views ?? {})].flatMap(c => c.actors)))];
 
@@ -405,7 +441,34 @@ export function buildIR(program: Program, source = 'tsp') {
         };
         // guard: связи параметров; filter: сам агрегат и его связи
         for (const g of v.guards ?? []) check(g.expr, { ...base, ...relScope({}, '', v) }, decNode(op, 'guard', ([e]) => e === g.expr));
-        if (v.filter) check(v.filter, { ...base, self: { go: 'x', type: { k: 'model', name: aName } }, ...relScope(a, aName) }, decNode(op, 'filter'));
+        const itemScope: Scope = { ...base, self: { go: 'x', type: { k: 'model', name: aName } }, ...readScope(a, aName) };
+        if (v.filter) check(v.filter, itemScope, decNode(op, 'filter'));
+        if (v.projection) {
+          const pm = ir.types[v.projection.model];
+          for (const [f, e] of Object.entries<any>(v.projection.fields)) {
+            if (!pm[f]) { report(`${aName}.${vName}: @project — у ${v.projection.model} нет поля «${f}»`, decNode(op, 'project')); continue; }
+            if (typeof e !== 'string') { report(`${aName}.${vName}: @project ${f} — CEL строкой`, decNode(op, 'project')); continue; }
+            try {
+              const t = cg.translate(e, itemScope, cg.fromField(pm[f]));
+              if (cg.goOf(t.type) !== cg.goOf(cg.fromField(pm[f])) && '*' + cg.goOf(t.type) !== cg.goOf(cg.fromField(pm[f])))
+                report(`CEL «${e}»: ожидался ${cg.goOf(cg.fromField(pm[f]))} (${v.projection.model}.${f}), получено ${cg.goOf(t.type)}`, decNode(op, 'project'));
+            } catch (x: any) { report(x.message, decNode(op, 'project')); }
+          }
+          for (const [f, fd] of Object.entries<any>(pm)) if (!fd.optional && !(f in v.projection.fields)) report(`${aName}.${vName}: @project — нет поля «${f}» проекции ${v.projection.model}`, decNode(op, 'project'));
+        }
+      }
+  }
+
+  // ---------- CEL правила чтения ----------
+  if (!problems.length) {
+    const cg = createCelGo(withInputs(ir), pascal);
+    for (const [aName, a] of Object.entries<any>(ir.aggregates))
+      for (const g of a.read?.guards ?? []) {
+        const sc: Scope = { self: { go: 'x', type: { k: 'model', name: aName } }, ...readScope(a, aName), actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
+        try {
+          const t = cg.translate(g, sc);
+          if (t.type.k !== 'bool') report(`CEL «${g}»: ожидался bool, получено ${cg.goOf(t.type)}`, decNode(aggModels.get(aName)!, 'readGuard', ([e]) => e === g));
+        } catch (e: any) { report(e.message, decNode(aggModels.get(aName)!, 'readGuard', ([x]) => x === g)); }
       }
   }
 

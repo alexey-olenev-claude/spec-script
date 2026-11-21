@@ -1102,6 +1102,26 @@ func (s *Service) accruePenalty(ctx context.Context, st Store, actor Actor, x *I
 	return out, nil
 }
 
+// ReadInvoice — чтение по id для участника: роли Accountant.
+// Роль не та — ActorNotAllowed; условие ложно — NotFound. GetInvoice (без участника) — для impl.
+func (s *Service) ReadInvoice(ctx context.Context, actor Actor, id string) (*Invoice, error) {
+	if !specrt.OneOf(actor.Role, RoleAccountant) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	var x *Invoice
+	err := s.uow.Do(ctx, func(st Store) error {
+		var err error
+		if x, err = st.Invoices().Get(ctx, id); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
 func mustJSON(x any, s string) {
 	if err := json.Unmarshal([]byte(s), x); err != nil {
 		panic(err)

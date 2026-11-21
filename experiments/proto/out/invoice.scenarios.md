@@ -1117,6 +1117,44 @@ then:  Invoice { status: Cancelled, mailStatus: Failed }
        + InvoiceMailFailed
 ```
 
+## Просрочка
+
+Когда срок оплаты прошёл, система отмечает выставленный или частично оплаченный счёт просроченным. Черновик просрочиться не может — он ещё не выставлен. Уже просроченный счёт остаётся как есть, повторного события нет.
+
+<a id="sc-overdue-issued"></a>**Выставленный счёт просрочен**
+
+```
+given: Invoice { status: Issued }
+when:  MarkOverdue by System
+then:  Invoice { status: Overdue }
+       + InvoiceOverdue
+```
+
+<a id="sc-overdue-partially-paid"></a>**Частично оплаченный счёт просрочен**
+
+```
+given: Invoice { status: PartiallyPaid }
+when:  MarkOverdue by System
+then:  Invoice { status: Overdue }
+       + InvoiceOverdue
+```
+
+<a id="sc-overdue-draft"></a>**Черновик не просрочивается**
+
+```
+given: Invoice { status: Draft }
+when:  MarkOverdue by System
+then:  error NotIssued
+```
+
+<a id="sc-overdue-again"></a>**Просроченный счёт остаётся как есть** — Таймер может сработать повторно — счёт не меняется, событие не публикуется.
+
+```
+given: Invoice { status: Overdue }
+when:  MarkOverdue by System
+then:  Invoice { status: Overdue }
+```
+
 ## Отмена
 
 При отмене бухгалтер указывает причину — она сохраняется в счёте. Счёт, отменённый заменой, получает причину «заменён».

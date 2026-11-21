@@ -1740,6 +1740,55 @@ func TestScenario_cancel_paid(t *testing.T) {
 	h.isErr(err, domain.ErrAlreadyPaid)
 }
 
+// Выставленный счёт просрочен
+func TestScenario_overdue_issued(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.st.PutInvoice(invoice)
+	var in domain.MarkOverdueInput
+	_, err := h.svc.MarkOverdue(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Overdue"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Overdue"}`)
+	h.events("InvoiceOverdue")
+}
+
+// Частично оплаченный счёт просрочен
+func TestScenario_overdue_partially_paid(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPartiallyPaid)
+	h.st.PutInvoice(invoice)
+	var in domain.MarkOverdueInput
+	_, err := h.svc.MarkOverdue(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Overdue"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Overdue"}`)
+	h.events("InvoiceOverdue")
+}
+
+// Черновик не просрочивается
+func TestScenario_overdue_draft(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusDraft)
+	h.st.PutInvoice(invoice)
+	var in domain.MarkOverdueInput
+	_, err := h.svc.MarkOverdue(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.isErr(err, domain.ErrNotIssued)
+}
+
+// Просроченный счёт остаётся как есть — Таймер может сработать повторно — счёт не меняется, событие не публикуется.
+func TestScenario_overdue_again(t *testing.T) {
+	h := newHarness(t)
+	invoice := domain.SampleInvoice(domain.InvoiceStatusOverdue)
+	h.st.PutInvoice(invoice)
+	var in domain.MarkOverdueInput
+	_, err := h.svc.MarkOverdue(h.ctx, domain.ActorSystem, invoice.ID, in)
+	h.ok(err)
+	h.expect(h.st.Invoice(invoice.ID), `{"status":"Overdue"}`)
+	h.view("/invoices/"+invoice.ID, `{"status":"Overdue"}`)
+	h.events()
+}
+
 // ---------- spec/payment.scenarios.yaml ----------
 
 // Платёж на точную сумму оплачивает счёт

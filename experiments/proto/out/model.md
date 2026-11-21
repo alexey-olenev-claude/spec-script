@@ -64,7 +64,7 @@ stateDiagram-v2
   Issued --> Cancelled: CancelInvoice
   Issued --> Overdue: MarkOverdue
   PartiallyPaid --> Overdue: MarkOverdue
-  Overdue --> Overdue: AccruePenalty
+  Overdue --> Overdue: MarkOverdue, AccruePenalty
   Paid --> [*]
   Cancelled --> [*]
 ```
@@ -75,10 +75,10 @@ stateDiagram-v2
 
 | Статус | AddLine | SetDiscount | SetEmail | IssueInvoice | ReplaceInvoice | ApplyPayment | CancelInvoice | MarkOverdue | ResendInvoice | MarkMailSent | MarkMailFailed | AccruePenalty |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Draft | ✓ | ✓ | ✓ | → Issued | ✗ NotOverdue | ✗ NotIssued | → Cancelled | **?** | ✗ NotIssued | ✗ NotIssued | ✗ NotIssued | ✗ NotOverdue |
-| Issued | ✗ InvoiceLocked | ✗ InvoiceLocked | ✗ InvoiceLocked | ✗ AlreadyIssued | ✗ NotOverdue | → Paid / PartiallyPaid | → Cancelled | → Overdue | ✓ | ✓ | ✓ | ✗ NotOverdue |
-| PartiallyPaid | ✗ InvoiceLocked | ✗ InvoiceLocked | ✗ InvoiceLocked | ✗ AlreadyIssued | ✗ NotOverdue | → Paid / PartiallyPaid | ✗ HasPayments | → Overdue | ✓ | ✓ | ✓ | ✗ NotOverdue |
-| Overdue | ✗ InvoiceLocked | ✗ InvoiceLocked | ✗ InvoiceLocked | ✗ AlreadyIssued | → Cancelled | ✗ OverdueNotPayable | → Cancelled | **?** | ✓ | ✓ | ✓ | ✓ |
+| Draft | ✓ | ✓ | ✓ | → Issued | ✗ NotOverdue | ✗ NotIssued | → Cancelled | ✗ NotIssued | ✗ NotIssued | ✗ NotIssued | ✗ NotIssued | ✗ NotOverdue |
+| Issued | ✗ InvoiceLocked | ✗ InvoiceLocked | ✗ InvoiceLocked | ✗ AlreadyIssued | ✗ NotOverdue | → Paid / PartiallyPaid | → Cancelled | → Issued / Overdue | ✓ | ✓ | ✓ | ✗ NotOverdue |
+| PartiallyPaid | ✗ InvoiceLocked | ✗ InvoiceLocked | ✗ InvoiceLocked | ✗ AlreadyIssued | ✗ NotOverdue | → Paid / PartiallyPaid | ✗ HasPayments | → PartiallyPaid / Overdue | ✓ | ✓ | ✓ | ✗ NotOverdue |
+| Overdue | ✗ InvoiceLocked | ✗ InvoiceLocked | ✗ InvoiceLocked | ✗ AlreadyIssued | → Cancelled | ✗ OverdueNotPayable | → Cancelled | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Paid | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✗ AlreadyPaid | ✗ InvalidState | ✗ InvalidState | ✓ | ✓ | ✗ InvalidState |
 | Cancelled | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✗ InvalidState | ✓ | ✓ | ✗ InvalidState |
 
@@ -197,11 +197,16 @@ Email клиента, на который уйдёт счёт.
 
 #### MarkOverdue
 
+Отметить счёт просроченным, когда прошёл срок оплаты. Повторный вызов для просроченного счёта ничего не меняет.
+
 - **Кто:** система (по таймеру).
-- **Когда:** «Issued», «PartiallyPaid» → «Overdue».
-- **Отказ по статусу:** «Paid», «Cancelled» — InvalidState (конечные).
-- **События:** [InvoiceOverdue](#invoiceoverdue).
-- **Примеров нет.**
+- **Когда:** «Issued», «PartiallyPaid», «Overdue».
+- **Отказ по статусу:** «Draft» — NotIssued; «Paid», «Cancelled» — InvalidState (конечные).
+- **Варианты** (первый подходящий):
+   1. если `status` = «Overdue» → статус не меняется
+   2. иначе → «Overdue»: события: [InvoiceOverdue](#invoiceoverdue)
+- **Примеры:** [Выставленный счёт просрочен](invoice.scenarios.md#sc-overdue-issued) · [Частично оплаченный счёт просрочен](invoice.scenarios.md#sc-overdue-partially-paid) · [Просроченный счёт остаётся как есть](invoice.scenarios.md#sc-overdue-again)
+- **Отказы:** [Черновик не просрочивается](invoice.scenarios.md#sc-overdue-draft) (NotIssued)
 
 #### ResendInvoice
 
@@ -421,11 +426,6 @@ stateDiagram-v2
 - **Поля:** `invoiceId` (строка), `cancelReason` (строка).
 - **Публикуют:** [Invoice.CancelInvoice](#cancelinvoice).
 
-### InvoiceOverdue
-
-- **Поля:** `invoiceId` (строка), `remaining` (целое).
-- **Публикуют:** [Invoice.MarkOverdue](#markoverdue).
-
 ### InvoiceMailSent
 
 - **Поля:** `invoiceId` (строка), `email` (строка).
@@ -461,6 +461,11 @@ stateDiagram-v2
 - **Поля:** `invoiceId` (строка), `paidAmount` (целое), `remaining` (целое).
 - **Публикуют:** [Invoice.ApplyPayment](#applypayment).
 
+### InvoiceOverdue
+
+- **Поля:** `invoiceId` (строка), `remaining` (целое).
+- **Публикуют:** [Invoice.MarkOverdue](#markoverdue).
+
 ### PaymentApplied
 
 - **Поля:** `paymentId` (строка), `invoiceId` (строка), `amount` (целое).
@@ -490,7 +495,7 @@ stateDiagram-v2
 | InvoiceZeroTotal | *пример:* [Счёт на ноль после скидки не выставить](invoice.scenarios.md#sc-issue-zero-total) | [IssueInvoice](#issueinvoice) |
 | FixedDiscountNoPartial | *пример:* [Со скидкой суммой рассрочку не разрешить](invoice.scenarios.md#sc-issue-fixed-discount-partial) | [IssueInvoice](#issueinvoice) |
 | NotOverdue | *пример:* [Частично оплаченный счёт до срока заменить нельзя](invoice.scenarios.md#sc-replace-partially-paid) | [ReplaceInvoice](#replaceinvoice), [AccruePenalty](#accruepenalty) |
-| NotIssued | *пример:* [Нельзя оплатить черновик](invoice.scenarios.md#sc-pay-draft) | [ApplyPayment](#applypayment), [ResendInvoice](#resendinvoice), [MarkMailSent](#markmailsent), [MarkMailFailed](#markmailfailed) |
+| NotIssued | *пример:* [Нельзя оплатить черновик](invoice.scenarios.md#sc-pay-draft) | [ApplyPayment](#applypayment), [MarkOverdue](#markoverdue), [ResendInvoice](#resendinvoice), [MarkMailSent](#markmailsent), [MarkMailFailed](#markmailfailed) |
 | OverdueNotPayable | *пример:* [Просроченный счёт оплатить нельзя](invoice.scenarios.md#sc-pay-overdue) | [ApplyPayment](#applypayment) |
 | Overpayment | *пример:* [Зачислить больше суммы после скидки нельзя](invoice.scenarios.md#sc-pay-discount-overpay) | [ApplyPayment](#applypayment) |
 | PartialNotAllowed | *пример:* [Без пеней счёт не оплачен полностью](invoice.scenarios.md#sc-penalty-pay-without-carried) | [ApplyPayment](#applypayment) |

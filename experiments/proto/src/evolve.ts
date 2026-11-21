@@ -257,7 +257,10 @@ export function plan(): Plan & { first: boolean; same: boolean; decisions: Decis
   const snap = readJSON(SNAP), cur = current();
   const decisions: Decisions = existsSync(NEXT) ? parseYaml(readFileSync(NEXT, 'utf8')) ?? {} : {};
   if (!snap) return { first: true, same: false, decisions, sql: cur.rel ? [schemaSQL(cur.rel)] : [], problems: [], api: { breaking: [], compatible: [] } };
-  const same = (['rel', 'openapi', 'events'] as const).every(k => JSON.stringify(snap[k]) === JSON.stringify(cur[k]));
+  // порядок ключей не важен: он зависит от порядка ссылок в модели, а не от контракта
+  const canon = (v: any): any => Array.isArray(v) ? v.map(canon)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
+  const same = (['rel', 'openapi', 'events'] as const).every(k => JSON.stringify(canon(snap[k])) === JSON.stringify(canon(cur[k])));
   const schema = snap.rel && cur.rel ? planSchema(snap.rel, cur.rel, decisions) : { sql: [], problems: [] };
   const http = planApi(snap.openapi, cur.openapi), events = planEvents(snap.events, cur.events);
   const api = { breaking: [...http.breaking, ...events.breaking], compatible: [...http.compatible, ...events.compatible] };

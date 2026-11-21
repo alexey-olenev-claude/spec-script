@@ -206,9 +206,12 @@ interface InvoiceCommands {
   @emits(InvoiceCancelled)
   CancelInvoice(reason: string): void;
 
+  /** Отметить счёт просроченным, когда прошёл срок оплаты. Повторный вызов для просроченного счёта ничего не меняет. */
   @by(Actor.System) @timer
-  @from(InvoiceStatus.Issued, InvoiceStatus.PartiallyPaid) @to(InvoiceStatus.Overdue)
-  @emits(InvoiceOverdue)
+  @from(InvoiceStatus.Issued, InvoiceStatus.PartiallyPaid, InvoiceStatus.Overdue)
+  @forbidden(InvoiceStatus.Draft, NotIssued)
+  @branch(#{ when: "self.status == 'Overdue'", emits: #[] })
+  @branch(#{ to: InvoiceStatus.Overdue, emits: #["InvoiceOverdue"] })
   MarkOverdue(): void;
 
   /** Отправить счёт клиенту ещё раз — в том числе на новый email. */

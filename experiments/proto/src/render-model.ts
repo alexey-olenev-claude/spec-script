@@ -77,6 +77,7 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
   for (const [cn, c] of Object.entries<any>(a.commands)) {
     if (c.keepStatus) { keep.push(cn); continue; }
     for (const b of branchesOf(c)) for (const from of c.from) {
+      if (!b.to) continue; // ветка без перехода — статус не меняется, стрелки нет
       const k = `${from}|${b.to}`;
       const l = edges.get(k) ?? [];
       if (!l.includes(cn)) l.push(cn);
@@ -136,7 +137,7 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
     const eventsOf = (b: any) => branchEmissions(name, b).map(x => `[${x.event}](#${x.event.toLowerCase()})${x.created ? ' (о созданном)' : ''}`);
     if (c.branches) {
       li.push('**Варианты** (первый подходящий):\n' + c.branches.map((b: any, i: number) =>
-        `   ${i + 1}. ${b.when ? `если ${celText(b.when)}` : 'иначе'} → «${b.to}»` + ([...branchText(b), ...(eventsOf(b).length ? [`события: ${eventsOf(b).join(', ')}`] : [])].map(x => '; ' + x).join('').replace(/^; /, ': '))).join('\n'));
+        `   ${i + 1}. ${b.when ? `если ${celText(b.when)}` : 'иначе'} → ${b.to ? `«${b.to}»` : 'статус не меняется'}` + ([...branchText(b), ...(eventsOf(b).length ? [`события: ${eventsOf(b).join(', ')}`] : [])].map(x => '; ' + x).join('').replace(/^; /, ': '))).join('\n'));
     } else {
       const parts = branchText(bs[0]);
       if (parts.length) li.push(`**Меняет:** ${parts.join('; ')}.`);

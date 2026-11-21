@@ -300,36 +300,6 @@
           ]
         }
       },
-      "InvoiceOverdue": {
-        "name": "InvoiceOverdue",
-        "contentType": "application/json",
-        "headers": {
-          "type": "object",
-          "properties": {
-            "type": {
-              "type": "string",
-              "const": "InvoiceOverdue"
-            }
-          }
-        },
-        "payload": {
-          "allOf": [
-            {
-              "$ref": "#/components/schemas/Envelope"
-            },
-            {
-              "properties": {
-                "type": {
-                  "const": "InvoiceOverdue"
-                },
-                "data": {
-                  "$ref": "#/components/schemas/InvoiceOverdue"
-                }
-              }
-            }
-          ]
-        }
-      },
       "InvoiceMailSent": {
         "name": "InvoiceMailSent",
         "contentType": "application/json",
@@ -534,6 +504,36 @@
                 },
                 "data": {
                   "$ref": "#/components/schemas/InvoicePartiallyPaid"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "InvoiceOverdue": {
+        "name": "InvoiceOverdue",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "InvoiceOverdue"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "InvoiceOverdue"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/InvoiceOverdue"
                 }
               }
             }
@@ -778,23 +778,6 @@
           }
         }
       },
-      "InvoiceOverdue": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "invoiceId",
-          "remaining"
-        ],
-        "properties": {
-          "invoiceId": {
-            "type": "string"
-          },
-          "remaining": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
       "InvoiceMailSent": {
         "type": "object",
         "additionalProperties": false,
@@ -927,6 +910,23 @@
           "paidAmount": {
             "type": "integer",
             "format": "int64"
+          },
+          "remaining": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "InvoiceOverdue": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "invoiceId",
+          "remaining"
+        ],
+        "properties": {
+          "invoiceId": {
+            "type": "string"
           },
           "remaining": {
             "type": "integer",

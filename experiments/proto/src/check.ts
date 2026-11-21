@@ -285,7 +285,7 @@ for (const [name, agg] of Object.entries(ir.aggregates)) {
     .filter(c => ['transition', 'forbidden'].includes(decide(agg, s, c).kind) && !coveredCells.has(`${name}|${s}×${c}`))
     .map(c => `${s} × ${c}`));
   const uncoveredBranches = Object.entries(agg.commands).flatMap(([c, cmd]) =>
-    cmd.branches ? cmd.branches.map((b, i) => [`${name}.${c}#${i}`, `${c}: ветка → ${b.to}${b.when ? ` (${b.when})` : ' (иначе)'}`] as const)
+    cmd.branches ? cmd.branches.map((b, i) => [`${name}.${c}#${i}`, `${c}: ветка → ${b.to ?? 'без смены статуса'}${b.when ? ` (${b.when})` : ' (иначе)'}`] as const)
       .filter(([k]) => !coveredBranches.has(k)).map(([, txt]) => txt) : []);
 
   console.log(`\nВопросы к вам (${open.length}):`);

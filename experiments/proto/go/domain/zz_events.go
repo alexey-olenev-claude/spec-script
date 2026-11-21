@@ -36,12 +36,6 @@ type InvoiceCancelled struct {
 	CancelReason string `json:"cancelReason"`
 }
 
-// InvoiceOverdue — данные события (поле Data у Event).
-type InvoiceOverdue struct {
-	InvoiceID string `json:"invoiceId"`
-	Remaining int64  `json:"remaining"`
-}
-
 // InvoiceMailSent — данные события (поле Data у Event).
 type InvoiceMailSent struct {
 	InvoiceID string `json:"invoiceId"`
@@ -87,6 +81,12 @@ type InvoicePartiallyPaid struct {
 	InvoiceID  string `json:"invoiceId"`
 	PaidAmount int64  `json:"paidAmount"`
 	Remaining  int64  `json:"remaining"`
+}
+
+// InvoiceOverdue — данные события (поле Data у Event).
+type InvoiceOverdue struct {
+	InvoiceID string `json:"invoiceId"`
+	Remaining int64  `json:"remaining"`
 }
 
 // PaymentApplied — данные события (поле Data у Event).

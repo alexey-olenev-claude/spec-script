@@ -580,14 +580,26 @@
           ],
           "from": [
             "Issued",
-            "PartiallyPaid"
+            "PartiallyPaid",
+            "Overdue"
           ],
-          "to": "Overdue",
           "timer": true,
-          "emits": [
-            "InvoiceOverdue"
-          ],
-          "params": {}
+          "forbidden": {
+            "Draft": "NotIssued"
+          },
+          "params": {},
+          "branches": [
+            {
+              "when": "self.status == 'Overdue'",
+              "emits": []
+            },
+            {
+              "to": "Overdue",
+              "emits": [
+                "InvoiceOverdue"
+              ]
+            }
+          ]
         },
         "ResendInvoice": {
           "actors": [
@@ -1030,14 +1042,6 @@
         "type": "string"
       }
     },
-    "InvoiceOverdue": {
-      "invoiceId": {
-        "type": "string"
-      },
-      "remaining": {
-        "type": "int"
-      }
-    },
     "InvoiceMailSent": {
       "invoiceId": {
         "type": "string"
@@ -1104,6 +1108,14 @@
       },
       "paidAmount": {
         "type": "int"
+      },
+      "remaining": {
+        "type": "int"
+      }
+    },
+    "InvoiceOverdue": {
+      "invoiceId": {
+        "type": "string"
       },
       "remaining": {
         "type": "int"
@@ -1362,6 +1374,7 @@
     "Invoice.IssueInvoice": "Выставить счёт; письмо с PDF уходит клиенту следом.",
     "Invoice.ReplaceInvoice": "Новый счёт отменяет просроченный и ссылается на него. Выставленный заменять нельзя: по нему может идти оплата. Новый счёт — на полную сумму, уже оплаченное засчитывается в него. Скидка переходит как есть. Новый счёт уходит клиенту на тот же email или на указанный.",
     "Invoice.ApplyPayment": "Зачислить сумму в счёт. Вызывается из Payment.ProcessPayment.",
+    "Invoice.MarkOverdue": "Отметить счёт просроченным, когда прошёл срок оплаты. Повторный вызов для просроченного счёта ничего не меняет.",
     "Invoice.ResendInvoice": "Отправить счёт клиенту ещё раз — в том числе на новый email.",
     "Invoice.MarkMailSent": "Письмо со счётом отправлено. Вызывает отправка (impl); счёт к этому времени мог быть оплачен или отменён.",
     "Invoice.MarkMailFailed": "Отправить не удалось — после всех повторов.",

@@ -758,7 +758,7 @@ func (s *Service) cancelInvoice(ctx context.Context, st Store, actor Actor, x *I
 type MarkOverdueInput struct {
 }
 
-// MarkOverdue: Issued, PartiallyPaid → Overdue. Запускается таймером.
+// MarkOverdue: Issued, PartiallyPaid, Overdue →  | Overdue. Запускается таймером.
 func (s *Service) MarkOverdue(ctx context.Context, actor Actor, id string, in MarkOverdueInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
@@ -784,18 +784,24 @@ func (s *Service) markOverdue(ctx context.Context, st Store, actor Actor, x *Inv
 		return nil, specrt.ErrActorNotAllowed
 	}
 	switch x.Status {
-	case InvoiceStatusIssued, InvoiceStatusPartiallyPaid:
+	case InvoiceStatusIssued, InvoiceStatusPartiallyPaid, InvoiceStatusOverdue:
+	case InvoiceStatusDraft:
+		return nil, ErrNotIssued
 	case InvoiceStatusPaid, InvoiceStatusCancelled:
 		return nil, ErrInvalidState
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	out := &specrt.Outcome{}
 	var created []func() error
 
-	x.Status = InvoiceStatusOverdue
-	out.Events = append(out.Events, specrt.Event{Name: "InvoiceOverdue", Aggregate: "Invoice", ID: x.ID, Data: InvoiceOverdue{InvoiceID: x.ID, Remaining: x.Remaining()}})
+	switch {
+	case x.Status == InvoiceStatusOverdue: // self.status == 'Overdue'
+	default:
+		x.Status = InvoiceStatusOverdue
+		out.Events = append(out.Events, specrt.Event{Name: "InvoiceOverdue", Aggregate: "Invoice", ID: x.ID, Data: InvoiceOverdue{InvoiceID: x.ID, Remaining: x.Remaining()}})
+	}
 
 	if err := checkInvoice(x); err != nil {
 		return nil, err

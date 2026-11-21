@@ -53,6 +53,12 @@ sections:
       но не пока письмо ещё отправляется. Если счёт успели оплатить или отменить, письмо всё равно уходит.
       У счетов, выставленных до появления отправки, email может не быть — тогда при замене и повторной
       отправке его нужно указать.
+  overdue:
+    title: Просрочка
+    text: >
+      Когда срок оплаты прошёл, система отмечает выставленный или частично оплаченный счёт просроченным.
+      Черновик просрочиться не может — он ещё не выставлен. Уже просроченный счёт остаётся как есть,
+      повторного события нет.
   cancel:
     title: Отмена
     text: >
@@ -1426,3 +1432,51 @@ scenarios:
       by: Accountant
     then:
       error: AlreadyPaid
+
+  - id: overdue/issued
+    section: overdue
+    title: Выставленный счёт просрочен
+    given:
+      Invoice: { status: Issued }
+    when:
+      MarkOverdue:
+      by: System
+    then:
+      Invoice: { status: Overdue }
+      events: [InvoiceOverdue]
+
+  - id: overdue/partially-paid
+    section: overdue
+    title: Частично оплаченный счёт просрочен
+    given:
+      Invoice: { status: PartiallyPaid }
+    when:
+      MarkOverdue:
+      by: System
+    then:
+      Invoice: { status: Overdue }
+      events: [InvoiceOverdue]
+
+  - id: overdue/draft
+    section: overdue
+    title: Черновик не просрочивается
+    given:
+      Invoice: { status: Draft }
+    when:
+      MarkOverdue:
+      by: System
+    then:
+      error: NotIssued
+
+  - id: overdue/again
+    section: overdue
+    title: Просроченный счёт остаётся как есть
+    why: Таймер может сработать повторно — счёт не меняется, событие не публикуется.
+    given:
+      Invoice: { status: Overdue }
+    when:
+      MarkOverdue:
+      by: System
+    then:
+      Invoice: { status: Overdue }
+      events: []

@@ -12,7 +12,7 @@ import (
 
 	"specdev/billing/api"
 	"specdev/billing/domain"
-	"specdev/spec/specrt"
+	"specdev/specscript/specrt"
 )
 
 func httpHarness(t *testing.T) *harness {

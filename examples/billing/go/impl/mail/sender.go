@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 
 	"specdev/billing/domain"
-	"specdev/spec/specrt"
+	"specdev/specscript/specrt"
 )
 
 // Sender — обработчик события InvoiceMailRequested: PDF -> письмо -> отметка в счёте.

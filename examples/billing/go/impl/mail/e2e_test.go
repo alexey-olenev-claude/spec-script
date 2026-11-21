@@ -12,7 +12,7 @@ import (
 	"specdev/billing/impl"
 	"specdev/billing/kafka"
 	"specdev/billing/pg"
-	"specdev/spec/specrt"
+	"specdev/specscript/specrt"
 )
 
 // Выставление -> outbox -> Relay -> Kafka -> Consume -> Sender -> письмо -> MarkMailSent в Postgres.

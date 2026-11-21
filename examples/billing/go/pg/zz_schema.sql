@@ -1,5 +1,5 @@
 -- Сгенерировано из out/model.ir.json + profile.yaml. Не редактировать.
--- Полная схема для новой базы; существующая обновляется миграциями (migrations/, spec evolve).
+-- Полная схема для новой базы; существующая обновляется миграциями (migrations/, specscript evolve).
 
 CREATE TABLE invoices (
   id text PRIMARY KEY,

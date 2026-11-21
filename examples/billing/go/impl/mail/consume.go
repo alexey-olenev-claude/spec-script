@@ -6,7 +6,7 @@ import (
 
 	"github.com/twmb/franz-go/pkg/kgo"
 
-	"specdev/spec/specrt"
+	"specdev/specscript/specrt"
 )
 
 // Consume читает события из Kafka и передаёт их Sender. Смещение фиксируется только после обработки

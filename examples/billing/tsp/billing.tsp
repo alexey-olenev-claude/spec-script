@@ -1,6 +1,6 @@
-import "@specdev/spec";
+import "@specdev/specscript";
 
-using Spec;
+using SpecScript;
 
 namespace Billing;
 

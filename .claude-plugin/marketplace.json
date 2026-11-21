@@ -1,13 +1,13 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "spec-dev",
-  "description": "Инструменты подхода Spec → Code",
+  "description": "Инструменты подхода SpecScript → Code",
   "owner": { "name": "Alexey Olenev" },
   "plugins": [
     {
-      "name": "spec",
-      "description": "Spec → Code: сценарии и модель → Go, читаемый вид, миграции; скиллы spec:new и spec:change.",
-      "source": "./tools/spec",
+      "name": "specscript",
+      "description": "SpecScript → Code: сценарии и модель → Go, читаемый вид, миграции; скиллы specscript:new и specscript:change.",
+      "source": "./tools/specscript",
       "category": "development"
     }
   ]

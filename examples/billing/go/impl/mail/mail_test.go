@@ -10,7 +10,7 @@ import (
 
 	"specdev/billing/domain"
 	"specdev/billing/impl"
-	"specdev/spec/specrt"
+	"specdev/specscript/specrt"
 )
 
 var seller = Seller{Name: "ООО «Ромашка»", Details: []string{"ИНН 7700000000"}}

@@ -7,7 +7,7 @@ require (
 	github.com/jackc/pgx/v5 v5.12.0
 	github.com/twmb/franz-go v1.18.1
 	golang.org/x/image v0.23.0
-	specdev/spec v0.0.0
+	specdev/specscript v0.0.0
 )
 
 require (
@@ -21,4 +21,4 @@ require (
 	golang.org/x/text v0.41.0 // indirect
 )
 
-replace specdev/spec => ../../../tools/spec/runtime
+replace specdev/specscript => ../../../tools/specscript/runtime

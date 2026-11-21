@@ -3,7 +3,7 @@
 
 import "./billing.tsp";
 
-using Spec.Storage;
+using SpecScript.Storage;
 
 namespace Billing.Storage;
 

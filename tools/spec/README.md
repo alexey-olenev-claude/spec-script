@@ -41,7 +41,7 @@ Postgres и Kafka для тестов: `scripts/pg.sh`, `scripts/kafka.sh` (пе
 | `src/check.ts`, `src/lib.ts` | Проверка сценариев по IR, матрица состояние × команда |
 | `src/render.ts`, `src/render-model.ts`, `src/cel-text.ts`, `src/labels.ts` | Читаемый вид: сценарии «Дано / Когда / Тогда», модель с диаграммой и матрицей; CEL — текстом; названия — `@label` |
 | `src/emit-go.ts`, `src/cel-go.ts` | Go: типы, команды, порты, хранилище в памяти, тесты из сценариев |
-| `src/emit-pg.ts`, `src/rel.ts`, `src/storage-ir.ts`, `src/ddl.ts` | Postgres: реляционная модель, схема, репозитории, outbox |
+| `src/emit-pg.ts`, `src/rel.ts`, `src/storage-ir.ts`, `src/ddl.ts`, `src/sql-filter.ts` | Postgres: реляционная модель, схема, репозитории, outbox; `@filter` → WHERE |
 | `src/emit-http.ts`, `src/http.ts` | HTTP: DTO, маршруты, OpenAPI |
 | `src/emit-events.ts`, `src/events.ts`, `src/schema.ts` | События: темы Kafka, AsyncAPI; JSON Schema — общая с OpenAPI |
 | `src/evolve.ts` | План миграции и изменений API и событий по разнице снимка и модели |
@@ -92,6 +92,56 @@ claude plugin install spec@spec-dev
 команда — над первым или над `on: hw-3`; в `then` — по `id` или по порядку в `given`.
 Ячейка матрицы засчитывается и тогда, когда команду вызвала другая команда; команде, которая не зависит
 от статуса (из всех незавершённых, статус не меняет и не читает), достаточно одного сценария.
+
+## Представления
+
+Именованная выборка агрегатов только для чтения — для экранов и таймеров. Объявляется рядом с агрегатом:
+
+```tsp
+@views(Homework)
+interface HomeworkViews {
+  /** Задания ребёнка для связанного родителя. */
+  @label("Задания ребёнка")
+  @by(Actor.Parent)
+  @guard("actor.id in child.parentIds", NotLinked)
+  @filter("self.childId == input.childId && self.status != 'Deleted'")
+  @orderBy("dueDate", "-title")
+  ChildHomework(@ref(Child, "child") childId: string): Homework[];
+}
+```
+
+- `@guard` — до выборки: `input`, `actor` и связи по параметрам (`@ref`/`@refs` на параметре); `self` нет.
+- `@filter` — на каждый агрегат: `self`, его связи (`child.*` по `self.childId`), `input`, `actor`. Нет — все.
+- `@orderBy` — обязательные простые поля, `-поле` — по убыванию; последний ключ всегда `id`; строки — побайтно.
+- Результат — агрегаты целиком. Имя представления не совпадает с командами (общее пространство имён Go).
+
+Генерация: метод `HomeworkRepo.ChildHomework` (кандидаты), `Service.ChildHomework(ctx, actor, in)` — участник, проверки,
+фильтр и порядок; HTTP — `GET /homeworks/views/child-homework?childId=…` → `{ "items": [...] }` (только `System` — без HTTP).
+Postgres сужает выборку простыми частями `@filter` верхнего уровня через `&&` (поле == параметр или значение, да/нет,
+сравнение чисел и дат, `поле in [...]`) — это видно в комментарии к методу в `go/pg/zz_store.go`; остальное
+(связи, списки, `has`, `<` для строк) проверяется только в Go. Фильтр целиком всегда проверяется в Go,
+поэтому в памяти и в Postgres результат одинаковый. Связанные агрегаты читаются по одному разу на id.
+
+Сценарий запроса — `query` вместо `when`; `then` — id по порядку или отказ:
+
+```yaml
+- id: parent/list
+  section: parent
+  title: Родитель видит задания ребёнка
+  given:
+    Child: { status: NoDraft }
+    Homework: [{ id: hw-1, status: Upcoming }, { id: hw-2, status: Deleted }]
+  query:
+    ChildHomework: { childId: kid-1 }
+    by: Parent
+    as: par-1
+  then:
+    ids: [hw-1]          # [] — пусто; или error: NotLinked
+```
+
+`spec check` предупреждает о представлениях без сценария и без сценария отказа на каждую `@guard`.
+`spec evolve`: новое представление — совместимое изменение API; удалённое, новый обязательный параметр,
+удалённый параметр, смена типа — несовместимые.
 
 ## События во внешний мир
 

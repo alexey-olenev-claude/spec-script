@@ -37,13 +37,25 @@ const whenText = (s: Scenario) => {
   const args = fieldsText(s.when.args, k => (an ? L(`${an}.${s.when.command}.${k}`, k) : k), k => c?.params?.[k]);
   return `${L(`Actor.${s.when.actor}`, s.when.actor)}${s.when.as ? ` ${s.when.as}` : ''} — ${cmd}${s.when.on ? ` (${s.when.on})` : ''}${args}`;
 };
-const thenText = (s: Scenario) =>
-  'error' in s.then
+const queryText = (s: Scenario) => {
+  const qv = s.query!;
+  const an = Object.keys(ir.aggregates).find(a => ir.aggregates[a].views?.[qv.view]), v = an ? ir.aggregates[an].views[qv.view] : undefined;
+  const args = fieldsText(qv.args, k => (an ? L(`${an}.${qv.view}.${k}`, k) : k), k => v?.params?.[k]);
+  return `${L(`Actor.${qv.actor}`, qv.actor)}${qv.as ? ` ${qv.as}` : ''} смотрит «${an ? L(`${an}.${qv.view}`, qv.view) : qv.view}»${args}`;
+};
+const thenQueryText = (s: Scenario) => {
+  if ('error' in s.then) return `отказ «${L(s.then.error, s.then.error)}»`;
+  const ids = (s.then as any).ids as string[];
+  const an = Object.keys(ir.aggregates).find(a => ir.aggregates[a].views?.[s.query!.view]);
+  return ids.length ? `${an ? L(an, an).toLowerCase() : ''}: ${ids.join(', ')} (по порядку)` : 'пусто';
+};
+const thenText = (s: Scenario): string =>
+  s.query ? thenQueryText(s) : 'error' in s.then
     ? `отказ «${L(s.then.error, s.then.error)}»`
     : [
-        ...Object.entries(s.then.states).flatMap(([t, list]) => list.map(d => aggText(t, d))),
-        s.then.created && `создан: ${aggText(s.then.created.type, s.then.created.data)}`,
-        ...s.then.events.map(e => `событие «${L(e.name, e.name)}»` +
+        ...Object.entries((s.then as any).states as Record<string, any[]>).flatMap(([t, list]) => list.map(d => aggText(t, d))),
+        (s.then as any).created && `создан: ${aggText((s.then as any).created.type, (s.then as any).created.data)}`,
+        ...((s.then as any).events as any[]).map(e => `событие «${L(e.name, e.name)}»` +
           (e.data ? fieldsText(e.data, k => eventFieldLabel(ir, k), k => ir.events[e.name]?.[k]) : '')),
       ].filter(Boolean).join(pad + '+ ');
 
@@ -60,7 +72,7 @@ for (const name of readdirSync('spec').filter(f => f.endsWith('.scenarios.yaml')
     if (sec.text) out.push(sec.text.trim());
     for (const s of items) {
       out.push(`<a id="sc-${s.id.replace(/[^a-zA-Z0-9-]+/g, '-')}"></a>**${s.title}**` + (s.why ? ` — ${s.why}` : ''));   // якорь — для ссылок из out/model.md
-      out.push(['```', `Дано:   ${givenText(s)}`, `Когда:  ${whenText(s)}`, `Тогда:  ${thenText(s)}`, '```'].join('\n'));
+      out.push(['```', `Дано:   ${givenText(s)}`, `Когда:  ${s.query ? queryText(s) : whenText(s)}`, `Тогда:  ${thenText(s)}`, '```'].join('\n'));
     }
   }
   writeFileSync(dst, out.join('\n\n') + '\n');

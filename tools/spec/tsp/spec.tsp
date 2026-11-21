@@ -108,3 +108,27 @@ extern dec creates(target: Operation, aggregate: Model, state: EnumMember, opts:
  * set — формальные эффекты: значения считаются по состоянию ДО команды и записываются в self.
  */
 extern dec branch(target: Operation, opts: valueof unknown);
+
+// ---------- представления ----------
+
+/**
+ * Интерфейс с представлениями агрегата: именованные выборки только для чтения.
+ * Операция — представление: параметры — то, что передаёт клиент; результат — агрегаты целиком (`: Homework[]`).
+ * На операции: @by, @guard (проверка участника до выборки), @filter, @orderBy, @label и описание.
+ *
+ * В @guard доступны input, actor и связи по параметрам (`@ref(Child, "child") childId: string` — в CEL `child`);
+ * self нет. В @filter — self (очередной агрегат), его связи (как в командах: child.* по self.childId), input, actor.
+ * Связи параметров в @filter не видны: там `child` — связь самого агрегата.
+ */
+extern dec views(target: Interface, aggregate: Model);
+
+/**
+ * Какие агрегаты показывает представление — условие на CEL (bool). Нет @filter — все.
+ * Простые части условия, соединённые через && (поле == параметр, поле == значение, да/нет, сравнение чисел и дат),
+ * хранилище проверяет само (Postgres — в WHERE, по индексу ссылки); всё условие целиком всегда проверяется в Go,
+ * поэтому результат в памяти и в Postgres одинаковый.
+ */
+extern dec filter(target: Operation, expr: valueof string);
+
+/** Порядок: поля агрегата по возрастанию, "-поле" — по убыванию. Последний ключ всегда id. */
+extern dec orderBy(target: Operation, ...fields: valueof string[]);

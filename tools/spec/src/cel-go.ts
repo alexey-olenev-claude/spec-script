@@ -16,7 +16,7 @@ export const withInputs = (ir: any) => ({
     ...ir.types,
     Actor: { id: { type: 'string' } }, // actor в CEL: кто выполняет команду
     ...Object.fromEntries(Object.values<any>(ir.aggregates).flatMap(a =>
-      Object.entries<any>(a.commands).map(([cn, c]) => [`${cn}Input`, c.params]))),
+      [...Object.entries<any>(a.commands), ...Object.entries<any>(a.views ?? {})].map(([cn, c]) => [`${cn}Input`, c.params]))),
   },
 });
 

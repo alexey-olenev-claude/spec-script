@@ -189,6 +189,24 @@ export function planApi(old: any, cur: any): { breaking: string[]; compatible: s
     for (const m of Object.keys(ops)) if (!cur.paths?.[p]?.[m]) breaking.push(`${m.toUpperCase()} ${p}: маршрут удалён`);
   for (const [p, ops] of Object.entries<any>(cur.paths ?? {}))
     for (const m of Object.keys(ops)) if (!old.paths?.[p]?.[m]) compatible.push(`${m.toUpperCase()} ${p}: новый маршрут`);
+  // параметры (строка запроса, заголовки): клиент их передаёт — опасны новое обязательное, удалённое, смена типа
+  for (const [p, ops] of Object.entries<any>(old.paths ?? {}))
+    for (const [m, op] of Object.entries<any>(ops)) {
+      const nop = cur.paths?.[p]?.[m];
+      if (!nop) continue;
+      const key = (x: any) => `${x.in}:${x.name}`;
+      const olds = new Map<string, any>((op.parameters ?? []).map((x: any) => [key(x), x]));
+      const news = new Map<string, any>((nop.parameters ?? []).map((x: any) => [key(x), x]));
+      const k = (x: any) => `${m.toUpperCase()} ${p}: параметр ${x.name}`;
+      for (const [id, x] of olds) {
+        const y = news.get(id);
+        if (!y) { breaking.push(`${k(x)} удалён`); continue; }
+        if (JSON.stringify(x.schema) !== JSON.stringify(y.schema)) breaking.push(`${k(x)}: тип изменился`);
+        if (!x.required && y.required) breaking.push(`${k(x)}: стал обязательным`);
+        if (x.required && !y.required) compatible.push(`${k(x)}: стал необязательным`);
+      }
+      for (const [id, y] of news) if (!olds.has(id)) (y.required ? breaking : compatible).push(`${k(y)}: новый${y.required ? ' обязательный' : ''}`);
+    }
   compareSchemas(old.components?.schemas, cur.components?.schemas, name => name.endsWith('Request'), '', breaking, compatible);
   return { breaking, compatible };
 }

@@ -41,6 +41,16 @@ export type Command = {
   relations?: Record<string, { aggregate: string; param: string; many: true }>; // @refs на параметрах
 };
 
+// Представление: именованная выборка агрегатов только для чтения.
+export type View = {
+  actors: string[];
+  params: Record<string, any>;
+  relations?: Record<string, { aggregate: string; param: string; many?: boolean }>; // @ref/@refs на параметрах — в guards
+  guards?: { expr: string; error: string }[];   // до выборки: input, actor, связи параметров
+  filter?: string;                              // на каждый агрегат: self, его связи, input, actor
+  order: { field: string; desc?: boolean }[];   // последний ключ — всегда id
+};
+
 export type Aggregate = {
   fields: Record<string, Field>; stateField: string; initial: string; terminal: string[];
   terminalError?: string;
@@ -49,6 +59,7 @@ export type Aggregate = {
   examples?: Record<string, Dict>;
   invariants: { id: string; expr: string }[];
   commands: Record<string, Command>;
+  views?: Record<string, View>;
 };
 export type IR = { aggregates: Record<string, Aggregate> };
 
@@ -104,6 +115,8 @@ export function decide(agg: Aggregate, status: string, cmdName: string): Decisio
 // Найти агрегат, которому принадлежит команда.
 export const ownerOf = (ir: IR, cmdName: string): string | undefined =>
   Object.entries(ir.aggregates).find(([, a]) => a.commands[cmdName])?.[0];
+export const viewOwnerOf = (ir: IR, view: string): string | undefined =>
+  Object.entries(ir.aggregates).find(([, a]) => a.views?.[view])?.[0];
 
 // ---------- сценарии ----------
 
@@ -114,11 +127,16 @@ export type Then =
   | { states: Record<string, Dict[]>; created?: { type: string; data: Dict }; events: EventExpect[] };
 // Событие в then: имя или { Имя: { поле: значение } } — проверяются только перечисленные поля.
 export type EventExpect = { name: string; data?: Dict };
-export type Scenario = {
+// Запрос к представлению: query: { Имя: { параметры }, by, as }; then: { ids: [...] } (по порядку) или { error }.
+export type Query = { view: string; args: Dict; actor: string; as?: string };
+export type QueryThen = { error: string } | { ids: string[] };
+type Common = {
   id: string; section: string; title: string; why?: string;
   given: Record<string, Dict[]>; // тип агрегата -> отличия от образца (несколько агрегатов вида — списком)
-  when: When; then: Then;
 };
+export type CommandScenario = Common & { when: When; then: Then; query?: undefined };
+export type QueryScenario = Common & { query: Query; then: QueryThen; when?: undefined };
+export type Scenario = CommandScenario | QueryScenario;
 export type ScenarioFile = {
   title: string; intro?: string;
   sections: Record<string, { title: string; text?: string }>;
@@ -158,14 +176,26 @@ export function parseThen(o: Dict, id: string): Then {
   return { states: typedList(o), created, events };
 }
 
+export function parseQuery(o: Dict, id: string): Query {
+  const keys = Object.keys(typed(o));
+  if (keys.length !== 1) throw new Error(`${id}: в query должно быть ровно одно представление, найдено: [${keys}]`);
+  if (!o.by) throw new Error(`${id}: в query нет «by»`);
+  return { view: keys[0], args: o[keys[0]] ?? {}, actor: o.by, ...(o.as !== undefined ? { as: String(o.as) } : {}) };
+}
+
+export function parseQueryThen(o: Dict, id: string): QueryThen {
+  if (o.error) return { error: o.error };
+  if (!Array.isArray(o.ids)) throw new Error(`${id}: then запроса — { ids: [id, ...] } (по порядку; [] — пусто) или { error }`);
+  return { ids: o.ids.map(String) };
+}
+
 export function loadScenarios(path: string): ScenarioFile {
   const doc = parseYaml(readFileSync(path, 'utf8'));
-  doc.scenarios = doc.scenarios.map((s: Dict) => ({
-    ...s,
-    given: typedList(s.given),
-    when: parseWhen(s.when, s.id),
-    then: parseThen(s.then, s.id),
-  }));
+  doc.scenarios = doc.scenarios.map((s: Dict) => {
+    if (s.query && s.when) throw new Error(`${s.id}: в сценарии и when, и query — нужно одно`);
+    if (s.query) return { ...s, given: typedList(s.given ?? {}), query: parseQuery(s.query, s.id), then: parseQueryThen(s.then ?? {}, s.id) };
+    return { ...s, given: typedList(s.given), when: parseWhen(s.when, s.id), then: parseThen(s.then, s.id) };
+  });
   return doc;
 }
 

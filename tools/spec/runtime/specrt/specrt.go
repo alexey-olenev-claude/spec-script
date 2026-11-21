@@ -201,3 +201,32 @@ func OneOf[T comparable](x T, allowed ...T) bool {
 	}
 	return false
 }
+
+// ---------- представления ----------
+
+// Cached — чтение по id с запоминанием: связанный агрегат читается один раз на представление.
+func Cached[T any](get func(id string) (*T, error)) func(id string) (*T, error) {
+	seen := map[string]*T{}
+	return func(id string) (*T, error) {
+		if x, ok := seen[id]; ok {
+			return x, nil
+		}
+		x, err := get(id)
+		if err != nil {
+			return nil, err
+		}
+		seen[id] = x
+		return x, nil
+	}
+}
+
+// CompareBool — порядок для @orderBy по полю да/нет: false < true.
+func CompareBool(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case !a:
+		return -1
+	}
+	return 1
+}

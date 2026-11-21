@@ -54,9 +54,10 @@ const files = readdirSync('spec').filter(f => f.endsWith('.scenarios.yaml')).sor
 const byCommand = new Map<string, { sc: Scenario; md: string }[]>();
 for (const f of files)
   for (const sc of loadScenarios(`spec/${f}`).scenarios) {
-    const list = byCommand.get(sc.when.command) ?? [];
+    const key = sc.query ? sc.query.view : sc.when.command;   // команды и представления: имена не совпадают (проверяет модель)
+    const list = byCommand.get(key) ?? [];
     list.push({ sc, md: f.replace(/\.yaml$/, '.md') });
-    byCommand.set(sc.when.command, list);
+    byCommand.set(key, list);
   }
 // тот же якорь ставит render.ts перед сценарием
 const anchor = (sid: string) => 'sc-' + sid.replace(/[^a-zA-Z0-9-]+/g, '-');
@@ -206,6 +207,31 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
     out.push(li.map(l => `- ${l}`).join('\n'));
   }
 
+  // представления
+  const views = Object.entries<any>(a.views ?? {});
+  if (views.length) {
+    out.push('### Представления');
+    out.push('Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.');
+    for (const [vn, v] of views) {
+      const d = describe(`${name}.${vn}`);
+      out.push(heading(4, cmdL(name, vn), vn) + (d ? `\n\n${d}` : ''));
+      const li: string[] = [];
+      li.push(`**Кто:** ${actorsText({ actors: v.actors })}${v.actors.every((x: string) => x === SYSTEM) ? ' (только изнутри, не по HTTP)' : ''}.`);
+      const params = Object.entries<any>(v.params ?? {});
+      if (params.length) li.push(`**Параметры:** ${params.map(([p, f]) => `*${L(`${name}.${vn}.${p}`, p)}* (${typeText(f)})`).join(', ')}.`);
+      if (v.guards?.length) li.push('**Проверки:**\n' + v.guards.map((g: any, i: number) =>
+        `   ${i + 1}. ${celText(g.expr, { ir, agg: name, cmd: vn, view: true, guard: true })} — иначе ${errLink(g.error)}`).join('\n'));
+      li.push(`**Показывает:** ${L(name, name).toLowerCase()}${v.filter ? `, где ${celText(v.filter, { ir, agg: name, cmd: vn, view: true })}` : ' — все'}.`);
+      li.push(`**Порядок:** ${[...v.order.map((o: any) => `\`${fieldL(name, o.field)}\`${o.desc ? ' по убыванию' : ''}`), `\`${fieldL(name, 'id')}\``].join(', ')}.`);
+      const scs = byCommand.get(vn) ?? [];
+      const ok = scs.filter(x => !('error' in x.sc.then)), bad = scs.filter(x => 'error' in x.sc.then);
+      if (ok.length) li.push('**Примеры:** ' + ok.map(scLink).join(' · '));
+      if (bad.length) li.push('**Отказы:** ' + bad.map(x => `${scLink(x)} (${errL((x.sc.then as any).error)})`).join(' · '));
+      if (!scs.length) li.push('**Примеров нет.**');
+      out.push(li.map(l => `- ${l}`).join('\n'));
+    }
+  }
+
   // инварианты
   if (a.invariants?.length) {
     out.push('### Инварианты');
@@ -244,6 +270,9 @@ for (const [an, a] of Object.entries<any>(ir.aggregates))
     for (const g of c.guards ?? []) add(g.error, `${an}.${cn}`);
     if (a.terminalError && a.terminal.some((t: string) => !c.from.includes(t) && !c.forbidden?.[t])) add(a.terminalError, `${an}.${cn}`);
   }
+for (const [an, a] of Object.entries<any>(ir.aggregates))
+  for (const [vn, v] of Object.entries<any>(a.views ?? {}))
+    for (const g of v.guards ?? []) add(g.error, `${an}.${vn}`);
 out.push(['| Ошибка | В коде | Описание | Где |', '| --- | --- | --- | --- |',
   ...ir.errors.map((e: string) => `| <a id="${id(e)}"></a>${errL(e)} | ${code(e)} | ${cell(describe(e) || fromScenario(e))} | ` +
     `${[...(where.get(e) ?? [])].map(x => { const [an, cn] = x.split('.'); return `[${cmdL(an, cn)}](#${id(cn)})`; }).join(', ')} |`)].join('\n'));

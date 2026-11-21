@@ -141,6 +141,30 @@ for (const r of routes.commands) {
   dto += `\treturn in, nil\n}\n\n`;
 }
 
+// ---------- представления: параметры из строки запроса ----------
+// Обязательность — как у команд (boolean: нет параметра — false); лишний параметр — 400.
+const listAggs = [...new Set(routes.views.map(r => r.agg))];
+for (const agg of listAggs)
+  dto += `// ${agg}List — ответ представления: агрегаты по порядку.\ntype ${agg}List struct {\n\tItems []${view(agg)} \`json:"items"\`\n}\n\n`;
+for (const r of routes.views) {
+  const v = ir.aggregates[r.agg].views[r.view];
+  dto += `// ${lower(r.view)}Input — параметры GET ${r.path}.\nfunc ${lower(r.view)}Input(q *specrt.QueryParams) (in domain.${r.view}Input, err error) {\n`;
+  for (const [n, f] of Object.entries<any>(v.params)) {
+    const P = pascal(n), tmp = lower(P);
+    if (f.type === 'boolean') { dto += `\tif in.${P}, err = q.Bool(${q(n)}); err != nil {\n\t\treturn in, err\n\t}\n`; continue; }
+    const getter = f.type === 'int' ? 'Int' : ['string', 'plainDate', 'enum'].includes(f.type) || String(f.type).startsWith('ref:') ? 'String' : undefined;
+    if (!getter) throw new Error(`HTTP: параметр ${r.view}.${n} типа ${f.type} не поддержан в строке запроса`);
+    if (f.optional && f.type === 'enum') throw new Error('HTTP: необязательный параметр-enum не поддержан');
+    dto += `\t${tmp}, err := q.${getter}(${q(n)})\n\tif err != nil {\n\t\treturn in, err\n\t}\n`;
+    if (f.optional) dto += `\tin.${P} = ${tmp}\n`;
+    else dto += `\tif ${tmp} == nil {\n\t\treturn in, &specrt.InputError{Field: ${q(n)}, Detail: "обязательный параметр"}\n\t}\n\tin.${P} = ${f.type === 'enum' ? `domain.${f.enum}(*${tmp})` : `*${tmp}`}\n`;
+    if (f.type === 'plainDate') dto += f.optional
+      ? `\tif in.${P} != nil {\n\t\tif err = specrt.Date(${q(n)}, *in.${P}); err != nil {\n\t\t\treturn in, err\n\t\t}\n\t}\n`
+      : `\tif err = specrt.Date(${q(n)}, in.${P}); err != nil {\n\t\treturn in, err\n\t}\n`;
+  }
+  dto += `\treturn in, q.Done()\n}\n\n`;
+}
+
 // ---------- маршруты ----------
 const external = ir.actors.filter((x: string) => x !== SYSTEM);
 const fail = `if err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n`;
@@ -149,10 +173,12 @@ h += `//go:embed zz_openapi.json\nvar openapi []byte\n\n`;
 h += `// External — участники, которые могут прийти по HTTP (System — только изнутри).\nvar External = []domain.Role{${external.map((x: string) => `domain.Role${x}`).join(', ')}}\n\n`;
 h += `// New — HTTP API сервиса.\n//\n//\tGET  /openapi.json\n` +
   Object.values(routes.bases).map(b => `//\tGET  ${b}/{id}`).join('\n') + '\n' +
+  routes.views.map(r => `//\tGET  ${r.path}`).join('\n') + (routes.views.length ? '\n' : '') +
   routes.commands.map(r => `//\tPOST ${r.path}`).join('\n') + '\n' +
   `func New(svc *domain.Service) http.Handler {\n\tmux := http.NewServeMux()\n` +
   `\tmux.HandleFunc("GET /openapi.json", func(w http.ResponseWriter, _ *http.Request) {\n\t\tw.Header().Set("Content-Type", "application/json")\n\t\t_, _ = w.Write(openapi)\n\t})\n`;
 for (const [agg, b] of Object.entries(routes.bases)) h += `\tmux.HandleFunc(${q(`GET ${b}/{id}`)}, get${agg}(svc))\n`;
+for (const r of routes.views) h += `\tmux.HandleFunc(${q(`GET ${r.path}`)}, ${lower(r.view)}(svc))\n`;
 for (const r of routes.commands) h += `\tmux.HandleFunc(${q(`POST ${r.path}`)}, ${lower(r.cmd)}(svc))\n`;
 h += `\treturn mux\n}\n\n`;
 
@@ -162,6 +188,15 @@ for (const agg of Object.keys(routes.bases))
     `\t\tif _, err := specrt.Actor(r, External...); err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n` +
     `\t\tx, err := svc.Get${agg}(r.Context(), r.PathValue("id"))\n\t\t${fail}` +
     `\t\twrite${agg}(w, http.StatusOK, x)\n\t}\n}\n\n`;
+
+for (const r of routes.views)
+  h += `// ${lower(r.view)}: GET ${r.path} -> ${r.view}.\n` +
+    `func ${lower(r.view)}(svc *domain.Service) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
+    `\t\trole, err := specrt.Actor(r, External...)\n\t\t${fail}` +
+    `\t\tactor := domain.Actor{Role: role, ID: r.Header.Get(specrt.ActorIDHeader)}\n` +
+    `\t\tin, err := ${lower(r.view)}Input(specrt.Query(r))\n\t\t${fail}` +
+    `\t\txs, err := svc.${r.view}(r.Context(), actor, in)\n\t\t${fail}` +
+    `\t\tspecrt.WriteJSON(w, http.StatusOK, ${r.agg}List{Items: specrt.Map(xs, ${viewFn(r.agg)})})\n\t}\n}\n\n`;
 
 for (const r of routes.commands) {
   const answer = r.creates
@@ -217,6 +252,27 @@ for (const [agg, b] of Object.entries(routes.bases))
     operationId: `get${agg}`, parameters: [idParam, actorParam],
     responses: { 200: ok(agg, agg), 401: err('нет участника'), 404: err('не найден') },
   } };
+for (const agg of listAggs)
+  schemas[`${agg}List`] = { type: 'object', required: ['items'], properties: { items: { type: 'array', items: ref(view(agg)) } } };
+for (const r of routes.views) {
+  const v = ir.aggregates[r.agg].views[r.view];
+  const pSchema = (f: any) => f.type === 'int' ? { type: 'integer', format: 'int64' } : f.type === 'boolean' ? { type: 'boolean' }
+    : f.type === 'plainDate' ? { type: 'string', format: 'date' } : f.type === 'enum' ? { type: 'string', enum: f.values } : { type: 'string' };
+  const errs = [...new Set((v.guards ?? []).map((g: any) => g.error))].sort() as string[];
+  paths[r.path] = { get: {
+    operationId: lower(r.view), summary: `${r.view}: ${v.filter ?? 'все'}`,
+    description: `Кто может: ${v.actors.filter((x: string) => x !== SYSTEM).join(', ')}. Порядок: ${[...v.order.map((o: any) => (o.desc ? '-' : '') + o.field), 'id'].join(', ')}.`,
+    parameters: [
+      ...Object.entries<any>(v.params).map(([n, f]) => ({ name: n, in: 'query', required: !f.optional && f.type !== 'boolean', schema: pSchema(f) })),
+      actorParam, actorIdParam],
+    responses: {
+      200: { description: `${r.agg} по порядку`, content: { 'application/json': { schema: ref(`${r.agg}List`) } } },
+      400: err('параметр не соответствует типу или неизвестен'), 401: err('нет участника'), 403: err('представление не разрешено участнику'),
+      404: err('не найден связанный агрегат'),
+      ...(errs.length ? { 422: err('отказ по правилу модели', errs) } : {}),
+    },
+  } };
+}
 for (const r of routes.commands) {
   const c = ir.aggregates[r.agg].commands[r.cmd];
   const to = c.keepStatus ? 'статус не меняется' : [...new Set(branchesOf(c).map((b: any) => b.to))].join(' | ');

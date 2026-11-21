@@ -8,7 +8,8 @@
 
 import { parse } from '@marcbachmann/cel-js';
 
-export type CelCtx = { ir: any; agg: string; cmd?: string };
+// view — cmd это представление; guard — проверка представления (связи — по параметрам, self нет)
+export type CelCtx = { ir: any; agg: string; cmd?: string; view?: boolean; guard?: boolean };
 type Ty = { type?: string; enum?: string; of?: Ty; model?: string } | undefined;
 
 const OPS: Record<string, string> = { '==': '=', '!=': '≠', '<': '<', '<=': '≤', '>': '>', '>=': '≥', '+': '+', '-': '−', '*': '×', '/': '÷', '%': 'mod' };
@@ -27,6 +28,7 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
   // вложенные лямбды: переменные видны по имени (*s*.`номер` ≥ *t*.`номер`), иначе не различить
   const named = (expr.match(/\.(all|exists|map|filter)\(/g) ?? []).length > 1;
 
+  const cmdOf = () => ctx?.cmd ? (ctx.view ? ir?.aggregates[ctx.agg]?.views?.[ctx.cmd] : ir?.aggregates[ctx.agg]?.commands[ctx.cmd]) : undefined;
   // поле модели: тип и название
   function fieldOf(model: string | undefined, f: string): { ty: Ty; label: string } {
     if (!ir || !model) return { ty: undefined, label: f };
@@ -40,6 +42,10 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
     if (name === 'input') return { text: '', input: true };
     if (name === 'actor') return { text: '' };
     if (lambdaVars.has(name)) return { model: lambdaVars.get(name), text: named ? `*${name}*` : '' };
+    if (ctx?.guard) {
+      const pr = ir?.aggregates[ctx.agg]?.views?.[ctx.cmd!]?.relations?.[name];
+      if (pr && !pr.many) return { model: pr.aggregate, text: labelOf(ir, `${ctx.agg}.${ctx.cmd}.${pr.param}`, pr.param) };
+    }
     const rel = ir?.aggregates[ctx!.agg]?.relations?.[name];
     if (rel) return { model: rel.aggregate, text: labelOf(ir, `${ctx!.agg}.${rel.field}`, name) };
     if (!ir) return { text: name };
@@ -53,7 +59,7 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
     const f = n.args[1];
     if (n.args[0].args === 'actor' && f === 'id') return { text: '**тот, кто выполняет**', ty: { type: 'string' } };
     if (r.input) {
-      const p = ctx?.cmd ? ir?.aggregates[ctx.agg]?.commands[ctx.cmd]?.params?.[f] : undefined;
+      const p = ctx?.cmd ? cmdOf()?.params?.[f] : undefined;
       return { text: `*${ir && ctx?.cmd ? labelOf(ir, `${ctx.agg}.${ctx.cmd}.${f}`, f) : f}*`, ty: p };
     }
     const { ty, label } = fieldOf(r.model, f);
@@ -63,7 +69,7 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
   // связь-список (@refs) по имени: название и модель элемента
   const manyRel = (n: any) => {
     if (n.op !== 'id' || !ir || !ctx?.agg) return undefined;
-    const rels = { ...(ir.aggregates[ctx.agg]?.relations ?? {}), ...(ctx.cmd ? ir.aggregates[ctx.agg]?.commands[ctx.cmd]?.relations ?? {} : {}) };
+    const rels = ctx.guard ? cmdOf()?.relations ?? {} : { ...(ir.aggregates[ctx.agg]?.relations ?? {}), ...(ctx.cmd && !ctx.view ? cmdOf()?.relations ?? {} : {}) };
     const r = rels[n.args];
     if (!r?.many) return undefined;
     const label = r.param ? labelOf(ir, `${ctx.agg}.${ctx.cmd}.${r.param}`, r.param) : labelOf(ir, `${ctx.agg}.${r.field}`, r.field);

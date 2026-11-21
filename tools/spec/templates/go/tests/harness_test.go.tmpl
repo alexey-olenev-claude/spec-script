@@ -57,6 +57,50 @@ func (h *harness) call(actor domain.Actor, path, body string, direct func() erro
 	return err
 }
 
+// query читает представление через HTTP (если включено и path не пуст) или напрямую; возвращает id по порядку.
+func (h *harness) query(actor domain.Actor, path string, direct func() ([]string, error)) ([]string, error) {
+	h.t.Helper()
+	if h.api == nil || path == "" {
+		return direct()
+	}
+	rec := h.http(actor, http.MethodGet, path, "")
+	if rec.Code != http.StatusOK {
+		var b specrt.ErrorBody
+		if err := json.Unmarshal(rec.Body.Bytes(), &b); err != nil || b.Error == "" {
+			h.t.Fatalf("GET %s: %d, тело не ошибка: %s", path, rec.Code, rec.Body)
+		}
+		err := &specrt.DomainError{Code: b.Error}
+		if want, _ := specrt.Status(err); want != rec.Code {
+			h.t.Fatalf("GET %s: ошибка %s пришла с кодом %d, ожидался %d", path, b.Error, rec.Code, want)
+		}
+		return nil, err
+	}
+	var body struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Items == nil {
+		h.t.Fatalf("GET %s: ожидалось { items: [...] }, получено %s", path, rec.Body)
+	}
+	ids := []string{}
+	for _, x := range body.Items {
+		ids = append(ids, x.ID)
+	}
+	return ids, nil
+}
+
+// ids сравнивает результат представления по порядку.
+func (h *harness) ids(got []string, want ...string) {
+	h.t.Helper()
+	if want == nil {
+		want = []string{}
+	}
+	if !slices.Equal(got, want) {
+		h.t.Errorf("представление: %v, ожидалось %v", got, want)
+	}
+}
+
 func (h *harness) http(actor domain.Actor, method, path, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set(specrt.ActorHeader, string(actor.Role))

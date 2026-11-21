@@ -7,7 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -153,4 +156,62 @@ func IfMatch(r *http.Request) ([]CallOpt, error) {
 		return nil, &InputError{Field: "If-Match", Detail: `ожидается одна версия в кавычках, например "3"`}
 	}
 	return []CallOpt{IfVersion(v)}, nil
+}
+
+// QueryParams — параметры представления из строки запроса: каждое по одному разу, неизвестные — ошибка.
+type QueryParams struct {
+	v    url.Values
+	used map[string]bool
+}
+
+func Query(r *http.Request) *QueryParams {
+	return &QueryParams{v: r.URL.Query(), used: map[string]bool{}}
+}
+
+// String — значение параметра; nil — его нет.
+func (q *QueryParams) String(name string) (*string, error) {
+	q.used[name] = true
+	vs, ok := q.v[name]
+	if !ok {
+		return nil, nil
+	}
+	if len(vs) != 1 {
+		return nil, &InputError{Field: name, Detail: "ожидается одно значение"}
+	}
+	return &vs[0], nil
+}
+
+func (q *QueryParams) Int(name string) (*int64, error) {
+	s, err := q.String(name)
+	if s == nil || err != nil {
+		return nil, err
+	}
+	n, err := strconv.ParseInt(*s, 10, 64)
+	if err != nil {
+		return nil, &InputError{Field: name, Detail: "ожидается целое число"}
+	}
+	return &n, nil
+}
+
+// Bool — true/false; нет параметра — false.
+func (q *QueryParams) Bool(name string) (bool, error) {
+	s, err := q.String(name)
+	if s == nil || err != nil {
+		return false, err
+	}
+	b, err := strconv.ParseBool(*s)
+	if err != nil {
+		return false, &InputError{Field: name, Detail: "ожидается true или false"}
+	}
+	return b, nil
+}
+
+// Done — ошибка, если в запросе есть параметры, которых нет у представления.
+func (q *QueryParams) Done() error {
+	for _, k := range slices.Sorted(maps.Keys(q.v)) {
+		if !q.used[k] {
+			return &InputError{Field: k, Detail: "неизвестный параметр"}
+		}
+	}
+	return nil
 }

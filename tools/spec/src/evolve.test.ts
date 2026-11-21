@@ -171,3 +171,17 @@ test('события: получатель только читает', () => {
   assert.deepEqual(p.compatible.sort(), ['событие InvoiceArchived: новое (billing.invoice)', 'событие InvoiceIssued.currency: новое поле']);
   assert.deepEqual(planEvents(ev0, ev0), { breaking: [], compatible: [] });
 });
+
+test('представление: новое — совместимо; параметры — новый обязательный, удалённый и смена типа несовместимы', () => {
+  const view = (params: any[]) => ({ ...api0, paths: { ...api0.paths, '/invoices/views/open': { get: { operationId: 'open', parameters: params, responses: {} } } } });
+  const p0 = view([{ name: 'customer', in: 'query', required: true, schema: { type: 'string' } }]);
+  assert.deepEqual(planApi(api0, p0), { breaking: [], compatible: ['GET /invoices/views/open: новый маршрут'] });
+  const p1 = view([{ name: 'customer', in: 'query', required: true, schema: { type: 'integer' } }, { name: 'since', in: 'query', required: false, schema: { type: 'string' } }]);
+  assert.deepEqual(planApi(p0, p1), {
+    breaking: ['GET /invoices/views/open: параметр customer: тип изменился'],
+    compatible: ['GET /invoices/views/open: параметр since: новый'],
+  });
+  const p2 = view([{ name: 'since', in: 'query', required: true, schema: { type: 'string' } }]);
+  assert.deepEqual(planApi(p1, p2).breaking, ['GET /invoices/views/open: параметр customer удалён', 'GET /invoices/views/open: параметр since: стал обязательным']);
+  assert.deepEqual(planApi(p0, api0).breaking, ['GET /invoices/views/open: маршрут удалён']);
+});

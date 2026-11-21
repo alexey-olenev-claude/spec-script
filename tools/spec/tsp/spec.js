@@ -59,6 +59,10 @@ export const $decorators = {
     emits: (ctx, t, ...events) => ctx.program.stateMap(key('emits')).set(t, events),
     creates: (ctx, t, aggregate, state, opts) => ctx.program.stateMap(key('creates')).set(t, { aggregate, state, opts }),
     branch: (ctx, t, opts) => push(ctx, 'branch', t, opts),
+
+    views: (ctx, t, aggregate) => ctx.program.stateMap(key('views')).set(t, aggregate),
+    filter: (ctx, t, expr) => ctx.program.stateMap(key('filter')).set(t, expr),
+    orderBy: (ctx, t, ...fields) => ctx.program.stateMap(key('orderBy')).set(t, fields),
   },
   'Spec.Storage': {
     table: (ctx, t, aggregate, name) => ctx.program.stateMap(key('table')).set(t, { aggregate, name }),

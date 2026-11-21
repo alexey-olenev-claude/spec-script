@@ -6,12 +6,12 @@
 import { writeTemplates } from './templates.ts';
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { loadScenarios, branchesOf, ownerOf, agentParams, type Dict } from './lib.ts';
+import { loadScenarios, branchesOf, ownerOf, viewOwnerOf, agentParams, type Dict } from './lib.ts';
 import { createCelGo, pascal, withInputs, relsOf, relScope, type Scope } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { loadProfile, projectOf, RUNTIME } from './rel.ts';
 const MOD = projectOf().module;
-import { httpRoutes, httpEnabled, routeOf, SYSTEM } from './http.ts';
+import { httpRoutes, httpEnabled, routeOf, viewRouteOf, SYSTEM } from './http.ts';
 
 // node src/emit-go.ts [ir.json] [--dry]  — --dry: только проверить, ничего не записывать
 process.on('uncaughtException', e => { console.error(`✖ ${e.message}`); process.exit(1); });
@@ -101,8 +101,12 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
 // ---------- zz_ports.go ----------
 {
   let s = `package domain\n\n`;
-  for (const [name] of aggs)
-    s += `type ${name}Repo interface {\n\tGet(ctx context.Context, id string) (*${name}, error)\n\tSave(ctx context.Context, x *${name}) error\n\tCreate(ctx context.Context, x *${name}) error\n}\n\n`;
+  for (const [name, a] of aggs) {
+    s += `type ${name}Repo interface {\n\tGet(ctx context.Context, id string) (*${name}, error)\n\tSave(ctx context.Context, x *${name}) error\n\tCreate(ctx context.Context, x *${name}) error\n`;
+    for (const vn of Object.keys(a.views ?? {}))
+      s += `\t// ${vn} — кандидаты для представления ${vn}: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.\n\t${vn}(ctx context.Context, in ${vn}Input) ([]*${name}, error)\n`;
+    s += `}\n\n`;
+  }
   s += `// Outbox — события пишутся в той же транзакции, что и изменения; доставкой занимается отдельный процесс.\ntype Outbox interface {\n\tAdd(ctx context.Context, events []${RT}.Event) error\n}\n\n`;
   s += `// Store — доступ к агрегатам внутри одной транзакции.\ntype Store interface {\n${aggs.map(([n]) => `\t${plural(n)}() ${n}Repo`).join('\n')}\n\tOutbox() Outbox\n}\n\n`;
   s += `// UnitOfWork выполняет fn в одной транзакции: ошибка откатывает всё.\ntype UnitOfWork interface {\n\tDo(ctx context.Context, fn func(Store) error) error\n}\n\n`;
@@ -294,6 +298,58 @@ for (const [name, a] of aggs) {
     s += `\tfor _, create := range created {\n\t\tif err := create(); err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t}\n`;
     s += `\treturn out, nil\n}\n\n`;
   }
+  // представления
+  for (const [vn, v] of Object.entries<any>(a.views ?? {})) {
+    s += `type ${vn}Input struct {\n${structFields(v.params)}\n}\n\n`;
+    const T = name;
+    s += `// ${vn} — представление: ${v.filter ?? 'все'}${v.order.length ? `; порядок: ${v.order.map((o: any) => (o.desc ? '-' : '') + o.field).join(', ')}` : ''}.\n`;
+    s += `func (s *Service) ${vn}(ctx context.Context, actor Actor, in ${vn}Input) ([]*${T}, error) {\n\tvar res []*${T}\n\terr := s.uow.Do(ctx, func(st Store) error {\n`;
+    s += `\t\tif !${RT}.OneOf(actor.Role, ${v.actors.map((x: string) => `Role${x}`).join(', ')}) {\n\t\t\treturn ${RT}.ErrActorNotAllowed\n\t\t}\n`;
+    for (const [pn, pd] of Object.entries<any>(v.params)) {
+      if (pd.type !== 'enum') continue;
+      const val = pd.optional ? `*in.${pascal(pn)}` : `in.${pascal(pn)}`;
+      s += `\t\tif !(${pd.optional ? `in.${pascal(pn)} == nil || ` : ''}${RT}.OneOf(${val}, ${pd.values.map((m: string) => enumConst(pd.enum, m)).join(', ')})) {\n\t\t\treturn ${RT}.ErrInvalidInput\n\t\t}\n`;
+    }
+    const base: Scope = { input: { go: 'in', type: { k: 'model', name: `${vn}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
+    // связи параметров — для проверок (только те, на которые они ссылаются)
+    const gexprs = (v.guards ?? []).map((g: any) => g.expr).join(' ');
+    const gscope: Scope = { ...base };
+    const prs = relScope({}, '', v);
+    for (const [rn, r] of Object.entries<any>(v.relations ?? {})) {
+      if (!new RegExp(`\\b${rn}\\b`).test(gexprs)) continue;
+      gscope[rn] = prs[rn];
+      const src = `in.${pascal(r.param)}`;
+      if (r.many)
+        s += `\t\t${rn} := make([]${r.aggregate}, 0, len(${src}))\n\t\tfor _, rid := range ${src} {\n\t\t\tr, err := ${repo(r.aggregate)}.Get(ctx, rid)\n\t\t\tif err != nil {\n\t\t\t\treturn err\n\t\t\t}\n\t\t\t${rn} = append(${rn}, *r)\n\t\t}\n`;
+      else
+        s += `\t\t${rn}, err := ${repo(r.aggregate)}.Get(ctx, ${src})\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n`;
+    }
+    for (const g of v.guards ?? []) s += `\t\t// ${g.expr}\n\t\tif !(${boolExpr(g.expr, gscope)}) {\n\t\t\treturn Err${g.error}\n\t\t}\n`;
+    s += `\t\txs, err := ${repo(name)}.${vn}(ctx, in)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n`;
+    if (v.filter) {
+      // связи агрегата, на которые ссылается фильтр: читаются один раз на id
+      const fscope: Scope = { ...base, ...selfScope };
+      const irs = relScope(a, name);
+      const used = Object.entries<any>(relsOf(a)).filter(([rn]) => irs[rn] && new RegExp(`\\b${rn}\\b`).test(v.filter));
+      for (const [rn, r] of used) {
+        fscope[rn] = irs[rn];
+        s += `\t\t${rn}Of := ${RT}.Cached(func(id string) (*${r.aggregate}, error) { return ${repo(r.aggregate)}.Get(ctx, id) })\n`;
+      }
+      s += `\t\tfor _, x := range xs {\n`;
+      for (const [rn, r] of used) {
+        if (r.many)
+          s += `\t\t\t${rn} := make([]${r.aggregate}, 0, len(x.${pascal(r.field)}))\n\t\t\tfor _, rid := range x.${pascal(r.field)} {\n\t\t\t\tr, err := ${rn}Of(rid)\n\t\t\t\tif err != nil {\n\t\t\t\t\treturn err\n\t\t\t\t}\n\t\t\t\t${rn} = append(${rn}, *r)\n\t\t\t}\n`;
+        else
+          s += `\t\t\t${rn}, err := ${rn}Of(x.${pascal(r.field)})\n\t\t\tif err != nil {\n\t\t\t\treturn err\n\t\t\t}\n`;
+      }
+      s += `\t\t\t// ${v.filter}\n\t\t\tif ${boolExpr(v.filter, fscope)} {\n\t\t\t\tres = append(res, x)\n\t\t\t}\n\t\t}\n`;
+    } else s += `\t\tres = xs\n`;
+    const cmpOf = (f: string, x: string, y: string) => a.fields[f].type === 'boolean' ? `${RT}.CompareBool(${x}.${pascal(f)}, ${y}.${pascal(f)})` : `cmp.Compare(${x}.${pascal(f)}, ${y}.${pascal(f)})`;
+    s += `\t\tslices.SortFunc(res, func(a, b *${T}) int {\n`;
+    for (const o of v.order) s += `\t\t\tif c := ${o.desc ? cmpOf(o.field, 'b', 'a') : cmpOf(o.field, 'a', 'b')}; c != 0 {\n\t\t\t\treturn c\n\t\t\t}\n`;
+    s += `\t\t\treturn cmp.Compare(a.ID, b.ID)\n\t\t})\n`;
+    s += `\t\treturn nil\n\t})\n\tif res == nil {\n\t\tres = []*${T}{}\n\t}\n\treturn res, err\n}\n\n`;
+  }
   if (aggs[0][0] === name) s += `func mustJSON(x any, s string) {\n\tif err := json.Unmarshal([]byte(s), x); err != nil {\n\t\tpanic(err)\n\t}\n}\n`;
   files[`domain/zz_${lower(name)}.go`] = s;
 }
@@ -316,6 +372,10 @@ for (const [name, a] of aggs) {
     s += `func (r mem${n}Repo) Get(_ context.Context, id string) (*${n}, error) {\n\tx, ok := r.m[id]\n\tif !ok {\n\t\treturn nil, ${RT}.ErrNotFound\n\t}\n\treturn ${RT}.Clone(x), nil\n}\n\n`;
     s += `// Save записывает, только если версия не менялась с чтения, и увеличивает её.\nfunc (r mem${n}Repo) Save(_ context.Context, x *${n}) error {\n\tcur, ok := r.m[x.ID]\n\tif !ok {\n\t\treturn ${RT}.ErrNotFound\n\t}\n\tif cur.Version != x.Version {\n\t\treturn ${RT}.ErrConflict\n\t}\n\tx.Version++\n\tr.m[x.ID] = ${RT}.Clone(x)\n\treturn nil\n}\n\n`;
     s += `func (r mem${n}Repo) Create(_ context.Context, x *${n}) error {\n\tr.m[x.ID] = ${RT}.Clone(x)\n\treturn nil\n}\n\n`;
+    for (const vn of Object.keys(ir.aggregates[n].views ?? {}))
+      s += `// ${vn}: в памяти — все (фильтр и порядок — в Service).\nfunc (r mem${n}Repo) ${vn}(_ context.Context, _ ${vn}Input) ([]*${n}, error) {\n\treturn r.all(), nil\n}\n\n`;
+    if (ir.aggregates[n].views)
+      s += `func (r mem${n}Repo) all() []*${n} {\n\tout := make([]*${n}, 0, len(r.m))\n\tfor _, id := range slices.Sorted(maps.Keys(r.m)) {\n\t\tout = append(out, ${RT}.Clone(r.m[id]))\n\t}\n\treturn out\n}\n\n`;
     s += `// Put${n} кладёт агрегат напрямую (для тестов). ${n} читает его обратно.\nfunc (m *MemStore) Put${n}(x *${n}) { m.d.${plural(n)}[x.ID] = ${RT}.Clone(x) }\n\n`;
     s += `func (m *MemStore) ${n}(id string) *${n} { return m.d.${plural(n)}[id] }\n\n`;
   }
@@ -333,10 +393,33 @@ for (const [name, a] of aggs) {
     const file = loadScenarios(`spec/${f}`);
     s += `// ---------- spec/${f} ----------\n\n`;
     for (const sc of file.scenarios) {
-      const type = ownerOf(ir, sc.when.command)!;
       const enumOf = (t: string) => ir.aggregates[t].fields[ir.aggregates[t].stateField].enum;
       const statusOf = (t: string) => ir.aggregates[t].stateField;
       s += `// ${sc.title}${sc.why ? ' — ' + sc.why : ''}\nfunc ${testName(sc.id)}(t *testing.T) {\n\th := newHarness(t)\n`;
+      if (sc.query) {
+        for (const [t, list] of Object.entries(sc.given)) list.forEach((data, i) => {
+          const { [statusOf(t)]: st, ...rest } = data;
+          const v = lower(t) + (i ? i + 1 : '');
+          s += `\t${v} := domain.Sample${t}(domain.${enumConst(enumOf(t), st)})\n`;
+          if (Object.keys(rest).length) s += `\th.patch(${v}, ${bq(JSON.stringify(rest))})\n`;
+          s += `\th.st.Put${t}(${v})\n`;
+        });
+        const qv = sc.query, T = viewOwnerOf(ir, qv.view)!;
+        s += `\tvar in domain.${qv.view}Input\n`;
+        if (Object.keys(qv.args).length) s += `\th.patch(&in, ${bq(JSON.stringify(qv.args))})\n`;
+        const actorLit = qv.as !== undefined ? `domain.Actor{Role: domain.Role${qv.actor}, ID: ${q(qv.as)}}` : `domain.Actor${qv.actor}`;
+        const direct = `func() ([]string, error) {\n\t\txs, err := h.svc.${qv.view}(h.ctx, ${actorLit}, in)\n\t\treturn specrt.Map(xs, func(x *domain.${T}) string { return x.ID }), err\n\t}`;
+        const route = http && qv.actor !== SYSTEM ? viewRouteOf(routes, qv.view) : undefined;
+        // параметры запроса — в порядке объявления (детерминированно)
+        const qs = Object.keys(ir.aggregates[T].views[qv.view].params).filter(k => k in qv.args)
+          .map(k => `${encodeURIComponent(k)}=${encodeURIComponent(String(qv.args[k]))}`).join('&');
+        s += `\t${'error' in sc.then ? '_' : 'ids'}, err := h.query(${actorLit}, ${q(route ? route.path + (qs ? '?' + qs : '') : '')}, ${direct})\n`;
+        if ('error' in sc.then) s += `\th.isErr(err, domain.Err${sc.then.error})\n`;
+        else s += `\th.ok(err)\n\th.ids(ids${sc.then.ids.map(x => ', ' + q(x)).join('')})\n`;
+        s += `}\n\n`;
+        continue;
+      }
+      const type = ownerOf(ir, sc.when.command)!;
       // несколько агрегатов одного вида: переменные invoice, invoice2, ...; id — из given или образца
       const vars: Record<string, { v: string; id: string }[]> = {};
       for (const [t, list] of Object.entries(sc.given)) list.forEach((data, i) => {
@@ -405,7 +488,7 @@ for (const dir of ['go/domain', 'go/tests']) {
 }
 
 const KNOWN: Record<string, string> = {
-  context: 'context', json: 'encoding/json', http: 'net/http', api: `${MOD}/api`, slices: 'slices', testing: 'testing', os: 'os', pg: `${MOD}/pg`,
+  context: 'context', json: 'encoding/json', cmp: 'cmp', maps: 'maps', url: 'net/url', http: 'net/http', api: `${MOD}/api`, slices: 'slices', testing: 'testing', os: 'os', pg: `${MOD}/pg`,
   [RT]: `${RUNTIME}/${RT}`, domain: `${MOD}/domain`,
 };
 function withImports(body: string): string {

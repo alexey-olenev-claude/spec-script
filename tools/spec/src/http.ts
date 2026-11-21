@@ -1,6 +1,7 @@
 // HTTP-маршруты выводятся из модели — одно правило для генератора API и тестов.
 //   GET  /<агрегаты>/{id}                 — чтение (поля + вычисляемые)
 //   POST /<агрегаты>/{id}/<команда>       — команда; имя без суффикса-агрегата: IssueInvoice -> issue
+//   GET  /<агрегаты>/views/<представление>?<параметры> — представление: { items: [...] }
 // Наружу — команды, которые может вызвать не только System, и не внутренние (internal) и не таймеры.
 // Команда, создающая агрегат, отвечает 201 + Location созданного (если в этот раз он создан).
 
@@ -11,13 +12,15 @@ export const SYSTEM = 'System';
 const kebab = (s: string) => snake(s).replace(/_/g, '-');
 
 export type CmdRoute = { agg: string; cmd: string; path: string; creates?: string };   // path с {id}; creates — тип создаваемого агрегата
-export type Routes = { bases: Record<string, string>; commands: CmdRoute[] };
+export type ViewRoute = { agg: string; view: string; path: string };
+export type Routes = { bases: Record<string, string>; commands: CmdRoute[]; views: ViewRoute[] };
 
 export const httpEnabled = (p: Profile) => p.api?.kind === 'http';
 
 export function httpRoutes(ir: any): Routes {
   const bases: Record<string, string> = {};
   const commands: CmdRoute[] = [];
+  const views: ViewRoute[] = [];
   for (const [agg, a] of Object.entries<any>(ir.aggregates)) {
     const base = '/' + kebab(plural(agg));
     bases[agg] = base;
@@ -32,11 +35,14 @@ export function httpRoutes(ir: any): Routes {
       if (made.length > 1) throw new Error(`HTTP: ${cmd} создаёт агрегаты разных типов (${made.join(', ')}) — не поддержано`);
       commands.push({ agg, cmd, path: `${base}/{id}/${seg}`, creates: made[0] });
     }
+    for (const [view, v] of Object.entries<any>(a.views ?? {}))
+      if (v.actors.some((x: string) => x !== SYSTEM)) views.push({ agg, view, path: `${base}/views/${kebab(view)}` });
   }
-  return { bases, commands };
+  return { bases, commands, views };
 }
 
 export const routeOf = (r: Routes, cmd: string) => r.commands.find(x => x.cmd === cmd);
+export const viewRouteOf = (r: Routes, view: string) => r.views.find(x => x.view === view);
 
 // Ошибки модели, которыми может закончиться команда (вместе с вызванными ею командами) — для документации API.
 export function commandErrors(ir: any, agg: string, cmd: string, seen = new Set<string>()): string[] {

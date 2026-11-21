@@ -3,8 +3,8 @@
 
 import { readdirSync } from 'node:fs';
 import {
-  loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf, agentParams,
-  type Aggregate, type Dict, type Scenario,
+  loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf, viewOwnerOf, agentParams,
+  type Aggregate, type Dict, type Scenario, type QueryScenario,
 } from './lib.ts';
 import { eventSource } from './events.ts';
 
@@ -198,6 +198,75 @@ function run(world: World, type: string, id: string, cmdName: string, args: Dict
   return { world: next, created, events, branches, cells };
 }
 
+// ---------- запрос к представлению ----------
+const coveredViews = new Set<string>();   // "Type.View"
+const coveredViewErrors = new Set<string>(); // "Type.View:Error"
+
+// Порядок как в Go: ключи @orderBy, затем id; строки — побайтно.
+const cmpVal = (a: any, b: any) => (a === b ? 0 : a < b ? -1 : 1);
+function order(list: Dict[], keys: { field: string; desc?: boolean }[]): Dict[] {
+  return [...list].sort((a, b) => {
+    for (const k of keys) { const c = cmpVal(a[k.field], b[k.field]); if (c) return k.desc ? -c : c; }
+    return cmpVal(a.id, b.id);
+  });
+}
+
+function runQuery(world: World, type: string, view: string, args: Dict, actor: Dict): { error: string } | { ids: string[] } {
+  const agg = ir.aggregates[type], v = agg.views![view];
+  const input = { ...zeroParams(v.params), ...args };
+  const base: Dict = { input, actor };
+  // связи параметров — только те, на которые ссылаются проверки (как в Go: загружаются только тогда)
+  const gexprs = (v.guards ?? []).map(g => g.expr).join(' ');
+  for (const [name, r] of Object.entries(v.relations ?? {})) {
+    if (!new RegExp(`\\b${name}\\b`).test(gexprs)) continue;
+    const ids: string[] = r.many ? input[r.param] ?? [] : [input[r.param]];
+    const found = ids.map(id => world[r.aggregate]?.[id]);
+    const miss = ids.find((_, i) => !found[i]);
+    if (miss !== undefined) return { error: `в given нет ${r.aggregate} ${miss} (нужен связи «${name}»)` };
+    const full = found.map(x => withDerived(ir.aggregates[r.aggregate], x!));
+    base[name] = r.many ? full : full[0];
+  }
+  for (const g of v.guards ?? []) if (!cel(g.expr, base)) return { error: g.error };
+  const picked: Dict[] = [];
+  for (const self of Object.values(world[type] ?? {})) {
+    if (v.filter) {
+      for (const [name, r] of Object.entries(relsOf(agg)))
+        if ((r.many || r.aggregate !== type) && new RegExp(`\\b${name}\\b`).test(v.filter))
+          for (const rid of relIds(r, self, {}))
+            if (!world[r.aggregate]?.[rid]) return { error: `в given нет ${r.aggregate} ${rid} (нужен связи «${name}» у ${type} ${self.id})` };
+      if (!cel(v.filter, { ...ctx(agg, self, world), ...base })) continue;
+    }
+    picked.push(self);
+  }
+  return { ids: order(picked, v.order).map(x => x.id) };
+}
+
+function checkQuery(sc: QueryScenario) {
+  const type = viewOwnerOf(ir, sc.query.view);
+  if (!type) { fail(sc.id, `нет представления ${sc.query.view}`); return; }
+  const v = ir.aggregates[type].views![sc.query.view];
+  if (!v.actors.includes(sc.query.actor))
+    fail(sc.id, `${sc.query.actor} не может смотреть ${sc.query.view} (разрешено: ${v.actors.join(', ')})`);
+  for (const [k, x] of Object.entries(sc.query.args)) {
+    const p = v.params[k];
+    if (!p) fail(sc.id, `у ${sc.query.view} нет параметра «${k}»`);
+    else if (p.type === 'enum' && !p.values.includes(x)) fail(sc.id, `${sc.query.view}.${k} = «${x}» — не значение ${p.enum} (${p.values.join(', ')})`);
+  }
+  for (const [k, p] of Object.entries<any>(v.params))
+    if (!p.optional && p.type !== 'boolean' && !(k in sc.query.args)) fail(sc.id, `не передан параметр «${k}» представления ${sc.query.view}`);
+  const world = buildWorld(sc as any);
+  if (!world) return;
+  const out = runQuery(world, type, sc.query.view, sc.query.args, { id: sc.query.as ?? '' });
+  coveredViews.add(`${type}.${sc.query.view}`);
+  if ('error' in sc.then) {
+    if (!('error' in out)) fail(sc.id, `ожидалась ошибка ${sc.then.error}, а модель показывает [${out.ids.join(', ')}]`);
+    else if (out.error !== sc.then.error) fail(sc.id, `ожидалась ошибка ${sc.then.error}, модель даёт ${out.error}`);
+    else coveredViewErrors.add(`${type}.${sc.query.view}:${out.error}`);
+  } else if ('error' in out) fail(sc.id, `ожидался список, а модель даёт ошибку ${out.error}`);
+  else if (out.ids.join(',') !== sc.then.ids.join(','))
+    fail(sc.id, `then: ids [${sc.then.ids.join(', ')}], модель даёт [${out.ids.join(', ')}]`);
+}
+
 // ---------- проход по сценариям ----------
 const coveredCells = new Set<string>();    // "Type|Status×Command"
 const coveredBranches = new Set<string>(); // "Type.Command#i"
@@ -231,6 +300,7 @@ console.log(`\nСценарии: ${file.path}\n`);
 for (const sc of file.scenarios) {
   const before = errors;
   if (!file.sections[sc.section]) fail(sc.id, `нет раздела «${sc.section}»`);
+  if (sc.query) { checkQuery(sc); if (errors === before) console.log(`  ✔ ${sc.id}`); continue; }
 
   const type = ownerOf(ir, sc.when.command);
   if (!type) { fail(sc.id, `нет команды ${sc.when.command}`); continue; }
@@ -350,6 +420,18 @@ for (const [name, agg] of Object.entries(ir.aggregates)) {
   [...uncovered, ...uncoveredBranches].forEach(q => console.log(`  - ${q}`));
 }
 
+// ---------- представления: сценарии ----------
+const viewGaps: string[] = [];
+for (const [aName, agg] of Object.entries(ir.aggregates))
+  for (const [vName, v] of Object.entries(agg.views ?? {})) {
+    if (!coveredViews.has(`${aName}.${vName}`)) viewGaps.push(`${vName}: нет сценария`);
+    for (const g of v.guards ?? []) if (!coveredViewErrors.has(`${aName}.${vName}:${g.error}`)) viewGaps.push(`${vName}: нет сценария отказа ${g.error}`);
+  }
+if (Object.values(ir.aggregates).some(a => a.views)) {
+  console.log(`\nПредставления без сценария (${viewGaps.length}):`);
+  viewGaps.forEach(q => console.log(`  - ${q}`));
+}
+
 // ---------- 5. эффекты, которые пишет агент ----------
 // Команда с параметрами без формальных эффектов (set) реализуется агентом в impl/.
 // Компилятор не заметит, если агент забудет параметр, — заметить может только сценарий.
@@ -360,7 +442,7 @@ for (const [aName, agg] of Object.entries(ir.aggregates))
   for (const [cName, cmd] of Object.entries(agg.commands)) {
     const params = agentParams(cmd);
     if (!params.length) continue;
-    const ok = files.flatMap(f => f.scenarios).filter(sc => sc.when.command === cName && !('error' in sc.then));
+    const ok = files.flatMap(f => f.scenarios).filter(sc => sc.when?.command === cName && !('error' in sc.then));
     const asserted = new Set(ok.flatMap(sc => {
       const t = sc.then as any;
       return [...(t.states?.[aName] ?? []).flatMap((d: Dict) => Object.keys(d)), ...Object.keys(t.created?.data ?? {})];
@@ -373,7 +455,7 @@ for (const [aName, agg] of Object.entries(ir.aggregates))
       if (isField && !asserted.has(p)) warnings.push(`${aName}.${cName}: параметр «${p}» совпадает с полем, но ни один сценарий не проверяет его запись`);
       if (!isField && asserted.size) {
         // параметр не совпадает с полем — проверим, что хотя бы сценарий передаёт его
-        const passed = ok.some(sc => p in sc.when.args);
+        const passed = ok.some(sc => p in sc.when!.args);
         if (!passed) warnings.push(`${aName}.${cName}: параметр «${p}» не передаётся ни в одном успешном сценарии`);
       }
     }

@@ -14,6 +14,7 @@ import { writeTemplates } from './templates.ts';
 import { buildRel, loadProfile, projectOf, RUNTIME, type Column, type Table } from './rel.ts';
 const MOD = projectOf().module;
 import { schemaSQL } from './ddl.ts';
+import { sqlFilter } from './sql-filter.ts';
 
 process.on('uncaughtException', e => { console.error(`✖ ${e.message}`); process.exit(1); });
 const ir = JSON.parse(readFileSync(process.argv[2] ?? 'out/model.ir.json', 'utf8'));
@@ -116,9 +117,11 @@ for (const t of roots) {
   const A = t.aggregate, lists = listsOf(A), R = `${lowerFirst(A)}Repo`;
   const nonId = mapped(t).filter(c => c.name !== 'id');
   st += `func (t *txStore) ${plural(A)}() domain.${A}Repo { return ${R}{t} }\n\ntype ${R} struct{ t *txStore }\n\n`;
-  // Get
-  st += `func (r ${R}) Get(ctx context.Context, id string) (*domain.${A}, error) {\n\tvar x ${A}Row\n`;
-  st += `\terr := r.t.tx.QueryRow(ctx, ${q(`SELECT ${allCols(t).join(', ')} FROM ${t.name} WHERE id = $1 FOR UPDATE`)}, id).Scan(${allGo(t).map(f => `&x.${f}`).join(', ')})\n`;
+  // Get — для команды: строка блокируется до конца транзакции; load без блокировки — для представлений
+  st += `func (r ${R}) Get(ctx context.Context, id string) (*domain.${A}, error) {\n\treturn r.load(ctx, id, true)\n}\n\n`;
+  st += `func (r ${R}) load(ctx context.Context, id string, lock bool) (*domain.${A}, error) {\n\tvar x ${A}Row\n`;
+  st += `\tquery := ${q(`SELECT ${allCols(t).join(', ')} FROM ${t.name} WHERE id = $1`)}\n\tif lock {\n\t\tquery += " FOR UPDATE"\n\t}\n`;
+  st += `\terr := r.t.tx.QueryRow(ctx, query, id).Scan(${allGo(t).map(f => `&x.${f}`).join(', ')})\n`;
   st += `\tif errors.Is(err, pgx.ErrNoRows) {\n\t\treturn nil, specrt.ErrNotFound\n\t}\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
   for (const l of lists) {
     const v = lowerFirst(pascal(l.field!));
@@ -126,6 +129,18 @@ for (const t of roots) {
     st += `\t${v}, err := pgx.CollectRows(${v}Rows, func(row pgx.CollectableRow) (e ${rowType(l)}, err error) {\n\t\terr = row.Scan(${allGo(l).map(f => `&e.${f}`).join(', ')})\n\t\treturn\n\t})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
   }
   st += `\treturn ${lowerFirst(A)}FromRows(x${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')}), nil\n}\n\n`;
+  // представления: кандидаты по простой части @filter (src/sql-filter.ts), точный фильтр — в Service
+  const views = Object.entries<any>(ir.aggregates[A].views ?? {});
+  for (const [vn, v] of views) {
+    const f = sqlFilter(v.filter, A, ir, t, v);
+    const sql = `SELECT id FROM ${t.name}${f.where.length ? ' WHERE ' + f.where.join(' AND ') : ''} ORDER BY id`;
+    st += `// ${vn}: ${f.where.length ? 'в SQL — ' + f.where.join(' AND ') : 'все строки'}; остальное условие — в Service.\n`;
+    st += `func (r ${R}) ${vn}(ctx context.Context, in domain.${vn}Input) ([]*domain.${A}, error) {\n\treturn r.list(ctx, ${q(sql)}${f.args.map(x => ', ' + x).join('')})\n}\n\n`;
+  }
+  if (views.length)
+    st += `func (r ${R}) list(ctx context.Context, query string, args ...any) ([]*domain.${A}, error) {\n\trows, err := r.t.tx.Query(ctx, query, args...)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n` +
+      `\tids, err := pgx.CollectRows(rows, pgx.RowTo[string])\n\tif err != nil {\n\t\treturn nil, err\n\t}\n` +
+      `\tout := make([]*domain.${A}, 0, len(ids))\n\tfor _, id := range ids {\n\t\tx, err := r.load(ctx, id, false)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\tout = append(out, x)\n\t}\n\treturn out, nil\n}\n\n`;
   // Save
   st += `// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.\nfunc (r ${R}) Save(ctx context.Context, x *domain.${A}) error {\n`;
   st += `\trow${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;

@@ -196,11 +196,61 @@ export function buildIR(program: Program, source = 'tsp') {
     }
   }
 
+  // ---------- представления ----------
+  const viewOps = new Map<string, Operation>(); // "Agg.View" -> операция
+  const allCmdNames = new Set(Object.values<any>(ir.aggregates).flatMap(a => Object.keys(a.commands)));
+  const viewNames = new Set<string>();
+  for (const [t, aggModel] of all('views')) {
+    if (t.kind !== 'Interface') continue;
+    const agg = ir.aggregates[aggModel.name];
+    if (!agg) { report(`@views(${aggModel.name}): это не @aggregate`, t); continue; }
+    for (const [vName, op] of t.operations) {
+      const where = `${aggModel.name}.${vName}`;
+      viewOps.set(where, op);
+      doc(where, op);
+      if (allCmdNames.has(vName) || viewNames.has(vName)) report(`${where}: имя уже занято командой или другим представлением`, op);
+      viewNames.add(vName);
+      const v: any = { actors: (get('by', op) ?? []).map(name), params: propsOf(op.parameters) };
+      for (const [pname, p] of op.parameters.properties) {
+        doc(`${where}.${pname}`, p);
+        const ref = get('ref', p), refs = get('refs', p);
+        if (ref) {
+          if (v.params[pname].type !== 'string') { report(`${where}.${pname}: @ref — параметр должен быть string`, p); continue; }
+          v.params[pname].type = `ref:${ref.aggregate.name}`;
+          (v.relations ??= {})[ref.name] = { aggregate: ref.aggregate.name, param: pname };
+        }
+        if (refs) {
+          if (v.params[pname].type !== 'list' || v.params[pname].of.type !== 'string') { report(`${where}.${pname}: @refs — параметр должен быть string[]`, p); continue; }
+          (v.relations ??= {})[refs.name] = { aggregate: refs.aggregate.name, param: pname, many: true };
+        }
+      }
+      for (const a of get('by', op) ?? []) { doc(a.enum.name, a.enum); doc(`${a.enum.name}.${a.name}`, a); }
+      if (get('guard', op)) v.guards = get('guard', op).map((g: any) => ({ expr: g.expr, error: g.error.name }));
+      if (get('filter', op)) v.filter = get('filter', op);
+      v.order = (get('orderBy', op) ?? []).map((f: string) => f.startsWith('-') ? { field: f.slice(1), desc: true } : { field: f });
+      if (!v.actors.length) report(`${where}: нет @by`, op);
+      for (const k of ['from', 'to', 'branch', 'effect', 'emits', 'keepStatus', 'forbidden', 'creates', 'timer', 'internalCommand', 'transactional'])
+        if (has(k, op)) report(`${where}: @${k} — у представления нет (оно только читает)`, decNode(op, k));
+      // результат — список агрегатов этого вида
+      const rt: any = op.returnType;
+      const okReturn = rt.kind === 'Intrinsic' && rt.name === 'void'
+        || rt.kind === 'Model' && rt.name === 'Array' && rt.indexer?.value === aggModel;
+      if (!okReturn) report(`${where}: результат представления — ${aggModel.name}[]`, op);
+      for (const o of v.order) {
+        const f = agg.fields[o.field];
+        if (!f) report(`${where}: @orderBy — у ${aggModel.name} нет поля «${o.field}»`, decNode(op, 'orderBy'));
+        else if (f.optional || ['list', 'model'].includes(f.type)) report(`${where}: @orderBy «${o.field}» — сортировать можно по обязательному простому полю`, decNode(op, 'orderBy'));
+      }
+      (agg.views ??= {})[vName] = v;
+    }
+  }
+
   // ---------- события и ошибки ----------
   for (const [t] of all('event')) { ir.events[(t as Model).name] = propsOf(t as Model); doc((t as Model).name, t); }
   for (const ns of program.getGlobalNamespaceType().namespaces.values())
     for (const m of ns.models.values()) if (isErrorModel(program, m)) { ir.errors.push(m.name); doc(m.name, m); }
-  ir.actors = [...new Set(Object.values<any>(ir.aggregates).flatMap(a => Object.values<any>(a.commands).flatMap(c => c.actors)))];
+  ir.actors = [...new Set(Object.values<any>(ir.aggregates).flatMap(a =>
+    [...Object.values<any>(a.commands), ...Object.values<any>(a.views ?? {})].flatMap(c => c.actors)))];
 
   for (const [aName, a] of Object.entries<any>(ir.aggregates))
     for (const [cName, c] of Object.entries<any>(a.commands)) {
@@ -292,6 +342,25 @@ export function buildIR(program: Program, source = 'tsp') {
         }
       }
     }
+  }
+
+  // ---------- CEL представлений ----------
+  if (!problems.length) {
+    const cg = createCelGo(withInputs(ir), pascal);
+    for (const [aName, a] of Object.entries<any>(ir.aggregates))
+      for (const [vName, v] of Object.entries<any>(a.views ?? {})) {
+        const op = viewOps.get(`${aName}.${vName}`)!;
+        const base: Scope = { input: { go: 'in', type: { k: 'model', name: `${vName}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
+        const check = (expr: string, scope: Scope, node: any) => {
+          try {
+            const t = cg.translate(expr, scope);
+            if (t.type.k !== 'bool') report(`CEL «${expr}»: ожидался bool, получено ${cg.goOf(t.type)}`, node);
+          } catch (e: any) { report(e.message.includes('неизвестная переменная «self»') ? `${aName}.${vName}: в @guard представления нет self — проверка до выборки (условие на агрегаты — в @filter)` : e.message, node); }
+        };
+        // guard: связи параметров; filter: сам агрегат и его связи
+        for (const g of v.guards ?? []) check(g.expr, { ...base, ...relScope({}, '', v) }, decNode(op, 'guard', ([e]) => e === g.expr));
+        if (v.filter) check(v.filter, { ...base, self: { go: 'x', type: { k: 'model', name: aName } }, ...relScope(a, aName) }, decNode(op, 'filter'));
+      }
   }
 
   // явные таблицы (Spec.Storage) — только если подключён tsp/storage.tsp

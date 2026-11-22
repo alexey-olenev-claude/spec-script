@@ -202,3 +202,18 @@ test('правило чтения: убрали роль, добавили ил�
   assert.deepEqual(planApi(get({ roles: ['P'], guards: ['g'] }), get({ roles: ['P', 'A'] })),
     { breaking: [], compatible: ['GET /a/{id}: кто видит — добавлены роли A', 'GET /a/{id}: кто видит — условие убрано'] });
 });
+
+test('api: смена способа передать участника — одна несовместимость, параметры участника не сравниваются', () => {
+  const hdr = { paths: { '/a/{id}': { get: { parameters: [
+    { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+    { name: 'X-Actor', in: 'header', required: true, schema: { type: 'string', enum: ['P'] } },
+    { name: 'X-Actor-Id', in: 'header', required: false, schema: { type: 'string' } }], 'x-read': { roles: ['P'] } } } } };
+  const ses = { security: [{ session: [] }], components: { securitySchemes: { session: { type: 'apiKey', in: 'cookie', name: 's' } } },
+    paths: { '/a/{id}': { get: { parameters: [
+      { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+      { name: 'X-Act-As', in: 'header', required: false, schema: { type: 'string', enum: ['P'] }, 'x-actor-role': true }], 'x-read': { roles: ['P'] } } } } };
+  const r = planApi(hdr, ses);
+  assert.deepEqual(r.breaking, ['способ передать участника изменился: заголовки X-Actor → сессия']);
+  assert.deepEqual(r.compatible, []);
+  assert.deepEqual(planApi(ses, ses), { breaking: [], compatible: [] });
+});

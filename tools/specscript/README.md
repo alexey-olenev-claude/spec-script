@@ -95,6 +95,21 @@ claude plugin install specscript@spec-dev
 хук выбирает подходящую. Ошибка модели из хука — как есть (`specrt.ErrUnauthenticated` — 401,
 `specrt.ErrActorNotAllowed` — 403), прочие (хранилище сессий недоступно) — 500; роль не из `allowed` — 403 (проверяет сервис).
 
+Как клиент передаёт участника, OpenAPI (`go/api/zz_openapi.json`) узнаёт из профиля:
+
+```yaml
+api:
+  kind: http
+  actor: session            # headers — по умолчанию: X-Actor (обязательный) и X-Actor-Id в каждой операции
+  session: { cookie: hs_session, roleHeader: X-Act-As }   # roleHeader — необязательно
+```
+
+При `actor: session` в операциях нет X-Actor / X-Actor-Id; `components.securitySchemes.session` — `apiKey in: cookie`
+с именем `session.cookie`, глобальный `security`; если задан `roleHeader` — в каждой операции необязательный заголовок
+с enum внешних ролей («от какой роли действует учётная запись с несколькими ролями»). «Кто может», 401/403 — как раньше.
+Сгенерированный Go не меняется: сессию читает хук `api.WithActor` в `main`, тесты по-прежнему ходят заголовками.
+`spec evolve`: смена `actor` — несовместимое изменение API («способ передать участника изменился»).
+
 ## Строки в CEL
 
 | CEL | Что | Go |

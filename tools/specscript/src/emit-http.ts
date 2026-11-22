@@ -12,7 +12,7 @@ import { branchesOf } from './lib.ts';
 import { loadProfile, projectOf, RUNTIME } from './rel.ts';
 const PROJECT = projectOf();
 import { ref, objectOf as objectOfSchema } from './schema.ts';
-import { httpRoutes, httpEnabled, commandErrors, SYSTEM } from './http.ts';
+import { httpRoutes, httpEnabled, actorAuth, commandErrors, SYSTEM } from './http.ts';
 
 process.on('uncaughtException', e => { console.error(`✖ ${e.message}`); process.exit(1); });
 const ir = JSON.parse(readFileSync(process.argv[2] ?? 'out/model.ir.json', 'utf8'));
@@ -301,14 +301,18 @@ const err = (description: string, codes?: string[]) => ({
 const etag = { ETag: { description: 'версия агрегата', schema: { type: 'string' } } };
 const ok = (agg: string, description: string) => ({ description, headers: etag, content: { 'application/json': { schema: ref(view(agg)) } } });
 const idParam = { name: 'id', in: 'path', required: true, schema: { type: 'string' } };
-const actorParam = { name: 'X-Actor', in: 'header', required: true, schema: { type: 'string', enum: external } };
-const actorIdParam = { name: 'X-Actor-Id', in: 'header', required: false, schema: { type: 'string' }, description: 'кто именно выполняет команду (actor.id в модели)' };
+// участник: заголовки X-Actor / X-Actor-Id (по умолчанию) или сессия в cookie (api.actor: session — сервер задаёт api.WithActor)
+const auth = actorAuth(loadProfile());
+const actorParams: any[] = auth.kind === 'headers'
+  ? [{ name: 'X-Actor', in: 'header', required: true, schema: { type: 'string', enum: external } },
+     { name: 'X-Actor-Id', in: 'header', required: false, schema: { type: 'string' }, description: 'кто именно выполняет команду (actor.id в модели)' }]
+  : auth.roleHeader ? [{ name: auth.roleHeader, in: 'header', required: false, schema: { type: 'string', enum: external }, description: 'от какой роли действует учётная запись с несколькими ролями', 'x-actor-role': true }] : [];
 const paths: Record<string, any> = {};
 for (const [agg, b] of Object.entries(routes.bases)) {
   if (!readable(agg)) continue;
   const rd = ir.aggregates[agg].read;
   paths[`${b}/{id}`] = { get: {
-    operationId: `get${agg}`, parameters: [idParam, actorParam, actorIdParam],
+    operationId: `get${agg}`, parameters: [idParam, ...actorParams],
     description: `Кто видит: ${readRoles(agg).join(', ')}${rd?.guards ? `; условие: ${rd.guards.join(' && ')}` : ''}.`,
     // правило чтения — часть контракта: spec evolve сравнивает его со снимком
     'x-read': { roles: readRoles(agg), ...(rd?.guards ? { guards: rd.guards } : {}) },
@@ -327,7 +331,7 @@ for (const r of routes.views) {
     description: `Кто может: ${v.actors.filter((x: string) => x !== SYSTEM).join(', ')}. Порядок: ${[...v.order.map((o: any) => (o.desc ? '-' : '') + o.field), 'id'].join(', ')}.`,
     parameters: [
       ...Object.entries<any>(v.params).map(([n, f]) => ({ name: n, in: 'query', required: !f.optional && f.type !== 'boolean', schema: pSchema(f) })),
-      actorParam, actorIdParam],
+      ...actorParams],
     responses: {
       200: { description: `${itemOf(r)} по порядку`, content: { 'application/json': { schema: ref(`${itemOf(r)}List`) } } },
       400: err('параметр не соответствует типу или неизвестен'), 401: err('нет участника'), 403: err('представление не разрешено участнику'),
@@ -344,7 +348,7 @@ for (const r of routes.commands) {
     paths[r.path] = { post: {
       operationId: lower(r.cmd), summary: `${r.cmd}: создаёт ${r.agg} → ${to}`,
       description: `Кто может: ${c.actors.filter((x: string) => x !== SYSTEM).join(', ')}.`,
-      parameters: [actorParam, actorIdParam],
+      parameters: [...actorParams],
       requestBody: { required: false, content: { 'application/json': { schema: ref(`${r.cmd}Request`) } } },
       responses: {
         201: { ...ok(r.agg, `создан ${r.agg}`), headers: { ...etag, Location: { schema: { type: 'string' } } } },
@@ -358,7 +362,7 @@ for (const r of routes.commands) {
   paths[r.path] = { post: {
     operationId: lower(r.cmd), summary: `${r.cmd}: ${c.from.join(', ')} → ${to}`,
     description: `Кто может: ${c.actors.filter((x: string) => x !== SYSTEM).join(', ')}.`,
-    parameters: [idParam, actorParam, actorIdParam,
+    parameters: [idParam, ...actorParams,
       { name: 'If-Match', in: 'header', required: false, description: 'ETag из GET: выполнить, только если агрегат не менялся', schema: { type: 'string' } }],
     requestBody: { required: false, content: { 'application/json': { schema: ref(`${r.cmd}Request`) } } },
     responses: {
@@ -372,8 +376,11 @@ for (const r of routes.commands) {
 }
 const openapi = JSON.stringify({
   openapi: '3.1.0',
-  info: { title: PROJECT.name, version: '0', description: 'Сгенерировано из модели (src/emit-http.ts). Участник — по умолчанию заголовки X-Actor и X-Actor-Id (api.WithActor — свой способ).' },
-  paths, components: { schemas },
+  info: { title: PROJECT.name, version: '0', description: auth.kind === 'headers'
+    ? 'Сгенерировано из модели (src/emit-http.ts). Участник — по умолчанию заголовки X-Actor и X-Actor-Id (api.WithActor — свой способ).'
+    : `Сгенерировано из модели (src/emit-http.ts). Участник — по сессии в cookie ${auth.cookie} (api.WithActor).` },
+  ...(auth.kind === 'session' ? { security: [{ session: [] }] } : {}),
+  paths, components: { schemas, ...(auth.kind === 'session' ? { securitySchemes: { session: { type: 'apiKey', in: 'cookie', name: auth.cookie, description: 'сессия; участник определяется сервером (api.WithActor)' } } } : {}) },
 }, null, 2) + '\n';
 
 // ---------- запись ----------

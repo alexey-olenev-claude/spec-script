@@ -18,6 +18,25 @@ export type Routes = { bases: Record<string, string>; commands: CmdRoute[]; view
 
 export const httpEnabled = (p: Profile) => p.api?.kind === 'http';
 
+// как клиент передаёт участника (api.actor): headers — X-Actor / X-Actor-Id; session — cookie и, если задан, заголовок роли
+export type ActorAuth = { kind: 'headers' } | { kind: 'session'; cookie: string; roleHeader?: string };
+export function actorAuth(p: Profile): ActorAuth {
+  const a = p.api ?? {};
+  const kind = a.actor ?? 'headers';
+  if (kind === 'headers') {
+    if (a.session) throw new Error('profile.yaml: api.session задаётся только при api.actor: session');
+    return { kind };
+  }
+  if (kind !== 'session') throw new Error(`profile.yaml: api.actor — headers или session, а не ${kind}`);
+  const s = a.session;
+  if (!s?.cookie || typeof s.cookie !== 'string') throw new Error('profile.yaml: при api.actor: session нужен api.session.cookie — имя cookie сессии');
+  const extra = Object.keys(s).filter(k => k !== 'cookie' && k !== 'roleHeader');
+  if (extra.length) throw new Error(`profile.yaml: неизвестные ключи api.session: ${extra.join(', ')}`);
+  if (s.roleHeader !== undefined && (typeof s.roleHeader !== 'string' || !/^[A-Za-z0-9-]+$/.test(s.roleHeader)))
+    throw new Error('profile.yaml: api.session.roleHeader — имя заголовка (латиница, цифры, -)');
+  return { kind, cookie: s.cookie, ...(s.roleHeader ? { roleHeader: s.roleHeader } : {}) };
+}
+
 export function httpRoutes(ir: any): Routes {
   const bases: Record<string, string> = {};
   const commands: CmdRoute[] = [];

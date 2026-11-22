@@ -47,7 +47,11 @@ export type Profile = {
     source?: string;                    // источник в конверте события и префикс тем
     topics?: Record<string, string>;    // тема агрегата вместо <source>.<агрегат в snake_case>
   };
-  api?: { kind?: 'http' };
+  api?: {
+    kind?: 'http';
+    actor?: 'headers' | 'session';      // как клиент передаёт участника (только OpenAPI; в Go — api.WithActor)
+    session?: { cookie: string; roleHeader?: string };
+  };
 };
 
 export const loadProfile = (path = 'profile.yaml'): Profile =>

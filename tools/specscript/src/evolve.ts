@@ -209,13 +209,19 @@ export function planApi(old: any, cur: any): { breaking: string[]; compatible: s
   for (const [p, ops] of Object.entries<any>(cur.paths ?? {}))
     for (const m of Object.keys(ops)) if (!old.paths?.[p]?.[m]) compatible.push(`${m.toUpperCase()} ${p}: новый маршрут`);
   // параметры (строка запроса, заголовки): клиент их передаёт — опасны новое обязательное, удалённое, смена типа
+  // способ передать участника (заголовки X-Actor или сессия): сменился — клиент переделывает вход; параметры участника тогда не сравниваем
+  const authOf = (o: any) => JSON.stringify({ security: o.security ?? [], schemes: o.components?.securitySchemes ?? {} });
+  const authChanged = authOf(old) !== authOf(cur);
+  if (authChanged) breaking.push(`способ передать участника изменился: ${old.security ? 'сессия' : 'заголовки X-Actor'} → ${cur.security ? 'сессия' : 'заголовки X-Actor'}`);
+  const actorParam = (x: any) => x.in === 'header' && (x.name === 'X-Actor' || x.name === 'X-Actor-Id' || x['x-actor-role']);
   for (const [p, ops] of Object.entries<any>(old.paths ?? {}))
     for (const [m, op] of Object.entries<any>(ops)) {
       const nop = cur.paths?.[p]?.[m];
       if (!nop) continue;
       const key = (x: any) => `${x.in}:${x.name}`;
-      const olds = new Map<string, any>((op.parameters ?? []).map((x: any) => [key(x), x]));
-      const news = new Map<string, any>((nop.parameters ?? []).map((x: any) => [key(x), x]));
+      const params = (o: any) => (o.parameters ?? []).filter((x: any) => !(authChanged && actorParam(x)));
+      const olds = new Map<string, any>(params(op).map((x: any) => [key(x), x]));
+      const news = new Map<string, any>(params(nop).map((x: any) => [key(x), x]));
       const k = (x: any) => `${m.toUpperCase()} ${p}: параметр ${x.name}`;
       for (const [id, x] of olds) {
         const y = news.get(id);

@@ -35,6 +35,7 @@ export const $decorators = {
     event: set('event'),
     timer: set('timer'),
     internalCommand: set('internalCommand'),
+    httpImpl: set('httpImpl'),
     transactional: set('transactional'),
 
     initial: (ctx, t, state) => ctx.program.stateMap(key('initial')).set(t, state),

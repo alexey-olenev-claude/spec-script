@@ -218,6 +218,7 @@ h += `// New — HTTP API сервиса.\n//\n//\tGET  /openapi.json\n` +
   Object.entries(routes.bases).filter(([a]) => !ir.aggregates[a].read?.none).map(([, b]) => `//\tGET  ${b}/{id}`).join('\n') + '\n' +
   routes.views.map(r => `//\tGET  ${r.path}`).join('\n') + (routes.views.length ? '\n' : '') +
   routes.commands.map(r => `//\tPOST ${r.path}`).join('\n') + '\n' +
+  (routes.impl.length ? `//\n// Делает impl/ (@httpImpl) — обработчик регистрирует проект:\n//\n${routes.impl.map(r => `//\tPOST ${r.path}`).join('\n')}\n` : '') +
   `func New(svc *domain.Service, opts ...Option) http.Handler {\n\tc := config{actor: HeaderActor}\n\tfor _, o := range opts {\n\t\to(&c)\n\t}\n\tmux := http.NewServeMux()\n` +
   `\tmux.HandleFunc("GET /openapi.json", func(w http.ResponseWriter, _ *http.Request) {\n\t\tw.Header().Set("Content-Type", "application/json")\n\t\t_, _ = w.Write(openapi)\n\t})\n`;
 // чтение по id: только агрегаты без @noRead
@@ -370,6 +371,24 @@ for (const r of routes.commands) {
       ...(r.creates ? { 201: { ...ok(r.creates, `создан ${r.creates}`), headers: { ...etag, Location: { schema: { type: 'string' } } } } } : {}),
       400: err('запрос не соответствует DTO или значение вне типа'), 401: err('нет участника'), 403: err('команда не разрешена участнику'),
       404: err('не найден'), 409: err('изменён одновременно другим запросом'), 412: err('If-Match не совпал с версией'),
+      ...(model.length ? { 422: err('отказ по правилу модели', model) } : {}),
+    },
+  } };
+}
+// @httpImpl: маршрут делает impl/ — в контракте путь, кто может и ошибки модели; тело и ответ задаёт обработчик проекта
+for (const r of routes.impl) {
+  const c = ir.aggregates[r.agg].commands[r.cmd];
+  const model = commandErrors(ir, r.agg, r.cmd);
+  const docOf = ir.docs?.[`${r.agg}.${r.cmd}`];
+  paths[r.path] = { post: {
+    operationId: lower(r.cmd), summary: `${r.cmd}: ${r.factory ? `создаёт ${r.agg}` : c.from.join(', ')} (делает impl/)`,
+    description: `${docOf ? docOf + ' ' : ''}Кто может: ${c.actors.filter((x: string) => x !== SYSTEM).join(', ')}. Тело запроса и ответ задаёт impl/.`,
+    'x-impl': true,
+    parameters: [...(r.factory ? [] : [idParam]), ...actorParams,
+      ...(r.factory ? [] : [{ name: 'If-Match', in: 'header', required: false, description: 'ETag из GET: выполнить, только если агрегат не менялся', schema: { type: 'string' } }])],
+    responses: {
+      default: { description: 'ответ задаёт impl/' },
+      401: err('нет участника'), 403: err('команда не разрешена участнику'), 404: err('не найден'),
       ...(model.length ? { 422: err('отказ по правилу модели', model) } : {}),
     },
   } };

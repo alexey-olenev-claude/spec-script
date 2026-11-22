@@ -24,7 +24,7 @@ export type Branch = {
   when?: string;                                   // CEL; доступны self и связанные агрегаты по имени связи
   to?: string;                                      // нет — статус не меняется (@keepStatus)
   emits: string[];
-  invokes?: { relation: string; command: string; args?: Record<string, string> }; // вызов команды связанного агрегата в той же транзакции
+  invokes?: { relation: string; command: string; args?: Record<string, string> }[]; // вызовы команд связанных агрегатов по порядку, в той же транзакции
   invokesEach?: { relation: string; command: string; args?: Record<string, string> }; // то же для каждого из @refs (в args — item)
   set?: Record<string, string>;                    // эффекты: поле self <- CEL (по состоянию до команды)
   creates?: Creates;
@@ -39,7 +39,7 @@ export type Command = {
   forbidden?: Record<string, string>;
   creates?: Creates;
   consistency?: 'transaction' | 'saga';
-  relations?: Record<string, { aggregate: string; param: string; many?: true }>; // @refs на параметрах, @ref у фабрики
+  relations?: Record<string, { aggregate: string; param: string; many?: true; optional?: true }>; // @refs/@ref на параметрах (optional — необязательный @ref)
   factory?: { id?: string };                       // фабрика: создаёт агрегат своего вида, self нет
 };
 
@@ -79,7 +79,8 @@ export function agentParams(cmd: Command): string[] {
   const exprs = [
     ...(cmd.guards ?? []).map(g => g.expr),
     ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {}),
-      ...Object.values(b.creates?.set ?? {}), b.creates?.id ?? '', ...Object.values(b.invokes?.args ?? {}), ...Object.values(b.invokesEach?.args ?? {})]),
+      ...Object.values(b.creates?.set ?? {}), b.creates?.id ?? '', ...(b.invokes ?? []).flatMap(i => [i.relation + '.', ...Object.values(i.args ?? {})]),
+      ...Object.values(b.invokesEach?.args ?? {}), b.invokesEach ? b.invokesEach.relation + ' ' : '']),
     cmd.factory?.id ?? '',
   ].join(' ');
   // параметр связи (@ref/@refs) используется, если выражения читают связь

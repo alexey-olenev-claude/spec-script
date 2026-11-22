@@ -12,7 +12,18 @@ import { projectOf } from './rel.ts';
 const [mainPath = projectOf().main, outPath = 'out/model.ir.json'] = process.argv.slice(2);
 
 const program = await compile(NodeHost, resolve(mainPath), { noEmit: true });
-for (const d of program.diagnostics) console.log(formatDiagnostic(d, { pretty: true }));
+// pretty-вывод (фрагмент кода) может упасть на неудачной позиции — тогда без фрагмента: код, сообщение, файл:строка
+const plain = (d: any) => {
+  const t = d.target && typeof d.target === 'object' && 'file' in d.target ? d.target : undefined;
+  let at = '';
+  if (t?.file) { const { line, character } = t.file.getLineAndCharacterOfPosition(t.pos ?? 0); at = `${t.file.path}:${line + 1}:${character + 1} - `; }
+  return `${at}${d.severity} ${d.code}: ${d.message}`;
+};
+for (const d of program.diagnostics) {
+  let s: string;
+  try { s = formatDiagnostic(d, { pretty: true }); } catch { try { s = formatDiagnostic(d, { pretty: false }); } catch { s = plain(d); } }
+  console.log(s);
+}
 if (program.hasError()) process.exit(1);
 
 const { ir } = buildIR(program, mainPath);

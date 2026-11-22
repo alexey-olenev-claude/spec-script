@@ -229,9 +229,9 @@ for (const [name, a] of aggs) {
     // переменные CEL и связанные агрегаты
     // связанные агрегаты загружаются, только если на них ссылаются выражения команды
     const exprs = [...(c.guards ?? []).map((g: any) => g.expr),
-      ...branchesOf(c).flatMap((b: any) => [b.when, b.creates?.id, ...Object.values(b.creates?.set ?? {}), ...Object.values(b.set ?? {}), ...Object.values(b.invokes?.args ?? {})]),
-      ...branchesOf(c).flatMap((b: any) => Object.values(b.invokesEach?.args ?? {})),
-      ...branchesOf(c).filter((b: any) => b.invokes).map((b: any) => b.invokes.relation + '.')].filter(Boolean).join(' ');
+      ...branchesOf(c).flatMap((b: any) => [b.when, b.creates?.id, ...Object.values(b.creates?.set ?? {}), ...Object.values(b.set ?? {})]),
+      ...branchesOf(c).flatMap((b: any) => (b.invokes ?? []).flatMap((i: any) => [i.relation + '.', ...Object.values(i.args ?? {})])),
+      ...branchesOf(c).flatMap((b: any) => Object.values(b.invokesEach?.args ?? {}))].filter(Boolean).join(' ');
     // фабрика: self нет (агрегат создаётся), связи — по параметрам; creates видит self — новый агрегат после set
     const scope: Scope = { ...(F ? {} : selfScope), input: { go: 'in', type: { k: 'model', name: `${cn}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
     const rscope = F ? relScope({}, '', c) : relScope(a, name, c);
@@ -241,6 +241,8 @@ for (const [name, a] of aggs) {
       const src = r.param ? `in.${pascal(r.param)}` : `x.${pascal(r.field!)}`;
       if (r.many) // @refs: список агрегатов (значения — для чтения в CEL)
         s += `\t${rn} := make([]${r.aggregate}, 0, len(${src}))\n\tfor _, rid := range ${src} {\n\t\tr, err := ${repo(r.aggregate)}.Get(ctx, rid)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\t${rn} = append(${rn}, *r)\n\t}\n`;
+      else if (r.optional) // необязательный @ref: без параметра — nil (в CEL — только под has())
+        s += `\tvar ${rn} *${r.aggregate}\n\tif ${src} != nil {\n\t\tr, err := ${repo(r.aggregate)}.Get(ctx, *${src})\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\t${rn} = r\n\t}\n`;
       else
         s += `\t${rn}, err := ${repo(r.aggregate)}.Get(ctx, ${src})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
     }
@@ -264,14 +266,16 @@ for (const [name, a] of aggs) {
       }
       // эффекты: сначала все значения по состоянию ДО команды, присваивание — после
       const sets = Object.entries<string>(b.set ?? {});
+      const ptrSet = new Set<string>();   // значение уже необязательное (input.x?, поле?) — в необязательное поле как есть
       for (const [f, e] of sets) {
         const t = cg.translate(e, scope, cg.fromField(a.fields[f]));
+        if (t.type.k === 'ptr') ptrSet.add(f);
         // явный тип: литерал (0, "") иначе получит тип Go по умолчанию (int), а не тип поля
         o += `${indent}var set${pascal(f)} ${cg.goOf(t.type)} = ${t.code} // ${f} = ${e}\n`;
       }
       // фабрика: новый агрегат получает поля до creates — creates видит его после set
       if (F) {
-        for (const [f] of sets) o += `${indent}x.${pascal(f)} = ${a.fields[f].optional ? `${RT}.Ptr(set${pascal(f)})` : `set${pascal(f)}`}\n`;
+        for (const [f] of sets) o += `${indent}x.${pascal(f)} = ${a.fields[f].optional && !ptrSet.has(f) ? `${RT}.Ptr(set${pascal(f)})` : `set${pascal(f)}`}\n`;
         if (b.to) o += `${indent}x.${S} = ${enumConst(enumName, b.to)}\n`;
       }
       if (b.creates) {
@@ -297,15 +301,20 @@ for (const [name, a] of aggs) {
         o += `${indent}if err := s.fx.${name}.${cn}(x, in); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
       }
       if (!F) {
-        for (const [f] of sets) o += `${indent}x.${pascal(f)} = ${a.fields[f].optional ? `${RT}.Ptr(set${pascal(f)})` : `set${pascal(f)}`}\n`;
+        for (const [f] of sets) o += `${indent}x.${pascal(f)} = ${a.fields[f].optional && !ptrSet.has(f) ? `${RT}.Ptr(set${pascal(f)})` : `set${pascal(f)}`}\n`;
         if (b.to) o += `${indent}x.${S} = ${enumConst(enumName, b.to)}\n`;
       }
-      if (b.invokes) {
-        const r = a.relations[b.invokes.relation];
-        const tp = ir.aggregates[r.aggregate].commands[b.invokes.command].params;
-        const argList = Object.entries<string>(b.invokes.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, scope, cg.fromField(tp[p])).code}`).join(', ');
-        o += `${indent}sub, err := s.${lower(b.invokes.command)}(ctx, st, ActorSystem, ${b.invokes.relation}, ${b.invokes.command}Input{${argList}})\n${indent}if err != nil {\n${indent}\treturn nil, err\n${indent}}\n${indent}out.Add(sub)\n`;
-        if (!ir.aggregates[r.aggregate].commands[b.invokes.command]) throw new Error(`нет команды ${r.aggregate}.${b.invokes.command}`);
+      // вызовы команд связанных агрегатов (по полю или @ref-параметру) — по порядку, в той же транзакции
+      const many = (b.invokes ?? []).length > 1;
+      for (const inv of b.invokes ?? []) {
+        const r = relsOf(a, c)[inv.relation];
+        if (!ir.aggregates[r.aggregate].commands[inv.command]) throw new Error(`нет команды ${r.aggregate}.${inv.command}`);
+        const tp = ir.aggregates[r.aggregate].commands[inv.command].params;
+        const argList = Object.entries<string>(inv.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, scope, cg.fromField(tp[p])).code}`).join(', ');
+        const call = `sub, err := s.${lower(inv.command)}(ctx, st, ActorSystem, ${inv.relation}, ${inv.command}Input{${argList}})\n`;
+        const body = `if err != nil {\n\treturn nil, err\n}\nout.Add(sub)\n`;
+        o += many ? `${indent}{\n${(call + body).split('\n').filter(Boolean).map(l => `${indent}\t${l}`).join('\n')}\n${indent}}\n`
+          : (call + body).split('\n').filter(Boolean).map(l => indent + l).join('\n') + '\n';
       }
       if (b.invokesEach) {
         const r = relsOf(a, c)[b.invokesEach.relation], T = r.aggregate;

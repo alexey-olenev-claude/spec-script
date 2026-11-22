@@ -24,7 +24,7 @@ export const withInputs = (ir: any) => ({
 
 
 // Связи команды: поля агрегата (@ref, @refs) и параметры (@refs). many — список агрегатов.
-export type Rel = { aggregate: string; field?: string; param?: string; many?: boolean };
+export type Rel = { aggregate: string; field?: string; param?: string; many?: boolean; optional?: boolean };
 export const relsOf = (agg: any, cmd?: any): Record<string, Rel> => ({ ...(agg.relations ?? {}), ...(cmd?.relations ?? {}) });
 
 // Связи как переменные CEL: ссылка — агрегат, @refs — список агрегатов. Ссылка на свой тип — не контекст.
@@ -32,6 +32,8 @@ export function relScope(agg: any, aggName: string, cmd?: any): Scope {
   const sc: Scope = {};
   for (const [rn, r] of Object.entries(relsOf(agg, cmd))) {
     if (r.many) sc[rn] = { go: rn, type: { k: 'list', of: { k: 'model', name: r.aggregate } } };
+    // необязательный @ref-параметр: связь — только под has(input.<параметр>) (в Go — указатель, nil без параметра)
+    else if (r.optional) sc[rn] = { go: rn, type: { k: 'model', name: r.aggregate }, when: `in.${pascal(r.param!)}`, hint: `связь «${rn}» — только под has(input.${r.param})` };
     else if (r.param || r.aggregate !== aggName) sc[rn] = { go: rn, type: { k: 'model', name: r.aggregate } };
   }
   return sc;
@@ -74,8 +76,9 @@ export type T =
   | { k: 'model'; name: string }
   | { k: 'ptr'; of: T };
 
-export type Scope = Record<string, { go: string; type: T }>;
-type Out = { code: string; type: T; binary?: boolean };
+// when — Go-код необязательного значения: переменная доступна, только если оно сужено has(); hint — подсказка иначе
+export type Scope = Record<string, { go: string; type: T; when?: string; hint?: string }>;
+type Out = { code: string; type: T; binary?: boolean; cat?: boolean }; // cat — склейка строк: слева скобки не нужны
 
 const INT: T = { k: 'int' }, STR: T = { k: 'string' }, BOOL: T = { k: 'bool' };
 
@@ -213,6 +216,7 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
         case 'id':
         {
           const v = scope[n.args] ?? fail(`неизвестная переменная «${n.args}» (доступны: ${Object.keys(scope).join(', ')})`);
+          if (v.when && !narrowed.has(v.when)) fail(v.hint ?? `«${n.args}» — сначала has()`);
           return { code: v.go, type: v.type };
         }
         case '.':
@@ -261,6 +265,9 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
           const [a, b] = n.args.map(go);
           if (n.op === '+' && a.type.k === 'list' && same(a.type, b.type))
             return { code: `specrt.Concat(${a.code}, ${b.code})`, type: a.type };
+          // склейка строк (даты — тоже строки: результат — просто строка)
+          if (n.op === '+' && a.type.k === 'string' && b.type.k === 'string')
+            return { code: `${a.cat ? a.code : wrap(a)} + ${wrap(b)}`, type: STR, binary: true, cat: true };
           if (a.type.k !== 'int' || b.type.k !== 'int') fail(`${n.op}: ожидались int, получено ${show(a.type)} и ${show(b.type)}`);
           return { code: `${wrap(a)} ${n.op} ${wrap(b)}`, type: INT, binary: true };
         }
@@ -369,6 +376,12 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
         }
         for (const [f, fd] of Object.entries<any>(fields)) if (!fd.optional && !seen.has(f)) fail(`литерал ${t.name}: нет поля «${f}»`);
         return { code: `${t.name}{${parts.join(', ')}}`, type: t };
+      }
+      // список + список в поле-списке: элементы — по типу поля (литерал структуры, enum, [])
+      if (t?.k === 'list' && n.op === '+') {
+        const a = typed(n.args[0], t), b = typed(n.args[1], t);
+        if (!same(a.type, t) || !same(b.type, t)) fail(`+: ожидались ${show(t)}, получено ${show(a.type)} и ${show(b.type)}`);
+        return { code: `specrt.Concat(${a.code}, ${b.code})`, type: t };
       }
       if (t?.k === 'list' && t.of.k === 'model' && n.op === 'rcall' && n.args[0] === 'map') return lambda(n.args[1], n.args[2], 'map', t.of);
       if (t && n.op === '?:' && (n.args[1].op === 'list' || n.args[2].op === 'list' || t.k === 'enum' || t.k === 'model')) {

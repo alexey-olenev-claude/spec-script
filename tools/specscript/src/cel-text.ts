@@ -162,6 +162,14 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
         // равенство условий: (A) ⇔ (B)
         if ((n.op === '==' || n.op === '!=') && [n.args[0], n.args[1]].some(boolish))
           return wrap(`(${go(n.args[0])}) ${n.op === '==' ? '⇔' : '⇎'} (${go(n.args[1])})`, 4);
+        // склейка строк с литералом — шаблон текста: "`имя` подтвердил(а): «`название`»"
+        if (n.op === '+') {
+          const parts: any[] = [];
+          const flat = (x: any) => { if (x.op === '+') { flat(x.args[0]); flat(x.args[1]); } else parts.push(x); };
+          flat(n);
+          if (parts.some(x => x.op === 'value' && typeof x.args === 'string'))
+            return '"' + parts.map(x => x.op === 'value' && typeof x.args === 'string' ? x.args : go(x, 7)).join('') + '"';
+        }
         if (OPS[n.op]) {
           const pr = PREC[n.op];
           const [l, r] = n.args;

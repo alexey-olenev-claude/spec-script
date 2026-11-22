@@ -62,3 +62,7 @@ test('строки: trim, lowerAscii, matches, startsWith', () => {
     '*login* без пробелов по краям в нижнем регистре подходит под `^[a-z0-9._-]{3,32}$`');
   assert.equal(celText("self.email.endsWith('@x.ru') && !self.title.contains('тест')"), '`email` заканчивается на «@x.ru» **и** не (`title` содержит «тест»)');
 });
+
+test('склейка строк — шаблон текста', () => {
+  assert.equal(celText("sender.name + ' подтвердил(а): «' + self.title + '»'"), '"`sender.name` подтвердил(а): «`title`»"');
+});

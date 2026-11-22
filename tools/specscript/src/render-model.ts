@@ -78,7 +78,7 @@ const describe = (key: string, fallback = '') => {
 };
 const actorsText = (c: any) => {
   const who = c.actors.map((a: string) => L(`Actor.${a}`, a === SYSTEM ? 'система' : a)).join(', ');
-  return who + (c.timer ? ' (по таймеру)' : '') + (c.internal ? ' (только из других команд)' : '');
+  return who + (c.timer ? ' (по таймеру)' : '') + (c.internal ? ' (только из других команд)' : '') + (c.httpImpl ? ' (HTTP — обработчик в impl/)' : '');
 };
 
 const out: string[] = [
@@ -194,9 +194,10 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
            cr.copy?.length ? `копирует ${cr.copy.map((f: string) => `\`${fieldL(name, f)}\``).join(', ')}` : '',
            sets.join(', ')].filter(Boolean).join('; ') + ')');
       }
-      if (b.invokes) {
-        const rel = a.relations?.[b.invokes.relation];
-        parts.push(`вызывает: ${rel ? `[${cmdL(rel.aggregate, b.invokes.command)}](#${id(b.invokes.command)})` : `${b.invokes.relation}.${b.invokes.command}`}`);
+      for (const inv of b.invokes ?? []) {
+        const rel = { ...(a.relations ?? {}), ...(c.relations ?? {}) }[inv.relation];
+        const whom = rel?.param ? ` (${L(`${name}.${cn}.${rel.param}`, rel.param)})` : '';
+        parts.push(`вызывает: ${rel ? `[${cmdL(rel.aggregate, inv.command)}](#${id(inv.command)})${whom}` : `${inv.relation}.${inv.command}`}`);
       }
       if (b.invokesEach) {
         const rel = { ...(a.relations ?? {}), ...(c.relations ?? {}) }[b.invokesEach.relation];

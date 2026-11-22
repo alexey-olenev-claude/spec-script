@@ -127,8 +127,9 @@ function eventData(event: string, about: string, cmd: any, state: Dict, input: D
 }
 
 const ZERO: Record<string, unknown> = { int: 0, boolean: false, string: '', plainDate: '' };
+// список — пустой (в Go nil); необязательный — отсутствует
 const zeroParams = (params: Record<string, { type: string; optional?: boolean }> = {}): Dict =>
-  Object.fromEntries(Object.entries(params).filter(([, p]) => !p.optional && p.type in ZERO).map(([k, p]) => [k, ZERO[p.type]]));
+  Object.fromEntries(Object.entries(params).filter(([, p]) => !p.optional && (p.type in ZERO || p.type === 'list')).map(([k, p]) => [k, p.type === 'list' ? [] : ZERO[p.type]]));
 // новый агрегат фабрики — как в Go: нулевые значения, пустые списки, необязательных нет
 const zeroState = (agg: Aggregate): Dict => Object.fromEntries(Object.entries(agg.fields).flatMap(([k, f]) =>
   f.optional ? [] : f.type === 'list' ? [[k, []]] : f.type in ZERO ? [[k, ZERO[f.type]]] : String(f.type).startsWith('ref:') ? [[k, '']] : []));
@@ -146,8 +147,8 @@ function uniqueError(world: World, created: Created[]): string | undefined {
 function cmdExprs(cmd: any): string {
   return [...(cmd.guards ?? []).map((g: any) => g.expr),
     ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {}), ...Object.values(b.creates?.set ?? {}), b.creates?.id ?? '',
-      ...Object.values(b.invokes?.args ?? {}), ...Object.values(b.invokesEach?.args ?? {}),
-      b.invokes ? b.invokes.relation + '.' : '', b.invokesEach ? b.invokesEach.relation + ' ' : ''])].join(' ');
+      ...(b.invokes ?? []).flatMap(i => [i.relation + '.', ...Object.values(i.args ?? {})]), ...Object.values(b.invokesEach?.args ?? {}),
+      b.invokesEach ? b.invokesEach.relation + ' ' : ''])].join(' ');
 }
 
 // id — агрегат команды; у фабрики не нужен (агрегат создаётся)
@@ -163,6 +164,7 @@ function run(world: World, type: string, id: string | undefined, cmdName: string
     const base: Dict = { input, actor };
     for (const [name, r] of Object.entries<any>(cmd.relations ?? {})) {
       if (!new RegExp(`\\b${name}\\b`).test(exprs)) continue;
+      if (r.optional && input[r.param] == null) continue;   // необязательный @ref без параметра — связи нет
       const ids: string[] = r.many ? input[r.param] ?? [] : [input[r.param]];
       if (ids.some(x => !world[r.aggregate]?.[x])) return { error: 'NotFound' };   // нет агрегата по id из параметра
       const full = ids.map(x => withDerived(ir.aggregates[r.aggregate], world[r.aggregate][x]));
@@ -197,7 +199,14 @@ function run(world: World, type: string, id: string | undefined, cmdName: string
   (next[type] ??= {});
   const me = next[type][id!] = { ...state, [agg.stateField]: branch.to ?? state[agg.stateField] };
   // эффекты считаются по состоянию до команды
-  const effects = Object.fromEntries(Object.entries(branch.set ?? {}).map(([f, e]) => [f, celValue(e, c)]));
+  // необязательное поле из необязательного значения (input.x, где x не передан) — поля нет, как nil в Go
+  const optValue = (f: string, e: string) => {
+    try { return celValue(e, c); } catch (err: any) {
+      if (agg.fields[f]?.optional && /^[\w.]+$/.test(e) && /No such key/.test(String(err?.message))) return undefined;
+      throw err;
+    }
+  };
+  const effects = Object.fromEntries(Object.entries(branch.set ?? {}).map(([f, e]) => [f, optValue(f, e)]));
   Object.assign(me, effects);
   // фабрика: creates видит self — новый агрегат после set
   const cc = factory ? { ...c, self: withDerived(agg, me) } : c;
@@ -206,11 +215,11 @@ function run(world: World, type: string, id: string | undefined, cmdName: string
   const branches = [`${type}.${cmdName}#${i}`];
   const cells = [`${type}|${factory ? '*' : state[agg.stateField]}×${cmdName}`]; // в том числе ячейки вызванных команд
 
-  if (branch.invokes) {
-    // вызов команды связанного агрегата — та же транзакция: его ошибка откатывает всё
-    const r = agg.relations![branch.invokes.relation];
-    const subArgs = Object.fromEntries(Object.entries(branch.invokes.args ?? {}).map(([p, e]) => [p, celValue(e, c)]));
-    const sub = run(next, r.aggregate, state[r.field!], branch.invokes.command, subArgs);
+  for (const inv of branch.invokes ?? []) {
+    // вызовы команд связанных агрегатов — по порядку, та же транзакция: ошибка любого откатывает всё
+    const r = relsOf(agg, cmd)[inv.relation];
+    const subArgs = Object.fromEntries(Object.entries(inv.args ?? {}).map(([p, e]) => [p, celValue(e, c)]));
+    const sub = run(next, r.aggregate, relIds(r, state, input)[0], inv.command, subArgs);
     if (!('world' in sub)) return sub;
     Object.assign(next, sub.world);
     events.push(...sub.events);
@@ -424,21 +433,33 @@ for (const file of files) {
 console.log(`\nСценарии: ${file.path}\n`);
 for (const sc of file.scenarios) {
   const before = errors;
+  try { checkScenario(sc, file); } catch (e: any) {
+    // ошибка вычисления в модели (параметра нет в сценарии, не то значение) — ошибка этого сценария, остальные проверяются
+    const key = /No such key: (\w+)/.exec(String(e?.message ?? e))?.[1];
+    const cmd = (sc as any).when?.command;
+    fail(sc.id, key && cmd ? `у команды ${cmd} в сценарии нет параметра ${key} (необязательный — в модели через has(input.${key}))`
+      : `ошибка вычисления: ${String(e?.message ?? e).split('\n')[0]}`);
+  }
+  if (errors === before) console.log(`  ✔ ${sc.id}`);
+}
+}
+
+function checkScenario(sc: any, file: any) {
   if (!file.sections[sc.section]) fail(sc.id, `нет раздела «${sc.section}»`);
   if ('error' in sc.then && !(ir as any).errors.includes(sc.then.error) && !BUILTIN_ERRORS.includes(sc.then.error))
     fail(sc.id, `then.error: нет ошибки ${sc.then.error} (ошибки модели — @error; встроенные: ${BUILTIN_ERRORS.join(', ')})`);
-  if (sc.query) { checkQuery(sc); if (errors === before) console.log(`  ✔ ${sc.id}`); continue; }
-  if (sc.read) { checkRead(sc); if (errors === before) console.log(`  ✔ ${sc.id}`); continue; }
+  if (sc.query) { checkQuery(sc); return; }
+  if (sc.read) { checkRead(sc); return; }
 
   const type = ownerOf(ir, sc.when.command);
-  if (!type) { fail(sc.id, `нет команды ${sc.when.command}`); continue; }
+  if (!type) { fail(sc.id, `нет команды ${sc.when.command}`); return; }
   const agg = ir.aggregates[type];
   const cmd = agg.commands[sc.when.command];
   const denied = !cmd.actors.includes(sc.when.actor);
   if (denied && !('error' in sc.then && sc.then.error === 'ActorNotAllowed'))
     fail(sc.id, `${sc.when.actor} не может выполнять ${sc.when.command} (разрешено: ${cmd.actors.join(', ')}; отказ — then: { error: ActorNotAllowed })`);
   const factory = !!cmd.factory;
-  if (!factory && !sc.given[type]) { fail(sc.id, `${sc.when.command} — команда ${type}, но в given нет ${type}`); continue; }
+  if (!factory && !sc.given[type]) { fail(sc.id, `${sc.when.command} — команда ${type}, но в given нет ${type}`); return; }
   if (factory && sc.when.on) fail(sc.id, `when.on у фабрики не нужен: агрегат создаётся`);
   for (const [k, v] of Object.entries(sc.when.args)) {
     const p = (cmd as any).params?.[k];
@@ -505,8 +526,6 @@ for (const sc of file.scenarios) {
       }
     }
   }
-  if (errors === before) console.log(`  ✔ ${sc.id}`);
-}
 }
 
 // ---------- 4. матрица и покрытие ----------

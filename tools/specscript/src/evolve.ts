@@ -7,6 +7,7 @@
 //   specscript evolve                — план: SQL, изменения API, чего не хватает
 //   specscript evolve --write <имя>  — записать migrations/NNNN_<имя>.sql и новый снимок; next.yaml уходит в миграцию
 //   specscript evolve --check        — для verify: модель совпадает со снимком
+//   specscript evolve --impl <имя>   — миграция таблиц impl/ (пишется руками): тот же номер подряд, снимок модели не меняется
 
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
@@ -309,6 +310,25 @@ export function current() {
   return { rel: rel as Rel | undefined, openapi: readJSON('go/api/zz_openapi.json'), events: readJSON('go/kafka/zz_asyncapi.json') };
 }
 
+// Миграции таблиц impl/ (первая строка — IMPL_MARK): SQL пишет человек/агент, применяются в той же цепочке.
+// Модель их не видит; проверяется только, что они не трогают таблицы модели.
+export const IMPL_MARK = '-- impl:';
+const SERVICE_TABLES = ['outbox', 'schema_migrations'];
+export function implTables(sql: string): string[] {
+  const noComments = sql.replace(/--.*$/gm, '');
+  const re = /\b(?:CREATE\s+(?:UNLOGGED\s+)?TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE(?:\s+IF\s+EXISTS)?|DROP\s+TABLE(?:\s+IF\s+EXISTS)?|(?:CREATE\s+(?:UNIQUE\s+)?INDEX[^;]*?\bON)|INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE(?:\s+TABLE)?)\s+(?:ONLY\s+)?"?([a-z_][a-z0-9_]*)"?/gi;
+  return [...new Set([...noComments.matchAll(re)].map(m => m[1].toLowerCase()))].sort();
+}
+export function implProblems(files: { name: string; sql: string }[], rel: Rel | undefined): string[] {
+  const model = new Set([...(rel?.tables ?? []).map(t => t.name), ...SERVICE_TABLES]);
+  const out: string[] = [];
+  for (const f of files) for (const t of implTables(f.sql))
+    if (model.has(t)) out.push(`migrations/${f.name}: таблица ${t} — ${SERVICE_TABLES.includes(t) ? 'служебная' : 'из модели'}; миграции impl/ ведут только свои таблицы (модель — specscript evolve)`);
+  return out;
+}
+const implFiles = () => existsSync(DIR) ? readdirSync(DIR).filter(f => /^\d{4}_[a-z0-9_]+\.sql$/.test(f)).sort()
+  .map(f => ({ name: f, sql: readFileSync(`${DIR}/${f}`, 'utf8') })).filter(f => f.sql.startsWith(IMPL_MARK)) : [];
+
 export function plan(): Plan & { first: boolean; same: boolean; decisions: Decisions } {
   const snap = readJSON(SNAP), cur = current();
   const decisions: Decisions = existsSync(NEXT) ? parseYaml(readFileSync(NEXT, 'utf8')) ?? {} : {};
@@ -331,6 +351,19 @@ export function plan(): Plan & { first: boolean; same: boolean; decisions: Decis
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
+  if (args[0] === '--impl') {
+    // миграция таблиц impl/: следующий номер цепочки, SQL — руками; снимок модели не меняется
+    const name = args[1];
+    if (!name || !/^[a-z0-9_]+$/.test(name)) { console.log('✖ имя миграции: латиница, цифры, _ (например auth_tables)'); process.exit(1); }
+    mkdirSync(DIR, { recursive: true });
+    const num = String(readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f)).length + 1).padStart(4, '0');
+    writeFileSync(`${DIR}/${num}_${name}.sql`, `${IMPL_MARK} таблицы impl/ (не модель). Пишется руками; применяется по порядку вместе с миграциями модели.\n` +
+      `-- Только свои таблицы: таблицы модели меняет specscript evolve. Уже применённую миграцию не правят — новая: specscript evolve --impl <имя>.\n\n`);
+    console.log(`Записано: ${DIR}/${num}_${name}.sql — допишите SQL`);
+    process.exit(0);
+  }
+  const ip = implProblems(implFiles(), current().rel);
+  if (ip.length) { console.log(`✖ миграции impl/:\n${ip.map(x => '  ' + x).join('\n')}`); process.exit(1); }
   const p = plan();
   if (args[0] === '--check') {
     if (p.first) {
@@ -344,8 +377,8 @@ if (import.meta.main) {
       for (const b of [...p.api.breaking, ...p.api.compatible]) console.log('  API: ' + b);
       process.exit(1);
     }
-    const n = existsSync(DIR) ? readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f)).length : 0;
-    console.log(`схема, API и события совпадают со снимком (миграций: ${n})`);
+    const n = existsSync(DIR) ? readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f)).length : 0, ni = implFiles().length;
+    console.log(`схема, API и события совпадают со снимком (миграций: ${n}${ni ? `, из них impl/: ${ni}` : ''})`);
     process.exit(0);
   }
 

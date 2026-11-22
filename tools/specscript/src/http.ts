@@ -12,9 +12,10 @@ import { branchesOf } from './lib.ts';
 export const SYSTEM = 'System';
 const kebab = (s: string) => snake(s).replace(/_/g, '-');
 
-export type CmdRoute = { agg: string; cmd: string; path: string; creates?: string; factory?: boolean };   // path с {id} (у фабрики — без); creates — тип создаваемого агрегата
+export type CmdRoute = { agg: string; cmd: string; path: string; creates?: string; factory?: boolean; impl?: boolean };   // impl — @httpImpl: маршрут делает impl/   // path с {id} (у фабрики — без); creates — тип создаваемого агрегата
 export type ViewRoute = { agg: string; view: string; path: string };
-export type Routes = { bases: Record<string, string>; commands: CmdRoute[]; views: ViewRoute[] };
+// commands — сгенерированные маршруты; impl — команды с @httpImpl (путь тот же, обработчик — в impl/)
+export type Routes = { bases: Record<string, string>; commands: CmdRoute[]; impl: CmdRoute[]; views: ViewRoute[] };
 
 export const httpEnabled = (p: Profile) => p.api?.kind === 'http';
 
@@ -37,6 +38,20 @@ export function actorAuth(p: Profile): ActorAuth {
   return { kind, cookie: s.cookie, ...(s.roleHeader ? { roleHeader: s.roleHeader } : {}) };
 }
 
+// типы агрегатов, которые создают команды, вызванные этой (транзитивно)
+function invokedCreates(ir: any, agg: string, cmd: string, seen = new Set<string>()): string[] {
+  const out = new Set<string>();
+  const a = ir.aggregates[agg], c = a.commands[cmd];
+  for (const b of branchesOf(c)) for (const inv of [...(b.invokes ?? []), ...(b.invokesEach ? [b.invokesEach] : [])]) {
+    const t = { ...(a.relations ?? {}), ...(c.relations ?? {}) }[inv.relation]?.aggregate, key = `${t}.${inv.command}`;
+    if (!t || seen.has(key)) continue;
+    seen.add(key);
+    for (const sb of branchesOf(ir.aggregates[t].commands[inv.command])) if (sb.creates) out.add(sb.creates.aggregate);
+    for (const x of invokedCreates(ir, t, inv.command, seen)) out.add(x);
+  }
+  return [...out].sort();
+}
+
 export function httpRoutes(ir: any): Routes {
   const bases: Record<string, string> = {};
   const commands: CmdRoute[] = [];
@@ -53,7 +68,7 @@ export function httpRoutes(ir: any): Routes {
         const seg = kebab(cmd.endsWith(agg) && cmd !== agg ? cmd.slice(0, -agg.length) : cmd);
         if (routed.length > 1 && seen.has(seg)) throw new Error(`HTTP: у ${agg} две команды с маршрутом ${seg}`);
         seen.add(seg);
-        commands.push({ agg, cmd, path: routed.length > 1 ? `${base}/${seg}` : base, creates: agg, factory: true });
+        commands.push({ agg, cmd, path: routed.length > 1 ? `${base}/${seg}` : base, creates: agg, factory: true, ...(c.httpImpl ? { impl: true } : {}) });
         continue;
       }
       const short = cmd.endsWith(agg) && cmd !== agg ? cmd.slice(0, -agg.length) : cmd;
@@ -62,12 +77,14 @@ export function httpRoutes(ir: any): Routes {
       seen.add(seg);
       const made = [...new Set(branchesOf(c).map((b: any) => b.creates?.aggregate).filter(Boolean))] as string[];
       if (made.length > 1) throw new Error(`HTTP: ${cmd} создаёт агрегаты разных типов (${made.join(', ')}) — не поддержано`);
-      commands.push({ agg, cmd, path: `${base}/{id}/${seg}`, creates: made[0] });
+      // своего creates нет — созданный вызванной командой (invokes, invokesEach), если тип один
+      const viaInvoked = made.length ? [] : invokedCreates(ir, agg, cmd);
+      commands.push({ agg, cmd, path: `${base}/{id}/${seg}`, creates: made[0] ?? (viaInvoked.length === 1 ? viaInvoked[0] : undefined), ...(c.httpImpl ? { impl: true } : {}) });
     }
     for (const [view, v] of Object.entries<any>(a.views ?? {}))
       if (v.actors.some((x: string) => x !== SYSTEM)) views.push({ agg, view, path: `${base}/views/${kebab(view)}` });
   }
-  return { bases, commands, views };
+  return { bases, commands: commands.filter(r => !r.impl), impl: commands.filter(r => r.impl), views };
 }
 
 export const routeOf = (r: Routes, cmd: string) => r.commands.find(x => x.cmd === cmd);
@@ -83,9 +100,9 @@ export function commandErrors(ir: any, agg: string, cmd: string, seen = new Set<
   const touched = new Set<string>([agg, ...branchesOf(c).map((b: any) => b.creates?.aggregate).filter(Boolean)]);
   for (const t of touched) for (const u of ir.aggregates[t].unique ?? []) out.add(u.error);
   if (a.terminalError && a.terminal.some((t: string) => !c.from.includes(t) && !c.forbidden?.[t])) out.add(a.terminalError);
-  for (const b of branchesOf(c)) if (b.invokes) {
-    const target = a.relations[b.invokes.relation].aggregate;
-    for (const e of commandErrors(ir, target, b.invokes.command, seen)) out.add(e);
+  for (const b of branchesOf(c)) for (const inv of [...(b.invokes ?? []), ...(b.invokesEach ? [b.invokesEach] : [])]) {
+    const target = { ...(a.relations ?? {}), ...(c.relations ?? {}) }[inv.relation].aggregate;
+    for (const e of commandErrors(ir, target, inv.command, seen)) out.add(e);
   }
   return [...out].sort();
 }

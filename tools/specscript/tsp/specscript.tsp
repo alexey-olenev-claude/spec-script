@@ -45,6 +45,9 @@ extern dec sampleFor(target: Model, state: EnumMember, value: valueof unknown);
  * Ссылка на другой агрегат; name — имя связи в CEL-выражениях. На поле агрегата — его связь;
  * на параметре команды, фабрики или представления — агрегат по id из параметра: читается в той же транзакции
  * до проверок @guard; нет такого — NotFound (HTTP 404; в сценарии then: { error: NotFound }).
+ * Необязательный параметр команды (`previousId?: string`) — связь есть, только если он передан: в CEL — только под
+ * has(input.previousId) (`!has(input.previousId) || previous.childId == input.childId`); invokes по ней нельзя.
+ * Связь по параметру годится и для invokes ("file.Detach").
  */
 extern dec ref(target: ModelProperty, aggregate: Model, name: valueof string);
 
@@ -128,6 +131,14 @@ extern dec timer(target: Operation);
 extern dec internalCommand(target: Operation);
 
 /**
+ * HTTP команды делает impl/: команда есть в Service (матрица, сценарии — как у обычной), но сгенерированного
+ * маршрута нет — свой обработчик в mux проекта на том же пути (POST /<агрегаты>/{id}/<команда>), например когда
+ * вместе с командой приходит файл. В OpenAPI — операция с x-impl: true, «Кто может» и описанием из модели;
+ * тело запроса и ответ — не описаны (их задаёт impl/).
+ */
+extern dec httpImpl(target: Operation);
+
+/**
  * Фабрика: команда создаёт агрегат своего вида — существующий не нужен (self нет, нет @from).
  * Статус — из @to или to ветки, иначе @initial. Поля — set в @branch / @effect (CEL по input, actor и связям параметров:
  * `@ref(Child, "child") childId: string`). opts: { id?: CEL } — id нового агрегата; нет — выдаёт IDs
@@ -148,12 +159,15 @@ extern dec creates(target: Operation, aggregate: Model, state: EnumMember, opts:
 
 /**
  * Ветка команды. Ветки проверяются сверху вниз, срабатывает первая подходящая.
- * opts: { when?, to, emits, set?: { поле: CEL }, invokes?: "связь.Команда", args?: { параметр: CEL },
+ * opts: { when?, to, emits, set?: { поле: CEL }, invokes?: "связь.Команда" | [{ command: "связь.Команда", args? }], args?: { параметр: CEL },
  *         invokesEach?: "связь.Команда", eachArgs?: { параметр: CEL с item — текущий агрегат },
  *         creates?: { aggregate, status, link?, backlink?, copy?, set?, id?, emits? } }
  * emits — события о самом агрегате, creates.emits — о созданном. Поля события заполняются по имени:
  * <агрегат>Id — ID, иначе поле агрегата после команды (в том числе вычисляемое), иначе параметр команды.
  * set — формальные эффекты: значения считаются по состоянию ДО команды и записываются в self.
+ * Литерал структуры — по типу поля: attachments: "self.attachments + [{'id': input.fileId, 'name': input.name}]".
+ * invokes — команда связанного агрегата (связь поля или @ref-параметра) в той же транзакции; списком — несколько
+ * по порядку: invokes: #[#{ command: "stage.Count" }, #{ command: "kid.Notify", args: #{ text: "self.title" } }].
  */
 extern dec branch(target: Operation, opts: valueof unknown);
 

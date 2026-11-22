@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createCelGo, pascal, type Scope } from './cel-go.ts';
+import { createCelGo, pascal, relScope, type Scope } from './cel-go.ts';
 
 const ir = {
   aggregates: { A: { fields: { due: { type: 'plainDate', optional: true }, last: { type: 'plainDate', optional: true }, n: { type: 'int' } }, derived: {} } },
@@ -114,4 +114,32 @@ test('проекции: литерал структуры по типу, map в 
     'func() string { if int64(len(x.Stages)) > 0 { return specrt.At(x.Stages, 0).Text }; return "" }()');
   assert.equal(cg5.translate("addDays(self.day, -13)", sc).code, 'specrt.AddDays(x.Day, -13)');
   assert.throws(() => cg5.translate("addDays(self.title, 1)", sc), (e: Error) => e.message.includes('первый аргумент — дата'));
+});
+
+test('склейка строк; литерал структуры в списке через + (set)', () => {
+  const ir6 = { aggregates: {}, enums: {},
+    types: { St: { n: { type: 'int' }, text: { type: 'string' } },
+      Src: { stages: { type: 'list', of: { type: 'model', model: 'St' } }, title: { type: 'string' }, day: { type: 'plainDate' } } } };
+  const cg6 = createCelGo(ir6, pascal);
+  const sc: Scope = { self: { go: 'x', type: { k: 'model', name: 'Src' } } };
+  const sts = { k: 'list', of: { k: 'model', name: 'St' } } as const;
+  const r = cg6.translate("'«' + self.title + '» до ' + self.day", sc);
+  assert.equal(r.code, '"«" + x.Title + "» до " + x.Day');
+  assert.equal(r.type.k, 'string');
+  assert.equal(cg6.translate("self.stages + [{'n': 1, 'text': self.title}]", sc, sts).code,
+    'specrt.Concat(x.Stages, []St{St{N: 1, Text: x.Title}})');
+  assert.throws(() => cg6.translate("self.stages + [{'n': 1}]", sc, sts), (e: Error) => e.message.includes('нет поля «text»'));
+  assert.throws(() => cg6.translate("self.title + 1", sc), (e: Error) => e.message.includes('ожидались int'));
+});
+
+test('необязательный @ref-параметр: связь — только под has(input.<параметр>)', () => {
+  const ir7 = { aggregates: { T: { fields: { title: { type: 'string' } } } }, enums: {},
+    types: { CInput: { previousId: { type: 'ref:T', optional: true } } } };
+  const cg7 = createCelGo(ir7, pascal);
+  const sc: Scope = { input: { go: 'in', type: { k: 'model', name: 'CInput' } },
+    ...relScope({}, '', { relations: { previous: { aggregate: 'T', param: 'previousId', optional: true } } }) };
+  assert.equal(cg7.translate("!has(input.previousId) || previous.title != ''", sc).code, '(in.PreviousID == nil) || (previous.Title != "")');
+  assert.equal(cg7.translate("has(input.previousId) ? previous.title : ''", sc).code,
+    'func() string { if in.PreviousID != nil { return previous.Title }; return "" }()');
+  assert.throws(() => cg7.translate("previous.title != ''", sc), (e: Error) => e.message.includes('только под has(input.previousId)'));
 });

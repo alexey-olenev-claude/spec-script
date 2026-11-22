@@ -172,6 +172,10 @@ export function buildIR(program: Program, source = 'tsp') {
       if (has('keepStatus', op)) cmd.keepStatus = true;
       if (has('timer', op)) cmd.timer = true;
       if (has('internalCommand', op)) cmd.internal = true;
+      if (has('httpImpl', op)) {
+        cmd.httpImpl = true;
+        if (cmd.internal || has('timer', op)) report(`${aggModel.name}.${opName}: @httpImpl — у команды без HTTP (@internalCommand, @timer) не нужен`, decNode(op, 'httpImpl'));
+      }
       if (has('transactional', op)) cmd.consistency = 'transaction';
       if (get('forbidden', op)) cmd.forbidden = Object.fromEntries(get('forbidden', op).map((f: any) => [f.state.name, f.error.name]));
       if (get('guard', op)) cmd.guards = get('guard', op).map((g: any) => ({ expr: g.expr, error: g.error.name }));
@@ -184,9 +188,10 @@ export function buildIR(program: Program, source = 'tsp') {
       for (const [pname, p] of op.parameters.properties) {
         const ref = get('ref', p);
         if (!ref) continue;
-        if (cmd.params[pname].type !== 'string' || cmd.params[pname].optional) { report(`${aggModel.name}.${opName}.${pname}: @ref — параметр должен быть обязательной string`, p); continue; }
+        // необязательный параметр — связь есть, только если он передан: в CEL — под has(input.<параметр>)
+        if (cmd.params[pname].type !== 'string') { report(`${aggModel.name}.${opName}.${pname}: @ref — параметр должен быть string`, p); continue; }
         cmd.params[pname].type = `ref:${ref.aggregate.name}`;
-        (cmd.relations ??= {})[ref.name] = { aggregate: ref.aggregate.name, param: pname };
+        (cmd.relations ??= {})[ref.name] = { aggregate: ref.aggregate.name, param: pname, ...(cmd.params[pname].optional ? { optional: true } : {}) };
       }
       // @refs на параметре: связь «выбранные агрегаты» в CEL команды
       for (const [pname, p] of op.parameters.properties) {
@@ -205,7 +210,10 @@ export function buildIR(program: Program, source = 'tsp') {
         to: enumVal(b.to),
         emits: b.emits ?? [],
         ...(b.set ? { set: b.set } : {}),
-        ...(b.invokes ? { invokes: { relation: b.invokes.split('.')[0], command: b.invokes.split('.')[1], args: b.args ?? {} } } : {}),
+        // invokes: "связь.Команда" (+ args) или список [{ command: "связь.Команда", args? }] — по порядку
+        ...(b.invokes ? { invokes: (typeof b.invokes === 'string' ? [{ command: b.invokes, args: b.args }] : b.invokes)
+          .map((i: any) => ({ relation: String(i?.command ?? '').split('.')[0], command: String(i?.command ?? '').split('.')[1], args: i?.args ?? {} })) } : {}),
+        ...(b.invokes && typeof b.invokes !== 'string' && b.args ? { _argsWithList: true } : {}),
         ...(b.invokesEach ? { invokesEach: { relation: b.invokesEach.split('.')[0], command: b.invokesEach.split('.')[1], args: b.eachArgs ?? {} } } : {}),
         ...(b.creates ? { creates: { ...b.creates, status: enumVal(b.creates.status) } } : {}),
       }));
@@ -237,10 +245,14 @@ export function buildIR(program: Program, source = 'tsp') {
       Object.keys(cmd.forbidden ?? {}).forEach(s => check(s, decNode(op, 'forbidden', ([st]) => st?.name === s)));
       for (const b of cmd.branches ?? []) {
         check(b.to, branchNode(b));
+        if (b._argsWithList) { report(`${where}: invokes списком — args у каждого вызова: [{ command, args }]`, branchNode(b)); delete b._argsWithList; }
         if (b.invokes) {
-          const rel = agg.relations?.[b.invokes.relation];
-          if (!rel) report(`${where}: нет связи «${b.invokes.relation}»`, branchNode(b));
-          else if (!ir.aggregates[rel.aggregate]) { /* сообщено выше */ }
+          for (const inv of b.invokes) {
+            if (!inv.relation || !inv.command) { report(`${where}: invokes — "связь.Команда"`, branchNode(b)); continue; }
+            const rel = { ...(agg.relations ?? {}), ...(cmd.relations ?? {}) }[inv.relation];
+            if (!rel) report(`${where}: нет связи «${inv.relation}»`, branchNode(b));
+            else if (rel.optional) report(`${where}: invokes «${inv.relation}» — необязательная связь: вызов только по обязательному @ref`, branchNode(b));
+          }
           b._node = branchNode(b);
         }
         if (b.creates && !aggModels.has(b.creates.aggregate))
@@ -331,10 +343,10 @@ export function buildIR(program: Program, source = 'tsp') {
         for (const { event: e, created } of branchEmissions(aName, b)) if (!ir.events[e])
           report(`${aName}.${cName}: неизвестное событие ${e}`,
             simple ? decNode(op, created ? 'creates' : 'emits') : decNode(op, 'branch', ([o]) => o?.emits?.includes(e) || o?.creates?.emits?.includes(e)));
-        if (b.invokes) {
-          const rel = a.relations?.[b.invokes.relation];
-          if (rel && ir.aggregates[rel.aggregate] && !ir.aggregates[rel.aggregate].commands[b.invokes.command])
-            report(`${aName}.${cName}: у ${rel.aggregate} нет команды ${b.invokes.command}`, b._node);
+        for (const inv of b.invokes ?? []) {
+          const rel = { ...(a.relations ?? {}), ...(c.relations ?? {}) }[inv.relation];
+          if (rel && ir.aggregates[rel.aggregate] && !ir.aggregates[rel.aggregate].commands[inv.command])
+            report(`${aName}.${cName}: у ${rel.aggregate} нет команды ${inv.command}`, b._node);
         }
         delete b._node;
       }
@@ -377,7 +389,7 @@ export function buildIR(program: Program, source = 'tsp') {
             if (!a.fields[f]) report(`${aName}.${cName}: set — у ${aName} нет поля «${f}»`, node);
             else celCheck(e, sc, node, cg.goOf(cg.fromField(a.fields[f])), cg.fromField(a.fields[f]));
           }
-          for (const [inv, each] of [[b.invokes, false], [b.invokesEach, true]] as const) {
+          for (const [inv, each] of [...(b.invokes ?? []).map((i: any) => [i, false]), [b.invokesEach, true]] as [any, boolean][]) {
             if (!inv) continue;
             const rel = relsOf(a, c)[inv.relation];
             const key = each ? 'invokesEach' : 'invokes';

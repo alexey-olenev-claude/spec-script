@@ -813,13 +813,15 @@
               "emits": [
                 "PaymentApplied"
               ],
-              "invokes": {
-                "relation": "invoice",
-                "command": "ApplyPayment",
-                "args": {
-                  "amount": "self.amount"
+              "invokes": [
+                {
+                  "relation": "invoice",
+                  "command": "ApplyPayment",
+                  "args": {
+                    "amount": "self.amount"
+                  }
                 }
-              }
+              ]
             },
             {
               "when": "invoice.status in ['Issued', 'PartiallyPaid'] && self.amount > invoice.remaining",
@@ -827,13 +829,15 @@
               "emits": [
                 "PaymentApplied"
               ],
-              "invokes": {
-                "relation": "invoice",
-                "command": "ApplyPayment",
-                "args": {
-                  "amount": "invoice.remaining"
+              "invokes": [
+                {
+                  "relation": "invoice",
+                  "command": "ApplyPayment",
+                  "args": {
+                    "amount": "invoice.remaining"
+                  }
                 }
-              },
+              ],
               "creates": {
                 "aggregate": "Refund",
                 "status": "Requested",
@@ -852,13 +856,15 @@
               "emits": [
                 "PaymentApplied"
               ],
-              "invokes": {
-                "relation": "invoice",
-                "command": "ApplyPayment",
-                "args": {
-                  "amount": "self.amount"
+              "invokes": [
+                {
+                  "relation": "invoice",
+                  "command": "ApplyPayment",
+                  "args": {
+                    "amount": "self.amount"
+                  }
                 }
-              }
+              ]
             },
             {
               "to": "Rejected",

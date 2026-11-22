@@ -217,3 +217,13 @@ test('api: смена способа передать участника — о�
   assert.deepEqual(r.compatible, []);
   assert.deepEqual(planApi(ses, ses), { breaking: [], compatible: [] });
 });
+
+test('миграции impl/: свои таблицы можно, таблицы модели и служебные — нет', async () => {
+  const { implTables, implProblems } = await import('./evolve.ts');
+  const sql = `-- impl: вход\nCREATE TABLE IF NOT EXISTS auth_sessions (x text);\nCREATE INDEX auth_idx ON auth_sessions (x);\nALTER TABLE children ADD COLUMN y text;`;
+  assert.deepEqual(implTables(sql), ['auth_sessions', 'children']);
+  const rel = { tables: [{ name: 'children' }] } as any;
+  assert.deepEqual(implProblems([{ name: '0009_auth.sql', sql }], rel),
+    ['migrations/0009_auth.sql: таблица children — из модели; миграции impl/ ведут только свои таблицы (модель — specscript evolve)']);
+  assert.deepEqual(implProblems([{ name: '0009_auth.sql', sql: '-- impl:\nCREATE TABLE auth_x (a int);' }], rel), []);
+});

@@ -15,6 +15,7 @@ import { buildRel, loadProfile, projectOf, RUNTIME, type Column, type Table } fr
 const MOD = projectOf().module;
 import { schemaSQL, uniqueName } from './ddl.ts';
 import { sqlFilter } from './sql-filter.ts';
+import { IMPL_MARK, implTables } from './evolve.ts';
 
 process.on('uncaughtException', e => { console.error(`✖ ${e.message}`); process.exit(1); });
 const ir = JSON.parse(readFileSync(process.argv[2] ?? 'out/model.ir.json', 'utf8'));
@@ -213,6 +214,9 @@ for (const f of migs) {
   mg += `\t{Version: ${Number(f.slice(0, 4))}, Name: ${q(f.slice(5, -4))}, SQL: \`${body}\`},\n`;
 }
 mg += `}\n`;
+// таблицы миграций impl/ — не модель: тест «миграции = модель» их не сравнивает
+const implT = [...new Set(migs.map(f => readFileSync(`migrations/${f}`, 'utf8')).filter(b => b.startsWith(IMPL_MARK)).flatMap(implTables))].sort();
+mg += `\n// ImplTables — таблицы миграций impl/ (первая строка «${IMPL_MARK}»): их ведёт impl/, а не модель.\nvar ImplTables = []string{${implT.map(q).join(', ')}}\n`;
 // @unique: две одновременные записи с одним значением — одна проходит, другая получает ошибку модели
 let ut = '';
 for (const t of roots) for (const u of ir.aggregates[t.aggregate].unique ?? []) {

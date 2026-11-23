@@ -30,6 +30,8 @@ func TestMigrationsMatchModel(t *testing.T) {
 	chain := catalog(t, ctx, url, "m_chain", func(db *pgxpool.Pool) error { return Migrate(ctx, db) })
 	model := catalog(t, ctx, url, "m_model", func(db *pgxpool.Pool) error { _, err := db.Exec(ctx, Schema); return err })
 	chain = slices.DeleteFunc(chain, func(s string) bool { return strings.Contains(s, "schema_migrations") })
+	full := slices.Clone(chain)
+	chain = slices.DeleteFunc(chain, ofImpl)
 	for _, s := range model {
 		if !slices.Contains(chain, s) {
 			t.Errorf("есть в модели, нет после миграций: %s", s)
@@ -40,11 +42,21 @@ func TestMigrationsMatchModel(t *testing.T) {
 			t.Errorf("есть после миграций, нет в модели: %s", s)
 		}
 	}
-	// повторный запуск ничего не делает
+	// повторный запуск ничего не делает (со всеми миграциями, и impl/ тоже)
 	again := catalog(t, ctx, url, "m_chain", nil, func(db *pgxpool.Pool) error { return Migrate(ctx, db) })
-	if !slices.Equal(slices.DeleteFunc(again, func(s string) bool { return strings.Contains(s, "schema_migrations") }), chain) {
+	if !slices.Equal(slices.DeleteFunc(again, func(s string) bool { return strings.Contains(s, "schema_migrations") }), full) {
 		t.Error("повторный Migrate изменил схему")
 	}
+}
+
+// ofImpl — объект таблицы из миграций impl/ (ImplTables): модель о них не знает.
+func ofImpl(s string) bool {
+	for _, t := range ImplTables {
+		if strings.HasPrefix(s, "column "+t+".") || strings.HasPrefix(s, "constraint "+t+" ") || strings.HasPrefix(s, "index ") && strings.Contains(s, " ON "+t+" ") {
+			return true
+		}
+	}
+	return false
 }
 
 // catalog создаёт схему (если fresh != nil — заново), выполняет в ней apply и возвращает описание объектов.

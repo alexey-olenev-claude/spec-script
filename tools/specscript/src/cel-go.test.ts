@@ -143,3 +143,13 @@ test('необязательный @ref-параметр: связь — тол�
     'func() string { if in.PreviousID != nil { return previous.Title }; return "" }()');
   assert.throws(() => cg7.translate("previous.title != ''", sc), (e: Error) => e.message.includes('только под has(input.previousId)'));
 });
+
+test('необязательный @ref-поле: связь — только под has(self.<поле>)', () => {
+  const ir8 = { aggregates: { H: { fields: { materialId: { type: 'ref:M', optional: true } } }, M: { fields: { text: { type: 'string' } } } }, enums: {}, types: {} };
+  const cg8 = createCelGo(ir8, pascal);
+  const agg = { relations: { mat: { aggregate: 'M', field: 'materialId', optional: true } } };
+  const sc: Scope = { self: { go: 'x', type: { k: 'model', name: 'H' } }, ...relScope(agg, 'H') };
+  assert.equal(cg8.translate("has(self.materialId) ? mat.text : ''", sc).code,
+    'func() string { if x.MaterialID != nil { return mat.Text }; return "" }()');
+  assert.throws(() => cg8.translate("mat.text", sc), (e: Error) => e.message.includes('только под has(self.materialId)'));
+});

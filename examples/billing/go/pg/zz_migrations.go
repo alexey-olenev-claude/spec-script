@@ -95,3 +95,6 @@ ALTER TABLE invoices ALTER COLUMN mail_status SET NOT NULL;
 ALTER TABLE invoices ADD CONSTRAINT invoices_mail_status_check CHECK (mail_status IN ('None', 'Sending', 'Sent', 'Failed'));
 `},
 }
+
+// ImplTables — таблицы миграций impl/ (первая строка «-- impl:»): их ведёт impl/, а не модель.
+var ImplTables = []string{}

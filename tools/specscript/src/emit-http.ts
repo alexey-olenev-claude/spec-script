@@ -157,7 +157,7 @@ dto += `// View — представление значения домена в 
   Object.keys(ir.types).map(n => `\tcase domain.${n}:\n\t\treturn ${viewFn(n)}(v)\n`).join('') + `\t}\n\treturn x\n}\n\n`;
 for (const r of routes.views) {
   const v = ir.aggregates[r.agg].views[r.view];
-  dto += `// ${lower(r.view)}Input — параметры GET ${r.path}.\nfunc ${lower(r.view)}Input(q *specrt.QueryParams) (in domain.${r.view}Input, err error) {\n`;
+  dto += `// view${r.view}Input — параметры GET ${r.path}.\nfunc view${r.view}Input(q *specrt.QueryParams) (in domain.${r.view}Input, err error) {\n`;
   for (const [n, f] of Object.entries<any>(v.params)) {
     const P = pascal(n), tmp = lower(P);
     if (f.type === 'boolean') { dto += `\tif in.${P}, err = q.Bool(${q(n)}); err != nil {\n\t\treturn in, err\n\t}\n`; continue; }
@@ -228,8 +228,8 @@ h += `// Routes регистрирует маршруты API в mux проек�
 const readable = (agg: string) => !ir.aggregates[agg].read?.none;
 const readRoles = (agg: string) => ir.aggregates[agg].read?.actors ?? external;
 for (const [agg, b] of Object.entries(routes.bases)) if (readable(agg)) h += `\tmux.HandleFunc(${q(`GET ${b}/{id}`)}, get${agg}(svc, c))\n`;
-for (const r of routes.views) h += `\tmux.HandleFunc(${q(`GET ${r.path}`)}, ${lower(r.view)}(svc, c))\n`;
-for (const r of routes.commands) h += `\tmux.HandleFunc(${q(`POST ${r.path}`)}, ${lower(r.cmd)}(svc, c))\n`;
+for (const r of routes.views) h += `\tmux.HandleFunc(${q(`GET ${r.path}`)}, view${r.view}(svc, c))\n`;
+for (const r of routes.commands) h += `\tmux.HandleFunc(${q(`POST ${r.path}`)}, cmd${r.cmd}(svc, c))\n`;
 h += `}\n\n`;
 
 const W = ALLOWED ? 'r, svc, actor, ' : '';
@@ -248,10 +248,10 @@ for (const agg of Object.keys(routes.bases)) {
 }
 
 for (const r of routes.views)
-  h += `// ${lower(r.view)}: GET ${r.path} -> ${r.view}.\n` +
-    `func ${lower(r.view)}(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
+  h += `// view${r.view}: GET ${r.path} -> ${r.view}.\n` +
+    `func view${r.view}(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
     `\t\tactor, err := c.who(r, ${roleList(ir.aggregates[r.agg].views[r.view].actors)})\n\t\t${fail}` +
-    `\t\tin, err := ${lower(r.view)}Input(specrt.Query(r))\n\t\t${fail}` +
+    `\t\tin, err := view${r.view}Input(specrt.Query(r))\n\t\t${fail}` +
     `\t\txs, err := svc.${r.view}(r.Context(), actor, in)\n\t\t${fail}` +
     (ALLOWED && !ir.aggregates[r.agg].views[r.view].projection
       ? `\t\titems := specrt.Map(xs, ${viewFn(r.agg)})\n\t\tal, err := svc.Allowed${r.agg}(r.Context(), actor, xs...)\n\t\t${fail}` +
@@ -259,8 +259,8 @@ for (const r of routes.views)
       : `\t\tspecrt.WriteJSON(w, http.StatusOK, ${itemOf(r)}List{Items: specrt.Map(xs, ${viewFn(itemOf(r))})})\n\t}\n}\n\n`);
 
 for (const r of routes.commands.filter(r => r.factory))
-  h += `// ${lower(r.cmd)}: POST ${r.path} -> ${r.cmd} (создаёт ${r.agg}): 201, Location и представление созданного.\n` +
-    `func ${lower(r.cmd)}(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
+  h += `// cmd${r.cmd}: POST ${r.path} -> ${r.cmd} (создаёт ${r.agg}): 201, Location и представление созданного.\n` +
+    `func cmd${r.cmd}(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
     `\t\tactor, err := c.who(r, ${roleList(ir.aggregates[r.agg].commands[r.cmd].actors)})\n\t\t${fail}` +
     `\t\tvar req ${r.cmd}Request\n\t\tif err := specrt.DecodeJSON(r, &req); err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n` +
     `\t\tin, err := req.input()\n\t\t${fail}` +
@@ -274,8 +274,8 @@ for (const r of routes.commands.filter(r => !r.factory)) {
       `\t\tif cid, ok := out.CreatedOf(${q(r.creates)}); ok {\n\t\t\tn, err := svc.Get${r.creates}(r.Context(), cid)\n\t\t\t${fail.replace(/\n\t\t/g, '\n\t\t\t')}` +
       `\t\t\tw.Header().Set("Location", ${q(routes.bases[r.creates] + '/')}+cid)\n\t\t\twrite${r.creates}(w, ${W}http.StatusCreated, n)\n\t\t\treturn\n\t\t}\n`
     : '';
-  h += `// ${lower(r.cmd)}: POST ${r.path} -> ${r.cmd}.\n` +
-    `func ${lower(r.cmd)}(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
+  h += `// cmd${r.cmd}: POST ${r.path} -> ${r.cmd}.\n` +
+    `func cmd${r.cmd}(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
     `\t\tactor, err := c.who(r, ${roleList(ir.aggregates[r.agg].commands[r.cmd].actors)})\n\t\t${fail}` +
     `\t\topts, err := specrt.IfMatch(r)\n\t\t${fail}` +
     `\t\tvar req ${r.cmd}Request\n\t\tif err := specrt.DecodeJSON(r, &req); err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n` +

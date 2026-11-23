@@ -101,11 +101,13 @@
       "relations": {
         "replaces": {
           "aggregate": "Invoice",
-          "field": "replaces"
+          "field": "replaces",
+          "optional": true
         },
         "replacedBy": {
           "aggregate": "Invoice",
-          "field": "replacedBy"
+          "field": "replacedBy",
+          "optional": true
         }
       },
       "derived": {

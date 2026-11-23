@@ -83,13 +83,13 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /invoices/{id}", getInvoice(svc, c))
 	mux.HandleFunc("GET /payments/{id}", getPayment(svc, c))
 	mux.HandleFunc("GET /refunds/{id}", getRefund(svc, c))
-	mux.HandleFunc("POST /invoices/{id}/add-line", addLine(svc, c))
-	mux.HandleFunc("POST /invoices/{id}/set-discount", setDiscount(svc, c))
-	mux.HandleFunc("POST /invoices/{id}/set-email", setEmail(svc, c))
-	mux.HandleFunc("POST /invoices/{id}/issue", issueInvoice(svc, c))
-	mux.HandleFunc("POST /invoices/{id}/replace", replaceInvoice(svc, c))
-	mux.HandleFunc("POST /invoices/{id}/cancel", cancelInvoice(svc, c))
-	mux.HandleFunc("POST /invoices/{id}/resend", resendInvoice(svc, c))
+	mux.HandleFunc("POST /invoices/{id}/add-line", cmdAddLine(svc, c))
+	mux.HandleFunc("POST /invoices/{id}/set-discount", cmdSetDiscount(svc, c))
+	mux.HandleFunc("POST /invoices/{id}/set-email", cmdSetEmail(svc, c))
+	mux.HandleFunc("POST /invoices/{id}/issue", cmdIssueInvoice(svc, c))
+	mux.HandleFunc("POST /invoices/{id}/replace", cmdReplaceInvoice(svc, c))
+	mux.HandleFunc("POST /invoices/{id}/cancel", cmdCancelInvoice(svc, c))
+	mux.HandleFunc("POST /invoices/{id}/resend", cmdResendInvoice(svc, c))
 }
 
 // writeInvoice — представление с версией в ETag.
@@ -161,8 +161,8 @@ func getRefund(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
-// addLine: POST /invoices/{id}/add-line -> AddLine.
-func addLine(svc *domain.Service, c config) http.HandlerFunc {
+// cmdAddLine: POST /invoices/{id}/add-line -> AddLine.
+func cmdAddLine(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actor, err := c.who(r, domain.RoleAccountant)
 		if err != nil {
@@ -199,8 +199,8 @@ func addLine(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
-// setDiscount: POST /invoices/{id}/set-discount -> SetDiscount.
-func setDiscount(svc *domain.Service, c config) http.HandlerFunc {
+// cmdSetDiscount: POST /invoices/{id}/set-discount -> SetDiscount.
+func cmdSetDiscount(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actor, err := c.who(r, domain.RoleAccountant)
 		if err != nil {
@@ -237,8 +237,8 @@ func setDiscount(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
-// setEmail: POST /invoices/{id}/set-email -> SetEmail.
-func setEmail(svc *domain.Service, c config) http.HandlerFunc {
+// cmdSetEmail: POST /invoices/{id}/set-email -> SetEmail.
+func cmdSetEmail(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actor, err := c.who(r, domain.RoleAccountant)
 		if err != nil {
@@ -275,8 +275,8 @@ func setEmail(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
-// issueInvoice: POST /invoices/{id}/issue -> IssueInvoice.
-func issueInvoice(svc *domain.Service, c config) http.HandlerFunc {
+// cmdIssueInvoice: POST /invoices/{id}/issue -> IssueInvoice.
+func cmdIssueInvoice(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actor, err := c.who(r, domain.RoleAccountant)
 		if err != nil {
@@ -313,8 +313,8 @@ func issueInvoice(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
-// replaceInvoice: POST /invoices/{id}/replace -> ReplaceInvoice.
-func replaceInvoice(svc *domain.Service, c config) http.HandlerFunc {
+// cmdReplaceInvoice: POST /invoices/{id}/replace -> ReplaceInvoice.
+func cmdReplaceInvoice(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actor, err := c.who(r, domain.RoleAccountant)
 		if err != nil {
@@ -362,8 +362,8 @@ func replaceInvoice(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
-// cancelInvoice: POST /invoices/{id}/cancel -> CancelInvoice.
-func cancelInvoice(svc *domain.Service, c config) http.HandlerFunc {
+// cmdCancelInvoice: POST /invoices/{id}/cancel -> CancelInvoice.
+func cmdCancelInvoice(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actor, err := c.who(r, domain.RoleAccountant)
 		if err != nil {
@@ -400,8 +400,8 @@ func cancelInvoice(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
-// resendInvoice: POST /invoices/{id}/resend -> ResendInvoice.
-func resendInvoice(svc *domain.Service, c config) http.HandlerFunc {
+// cmdResendInvoice: POST /invoices/{id}/resend -> ResendInvoice.
+func cmdResendInvoice(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actor, err := c.who(r, domain.RoleAccountant)
 		if err != nil {

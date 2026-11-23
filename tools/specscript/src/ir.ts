@@ -79,7 +79,7 @@ export function buildIR(program: Program, source = 'tsp') {
       const ref = get('ref', p);
       if (ref) {
         fields[pname].type = `ref:${ref.aggregate.name}`;
-        relations[ref.name] = { aggregate: ref.aggregate.name, field: pname };
+        relations[ref.name] = { aggregate: ref.aggregate.name, field: pname, ...(p.optional ? { optional: true } : {}) };
       }
       const refs = get('refs', p);
       if (refs) {

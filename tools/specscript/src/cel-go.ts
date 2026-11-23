@@ -32,8 +32,10 @@ export function relScope(agg: any, aggName: string, cmd?: any): Scope {
   const sc: Scope = {};
   for (const [rn, r] of Object.entries(relsOf(agg, cmd))) {
     if (r.many) sc[rn] = { go: rn, type: { k: 'list', of: { k: 'model', name: r.aggregate } } };
-    // необязательный @ref-параметр: связь — только под has(input.<параметр>) (в Go — указатель, nil без параметра)
-    else if (r.optional) sc[rn] = { go: rn, type: { k: 'model', name: r.aggregate }, when: `in.${pascal(r.param!)}`, hint: `связь «${rn}» — только под has(input.${r.param})` };
+    // необязательный @ref (параметр или поле): связь — только под has(input.<параметр>) / has(self.<поле>) (в Go — nil без значения)
+    else if (r.optional && (r.param || r.aggregate !== aggName)) sc[rn] = { go: rn, type: { k: 'model', name: r.aggregate }, ...(r.param
+      ? { when: `in.${pascal(r.param)}`, hint: `связь «${rn}» — только под has(input.${r.param})` }
+      : { when: `x.${pascal(r.field!)}`, hint: `связь «${rn}» — только под has(self.${r.field})` }) };
     else if (r.param || r.aggregate !== aggName) sc[rn] = { go: rn, type: { k: 'model', name: r.aggregate } };
   }
   return sc;

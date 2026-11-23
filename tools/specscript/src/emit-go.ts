@@ -374,6 +374,8 @@ for (const [name, a] of aggs) {
       pre += `${t}${rn}Of := ${RT}.Cached(func(id string) (*${r.aggregate}, error) { return ${repo(r.aggregate)}.Get(ctx, id) })\n`;
       if (r.many)
         per += `${t}${rn} := make([]${r.aggregate}, 0, len(x.${pascal(r.field)}))\n${t}for _, rid := range x.${pascal(r.field)} {\n${t}\tr, err := ${rn}Of(rid)\n${t}\tif err != nil {\n${t}\t\treturn err\n${t}\t}\n${t}\t${rn} = append(${rn}, *r)\n${t}}\n`;
+      else if (r.optional) // необязательный @ref: без значения — nil (в CEL — только под has())
+        per += `${t}var ${rn} *${r.aggregate}\n${t}if x.${pascal(r.field)} != nil {\n${t}\tr, err := ${rn}Of(*x.${pascal(r.field)})\n${t}\tif err != nil {\n${t}\t\treturn err\n${t}\t}\n${t}\t${rn} = r\n${t}}\n`;
       else
         per += `${t}${rn}, err := ${rn}Of(x.${pascal(r.field)})\n${t}if err != nil {\n${t}\treturn err\n${t}}\n`;
     }

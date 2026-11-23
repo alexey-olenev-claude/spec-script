@@ -2,6 +2,12 @@
 
 package domain
 
+import (
+	"context"
+
+	"specdev/specscript/specrt"
+)
+
 // LineAdded — данные события (поле Data у Event).
 type LineAdded struct {
 	InvoiceID string `json:"invoiceId"`
@@ -108,4 +114,73 @@ type RefundRequested struct {
 	RefundID  string `json:"refundId"`
 	PaymentID string `json:"paymentId"`
 	Amount    int64  `json:"amount"`
+}
+
+// Subscribers — обработчики событий внутри процесса (без брокера): поле на каждое событие модели.
+// Publish — specrt.Publisher для Relay (outbox): доставка «хотя бы один раз», обработчик идемпотентен,
+// ошибку возвращает, только если повтор может помочь (подробнее — specrt.Deliver).
+type Subscribers struct {
+	LineAdded            []func(context.Context, LineAdded) error
+	DiscountSet          []func(context.Context, DiscountSet) error
+	InvoiceIssued        []func(context.Context, InvoiceIssued) error
+	InvoiceMailRequested []func(context.Context, InvoiceMailRequested) error
+	InvoiceCancelled     []func(context.Context, InvoiceCancelled) error
+	InvoiceMailSent      []func(context.Context, InvoiceMailSent) error
+	InvoiceMailFailed    []func(context.Context, InvoiceMailFailed) error
+	PenaltyAccrued       []func(context.Context, PenaltyAccrued) error
+	RefundCompleted      []func(context.Context, RefundCompleted) error
+	InvoiceReplaced      []func(context.Context, InvoiceReplaced) error
+	InvoicePaid          []func(context.Context, InvoicePaid) error
+	InvoicePartiallyPaid []func(context.Context, InvoicePartiallyPaid) error
+	InvoiceOverdue       []func(context.Context, InvoiceOverdue) error
+	PaymentApplied       []func(context.Context, PaymentApplied) error
+	PaymentRejected      []func(context.Context, PaymentRejected) error
+	RefundRequested      []func(context.Context, RefundRequested) error
+	// Bad — данные события не разобрать (повтор не поможет): событие пропускается. По умолчанию — молча.
+	Bad func(e specrt.Envelope, err error)
+}
+
+// Publish вызывает обработчики по порядку событий. События без обработчиков пропускаются.
+func (s *Subscribers) Publish(ctx context.Context, events []specrt.Envelope) error {
+	for _, e := range events {
+		var err error
+		switch e.Type {
+		case "LineAdded":
+			err = specrt.Deliver(ctx, e, s.LineAdded, s.Bad)
+		case "DiscountSet":
+			err = specrt.Deliver(ctx, e, s.DiscountSet, s.Bad)
+		case "InvoiceIssued":
+			err = specrt.Deliver(ctx, e, s.InvoiceIssued, s.Bad)
+		case "InvoiceMailRequested":
+			err = specrt.Deliver(ctx, e, s.InvoiceMailRequested, s.Bad)
+		case "InvoiceCancelled":
+			err = specrt.Deliver(ctx, e, s.InvoiceCancelled, s.Bad)
+		case "InvoiceMailSent":
+			err = specrt.Deliver(ctx, e, s.InvoiceMailSent, s.Bad)
+		case "InvoiceMailFailed":
+			err = specrt.Deliver(ctx, e, s.InvoiceMailFailed, s.Bad)
+		case "PenaltyAccrued":
+			err = specrt.Deliver(ctx, e, s.PenaltyAccrued, s.Bad)
+		case "RefundCompleted":
+			err = specrt.Deliver(ctx, e, s.RefundCompleted, s.Bad)
+		case "InvoiceReplaced":
+			err = specrt.Deliver(ctx, e, s.InvoiceReplaced, s.Bad)
+		case "InvoicePaid":
+			err = specrt.Deliver(ctx, e, s.InvoicePaid, s.Bad)
+		case "InvoicePartiallyPaid":
+			err = specrt.Deliver(ctx, e, s.InvoicePartiallyPaid, s.Bad)
+		case "InvoiceOverdue":
+			err = specrt.Deliver(ctx, e, s.InvoiceOverdue, s.Bad)
+		case "PaymentApplied":
+			err = specrt.Deliver(ctx, e, s.PaymentApplied, s.Bad)
+		case "PaymentRejected":
+			err = specrt.Deliver(ctx, e, s.PaymentRejected, s.Bad)
+		case "RefundRequested":
+			err = specrt.Deliver(ctx, e, s.RefundRequested, s.Bad)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }

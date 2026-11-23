@@ -106,3 +106,36 @@ export function commandErrors(ir: any, agg: string, cmd: string, seen = new Set<
   }
   return [...out].sort();
 }
+
+// ---------- allowed: команды, которые участник может вызвать сейчас (api.allowed) ----------
+// Те же проверки, что у команды: роль (@by), статус (from; запрещённые @forbidden и конечные — нет),
+// @guard без параметров команды. Проверки с input.* или со связью по параметру — только при вызове:
+// кнопка может показаться, а команда — отказать.
+// skipped.state — проверка смотрит и на состояние (self, actor, связи), а не только на ввод: такую стоит отметить
+export type AllowedCmd = { cmd: string; actors: string[]; from: string[]; guards: { expr: string; error: string }[]; skipped: { expr: string; error: string; state: boolean }[] };
+
+export function allowedEnabled(p: Profile): boolean {
+  const v = p.api?.allowed;
+  if (v !== undefined && typeof v !== 'boolean') throw new Error('profile.yaml: api.allowed — true или false');
+  return httpEnabled(p) && v === true;
+}
+
+export function allowedPlan(ir: any, routes: Routes, agg: string): AllowedCmd[] {
+  const a = ir.aggregates[agg];
+  const out: AllowedCmd[] = [];
+  for (const r of [...routes.commands, ...routes.impl]) {
+    if (r.agg !== agg || r.factory) continue;
+    const c = a.commands[r.cmd];
+    const paramRels = Object.entries<any>(c.relations ?? {}).map(([rn]) => rn);
+    const usesInput = (e: string) => /\binput\./.test(e) || paramRels.some(rn => new RegExp(`\\b${rn}\\b`).test(e));
+    const gs = c.guards ?? [];
+    const rels = Object.keys({ ...(a.relations ?? {}), ...(c.relations ?? {}) });
+    const state = (e: string) => /\b(self|actor)\./.test(e) || rels.some(rn => new RegExp(`\\b${rn}\\b`).test(e));
+    out.push({ cmd: r.cmd, actors: c.actors, from: c.from,
+      guards: gs.filter((g: any) => !usesInput(g.expr)),
+      skipped: gs.filter((g: any) => usesInput(g.expr)).map((g: any) => ({ expr: g.expr, error: g.error, state: state(g.expr) })) });
+  }
+  // порядок — как в модели
+  const order = Object.keys(a.commands);
+  return out.sort((x, y) => order.indexOf(x.cmd) - order.indexOf(y.cmd));
+}

@@ -51,7 +51,14 @@ func (c config) who(r *http.Request, allowed ...domain.Role) (domain.Actor, erro
 	return a, err
 }
 
-// New — HTTP API сервиса.
+// New — HTTP API сервиса отдельным обработчиком (маршруты — как в Routes).
+func New(svc *domain.Service, opts ...Option) http.Handler {
+	mux := http.NewServeMux()
+	Routes(mux, svc, opts...)
+	return mux
+}
+
+// Routes регистрирует маршруты API в mux проекта — точные шаблоны (метод + путь), рядом с маршрутами impl/ и экранами:
 //
 //	GET  /openapi.json
 //	GET  /invoices/{id}
@@ -64,12 +71,11 @@ func (c config) who(r *http.Request, allowed ...domain.Role) (domain.Actor, erro
 //	POST /invoices/{id}/replace
 //	POST /invoices/{id}/cancel
 //	POST /invoices/{id}/resend
-func New(svc *domain.Service, opts ...Option) http.Handler {
+func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	c := config{actor: HeaderActor}
 	for _, o := range opts {
 		o(&c)
 	}
-	mux := http.NewServeMux()
 	mux.HandleFunc("GET /openapi.json", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(openapi)
@@ -84,7 +90,6 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /invoices/{id}/replace", replaceInvoice(svc, c))
 	mux.HandleFunc("POST /invoices/{id}/cancel", cancelInvoice(svc, c))
 	mux.HandleFunc("POST /invoices/{id}/resend", resendInvoice(svc, c))
-	return mux
 }
 
 // writeInvoice — представление с версией в ETag.

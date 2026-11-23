@@ -51,6 +51,7 @@ export type Profile = {
     kind?: 'http';
     actor?: 'headers' | 'session';      // как клиент передаёт участника (только OpenAPI; в Go — api.WithActor)
     session?: { cookie: string; roleHeader?: string };
+    allowed?: boolean;                  // поле allowed в представлениях агрегатов: какие команды участник может вызвать сейчас
   };
 };
 

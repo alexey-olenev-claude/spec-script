@@ -10,8 +10,13 @@ import { loadIR, loadScenarios, branchesOf, decide, agentParams, type Scenario }
 import { celText, type CelCtx } from './cel-text.ts';
 import { branchEmissions } from './events.ts';
 import { eventFieldLabel } from './labels.ts';
+import { loadProfile } from './rel.ts';
+import { httpRoutes, allowedEnabled, allowedPlan } from './http.ts';
 
 const ir: any = loadIR('out/model.ir.json');
+// api.allowed: проверки с параметрами команды кнопка не учитывает — отметить у команды
+const ALLOWED_SKIP = new Set<string>();
+if (allowedEnabled(loadProfile())) { const rt = httpRoutes(ir); for (const an of Object.keys(ir.aggregates)) for (const p of allowedPlan(ir, rt, an)) for (const g of p.skipped) if (g.state) ALLOWED_SKIP.add(`${an}.${p.cmd}:${g.expr}`); }
 const docs: Record<string, string> = ir.docs ?? {};
 const labels: Record<string, string> = ir.labels ?? {};
 const SYSTEM = 'System';
@@ -178,7 +183,7 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
     const termRest = a.terminalError ? a.terminal.filter((t: string) => !c.from.includes(t) && !c.forbidden?.[t]) : [];
     if (termRest.length) refusals.push(`${states(a, termRest)} — ${errLink(a.terminalError)} (конечные)`);
     if (refusals.length) li.push(`**Отказ по статусу:** ${refusals.join('; ')}.`);
-    if (c.guards?.length) li.push('**Проверки:**\n' + c.guards.map((g: any, i: number) => `   ${i + 1}. ${celText(g.expr, cctx)} — иначе ${errLink(g.error)}`).join('\n'));
+    if (c.guards?.length) li.push('**Проверки:**\n' + c.guards.map((g: any, i: number) => `   ${i + 1}. ${celText(g.expr, cctx)} — иначе ${errLink(g.error)}${ALLOWED_SKIP.has(`${name}.${cn}:${g.expr}`) ? ' *(только при вызове: кнопка может показаться, а команда — отказать)*' : ''}`).join('\n'));
 
     const assign = (agg: string, f: string, e: string, ectx: CelCtx) =>
       `\`${fieldL(agg, f)}\` ← ${celText(e, ectx, ir.aggregates[agg]?.fields[f])}`;

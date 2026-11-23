@@ -12,7 +12,7 @@ import { branchesOf } from './lib.ts';
 import { loadProfile, projectOf, RUNTIME } from './rel.ts';
 const PROJECT = projectOf();
 import { ref, objectOf as objectOfSchema } from './schema.ts';
-import { httpRoutes, httpEnabled, actorAuth, commandErrors, SYSTEM } from './http.ts';
+import { httpRoutes, httpEnabled, actorAuth, commandErrors, allowedEnabled, allowedPlan, SYSTEM } from './http.ts';
 
 process.on('uncaughtException', e => { console.error(`✖ ${e.message}`); process.exit(1); });
 const ir = JSON.parse(readFileSync(process.argv[2] ?? 'out/model.ir.json', 'utf8'));
@@ -27,6 +27,7 @@ if (!httpEnabled(loadProfile())) {
 
 const cg = createCelGo(withInputs(ir), pascal);
 const routes = httpRoutes(ir);
+const ALLOWED = allowedEnabled(loadProfile());
 const q = (s: string) => JSON.stringify(s);
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
 const view = (model: string) => `${model}View`;
@@ -92,7 +93,8 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
   if (clash) throw new Error(`HTTP: ${name}.${clash.d} — и поле, и вычисляемое`);
   dto += `// ${view(name)} — ответ GET ${routes.bases[name]}/{id}: поля и вычисляемые значения.\ntype ${view(name)} struct {\n` +
     Object.entries<any>(a.fields).map(([n, f]) => `\t${pascal(n)} ${viewType(f)} ${tag(n)}`).join('\n') + '\n' +
-    derived.map(({ d, t }) => `\t${pascal(d)} ${tViewType(t)} ${tag(d)} // вычисляемое`).join('\n') + `\n}\n\n`;
+    derived.map(({ d, t }) => `\t${pascal(d)} ${tViewType(t)} ${tag(d)} // вычисляемое`).join('\n') +
+    (ALLOWED ? `\n\tAllowed []string ${tag('allowed')} // команды, которые участник может вызвать сейчас (Service.Allowed${name}); заполняет обработчик` : '') + `\n}\n\n`;
   dto += `func ${viewFn(name)}(x *domain.${name}) ${view(name)} {\n\treturn ${view(name)}{\n` +
     Object.entries<any>(a.fields).map(([n, f]) => `\t\t${pascal(n)}: ${toView(f, `x.${pascal(n)}`)},`).join('\n') + '\n' +
     derived.map(({ d, t }) => `\t\t${pascal(d)}: ${t.k === 'enum' ? `string(x.${pascal(d)}())` : `x.${pascal(d)}()`},`).join('\n') + `\n\t}\n}\n\n`;
@@ -214,12 +216,13 @@ func (c config) who(r *http.Request, allowed ...domain.Role) (domain.Actor, erro
 }
 
 `;
-h += `// New — HTTP API сервиса.\n//\n//\tGET  /openapi.json\n` +
+h += `// New — HTTP API сервиса отдельным обработчиком (маршруты — как в Routes).\nfunc New(svc *domain.Service, opts ...Option) http.Handler {\n\tmux := http.NewServeMux()\n\tRoutes(mux, svc, opts...)\n\treturn mux\n}\n\n`;
+h += `// Routes регистрирует маршруты API в mux проекта — точные шаблоны (метод + путь), рядом с маршрутами impl/ и экранами:\n//\n//\tGET  /openapi.json\n` +
   Object.entries(routes.bases).filter(([a]) => !ir.aggregates[a].read?.none).map(([, b]) => `//\tGET  ${b}/{id}`).join('\n') + '\n' +
   routes.views.map(r => `//\tGET  ${r.path}`).join('\n') + (routes.views.length ? '\n' : '') +
   routes.commands.map(r => `//\tPOST ${r.path}`).join('\n') + '\n' +
   (routes.impl.length ? `//\n// Делает impl/ (@httpImpl) — обработчик регистрирует проект:\n//\n${routes.impl.map(r => `//\tPOST ${r.path}`).join('\n')}\n` : '') +
-  `func New(svc *domain.Service, opts ...Option) http.Handler {\n\tc := config{actor: HeaderActor}\n\tfor _, o := range opts {\n\t\to(&c)\n\t}\n\tmux := http.NewServeMux()\n` +
+  `func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {\n\tc := config{actor: HeaderActor}\n\tfor _, o := range opts {\n\t\to(&c)\n\t}\n` +
   `\tmux.HandleFunc("GET /openapi.json", func(w http.ResponseWriter, _ *http.Request) {\n\t\tw.Header().Set("Content-Type", "application/json")\n\t\t_, _ = w.Write(openapi)\n\t})\n`;
 // чтение по id: только агрегаты без @noRead
 const readable = (agg: string) => !ir.aggregates[agg].read?.none;
@@ -227,16 +230,21 @@ const readRoles = (agg: string) => ir.aggregates[agg].read?.actors ?? external;
 for (const [agg, b] of Object.entries(routes.bases)) if (readable(agg)) h += `\tmux.HandleFunc(${q(`GET ${b}/{id}`)}, get${agg}(svc, c))\n`;
 for (const r of routes.views) h += `\tmux.HandleFunc(${q(`GET ${r.path}`)}, ${lower(r.view)}(svc, c))\n`;
 for (const r of routes.commands) h += `\tmux.HandleFunc(${q(`POST ${r.path}`)}, ${lower(r.cmd)}(svc, c))\n`;
-h += `\treturn mux\n}\n\n`;
+h += `}\n\n`;
 
+const W = ALLOWED ? 'r, svc, actor, ' : '';
 for (const agg of Object.keys(routes.bases)) {
-  h += `// write${agg} — представление с версией в ETag.\nfunc write${agg}(w http.ResponseWriter, code int, x *domain.${agg}) {\n\tw.Header().Set("ETag", specrt.ETag(x.Version))\n\tspecrt.WriteJSON(w, code, ${viewFn(agg)}(x))\n}\n\n`;
+  h += ALLOWED
+    ? `// write${agg} — представление с версией в ETag и командами, доступными участнику (allowed).\nfunc write${agg}(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.${agg}) {\n` +
+      `\tal, err := svc.Allowed${agg}(r.Context(), actor, x)\n\tif err != nil {\n\t\tspecrt.WriteError(w, err)\n\t\treturn\n\t}\n` +
+      `\tv := ${viewFn(agg)}(x)\n\tv.Allowed = al[0]\n\tw.Header().Set("ETag", specrt.ETag(x.Version))\n\tspecrt.WriteJSON(w, code, v)\n}\n\n`
+    : `// write${agg} — представление с версией в ETag.\nfunc write${agg}(w http.ResponseWriter, code int, x *domain.${agg}) {\n\tw.Header().Set("ETag", specrt.ETag(x.Version))\n\tspecrt.WriteJSON(w, code, ${viewFn(agg)}(x))\n}\n\n`;
   if (readable(agg))
     h += `// get${agg}: GET ${routes.bases[agg]}/{id} -> Read${agg}: правило чтения модели; чужой — 404, роль не та — 403.\n` +
       `func get${agg}(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
       `\t\tactor, err := c.who(r, ${readRoles(agg).map((x: string) => `domain.Role${x}`).join(', ')})\n\t\t${fail}` +
       `\t\tx, err := svc.Read${agg}(r.Context(), actor, r.PathValue("id"))\n\t\t${fail}` +
-      `\t\twrite${agg}(w, http.StatusOK, x)\n\t}\n}\n\n`;
+      `\t\twrite${agg}(w, ${W}http.StatusOK, x)\n\t}\n}\n\n`;
 }
 
 for (const r of routes.views)
@@ -245,7 +253,10 @@ for (const r of routes.views)
     `\t\tactor, err := c.who(r, ${roleList(ir.aggregates[r.agg].views[r.view].actors)})\n\t\t${fail}` +
     `\t\tin, err := ${lower(r.view)}Input(specrt.Query(r))\n\t\t${fail}` +
     `\t\txs, err := svc.${r.view}(r.Context(), actor, in)\n\t\t${fail}` +
-    `\t\tspecrt.WriteJSON(w, http.StatusOK, ${itemOf(r)}List{Items: specrt.Map(xs, ${viewFn(itemOf(r))})})\n\t}\n}\n\n`;
+    (ALLOWED && !ir.aggregates[r.agg].views[r.view].projection
+      ? `\t\titems := specrt.Map(xs, ${viewFn(r.agg)})\n\t\tal, err := svc.Allowed${r.agg}(r.Context(), actor, xs...)\n\t\t${fail}` +
+        `\t\tfor i := range items {\n\t\t\titems[i].Allowed = al[i]\n\t\t}\n\t\tspecrt.WriteJSON(w, http.StatusOK, ${r.agg}List{Items: items})\n\t}\n}\n\n`
+      : `\t\tspecrt.WriteJSON(w, http.StatusOK, ${itemOf(r)}List{Items: specrt.Map(xs, ${viewFn(itemOf(r))})})\n\t}\n}\n\n`);
 
 for (const r of routes.commands.filter(r => r.factory))
   h += `// ${lower(r.cmd)}: POST ${r.path} -> ${r.cmd} (создаёт ${r.agg}): 201, Location и представление созданного.\n` +
@@ -255,13 +266,13 @@ for (const r of routes.commands.filter(r => r.factory))
     `\t\tin, err := req.input()\n\t\t${fail}` +
     `\t\tout, err := svc.${r.cmd}(r.Context(), actor, in)\n\t\t${fail}` +
     `\t\tid := out.Created[0].ID\n\t\tx, err := svc.Get${r.agg}(r.Context(), id)\n\t\t${fail}` +
-    `\t\tw.Header().Set("Location", ${q(routes.bases[r.agg] + '/')}+id)\n\t\twrite${r.agg}(w, http.StatusCreated, x)\n\t}\n}\n\n`;
+    `\t\tw.Header().Set("Location", ${q(routes.bases[r.agg] + '/')}+id)\n\t\twrite${r.agg}(w, ${W}http.StatusCreated, x)\n\t}\n}\n\n`;
 
 for (const r of routes.commands.filter(r => !r.factory)) {
   const answer = r.creates
     ? `\t\t// создан агрегат — 201, Location и его представление; иначе — ${view(r.agg)} после команды\n` +
       `\t\tif cid, ok := out.CreatedOf(${q(r.creates)}); ok {\n\t\t\tn, err := svc.Get${r.creates}(r.Context(), cid)\n\t\t\t${fail.replace(/\n\t\t/g, '\n\t\t\t')}` +
-      `\t\t\tw.Header().Set("Location", ${q(routes.bases[r.creates] + '/')}+cid)\n\t\t\twrite${r.creates}(w, http.StatusCreated, n)\n\t\t\treturn\n\t\t}\n`
+      `\t\t\tw.Header().Set("Location", ${q(routes.bases[r.creates] + '/')}+cid)\n\t\t\twrite${r.creates}(w, ${W}http.StatusCreated, n)\n\t\t\treturn\n\t\t}\n`
     : '';
   h += `// ${lower(r.cmd)}: POST ${r.path} -> ${r.cmd}.\n` +
     `func ${lower(r.cmd)}(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
@@ -273,7 +284,7 @@ for (const r of routes.commands.filter(r => !r.factory)) {
     `\t\t${r.creates ? 'out' : '_'}, err ${r.creates ? ':=' : '='} svc.${r.cmd}(r.Context(), actor, id, in, opts...)\n\t\t${fail}` +
     answer +
     `\t\tx, err := svc.Get${r.agg}(r.Context(), id)\n\t\t${fail}` +
-    `\t\twrite${r.agg}(w, http.StatusOK, x)\n\t}\n}\n\n`;
+    `\t\twrite${r.agg}(w, ${W}http.StatusOK, x)\n\t}\n}\n\n`;
 }
 
 // ---------- OpenAPI ----------
@@ -285,6 +296,13 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
   const o: any = objectOf(a.fields, [...Object.keys(a.fields), ...Object.keys(a.derived ?? {})]);
   for (const [d, e] of Object.entries<string>(a.derived ?? {}))
     o.properties[d] = { ...tSchema(cg.translate(e, { self: { go: 'x', type: { k: 'model', name } } }).type), readOnly: true, description: `вычисляемое: ${e}` };
+  if (ALLOWED) {
+    const cmds = allowedPlan(ir, routes, name).map(p => p.cmd);
+    o.properties.allowed = { type: 'array', readOnly: true, uniqueItems: true,
+      items: cmds.length ? { type: 'string', enum: cmds } : { type: 'string' }, ...(cmds.length ? {} : { maxItems: 0 }),
+      description: 'команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)' };
+    o.required = [...(o.required ?? []), 'allowed'];
+  }
   schemas[view(name)] = o;
 }
 for (const r of routes.commands) {

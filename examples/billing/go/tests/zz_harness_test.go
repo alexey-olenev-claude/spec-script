@@ -219,6 +219,28 @@ func (h *harness) httpErr(what string, rec *httptest.ResponseRecorder) error {
 	return err
 }
 
+// allowedOf — команды, которые участник может вызвать (Service.Allowed…), до команды сценария.
+func (h *harness) allowedOf(f func() ([][]string, error)) []string {
+	h.t.Helper()
+	xs, err := f()
+	if err != nil {
+		h.t.Fatalf("allowed: %v", err)
+	}
+	return xs[0]
+}
+
+// allowedAgrees — allowed согласован с командой: прошла — была в списке; deny (роль или статус не те) — не было.
+func (h *harness) allowedAgrees(cmd string, allowed []string, err error, deny bool) {
+	h.t.Helper()
+	in := slices.Contains(allowed, cmd)
+	if err == nil && !in {
+		h.t.Errorf("allowed: команда %s прошла, но её нет в списке %v", cmd, allowed)
+	}
+	if deny && in {
+		h.t.Errorf("allowed: %s в списке %v, хотя роль или статус её запрещают", cmd, allowed)
+	}
+}
+
 // patch накладывает JSON поверх структуры (null обнуляет поле).
 func (h *harness) patch(x any, s string) {
 	h.t.Helper()

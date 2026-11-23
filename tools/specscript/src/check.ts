@@ -201,7 +201,7 @@ function run(world: World, type: string, id: string | undefined, cmdName: string
   // эффекты считаются по состоянию до команды
   // необязательное поле из необязательного значения (input.x, где x не передан) — поля нет, как nil в Go
   const optValue = (f: string, e: string) => {
-    try { return celValue(e, c); } catch (err: any) {
+    try { return celValue(e, c) ?? undefined; } catch (err: any) {   // null — «нет значения», как отсутствующее поле
       if (agg.fields[f]?.optional && /^[\w.]+$/.test(e) && /No such key/.test(String(err?.message))) return undefined;
       throw err;
     }

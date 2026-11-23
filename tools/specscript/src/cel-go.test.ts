@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createCelGo, pascal, relScope, type Scope } from './cel-go.ts';
+import { createCelGo, pascal, relScope, guaranteedHas, type Scope } from './cel-go.ts';
 
 const ir = {
   aggregates: { A: { fields: { due: { type: 'plainDate', optional: true }, last: { type: 'plainDate', optional: true }, n: { type: 'int' } }, derived: {} } },
@@ -152,4 +152,20 @@ test('необязательный @ref-поле: связь — только п
   assert.equal(cg8.translate("has(self.materialId) ? mat.text : ''", sc).code,
     'func() string { if x.MaterialID != nil { return mat.Text }; return "" }()');
   assert.throws(() => cg8.translate("mat.text", sc), (e: Error) => e.message.includes('только под has(self.materialId)'));
+});
+
+test('null — «нет значения» только для необязательного', () => {
+  const ir9 = { aggregates: { H: { fields: { a: { type: 'string', optional: true }, b: { type: 'string' } } } }, enums: {}, types: {} };
+  const cg9 = createCelGo(ir9, pascal);
+  const sc: Scope = { self: { go: 'x', type: { k: 'model', name: 'H' } } };
+  const t = cg9.translate('null', sc, cg9.fromField(ir9.aggregates.H.fields.a));
+  assert.equal(t.code, 'nil');
+  assert.throws(() => cg9.translate('null', sc, cg9.fromField(ir9.aggregates.H.fields.b)), (e: Error) => e.message.includes('только для необязательного'));
+  assert.throws(() => cg9.translate("self.a == null", sc), (e: Error) => e.message.includes('!has'));
+});
+
+test('guaranteedHas: has() конъюнктом верхнего уровня', () => {
+  assert.deepEqual([...guaranteedHas('self.published && has(self.schoolTaskId)')], ['self.schoolTaskId']);
+  assert.deepEqual([...guaranteedHas('self.published || has(self.schoolTaskId)')], []);
+  assert.deepEqual([...guaranteedHas('has(input.prevId)')], ['input.prevId']);
 });

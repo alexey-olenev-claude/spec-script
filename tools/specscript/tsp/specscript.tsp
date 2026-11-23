@@ -46,8 +46,10 @@ extern dec sampleFor(target: Model, state: EnumMember, value: valueof unknown);
  * на параметре команды, фабрики или представления — агрегат по id из параметра: читается в той же транзакции
  * до проверок @guard; нет такого — NotFound (HTTP 404; в сценарии then: { error: NotFound }).
  * Необязательный параметр команды (`previousId?: string`) — связь есть, только если он передан: в CEL — только под
- * has(input.previousId) (`!has(input.previousId) || previous.childId == input.childId`); invokes по ней нельзя.
- * Связь по параметру годится и для invokes ("file.Detach").
+ * has(input.previousId) (`!has(input.previousId) || previous.childId == input.childId`). Так же необязательное поле
+ * (`@ref(SchoolTask, "school") schoolTaskId?: string`) — под has(self.schoolTaskId).
+ * Связь по параметру годится и для invokes ("file.Detach"); необязательная — только в ветке, где when гарантирует
+ * значение: has(...) условием через && (`when: "self.published && has(self.schoolTaskId)"`).
  */
 extern dec ref(target: ModelProperty, aggregate: Model, name: valueof string);
 
@@ -165,6 +167,7 @@ extern dec creates(target: Operation, aggregate: Model, state: EnumMember, opts:
  * emits — события о самом агрегате, creates.emits — о созданном. Поля события заполняются по имени:
  * <агрегат>Id — ID, иначе поле агрегата после команды (в том числе вычисляемое), иначе параметр команды.
  * set — формальные эффекты: значения считаются по состоянию ДО команды и записываются в self.
+ * Очистить необязательное поле — "null" («нет значения»): set: #{ homeworkId: "null" }; у обязательного поля — ошибка.
  * Литерал структуры — по типу поля: attachments: "self.attachments + [{'id': input.fileId, 'name': input.name}]".
  * invokes — команда связанного агрегата (связь поля или @ref-параметра) в той же транзакции; списком — несколько
  * по порядку: invokes: #[#{ command: "stage.Count" }, #{ command: "kid.Notify", args: #{ text: "self.title" } }].

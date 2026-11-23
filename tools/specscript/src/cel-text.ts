@@ -93,6 +93,7 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
       case 'value':
         if (typeof n.args === 'string') return value(n.args, w);
         if (typeof n.args === 'boolean') return n.args ? 'да' : 'нет';
+        if (n.args === null) return 'нет значения';
         return String(n.args);
       case 'id': return lambdaVars.has(n.args) && named ? `*${n.args}*` : manyRel(n)?.text ?? n.args;
       case '.': return `${go(n.args[0], 7)}.\`${n.args[1]}\``;   // поле не по пути (xs[0].name)

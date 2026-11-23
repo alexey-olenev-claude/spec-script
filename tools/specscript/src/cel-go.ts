@@ -41,6 +41,23 @@ export function relScope(agg: any, aggName: string, cmd?: any): Scope {
   return sc;
 }
 
+// Что гарантирует условие ветки: has(self.<поле>) / has(input.<параметр>) — конъюнкты верхнего уровня (a && has(...) && b).
+export function guaranteedHas(when: string | undefined): Set<string> {
+  const out = new Set<string>();
+  if (!when) return out;
+  let ast: any;
+  try { ast = parse(when).ast; } catch { return out; }
+  const walk = (n: any) => {
+    if (n?.op === '&&') return n.args.forEach(walk);
+    if (n?.op === 'call' && n.args[0] === 'has') {
+      const f = n.args[1]?.[0];
+      if (f?.op === '.' && f.args[0]?.op === 'id') out.add(`${f.args[0].args}.${f.args[1]}`);
+    }
+  };
+  walk(ast);
+  return out;
+}
+
 // Методы строк: число аргументов, тип результата, функция Go. Семантика — как в симуляторе (lib.ts).
 const RTP = 'specrt';
 const STRING_METHODS: Record<string, [number, T, string]> = {
@@ -214,6 +231,7 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
           if (typeof n.args === 'bigint') return { code: n.args.toString(), type: INT };
           if (typeof n.args === 'string') return { code: JSON.stringify(n.args), type: STR };
           if (typeof n.args === 'boolean') return { code: String(n.args), type: BOOL };
+          if (n.args === null) return fail(`null — только целиком как значение необязательного поля (set: { поле: "null" }); проверка «нет значения» — !has(...)`);
           return fail(`литерал ${String(n.args)} не поддержан (деньги — целые числа)`);
         case 'id':
         {
@@ -398,6 +416,11 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
 
     let ast: any;
     try { ast = parse(expr).ast; } catch (e: any) { fail(`синтаксис: ${e.message.split('\n')[0]}`); }
+    // null — «нет значения»: только целиком как значение необязательного поля (set, аргумент необязательного параметра)
+    if (ast?.op === 'value' && ast.args === null) {
+      if (want?.k === 'ptr') return { code: 'nil', type: want };
+      fail(`null — только для необязательного поля или параметра («нет значения»)`);
+    }
     return typed(ast, want?.k === 'ptr' ? want.of : want);
   }
 

@@ -2,7 +2,7 @@
 // Используется дважды: в $onValidate библиотеки (ошибки в редакторе) и в tsp-to-ir.ts (запись IR).
 
 import { isErrorModel, getDoc, type Program, type Model, type Type, type Operation } from '@typespec/compiler';
-import { createCelGo, pascal, withInputs, relScope, relsOf, readScope, type Scope, type T } from './cel-go.ts';
+import { createCelGo, pascal, withInputs, relScope, relsOf, readScope, guaranteedHas, type Scope, type T } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { storageIR } from './storage-ir.ts';
 
@@ -251,7 +251,9 @@ export function buildIR(program: Program, source = 'tsp') {
             if (!inv.relation || !inv.command) { report(`${where}: invokes — "связь.Команда"`, branchNode(b)); continue; }
             const rel = { ...(agg.relations ?? {}), ...(cmd.relations ?? {}) }[inv.relation];
             if (!rel) report(`${where}: нет связи «${inv.relation}»`, branchNode(b));
-            else if (rel.optional) report(`${where}: invokes «${inv.relation}» — необязательная связь: вызов только по обязательному @ref`, branchNode(b));
+            // необязательная связь — только если when ветки гарантирует значение: has(self.<поле>) / has(input.<параметр>)
+            else if (rel.optional && !guaranteedHas(b.when).has(rel.param ? `input.${rel.param}` : `self.${rel.field}`))
+              report(`${where}: invokes «${inv.relation}» — необязательная связь: добавьте ${rel.param ? `has(input.${rel.param})` : `has(self.${rel.field})`} в when ветки (условием через &&)`, branchNode(b));
           }
           b._node = branchNode(b);
         }

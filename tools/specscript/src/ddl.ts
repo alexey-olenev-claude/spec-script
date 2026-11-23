@@ -3,16 +3,25 @@
 
 import type { Column, Table, Rel } from './rel.ts';
 
+// Зарезервированные слова Postgres (reserved, в том числе «can be function or type»): имя колонки — в кавычках.
+// Имя поля — бизнесовое («from», «order», «user» читаются естественно), поэтому не запрещается, а квотируется.
+const RESERVED = new Set(('all analyse analyze and any array as asc asymmetric authorization binary both case cast check collate collation column ' +
+  'concurrently constraint create cross current_catalog current_date current_role current_schema current_time current_timestamp current_user ' +
+  'default deferrable desc distinct do else end except false fetch for foreign freeze from full grant group having ilike in initially inner ' +
+  'intersect into is isnull join lateral leading left like limit localtime localtimestamp natural not notnull null offset on only or order ' +
+  'outer overlaps placing primary references returning right select session_user similar some symmetric system_user table tablesample then ' +
+  'to trailing true union unique user using variadic verbose when where window with').split(' '));
+export const qid = (n: string) => (RESERVED.has(n) ? `"${n}"` : n);
 export const sqlType = (c: Column) => (c.kind === 'int' ? 'integer' : c.kind);
 export const checkName = (t: string, c: string) => `${t}_${c}_check`;
 export const fkName = (t: string, c: string) => `${t}_${c}_fk`;
 export const indexName = (t: string, cols: string[]) => `${t}_${cols.join('_')}_idx`;
 export const uniqueName = (t: string, cols: string[]) => `${t}_${cols.join('_')}_key`;
-export const createUnique = (t: string, cols: string[]) => `CREATE UNIQUE INDEX ${uniqueName(t, cols)} ON ${t} (${cols.join(', ')});`;
-export const checkExpr = (c: Column) => `${c.name} IN (${c.check!.map(v => `'${v}'`).join(', ')})`;
+export const createUnique = (t: string, cols: string[]) => `CREATE UNIQUE INDEX ${uniqueName(t, cols)} ON ${t} (${cols.map(qid).join(', ')});`;
+export const checkExpr = (c: Column) => `${qid(c.name)} IN (${c.check!.map(v => `'${v}'`).join(', ')})`;
 
 export const colDDL = (t: string, c: Column, pk = false) =>
-  `${c.name} ${sqlType(c)}${pk ? ' PRIMARY KEY' : c.nullable ? '' : ' NOT NULL'}` +
+  `${qid(c.name)} ${sqlType(c)}${pk ? ' PRIMARY KEY' : c.nullable ? '' : ' NOT NULL'}` +
   (c.default !== undefined ? ` DEFAULT ${c.default}` : '') +
   (c.check ? ` CONSTRAINT ${checkName(t, c.name)} CHECK (${checkExpr(c)})` : '');
 
@@ -31,9 +40,9 @@ export function createTable(rel: Rel, t: Table): string {
   return `CREATE TABLE ${t.name} (\n${lines.map(l => '  ' + l).join(',\n')}\n);`;
 }
 
-export const createIndex = (t: string, cols: string[]) => `CREATE INDEX ${indexName(t, cols)} ON ${t} (${cols.join(', ')});`;
+export const createIndex = (t: string, cols: string[]) => `CREATE INDEX ${indexName(t, cols)} ON ${t} (${cols.map(qid).join(', ')});`;
 export const addFK = (t: string, c: Column) =>
-  `ALTER TABLE ${t} ADD CONSTRAINT ${fkName(t, c.name)} FOREIGN KEY (${c.name}) REFERENCES ${c.references}(id) DEFERRABLE INITIALLY DEFERRED;`;
+  `ALTER TABLE ${t} ADD CONSTRAINT ${fkName(t, c.name)} FOREIGN KEY (${qid(c.name)}) REFERENCES ${c.references}(id) DEFERRABLE INITIALLY DEFERRED;`;
 
 export const OUTBOX = `CREATE TABLE outbox (\n  id bigserial PRIMARY KEY,\n  name text NOT NULL,\n  aggregate text NOT NULL,\n  aggregate_id text NOT NULL,\n  data jsonb NOT NULL,\n  created_at timestamptz NOT NULL DEFAULT now()\n);`;
 

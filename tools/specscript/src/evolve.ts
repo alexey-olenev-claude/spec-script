@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import type { Column, Rel, Table } from './rel.ts';
-import { addFK, checkExpr, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName } from './ddl.ts';
+import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName } from './ddl.ts';
 
 export type Decisions = {
   rename?: Record<string, string>;                    // "Агрегат": "Новое" | "Агрегат.поле[.поле]": "новоеИмя"
@@ -111,44 +111,44 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
     for (const c of t.columns) {
       const k = `${key}.${colKey(c)}`, oc2 = oldCols.get(colKey(c));
       if (!oc2) {
-        if (c.default !== undefined || c.nullable) B.add.push(`ALTER TABLE ${t.name} ADD COLUMN ${c.name} ${sqlType(c)}${c.default !== undefined ? ` NOT NULL DEFAULT ${c.default}` : ''};`);
+        if (c.default !== undefined || c.nullable) B.add.push(`ALTER TABLE ${t.name} ADD COLUMN ${qid(c.name)} ${sqlType(c)}${c.default !== undefined ? ` NOT NULL DEFAULT ${c.default}` : ''};`);
         else {
           const v = want('backfill', k);
           if (v === undefined) { problems.push(`новое обязательное поле ${k}: какое значение у существующих записей? → backfill: { ${k}: <SQL>${c.json ? `, например "'[]'"` : ''} }`); skipped.add(`${t.name}.${c.name}`); continue; }
-          B.add.push(`ALTER TABLE ${t.name} ADD COLUMN ${c.name} ${sqlType(c)};`);
-          B.data.push(`UPDATE ${t.name} SET ${c.name} = ${v};`);
-          B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${c.name} SET NOT NULL;`);
+          B.add.push(`ALTER TABLE ${t.name} ADD COLUMN ${qid(c.name)} ${sqlType(c)};`);
+          B.data.push(`UPDATE ${t.name} SET ${qid(c.name)} = ${v};`);
+          B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} SET NOT NULL;`);
         }
         continue;
       }
       oldCols.delete(colKey(c));
-      if (oc2.name !== c.name) B.rename.push(`ALTER TABLE ${t.name} RENAME COLUMN ${oc2.name} TO ${c.name};`);
+      if (oc2.name !== c.name) B.rename.push(`ALTER TABLE ${t.name} RENAME COLUMN ${qid(oc2.name)} TO ${qid(c.name)};`);
       if (oc2.kind !== c.kind) {
         const u = want('convert', k);
         if (u === undefined) problems.push(`${k}: тип ${oc2.kind} -> ${c.kind} — как преобразовать данные? → convert: { ${k}: <выражение USING> }`);
-        else B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${c.name} TYPE ${sqlType(c)} USING ${u};`);
+        else B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} TYPE ${sqlType(c)} USING ${u};`);
       }
       if (oc2.nullable && !c.nullable) {
         const v = want('backfill', k);
         if (v === undefined) problems.push(`${k} стало обязательным: какое значение там, где его нет? → backfill: { ${k}: <SQL> }`);
-        else { B.data.push(`UPDATE ${t.name} SET ${c.name} = ${v} WHERE ${c.name} IS NULL;`); B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${c.name} SET NOT NULL;`); }
+        else { B.data.push(`UPDATE ${t.name} SET ${qid(c.name)} = ${v} WHERE ${qid(c.name)} IS NULL;`); B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} SET NOT NULL;`); }
       }
-      if (!oc2.nullable && c.nullable) B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${c.name} DROP NOT NULL;`);
-      if (oc2.default !== c.default) B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${c.name} ${c.default !== undefined ? `SET DEFAULT ${c.default}` : 'DROP DEFAULT'};`);
+      if (!oc2.nullable && c.nullable) B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} DROP NOT NULL;`);
+      if (oc2.default !== c.default) B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} ${c.default !== undefined ? `SET DEFAULT ${c.default}` : 'DROP DEFAULT'};`);
       const gone = (oc2.check ?? []).filter(v => c.check && !c.check.includes(v));
       if (gone.length) {
         const m = want('enum', k) ?? {};
         for (const v of gone) {
           if (m[v] === undefined) problems.push(`${k}: значение ${v} удалено — чем заменить его в существующих записях? → enum: { ${k}: { ${v}: <значение> } }`);
           else if (!c.check!.includes(m[v])) problems.push(`${k}: ${v} -> ${m[v]} — значения ${m[v]} нет в списке`);
-          else B.data.push(`UPDATE ${t.name} SET ${c.name} = '${m[v]}' WHERE ${c.name} = '${v}';`);
+          else B.data.push(`UPDATE ${t.name} SET ${qid(c.name)} = '${m[v]}' WHERE ${qid(c.name)} = '${v}';`);
         }
       }
     }
     for (const [ck, c] of oldCols) {
       const k = `${key}.${ck}`;
       if (!allowDrop(k)) problems.push(`поле ${k} удалено — данные колонки ${ot.name}.${c.name} пропадут; если так и нужно → drop: [${k}] (если переименовано → rename)`);
-      else B.removeCols.push(`ALTER TABLE ${t.name} DROP COLUMN ${c.name};`);
+      else B.removeCols.push(`ALTER TABLE ${t.name} DROP COLUMN ${qid(c.name)};`);
     }
   }
   for (const [key, ot] of oldBy) if (!curBy.has(key)) {

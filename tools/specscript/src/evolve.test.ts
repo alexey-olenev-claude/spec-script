@@ -227,3 +227,10 @@ test('миграции impl/: свои таблицы можно, таблицы
     ['migrations/0009_auth.sql: таблица children — из модели; миграции impl/ ведут только свои таблицы (модель — specscript evolve)']);
   assert.deepEqual(implProblems([{ name: '0009_auth.sql', sql: '-- impl:\nCREATE TABLE auth_x (a int);' }], rel), []);
 });
+
+test('имя колонки — зарезервированное слово Postgres: в кавычках', () => {
+  const r = change(r => table(r, 'invoices').columns.push({ name: 'from', path: ['from'], kind: 'text', nullable: true, check: ['Parent', 'Child'] } as any));
+  const { sql } = planSchema(base, r, {});
+  has(sql, 'ALTER TABLE invoices ADD COLUMN "from" text;');
+  has(sql, `ALTER TABLE invoices ADD CONSTRAINT invoices_from_check CHECK ("from" IN ('Parent', 'Child'));`);
+});

@@ -468,9 +468,12 @@ for (const [name, a] of aggs) {
     for (const g of v.guards ?? []) s += `\t\t// ${g.expr}\n\t\tif !(${boolExpr(g.expr, gscope)}) {\n\t\t\treturn Err${g.error}\n\t\t}\n`;
     s += `\t\txs, err := ${repo(name)}.${vn}(ctx, in)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n`;
     s += `\t\tvar picked []*${T}\n`;
+    // загрузчики связей (кеш по id) — один раз на выборку: общие для фильтра и проекции
+    const pf = (v.projection?.fields ?? {}) as Record<string, string>;
+    s += readLoads([v.filter ?? '', ...Object.values(pf)].join(' '), '\t\t\t').pre.replace(/^\t/gm, '');
     if (v.filter) {
       const L = readLoads(v.filter, '\t\t\t');
-      s += L.pre.replace(/^\t/gm, '') + `\t\tfor _, x := range xs {\n` + L.per;
+      s += `\t\tfor _, x := range xs {\n` + L.per;
       s += `\t\t\t// ${v.filter}\n\t\t\tif ${boolExpr(v.filter, { ...base, ...L.scope })} {\n\t\t\t\tpicked = append(picked, x)\n\t\t\t}\n\t\t}\n`;
     } else s += `\t\tpicked = xs\n`;
     const cmpOf = (f: string, x: string, y: string) => a.fields[f].type === 'boolean' ? `${RT}.CompareBool(${x}.${pascal(f)}, ${y}.${pascal(f)})` : `cmp.Compare(${x}.${pascal(f)}, ${y}.${pascal(f)})`;
@@ -479,10 +482,10 @@ for (const [name, a] of aggs) {
     s += `\t\t\treturn cmp.Compare(a.ID, b.ID)\n\t\t})\n`;
     if (P) {
       // проекция: поля по агрегату после фильтра и порядка
-      const pf = v.projection.fields as Record<string, string>, pm = ir.types[P];
+      const pm = ir.types[P];
       const L = readLoads(Object.values(pf).join(' '), '\t\t\t');
       const sc: Scope = { ...base, ...L.scope };
-      s += L.pre.replace(/^\t/gm, '') + `\t\tfor _, x := range picked {\n` + L.per;
+      s += `\t\tfor _, x := range picked {\n` + L.per;
       s += `\t\t\tres = append(res, ${P}{\n`;
       for (const [f, e] of Object.entries(pf)) {
         const want = cg.fromField(pm[f]), t = cg.translate(e, sc, want);

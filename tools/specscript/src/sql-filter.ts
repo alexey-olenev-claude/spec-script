@@ -7,6 +7,7 @@
 
 import { parse } from '@marcbachmann/cel-js';
 import type { Table } from './rel.ts';
+import { qid } from './ddl.ts';
 
 export type SqlFilter = { where: string[]; args: string[] };   // args — выражения Go ($1, $2, … по порядку)
 
@@ -22,7 +23,7 @@ export function sqlFilter(expr: string | undefined, aggName: string, ir: any, ta
     const f = a.fields[n.args[1]];
     if (!f || f.optional || f.type === 'list' || f.type === 'model') return;
     const c = table.columns.find(c => c.path.length === 1 && c.path[0] === n.args[1] && !c.json && c.default === undefined && !c.nullable);
-    return c && { name: c.name, kind: c.kind, enum: c.enum };
+    return c && { name: qid(c.name), kind: c.kind, enum: c.enum };
   };
 
   // значение для сравнения с колонкой: параметр представления или литерал

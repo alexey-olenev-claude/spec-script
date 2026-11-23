@@ -445,11 +445,16 @@ export function buildIR(program: Program, source = 'tsp') {
       for (const [vName, v] of Object.entries<any>(a.views ?? {})) {
         const op = viewOps.get(`${aName}.${vName}`)!;
         const base: Scope = { input: { go: 'in', type: { k: 'model', name: `${vName}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
+        // связь параметра выборки (@ref на параметре) — только в @guard: в фильтре и проекции — связи агрегата
+        const paramRel = (m: string) => {
+          const n = m.match(/неизвестная переменная «(\w+)»/)?.[1];
+          return n && v.relations?.[n] ? `${aName}.${vName}: связь параметра «${n}» доступна только в @guard выборки; в @filter/@project — связи агрегата (self.<поле> или его @ref)` : m;
+        };
         const check = (expr: string, scope: Scope, node: any) => {
           try {
             const t = cg.translate(expr, scope);
             if (t.type.k !== 'bool') report(`CEL «${expr}»: ожидался bool, получено ${cg.goOf(t.type)}`, node);
-          } catch (e: any) { report(e.message.includes('неизвестная переменная «self»') ? `${aName}.${vName}: в @guard представления нет self — проверка до выборки (условие на агрегаты — в @filter)` : e.message, node); }
+          } catch (e: any) { report(e.message.includes('неизвестная переменная «self»') ? `${aName}.${vName}: в @guard представления нет self — проверка до выборки (условие на агрегаты — в @filter)` : paramRel(e.message), node); }
         };
         // guard: связи параметров; filter: сам агрегат и его связи
         for (const g of v.guards ?? []) check(g.expr, { ...base, ...relScope({}, '', v) }, decNode(op, 'guard', ([e]) => e === g.expr));
@@ -464,7 +469,7 @@ export function buildIR(program: Program, source = 'tsp') {
               const t = cg.translate(e, itemScope, cg.fromField(pm[f]));
               if (cg.goOf(t.type) !== cg.goOf(cg.fromField(pm[f])) && '*' + cg.goOf(t.type) !== cg.goOf(cg.fromField(pm[f])))
                 report(`CEL «${e}»: ожидался ${cg.goOf(cg.fromField(pm[f]))} (${v.projection.model}.${f}), получено ${cg.goOf(t.type)}`, decNode(op, 'project'));
-            } catch (x: any) { report(x.message, decNode(op, 'project')); }
+            } catch (x: any) { report(paramRel(x.message), decNode(op, 'project')); }
           }
           for (const [f, fd] of Object.entries<any>(pm)) if (!fd.optional && !(f in v.projection.fields)) report(`${aName}.${vName}: @project — нет поля «${f}» проекции ${v.projection.model}`, decNode(op, 'project'));
         }

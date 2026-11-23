@@ -13,7 +13,7 @@ import { pascal, goEnum } from './cel-go.ts';
 import { writeTemplates } from './templates.ts';
 import { buildRel, loadProfile, projectOf, RUNTIME, type Column, type Table } from './rel.ts';
 const MOD = projectOf().module;
-import { schemaSQL, uniqueName } from './ddl.ts';
+import { schemaSQL, uniqueName, qid } from './ddl.ts';
 import { sqlFilter } from './sql-filter.ts';
 import { IMPL_MARK, implTables } from './evolve.ts';
 
@@ -102,7 +102,7 @@ function lowerFirst(s: string) { return s[0].toLowerCase() + s.slice(1); }
 
 // ---------- хранилище ----------
 const allCols = (t: Table) => [
-  ...(t.role === 'list' ? [t.parentColumn!, 'pos'] : []), ...mapped(t).map(c => c.name), ...(t.role === 'root' ? ['version'] : []),
+  ...(t.role === 'list' ? [t.parentColumn!, 'pos'] : []), ...mapped(t).map(c => qid(c.name)), ...(t.role === 'root' ? ['version'] : []),
 ];
 const allGo = (t: Table) => [
   ...(t.role === 'list' ? [goName(t.parentColumn!), 'Pos'] : []), ...mapped(t).map(c => goName(c.name)), ...(t.role === 'root' ? ['Version'] : []),
@@ -143,7 +143,7 @@ for (const t of roots) {
   for (const f of backs) {
     const col = t.columns.find(c => c.path.length === 1 && c.path[0] === f && !c.json);
     const lt = listsOf(A).find(l => l.field === f);
-    const sql = col ? `SELECT id FROM ${t.name} WHERE ${col.name} = $1 ORDER BY id`
+    const sql = col ? `SELECT id FROM ${t.name} WHERE ${qid(col.name)} = $1 ORDER BY id`
       : lt ? `SELECT DISTINCT ${lt.parentColumn} FROM ${lt.name} WHERE value = $1 ORDER BY ${lt.parentColumn}` : undefined;
     if (!sql) throw new Error(`${A}.${f}: @hasMany по полю в jsonb не поддержан — храните его колонкой или дочерней таблицей`);
     st += `func (r ${R}) By${pascal(f)}(ctx context.Context, id string) ([]domain.${A}, error) {\n\txs, err := r.list(ctx, ${q(sql)}, id)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tout := make([]domain.${A}, 0, len(xs))\n\tfor _, x := range xs {\n\t\tout = append(out, *x)\n\t}\n\treturn out, nil\n}\n\n`;
@@ -155,14 +155,14 @@ for (const t of roots) {
   // Save
   st += `// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.\nfunc (r ${R}) Save(ctx context.Context, x *domain.${A}) error {\n`;
   st += `\trow${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;
-  const set = nonId.map((c, i) => `${c.name} = $${i + 2}`).join(', ');
+  const set = nonId.map((c, i) => `${qid(c.name)} = $${i + 2}`).join(', ');
   st += `\ttag, err := r.t.tx.Exec(ctx, ${q(`UPDATE ${t.name} SET ${set}, version = version + 1 WHERE id = $1 AND version = $${nonId.length + 2}`)}, row.ID, ${nonId.map(c => `row.${goName(c.name)}`).join(', ')}, x.Version)\n`;
   st += `\tif err != nil {\n\t\treturn pgErr(err)\n\t}\n\tif tag.RowsAffected() == 0 {\n\t\treturn specrt.ErrConflict\n\t}\n\tx.Version++\n`;
   for (const l of lists) st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`DELETE FROM ${l.name} WHERE ${l.parentColumn} = $1`)}, x.ID); err != nil {\n\t\treturn err\n\t}\n`;
   st += `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')})\n}\n\n`;
   // Create
   st += `func (r ${R}) Create(ctx context.Context, x *domain.${A}) error {\n\trow${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;
-  st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`INSERT INTO ${t.name} (${mapped(t).map(c => c.name).join(', ')}, version) VALUES (${params(mapped(t).length + 1)})`)}, ${mapped(t).map(c => `row.${goName(c.name)}`).join(', ')}, row.Version); err != nil {\n\t\treturn pgErr(err)\n\t}\n`;
+  st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`INSERT INTO ${t.name} (${mapped(t).map(c => qid(c.name)).join(', ')}, version) VALUES (${params(mapped(t).length + 1)})`)}, ${mapped(t).map(c => `row.${goName(c.name)}`).join(', ')}, row.Version); err != nil {\n\t\treturn pgErr(err)\n\t}\n`;
   st += `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')})\n}\n\n`;
   // дочерние строки
   st += `func insert${A}Lists(ctx context.Context, tx pgx.Tx${lists.map(l => `, ${lowerFirst(pascal(l.field!))} []${rowType(l)}`).join('')}) error {\n`;

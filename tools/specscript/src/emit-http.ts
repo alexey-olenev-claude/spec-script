@@ -307,7 +307,17 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
 }
 for (const r of routes.commands) {
   const ps = ir.aggregates[r.agg].commands[r.cmd].params;
-  schemas[`${r.cmd}Request`] = objectOf(ps, Object.entries<any>(ps).filter(([, f]) => !f.optional && f.type !== 'boolean').map(([n]) => n));
+  const req: any = objectOf(ps, Object.entries<any>(ps).filter(([, f]) => !f.optional && f.type !== 'boolean').map(([n]) => n));
+  // ограничения параметров (@nonEmpty, @atMost, …) — в схеме: клиент может проверить до отправки; отказ сервера — ошибка модели (422)
+  for (const [n, f] of Object.entries<any>(ps)) for (const ch of f.checks ?? []) {
+    const sp = req.properties[n], str = f.type === 'string', list = f.type === 'list';
+    if (ch.kind === 'nonEmpty') sp[list ? 'minItems' : 'minLength'] = 1;
+    else if (ch.kind === 'atMost') sp[list ? 'maxItems' : str ? 'maxLength' : 'maximum'] = ch.value;
+    else if (ch.kind === 'atLeast') sp[list ? 'minItems' : str ? 'minLength' : 'minimum'] = ch.value;
+    else if (ch.kind === 'matches') (list ? sp.items : sp).pattern = ch.value;
+    else if (ch.kind === 'oneOf') sp.enum = ch.value;
+  }
+  schemas[`${r.cmd}Request`] = req;
 }
 schemas.Error = {
   type: 'object', required: ['error'],

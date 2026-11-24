@@ -28,6 +28,8 @@ const push = (ctx, name, target, value) => {
   m.set(target, [value, ...(m.get(target) ?? [])]);
 };
 
+const num = n => Number(n?.asNumber?.() ?? n);
+
 export const $decorators = {
   SpecScript: {
     aggregate: set('aggregate'),
@@ -43,6 +45,12 @@ export const $decorators = {
     terminalError: (ctx, t, error) => ctx.program.stateMap(key('terminalError')).set(t, error),
     invariant: (ctx, t, id, expr) => push(ctx, 'invariant', t, { id, expr }),
     derived: (ctx, t, name, expr, label) => push(ctx, 'derived', t, { name, expr, label }),
+    rule: (ctx, t, name, expr, label) => push(ctx, 'rule', t, { name, expr, label }),
+    nonEmpty: (ctx, t, error) => push(ctx, 'paramCheck', t, { kind: 'nonEmpty', error }),
+    atMost: (ctx, t, n, error) => push(ctx, 'paramCheck', t, { kind: 'atMost', value: num(n), error }),
+    atLeast: (ctx, t, n, error) => push(ctx, 'paramCheck', t, { kind: 'atLeast', value: num(n), error }),
+    matches: (ctx, t, pattern, error) => push(ctx, 'paramCheck', t, { kind: 'matches', value: pattern, error }),
+    oneOf: (ctx, t, values, error) => push(ctx, 'paramCheck', t, { kind: 'oneOf', value: values, error }),
     label: (ctx, t, name) => ctx.program.stateMap(key('label')).set(t, name),
     sample: (ctx, t, value) => ctx.program.stateMap(key('sample')).set(t, value),
     sampleFor: (ctx, t, state, value) => push(ctx, 'sampleFor', t, { state, value }),

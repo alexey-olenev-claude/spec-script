@@ -248,7 +248,7 @@ for (const [name, a] of aggs) {
     // связанные агрегаты загружаются, только если на них ссылаются выражения команды
     const exprs = [...(c.guards ?? []).map((g: any) => g.expr),
       ...branchesOf(c).flatMap((b: any) => [b.when, b.creates?.id, ...Object.values(b.creates?.set ?? {}), ...Object.values(b.set ?? {})]),
-      ...branchesOf(c).flatMap((b: any) => (b.invokes ?? []).flatMap((i: any) => [i.relation + '.', ...Object.values(i.args ?? {})])),
+      ...branchesOf(c).flatMap((b: any) => (b.invokes ?? []).flatMap((i: any) => [i.relation + '.', i.when ?? '', ...Object.values(i.args ?? {})])),
       ...branchesOf(c).flatMap((b: any) => Object.values(b.invokesEach?.args ?? {}))].filter(Boolean).join(' ');
     // фабрика: self нет (агрегат создаётся), связи — по параметрам; creates видит self — новый агрегат после set
     const scope: Scope = { ...(F ? {} : selfScope), input: { go: 'in', type: { k: 'model', name: `${cn}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
@@ -291,6 +291,9 @@ for (const [name, a] of aggs) {
         // явный тип: литерал (0, "") иначе получит тип Go по умолчанию (int), а не тип поля
         o += `${indent}var set${pascal(f)} ${cg.goOf(t.type)} = ${t.code} // ${f} = ${e}\n`;
       }
+      // условия вызовов (invokes.when) — тоже по состоянию ДО команды
+      const whenOf = (inv: any) => `call${b.invokes.indexOf(inv) + 1}`;
+      for (const inv of b.invokes ?? []) if (inv.when) o += `${indent}${whenOf(inv)} := ${boolExpr(inv.when, scope)} // ${inv.relation}.${inv.command}, если ${inv.when}\n`;
       // фабрика: новый агрегат получает поля до creates — creates видит его после set
       if (F) {
         for (const [f] of sets) o += `${indent}x.${pascal(f)} = ${a.fields[f].optional && !ptrSet.has(f) ? `${RT}.Ptr(set${pascal(f)})` : `set${pascal(f)}`}\n`;
@@ -331,7 +334,9 @@ for (const [name, a] of aggs) {
         const argList = Object.entries<string>(inv.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, scope, cg.fromField(tp[p])).code}`).join(', ');
         const call = `sub, err := s.${lower(inv.command)}(ctx, st, ActorSystem, ${inv.relation}, ${inv.command}Input{${argList}})\n`;
         const body = `if err != nil {\n\treturn nil, err\n}\nout.Add(sub)\n`;
-        o += many ? `${indent}{\n${(call + body).split('\n').filter(Boolean).map(l => `${indent}\t${l}`).join('\n')}\n${indent}}\n`
+        // вызов по условию: условие — по состоянию до команды (значения set уже посчитаны выше, в self ещё не записаны)
+        if (inv.when) o += `${indent}if ${whenOf(inv)} {\n${(call + body).split('\n').filter(Boolean).map(l => `${indent}\t${l}`).join('\n')}\n${indent}}\n`;
+        else o += many ? `${indent}{\n${(call + body).split('\n').filter(Boolean).map(l => `${indent}\t${l}`).join('\n')}\n${indent}}\n`
           : (call + body).split('\n').filter(Boolean).map(l => indent + l).join('\n') + '\n';
       }
       if (b.invokesEach) {

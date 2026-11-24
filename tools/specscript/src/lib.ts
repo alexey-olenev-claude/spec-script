@@ -79,7 +79,7 @@ export function agentParams(cmd: Command): string[] {
   const exprs = [
     ...(cmd.guards ?? []).map(g => g.expr),
     ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {}),
-      ...Object.values(b.creates?.set ?? {}), b.creates?.id ?? '', ...(b.invokes ?? []).flatMap(i => [i.relation + '.', ...Object.values(i.args ?? {})]),
+      ...Object.values(b.creates?.set ?? {}), b.creates?.id ?? '', ...(b.invokes ?? []).flatMap(i => [i.relation + '.', (i as any).when ?? '', ...Object.values(i.args ?? {})]),
       ...Object.values(b.invokesEach?.args ?? {}), b.invokesEach ? b.invokesEach.relation + ' ' : '']),
     cmd.factory?.id ?? '',
   ].join(' ');

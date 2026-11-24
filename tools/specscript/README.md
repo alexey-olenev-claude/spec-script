@@ -123,6 +123,70 @@ api:
 Сгенерированный Go не меняется: сессию читает хук `api.WithActor` в `main`, тесты по-прежнему ходят заголовками.
 `spec evolve`: смена `actor` — несовместимое изменение API («способ передать участника изменился»).
 
+## Читаемость модели: правила, ограничения параметров, вызовы по условию
+
+Три конструкции, чтобы исходник `.tsp` читался, а не только `out/model.md`.
+
+**Именованное условие — `@rule`** (на агрегате). Условие, которое повторяется или длинное, пишется один раз:
+
+```tsp
+@rule("linkedParent", "actor.id in child.parentIds", "связанный родитель")
+@rule("stageOpen", "child.stages.exists(s, …)", "этап задания открыт")
+model Homework { … }
+
+@guard("linkedParent", NotLinked)                 // вместо выражения — имя
+@guard("linkedParent && !self.credited", …)       // и внутри выражений
+```
+
+Имя подставляется как `(выражение)` во всех CEL агрегата (`@guard`, `when`, `set`, `@filter`, `@project`, `@readGuard`,
+в других правилах); доступно то же, что в месте использования. В `out/model.md` — раздел «Правила», а в командах —
+название правила со ссылкой. Симулятор, Go и SQL получают уже развёрнутое выражение — поведение то же, что без правила.
+
+**Ограничения параметров команды** — проверки ввода на самом параметре, а не в списке `@guard`:
+
+```tsp
+AddAttachment(
+  @nonEmpty(FieldsRequired) name: string,
+  @atLeast(1, EmptyFile) @atMost(5242880, FileTooLarge) size: int64,
+  @oneOf(#["application/pdf", "image/png"], UnsupportedFileType) contentType: string,
+  @atMost(10, TooManyLinks) @matches("^https?://[^ ]+$", BadLink) links: string[],
+): void;
+```
+
+| Декоратор | Строка | Число | Список |
+| --- | --- | --- | --- |
+| `@nonEmpty(E)` | есть символы после `trim()` | — | есть элементы |
+| `@atMost(n, E)`, `@atLeast(n, E)` | символов | значение | элементов |
+| `@matches(re, E)` | RE2 (пишите `^…$`) | — | каждый элемент (строки) |
+| `@oneOf(#[…], E)` | одно из значений | одно из значений | — |
+
+Нарушение — указанная ошибка модели (422), как у `@guard`. Проверяются **после** `@guard`, по порядку параметров
+(порядок параметров задаёт, какая ошибка будет первой); необязательный параметр — только если передан.
+В `out/model.md` ограничения стоят у параметра, а в «Проверках» остаются правила бизнеса. В OpenAPI — ограничения
+схемы запроса (`minLength`, `maximum`, `pattern`, `maxItems`, `enum`): клиент может проверить до отправки;
+для `specscript evolve` это совместимое изменение («ограничения ввода изменились»).
+
+**Вызов по условию и общие эффекты** — чтобы независимые «если» не размножали ветки:
+
+```tsp
+@branch(#{ to: HomeworkStatus.Deleted, set: #{ attachmentIds: "[]" }, emits: #["HomeworkRemoved"],
+           invokes: #[#{ command: "child.RemoveFromStage", when: "self.published", args: #{ homeworkId: "self.id" } },
+                      #{ command: "school.HomeworkDeleted", when: "has(self.schoolTaskId)" }] })
+```
+
+`when` вызова считается по состоянию до команды; `has(...)` в нём разрешает необязательную связь.
+`@effect` и `@emits` вместе с `@branch` — общие для всех веток (в ветке остаётся только то, чем она отличается):
+
+```tsp
+@effect("confirmedBy", "self.confirmedBy.filter(p, p != input.parentId)")
+@emits(ConfirmationCancelled)
+@branch(#{ when: "size(self.confirmedBy) > 1" })
+@branch(#{ when: "self.studentMarked", to: HomeworkStatus.AwaitingReview })
+@branch(#{ to: HomeworkStatus.Upcoming })
+```
+
+Большую модель делите на файлы по агрегатам (`tsp/homework.tsp`, `tsp/child.tsp`, в `main.tsp` — `import`): так читается diff.
+
 ## Строки в CEL
 
 | CEL | Что | Go |

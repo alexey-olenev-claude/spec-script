@@ -154,6 +154,12 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
       edges.set(k, l);
     }
   }
+  if (a.rules) {
+    section(name, 'rules', 'Правила');
+    out.push('Именованные условия: в проверках и вариантах команд — по названию.');
+    out.push(['| Правило | В коде | Условие |', '| --- | --- | --- |',
+      ...Object.entries<any>(a.rules).map(([r, rd]) => `| <a id="rule-${id(name)}-${id(r)}"></a>${fieldL(name, r)} | ${code(r)} | ${cell(celText(rd.expr, { ...ctx, raw: true }))} |`)].join('\n'));
+  }
   section(name, 'states', 'Статусы');
   const mm = ['stateDiagram-v2', ...statuses.map(s => `  state "${stateL(a, s)}" as ${s}`), `  [*] --> ${a.initial}`];
   for (const [k, cmds] of edges) { const [f, t] = k.split('|'); mm.push(`  ${f} --> ${t}: ${cmds.map(c => cmdL(name, c)).join(', ')}`); }
@@ -186,17 +192,25 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
     const li: string[] = [];
     li.push(`**Кто:** ${actorsText(c)}.`);
     const params = Object.entries<any>(c.params ?? {});
-    if (params.length) li.push(`**Параметры:** ${params.map(([p, f]) => `*${L(`${name}.${cn}.${p}`, p)}* (${typeText(f)})`).join(', ')}.`);
+    const unit = (f: any) => (f.type === 'string' ? ' символов' : f.type === 'list' ? ' элементов' : '');
+    const checkText = (f: any, ch: any) => (ch.kind === 'nonEmpty' ? 'не пусто' : ch.kind === 'atMost' ? `не больше ${ch.value}${unit(f)}` : ch.kind === 'atLeast' ? `не меньше ${ch.value}${unit(f)}`
+      : ch.kind === 'matches' ? `${f.type === 'list' ? 'каждый ' : ''}по образцу ${code(ch.value)}` : `одно из: ${ch.value.map((v: any) => code(String(v))).join(', ')}`) + ` — иначе ${errLink(ch.error)}`;
+    const checked = params.some(([, f]) => f.checks?.length);
+    if (params.length && !checked) li.push(`**Параметры:** ${params.map(([p, f]) => `*${L(`${name}.${cn}.${p}`, p)}* (${typeText(f)})`).join(', ')}.`);
+    if (checked) li.push('**Параметры:**\n' + params.map(([p, f]) =>
+      `   - *${L(`${name}.${cn}.${p}`, p)}* (${typeText(f)})${f.checks?.length ? ': ' + f.checks.map((ch: any) => checkText(f, ch)).join('; ') : ''}`).join('\n'));
     const bs = branchesOf(c);
+    const one = c.branches?.length === 1 && !c.branches[0].when;   // одна ветка без условия — как простая команда
     if (c.factory) li.push(`**Создаёт:** «${L(name, name)}»${!c.branches ? ` в статусе «${stateL(a, c.to)}»` : ''}; id — ${c.factory.id ? celText(c.factory.id, cctx) : 'новый'}.`);
     else if (c.keepStatus) li.push(`**Когда:** ${states(a, c.from)} — статус не меняется.`);
-    else if (!c.branches) li.push(`**Когда:** ${states(a, c.from)} → «${stateL(a, c.to)}».`);
+    else if (!c.branches || one) li.push(`**Когда:** ${states(a, c.from)}${bs[0].to ? ` → «${stateL(a, bs[0].to)}»` : ' — статус не меняется'}.`);
     else li.push(`**Когда:** ${states(a, c.from)}.`);
     const refusals = Object.entries<string>(c.forbidden ?? {}).map(([s, e]) => `«${stateL(a, s)}» — ${errLink(e)}`);
     const termRest = a.terminalError ? a.terminal.filter((t: string) => !c.from.includes(t) && !c.forbidden?.[t]) : [];
     if (termRest.length) refusals.push(`${states(a, termRest)} — ${errLink(a.terminalError)} (конечные)`);
     if (refusals.length) li.push(`**Отказ по статусу:** ${refusals.join('; ')}.`);
-    if (c.guards?.length) li.push('**Проверки:**\n' + c.guards.map((g: any, i: number) => `   ${i + 1}. ${celText(g.expr, cctx)} — иначе ${errLink(g.error)}${ALLOWED_SKIP.has(`${name}.${cn}:${g.expr}`) ? ' *(только при вызове: кнопка может показаться, а команда — отказать)*' : ''}`).join('\n'));
+    const guards = (c.guards ?? []).filter((g: any) => !g.param);
+    if (guards.length) li.push('**Проверки:**\n' + guards.map((g: any, i: number) => `   ${i + 1}. ${celText(g.expr, cctx)} — иначе ${errLink(g.error)}${ALLOWED_SKIP.has(`${name}.${cn}:${g.expr}`) ? ' *(только при вызове: кнопка может показаться, а команда — отказать)*' : ''}`).join('\n'));
 
     const assign = (agg: string, f: string, e: string, ectx: CelCtx) =>
       `\`${fieldL(agg, f)}\` ← ${celText(e, ectx, ir.aggregates[agg]?.fields[f])}`;
@@ -215,7 +229,7 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
       for (const inv of b.invokes ?? []) {
         const rel = { ...(a.relations ?? {}), ...(c.relations ?? {}) }[inv.relation];
         const whom = rel?.param ? ` (${L(`${name}.${cn}.${rel.param}`, rel.param)})` : '';
-        parts.push(`вызывает: ${rel ? `[${cmdL(rel.aggregate, inv.command)}](#${id(inv.command)})${whom}` : `${inv.relation}.${inv.command}`}`);
+        parts.push(`вызывает: ${rel ? `[${cmdL(rel.aggregate, inv.command)}](#${id(inv.command)})${whom}` : `${inv.relation}.${inv.command}`}${inv.when ? ` — если ${celText(inv.when, cctx)}` : ''}`);
       }
       if (b.invokesEach) {
         const rel = { ...(a.relations ?? {}), ...(c.relations ?? {}) }[b.invokesEach.relation];
@@ -225,7 +239,7 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
       return parts;
     };
     const eventsOf = (b: any) => branchEmissions(name, b).map(x => evLink(x.event) + (x.created ? ' (о созданном)' : ''));
-    if (c.branches) {
+    if (c.branches && !one) {
       li.push('**Варианты** (первый подходящий):\n' + c.branches.map((b: any, i: number) =>
         `   ${i + 1}. ${b.when ? `если ${celText(b.when, cctx)}` : 'иначе'} → ${b.to ? `«${stateL(a, b.to)}»` : 'статус не меняется'}` + ([...branchText(b), ...(eventsOf(b).length ? [`события: ${eventsOf(b).join(', ')}`] : [])].map(x => '; ' + x).join('').replace(/^; /, ': '))).join('\n'));
     } else {

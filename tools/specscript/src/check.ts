@@ -217,6 +217,7 @@ function run(world: World, type: string, id: string | undefined, cmdName: string
 
   for (const inv of branch.invokes ?? []) {
     // вызовы команд связанных агрегатов — по порядку, та же транзакция: ошибка любого откатывает всё
+    if (inv.when && !celValue(inv.when, c)) continue;
     const r = relsOf(agg, cmd)[inv.relation];
     const subArgs = Object.fromEntries(Object.entries(inv.args ?? {}).map(([p, e]) => [p, celValue(e, c)]));
     const sub = run(next, r.aggregate, relIds(r, state, input)[0], inv.command, subArgs);

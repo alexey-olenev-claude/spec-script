@@ -35,6 +35,16 @@ extern dec invariant(target: Model, id: valueof string, expr: valueof string);
 /** Вычисляемое поле на CEL; label — название для людей. */
 extern dec derived(target: Model, name: valueof string, expr: valueof string, label?: valueof string);
 
+/**
+ * Именованное условие агрегата на CEL (bool): пишется один раз, в выражениях — по имени.
+ *   @rule("linkedParent", "actor.id in child.parentIds", "связанный родитель")
+ *   @guard("linkedParent", NotLinked)          @guard("linkedParent && !self.credited", …)
+ * Имя подставляется как (выражение) во всех CEL этого агрегата: @guard, when, set, @filter, @project, @readGuard,
+ * @invariant, @derived и в других правилах. Доступно то же, что в месте использования (self, actor, input, связи):
+ * правило с actor в @invariant — ошибка. label — название для людей: в читаемом виде вместо выражения — оно, со ссылкой.
+ */
+extern dec rule(target: Model, name: valueof string, expr: valueof string, label?: valueof string);
+
 /** Образец агрегата для сценариев (база). */
 extern dec sample(target: Model, value: valueof unknown);
 
@@ -117,10 +127,13 @@ extern dec forbidden(target: Operation, state: EnumMember, error: Model);
  */
 extern dec guard(target: Operation, expr: valueof string, error: Model);
 
-/** Формальный эффект простой команды: поле self <- CEL (по состоянию до команды). В @branch — то же через set. */
+/**
+ * Формальный эффект команды: поле self <- CEL (по состоянию до команды). Вместе с @branch — общий эффект всех веток
+ * (set ветки для того же поля — важнее).
+ */
 extern dec effect(target: Operation, field: valueof string, expr: valueof string);
 
-/** События, которые публикует команда. */
+/** События, которые публикует команда. Вместе с @branch — общие события всех веток (перед событиями ветки). */
 extern dec emits(target: Operation, ...events: Model[]);
 
 /** Команда не меняет статус (вместо @to): в каждом статусе из @from он остаётся прежним. */
@@ -171,8 +184,28 @@ extern dec creates(target: Operation, aggregate: Model, state: EnumMember, opts:
  * Литерал структуры — по типу поля: attachments: "self.attachments + [{'id': input.fileId, 'name': input.name}]".
  * invokes — команда связанного агрегата (связь поля или @ref-параметра) в той же транзакции; списком — несколько
  * по порядку: invokes: #[#{ command: "stage.Count" }, #{ command: "kid.Notify", args: #{ text: "self.title" } }].
+ * Вызов по условию — when у вызова (по состоянию ДО команды): независимые «если» не размножают ветки:
+ *   invokes: #[#{ command: "child.RemoveFromStage", when: "self.published", args: #{ homeworkId: "self.id" } },
+ *              #{ command: "school.HomeworkDeleted", when: "has(self.schoolTaskId)" }]
+ * Необязательная связь — когда when ветки или вызова гарантирует значение: has(...) условием через &&.
  */
 extern dec branch(target: Operation, opts: valueof unknown);
+
+// ---------- ограничения параметров команды ----------
+// Проверки ввода — на самом параметре, а не в общем списке @guard: в читаемом виде они рядом с параметром,
+// в OpenAPI — ограничения схемы (клиент может проверить до отправки). Нарушение — указанная ошибка модели.
+// Проверяются после @guard, по порядку параметров. Необязательный параметр проверяется, только если передан.
+
+/** Не пусто: строка — есть символы кроме пробелов по краям (trim), список — есть элементы. */
+extern dec nonEmpty(target: ModelProperty, error: Model);
+/** Не больше n: число — значение, строка — символов, список — элементов. */
+extern dec atMost(target: ModelProperty, n: valueof int64, error: Model);
+/** Не меньше n: число — значение, строка — символов, список — элементов. */
+extern dec atLeast(target: ModelProperty, n: valueof int64, error: Model);
+/** Соответствует регулярному выражению RE2 (целиком — пишите ^…$); у списка строк — каждый элемент. */
+extern dec matches(target: ModelProperty, pattern: valueof string, error: Model);
+/** Одно из значений (строки или целые). */
+extern dec oneOf(target: ModelProperty, values: valueof unknown, error: Model);
 
 // ---------- представления ----------
 

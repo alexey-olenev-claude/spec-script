@@ -271,7 +271,12 @@ export function planEvents(old: any, cur: any): { breaking: string[]; compatible
 // Поля схем: в запросе (isReq) клиент пишет — опасно новое обязательное; в ответе и событии клиент читает —
 // опасны удаление, смена типа и новые значения enum.
 function compareSchemas(olds: any, curs: any, isReq: (name: string) => boolean, prefix: string, breaking: string[], compatible: string[]) {
-  const shape = (s: any) => JSON.stringify({ ...s, enum: undefined, description: undefined, readOnly: undefined });
+  // ограничения ввода (@nonEmpty, @atMost, @matches…) — описание правил модели для клиента, а не тип: совместимо
+  const LIMITS = ['minLength', 'maxLength', 'minimum', 'maximum', 'minItems', 'maxItems', 'pattern'];
+  const noLimits = (s: any): any => s && typeof s === 'object' && !Array.isArray(s)
+    ? Object.fromEntries(Object.entries(s).filter(([k]) => !LIMITS.includes(k)).map(([k, v]) => [k, k === 'items' ? noLimits(v) : v])) : s;
+  const limits = (s: any): string => JSON.stringify([LIMITS.map(k => s?.[k]), s?.items ? limits(s.items) : null]);
+  const shape = (s: any) => JSON.stringify({ ...noLimits(s), enum: undefined, description: undefined, readOnly: undefined });
   const types = (s: any) => [s?.type].flat();
   for (const [name, os] of Object.entries<any>(olds ?? {})) {
     const ns = curs?.[name];
@@ -280,6 +285,7 @@ function compareSchemas(olds: any, curs: any, isReq: (name: string) => boolean, 
     for (const [prop, op] of Object.entries<any>(os.properties)) {
       const np = ns.properties?.[prop], k = `${prefix}${name}.${prop}`;
       if (!np) { breaking.push(`${k}: поле удалено`); continue; }
+      if (shape(op) === shape(np) && limits(op) !== limits(np)) compatible.push(`${k}: ограничения ввода изменились`);
       if (shape(op) !== shape(np)) {
         const looser = req ? types(np).includes('null') && !types(op).includes('null') : false;
         if (looser && shape({ ...op, type: undefined }) === shape({ ...np, type: undefined })) compatible.push(`${k}: может быть null`);

@@ -9,7 +9,7 @@
 import { parse } from '@marcbachmann/cel-js';
 
 // view — cmd это представление; guard — проверка представления (связи — по параметрам, self нет)
-export type CelCtx = { ir: any; agg: string; cmd?: string; view?: boolean; guard?: boolean };
+export type CelCtx = { ir: any; agg: string; cmd?: string; view?: boolean; guard?: boolean; raw?: boolean };   // raw — само определение @rule: не сворачивать в название
 type Ty = { type?: string; enum?: string; of?: Ty; model?: string } | undefined;
 
 const OPS: Record<string, string> = { '==': '=', '!=': '≠', '<': '<', '<=': '≤', '>': '>', '>=': '≥', '+': '+', '-': '−', '*': '×', '/': '÷', '%': 'mod' };
@@ -21,6 +21,10 @@ export const labelOf = (ir: any, key: string, fallback = key.split('.').pop()!) 
 
 /** want — тип результата (например, enum поля, в которое пишется значение): строковые литералы показываются как значения enum. */
 export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
+  // выражение с @rule в IR развёрнуто — показываем, как написано: правило — названием со ссылкой на определение
+  if (!ctx?.raw) expr = ctx?.ir?.exprSrc?.[ctx.agg]?.[expr] ?? expr;
+  const ruleOf = (n: string) => (ctx?.ir?.aggregates?.[ctx.agg]?.rules?.[n]
+    ? `[${ctx.ir.labels?.[`${ctx.agg}.${n}`] ?? n}](#rule-${ctx.agg.toLowerCase()}-${n.toLowerCase()})` : undefined);
   let ast: any;
   try { ast = parse(expr).ast; } catch { return '`' + expr + '`'; }
   const ir = ctx?.ir;
@@ -95,7 +99,7 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
         if (typeof n.args === 'boolean') return n.args ? 'да' : 'нет';
         if (n.args === null) return 'нет значения';
         return String(n.args);
-      case 'id': return lambdaVars.has(n.args) && named ? `*${n.args}*` : manyRel(n)?.text ?? n.args;
+      case 'id': return lambdaVars.has(n.args) ? (named ? `*${n.args}*` : manyRel(n)?.text ?? n.args) : ruleOf(n.args) ?? manyRel(n)?.text ?? n.args;
       case '.': return `${go(n.args[0], 7)}.\`${n.args[1]}\``;   // поле не по пути (xs[0].name)
       case '[]': return `${go(n.args[0], 7)}[${go(n.args[1])}]`;
       case 'map': return `{${n.args.map(([k, v]: any[]) => `${k.args}: ${go(v)}`).join(', ')}}`;

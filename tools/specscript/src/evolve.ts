@@ -276,7 +276,7 @@ function compareSchemas(olds: any, curs: any, isReq: (name: string) => boolean, 
   const noLimits = (s: any): any => s && typeof s === 'object' && !Array.isArray(s)
     ? Object.fromEntries(Object.entries(s).filter(([k]) => !LIMITS.includes(k)).map(([k, v]) => [k, k === 'items' ? noLimits(v) : v])) : s;
   const limits = (s: any): string => JSON.stringify([LIMITS.map(k => s?.[k]), s?.items ? limits(s.items) : null]);
-  const shape = (s: any) => JSON.stringify({ ...noLimits(s), enum: undefined, description: undefined, readOnly: undefined });
+  const shape = (s: any) => JSON.stringify({ ...noLimits(s), enum: undefined, description: undefined, readOnly: undefined, 'x-one-of': undefined });
   const types = (s: any) => [s?.type].flat();
   for (const [name, os] of Object.entries<any>(olds ?? {})) {
     const ns = curs?.[name];
@@ -293,7 +293,9 @@ function compareSchemas(olds: any, curs: any, isReq: (name: string) => boolean, 
       }
       const ov = op.enum ?? [], nv = np.enum ?? [];
       const removed = ov.filter((v: string) => !nv.includes(v)), added = nv.filter((v: string) => !ov.includes(v));
-      if (removed.length) breaking.push(`${k}: удалены значения ${removed.join(', ')}`);
+      // @oneOf сузил значения параметра: сервер их и так отклонял — ограничение ввода, а не смена типа
+      if (removed.length && req && np['x-one-of']) compatible.push(`${k}: ограничения ввода изменились (допустимы ${nv.join(', ')})`);
+      else if (removed.length) breaking.push(`${k}: удалены значения ${removed.join(', ')}`);
       if (added.length) (req ? compatible : breaking).push(`${k}: новые значения ${added.join(', ')}`);   // в ответе: клиент может их не знать
       if (req && !os.required?.includes(prop) && ns.required?.includes(prop)) breaking.push(`${k}: стало обязательным`);
       if (req && os.required?.includes(prop) && !ns.required?.includes(prop)) compatible.push(`${k}: стало необязательным`);

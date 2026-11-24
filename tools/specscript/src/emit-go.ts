@@ -218,6 +218,11 @@ for (const [name, a] of aggs) {
     s += `func (s *Service) ${lower(cn)}(ctx context.Context, st Store, actor Actor, ${F ? '' : `x *${name}, `}in ${cn}Input) (*${RT}.Outcome, error) {\n`;
     s += `\tif !${RT}.OneOf(actor.Role, ${c.actors.map((x: string) => `Role${x}`).join(', ')}) {\n\t\treturn nil, ${RT}.ErrActorNotAllowed\n\t}\n`;
 
+    // @trim, @lowerAscii: дальше in.<параметр> — нормализованный
+    for (const [pn, pd] of params) if (pd.normalize) {
+      const fn = (v: string) => pd.normalize.reduce((x: string, f: string) => (f === 'trim' ? `strings.TrimSpace(${x})` : `${RT}.LowerASCII(${x})`), v);
+      s += pd.optional ? `\tif in.${pascal(pn)} != nil {\n\t\tv := ${fn(`*in.${pascal(pn)}`)}\n\t\tin.${pascal(pn)} = &v\n\t}\n` : `\tin.${pascal(pn)} = ${fn(`in.${pascal(pn)}`)}\n`;
+    }
     // параметры-enum — из списка (нулевое значение Go "" сюда не проходит)
     for (const [pn, pd] of params) {
       if (pd.type === 'list' && pd.of.type === 'enum') {
@@ -247,7 +252,7 @@ for (const [name, a] of aggs) {
     // переменные CEL и связанные агрегаты
     // связанные агрегаты загружаются, только если на них ссылаются выражения команды
     const exprs = [...(c.guards ?? []).map((g: any) => g.expr),
-      ...branchesOf(c).flatMap((b: any) => [b.when, b.creates?.id, ...Object.values(b.creates?.set ?? {}), ...Object.values(b.set ?? {})]),
+      ...branchesOf(c).flatMap((b: any) => [b.when, b.creates?.id, b.creates?.when, ...Object.values(b.creates?.set ?? {}), ...Object.values(b.set ?? {})]),
       ...branchesOf(c).flatMap((b: any) => (b.invokes ?? []).flatMap((i: any) => [i.relation + '.', i.when ?? '', ...Object.values(i.args ?? {})])),
       ...branchesOf(c).flatMap((b: any) => Object.values(b.invokesEach?.args ?? {}))].filter(Boolean).join(' ');
     // фабрика: self нет (агрегат создаётся), связи — по параметрам; creates видит self — новый агрегат после set
@@ -294,6 +299,7 @@ for (const [name, a] of aggs) {
       // условия вызовов (invokes.when) — тоже по состоянию ДО команды
       const whenOf = (inv: any) => `call${b.invokes.indexOf(inv) + 1}`;
       for (const inv of b.invokes ?? []) if (inv.when) o += `${indent}${whenOf(inv)} := ${boolExpr(inv.when, scope)} // ${inv.relation}.${inv.command}, если ${inv.when}\n`;
+      if (b.creates?.when) o += `${indent}doCreate := ${boolExpr(b.creates.when, scope)} // создать ${b.creates.aggregate}, если ${b.creates.when}\n`;
       // фабрика: новый агрегат получает поля до creates — creates видит его после set
       if (F) {
         for (const [f] of sets) o += `${indent}x.${pascal(f)} = ${a.fields[f].optional && !ptrSet.has(f) ? `${RT}.Ptr(set${pascal(f)})` : `set${pascal(f)}`}\n`;
@@ -301,6 +307,8 @@ for (const [name, a] of aggs) {
       }
       if (b.creates) {
         const cr = b.creates, T = cr.aggregate, tgt = ir.aggregates[T];
+        const outer = indent;
+        if (cr.when) { o += `${outer}if doCreate {\n`; indent += '\t'; }
         o += `${indent}n := &${T}{${pascal(tgt.stateField)}: ${enumConst(tgt.fields[tgt.stateField].enum, cr.status)}}\n`;
         o += cr.id ? `${indent}n.ID = ${cg.translate(cr.id, crScope).code} // ${cr.id}\n` : `${indent}n.ID = s.ids.New(${q(T)}, x.ID)\n`;
         // списки — пустые, а не nil: так же, как после чтения из хранилища (JSON [] и в памяти, и в Postgres, и по HTTP)
@@ -318,6 +326,11 @@ for (const [name, a] of aggs) {
         o += `${indent}if err := check${T}(n); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
         o += `${indent}created = append(created, func() error { return ${repo(T)}.Create(ctx, n) })\n`;
         o += `${indent}out.Created = append(out.Created, ${RT}.Ref{Aggregate: ${q(T)}, ID: n.ID})\n`;
+        // события о созданном — только если создан
+        if (cr.when) {
+          for (const em of branchEmissions(name, b)) if (em.created) o += `${indent}out.Events = append(out.Events, ${eventLit(em.event, em.about, c, 'n')})\n`;
+          indent = outer; o += `${indent}}\n`;
+        }
       } else if (needsHook(c)) {
         o += `${indent}if err := s.fx.${name}.${cn}(x, in); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
       }
@@ -350,7 +363,7 @@ for (const [name, a] of aggs) {
         o += `${indent}for _, rid := range ${src} {\n${indent}\titem, err := ${repo(T)}.Get(ctx, rid)\n${indent}\tif err != nil {\n${indent}\t\treturn nil, err\n${indent}\t}\n` +
           `${indent}\tsub, err := s.${lower(b.invokesEach.command)}(ctx, st, ActorSystem, item, ${b.invokesEach.command}Input{${argList}})\n${indent}\tif err != nil {\n${indent}\t\treturn nil, err\n${indent}\t}\n${indent}\tout.Add(sub)\n${indent}}\n`;
       }
-      for (const em of branchEmissions(name, b)) o += `${indent}out.Events = append(out.Events, ${eventLit(em.event, em.about, c, em.created ? 'n' : 'x')})\n`;
+      for (const em of branchEmissions(name, b)) if (!(em.created && b.creates?.when)) o += `${indent}out.Events = append(out.Events, ${eventLit(em.event, em.about, c, em.created ? 'n' : 'x')})\n`;
       return o;
     };
 

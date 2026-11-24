@@ -79,7 +79,7 @@ export function agentParams(cmd: Command): string[] {
   const exprs = [
     ...(cmd.guards ?? []).map(g => g.expr),
     ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {}),
-      ...Object.values(b.creates?.set ?? {}), b.creates?.id ?? '', ...(b.invokes ?? []).flatMap(i => [i.relation + '.', (i as any).when ?? '', ...Object.values(i.args ?? {})]),
+      ...Object.values(b.creates?.set ?? {}), b.creates?.id ?? '', (b.creates as any)?.when ?? '', ...(b.invokes ?? []).flatMap(i => [i.relation + '.', (i as any).when ?? '', ...Object.values(i.args ?? {})]),
       ...Object.values(b.invokesEach?.args ?? {}), b.invokesEach ? b.invokesEach.relation + ' ' : '']),
     cmd.factory?.id ?? '',
   ].join(' ');
@@ -249,6 +249,9 @@ export const compact = (type: string, data: Dict): string => {
 const SPACE = '[\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]';
 const trimRe = new RegExp(`^${SPACE}+|${SPACE}+$`, 'gu');
 const reCache = new Map<string, RegExp>();
+// нормализация параметра (@trim, @lowerAscii) — те же функции, что trim()/lowerAscii() в CEL
+export const NORMALIZE: Record<string, (x: string) => string> = {
+  trim: x => x.replace(trimRe, ''), lowerAscii: x => x.replace(/[A-Z]/g, c => c.toLowerCase()) };
 // литералы словаря — структуры проекций (поля разных типов): без требования однородности
 const env = new Environment({ unlistedVariablesAreDyn: true, homogeneousAggregateLiterals: false })
   .registerFunction('addDays(string, int): string', (d: string, n: bigint) => {

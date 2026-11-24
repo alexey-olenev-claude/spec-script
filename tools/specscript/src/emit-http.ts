@@ -311,12 +311,15 @@ for (const r of routes.commands) {
   // ограничения параметров (@nonEmpty, @atMost, …) — в схеме: клиент может проверить до отправки; отказ сервера — ошибка модели (422)
   for (const [n, f] of Object.entries<any>(ps)) for (const ch of f.checks ?? []) {
     const sp = req.properties[n], str = f.type === 'string', list = f.type === 'list';
+    if (f.normalize && (ch.kind === 'matches' || ch.kind === 'atMost')) continue;   // проверяется после нормализации на сервере
     if (ch.kind === 'nonEmpty') sp[list ? 'minItems' : 'minLength'] = 1;
     else if (ch.kind === 'atMost') sp[list ? 'maxItems' : str ? 'maxLength' : 'maximum'] = ch.value;
     else if (ch.kind === 'atLeast') sp[list ? 'minItems' : str ? 'minLength' : 'minimum'] = ch.value;
     else if (ch.kind === 'matches') (list ? sp.items : sp).pattern = ch.value;
-    else if (ch.kind === 'oneOf') sp.enum = ch.value;
+    else if (ch.kind === 'oneOf') { sp.enum = ch.value; sp['x-one-of'] = true; }   // x-one-of: значения сужены ограничением ввода (@oneOf)
   }
+  for (const [n, f] of Object.entries<any>(ps)) if (f.normalize)
+    req.properties[n].description = `сервер нормализует: ${f.normalize.map((x: string) => (x === 'trim' ? 'убирает пробелы по краям' : 'латиницу — в строчные')).join(', ')}`;
   schemas[`${r.cmd}Request`] = req;
 }
 schemas.Error = {

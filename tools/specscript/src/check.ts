@@ -5,6 +5,7 @@ import { readdirSync } from 'node:fs';
 import {
   loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
   type Aggregate, type Dict, type Scenario, type QueryScenario, type ReadScenario,
+  NORMALIZE,
 } from './lib.ts';
 import { eventSource } from './events.ts';
 
@@ -146,7 +147,7 @@ function uniqueError(world: World, created: Created[]): string | undefined {
 // связи команды, на которые ссылаются её выражения
 function cmdExprs(cmd: any): string {
   return [...(cmd.guards ?? []).map((g: any) => g.expr),
-    ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {}), ...Object.values(b.creates?.set ?? {}), b.creates?.id ?? '',
+    ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {}), ...Object.values(b.creates?.set ?? {}), b.creates?.id ?? '', (b.creates as any)?.when ?? '',
       ...(b.invokes ?? []).flatMap(i => [i.relation + '.', ...Object.values(i.args ?? {})]), ...Object.values(b.invokesEach?.args ?? {}),
       b.invokesEach ? b.invokesEach.relation + ' ' : ''])].join(' ');
 }
@@ -157,6 +158,10 @@ function run(world: World, type: string, id: string | undefined, cmdName: string
   const cmd = agg.commands[cmdName];
   const factory = !!cmd.factory;
   // неуказанный параметр — нулевое значение по типу, как в Go (необязательный — отсутствует)
+  // @trim, @lowerAscii на параметре — до всего остального
+  args = { ...args };
+  for (const [p, pd] of Object.entries<any>((cmd as any).params ?? {}))
+    if (pd.normalize && typeof args[p] === 'string') args[p] = pd.normalize.reduce((x: string, f: string) => NORMALIZE[f](x), args[p]);
   const input = { ...zeroParams((cmd as any).params), ...args };
   const exprs = cmdExprs(cmd);
   let state: Dict, c: Dict;
@@ -247,7 +252,7 @@ function run(world: World, type: string, id: string | undefined, cmdName: string
   // упрощение: аргументы команды с именами полей записываются в состояние (настоящие эффекты — позже)
   if (!branch.creates || factory) for (const [k, v] of Object.entries(args)) if (agg.fields[k] && !(k in effects)) me[k] = v;
   let made: Created | undefined;
-  if (branch.creates) {
+  if (branch.creates && (!(branch.creates as any).when || celValue((branch.creates as any).when, c))) {
     const cr = branch.creates;
     const target = ir.aggregates[cr.aggregate];
     const copied = Object.fromEntries((cr.copy ?? []).map(k => [k, state[k]]));

@@ -208,28 +208,39 @@ export function buildIR(program: Program, source = 'tsp') {
         (cmd.relations ??= {})[refs.name] = { aggregate: refs.aggregate.name, param: pname, many: true };
       }
       for (const [pname, p] of op.parameters.properties) doc(`${aggModel.name}.${opName}.${pname}`, p);
+      for (const [pname, p] of op.parameters.properties) {
+        const nz = get('normalize', p);
+        if (!nz) continue;
+        if (cmd.params[pname].type !== 'string') report(`${aggModel.name}.${opName}.${pname}: @${nz[0]} — только у строкового параметра`, p);
+        else cmd.params[pname].normalize = nz;
+      }
+      const paramGuards: any[] = [];
       for (const [pname, p] of op.parameters.properties) for (const ch of get('paramCheck', p) ?? []) {
         const pd = cmd.params[pname], at = `${aggModel.name}.${opName}.${pname}: @${ch.kind}`;
         const str = pd.type === 'string', list = pd.type === 'list', int = pd.type === 'int', v = `input.${pname}`;
         const strList = list && pd.of?.type === 'string';
         if (!isErrorModel(program, ch.error)) { report(`${at} — ошибка ${ch.error.name} не @error`, p); continue; }
         let expr: string | undefined;
-        if (ch.kind === 'nonEmpty') expr = str ? `size(${v}.trim()) > 0` : list ? `size(${v}) > 0` : undefined;
+        if (ch.kind === 'nonEmpty') expr = str ? (pd.normalize?.includes('trim') ? `size(${v}) > 0` : `size(${v}.trim()) > 0`) : list ? `size(${v}) > 0` : undefined;
         else if (ch.kind === 'atMost' || ch.kind === 'atLeast') {
           const o = ch.kind === 'atMost' ? '<=' : '>=';
           expr = int ? `${v} ${o} ${ch.value}` : str || list ? `size(${v}) ${o} ${ch.value}` : undefined;
         } else if (ch.kind === 'matches') expr = str ? `${v}.matches(${JSON.stringify(ch.value)})` : strList ? `${v}.all(v, v.matches(${JSON.stringify(ch.value)}))` : undefined;
         else if (ch.kind === 'oneOf') {
-          const vals: any[] = Array.isArray(ch.value) ? ch.value : [];
-          const ok = vals.length && (str ? vals.every(x => typeof x === 'string') : int ? vals.every(x => typeof x === 'number') : false);
+          const vals: any[] = Array.isArray(ch.value) ? ch.value.map(enumVal) : [];
+          const en = pd.type === 'enum';   // перечисление: значения — его члены (Actor.Parent или 'Parent')
+          const ok = vals.length && (str ? vals.every(x => typeof x === 'string') : int ? vals.every(x => typeof x === 'number')
+            : en ? vals.every(x => pd.values.includes(x)) : false);
           expr = ok ? `${v} in [${vals.map(x => (typeof x === 'string' ? `'${x.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'` : x)).join(', ')}]` : undefined;
           if (ok) ch.value = vals;
         }
-        if (!expr) { report(`${at} — не подходит к типу параметра (nonEmpty: строка, список; atMost/atLeast: число, строка, список; matches: строка, список строк; oneOf: строка или число и список значений)`, p); continue; }
+        if (!expr) { report(`${at} — не подходит к типу параметра (nonEmpty: строка, список; atMost/atLeast: число, строка, список; matches: строка, список строк; oneOf: строка, число или перечисление и список его значений)`, p); continue; }
         if (pd.optional) expr = `!has(${v}) || ${expr}`;
-        (cmd.guards ??= []).push({ expr, error: ch.error.name, param: pname });
+        paramGuards.push({ expr, error: ch.error.name, param: pname });
         (pd.checks ??= []).push({ kind: ch.kind, ...(ch.value !== undefined ? { value: typeof ch.value === 'bigint' ? Number(ch.value) : ch.value } : {}), error: ch.error.name });
       }
+      // сначала форма ввода (по порядку параметров), потом правила бизнеса (@guard)
+      if (paramGuards.length) cmd.guards = [...paramGuards, ...(cmd.guards ?? [])];
       for (const a of get('by', op) ?? []) { doc(a.enum.name, a.enum); doc(`${a.enum.name}.${a.name}`, a); }
       const cr = get('creates', op);
       if (cr) cmd.creates = { aggregate: cr.aggregate.name, status: cr.state.name, ...cr.opts };
@@ -267,6 +278,11 @@ export function buildIR(program: Program, source = 'tsp') {
       }
       if (cmd.keepStatus && (cmd.to || cmd.branches)) report(`${where}: @keepStatus вместе с @to или @branch`, decNode(op, 'keepStatus'));
       if (cmd.to && cmd.branches) report(`${where}: одновременно @to и @branch`, decNode(op, 'to'));
+      // @creates вместе с @branch — общий для всех веток; у ветки со своим creates — свой
+      if (cmd.branches && cmd.creates) {
+        for (const b of cmd.branches) b.creates ??= structuredClone(cmd.creates);
+        delete cmd.creates;
+      }
       // @effect и @emits вместе с @branch — общие для всех веток: set ветки важнее, события ветки — после общих
       if (cmd.branches && (cmd.set || cmd.emits)) {
         for (const b of cmd.branches) {
@@ -473,6 +489,7 @@ export function buildIR(program: Program, source = 'tsp') {
             else celCheck(e, csc, node, cg.goOf(cg.fromField(field)), cg.fromField(field));
           }
           if (b.creates?.id) celCheck(b.creates.id, csc, node, 'string');
+          if (b.creates?.when) { if (c.factory) report(`${aName}.${cName}: creates.when в фабрике не поддержан`, node); else celCheck(b.creates.when, sc, node, 'bool'); }
           if (b.creates?.link && !ir.aggregates[b.creates.aggregate]?.fields[b.creates.link]) report(`${aName}.${cName}: creates.link — у ${b.creates.aggregate} нет поля «${b.creates.link}»`, node);
           if (b.creates?.backlink && !a.fields[b.creates.backlink]) report(`${aName}.${cName}: creates.backlink — у ${aName} нет поля «${b.creates.backlink}»`, node);
         }

@@ -194,11 +194,13 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
     const params = Object.entries<any>(c.params ?? {});
     const unit = (f: any) => (f.type === 'string' ? ' символов' : f.type === 'list' ? ' элементов' : '');
     const checkText = (f: any, ch: any) => (ch.kind === 'nonEmpty' ? 'не пусто' : ch.kind === 'atMost' ? `не больше ${ch.value}${unit(f)}` : ch.kind === 'atLeast' ? `не меньше ${ch.value}${unit(f)}`
-      : ch.kind === 'matches' ? `${f.type === 'list' ? 'каждый ' : ''}по образцу ${code(ch.value)}` : `одно из: ${ch.value.map((v: any) => code(String(v))).join(', ')}`) + ` — иначе ${errLink(ch.error)}`;
+      : ch.kind === 'matches' ? `${f.type === 'list' ? 'каждый ' : ''}по образцу ${code(ch.value)}`
+      : `одно из: ${ch.value.map((v: any) => (f.type === 'enum' ? `«${L(`${f.enum}.${v}`, v)}»` : code(String(v)))).join(', ')}`) + ` — иначе ${errLink(ch.error)}`;
     const checked = params.some(([, f]) => f.checks?.length);
-    if (params.length && !checked) li.push(`**Параметры:** ${params.map(([p, f]) => `*${L(`${name}.${cn}.${p}`, p)}* (${typeText(f)})`).join(', ')}.`);
+    const normText = (f: any) => (f.normalize ? '; ' + f.normalize.map((n: string) => (n === 'trim' ? 'без пробелов по краям' : 'латиница — строчными')).join(', ') : '');
+    if (params.length && !checked) li.push(`**Параметры:** ${params.map(([p, f]) => `*${L(`${name}.${cn}.${p}`, p)}* (${typeText(f)}${normText(f)})`).join(', ')}.`);
     if (checked) li.push('**Параметры:**\n' + params.map(([p, f]) =>
-      `   - *${L(`${name}.${cn}.${p}`, p)}* (${typeText(f)})${f.checks?.length ? ': ' + f.checks.map((ch: any) => checkText(f, ch)).join('; ') : ''}`).join('\n'));
+      `   - *${L(`${name}.${cn}.${p}`, p)}* (${typeText(f)}${normText(f)})${f.checks?.length ? ': ' + f.checks.map((ch: any) => checkText(f, ch)).join('; ') : ''}`).join('\n'));
     const bs = branchesOf(c);
     const one = c.branches?.length === 1 && !c.branches[0].when;   // одна ветка без условия — как простая команда
     if (c.factory) li.push(`**Создаёт:** «${L(name, name)}»${!c.branches ? ` в статусе «${stateL(a, c.to)}»` : ''}; id — ${c.factory.id ? celText(c.factory.id, cctx) : 'новый'}.`);
@@ -224,7 +226,7 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
         parts.push(`создаёт: ${L(cr.aggregate, cr.aggregate).toLowerCase()} в статусе «${ca ? stateL(ca, cr.status) : cr.status}» (` +
           [cr.link ? `ссылка \`${fieldL(cr.aggregate, cr.link)}\`` : '', cr.id ? (cr.id === 'self.id' ? 'тот же id' : `id — ${celText(cr.id, cctx)}`) : '',
            cr.copy?.length ? `копирует ${cr.copy.map((f: string) => `\`${fieldL(name, f)}\``).join(', ')}` : '',
-           sets.join(', ')].filter(Boolean).join('; ') + ')');
+           sets.join(', ')].filter(Boolean).join('; ') + ')' + (cr.when ? ` — если ${celText(cr.when, cctx)}` : ''));
       }
       for (const inv of b.invokes ?? []) {
         const rel = { ...(a.relations ?? {}), ...(c.relations ?? {}) }[inv.relation];

@@ -39,6 +39,7 @@ export function mapExprs(a: any, f: (e: string) => string) {
     for (const g of c.guards ?? []) g.expr = f(g.expr);
     rec(c.set);
     if (typeof c.factory?.id === 'string') c.factory.id = f(c.factory.id);
+    for (const cr of [c.creates, ...(c.branches ?? []).map((b: any) => b.creates)]) if (typeof cr?.when === 'string') cr.when = f(cr.when);
     if (c.creates) { rec(c.creates.set); if (typeof c.creates.id === 'string') c.creates.id = f(c.creates.id); }
     for (const b of c.branches ?? []) {
       if (typeof b.when === 'string') b.when = f(b.when);

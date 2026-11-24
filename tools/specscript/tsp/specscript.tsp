@@ -188,13 +188,16 @@ extern dec creates(target: Operation, aggregate: Model, state: EnumMember, opts:
  *   invokes: #[#{ command: "child.RemoveFromStage", when: "self.published", args: #{ homeworkId: "self.id" } },
  *              #{ command: "school.HomeworkDeleted", when: "has(self.schoolTaskId)" }]
  * Необязательная связь — когда when ветки или вызова гарантирует значение: has(...) условием через &&.
+ * creates по условию — when у creates (тоже по состоянию ДО команды): creates: #{ when: "self.published", aggregate: … }.
+ * @creates на команде вместе с @branch — общий для всех веток (ветка со своим creates — свой).
  */
 extern dec branch(target: Operation, opts: valueof unknown);
 
 // ---------- ограничения параметров команды ----------
 // Проверки ввода — на самом параметре, а не в общем списке @guard: в читаемом виде они рядом с параметром,
 // в OpenAPI — ограничения схемы (клиент может проверить до отправки). Нарушение — указанная ошибка модели.
-// Проверяются после @guard, по порядку параметров. Необязательный параметр проверяется, только если передан.
+// Проверяются ДО @guard (сначала форма ввода, потом правила бизнеса), по порядку параметров.
+// Необязательный параметр проверяется, только если передан.
 
 /** Не пусто: строка — есть символы кроме пробелов по краям (trim), список — есть элементы. */
 extern dec nonEmpty(target: ModelProperty, error: Model);
@@ -204,8 +207,15 @@ extern dec atMost(target: ModelProperty, n: valueof int64, error: Model);
 extern dec atLeast(target: ModelProperty, n: valueof int64, error: Model);
 /** Соответствует регулярному выражению RE2 (целиком — пишите ^…$); у списка строк — каждый элемент. */
 extern dec matches(target: ModelProperty, pattern: valueof string, error: Model);
-/** Одно из значений (строки или целые). */
+/** Одно из значений (строки или целые); у параметра-перечисления — его значения: @oneOf(#[Actor.Parent, Actor.Student], BadRole). */
 extern dec oneOf(target: ModelProperty, values: valueof unknown, error: Model);
+
+// Нормализация строкового параметра ДО всех проверок: дальше (ограничения, @guard, when, set, события) input.<имя> —
+// уже нормализованный. Несколько — по порядку записи: @trim @lowerAscii login: string.
+/** Убрать пробельные символы по краям (как trim() в CEL). */
+extern dec trim(target: ModelProperty);
+/** Привести A–Z к нижнему регистру (как lowerAscii() в CEL). */
+extern dec lowerAscii(target: ModelProperty);
 
 // ---------- представления ----------
 

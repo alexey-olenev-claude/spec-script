@@ -17,7 +17,7 @@
 ## Команды (из корня проекта)
 
 - `npm run check` (`specscript check`) — модель → IR → проверка сценариев, матрица состояние × команда.
-- `npm run render` — читаемый вид: `out/model.md`, `out/*.scenarios.md`.
+- `npm run render` — читаемый вид: `out/README.md` (содержание) → `out/model.md`, `out/scenarios.md` (все сценарии), `out/schema.md` (таблицы), `out/api.md` (HTTP-контракт).
 - `npm run gen` — генерация Go.
 - `npm run verify` — всё целиком, включая go test и детерминизм. Должен проходить перед коммитом.
 - `npm run evolve` — разница схемы и API с последней миграцией; `npm run evolve -- --write <имя>` — записать миграцию.

@@ -2,7 +2,7 @@
 // spec — инструменты SpecScript для проекта. Запускается из корня проекта (там profile.yaml).
 //   specscript ir        модель -> IR (out/model.ir.json)
 //   specscript check     IR + проверка сценариев, матрица состояние × команда
-//   specscript render    читаемый вид: out/model.md, out/*.scenarios.md
+//   specscript render    читаемый вид: out/README.md (содержание), model.md, scenarios.md, schema.md, api.md
 //   specscript gen       генерация Go (domain, tests, pg, api, kafka)
 //   specscript evolve    разница схемы и API с последней миграцией; specscript evolve --write <имя>
 //   specscript verify    всё целиком: модель, сценарии, генерация, go test, Postgres, Kafka, детерминизм
@@ -20,13 +20,13 @@ function run(cmd: string, args: string[], quiet = false): void {
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
 const node = (f: string, args: string[] = [], quiet = false) => run(process.execPath, [src(f), ...args], quiet);
-const gen = (quiet = false) => ['emit-go.ts', 'emit-pg.ts', 'emit-http.ts', 'emit-events.ts'].forEach(f => node(f, [], quiet));
+const gen = (quiet = false) => ['emit-go.ts', 'emit-pg.ts', 'emit-http.ts', 'emit-events.ts', 'render-tech.ts'].forEach(f => node(f, [], quiet));
 
 const [cmd, ...args] = process.argv.slice(2);
 switch (cmd) {
   case 'ir': node('tsp-to-ir.ts', args); break;
   case 'check': node('tsp-to-ir.ts'); node('check.ts', args); break;
-  case 'render': node('tsp-to-ir.ts', [], true); node('render.ts'); node('render-model.ts'); break;
+  case 'render': node('tsp-to-ir.ts', [], true); node('render.ts'); node('render-model.ts'); node('render-tech.ts'); break;
   case 'gen': node('tsp-to-ir.ts'); gen(); break;
   case 'evolve': node('tsp-to-ir.ts', [], true); gen(true); node('evolve.ts', args); break;
   case 'verify': run('bash', [join(TOOLS, 'scripts', 'verify.sh'), ...args]); break;

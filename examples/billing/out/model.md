@@ -4,16 +4,36 @@
 
 Как читать: поля — `так`, параметры команды — *так*, значения — «так». Рядом с названием — имя в коде. Проверки команды — условия, которые должны выполняться; если нет — команда отклоняется с указанной ошибкой. Инварианты — то, что верно всегда. Примеры к каждой команде — сценарии.
 
-- [Счёт](#invoice) — Счёт клиенту: строки, скидка, срок оплаты, оплаченное, пени и отправка клиенту.
-- [Платёж](#payment) — Платёж — факт поступления денег: его либо зачисляют в счёт, либо возвращают клиенту.
-- [Возврат](#refund) — Возврат денег клиенту: весь платёж или переплата.
-- [События](#события)
-- [Ошибки](#ошибки)
-- [Перечисления](#перечисления)
+<a id="содержание"></a>
+
+## Содержание
+
+- [1. Счёт](#invoice) — Счёт клиенту: строки, скидка, срок оплаты, оплаченное, пени и отправка клиенту.
+   - [1.1. Поля](#invoice-fields)
+   - [1.2. Вычисляемые поля](#invoice-derived)
+   - [1.3. Статусы](#invoice-states)
+   - [1.4. Что можно в каждом статусе](#invoice-matrix)
+   - [1.5. Команды](#invoice-commands): [Добавить строку](#addline) · [Назначить скидку](#setdiscount) · [Указать email](#setemail) · [Выставить счёт](#issueinvoice) · [Заменить счёт](#replaceinvoice) · [Зачислить оплату](#applypayment) · [Отменить счёт](#cancelinvoice) · [Отметить просрочку](#markoverdue) · [Отправить повторно](#resendinvoice) · [Отметить отправку](#markmailsent) · [Отметить неудачную отправку](#markmailfailed) · [Начислить пени](#accruepenalty)
+   - [1.6. Инварианты](#invoice-invariants)
+- [2. Платёж](#payment) — Платёж — факт поступления денег: его либо зачисляют в счёт, либо возвращают клиенту.
+   - [2.1. Поля](#payment-fields)
+   - [2.2. Статусы](#payment-states)
+   - [2.3. Что можно в каждом статусе](#payment-matrix)
+   - [2.4. Команды](#payment-commands): [Разнести платёж](#processpayment)
+   - [2.5. Инварианты](#payment-invariants)
+- [3. Возврат](#refund) — Возврат денег клиенту: весь платёж или переплата.
+   - [3.1. Поля](#refund-fields)
+   - [3.2. Статусы](#refund-states)
+   - [3.3. Что можно в каждом статусе](#refund-matrix)
+   - [3.4. Команды](#refund-commands): [Подтвердить возврат](#confirmrefund)
+   - [3.5. Инварианты](#refund-invariants)
+- [4. События](#события): [Строка добавлена](#lineadded) · [Скидка назначена](#discountset) · [Счёт выставлен](#invoiceissued) · [Нужно отправить счёт](#invoicemailrequested) · [Счёт отменён](#invoicecancelled) · [Счёт отправлен](#invoicemailsent) · [Счёт не отправлен](#invoicemailfailed) · [Пени начислены](#penaltyaccrued) · [Возврат выполнен](#refundcompleted) · [Счёт заменён](#invoicereplaced) · [Счёт оплачен](#invoicepaid) · [Счёт оплачен частично](#invoicepartiallypaid) · [Счёт просрочен](#invoiceoverdue) · [Платёж зачислен](#paymentapplied) · [Платёж не зачислен](#paymentrejected) · [Возврат запрошен](#refundrequested)
+- [5. Ошибки](#ошибки)
+- [6. Перечисления](#перечисления): [Статус счёта](#invoicestatus) · [Вид скидки](#discountkind) · [Отправка клиенту](#mailstatus) · [Статус платежа](#paymentstatus) · [Статус возврата](#refundstatus)
 
 <a id="invoice"></a>
 
-## Счёт · `Invoice`
+## 1. Счёт · `Invoice`
 
 Счёт клиенту: строки, скидка, срок оплаты, оплаченное, пени и отправка клиенту.
 
@@ -21,7 +41,9 @@
 
 **Кто видит по id:** бухгалтер (правила чтения нет).
 
-### Поля
+<a id="invoice-fields"></a>
+
+### 1.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
@@ -43,7 +65,9 @@
 | заменяет счёт | `replaces` | ссылка: счёт, необязательное |  |
 | заменён счётом | `replacedBy` | ссылка: счёт, необязательное |  |
 
-### Вычисляемые поля
+<a id="invoice-derived"></a>
+
+### 1.2. Вычисляемые поля
 
 | Поле | В коде | Как считается |
 | --- | --- | --- |
@@ -54,7 +78,9 @@
 | пени за день | `penaltyNext` | если `долг по строкам` ÷ 1000 < `долг по строкам` − `пени`, то `долг по строкам` ÷ 1000, иначе `долг по строкам` − `пени` |
 | осталось оплатить | `remaining` | `к оплате` − `оплачено` |
 
-### Статусы
+<a id="invoice-states"></a>
+
+### 1.3. Статусы
 
 ```mermaid
 stateDiagram-v2
@@ -83,7 +109,9 @@ stateDiagram-v2
 
 Не меняют статус: [Отправить повторно](#resendinvoice), [Отметить отправку](#markmailsent), [Отметить неудачную отправку](#markmailfailed).
 
-### Что можно в каждом статусе
+<a id="invoice-matrix"></a>
+
+### 1.4. Что можно в каждом статусе
 
 | Статус | [Добавить строку](#addline) | [Назначить скидку](#setdiscount) | [Указать email](#setemail) | [Выставить счёт](#issueinvoice) | [Заменить счёт](#replaceinvoice) | [Зачислить оплату](#applypayment) | [Отменить счёт](#cancelinvoice) | [Отметить просрочку](#markoverdue) | [Отправить повторно](#resendinvoice) | [Отметить отправку](#markmailsent) | [Отметить неудачную отправку](#markmailfailed) | [Начислить пени](#accruepenalty) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -96,7 +124,9 @@ stateDiagram-v2
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
-### Команды
+<a id="invoice-commands"></a>
+
+### 1.5. Команды
 
 <a id="addline"></a>
 
@@ -110,8 +140,8 @@ stateDiagram-v2
 - **Отказ по статусу:** «выставлен» — [Счёт не редактируется](#invoicelocked); «частично оплачен» — [Счёт не редактируется](#invoicelocked); «просрочен» — [Счёт не редактируется](#invoicelocked); «оплачен», «отменён» — [Уже закрыт](#invalidstate) (конечные).
 - **События:** [Строка добавлена](#lineadded).
 - **Пишет код агента** (impl): что команда делает с *товар или услуга*, *сумма* — модель не описывает.
-- **Примеры:** [Добавить строку в черновик](invoice.scenarios.md#sc-edit-add-line)
-- **Отказы:** [В выставленный счёт строку не добавить](invoice.scenarios.md#sc-edit-issued) (Счёт не редактируется) · [В просроченный счёт строку не добавить](invoice.scenarios.md#sc-edit-overdue) (Счёт не редактируется) · [В частично оплаченный счёт строку не добавить](invoice.scenarios.md#sc-edit-partially-paid) (Счёт не редактируется)
+- **Примеры:** [Добавить строку в черновик](scenarios.md#sc-edit-add-line)
+- **Отказы:** [В выставленный счёт строку не добавить](scenarios.md#sc-edit-issued) (Счёт не редактируется) · [В просроченный счёт строку не добавить](scenarios.md#sc-edit-overdue) (Счёт не редактируется) · [В частично оплаченный счёт строку не добавить](scenarios.md#sc-edit-partially-paid) (Счёт не редактируется)
 
 <a id="setdiscount"></a>
 
@@ -130,8 +160,8 @@ stateDiagram-v2
    4. *вид скидки* ≠ «суммой» **или** *размер скидки* ≤ `сумма строк` — иначе [Скидка больше суммы строк](#discounttoolarge)
 - **Меняет:** `вид скидки` ← если *размер скидки* = 0, то «нет», иначе *вид скидки*; `размер скидки` ← *размер скидки*.
 - **События:** [Скидка назначена](#discountset).
-- **Примеры:** [Скидка суммой в черновике](invoice.scenarios.md#sc-discount-amount) · [Процентная скидка заменяет скидку суммой](invoice.scenarios.md#sc-discount-percent) · [Скидка суммой заменяет процентную](invoice.scenarios.md#sc-discount-amount-replaces-percent) · [Скидка 0 убирает скидку](invoice.scenarios.md#sc-discount-remove) · [Убрать скидку явно](invoice.scenarios.md#sc-discount-remove-none)
-- **Отказы:** [Без вида скидки значение должно быть 0](invoice.scenarios.md#sc-discount-none-with-value) (Неверная скидка) · [Скидка больше суммы строк запрещена](invoice.scenarios.md#sc-discount-too-large) (Скидка больше суммы строк) · [Отрицательная скидка запрещена](invoice.scenarios.md#sc-discount-negative) (Неверная скидка) · [Скидка больше 100% запрещена](invoice.scenarios.md#sc-discount-percent-over-100) (Неверная скидка) · [Отрицательный процент запрещён](invoice.scenarios.md#sc-discount-percent-negative) (Неверная скидка) · [В выставленном счёте скидку не назначить](invoice.scenarios.md#sc-discount-issued) (Счёт не редактируется) · [В частично оплаченном счёте скидку не назначить](invoice.scenarios.md#sc-discount-partially-paid) (Счёт не редактируется) · [В просроченном счёте скидку не назначить](invoice.scenarios.md#sc-discount-overdue) (Счёт не редактируется)
+- **Примеры:** [Скидка суммой в черновике](scenarios.md#sc-discount-amount) · [Процентная скидка заменяет скидку суммой](scenarios.md#sc-discount-percent) · [Скидка суммой заменяет процентную](scenarios.md#sc-discount-amount-replaces-percent) · [Скидка 0 убирает скидку](scenarios.md#sc-discount-remove) · [Убрать скидку явно](scenarios.md#sc-discount-remove-none)
+- **Отказы:** [Без вида скидки значение должно быть 0](scenarios.md#sc-discount-none-with-value) (Неверная скидка) · [Скидка больше суммы строк запрещена](scenarios.md#sc-discount-too-large) (Скидка больше суммы строк) · [Отрицательная скидка запрещена](scenarios.md#sc-discount-negative) (Неверная скидка) · [Скидка больше 100% запрещена](scenarios.md#sc-discount-percent-over-100) (Неверная скидка) · [Отрицательный процент запрещён](scenarios.md#sc-discount-percent-negative) (Неверная скидка) · [В выставленном счёте скидку не назначить](scenarios.md#sc-discount-issued) (Счёт не редактируется) · [В частично оплаченном счёте скидку не назначить](scenarios.md#sc-discount-partially-paid) (Счёт не редактируется) · [В просроченном счёте скидку не назначить](scenarios.md#sc-discount-overdue) (Счёт не редактируется)
 
 <a id="setemail"></a>
 
@@ -146,8 +176,8 @@ Email клиента, на который уйдёт счёт.
 - **Проверки:**
    1. *email* не пусто — иначе [Нет email](#emailrequired)
 - **Меняет:** `email клиента` ← *email*.
-- **Примеры:** [Указать email клиента в черновике](invoice.scenarios.md#sc-mail-set-email)
-- **Отказы:** [Пустой email не указать](invoice.scenarios.md#sc-mail-set-email-empty) (Нет email) · [Email выставленного счёта меняется только при повторной отправке](invoice.scenarios.md#sc-mail-set-email-issued) (Счёт не редактируется) · [Email частично оплаченного счёта не поменять — только при повторной отправке](invoice.scenarios.md#sc-mail-set-email-partially-paid) (Счёт не редактируется) · [Email просроченного счёта не поменять — только при замене или повторной отправке](invoice.scenarios.md#sc-mail-set-email-overdue) (Счёт не редактируется)
+- **Примеры:** [Указать email клиента в черновике](scenarios.md#sc-mail-set-email)
+- **Отказы:** [Пустой email не указать](scenarios.md#sc-mail-set-email-empty) (Нет email) · [Email выставленного счёта меняется только при повторной отправке](scenarios.md#sc-mail-set-email-issued) (Счёт не редактируется) · [Email частично оплаченного счёта не поменять — только при повторной отправке](scenarios.md#sc-mail-set-email-partially-paid) (Счёт не редактируется) · [Email просроченного счёта не поменять — только при замене или повторной отправке](scenarios.md#sc-mail-set-email-overdue) (Счёт не редактируется)
 
 <a id="issueinvoice"></a>
 
@@ -166,8 +196,8 @@ Email клиента, на который уйдёт счёт.
    4. `email клиента` указан — иначе [Нет email](#emailrequired)
 - **Меняет:** `срок оплаты` ← *срок оплаты*; `оплата частями` ← *оплата частями*; `отправка клиенту` ← «отправляется».
 - **События:** [Счёт выставлен](#invoiceissued), [Нужно отправить счёт](#invoicemailrequested).
-- **Примеры:** [Выставить счёт со строками](invoice.scenarios.md#sc-issue-happy) · [Выставить счёт с рассрочкой](invoice.scenarios.md#sc-issue-partial) · [Выставить счёт со скидкой](invoice.scenarios.md#sc-issue-with-discount) · [С процентной скидкой рассрочка разрешена](invoice.scenarios.md#sc-issue-percent-discount-partial) · [При выставлении счёт уходит клиенту](invoice.scenarios.md#sc-mail-issue-sends)
-- **Отказы:** [Нельзя выставить пустой счёт](invoice.scenarios.md#sc-issue-empty) (Нет строк) · [Со скидкой суммой рассрочку не разрешить](invoice.scenarios.md#sc-issue-fixed-discount-partial) (Скидка суммой и оплата частями) · [Счёт на ноль после скидки не выставить](invoice.scenarios.md#sc-issue-zero-total) (К оплате — ноль) · [Скидка суммой на весь счёт — выставить нельзя](invoice.scenarios.md#sc-issue-zero-total-amount) (К оплате — ноль) · [Повторно выставить нельзя](invoice.scenarios.md#sc-issue-again) (Уже выставлен) · [Повторно выставить частично оплаченный нельзя](invoice.scenarios.md#sc-issue-again-partially-paid) (Уже выставлен) · [Повторно выставить просроченный нельзя](invoice.scenarios.md#sc-issue-again-overdue) (Уже выставлен) · [Без email счёт не выставить](invoice.scenarios.md#sc-mail-issue-no-email) (Нет email)
+- **Примеры:** [Выставить счёт со строками](scenarios.md#sc-issue-happy) · [Выставить счёт с рассрочкой](scenarios.md#sc-issue-partial) · [Выставить счёт со скидкой](scenarios.md#sc-issue-with-discount) · [С процентной скидкой рассрочка разрешена](scenarios.md#sc-issue-percent-discount-partial) · [При выставлении счёт уходит клиенту](scenarios.md#sc-mail-issue-sends)
+- **Отказы:** [Нельзя выставить пустой счёт](scenarios.md#sc-issue-empty) (Нет строк) · [Со скидкой суммой рассрочку не разрешить](scenarios.md#sc-issue-fixed-discount-partial) (Скидка суммой и оплата частями) · [Счёт на ноль после скидки не выставить](scenarios.md#sc-issue-zero-total) (К оплате — ноль) · [Скидка суммой на весь счёт — выставить нельзя](scenarios.md#sc-issue-zero-total-amount) (К оплате — ноль) · [Повторно выставить нельзя](scenarios.md#sc-issue-again) (Уже выставлен) · [Повторно выставить частично оплаченный нельзя](scenarios.md#sc-issue-again-partially-paid) (Уже выставлен) · [Повторно выставить просроченный нельзя](scenarios.md#sc-issue-again-overdue) (Уже выставлен) · [Без email счёт не выставить](scenarios.md#sc-mail-issue-no-email) (Нет email)
 
 <a id="replaceinvoice"></a>
 
@@ -185,8 +215,8 @@ Email клиента, на который уйдёт счёт.
 - **Варианты** (первый подходящий):
    1. если `оплачено` = 0 → «отменён»: `причина отмены` ← «заменён»; создаёт: счёт в статусе «выставлен» (ссылка `заменяет счёт`; копирует `строки`, `оплата частями`, `вид скидки`, `размер скидки`; `перенесённые пени` ← `перенесённые пени` + `пени`, `срок оплаты` ← *новый срок оплаты*, `отправка клиенту` ← «отправляется», `email клиента` ← если *новый email* указан, то *новый email*, иначе (если `email клиента` указан, то `email клиента`, иначе пусто)); события: [Счёт заменён](#invoicereplaced), [Счёт выставлен](#invoiceissued) (о созданном), [Нужно отправить счёт](#invoicemailrequested) (о созданном)
    2. иначе → «отменён»: `причина отмены` ← «заменён»; создаёт: счёт в статусе «частично оплачен» (ссылка `заменяет счёт`; копирует `строки`, `оплата частями`, `оплачено`, `вид скидки`, `размер скидки`; `перенесённые пени` ← `перенесённые пени` + `пени`, `срок оплаты` ← *новый срок оплаты*, `отправка клиенту` ← «отправляется», `email клиента` ← если *новый email* указан, то *новый email*, иначе (если `email клиента` указан, то `email клиента`, иначе пусто)); события: [Счёт заменён](#invoicereplaced), [Счёт выставлен](#invoiceissued) (о созданном), [Нужно отправить счёт](#invoicemailrequested) (о созданном)
-- **Примеры:** [Заменить просроченный счёт](invoice.scenarios.md#sc-replace-overdue) · [Замена частично оплаченного просроченного счёта](invoice.scenarios.md#sc-replace-with-payments) · [Скидка переходит в замену](invoice.scenarios.md#sc-replace-discount-kept) · [Замена частично оплаченного счёта с процентной скидкой](invoice.scenarios.md#sc-replace-discount-percent-with-payments) · [При повторной замене скидка переходит дальше](invoice.scenarios.md#sc-replace-discount-chain) · [Просроченную замену можно заменить снова](invoice.scenarios.md#sc-replace-chain) · [При замене пени переходят в новый счёт](invoice.scenarios.md#sc-penalty-replace) · [Скидка на перенесённые пени не действует](invoice.scenarios.md#sc-penalty-replace-discount) · [При повторной замене пени складываются](invoice.scenarios.md#sc-penalty-replace-chain) · [Замена уходит клиенту на тот же email](invoice.scenarios.md#sc-mail-replace-sends) · [Замену можно отправить на новый email](invoice.scenarios.md#sc-mail-replace-new-email) · [Замена старого счёта с указанным email](invoice.scenarios.md#sc-mail-replace-old-with-email)
-- **Отказы:** [Частично оплаченный счёт до срока заменить нельзя](invoice.scenarios.md#sc-replace-partially-paid) (Не просрочен) · [Выставленный счёт заменить нельзя](invoice.scenarios.md#sc-replace-issued) (Не просрочен) · [Черновик заменить нельзя](invoice.scenarios.md#sc-replace-draft) (Не просрочен) · [Старый счёт без email заменить можно, только указав email](invoice.scenarios.md#sc-mail-replace-old-no-email) (Нет email) · [При замене пустой email не указать](invoice.scenarios.md#sc-mail-replace-empty-email) (Нет email)
+- **Примеры:** [Заменить просроченный счёт](scenarios.md#sc-replace-overdue) · [Замена частично оплаченного просроченного счёта](scenarios.md#sc-replace-with-payments) · [Скидка переходит в замену](scenarios.md#sc-replace-discount-kept) · [Замена частично оплаченного счёта с процентной скидкой](scenarios.md#sc-replace-discount-percent-with-payments) · [При повторной замене скидка переходит дальше](scenarios.md#sc-replace-discount-chain) · [Просроченную замену можно заменить снова](scenarios.md#sc-replace-chain) · [При замене пени переходят в новый счёт](scenarios.md#sc-penalty-replace) · [Скидка на перенесённые пени не действует](scenarios.md#sc-penalty-replace-discount) · [При повторной замене пени складываются](scenarios.md#sc-penalty-replace-chain) · [Замена уходит клиенту на тот же email](scenarios.md#sc-mail-replace-sends) · [Замену можно отправить на новый email](scenarios.md#sc-mail-replace-new-email) · [Замена старого счёта с указанным email](scenarios.md#sc-mail-replace-old-with-email)
+- **Отказы:** [Частично оплаченный счёт до срока заменить нельзя](scenarios.md#sc-replace-partially-paid) (Не просрочен) · [Выставленный счёт заменить нельзя](scenarios.md#sc-replace-issued) (Не просрочен) · [Черновик заменить нельзя](scenarios.md#sc-replace-draft) (Не просрочен) · [Старый счёт без email заменить можно, только указав email](scenarios.md#sc-mail-replace-old-no-email) (Нет email) · [При замене пустой email не указать](scenarios.md#sc-mail-replace-empty-email) (Нет email)
 
 <a id="applypayment"></a>
 
@@ -204,8 +234,8 @@ Email клиента, на который уйдёт счёт.
 - **Варианты** (первый подходящий):
    1. если `оплачено` + *сумма* = `к оплате` → «оплачен»: `оплачено` ← `оплачено` + *сумма*; события: [Счёт оплачен](#invoicepaid)
    2. иначе → «частично оплачен»: `оплачено` ← `оплачено` + *сумма*; события: [Счёт оплачен частично](#invoicepartiallypaid)
-- **Примеры:** [Перенесённые пени входят в сумму к оплате](invoice.scenarios.md#sc-penalty-pay-with-carried) · [Полная оплата](invoice.scenarios.md#sc-pay-full) · [Частичная оплата при рассрочке](invoice.scenarios.md#sc-pay-partial) · [Ещё одна частичная оплата](invoice.scenarios.md#sc-pay-partial-more) · [Оплата остатка закрывает счёт](invoice.scenarios.md#sc-pay-rest) · [Счёт со скидкой оплачивается суммой после скидки](invoice.scenarios.md#sc-pay-discount) · [Процентная скидка округляется вниз до копейки](invoice.scenarios.md#sc-pay-discount-percent-rounding)
-- **Отказы:** [Без пеней счёт не оплачен полностью](invoice.scenarios.md#sc-penalty-pay-without-carried) (Частями нельзя) · [Зачислить больше суммы после скидки нельзя](invoice.scenarios.md#sc-pay-discount-overpay) (Переплата) · [Без рассрочки частичная оплата запрещена](invoice.scenarios.md#sc-pay-partial-not-allowed) (Частями нельзя) · [Зачислить больше суммы счёта нельзя](invoice.scenarios.md#sc-pay-overpay) (Переплата) · [Нельзя оплатить черновик](invoice.scenarios.md#sc-pay-draft) (Не выставлен) · [Просроченный счёт оплатить нельзя](invoice.scenarios.md#sc-pay-overdue) (Просроченный не оплачивается)
+- **Примеры:** [Перенесённые пени входят в сумму к оплате](scenarios.md#sc-penalty-pay-with-carried) · [Полная оплата](scenarios.md#sc-pay-full) · [Частичная оплата при рассрочке](scenarios.md#sc-pay-partial) · [Ещё одна частичная оплата](scenarios.md#sc-pay-partial-more) · [Оплата остатка закрывает счёт](scenarios.md#sc-pay-rest) · [Счёт со скидкой оплачивается суммой после скидки](scenarios.md#sc-pay-discount) · [Процентная скидка округляется вниз до копейки](scenarios.md#sc-pay-discount-percent-rounding)
+- **Отказы:** [Без пеней счёт не оплачен полностью](scenarios.md#sc-penalty-pay-without-carried) (Частями нельзя) · [Зачислить больше суммы после скидки нельзя](scenarios.md#sc-pay-discount-overpay) (Переплата) · [Без рассрочки частичная оплата запрещена](scenarios.md#sc-pay-partial-not-allowed) (Частями нельзя) · [Зачислить больше суммы счёта нельзя](scenarios.md#sc-pay-overpay) (Переплата) · [Нельзя оплатить черновик](scenarios.md#sc-pay-draft) (Не выставлен) · [Просроченный счёт оплатить нельзя](scenarios.md#sc-pay-overdue) (Просроченный не оплачивается)
 
 <a id="cancelinvoice"></a>
 
@@ -222,8 +252,8 @@ Email клиента, на который уйдёт счёт.
    2. *причина* не пусто — иначе [Нет причины](#reasonrequired)
 - **Меняет:** `причина отмены` ← *причина*.
 - **События:** [Счёт отменён](#invoicecancelled).
-- **Примеры:** [При отмене пени списываются](invoice.scenarios.md#sc-penalty-cancel) · [Отменить черновик](invoice.scenarios.md#sc-cancel-draft) · [Отменить выставленный счёт](invoice.scenarios.md#sc-cancel-issued) · [Отменить просроченный счёт](invoice.scenarios.md#sc-cancel-overdue)
-- **Отказы:** [Без причины отменить нельзя](invoice.scenarios.md#sc-cancel-no-reason) (Нет причины) · [Частично оплаченный счёт отменить нельзя](invoice.scenarios.md#sc-cancel-partially-paid) (Есть оплата) · [Просроченный счёт с оплатами отменить нельзя](invoice.scenarios.md#sc-cancel-overdue-with-payments) (Есть оплата) · [Оплаченный счёт отменить нельзя](invoice.scenarios.md#sc-cancel-paid) (Уже оплачен)
+- **Примеры:** [При отмене пени списываются](scenarios.md#sc-penalty-cancel) · [Отменить черновик](scenarios.md#sc-cancel-draft) · [Отменить выставленный счёт](scenarios.md#sc-cancel-issued) · [Отменить просроченный счёт](scenarios.md#sc-cancel-overdue)
+- **Отказы:** [Без причины отменить нельзя](scenarios.md#sc-cancel-no-reason) (Нет причины) · [Частично оплаченный счёт отменить нельзя](scenarios.md#sc-cancel-partially-paid) (Есть оплата) · [Просроченный счёт с оплатами отменить нельзя](scenarios.md#sc-cancel-overdue-with-payments) (Есть оплата) · [Оплаченный счёт отменить нельзя](scenarios.md#sc-cancel-paid) (Уже оплачен)
 
 <a id="markoverdue"></a>
 
@@ -237,8 +267,8 @@ Email клиента, на который уйдёт счёт.
 - **Варианты** (первый подходящий):
    1. если `статус` = «просрочен» → статус не меняется
    2. иначе → «просрочен»: события: [Счёт просрочен](#invoiceoverdue)
-- **Примеры:** [Выставленный счёт просрочен](invoice.scenarios.md#sc-overdue-issued) · [Частично оплаченный счёт просрочен](invoice.scenarios.md#sc-overdue-partially-paid) · [Просроченный счёт остаётся как есть](invoice.scenarios.md#sc-overdue-again)
-- **Отказы:** [Черновик не просрочивается](invoice.scenarios.md#sc-overdue-draft) (Не выставлен)
+- **Примеры:** [Выставленный счёт просрочен](scenarios.md#sc-overdue-issued) · [Частично оплаченный счёт просрочен](scenarios.md#sc-overdue-partially-paid) · [Просроченный счёт остаётся как есть](scenarios.md#sc-overdue-again)
+- **Отказы:** [Черновик не просрочивается](scenarios.md#sc-overdue-draft) (Не выставлен)
 
 <a id="resendinvoice"></a>
 
@@ -256,8 +286,8 @@ Email клиента, на который уйдёт счёт.
    3. *новый email* не указан **или** *новый email* не пусто — иначе [Нет email](#emailrequired)
 - **Меняет:** `email клиента` ← если *новый email* указан, то *новый email*, иначе (если `email клиента` указан, то `email клиента`, иначе пусто); `отправка клиенту` ← «отправляется».
 - **События:** [Нужно отправить счёт](#invoicemailrequested).
-- **Примеры:** [Отправить счёт повторно](invoice.scenarios.md#sc-mail-resend) · [Повторно — на новый email](invoice.scenarios.md#sc-mail-resend-new-email) · [Частично оплаченный счёт можно отправить повторно](invoice.scenarios.md#sc-mail-resend-partially-paid) · [Просроченный счёт можно отправить повторно](invoice.scenarios.md#sc-mail-resend-overdue) · [Старый счёт без email — отправить, указав email](invoice.scenarios.md#sc-mail-resend-old-with-email)
-- **Отказы:** [Пока письмо отправляется, повторить нельзя](invoice.scenarios.md#sc-mail-resend-sending) (Уже отправляется) · [Старый счёт без email повторно не отправить, не указав email](invoice.scenarios.md#sc-mail-resend-old-no-email) (Нет email) · [Повторно на пустой email — нельзя](invoice.scenarios.md#sc-mail-resend-empty-email) (Нет email) · [Черновик не отправить повторно](invoice.scenarios.md#sc-mail-resend-draft) (Не выставлен) · [Оплаченный счёт повторно не отправляется](invoice.scenarios.md#sc-mail-resend-paid) (Уже закрыт) · [Отменённый счёт повторно не отправляется](invoice.scenarios.md#sc-mail-resend-cancelled) (Уже закрыт)
+- **Примеры:** [Отправить счёт повторно](scenarios.md#sc-mail-resend) · [Повторно — на новый email](scenarios.md#sc-mail-resend-new-email) · [Частично оплаченный счёт можно отправить повторно](scenarios.md#sc-mail-resend-partially-paid) · [Просроченный счёт можно отправить повторно](scenarios.md#sc-mail-resend-overdue) · [Старый счёт без email — отправить, указав email](scenarios.md#sc-mail-resend-old-with-email)
+- **Отказы:** [Пока письмо отправляется, повторить нельзя](scenarios.md#sc-mail-resend-sending) (Уже отправляется) · [Старый счёт без email повторно не отправить, не указав email](scenarios.md#sc-mail-resend-old-no-email) (Нет email) · [Повторно на пустой email — нельзя](scenarios.md#sc-mail-resend-empty-email) (Нет email) · [Черновик не отправить повторно](scenarios.md#sc-mail-resend-draft) (Не выставлен) · [Оплаченный счёт повторно не отправляется](scenarios.md#sc-mail-resend-paid) (Уже закрыт) · [Отменённый счёт повторно не отправляется](scenarios.md#sc-mail-resend-cancelled) (Уже закрыт)
 
 <a id="markmailsent"></a>
 
@@ -272,8 +302,8 @@ Email клиента, на который уйдёт счёт.
    1. `отправка клиенту` = «отправляется» — иначе [Не отправляется](#notsending)
 - **Меняет:** `отправка клиенту` ← «отправлен».
 - **События:** [Счёт отправлен](#invoicemailsent).
-- **Примеры:** [Письмо отправлено](invoice.scenarios.md#sc-mail-sent) · [Счёт оплатили, пока письмо отправлялось](invoice.scenarios.md#sc-mail-sent-after-paid) · [Счёт отменили, пока письмо отправлялось](invoice.scenarios.md#sc-mail-sent-after-cancel) · [Письмо по частично оплаченному счёту отправлено](invoice.scenarios.md#sc-mail-sent-partially-paid) · [Письмо по просроченному счёту отправлено](invoice.scenarios.md#sc-mail-sent-overdue)
-- **Отказы:** [Отметка без отправки — ошибка](invoice.scenarios.md#sc-mail-mark-not-sending) (Не отправляется) · [Черновик не отправляется](invoice.scenarios.md#sc-mail-mark-draft) (Не выставлен)
+- **Примеры:** [Письмо отправлено](scenarios.md#sc-mail-sent) · [Счёт оплатили, пока письмо отправлялось](scenarios.md#sc-mail-sent-after-paid) · [Счёт отменили, пока письмо отправлялось](scenarios.md#sc-mail-sent-after-cancel) · [Письмо по частично оплаченному счёту отправлено](scenarios.md#sc-mail-sent-partially-paid) · [Письмо по просроченному счёту отправлено](scenarios.md#sc-mail-sent-overdue)
+- **Отказы:** [Отметка без отправки — ошибка](scenarios.md#sc-mail-mark-not-sending) (Не отправляется) · [Черновик не отправляется](scenarios.md#sc-mail-mark-draft) (Не выставлен)
 
 <a id="markmailfailed"></a>
 
@@ -289,8 +319,8 @@ Email клиента, на который уйдёт счёт.
    1. `отправка клиенту` = «отправляется» — иначе [Не отправляется](#notsending)
 - **Меняет:** `отправка клиенту` ← «не удалось»; `ошибка отправки` ← *причина*.
 - **События:** [Счёт не отправлен](#invoicemailfailed).
-- **Примеры:** [Отправить не удалось](invoice.scenarios.md#sc-mail-failed) · [Письмо по частично оплаченному счёту не ушло](invoice.scenarios.md#sc-mail-failed-partially-paid) · [Счёт оплатили, а письмо не ушло](invoice.scenarios.md#sc-mail-failed-after-paid) · [Счёт отменили, а письмо не ушло](invoice.scenarios.md#sc-mail-failed-after-cancel)
-- **Отказы:** [Отметка о неудаче без отправки — ошибка](invoice.scenarios.md#sc-mail-failed-not-sending) (Не отправляется) · [Черновик не отправляется — и неудачи у него нет](invoice.scenarios.md#sc-mail-failed-draft) (Не выставлен)
+- **Примеры:** [Отправить не удалось](scenarios.md#sc-mail-failed) · [Письмо по частично оплаченному счёту не ушло](scenarios.md#sc-mail-failed-partially-paid) · [Счёт оплатили, а письмо не ушло](scenarios.md#sc-mail-failed-after-paid) · [Счёт отменили, а письмо не ушло](scenarios.md#sc-mail-failed-after-cancel)
+- **Отказы:** [Отметка о неудаче без отправки — ошибка](scenarios.md#sc-mail-failed-not-sending) (Не отправляется) · [Черновик не отправляется — и неудачи у него нет](scenarios.md#sc-mail-failed-draft) (Не выставлен)
 
 <a id="accruepenalty"></a>
 
@@ -307,10 +337,12 @@ Email клиента, на который уйдёт счёт.
    2. не (`день начисления пеней` указан **и** `день начисления пеней` ≥ *день*) — иначе [Пени за день уже начислены](#penaltyalreadyaccrued)
 - **Меняет:** `пени` ← `пени` + `пени за день`; `последнее начисление пеней` ← `пени за день`; `день начисления пеней` ← *день*.
 - **События:** [Пени начислены](#penaltyaccrued).
-- **Примеры:** [Начислить пени за день просрочки](invoice.scenarios.md#sc-penalty-accrue) · [Пени копятся по дням](invoice.scenarios.md#sc-penalty-accumulates) · [Пени — с неоплаченного остатка](invoice.scenarios.md#sc-penalty-partially-paid) · [Пени — с суммы после скидки](invoice.scenarios.md#sc-penalty-discount) · [Округление вниз до копейки](invoice.scenarios.md#sc-penalty-rounding) · [Последнее начисление урезается до предела](invoice.scenarios.md#sc-penalty-cap) · [На пределе пени не растут](invoice.scenarios.md#sc-penalty-at-cap) · [На перенесённые пени пени не начисляются](invoice.scenarios.md#sc-penalty-no-penalty-on-penalty) · [Долг по строкам оплачен — пени не начисляются](invoice.scenarios.md#sc-penalty-lines-paid)
-- **Отказы:** [Второй раз за день пени не начисляются](invoice.scenarios.md#sc-penalty-same-day) (Пени за день уже начислены) · [В день срока оплаты пени ещё нет](invoice.scenarios.md#sc-penalty-before-due) (Срок ещё не прошёл) · [Черновику пени не начисляются](invoice.scenarios.md#sc-penalty-draft) (Не просрочен) · [Счёту до срока пени не начисляются](invoice.scenarios.md#sc-penalty-issued) (Не просрочен) · [Частично оплаченному счёту до срока пени не начисляются](invoice.scenarios.md#sc-penalty-partially-paid-not-overdue) (Не просрочен) · [Оплаченному счёту пени не начисляются](invoice.scenarios.md#sc-penalty-paid) (Уже закрыт) · [Отменённому счёту пени не начисляются](invoice.scenarios.md#sc-penalty-cancelled) (Уже закрыт)
+- **Примеры:** [Начислить пени за день просрочки](scenarios.md#sc-penalty-accrue) · [Пени копятся по дням](scenarios.md#sc-penalty-accumulates) · [Пени — с неоплаченного остатка](scenarios.md#sc-penalty-partially-paid) · [Пени — с суммы после скидки](scenarios.md#sc-penalty-discount) · [Округление вниз до копейки](scenarios.md#sc-penalty-rounding) · [Последнее начисление урезается до предела](scenarios.md#sc-penalty-cap) · [На пределе пени не растут](scenarios.md#sc-penalty-at-cap) · [На перенесённые пени пени не начисляются](scenarios.md#sc-penalty-no-penalty-on-penalty) · [Долг по строкам оплачен — пени не начисляются](scenarios.md#sc-penalty-lines-paid)
+- **Отказы:** [Второй раз за день пени не начисляются](scenarios.md#sc-penalty-same-day) (Пени за день уже начислены) · [В день срока оплаты пени ещё нет](scenarios.md#sc-penalty-before-due) (Срок ещё не прошёл) · [Черновику пени не начисляются](scenarios.md#sc-penalty-draft) (Не просрочен) · [Счёту до срока пени не начисляются](scenarios.md#sc-penalty-issued) (Не просрочен) · [Частично оплаченному счёту до срока пени не начисляются](scenarios.md#sc-penalty-partially-paid-not-overdue) (Не просрочен) · [Оплаченному счёту пени не начисляются](scenarios.md#sc-penalty-paid) (Уже закрыт) · [Отменённому счёту пени не начисляются](scenarios.md#sc-penalty-cancelled) (Уже закрыт)
 
-### Инварианты
+<a id="invoice-invariants"></a>
+
+### 1.6. Инварианты
 
 | Всегда верно | В коде |
 | --- | --- |
@@ -335,9 +367,11 @@ Email клиента, на который уйдёт счёт.
 | `пени` ≤ `долг по строкам` | `inv-penalty-cap` |
 | `статус` ∈ {«просрочен», «отменён»} **или** (`пени` = 0 **и** `последнее начисление пеней` = 0 **и** `день начисления пеней` не указан) | `inv-penalty-overdue` |
 
+[↑ к содержанию](#содержание)
+
 <a id="payment"></a>
 
-## Платёж · `Payment`
+## 2. Платёж · `Payment`
 
 Платёж — факт поступления денег: его либо зачисляют в счёт, либо возвращают клиенту.
 
@@ -345,7 +379,9 @@ Email клиента, на который уйдёт счёт.
 
 **Кто видит по id:** бухгалтер (правила чтения нет).
 
-### Поля
+<a id="payment-fields"></a>
+
+### 2.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
@@ -353,7 +389,9 @@ Email клиента, на который уйдёт счёт.
 | счёт | `invoiceId` | ссылка: счёт |  |
 | сумма | `amount` | целое |  |
 
-### Статусы
+<a id="payment-states"></a>
+
+### 2.2. Статусы
 
 ```mermaid
 stateDiagram-v2
@@ -367,7 +405,9 @@ stateDiagram-v2
   Rejected --> [*]
 ```
 
-### Что можно в каждом статусе
+<a id="payment-matrix"></a>
+
+### 2.3. Что можно в каждом статусе
 
 | Статус | [Разнести платёж](#processpayment) |
 | --- | --- |
@@ -377,7 +417,9 @@ stateDiagram-v2
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
-### Команды
+<a id="payment-commands"></a>
+
+### 2.4. Команды
 
 <a id="processpayment"></a>
 
@@ -393,18 +435,22 @@ stateDiagram-v2
    2. если `счёт.статус` ∈ {«выставлен», «частично оплачен»} **и** `сумма` > `счёт.осталось оплатить` → «зачислен»: создаёт: возврат в статусе «запрошен» (ссылка `платёж`; `сумма` ← `сумма` − `счёт.осталось оплатить`); вызывает: [Зачислить оплату](#applypayment); события: [Платёж зачислен](#paymentapplied), [Возврат запрошен](#refundrequested) (о созданном)
    3. если `счёт.статус` ∈ {«выставлен», «частично оплачен»} **и** `счёт.оплата частями` → «зачислен»: вызывает: [Зачислить оплату](#applypayment); события: [Платёж зачислен](#paymentapplied)
    4. иначе → «не зачислен»: создаёт: возврат в статусе «запрошен» (ссылка `платёж`; `сумма` ← `сумма`); события: [Платёж не зачислен](#paymentrejected), [Возврат запрошен](#refundrequested) (о созданном)
-- **Примеры:** [Платёж на точную сумму оплачивает счёт](payment.scenarios.md#sc-payment-exact) · [Переплата — счёт оплачен, остаток возвращается](payment.scenarios.md#sc-payment-excess) · [При рассрочке меньший платёж зачисляется частично](payment.scenarios.md#sc-payment-partial) · [Платёж на остаток закрывает частично оплаченный счёт](payment.scenarios.md#sc-payment-rest) · [Переплата остатка — счёт закрыт, разница возвращается](payment.scenarios.md#sc-payment-rest-excess) · [Платёж на сумму без скидки — разница возвращается](payment.scenarios.md#sc-payment-discount-excess) · [Без рассрочки недоплата — отказ и возврат всей суммы](payment.scenarios.md#sc-payment-short) · [Платёж по просроченному счёту возвращается](payment.scenarios.md#sc-payment-overdue) · [Платёж по заменённому счёту возвращается](payment.scenarios.md#sc-payment-replaced) · [Второй платёж по оплаченному счёту возвращается](payment.scenarios.md#sc-payment-double)
-- **Отказы:** [Зачисленный платёж повторно не обрабатывается](payment.scenarios.md#sc-repeat-applied) (Платёж уже разнесён) · [Отклонённый платёж повторно не обрабатывается](payment.scenarios.md#sc-repeat-rejected) (Платёж уже разнесён)
+- **Примеры:** [Платёж на точную сумму оплачивает счёт](scenarios.md#sc-payment-exact) · [Переплата — счёт оплачен, остаток возвращается](scenarios.md#sc-payment-excess) · [При рассрочке меньший платёж зачисляется частично](scenarios.md#sc-payment-partial) · [Платёж на остаток закрывает частично оплаченный счёт](scenarios.md#sc-payment-rest) · [Переплата остатка — счёт закрыт, разница возвращается](scenarios.md#sc-payment-rest-excess) · [Платёж на сумму без скидки — разница возвращается](scenarios.md#sc-payment-discount-excess) · [Без рассрочки недоплата — отказ и возврат всей суммы](scenarios.md#sc-payment-short) · [Платёж по просроченному счёту возвращается](scenarios.md#sc-payment-overdue) · [Платёж по заменённому счёту возвращается](scenarios.md#sc-payment-replaced) · [Второй платёж по оплаченному счёту возвращается](scenarios.md#sc-payment-double)
+- **Отказы:** [Зачисленный платёж повторно не обрабатывается](scenarios.md#sc-repeat-applied) (Платёж уже разнесён) · [Отклонённый платёж повторно не обрабатывается](scenarios.md#sc-repeat-rejected) (Платёж уже разнесён)
 
-### Инварианты
+<a id="payment-invariants"></a>
+
+### 2.5. Инварианты
 
 | Всегда верно | В коде |
 | --- | --- |
 | `сумма` > 0 | `pay-amount-positive` |
 
+[↑ к содержанию](#содержание)
+
 <a id="refund"></a>
 
-## Возврат · `Refund`
+## 3. Возврат · `Refund`
 
 Возврат денег клиенту: весь платёж или переплата.
 
@@ -412,7 +458,9 @@ stateDiagram-v2
 
 **Кто видит по id:** бухгалтер (правила чтения нет).
 
-### Поля
+<a id="refund-fields"></a>
+
+### 3.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
@@ -420,7 +468,9 @@ stateDiagram-v2
 | платёж | `paymentId` | ссылка: платёж |  |
 | сумма | `amount` | целое |  |
 
-### Статусы
+<a id="refund-states"></a>
+
+### 3.2. Статусы
 
 ```mermaid
 stateDiagram-v2
@@ -431,7 +481,9 @@ stateDiagram-v2
   Completed --> [*]
 ```
 
-### Что можно в каждом статусе
+<a id="refund-matrix"></a>
+
+### 3.3. Что можно в каждом статусе
 
 | Статус | [Подтвердить возврат](#confirmrefund) |
 | --- | --- |
@@ -440,7 +492,9 @@ stateDiagram-v2
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
-### Команды
+<a id="refund-commands"></a>
+
+### 3.4. Команды
 
 <a id="confirmrefund"></a>
 
@@ -452,15 +506,21 @@ stateDiagram-v2
 - **Когда:** «запрошен» → «выполнен».
 - **Отказ по статусу:** «выполнен» — [Уже закрыт](#invalidstate) (конечные).
 - **События:** [Возврат выполнен](#refundcompleted).
-- **Примеры:** [Банк подтвердил возврат](payment.scenarios.md#sc-refund-confirm)
+- **Примеры:** [Банк подтвердил возврат](scenarios.md#sc-refund-confirm)
 
-### Инварианты
+<a id="refund-invariants"></a>
+
+### 3.5. Инварианты
 
 | Всегда верно | В коде |
 | --- | --- |
 | `сумма` > 0 | `refund-amount-positive` |
 
-## События
+[↑ к содержанию](#содержание)
+
+<a id="события"></a>
+
+## 4. События
 
 <a id="lineadded"></a>
 
@@ -606,7 +666,9 @@ stateDiagram-v2
 - **Поля:** возврат — `refundId` (строка), платёж — `paymentId` (строка), сумма — `amount` (целое).
 - **Публикуют:** [Разнести платёж](#processpayment).
 
-## Ошибки
+<a id="ошибки"></a>
+
+## 5. Ошибки
 
 | Ошибка | В коде | Описание | Где |
 | --- | --- | --- | --- |
@@ -633,7 +695,9 @@ stateDiagram-v2
 | <a id="penaltyalreadyaccrued"></a>Пени за день уже начислены | `PenaltyAlreadyAccrued` | Пени за этот день уже начислены. | [Начислить пени](#accruepenalty) |
 | <a id="alreadyprocessed"></a>Платёж уже разнесён | `AlreadyProcessed` | Платёж уже разнесён. | [Разнести платёж](#processpayment) |
 
-## Перечисления
+<a id="перечисления"></a>
+
+## 6. Перечисления
 
 <a id="invoicestatus"></a>
 
@@ -687,3 +751,5 @@ stateDiagram-v2
 
 - «запрошен» — `Requested`
 - «выполнен» — `Completed`
+
+[↑ к содержанию](#содержание)

@@ -61,7 +61,7 @@ for (const f of files)
   for (const sc of loadScenarios(`spec/${f}`).scenarios) {
     const key = sc.read ? `read:${sc.read.type}` : sc.query ? sc.query.view : sc.when.command;   // команды и представления: имена не совпадают (проверяет модель)
     const list = byCommand.get(key) ?? [];
-    list.push({ sc, md: f.replace(/\.yaml$/, '.md') });
+    list.push({ sc, md: 'scenarios.md' });
     byCommand.set(key, list);
   }
 // тот же якорь ставит render.ts перед сценарием
@@ -92,13 +92,26 @@ const out: string[] = [
   'Как читать: поля — `так`, параметры команды — *так*, значения — «так». Рядом с названием — имя в коде. ' +
   'Проверки команды — условия, которые должны выполняться; если нет — команда отклоняется с указанной ошибкой. ' +
   'Инварианты — то, что верно всегда. Примеры к каждой команде — сценарии.',
-  Object.keys(ir.aggregates).map(a => `- [${L(a, a)}](#${id(a)})${docs[a] ? ' — ' + docs[a] : ''}`).join('\n') +
-  '\n- [События](#события)\n- [Ошибки](#ошибки)\n- [Перечисления](#перечисления)',
 ];
+// содержание: агрегаты и их разделы (номера — как в заголовках), команды и представления — строкой
+const toc: string[] = [];
+const TOC_AT = out.length;
+let aggN = 0, secN = 0;
+const numbered = (level: number, num: string, label: string, name: string) =>
+  `<a id="${id(name)}"></a>\n\n${'#'.repeat(level)} ${num} ${withCode(label, name)}`;
+// раздел агрегата: «### 1.2. Статусы» с якорем <агрегат>-<ключ>
+const section = (agg: string, key: string, title: string, extra = '') => {
+  secN++;
+  toc.push(`   - [${aggN}.${secN}. ${title}](#${id(agg)}-${key})${extra}`);
+  out.push(`<a id="${id(agg)}-${key}"></a>\n\n### ${aggN}.${secN}. ${title}`);
+};
+const toTop = '[↑ к содержанию](#содержание)';
 
 for (const [name, a] of Object.entries<any>(ir.aggregates)) {
   const ctx: CelCtx = { ir, agg: name };
-  out.push(heading(2, L(name, name), name));
+  aggN++; secN = 0;
+  toc.push(`- [${aggN}. ${L(name, name)}](#${id(name)})${docs[name] ? ' — ' + docs[name] : ''}`);
+  out.push(numbered(2, `${aggN}.`, L(name, name), name));
   if (describe(name)) out.push(docs[name]);
   const statuses: string[] = a.fields[a.stateField].values;
   out.push(`Статус — \`${fieldL(name, a.stateField)}\`: начальный «${stateL(a, a.initial)}»` +
@@ -115,7 +128,7 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
     `\`${hn}\` — ${L(h.aggregate, h.aggregate).toLowerCase()}, у которых \`${fieldL(h.aggregate, h.field)}\` ${h.list ? 'содержит' : '='} id`).join('; ') + '.');
 
   // поля
-  out.push('### Поля');
+  section(name, 'fields', 'Поля');
   const rows = Object.entries<any>(a.fields).filter(([f]) => f !== a.stateField)
     .map(([f, fd]) => {
       const u = (a.unique ?? []).find((x: any) => x.field === f);
@@ -123,7 +136,7 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
     });
   out.push(['| Поле | В коде | Тип | Описание |', '| --- | --- | --- | --- |', ...rows].join('\n'));
   if (a.derived) {
-    out.push('### Вычисляемые поля');
+    section(name, 'derived', 'Вычисляемые поля');
     out.push(['| Поле | В коде | Как считается |', '| --- | --- | --- |',
       ...Object.entries<string>(a.derived).map(([d, e]) => `| ${fieldL(name, d)} | ${code(d)} | ${cell(celText(e, ctx))} |`)].join('\n'));
   }
@@ -141,7 +154,7 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
       edges.set(k, l);
     }
   }
-  out.push('### Статусы');
+  section(name, 'states', 'Статусы');
   const mm = ['stateDiagram-v2', ...statuses.map(s => `  state "${stateL(a, s)}" as ${s}`), `  [*] --> ${a.initial}`];
   for (const [k, cmds] of edges) { const [f, t] = k.split('|'); mm.push(`  ${f} --> ${t}: ${cmds.map(c => cmdL(name, c)).join(', ')}`); }
   for (const t of a.terminal) mm.push(`  ${t} --> [*]`);
@@ -149,7 +162,7 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
   if (keep.length) out.push(`Не меняют статус: ${keep.map(c => `[${cmdL(name, c)}](#${id(c)})`).join(', ')}.`);
 
   // кто что может: статус × команда
-  out.push('### Что можно в каждом статусе');
+  section(name, 'matrix', 'Что можно в каждом статусе');
   const cmds = Object.keys(a.commands).filter(c => !a.commands[c].factory);
   const factories = Object.keys(a.commands).filter(c => a.commands[c].factory);
   const decideText = (s: string, c: string) => {
@@ -165,7 +178,7 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
       factories.map(c => `[${cmdL(name, c)}](#${id(c)}) → ${[...new Set(branchesOf(a.commands[c]).map((b: any) => `«${stateL(a, b.to)}»`))].join(' / ')}`).join(', ') + '.' : ''));
 
   // команды
-  out.push('### Команды');
+  section(name, 'commands', 'Команды', ': ' + Object.keys(a.commands).map(cn => `[${cmdL(name, cn)}](#${id(cn)})`).join(' · '));
   for (const [cn, c] of Object.entries<any>(a.commands)) {
     const cctx: CelCtx = { ir, agg: name, cmd: cn };
     const d = describe(`${name}.${cn}`);
@@ -234,7 +247,7 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
   // представления
   const views = Object.entries<any>(a.views ?? {});
   if (views.length) {
-    out.push('### Представления');
+    section(name, 'views', 'Представления', ': ' + views.map(([vn]) => `[${cmdL(name, vn)}](#${id(vn)})`).join(' · '));
     out.push('Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.');
     for (const [vn, v] of views) {
       const d = describe(`${name}.${vn}`);
@@ -264,14 +277,21 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
 
   // инварианты
   if (a.invariants?.length) {
-    out.push('### Инварианты');
+    section(name, 'invariants', 'Инварианты');
     out.push(['| Всегда верно | В коде |', '| --- | --- |', ...a.invariants.map((i: any) => `| ${cell(celText(i.expr, ctx))} | ${code(i.id)} |`)].join('\n'));
   }
+  out.push(toTop);
 }
+// общие разделы: номера после агрегатов, якоря прежние (#события, #ошибки, #перечисления)
+const common = (anchorId: string, title: string, items: [string, string][] = []) => {
+  aggN++;
+  toc.push(`- [${aggN}. ${title}](#${anchorId})` + (items.length ? ': ' + items.map(([l, n]) => `[${l}](#${id(n)})`).join(' · ') : ''));
+  out.push(`<a id="${anchorId}"></a>\n\n## ${aggN}. ${title}`);
+};
 
 // события
 const eventFieldL = (f: string) => eventFieldLabel(ir, f);
-out.push('## События');
+common('события', 'События', Object.keys(ir.events).map(e => [evL(e), e]));
 const emitters = new Map<string, string[]>();
 for (const [an, a] of Object.entries<any>(ir.aggregates))
   for (const [cn, c] of Object.entries<any>(a.commands))
@@ -287,7 +307,7 @@ for (const [e, fields] of Object.entries<any>(ir.events)) {
 }
 
 // ошибки; без описания в модели — название первого сценария с этой ошибкой
-out.push('## Ошибки');
+common('ошибки', 'Ошибки');
 const fromScenario = (err: string) => {
   for (const l of byCommand.values()) for (const x of l) if ((x.sc.then as any).error === err) return `*пример:* ${scLink(x)}`;
   return '';
@@ -308,12 +328,14 @@ out.push(['| Ошибка | В коде | Описание | Где |', '| --- |
     `${[...(where.get(e) ?? [])].map(x => { const [an, cn] = x.split('.'); return `[${cmdL(an, cn)}](#${id(cn)})`; }).join(', ')} |`)].join('\n'));
 
 // перечисления
-out.push('## Перечисления');
+common('перечисления', 'Перечисления', Object.keys(ir.enums).map(en => [L(en, en), en]));
 for (const [en, vals] of Object.entries<string[]>(ir.enums)) {
   out.push(heading(3, L(en, en), en) + (describe(en) ? `\n\n${docs[en]}` : ''));
   out.push(vals.map(v => `- «${L(`${en}.${v}`, v)}» — ${code(v)}` + (docs[`${en}.${v}`] ? `: ${docs[`${en}.${v}`]}` : '')).join('\n'));
 }
 
+out.push(toTop);
+out.splice(TOC_AT, 0, '<a id="содержание"></a>\n\n## Содержание', toc.join('\n'));
 writeFileSync('out/model.md', out.join('\n\n') + '\n');
 const noDoc = missing.filter(k => !k.includes('.') || /^[A-Z]\w*\.[A-Z]/.test(k));   // агрегаты, команды, события, ошибки, enum
 console.log('Записано: out/model.md' +

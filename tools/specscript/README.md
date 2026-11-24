@@ -21,7 +21,7 @@ package.json              devDependencies: "@specdev/specscript": "file:<tools/s
 ```bash
 specscript ir                    # модель -> out/model.ir.json (ошибки модели — здесь)
 specscript check                 # + проверка сценариев, матрица состояние × команда
-specscript render                # out/model.md, out/*.scenarios.md — читаемый вид
+specscript render                # out/README.md → model.md, scenarios.md, schema.md, api.md — читаемый вид
 specscript gen                   # go/domain, go/tests, go/pg, go/api, go/kafka (zz_*)
 specscript evolve                # что изменилось со времени последней миграции: SQL, API, события
 specscript evolve --write <имя>  # записать migrations/NNNN_<имя>.sql и снимок

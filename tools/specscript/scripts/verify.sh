@@ -10,7 +10,7 @@ step() { printf '\n== %s\n' "$1"; }
 GEN=(out go/domain go/tests go/pg go/api go/kafka)
 # только существующие каталоги: find по отсутствующему (нет go/kafka) — ошибка, и pipefail молча оборвал бы verify
 hash() { local d=(); for x in "${GEN[@]}"; do [ -d "$x" ] && d+=("$x"); done; find "${d[@]}" -type f \( -name 'zz_*' -o -path 'out/*' \) | sort | xargs cat | shasum; }
-gen() { for f in render.ts render-model.ts emit-go.ts emit-pg.ts emit-http.ts emit-events.ts; do node "$T/src/$f"; done; }
+gen() { for f in render.ts render-model.ts emit-go.ts emit-pg.ts emit-http.ts emit-events.ts render-tech.ts; do node "$T/src/$f"; done; }
 
 step "Модель (TypeSpec + проверки SpecScript) -> IR"
 node "$T/src/tsp-to-ir.ts"

@@ -6,7 +6,7 @@
 ```bash
 npm install
 npm run check    # модель + сценарии
-npm run render   # out/model.md, out/*.scenarios.md
+npm run render   # out/README.md → model.md, scenarios.md, schema.md, api.md
 npm run verify   # всё целиком
 ```
 

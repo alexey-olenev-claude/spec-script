@@ -2,9 +2,9 @@
 //   given: Invoice { status: Draft }  ->  Дано:   счёт «черновик»
 //   when:  MarkOverdue by System      ->  Когда:  система — Отметить просрочку
 //   then:  error NotIssued            ->  Тогда:  отказ «Не выставлен»
-// Запуск: node src/render.ts  (после npm run ir; все spec/*.scenarios.yaml -> out/*.scenarios.md)
+// Запуск: node src/render.ts  (после npm run ir; все spec/*.scenarios.yaml -> один out/scenarios.md с содержанием)
 
-import { readdirSync, writeFileSync } from 'node:fs';
+import { readdirSync, writeFileSync, rmSync } from 'node:fs';
 import { loadIR, loadScenarios, type Scenario } from './lib.ts';
 import { labelOf, eventFieldLabel, valueText } from './labels.ts';
 
@@ -63,22 +63,51 @@ const thenText = (s: Scenario): string =>
           (e.data ? fieldsText(e.data, k => eventFieldLabel(ir, k), k => ir.events[e.name]?.[k]) : '')),
       ].filter(Boolean).join(pad + '+ ');
 
-for (const name of readdirSync('spec').filter(f => f.endsWith('.scenarios.yaml')).sort()) {
-  const src = `spec/${name}`, dst = `out/${name.replace(/\.yaml$/, '.md')}`;
-  const file = loadScenarios(src);
-  const out: string[] = [`<!-- Сгенерировано из ${src} и модели (названия — @label). Не редактировать. -->`, `# ${file.title}`];
-  if (file.intro) out.push(file.intro.trim());
-
-  for (const [key, sec] of Object.entries(file.sections)) {
-    const items = file.scenarios.filter(s => s.section === key);
-    if (!items.length) continue;
-    out.push(`## ${sec.title}`);
-    if (sec.text) out.push(sec.text.trim());
-    for (const s of items) {
-      out.push(`<a id="sc-${s.id.replace(/[^a-zA-Z0-9-]+/g, '-')}"></a>**${s.title}**` + (s.why ? ` — ${s.why}` : ''));   // якорь — для ссылок из out/model.md
-      out.push(['```', `Дано:   ${givenText(s)}`, `Когда:  ${s.read ? readText(s) : s.query ? queryText(s) : whenText(s)}`, `Тогда:  ${thenText(s)}`, '```'].join('\n'));
-    }
-  }
-  writeFileSync(dst, out.join('\n\n') + '\n');
-  console.log(`Записано: ${dst}`);
+// Все сценарии — один документ out/scenarios.md: файл сценариев — глава, раздел — подглава, сценарий — заголовок.
+// Содержание в начале (главы и разделы), в начале главы — её сценарии; номера — как в заголовках.
+// Якорь сценария — sc-<id> (по нему ссылается out/model.md), поэтому id сценариев уникальны во всех файлах.
+const scAnchor = (id: string) => `sc-${id.replace(/[^a-zA-Z0-9-]+/g, '-')}`;
+const isReject = (s: Scenario) => 'error' in s.then;
+const files = readdirSync('spec').filter(f => f.endsWith('.scenarios.yaml')).sort().map(f => ({ src: `spec/${f}`, file: loadScenarios(`spec/${f}`) }));
+const seen = new Map<string, string>();
+for (const { src, file } of files) for (const s of file.scenarios) {
+  const a = scAnchor(s.id);
+  if (seen.has(a)) throw new Error(`сценарий ${s.id}: такой id (якорь ${a}) уже есть в ${seen.get(a)} — id сценариев уникальны во всех файлах`);
+  seen.set(a, src);
 }
+const count = (xs: Scenario[]) => { const bad = xs.filter(isReject).length; return `${xs.length}${bad ? `, из них отказов ${bad}` : ''}`; };
+const toc: string[] = [], body: string[] = [];
+files.forEach(({ src, file }, fi) => {
+  const ch = `${fi + 1}`, chId = `ch-${src.slice(5).replace(/\.scenarios\.yaml$/, '').replace(/[^a-zA-Z0-9-]+/g, '-')}`;
+  toc.push(`- [${ch}. ${file.title}](#${chId}) (${count(file.scenarios)})`);
+  body.push(`<a id="${chId}"></a>\n\n## ${ch}. ${file.title}`, `*Источник: \`${src}\`*`);
+  if (file.intro) body.push(file.intro.trim());
+  const secs = Object.entries(file.sections).map(([key, sec]) => ({ key, sec, items: file.scenarios.filter(s => s.section === key) })).filter(x => x.items.length);
+  // содержание главы: разделы и их сценарии
+  body.push(secs.map(({ sec, items }, si) => `- **${ch}.${si + 1}. ${sec.title}**\n` +
+    items.map((s, i) => `   - [${ch}.${si + 1}.${i + 1}. ${s.title}](#${scAnchor(s.id)})${isReject(s) ? ` — отказ «${L((s.then as any).error, (s.then as any).error)}»` : ''}`).join('\n')).join('\n'));
+  secs.forEach(({ key, sec, items }, si) => {
+    const sn = `${ch}.${si + 1}`, secId = `${chId}-${key.replace(/[^a-zA-Z0-9-]+/g, '-')}`;
+    toc.push(`   - [${sn}. ${sec.title}](#${secId}) (${count(items)})`);
+    body.push(`<a id="${secId}"></a>\n\n### ${sn}. ${sec.title}`);
+    if (sec.text) body.push(sec.text.trim());
+    items.forEach((s, i) => {
+      body.push(`<a id="${scAnchor(s.id)}"></a>\n\n#### ${sn}.${i + 1}. ${s.title}${isReject(s) ? ' · отказ' : ''}`);
+      if (s.why) body.push(`*Почему:* ${s.why}`);
+      body.push(['```', `Дано:   ${givenText(s)}`, `Когда:  ${s.read ? readText(s) : s.query ? queryText(s) : whenText(s)}`, `Тогда:  ${thenText(s)}`, '```'].join('\n'));
+    });
+    body.push('[↑ к содержанию](#содержание)');
+  });
+});
+const all = files.flatMap(f => f.file.scenarios);
+const out = [
+  `<!-- Сгенерировано из spec/*.scenarios.yaml и модели (названия — @label). Не редактировать. -->`,
+  '# Сценарии',
+  `Бизнес-сценарии — источник истины для поведения: ${count(all)}. Каждый — «Дано / Когда / Тогда»; ` +
+  'по ним проверяются симулятор модели и сгенерированный код. Описание модели — [model.md](model.md).',
+  '<a id="содержание"></a>\n\n## Содержание', toc.join('\n'), ...body,
+];
+// прежние файлы по одному на spec/*.scenarios.yaml — больше не пишутся
+for (const f of readdirSync('out').filter(f => f.endsWith('.scenarios.md'))) rmSync(`out/${f}`);
+writeFileSync('out/scenarios.md', out.join('\n\n') + '\n');
+console.log(`Записано: out/scenarios.md (сценариев: ${all.length})`);

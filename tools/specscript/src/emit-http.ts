@@ -305,21 +305,25 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
   }
   schemas[view(name)] = o;
 }
-for (const r of routes.commands) {
-  const ps = ir.aggregates[r.agg].commands[r.cmd].params;
-  const req: any = objectOf(ps, Object.entries<any>(ps).filter(([, f]) => !f.optional && f.type !== 'boolean').map(([n]) => n));
-  // ограничения параметров (@nonEmpty, @atMost, …) — в схеме: клиент может проверить до отправки; отказ сервера — ошибка модели (422)
-  for (const [n, f] of Object.entries<any>(ps)) for (const ch of f.checks ?? []) {
-    const sp = req.properties[n], str = f.type === 'string', list = f.type === 'list';
-    if (f.normalize && (ch.kind === 'matches' || ch.kind === 'atMost')) continue;   // проверяется после нормализации на сервере
+// ограничения параметров (@nonEmpty, @atMost, …) — в схеме: клиент может проверить до отправки; отказ сервера — ошибка модели (422).
+// У нормализуемого параметра (@trim, @lowerAscii) pattern и maxLength не выдаются: проверяются после нормализации на сервере.
+function limitsInto(sp: any, f: any) {
+  const str = f.type === 'string', list = f.type === 'list';
+  for (const ch of f.checks ?? []) {
+    if (f.normalize && (ch.kind === 'matches' || ch.kind === 'atMost')) continue;
     if (ch.kind === 'nonEmpty') sp[list ? 'minItems' : 'minLength'] = 1;
     else if (ch.kind === 'atMost') sp[list ? 'maxItems' : str ? 'maxLength' : 'maximum'] = ch.value;
     else if (ch.kind === 'atLeast') sp[list ? 'minItems' : str ? 'minLength' : 'minimum'] = ch.value;
-    else if (ch.kind === 'matches') (list ? sp.items : sp).pattern = ch.value;
+    else if (ch.kind === 'matches') (list && sp.items ? sp.items : sp).pattern = ch.value;
     else if (ch.kind === 'oneOf') { sp.enum = ch.value; sp['x-one-of'] = true; }   // x-one-of: значения сужены ограничением ввода (@oneOf)
   }
-  for (const [n, f] of Object.entries<any>(ps)) if (f.normalize)
-    req.properties[n].description = `сервер нормализует: ${f.normalize.map((x: string) => (x === 'trim' ? 'убирает пробелы по краям' : 'латиницу — в строчные')).join(', ')}`;
+  if (f.normalize) sp.description = `сервер нормализует: ${f.normalize.map((x: string) => (x === 'trim' ? 'убирает пробелы по краям' : 'латиницу — в строчные')).join(', ')}`;
+  return sp;
+}
+for (const r of routes.commands) {
+  const ps = ir.aggregates[r.agg].commands[r.cmd].params;
+  const req: any = objectOf(ps, Object.entries<any>(ps).filter(([, f]) => !f.optional && f.type !== 'boolean').map(([n]) => n));
+  for (const [n, f] of Object.entries<any>(ps)) limitsInto(req.properties[n], f);
   schemas[`${r.cmd}Request`] = req;
 }
 schemas.Error = {
@@ -362,7 +366,7 @@ for (const r of routes.views) {
     operationId: lower(r.view), summary: `${r.view}: ${v.filter ?? 'все'}`,
     description: `Кто может: ${v.actors.filter((x: string) => x !== SYSTEM).join(', ')}. Порядок: ${[...v.order.map((o: any) => (o.desc ? '-' : '') + o.field), 'id'].join(', ')}.`,
     parameters: [
-      ...Object.entries<any>(v.params).map(([n, f]) => ({ name: n, in: 'query', required: !f.optional && f.type !== 'boolean', schema: pSchema(f) })),
+      ...Object.entries<any>(v.params).map(([n, f]) => ({ name: n, in: 'query', required: !f.optional && f.type !== 'boolean', schema: limitsInto(pSchema(f), f) })),
       ...actorParams],
     responses: {
       200: { description: `${itemOf(r)} по порядку`, content: { 'application/json': { schema: ref(`${itemOf(r)}List`) } } },

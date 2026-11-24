@@ -86,6 +86,19 @@ const actorsText = (c: any) => {
   return who + (c.timer ? ' (по таймеру)' : '') + (c.internal ? ' (только из других команд)' : '') + (c.httpImpl ? ' (HTTP — обработчик в impl/)' : '');
 };
 
+// «Параметры» команды или представления: тип, нормализация и ограничения ввода — рядом с параметром
+const paramsText = (owner: string, params: [string, any][]): string | undefined => {
+  const unit = (f: any) => (f.type === 'string' ? ' символов' : f.type === 'list' ? ' элементов' : '');
+  const checkText = (f: any, ch: any) => (ch.kind === 'nonEmpty' ? 'не пусто' : ch.kind === 'atMost' ? `не больше ${ch.value}${unit(f)}` : ch.kind === 'atLeast' ? `не меньше ${ch.value}${unit(f)}`
+    : ch.kind === 'matches' ? `${f.type === 'list' ? 'каждый ' : ''}по образцу ${code(ch.value)}`
+    : `одно из: ${ch.value.map((v: any) => (f.type === 'enum' ? `«${L(`${f.enum}.${v}`, v)}»` : code(String(v)))).join(', ')}`) + ` — иначе ${errLink(ch.error)}`;
+  const checked = params.some(([, f]) => f.checks?.length);
+  const normText = (f: any) => (f.normalize ? '; ' + f.normalize.map((n: string) => (n === 'trim' ? 'без пробелов по краям' : 'латиница — строчными')).join(', ') : '');
+  if (params.length && !checked) return `**Параметры:** ${params.map(([p, f]) => `*${L(`${owner}.${p}`, p)}* (${typeText(f)}${normText(f)})`).join(', ')}.`;
+  return !checked ? undefined : ('**Параметры:**\n' + params.map(([p, f]) =>
+    `   - *${L(`${owner}.${p}`, p)}* (${typeText(f)}${normText(f)})${f.checks?.length ? ': ' + f.checks.map((ch: any) => checkText(f, ch)).join('; ') : ''}`).join('\n'));
+};
+
 const out: string[] = [
   '<!-- Сгенерировано из модели (tsp/) и сценариев (spec/) командой node src/render-model.ts. Не редактировать. -->',
   '# Модель системы',
@@ -192,15 +205,7 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
     const li: string[] = [];
     li.push(`**Кто:** ${actorsText(c)}.`);
     const params = Object.entries<any>(c.params ?? {});
-    const unit = (f: any) => (f.type === 'string' ? ' символов' : f.type === 'list' ? ' элементов' : '');
-    const checkText = (f: any, ch: any) => (ch.kind === 'nonEmpty' ? 'не пусто' : ch.kind === 'atMost' ? `не больше ${ch.value}${unit(f)}` : ch.kind === 'atLeast' ? `не меньше ${ch.value}${unit(f)}`
-      : ch.kind === 'matches' ? `${f.type === 'list' ? 'каждый ' : ''}по образцу ${code(ch.value)}`
-      : `одно из: ${ch.value.map((v: any) => (f.type === 'enum' ? `«${L(`${f.enum}.${v}`, v)}»` : code(String(v)))).join(', ')}`) + ` — иначе ${errLink(ch.error)}`;
-    const checked = params.some(([, f]) => f.checks?.length);
-    const normText = (f: any) => (f.normalize ? '; ' + f.normalize.map((n: string) => (n === 'trim' ? 'без пробелов по краям' : 'латиница — строчными')).join(', ') : '');
-    if (params.length && !checked) li.push(`**Параметры:** ${params.map(([p, f]) => `*${L(`${name}.${cn}.${p}`, p)}* (${typeText(f)}${normText(f)})`).join(', ')}.`);
-    if (checked) li.push('**Параметры:**\n' + params.map(([p, f]) =>
-      `   - *${L(`${name}.${cn}.${p}`, p)}* (${typeText(f)}${normText(f)})${f.checks?.length ? ': ' + f.checks.map((ch: any) => checkText(f, ch)).join('; ') : ''}`).join('\n'));
+    { const pt = paramsText(`${name}.${cn}`, params); if (pt) li.push(pt); }
     const bs = branchesOf(c);
     const one = c.branches?.length === 1 && !c.branches[0].when;   // одна ветка без условия — как простая команда
     if (c.factory) li.push(`**Создаёт:** «${L(name, name)}»${!c.branches ? ` в статусе «${stateL(a, c.to)}»` : ''}; id — ${c.factory.id ? celText(c.factory.id, cctx) : 'новый'}.`);
@@ -271,8 +276,9 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
       const li: string[] = [];
       li.push(`**Кто:** ${actorsText({ actors: v.actors })}${v.actors.every((x: string) => x === SYSTEM) ? ' (только изнутри, не по HTTP)' : ''}.`);
       const params = Object.entries<any>(v.params ?? {});
-      if (params.length) li.push(`**Параметры:** ${params.map(([p, f]) => `*${L(`${name}.${vn}.${p}`, p)}* (${typeText(f)})`).join(', ')}.`);
-      if (v.guards?.length) li.push('**Проверки:**\n' + v.guards.map((g: any, i: number) =>
+      { const pt = paramsText(`${name}.${vn}`, params); if (pt) li.push(pt); }
+      const vguards = (v.guards ?? []).filter((g: any) => !g.param);
+      if (vguards.length) li.push('**Проверки:**\n' + vguards.map((g: any, i: number) =>
         `   ${i + 1}. ${celText(g.expr, { ir, agg: name, cmd: vn, view: true, guard: true })} — иначе ${errLink(g.error)}`).join('\n'));
       const vctx: CelCtx = { ir, agg: name, cmd: vn, view: true };
       li.push(`**Показывает:** ${v.projection ? `по одному на каждый «${L(name, name)}»` : L(name, name).toLowerCase()}${v.filter ? `, где ${celText(v.filter, vctx)}` : ' — все'}.`);

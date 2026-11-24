@@ -153,15 +153,20 @@ function cmdExprs(cmd: any): string {
 }
 
 // id — агрегат команды; у фабрики не нужен (агрегат создаётся)
+// @trim, @lowerAscii на параметре — до всего остального
+const normalized = (params: Record<string, any> | undefined, args: Dict): Dict => {
+  const out = { ...args };
+  for (const [p, pd] of Object.entries<any>(params ?? {}))
+    if (pd.normalize && typeof out[p] === 'string') out[p] = pd.normalize.reduce((x: string, f: string) => NORMALIZE[f](x), out[p]);
+  return out;
+};
+
 function run(world: World, type: string, id: string | undefined, cmdName: string, args: Dict, actor: Dict = { id: '', role: 'System' }): Outcome {
   const agg = ir.aggregates[type];
   const cmd = agg.commands[cmdName];
   const factory = !!cmd.factory;
   // неуказанный параметр — нулевое значение по типу, как в Go (необязательный — отсутствует)
-  // @trim, @lowerAscii на параметре — до всего остального
-  args = { ...args };
-  for (const [p, pd] of Object.entries<any>((cmd as any).params ?? {}))
-    if (pd.normalize && typeof args[p] === 'string') args[p] = pd.normalize.reduce((x: string, f: string) => NORMALIZE[f](x), args[p]);
+  args = normalized((cmd as any).params, args);
   const input = { ...zeroParams((cmd as any).params), ...args };
   const exprs = cmdExprs(cmd);
   let state: Dict, c: Dict;
@@ -306,7 +311,7 @@ function readCtx(type: string, self: Dict, world: World, exprs: string): { error
 
 function runQuery(world: World, type: string, view: string, args: Dict, actor: Dict): { error: string } | { ids: string[]; items?: Dict[] } {
   const agg = ir.aggregates[type], v = agg.views![view];
-  const input = { ...zeroParams(v.params), ...args };
+  const input = { ...zeroParams(v.params), ...normalized(v.params, args) };
   const base: Dict = { input, actor };
   // связи параметров — только те, на которые ссылаются проверки (как в Go: загружаются только тогда)
   const gexprs = (v.guards ?? []).map(g => g.expr).join(' ');

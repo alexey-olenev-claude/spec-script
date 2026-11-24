@@ -164,6 +164,46 @@ export function buildIR(program: Program, source = 'tsp') {
       if (!h.list) delete h.list;
     }
 
+  // Параметры команды и представления: нормализация (@trim, @lowerAscii) и ограничения (@nonEmpty, @atMost, …) —
+  // проверки ввода встают перед @guard, по порядку параметров.
+  const ruledParams = new Set<Type>();   // параметры команд и представлений: только у них действуют @trim, @nonEmpty и т. п.
+  const paramRules = (where: string, op: Operation, t: any) => {
+    for (const p of op.parameters.properties.values()) ruledParams.add(p);
+      for (const [pname, p] of op.parameters.properties) {
+        const nz = get('normalize', p);
+        if (!nz) continue;
+        if (t.params[pname].type !== 'string') report(`${where}.${pname}: @${nz[0]} — только у строкового параметра`, p);
+        else t.params[pname].normalize = nz;
+      }
+      const paramGuards: any[] = [];
+      for (const [pname, p] of op.parameters.properties) for (const ch of get('paramCheck', p) ?? []) {
+        const pd = t.params[pname], at = `${where}.${pname}: @${ch.kind}`;
+        const str = pd.type === 'string', list = pd.type === 'list', int = pd.type === 'int', v = `input.${pname}`;
+        const strList = list && pd.of?.type === 'string';
+        if (!isErrorModel(program, ch.error)) { report(`${at} — ошибка ${ch.error.name} не @error`, p); continue; }
+        let expr: string | undefined;
+        if (ch.kind === 'nonEmpty') expr = str ? (pd.normalize?.includes('trim') ? `size(${v}) > 0` : `size(${v}.trim()) > 0`) : list ? `size(${v}) > 0` : undefined;
+        else if (ch.kind === 'atMost' || ch.kind === 'atLeast') {
+          const o = ch.kind === 'atMost' ? '<=' : '>=';
+          expr = int ? `${v} ${o} ${ch.value}` : str || list ? `size(${v}) ${o} ${ch.value}` : undefined;
+        } else if (ch.kind === 'matches') expr = str ? `${v}.matches(${JSON.stringify(ch.value)})` : strList ? `${v}.all(v, v.matches(${JSON.stringify(ch.value)}))` : undefined;
+        else if (ch.kind === 'oneOf') {
+          const vals: any[] = Array.isArray(ch.value) ? ch.value.map(enumVal) : [];
+          const en = pd.type === 'enum';   // перечисление: значения — его члены (Actor.Parent или 'Parent')
+          const ok = vals.length && (str ? vals.every(x => typeof x === 'string') : int ? vals.every(x => typeof x === 'number')
+            : en ? vals.every(x => pd.values.includes(x)) : false);
+          expr = ok ? `${v} in [${vals.map(x => (typeof x === 'string' ? `'${x.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'` : x)).join(', ')}]` : undefined;
+          if (ok) ch.value = vals;
+        }
+        if (!expr) { report(`${at} — не подходит к типу параметра (nonEmpty: строка, список; atMost/atLeast: число, строка, список; matches: строка, список строк; oneOf: строка, число или перечисление и список его значений)`, p); continue; }
+        if (pd.optional) expr = `!has(${v}) || ${expr}`;
+        paramGuards.push({ expr, error: ch.error.name, param: pname });
+        (pd.checks ??= []).push({ kind: ch.kind, ...(ch.value !== undefined ? { value: typeof ch.value === 'bigint' ? Number(ch.value) : ch.value } : {}), error: ch.error.name });
+      }
+      // сначала форма ввода (по порядку параметров), потом правила бизнеса (@guard)
+      if (paramGuards.length) t.guards = [...paramGuards, ...(t.guards ?? [])];
+  };
+
   // ---------- команды ----------
   const ops = new Map<string, Operation>(); // "Agg.Cmd" -> операция
   for (const [t, aggModel] of all('commands')) {
@@ -208,39 +248,7 @@ export function buildIR(program: Program, source = 'tsp') {
         (cmd.relations ??= {})[refs.name] = { aggregate: refs.aggregate.name, param: pname, many: true };
       }
       for (const [pname, p] of op.parameters.properties) doc(`${aggModel.name}.${opName}.${pname}`, p);
-      for (const [pname, p] of op.parameters.properties) {
-        const nz = get('normalize', p);
-        if (!nz) continue;
-        if (cmd.params[pname].type !== 'string') report(`${aggModel.name}.${opName}.${pname}: @${nz[0]} — только у строкового параметра`, p);
-        else cmd.params[pname].normalize = nz;
-      }
-      const paramGuards: any[] = [];
-      for (const [pname, p] of op.parameters.properties) for (const ch of get('paramCheck', p) ?? []) {
-        const pd = cmd.params[pname], at = `${aggModel.name}.${opName}.${pname}: @${ch.kind}`;
-        const str = pd.type === 'string', list = pd.type === 'list', int = pd.type === 'int', v = `input.${pname}`;
-        const strList = list && pd.of?.type === 'string';
-        if (!isErrorModel(program, ch.error)) { report(`${at} — ошибка ${ch.error.name} не @error`, p); continue; }
-        let expr: string | undefined;
-        if (ch.kind === 'nonEmpty') expr = str ? (pd.normalize?.includes('trim') ? `size(${v}) > 0` : `size(${v}.trim()) > 0`) : list ? `size(${v}) > 0` : undefined;
-        else if (ch.kind === 'atMost' || ch.kind === 'atLeast') {
-          const o = ch.kind === 'atMost' ? '<=' : '>=';
-          expr = int ? `${v} ${o} ${ch.value}` : str || list ? `size(${v}) ${o} ${ch.value}` : undefined;
-        } else if (ch.kind === 'matches') expr = str ? `${v}.matches(${JSON.stringify(ch.value)})` : strList ? `${v}.all(v, v.matches(${JSON.stringify(ch.value)}))` : undefined;
-        else if (ch.kind === 'oneOf') {
-          const vals: any[] = Array.isArray(ch.value) ? ch.value.map(enumVal) : [];
-          const en = pd.type === 'enum';   // перечисление: значения — его члены (Actor.Parent или 'Parent')
-          const ok = vals.length && (str ? vals.every(x => typeof x === 'string') : int ? vals.every(x => typeof x === 'number')
-            : en ? vals.every(x => pd.values.includes(x)) : false);
-          expr = ok ? `${v} in [${vals.map(x => (typeof x === 'string' ? `'${x.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'` : x)).join(', ')}]` : undefined;
-          if (ok) ch.value = vals;
-        }
-        if (!expr) { report(`${at} — не подходит к типу параметра (nonEmpty: строка, список; atMost/atLeast: число, строка, список; matches: строка, список строк; oneOf: строка, число или перечисление и список его значений)`, p); continue; }
-        if (pd.optional) expr = `!has(${v}) || ${expr}`;
-        paramGuards.push({ expr, error: ch.error.name, param: pname });
-        (pd.checks ??= []).push({ kind: ch.kind, ...(ch.value !== undefined ? { value: typeof ch.value === 'bigint' ? Number(ch.value) : ch.value } : {}), error: ch.error.name });
-      }
-      // сначала форма ввода (по порядку параметров), потом правила бизнеса (@guard)
-      if (paramGuards.length) cmd.guards = [...paramGuards, ...(cmd.guards ?? [])];
+      paramRules(`${aggModel.name}.${opName}`, op, cmd);
       for (const a of get('by', op) ?? []) { doc(a.enum.name, a.enum); doc(`${a.enum.name}.${a.name}`, a); }
       const cr = get('creates', op);
       if (cr) cmd.creates = { aggregate: cr.aggregate.name, status: cr.state.name, ...cr.opts };
@@ -346,6 +354,7 @@ export function buildIR(program: Program, source = 'tsp') {
       }
       for (const a of get('by', op) ?? []) { doc(a.enum.name, a.enum); doc(`${a.enum.name}.${a.name}`, a); }
       if (get('guard', op)) v.guards = get('guard', op).map((g: any) => ({ expr: g.expr, error: g.error.name }));
+      paramRules(where, op, v);
       if (get('filter', op)) v.filter = get('filter', op);
       v.order = (get('orderBy', op) ?? []).map((f: string) => f.startsWith('-') ? { field: f.slice(1), desc: true } : { field: f });
       if (!v.actors.length) report(`${where}: нет @by`, op);
@@ -373,6 +382,10 @@ export function buildIR(program: Program, source = 'tsp') {
       (agg.views ??= {})[vName] = v;
     }
   }
+
+  // декоратор параметра не на параметре команды или представления — не действует: ошибка, а не тишина
+  for (const [t, v] of [...all('normalize'), ...all('paramCheck')]) if (!ruledParams.has(t))
+    report(`@${Array.isArray(v) ? (typeof v[0] === 'string' ? v[0] : v[0]?.kind) : 'ограничение'} — только у параметра команды или представления (у поля модели и события не действует)`, t);
 
   // ---------- события и ошибки ----------
   for (const [t] of all('event')) { ir.events[(t as Model).name] = propsOf(t as Model); doc((t as Model).name, t); }

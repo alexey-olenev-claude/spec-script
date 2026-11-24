@@ -464,6 +464,11 @@ for (const [name, a] of aggs) {
     s += `// ${vn} — представление: ${v.filter ?? 'все'}${v.order.length ? `; порядок: ${v.order.map((o: any) => (o.desc ? '-' : '') + o.field).join(', ')}` : ''}${P ? `; проекция ${P}` : ''}.\n`;
     s += `func (s *Service) ${vn}(ctx context.Context, actor Actor, in ${vn}Input) ([]${R}, error) {\n\tvar res []${R}\n\terr := s.uow.Do(ctx, func(st Store) error {\n`;
     s += `\t\tif !${RT}.OneOf(actor.Role, ${v.actors.map((x: string) => `Role${x}`).join(', ')}) {\n\t\t\treturn ${RT}.ErrActorNotAllowed\n\t\t}\n`;
+    // @trim, @lowerAscii: дальше (проверки, запрос к хранилищу, фильтр) in.<параметр> — нормализованный
+    for (const [pn, pd] of Object.entries<any>(v.params)) if (pd.normalize) {
+      const fn = (x0: string) => pd.normalize.reduce((x: string, f: string) => (f === 'trim' ? `strings.TrimSpace(${x})` : `${RT}.LowerASCII(${x})`), x0);
+      s += pd.optional ? `\t\tif in.${pascal(pn)} != nil {\n\t\t\tv := ${fn(`*in.${pascal(pn)}`)}\n\t\t\tin.${pascal(pn)} = &v\n\t\t}\n` : `\t\tin.${pascal(pn)} = ${fn(`in.${pascal(pn)}`)}\n`;
+    }
     for (const [pn, pd] of Object.entries<any>(v.params)) {
       if (pd.type !== 'enum') continue;
       const val = pd.optional ? `*in.${pascal(pn)}` : `in.${pascal(pn)}`;

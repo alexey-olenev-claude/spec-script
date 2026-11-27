@@ -1,10 +1,12 @@
 {
   "name": "@specdev/specscript",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "SpecScript: сценарии + модель TypeSpec/CEL -> детерминированный Go и читаемый вид",
-  "bin": { "specscript": "bin/specscript.ts" },
+  "bin": {
+    "specscript": "bin/specscript.ts"
+  },
   "tspMain": "tsp/main.tsp",
   "scripts": {
     "test": "node --test src/*.test.ts && cd runtime && go vet ./... && go test ./..."

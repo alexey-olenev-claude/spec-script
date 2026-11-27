@@ -8,6 +8,7 @@
 import { readdirSync, writeFileSync } from 'node:fs';
 import { loadIR, loadScenarios, branchesOf, decide, agentParams, type Scenario } from './lib.ts';
 import { celText, type CelCtx } from './cel-text.ts';
+import { parse as celParse } from '@marcbachmann/cel-js';
 import { branchEmissions } from './events.ts';
 import { eventFieldLabel } from './labels.ts';
 import { loadProfile } from './rel.ts';
@@ -326,6 +327,32 @@ for (const [e, fields] of Object.entries<any>(ir.events)) {
   out.push(heading(3, evL(e), e) + (describe(e) ? `\n\n${docs[e]}` : ''));
   out.push(`- **Поля:** ${Object.entries<any>(fields).map(([f, fd]) => `${eventFieldL(f)} — ${code(f)} (${typeText(fd)})`).join(', ')}.\n` +
     `- **Публикуют:** ${(emitters.get(e) ?? []).map(x => { const [an, cn] = x.split('.'); return `[${cmdL(an, cn)}](#${id(cn)})`; }).join(', ') || '—'}.`);
+}
+
+// уведомления: кому и о чём сообщить (@notify), что снять (@unnotify)
+if (ir.notify?.length || ir.unnotify?.length) {
+  common('уведомления', 'Уведомления');
+  // текст-шаблон: 'a' + x.y + 'b' -> «a{x.y}b»
+  const tmpl = (expr: string, ctx: CelCtx): string => {
+    let ast: any;
+    try { ast = celParse(expr).ast; } catch { return code(expr); }
+    const parts = (n: any): any[] => (n.op === '+' ? [...parts(n.args[0]), ...parts(n.args[1])] : [n]);
+    const ps = parts(ast);
+    if (!ps.some(n => n.op === 'value' && typeof n.args === 'string') || ps.some(n => typeof n.start !== 'number')) return celText(expr, ctx);
+    return '«' + ps.map(n => (n.op === 'value' && typeof n.args === 'string' ? n.args : `{${celText(expr.slice(n.start, n.end), ctx).replace(/\`/g, '')}}`)).join('') + '»';
+  };
+  out.push('Кому и о чём сообщить, когда произошло событие. Уведомление записывается вместе с изменениями команды (та же транзакция); ' +
+    'значения — по состоянию после команды. Участник получает свои уведомления запросом `GET /notifications?after=<курсор>`.');
+  if (ir.notify?.length) out.push(['| Событие | Когда | Кому | Текст | Куда ведёт | Ключ |', '| --- | --- | --- | --- | --- | --- |',
+    ...ir.notify.map((n: any) => {
+      const ctx: CelCtx = { ir, agg: '', event: n.event };
+      return `| ${evLink(n.event)} | ${cell(n.when ? celText(n.when, ctx) : 'всегда')} | ${cell(celText(n.to, ctx))} | ${cell(tmpl(n.text, ctx))} | ${cell(n.link ? tmpl(n.link, ctx) : '—')} | ${cell(n.key ? tmpl(n.key, ctx) : '—')} |`;
+    })].join('\n'));
+  if (ir.unnotify?.length) out.push('**Снятие уведомлений** (получатель увидит, что уведомление снято):\n' + ir.unnotify.map((n: any) => {
+    const ctx: CelCtx = { ir, agg: '', event: n.event };
+    return `- ${evLink(n.event)}${n.when ? `, если ${celText(n.when, ctx)}` : ''} — снимает уведомления с ключом ${tmpl(n.key, ctx)}.`;
+  }).join('\n'));
+  out.push(toTop);
 }
 
 // ошибки; без описания в модели — название первого сценария с этой ошибкой

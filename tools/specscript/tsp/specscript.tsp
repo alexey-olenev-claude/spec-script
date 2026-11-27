@@ -102,6 +102,25 @@ extern dec noRead(target: Model);
 /** Доменное событие. */
 extern dec event(target: Model);
 
+/**
+ * Уведомление участникам о событии: кому и о чём сообщить (правило бизнеса; тексты утверждает человек). Можно несколько.
+ *   @notify(#{ to: "child.parentIds", text: "child.name + ' сделала: ' + hw.title", link: "'/p/hw/' + event.homeworkId" })
+ *   @event model StudentMarked { @ref(Homework, "hw") homeworkId: string; @ref(Child, "child") childId: string; }
+ * to — id участника (actor.id) или список id; text — текст; необязательные: when — условие, link — куда ведёт,
+ * key — ключ, по которому уведомление снимает @unnotify. Всё — CEL: event.<поле> — данные события, связи — агрегаты
+ * по полям события с @ref (по состоянию ПОСЛЕ команды; необязательное поле — под has(event.<поле>)).
+ * Уведомления пишутся в той же транзакции, что и изменения; участник читает свои — GET /notifications?after=<курсор>.
+ * В сценарии — then: { notified: [{ to, text, link }] } (по порядку; [] — никому).
+ */
+extern dec notify(target: Model, opts: valueof unknown);
+
+/**
+ * Снять уведомления по событию: @unnotify(#{ key: "'msg:' + event.messageId" }) — все неснятые уведомления с таким key
+ * (у @notify — тот же key) помечаются снятыми; получатель увидит это в GET /notifications (withdrawn: true).
+ * Необязательное when — условие. В сценарии — then: { withdrawn: ["msg:m-1"] }.
+ */
+extern dec unnotify(target: Model, opts: valueof unknown);
+
 // ---------- команды ----------
 
 /** Интерфейс с командами агрегата. */

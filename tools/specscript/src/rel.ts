@@ -28,7 +28,7 @@ export type Table = {
   indexes: string[][];          // колонки
   unique?: { columns: string[]; error: string }[];  // @unique: уникальный индекс; нарушение — эта ошибка модели
 };
-export type Rel = { tables: Table[] };
+export type Rel = { tables: Table[]; notifications?: true };   // notifications — служебная таблица уведомлений (@notify в модели)
 
 export type Profile = {
   project?: {
@@ -47,6 +47,7 @@ export type Profile = {
     source?: string;                    // источник в конверте события и префикс тем
     topics?: Record<string, string>;    // тема агрегата вместо <source>.<агрегат в snake_case>
   };
+  clients?: string[];                   // клиенты API: web, android, ios… Устанавливаемые (не web) обновляются не сразу — evolve отмечает это у несовместимых изменений
   api?: {
     kind?: 'http';
     actor?: 'headers' | 'session';      // как клиент передаёт участника (только OpenAPI; в Go — api.WithActor)
@@ -165,5 +166,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
   const names = tables.map(t => t.name);
   for (const n of names) if (names.indexOf(n) !== names.lastIndexOf(n)) problems.push(`две таблицы с именем ${n}`);
   if (problems.length) throw new Error(problems.join('\n'));
-  return { tables };
+  const notifications = !!(ir.notify?.length || ir.unnotify?.length);
+  if (notifications && tables.some(t => t.name === 'notifications')) throw new Error('таблица notifications занята уведомлениями (@notify) — задайте агрегату другое имя таблицы (profile.yaml: storage.tables)');
+  return { tables, ...(notifications ? { notifications: true as const } : {}) };
 }

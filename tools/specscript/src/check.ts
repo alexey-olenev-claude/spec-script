@@ -8,6 +8,7 @@ import {
   NORMALIZE,
 } from './lib.ts';
 import { eventSource } from './events.ts';
+import { notifyRules } from './cel-go.ts';
 
 // по умолчанию — все spec/*.scenarios.yaml; можно передать конкретные файлы
 const irPath = 'out/model.ir.json'; // собирается из tsp/ командой npm run ir
@@ -280,6 +281,36 @@ function run(world: World, type: string, id: string | undefined, cmdName: string
   return { world: next, created, events, branches, cells };
 }
 
+// ---------- уведомления (@notify, @unnotify) ----------
+// По событиям команды, по состоянию после неё (созданные агрегаты — тоже). Порядок: события, правила, получатели.
+type Note = { to: string; text: string; link: string; key: string; event: string };
+const coveredNotes = new Set<string>();   // "notify#i" / "unnotify#i" — правило сработало в сценарии, который его проверяет
+function notesOf(events: Ev[], world: World, created: Created[]): { error: string } | { notes: Note[]; withdrawn: string[]; fired: string[] } {
+  const notes: Note[] = [], withdrawn: string[] = [], fired: string[] = [];
+  const find = (agg: string, id: string) => created.find(c => c.type === agg && c.state.id === id)?.state ?? world[agg]?.[id];
+  for (const e of events) {
+    const R = notifyRules(ir, e.name);
+    if (!R.notes.length && !R.withdraws.length) continue;
+    const c: Dict = { event: e.data };
+    for (const rn of R.rels) {
+      const r = ir.eventRelations![e.name][rn], rid = e.data[r.field];
+      if (rid == null) continue;   // необязательное поле без значения — связи нет (в CEL — под has)
+      const s = find(r.aggregate, rid);
+      if (!s) return { error: `в given нет ${r.aggregate} ${rid} (нужен уведомлению о ${e.name}: связь «${rn}»)` };
+      c[rn] = withDerived(ir.aggregates[r.aggregate], s);
+    }
+    for (const w of R.withdraws) if (!w.when || cel(w.when, c)) { withdrawn.push(String(celValue(w.key, c))); fired.push(`unnotify#${ir.unnotify!.indexOf(w)}`); }
+    for (const n of R.notes) {
+      if (n.when && !cel(n.when, c)) continue;
+      fired.push(`notify#${ir.notify!.indexOf(n)}`);
+      const to = celValue(n.to, c), text = String(celValue(n.text, c));
+      const link = n.link ? String(celValue(n.link, c)) : '', key = n.key ? String(celValue(n.key, c)) : '';
+      for (const id of [...new Set((Array.isArray(to) ? to : [to]) as string[])]) if (id) notes.push({ to: id, text, link, key, event: e.name });
+    }
+  }
+  return { notes, withdrawn, fired };
+}
+
 // ---------- запрос к представлению ----------
 const coveredViews = new Set<string>();   // "Type.View"
 const coveredViewErrors = new Set<string>(); // "Type.View:Error"
@@ -524,6 +555,27 @@ function checkScenario(sc: any, file: any) {
         for (const inv of violated(ir.aggregates[m.type], m.state))
           fail(sc.id, `созданный ${m.type} нарушает ${inv.id}`);
 
+      // уведомления: считаются всегда (связь без агрегата в given — неполный сценарий, как в Go), сравниваются — если указаны
+      const nt = notesOf(out.events, out.world, out.created);
+      if ('error' in nt) fail(sc.id, nt.error);
+      else {
+        if (sc.then.notified) {
+          nt.fired.filter(f => f.startsWith('notify#')).forEach(f => coveredNotes.add(f));
+          const show = (n: Dict) => `${n.to}: «${n.text}»`;
+          if (nt.notes.length !== sc.then.notified.length) fail(sc.id, `then.notified: ${sc.then.notified.length}, модель даёт ${nt.notes.length}: [${nt.notes.map(show).join(', ')}]`);
+          else sc.then.notified.forEach((w: Dict, i: number) => {
+            for (const [k, v] of Object.entries(w))
+              if (!(k in nt.notes[i])) fail(sc.id, `then.notified[${i}]: нет поля «${k}» (есть: to, text, link, key, event)`);
+              else if (!same((nt.notes[i] as Dict)[k], v)) fail(sc.id, `then.notified[${i}].${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify((nt.notes[i] as Dict)[k])}`);
+          });
+        }
+        if (sc.then.withdrawn) {
+          nt.fired.filter(f => f.startsWith('unnotify#')).forEach(f => coveredNotes.add(f));
+          const exp = [...new Set<string>(sc.then.withdrawn)].sort().join(', '), got = [...new Set(nt.withdrawn)].sort().join(', ');
+          if (exp !== got) fail(sc.id, `then.withdrawn: [${exp}], модель даёт [${got}]`);
+        }
+      }
+
       const exp = sc.then.events.map(e => e.name).sort().join(', '), got = out.events.map(e => e.name).sort().join(', ');
       if (exp !== got) fail(sc.id, `then: события [${exp}], модель даёт [${got}]`);
       const seen: Record<string, number> = {}; // одноимённые события — по порядку появления
@@ -606,6 +658,16 @@ for (const [aName, agg] of Object.entries(ir.aggregates)) {
 if (Object.values(ir.aggregates).some(a => a.views || a.read)) {
   console.log(`\nПредставления без сценария (${viewGaps.length}):`);
   viewGaps.forEach(q => console.log(`  - ${q}`));
+}
+
+// ---------- уведомления: каждое правило проверено сценарием ----------
+if (ir.notify?.length || ir.unnotify?.length) {
+  const gaps = [
+    ...(ir.notify ?? []).map((n, i) => [`notify#${i}`, `${n.event}: кому ${n.to}${n.when ? ` (если ${n.when})` : ''} — нет сценария с then.notified`] as const),
+    ...(ir.unnotify ?? []).map((n, i) => [`unnotify#${i}`, `${n.event}: снять ${n.key} — нет сценария с then.withdrawn`] as const),
+  ].filter(([k]) => !coveredNotes.has(k)).map(([, t]) => t);
+  console.log(`\nУведомления без сценария (${gaps.length}):`);
+  gaps.forEach(q => console.log(`  - ${q}`));
 }
 
 // ---------- 5. эффекты, которые пишет агент ----------

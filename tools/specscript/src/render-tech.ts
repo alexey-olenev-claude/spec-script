@@ -80,6 +80,13 @@ if (profile.storage?.kind === 'postgres') {
     'События команд записываются в той же транзакции, что и агрегат, и потом отправляются (outbox). ' +
     'Колонки: `id` bigserial, `name` — имя события, `aggregate`, `aggregate_id`, `data` jsonb, `created_at`. ' +
     'Ещё одна служебная — `schema_migrations` (применённые миграции). Таблицы `impl/` — в миграциях с `-- impl:`, модель их не описывает.', toTop);
+  if (rel.notifications) {
+    toc.push(`- [${outbox + 1}. notifications](#t-notifications) — служебная: уведомления участникам`);
+    body.push(`<a id="t-notifications"></a>\n\n## ${outbox + 1}. ${code('notifications')} — служебная`,
+      'Уведомления участникам ([правила](model.md#уведомления)) записываются в той же транзакции, что и изменения команды. ' +
+      'Колонки: `id` bigserial — постоянный номер, `seq` — курсор (растёт при записи и при снятии), `recipient` — id участника, `event` — имя события, ' +
+      '`text`, `link`, `key` — ключ для снятия, `withdrawn` — снято, `created_at`. Индексы: (`recipient`, `seq`) — «мои после курсора», (`key`) — снятие.', toTop);
+  }
   writeFileSync('out/schema.md', [HEAD('модели (tsp/) и profile.yaml'), '# Реляционная схема (PostgreSQL)',
     'Как модель хранится в базе: таблица на агрегат и таблица на каждое поле-список. Та же схема — в `go/pg/zz_schema.sql`; ' +
     'изменения схемы — миграции `migrations/` (`specscript evolve`). Описание полей и правил — [model.md](model.md).',
@@ -118,6 +125,7 @@ if (httpEnabled(profile) && existsSync(OPENAPI)) {
     if (v) return { agg: v.agg, label: L(`${v.agg}.${v.view}`, v.view), link: `model.md#${v.view.toLowerCase()}`, roles: ir.aggregates[v.agg].views[v.view].actors };
     const agg = Object.entries(routes.bases).find(([, b]) => p === `${b}/{id}`)?.[0];
     if (agg && m === 'get') { const rd = ir.aggregates[agg].read; return { agg, label: `${L(agg, agg)} по id`, link: `model.md#${agg.toLowerCase()}`, roles: rd?.none ? [] : rd?.actors ?? ir.actors.filter((x: string) => x !== 'System') }; }
+    if (o.paths[p][m]['x-notifications']) return { label: 'Уведомления участника', link: 'model.md#уведомления', roles: ir.actors.filter((x: string) => x !== 'System') };
     return { label: o.paths[p][m].summary ?? '' };
   };
   const who = (op: any, w?: { roles?: string[] }) => {

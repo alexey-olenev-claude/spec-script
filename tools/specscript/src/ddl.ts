@@ -46,6 +46,10 @@ export const addFK = (t: string, c: Column) =>
 
 export const OUTBOX = `CREATE TABLE outbox (\n  id bigserial PRIMARY KEY,\n  name text NOT NULL,\n  aggregate text NOT NULL,\n  aggregate_id text NOT NULL,\n  data jsonb NOT NULL,\n  created_at timestamptz NOT NULL DEFAULT now()\n);`;
 
+// Уведомления (@notify): id — постоянный номер, seq — курсор (растёт при записи и при снятии).
+export const NOTIFICATIONS = `CREATE TABLE notifications (\n  id bigserial PRIMARY KEY,\n  seq bigserial NOT NULL,\n  recipient text NOT NULL,\n  event text NOT NULL,\n  text text NOT NULL,\n  link text NOT NULL,\n  key text NOT NULL,\n  withdrawn boolean NOT NULL DEFAULT false,\n  created_at timestamptz NOT NULL DEFAULT now()\n);\n` +
+  `CREATE INDEX notifications_recipient_seq_idx ON notifications (recipient, seq);\nCREATE INDEX notifications_key_idx ON notifications (key);`;
+
 // Полная схема: таблицы, индексы, затем внешние ключи (отложенные: агрегаты в транзакции сохраняются в любом порядке).
 export function schemaSQL(rel: Rel): string {
   let sql = '';
@@ -58,5 +62,5 @@ export function schemaSQL(rel: Rel): string {
     sql += '\n';
   }
   sql += `-- внешние ключи — после всех таблиц; отложенные: агрегаты в транзакции сохраняются в любом порядке\n${fks.join('\n')}\n\n`;
-  return sql + OUTBOX + '\n';
+  return sql + OUTBOX + '\n' + (rel.notifications ? '\n' + NOTIFICATIONS + '\n' : '');
 }

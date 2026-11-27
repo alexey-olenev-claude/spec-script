@@ -28,6 +28,8 @@ if (!httpEnabled(loadProfile())) {
 const cg = createCelGo(withInputs(ir), pascal);
 const routes = httpRoutes(ir);
 const ALLOWED = allowedEnabled(loadProfile());
+const NOTIFY = !!(ir.notify?.length || ir.unnotify?.length);   // уведомления (@notify): GET /notifications
+const NOTES_PATH = '/notifications';
 const q = (s: string) => JSON.stringify(s);
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
 const view = (model: string) => `${model}View`;
@@ -174,6 +176,14 @@ for (const r of routes.views) {
   dto += `\treturn in, q.Done()\n}\n\n`;
 }
 
+if (NOTIFY) {
+  if (Object.values(routes.bases).includes(NOTES_PATH)) throw new Error(`HTTP: маршрут ${NOTES_PATH} занят уведомлениями (@notify) — агрегат с таким именем не поддержан`);
+  dto += `// NotificationView — уведомление участнику (@notify).\ntype NotificationView struct {\n\tID int64 ${tag('id')} // постоянный номер уведомления\n\tSeq int64 ${tag('seq')} // курсор: растёт при записи и при снятии\n` +
+    `\tEvent string ${tag('event')}\n\tText string ${tag('text')}\n\tLink string ${tag('link')}\n\tKey string ${tag('key')}\n\tWithdrawn bool ${tag('withdrawn')} // снято (@unnotify): убрать у получателя\n\tAt string ${tag('at')}\n}\n\n` +
+    `// NotificationList — ответ GET ${NOTES_PATH}: уведомления по возрастанию курсора; Cursor — значение after для следующего запроса.\ntype NotificationList struct {\n\tItems []NotificationView ${tag('items')}\n\tCursor int64 ${tag('cursor')}\n}\n\n` +
+    `func notificationView(x specrt.Notification) NotificationView {\n\treturn NotificationView{ID: x.ID, Seq: x.Seq, Event: x.Event, Text: x.Text, Link: x.Link, Key: x.Key, Withdrawn: x.Withdrawn, At: x.At.UTC().Format("2006-01-02T15:04:05Z07:00")}\n}\n\n`;
+}
+
 // ---------- маршруты ----------
 const external = ir.actors.filter((x: string) => x !== SYSTEM);
 // роли операции, которые могут прийти по HTTP (System — только изнутри)
@@ -220,7 +230,7 @@ h += `// New — HTTP API сервиса отдельным обработчик
 h += `// Routes регистрирует маршруты API в mux проекта — точные шаблоны (метод + путь), рядом с маршрутами impl/ и экранами:\n//\n//\tGET  /openapi.json\n` +
   Object.entries(routes.bases).filter(([a]) => !ir.aggregates[a].read?.none).map(([, b]) => `//\tGET  ${b}/{id}`).join('\n') + '\n' +
   routes.views.map(r => `//\tGET  ${r.path}`).join('\n') + (routes.views.length ? '\n' : '') +
-  routes.commands.map(r => `//\tPOST ${r.path}`).join('\n') + '\n' +
+  routes.commands.map(r => `//\tPOST ${r.path}`).join('\n') + '\n' + (NOTIFY ? `//\tGET  ${NOTES_PATH}\n` : '') +
   (routes.impl.length ? `//\n// Делает impl/ (@httpImpl) — обработчик регистрирует проект:\n//\n${routes.impl.map(r => `//\tPOST ${r.path}`).join('\n')}\n` : '') +
   `func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {\n\tc := config{actor: HeaderActor}\n\tfor _, o := range opts {\n\t\to(&c)\n\t}\n` +
   `\tmux.HandleFunc("GET /openapi.json", func(w http.ResponseWriter, _ *http.Request) {\n\t\tw.Header().Set("Content-Type", "application/json")\n\t\t_, _ = w.Write(openapi)\n\t})\n`;
@@ -230,7 +240,17 @@ const readRoles = (agg: string) => ir.aggregates[agg].read?.actors ?? external;
 for (const [agg, b] of Object.entries(routes.bases)) if (readable(agg)) h += `\tmux.HandleFunc(${q(`GET ${b}/{id}`)}, get${agg}(svc, c))\n`;
 for (const r of routes.views) h += `\tmux.HandleFunc(${q(`GET ${r.path}`)}, view${r.view}(svc, c))\n`;
 for (const r of routes.commands) h += `\tmux.HandleFunc(${q(`POST ${r.path}`)}, cmd${r.cmd}(svc, c))\n`;
+if (NOTIFY) h += `\tmux.HandleFunc(${q(`GET ${NOTES_PATH}`)}, listNotifications(svc, c))\n`;
 h += `}\n\n`;
+if (NOTIFY) h += `// listNotifications: GET ${NOTES_PATH}?after=<курсор>&limit=<n> -> Notifications: уведомления участника запроса после курсора.\n` +
+  `func listNotifications(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
+  `\t\tactor, err := c.who(r, External...)\n\t\t${fail}` +
+  `\t\tqp := specrt.Query(r)\n\t\tafter, err := qp.Int("after")\n\t\t${fail}\t\tlimit, err := qp.Int("limit")\n\t\t${fail}` +
+  `\t\tif err := qp.Done(); err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n` +
+  `\t\tif specrt.Deref(after) < 0 || specrt.Deref(limit) < 0 {\n\t\t\tspecrt.WriteError(w, &specrt.InputError{Field: "after", Detail: "after и limit — не меньше 0"})\n\t\t\treturn\n\t\t}\n` +
+  `\t\txs, err := svc.Notifications(r.Context(), actor, specrt.Deref(after), int(specrt.Deref(limit)))\n\t\t${fail}` +
+  `\t\tout := NotificationList{Items: specrt.Map(xs, notificationView), Cursor: specrt.Deref(after)}\n\t\tif len(xs) > 0 {\n\t\t\tout.Cursor = xs[len(xs)-1].Seq\n\t\t}\n` +
+  `\t\tspecrt.WriteJSON(w, http.StatusOK, out)\n\t}\n}\n\n`;
 
 const W = ALLOWED ? 'r, svc, actor, ' : '';
 for (const agg of Object.keys(routes.bases)) {
@@ -425,6 +445,29 @@ for (const r of routes.impl) {
       default: { description: 'ответ задаёт impl/' },
       401: err('нет участника'), 403: err('команда не разрешена участнику'), 404: err('не найден'),
       ...(model.length ? { 422: err('отказ по правилу модели', model) } : {}),
+    },
+  } };
+}
+if (NOTIFY) {
+  const str = (description: string) => ({ type: 'string', description });
+  schemas.NotificationView = { type: 'object', required: ['id', 'seq', 'event', 'text', 'link', 'key', 'withdrawn', 'at'], properties: {
+    id: { type: 'integer', format: 'int64', description: 'постоянный номер уведомления' },
+    seq: { type: 'integer', format: 'int64', description: 'курсор: растёт при записи и при снятии' },
+    event: str('событие модели'), text: str('текст'), link: str('куда ведёт (может быть пустым)'), key: str('ключ для снятия (может быть пустым)'),
+    withdrawn: { type: 'boolean', description: 'снято: убрать у получателя' }, at: { type: 'string', format: 'date-time' } } };
+  schemas.NotificationList = { type: 'object', required: ['items', 'cursor'], properties: {
+    items: { type: 'array', items: ref('NotificationView') }, cursor: { type: 'integer', format: 'int64', description: 'значение after для следующего запроса' } } };
+  paths[NOTES_PATH] = { get: {
+    operationId: 'listNotifications', summary: 'Уведомления участника запроса после курсора',
+    description: `Кто может: ${external.join(', ')} — только свои (получатель — участник запроса). По возрастанию курсора; снятое уведомление приходит снова — с withdrawn и новым курсором.`,
+    'x-notifications': true,
+    parameters: [
+      { name: 'after', in: 'query', required: false, schema: { type: 'integer', format: 'int64', minimum: 0 }, description: 'курсор из прошлого ответа (cursor); нет — с начала' },
+      { name: 'limit', in: 'query', required: false, schema: { type: 'integer', minimum: 0, maximum: 500 }, description: 'не больше 500; нет или 0 — 100' },
+      ...actorParams],
+    responses: {
+      200: { description: 'уведомления по возрастанию курсора', content: { 'application/json': { schema: ref('NotificationList') } } },
+      400: err('параметр не соответствует типу или неизвестен'), 401: err('нет участника'), 403: err('участник без идентификатора'),
     },
   } };
 }

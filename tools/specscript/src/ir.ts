@@ -2,7 +2,7 @@
 // Используется дважды: в $onValidate библиотеки (ошибки в редакторе) и в tsp-to-ir.ts (запись IR).
 
 import { isErrorModel, getDoc, type Program, type Model, type Type, type Operation } from '@typespec/compiler';
-import { createCelGo, pascal, withInputs, relScope, relsOf, readScope, guaranteedHas, type Scope, type T } from './cel-go.ts';
+import { createCelGo, pascal, withInputs, relScope, relsOf, readScope, guaranteedHas, eventScope, type Scope, type T } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { storageIR } from './storage-ir.ts';
 import { expandRules, mapExprs, type Rules } from './rules.ts';
@@ -388,7 +388,36 @@ export function buildIR(program: Program, source = 'tsp') {
     report(`@${Array.isArray(v) ? (typeof v[0] === 'string' ? v[0] : v[0]?.kind) : 'ограничение'} — только у параметра команды или представления (у поля модели и события не действует)`, t);
 
   // ---------- события и ошибки ----------
-  for (const [t] of all('event')) { ir.events[(t as Model).name] = propsOf(t as Model); doc((t as Model).name, t); }
+  const eventModels = new Map<string, Model>();
+  for (const [t] of all('event')) {
+    const m = t as Model;
+    ir.events[m.name] = propsOf(m); doc(m.name, t); eventModels.set(m.name, m);
+    // @ref на поле события: связанный агрегат в CEL уведомления (@notify)
+    for (const [pname, p] of m.properties) {
+      if (get('refs', p)) report(`${m.name}.${pname}: @refs у поля события не поддержан (связь уведомления — @ref)`, p);
+      // у поля события @ref может быть несколько: один id — разные агрегаты (ребёнок и его учётная запись)
+      for (const ref of get('refAll', p) ?? []) {
+        if (ir.events[m.name][pname].type !== 'string') { report(`${m.name}.${pname}: @ref — поле должно быть string`, p); continue; }
+        if (ref.name === 'event') { report(`${m.name}.${pname}: @ref — имя связи «event» занято данными события`, p); continue; }
+        if (ir.eventRelations?.[m.name]?.[ref.name]) { report(`${m.name}.${pname}: @ref — связь «${ref.name}» у события уже есть`, p); continue; }
+        ((ir.eventRelations ??= {})[m.name] ??= {})[ref.name] = { aggregate: ref.aggregate.name, field: pname, ...(p.optional ? { optional: true } : {}) };
+      }
+    }
+  }
+  // ---------- уведомления: @notify / @unnotify на событии ----------
+  for (const [dec, keys, need] of [['notify', ['when', 'to', 'text', 'link', 'key'], ['to', 'text']], ['unnotify', ['when', 'key'], ['key']]] as const)
+    for (const [t, list] of all(dec)) {
+      const m = t as Model;
+      if (!has('event', m)) { report(`${m.name}: @${dec} — только у события (@event)`, m); continue; }
+      for (const o of list as any[]) {
+        const node = decNode(m, dec, ([x]) => JSON.stringify(x) === JSON.stringify(o));
+        const bad = Object.keys(o ?? {}).filter(k => !(keys as readonly string[]).includes(k));
+        if (bad.length) report(`${m.name}: @${dec} — неизвестные ключи: ${bad.join(', ')} (есть: ${keys.join(', ')})`, node);
+        const miss = need.filter(k => typeof o?.[k] !== 'string');
+        if (miss.length) { report(`${m.name}: @${dec} — нужны ${miss.join(', ')} (CEL строкой)`, node); continue; }
+        (ir[dec] ??= []).push({ event: m.name, ...Object.fromEntries(keys.filter(k => typeof o[k] === 'string').map(k => [k, o[k]])), _node: node });
+      }
+    }
   for (const ns of program.getGlobalNamespaceType().namespaces.values())
     for (const m of ns.models.values()) if (isErrorModel(program, m)) { ir.errors.push(m.name); doc(m.name, m); }
   // enum ролей (@by): в Go это domain.Role — имя Actor занято структурой «кто выполняет»
@@ -529,6 +558,27 @@ export function buildIR(program: Program, source = 'tsp') {
       }
     }
   }
+
+  // ---------- CEL уведомлений ----------
+  if (!problems.length) {
+    const cg = createCelGo(withInputs(ir), pascal);
+    const emitted = new Set(Object.entries<any>(ir.aggregates).flatMap(([an, a]) => Object.values<any>(a.commands)
+      .flatMap(c => (c.branches ?? [{ emits: c.emits ?? [], creates: c.creates }]).flatMap((b: any) => branchEmissions(an, b).map(e => e.event)))));
+    for (const n of [...(ir.notify ?? []), ...(ir.unnotify ?? [])]) {
+      const sc = eventScope(ir, n.event), node = n._node;
+      if (!emitted.has(n.event)) report(`${n.event}: уведомление о событии, которое не публикует ни одна команда`, node);
+      for (const [rn, r] of Object.entries<any>(ir.eventRelations?.[n.event] ?? {}))
+        if (!ir.aggregates[r.aggregate]) report(`${n.event}.${r.field}: @ref — ${r.aggregate} не @aggregate`, node);
+      const typeOf = (k: string) => { try { return cg.goOf(cg.translate(n[k], sc).type); } catch (e: any) { report(e.message, node); return undefined; } };
+      for (const [k, want] of [['when', ['bool']], ['to', ['string', '[]string']], ['text', ['string']], ['link', ['string']], ['key', ['string']]] as const) {
+        if (n[k] === undefined) continue;
+        const t = typeOf(k);
+        if (t && !(want as readonly string[]).includes(t)) report(`CEL «${n[k]}»: ${k} — ожидался ${want.join(' или ')}, получено ${t}`, node);
+        if (k === 'to' && t === '[]string') n.many = true;
+      }
+    }
+  }
+  for (const n of [...(ir.notify ?? []), ...(ir.unnotify ?? [])]) delete n._node;
 
   // ---------- CEL представлений ----------
   if (!problems.length) {

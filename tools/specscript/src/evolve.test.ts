@@ -234,3 +234,15 @@ test('имя колонки — зарезервированное слово Po
   has(sql, 'ALTER TABLE invoices ADD COLUMN "from" text;');
   has(sql, `ALTER TABLE invoices ADD CONSTRAINT invoices_from_check CHECK ("from" IN ('Parent', 'Child'));`);
 });
+
+test('уведомления (@notify): таблица notifications появляется сама, удаляется только с решением', () => {
+  const r = change(r => { r.notifications = true; });
+  const p = planSchema(base, r, {});
+  assert.deepEqual(p.problems, []);
+  assert.ok(p.sql.length === 1 && p.sql[0].startsWith('CREATE TABLE notifications ('), p.sql.join('\n'));
+  assert.ok(p.sql[0].includes('CREATE INDEX notifications_recipient_seq_idx ON notifications (recipient, seq);'));
+  assert.deepEqual(planSchema(r, r, {}), { sql: [], problems: [] });
+  problem(planSchema(r, base, {}).problems, 'drop: [notifications]');
+  has(planSchema(r, base, { drop: ['notifications'] }).sql, 'DROP TABLE notifications;');
+  problem(planSchema(base, base, { drop: ['notifications'] }).problems, 'такого удаления нет');
+});

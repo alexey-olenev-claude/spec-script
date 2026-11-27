@@ -67,7 +67,10 @@ export type Aggregate = {
   hasMany?: Record<string, { aggregate: string; field: string; list?: true }>;   // обратные связи (только чтение)
   read?: { none?: true; actors?: string[]; guards?: string[] };                 // чтение по id
 };
-export type IR = { aggregates: Record<string, Aggregate> };
+export type NotifyRule = { event: string; when?: string; to: string; text: string; link?: string; key?: string; many?: boolean };
+export type IR = { aggregates: Record<string, Aggregate>; events?: Record<string, Dict>;
+  notify?: NotifyRule[]; unnotify?: { event: string; when?: string; key: string }[];
+  eventRelations?: Record<string, Record<string, { aggregate: string; field: string; optional?: boolean }>> };
 
 // Простая команда — это команда с одной веткой.
 export const branchesOf = (cmd: Command): Branch[] =>
@@ -138,7 +141,9 @@ export const viewOwnerOf = (ir: IR, view: string): string | undefined =>
 export type When = { command: string; args: Dict; actor: string; as?: string; on?: string };
 export type Then =
   | { error: string }
-  | { states: Record<string, Dict[]>; created: { type: string; data: Dict }[]; events: EventExpect[] };
+  | { states: Record<string, Dict[]>; created: { type: string; data: Dict }[]; events: EventExpect[];
+      notified?: Dict[];       // уведомления (@notify) по порядку: { to, text, link?, key? }; нет ключа — не проверяются
+      withdrawn?: string[] };  // ключи снятых уведомлений (@unnotify)
 // Событие в then: имя или { Имя: { поле: значение } } — проверяются только перечисленные поля.
 export type EventExpect = { name: string; data?: Dict };
 // Запрос к представлению: query: { Имя: { параметры }, by, as }; then: { ids: [...] } (по порядку) или { error }.
@@ -189,7 +194,9 @@ export function parseThen(o: Dict, id: string): Then {
     if (k.length !== 1) throw new Error(`${id}: событие в then.events — имя или { Имя: { поля } }`);
     return { name: k[0], data: e[k[0]] ?? {} };
   });
-  return { states: typedList(o), created, events };
+  for (const k of ['notified', 'withdrawn']) if (o[k] !== undefined && !Array.isArray(o[k])) throw new Error(`${id}: then.${k} — список ([] — пусто)`);
+  for (const n of o.notified ?? []) if (typeof n?.to !== 'string' || typeof n?.text !== 'string') throw new Error(`${id}: then.notified — [{ to: id, text: "…", link?, key? }]`);
+  return { states: typedList(o), created, events, ...(o.notified ? { notified: o.notified } : {}), ...(o.withdrawn ? { withdrawn: o.withdrawn.map(String) } : {}) };
 }
 
 export function parseQuery(o: Dict, id: string): Query {

@@ -375,6 +375,43 @@ relay := &pg.Relay{DB: db, Pub: subs, Source: "homework-story"}
 - `specrt.Daily{Run, Loc, At}` — раз в день по местному времени (команды-таймеры): первый проход сразу при старте
   (наверстать дни, когда процесс не работал), затем после `At` (по умолчанию 00:05). `Run(ctx, day)` идемпотентен.
 
+## Уведомления участникам
+
+«Кому и о чём сообщить» — правило бизнеса: оно записано в модели на событии, видно в `out/model.md` (раздел «Уведомления»)
+и проверяется сценариями. Тексты — бизнес-тексты, их утверждает человек.
+
+```tsp
+@notify(#{ to: "child.parentIds", text: "kid.name + ' сделала: ' + hw.title", link: "'/p/hw/' + event.homeworkId" })
+@event model StudentMarked { @ref(Homework, "hw") homeworkId: string; @ref(Child, "child") @ref(Account, "kid") childId: string; }
+
+@notify(#{ when: "event.kind == 'Confirmed'", to: "event.childId", key: "'msg:' + event.messageId",
+           text: "sender.name + ' подтвердил(а): ' + event.title", link: "'/s/hw/' + event.homeworkId" })
+@event model MessageSent { messageId: string; childId: string; homeworkId: string; kind: MessageKind; @ref(Account, "sender") parentId: string; title: string; }
+
+@unnotify(#{ key: "'msg:' + event.messageId" })
+@event model MessageWithdrawn { messageId: string; … }
+```
+
+- `to` — id участника (`actor.id`) или список id; `text` — текст; необязательные `when`, `link`, `key`. Всё — CEL:
+  `event.<поле>` — данные события; связи — агрегаты по полям события с `@ref` (у одного поля их может быть несколько:
+  один id — ребёнок и его учётная запись). Значения — по состоянию **после** команды (созданные ею агрегаты — тоже).
+  Нужного значения нет в событии — добавьте поле: оно заполняется по имени из агрегата или параметра команды, как остальные.
+- `@unnotify` — снять неснятые уведомления с таким `key` (у `@notify` — тот же `key`).
+- Запись — в той же транзакции, что изменения и outbox (служебная таблица `notifications`, её создаёт `specscript evolve`):
+  уведомление не теряется и не приходит о том, что откатилось. Связанного агрегата нет — уведомление пропускается,
+  команда не отменяется.
+- Клиент: `GET /notifications?after=<cursor>&limit=<n>` → `{ items: [{ id, seq, event, text, link, key, withdrawn, at }], cursor }` —
+  только свои (получатель — участник запроса), по возрастанию курсора; `cursor` — значение `after` для следующего запроса.
+  Снятое уведомление приходит снова — с `withdrawn: true` и новым курсором (`id` прежний): клиент убирает его у себя.
+  В Go — `Service.Notifications(ctx, actor, after, limit)`. Доставка (опрос, push), тихие часы — `impl/` и клиент.
+- Сценарий: `then: { notified: [{ to: par-1, text: "Маша сделала: Упражнение 5", link: /p/hw/hw-1 }] }` — по порядку (события,
+  правила, получатели), сравниваются указанные поля (`to`, `text`, `link`, `key`, `event`); `notified: []` — никому.
+  Снятие — `then: { withdrawn: ["msg:msg-1"] }`. Без этих ключей уведомления не сравниваются, но считаются: агрегат связи
+  должен быть в `given`. `specscript check` показывает «Уведомления без сценария» — правила, которые ни один сценарий не проверил.
+
+`profile.yaml: clients: [web, android]` — у проекта есть устанавливаемый клиент: он обновляется не сразу, поэтому
+`specscript evolve` у несовместимых изменений API пишет, что старые версии приложения перестанут работать.
+
 ## Таблицы impl/
 
 Свои таблицы `impl/` (сессии, состояние синхронизации) — в той же цепочке миграций, что и модель:

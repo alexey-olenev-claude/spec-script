@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createCelGo, pascal, relScope, guaranteedHas, type Scope } from './cel-go.ts';
+import { createCelGo, pascal, relScope, guaranteedHas, eventScope, notifyRules, withInputs, type Scope } from './cel-go.ts';
 
 const ir = {
   aggregates: { A: { fields: { due: { type: 'plainDate', optional: true }, last: { type: 'plainDate', optional: true }, n: { type: 'int' } }, derived: {} } },
@@ -168,4 +168,19 @@ test('guaranteedHas: has() конъюнктом верхнего уровня', 
   assert.deepEqual([...guaranteedHas('self.published && has(self.schoolTaskId)')], ['self.schoolTaskId']);
   assert.deepEqual([...guaranteedHas('self.published || has(self.schoolTaskId)')], []);
   assert.deepEqual([...guaranteedHas('has(input.prevId)')], ['input.prevId']);
+});
+
+test('уведомление (@notify): event.<поле>, связи события, необязательная — под has()', () => {
+  const ir2 = { ...ir, aggregates: { A: { ...ir.aggregates.A, commands: {} } }, events: { Paid: { invoiceId: { type: 'string' }, noteId: { type: 'string', optional: true }, amount: { type: 'int' } } },
+    eventRelations: { Paid: { inv: { aggregate: Object.keys(ir.aggregates)[0], field: 'invoiceId' }, note: { aggregate: Object.keys(ir.aggregates)[0], field: 'noteId', optional: true } } },
+    notify: [{ event: 'Paid', to: 'event.invoiceId', text: "'x' + inv.id" }], unnotify: [{ event: 'Other', key: "'k'" }] };
+  const g = createCelGo(withInputs(ir2), pascal), sc = eventScope(ir2, 'Paid');
+  assert.equal(g.translate("'Оплата: ' + event.invoiceId", sc).code, '"Оплата: " + ev.InvoiceID');
+  assert.equal(g.translate('inv.n', sc).code, 'inv.N');
+  assert.equal(g.translate('event.amount > 0', sc).code, 'ev.Amount > 0');
+  assert.throws(() => g.translate('note.n', sc), /только под has\(event.noteId\)/);
+  assert.equal(g.translate("has(event.noteId) ? note.n : 0", sc).type.k, 'int');
+  assert.deepEqual(notifyRules(ir2, 'Paid').rels, ['inv']);
+  assert.equal(notifyRules(ir2, 'Paid').notes.length, 1);
+  assert.equal(notifyRules(ir2, 'Other').withdraws.length, 1);
 });

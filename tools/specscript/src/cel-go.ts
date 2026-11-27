@@ -14,6 +14,7 @@ export const withInputs = (ir: any) => ({
   ...ir,
   enums: { ...ir.enums, ...(ir.roleEnum ? { [ir.roleEnum]: ir.roles ?? ir.actors } : {}) },
   types: {
+    ...(ir.events ?? {}),   // события — типы для event.<поле> в @notify
     ...ir.types,
     // actor в CEL: кто выполняет команду — id и роль
     Actor: { id: { type: 'string' }, ...(ir.roleEnum ? { role: { type: 'enum', enum: ir.roleEnum, values: ir.roles ?? ir.actors } } : {}) },
@@ -39,6 +40,22 @@ export function relScope(agg: any, aggName: string, cmd?: any): Scope {
     else if (r.param || r.aggregate !== aggName) sc[rn] = { go: rn, type: { k: 'model', name: r.aggregate } };
   }
   return sc;
+}
+
+// Переменные CEL уведомления (@notify, @unnotify): event — данные события, связи — агрегаты по полям события с @ref.
+// Необязательное поле — связь только под has(event.<поле>).
+export function eventScope(ir: any, event: string): Scope {
+  const sc: Scope = { event: { go: 'ev', type: { k: 'model', name: event } } };
+  for (const [rn, r] of Object.entries<any>(ir.eventRelations?.[event] ?? {}))
+    sc[rn] = { go: rn, type: { k: 'model', name: r.aggregate },
+      ...(r.optional ? { when: `ev.${pascal(r.field)}`, hint: `связь «${rn}» — только под has(event.${r.field})` } : {}) };
+  return sc;
+}
+// Правила уведомлений события и связи, на которые они ссылаются (только их и загружают).
+export function notifyRules(ir: any, event: string): { notes: any[]; withdraws: any[]; rels: string[] } {
+  const notes = (ir.notify ?? []).filter((n: any) => n.event === event), withdraws = (ir.unnotify ?? []).filter((n: any) => n.event === event);
+  const exprs = [...notes, ...withdraws].flatMap((n: any) => [n.when, n.to, n.text, n.link, n.key]).filter(Boolean).join(' ');
+  return { notes, withdraws, rels: Object.keys(ir.eventRelations?.[event] ?? {}).filter(rn => new RegExp(`\\b${rn}\\b`).test(exprs)) };
 }
 
 // Что гарантирует условие ветки: has(self.<поле>) / has(input.<параметр>) — конъюнкты верхнего уровня (a && has(...) && b).

@@ -61,6 +61,9 @@ const thenText = (s: Scenario): string =>
         ...((s.then as any).created as any[]).map(c => `создан: ${aggText(c.type, c.data)}`),
         ...((s.then as any).events as any[]).map(e => `событие «${L(e.name, e.name)}»` +
           (e.data ? fieldsText(e.data, k => eventFieldLabel(ir, k), k => ir.events[e.name]?.[k]) : '')),
+        ...(((s.then as any).notified as any[] | undefined)?.map(n => `уведомление ${n.to}: «${n.text}»${n.link ? ` → ${n.link}` : ''}`) ?? []),
+        ...((s.then as any).notified?.length === 0 ? ['уведомлений нет'] : []),
+        ...(((s.then as any).withdrawn as string[] | undefined)?.map(k => `снято уведомление ${k}`) ?? []),
       ].filter(Boolean).join(pad + '+ ');
 
 // Все сценарии — один документ out/scenarios.md: файл сценариев — глава, раздел — подглава, сценарий — заголовок.

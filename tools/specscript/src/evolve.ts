@@ -11,8 +11,8 @@
 
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
-import type { Column, Rel, Table } from './rel.ts';
-import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName } from './ddl.ts';
+import { loadProfile, type Column, type Rel, type Table } from './rel.ts';
+import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS } from './ddl.ts';
 
 export type Decisions = {
   rename?: Record<string, string>;                    // "Агрегат": "Новое" | "Агрегат.поле[.поле]": "новоеИмя"
@@ -81,6 +81,12 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
   const skipped = new Set<string>();   // колонки, которые не добавлены из-за нерешённого вопроса
   const B = { drop: [] as string[], rename: [] as string[], create: [] as string[], add: [] as string[], data: [] as string[],
     alter: [] as string[], add2: [] as string[], removeCols: [] as string[], removeTables: [] as string[] };
+  // служебная таблица уведомлений: появились @notify — создать; исчезли — удалить (только по решению: в ней данные)
+  if (cur.notifications && !old.notifications) B.create.push(NOTIFICATIONS);
+  if (old.notifications && !cur.notifications) {
+    if (allowDrop('notifications')) B.removeTables.push('DROP TABLE notifications;');
+    else problems.push('в модели больше нет уведомлений (@notify): таблица notifications с данными будет удалена → drop: [notifications]');
+  }
 
   // 1. снять ограничения и индексы, которых в новой модели нет или они другие (по старым SQL-именам)
   const oc = constraints(old), nc = constraints(cur);
@@ -321,7 +327,7 @@ export function current() {
 // Миграции таблиц impl/ (первая строка — IMPL_MARK): SQL пишет человек/агент, применяются в той же цепочке.
 // Модель их не видит; проверяется только, что они не трогают таблицы модели.
 export const IMPL_MARK = '-- impl:';
-const SERVICE_TABLES = ['outbox', 'schema_migrations'];
+const SERVICE_TABLES = ['outbox', 'schema_migrations', 'notifications'];
 export function implTables(sql: string): string[] {
   const noComments = sql.replace(/--.*$/gm, '');
   const re = /\b(?:CREATE\s+(?:UNLOGGED\s+)?TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE(?:\s+IF\s+EXISTS)?|DROP\s+TABLE(?:\s+IF\s+EXISTS)?|(?:CREATE\s+(?:UNIQUE\s+)?INDEX[^;]*?\bON)|INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE(?:\s+TABLE)?)\s+(?:ONLY\s+)?"?([a-z_][a-z0-9_]*)"?/gi;
@@ -393,7 +399,11 @@ if (import.meta.main) {
   if (p.same) { console.log('изменений нет'); process.exit(0); }
   if (p.sql.length) console.log(`Схема (${p.first ? 'первая миграция — вся схема' : 'SQL миграции'}):\n${p.sql.map(s => '  ' + s.replace(/\n/g, '\n  ')).join('\n')}`);
   else console.log('Схема: без изменений');
-  if (p.api.breaking.length) console.log(`API — несовместимо:\n${p.api.breaking.map(b => '  ✖ ' + b).join('\n')}`);
+  // устанавливаемые клиенты (profile.yaml: clients — всё, кроме web) обновляются не сразу: старые версии живут дольше сайта
+  const cl = loadProfile().clients;
+  if (cl !== undefined && (!Array.isArray(cl) || cl.some(x => typeof x !== 'string'))) { console.log('✖ profile.yaml: clients — список имён клиентов, например [web, android]'); process.exit(1); }
+  const installed = (cl ?? []).filter(x => x !== 'web');
+  if (p.api.breaking.length) console.log(`API — несовместимо${installed.length ? ` (старые версии приложения перестанут работать, пока не обновятся: ${installed.join(', ')})` : ''}:\n${p.api.breaking.map(b => '  ✖ ' + b).join('\n')}`);
   if (p.api.compatible.length) console.log(`API — совместимо:\n${p.api.compatible.map(b => '  + ' + b).join('\n')}`);
   if (p.problems.length) {
     console.log(`\nНужны решения (${NEXT}):\n${p.problems.map(x => '  ? ' + x).join('\n')}`);

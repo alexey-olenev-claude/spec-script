@@ -35,6 +35,8 @@ export const $decorators = {
     aggregate: set('aggregate'),
     status: set('status'),
     event: set('event'),
+    notify: (ctx, t, opts) => push(ctx, 'notify', t, opts),
+    unnotify: (ctx, t, opts) => push(ctx, 'unnotify', t, opts),
     timer: set('timer'),
     internalCommand: set('internalCommand'),
     httpImpl: set('httpImpl'),
@@ -58,7 +60,8 @@ export const $decorators = {
     sampleFor: (ctx, t, state, value) => push(ctx, 'sampleFor', t, { state, value }),
     unique: (ctx, t, error) => ctx.program.stateMap(key('unique')).set(t, error),
     factory: (ctx, t, opts) => ctx.program.stateMap(key('factory')).set(t, opts ?? {}),
-    ref: (ctx, t, aggregate, name) => ctx.program.stateMap(key('ref')).set(t, { aggregate, name }),
+    // refAll — все @ref поля: у поля события их может быть несколько (разные агрегаты с одним id)
+    ref: (ctx, t, aggregate, name) => { ctx.program.stateMap(key('ref')).set(t, { aggregate, name }); push(ctx, 'refAll', t, { aggregate, name }); },
     refs: (ctx, t, aggregate, name) => ctx.program.stateMap(key('refs')).set(t, { aggregate, name }),
 
     commands: (ctx, t, aggregate) => ctx.program.stateMap(key('commands')).set(t, aggregate),

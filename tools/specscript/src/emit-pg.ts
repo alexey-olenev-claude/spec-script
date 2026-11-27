@@ -180,6 +180,20 @@ for (const t of roots) {
   st += `// pgErr: нарушение уникального индекса (23505) — доменная ошибка: id занят или @unique.\nfunc pgErr(err error) error {\n\tvar pe *pgconn.PgError\n\tif !errors.As(err, &pe) || pe.Code != "23505" {\n\t\treturn err\n\t}\n\tswitch pe.ConstraintName {\n${cases.join('\n')}\n\t}\n\treturn err\n}\n\n`;
 }
 st += `type outbox struct{ tx pgx.Tx }\n\nfunc (o outbox) Add(ctx context.Context, events []specrt.Event) error {\n\tfor _, e := range events {\n\t\tdata, err := json.Marshal(e.Data)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t\tif _, err := o.tx.Exec(ctx, "INSERT INTO outbox (name, aggregate, aggregate_id, data) VALUES ($1, $2, $3, $4)", e.Name, e.Aggregate, e.ID, data); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn nil\n}\n\n`;
+if (rel.notifications) {
+  const COLS = 'id, seq, recipient, event, text, link, key, withdrawn, created_at';
+  // порядок курсора = порядок фиксации: транзакции, которые пишут уведомления, идут по одной (блокировка до конца транзакции) —
+  // иначе клиент с курсором N пропустил бы уведомление с меньшим seq, зафиксированное позже
+  const LOCK = `\tif _, err := n.tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('notifications'))"); err != nil {\n\t\treturn err\n\t}\n`;
+  st += `func (t *txStore) Notifications() domain.Notifications { return notes{t.tx} }\n\ntype notes struct{ tx pgx.Tx }\n\n`;
+  st += `// Add: курсор (seq) растёт в порядке фиксации — записи уведомлений идут по одной транзакции.\nfunc (n notes) Add(ctx context.Context, list []specrt.Notification) error {\n\tif len(list) == 0 {\n\t\treturn nil\n\t}\n${LOCK}` +
+    `\tfor _, x := range list {\n\t\tif _, err := n.tx.Exec(ctx, "INSERT INTO notifications (recipient, event, text, link, key) VALUES ($1, $2, $3, $4, $5)", x.To, x.Event, x.Text, x.Link, x.Key); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn nil\n}\n\n`;
+  st += `// Withdraw: снятое уведомление получает новый курсор — получатель узнаёт о снятии тем же запросом «после курсора».\nfunc (n notes) Withdraw(ctx context.Context, keys []string) error {\n\tif len(keys) == 0 {\n\t\treturn nil\n\t}\n${LOCK}` +
+    `\t_, err := n.tx.Exec(ctx, "UPDATE notifications SET withdrawn = true, seq = nextval(pg_get_serial_sequence('notifications', 'seq')) WHERE key = ANY($1) AND key <> '' AND NOT withdrawn", keys)\n\treturn err\n}\n\n`;
+  st += `func (n notes) After(ctx context.Context, to string, after int64, limit int) ([]specrt.Notification, error) {\n` +
+    `\trows, err := n.tx.Query(ctx, ${q(`SELECT ${COLS} FROM notifications WHERE recipient = $1 AND seq > $2 ORDER BY seq LIMIT $3`)}, to, after, limit)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\treturn pgx.CollectRows(rows, scanNote)\n}\n\n`;
+  st += `func scanNote(row pgx.CollectableRow) (x specrt.Notification, err error) {\n\terr = row.Scan(&x.ID, &x.Seq, &x.To, &x.Event, &x.Text, &x.Link, &x.Key, &x.Withdrawn, &x.At)\n\treturn\n}\n\n`;
+}
 st += `// ---------- значения ----------\n\nconst dateLayout = "2006-01-02"\n\n`;
 st += `func date(s string) time.Time {\n\tt, _ := time.Parse(dateLayout, s)\n\treturn t\n}\n\nfunc datePtr(s *string) *time.Time {\n\tif s == nil {\n\t\treturn nil\n\t}\n\tt := date(*s)\n\treturn &t\n}\n\n`;
 st += `func dateStr(t time.Time) string { return t.Format(dateLayout) }\n\nfunc dateStrPtr(t *time.Time) *string {\n\tif t == nil {\n\t\treturn nil\n\t}\n\ts := dateStr(*t)\n\treturn &s\n}\n\n`;
@@ -187,12 +201,12 @@ st += `// jsonb: значение поля целиком. Ошибка разб
 st += `func textPtr[E ~string](e *E) *string {\n\tif e == nil {\n\t\treturn nil\n\t}\n\ts := string(*e)\n\treturn &s\n}\n\nfunc enumPtr[E ~string](s *string) *E {\n\tif s == nil {\n\t\treturn nil\n\t}\n\te := E(*s)\n\treturn &e\n}\n\n`;
 
 // ---------- фикстуры для тестов ----------
-let fx = `package pg\n\nimport (\n\t"context"\n\t_ "embed"\n\t"encoding/json"\n\t"errors"\n\t"sync"\n\t"testing"\n\n\t"github.com/jackc/pgx/v5/pgxpool"\n\n\t"${MOD}/domain"\n\t"${RUNTIME}/specrt"\n)\n\n`;
+let fx = `package pg\n\nimport (\n\t"context"\n\t_ "embed"\n\t"encoding/json"\n\t"errors"\n\t"sync"\n\t"testing"\n\n\t"github.com/jackc/pgx/v5"\n\t"github.com/jackc/pgx/v5/pgxpool"\n\n\t"${MOD}/domain"\n\t"${RUNTIME}/specrt"\n)\n\n`;
 fx += `//go:embed zz_schema.sql\nvar Schema string\n\n`;
 fx += `var (\n\tpools   = map[string]*pgxpool.Pool{}\n\tpoolsMu sync.Mutex\n)\n\n`;
 fx += `// Fixtures — Store для тестов из сценариев: чистая база, прямая запись агрегатов, чтение outbox.\ntype Fixtures struct {\n\t*Store\n\tt testing.TB\n}\n\n`;
 fx += `// ForTest пересоздаёт схему при первом подключении к url и очищает таблицы перед каждым тестом.\nfunc ForTest(t testing.TB, url string) *Fixtures {\n\tt.Helper()\n\tctx := context.Background()\n\tpoolsMu.Lock()\n\tdefer poolsMu.Unlock()\n\tdb, ok := pools[url]\n\tif !ok {\n\t\tvar err error\n\t\tif db, err = pgxpool.New(ctx, url); err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n\t\tif _, err := db.Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public;\\n"+Schema); err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n\t\tpools[url] = db\n\t}\n`;
-fx += `\tif _, err := db.Exec(ctx, ${q(`TRUNCATE ${[...rel.tables.map(t => t.name), 'outbox'].join(', ')} RESTART IDENTITY CASCADE`)}); err != nil {\n\t\tt.Fatal(err)\n\t}\n\treturn &Fixtures{Store: New(db), t: t}\n}\n\n`;
+fx += `\tif _, err := db.Exec(ctx, ${q(`TRUNCATE ${[...rel.tables.map(t => t.name), 'outbox', ...(rel.notifications ? ['notifications'] : [])].join(', ')} RESTART IDENTITY CASCADE`)}); err != nil {\n\t\tt.Fatal(err)\n\t}\n\treturn &Fixtures{Store: New(db), t: t}\n}\n\n`;
 fx += `// put пишет агрегат напрямую: связанные агрегаты в сценарии могут отсутствовать, поэтому внешние ключи не проверяются.\nfunc (f *Fixtures) put(create func(context.Context, domain.Store) error) {\n\tf.t.Helper()\n\tctx := context.Background()\n\terr := f.Do(ctx, func(st domain.Store) error {\n\t\tif _, err := st.(*txStore).tx.Exec(ctx, "SET LOCAL session_replication_role = replica"); err != nil {\n\t\t\treturn err\n\t\t}\n\t\treturn create(ctx, st)\n\t})\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n}\n\n`;
 for (const t of roots) {
   const A = t.aggregate;
@@ -200,6 +214,10 @@ for (const t of roots) {
   fx += `// ${A} читает агрегат; nil, если его нет.\nfunc (f *Fixtures) ${A}(id string) *domain.${A} {\n\tf.t.Helper()\n\tvar x *domain.${A}\n\terr := f.Do(context.Background(), func(st domain.Store) (err error) {\n\t\tx, err = st.${plural(A)}().Get(context.Background(), id)\n\t\treturn err\n\t})\n\tif errors.Is(err, specrt.ErrNotFound) {\n\t\treturn nil\n\t}\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n\treturn x\n}\n\n`;
 }
 fx += `// Events — события из outbox в порядке записи.\nfunc (f *Fixtures) Events() []specrt.Event {\n\tf.t.Helper()\n\trows, err := f.db.Query(context.Background(), "SELECT name, aggregate, aggregate_id, data FROM outbox ORDER BY id")\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n\tdefer rows.Close()\n\tvar out []specrt.Event\n\tfor rows.Next() {\n\t\tvar e specrt.Event\n\t\tvar data []byte\n\t\tif err := rows.Scan(&e.Name, &e.Aggregate, &e.ID, &data); err != nil {\n\t\t\tf.t.Fatal(err)\n\t\t}\n\t\te.Data = json.RawMessage(data)\n\t\tout = append(out, e)\n\t}\n\treturn out\n}\n`;
+
+if (rel.notifications) fx += `\n// Notifications — все уведомления в порядке записи.\nfunc (f *Fixtures) Notifications() []specrt.Notification {\n\tf.t.Helper()\n` +
+  `\trows, err := f.db.Query(context.Background(), "SELECT id, seq, recipient, event, text, link, key, withdrawn, created_at FROM notifications ORDER BY id")\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n` +
+  `\tout, err := pgx.CollectRows(rows, scanNote)\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n\treturn out\n}\n`;
 
 // ---------- запись ----------
 mkdirSync(DIR, { recursive: true });

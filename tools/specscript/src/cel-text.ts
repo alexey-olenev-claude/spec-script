@@ -9,7 +9,8 @@
 import { parse } from '@marcbachmann/cel-js';
 
 // view — cmd это представление; guard — проверка представления (связи — по параметрам, self нет)
-export type CelCtx = { ir: any; agg: string; cmd?: string; view?: boolean; guard?: boolean; raw?: boolean };   // raw — само определение @rule: не сворачивать в название
+import { eventFieldLabel } from './labels.ts';
+export type CelCtx = { ir: any; agg: string; cmd?: string; view?: boolean; guard?: boolean; raw?: boolean; event?: string };   // event — выражение уведомления (@notify): event.<поле> и связи события   // raw — само определение @rule: не сворачивать в название
 type Ty = { type?: string; enum?: string; of?: Ty; model?: string } | undefined;
 
 const OPS: Record<string, string> = { '==': '=', '!=': '≠', '<': '<', '<=': '≤', '>': '>', '>=': '≥', '+': '+', '-': '−', '*': '×', '/': '÷', '%': 'mod' };
@@ -36,6 +37,7 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
   // поле модели: тип и название
   function fieldOf(model: string | undefined, f: string): { ty: Ty; label: string } {
     if (!ir || !model) return { ty: undefined, label: f };
+    if (model.startsWith('event:')) return { ty: ir.events?.[model.slice(6)]?.[f], label: eventFieldLabel(ir, f) };
     const a = ir.aggregates[model];
     const ty = a ? (a.fields[f] ?? (a.derived?.[f] !== undefined ? { type: 'int' } : undefined)) : ir.types[model]?.[f];
     return { ty, label: labelOf(ir, `${model}.${f}`, f) };
@@ -45,6 +47,11 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
     if (name === 'self') return { model: ctx?.agg, text: '' };
     if (name === 'input') return { text: '', input: true };
     if (name === 'actor') return { text: '' };
+    if (ctx?.event) {
+      if (name === 'event') return { model: `event:${ctx.event}`, text: '' };
+      const er = ir?.eventRelations?.[ctx.event]?.[name];
+      if (er) return { model: er.aggregate, text: labelOf(ir, er.aggregate, name) };
+    }
     if (lambdaVars.has(name)) return { model: lambdaVars.get(name), text: named ? `*${name}*` : '' };
     if (ctx?.cmd && (ctx.guard || !ctx.view)) {   // связь по параметру: проверка представления, фабрика
       const pr = cmdOf()?.relations?.[name];

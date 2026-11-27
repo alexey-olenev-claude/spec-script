@@ -7,13 +7,39 @@ package pg
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// Встроенный список (zz_migrations.go) — те же файлы migrations/*.sql: миграция, записанная после генерации,
+// иначе не попадёт в сервер (Migrate применяет только встроенные). Без базы.
+func TestMigrationsEmbedded(t *testing.T) {
+	files, err := filepath.Glob("../../migrations/[0-9][0-9][0-9][0-9]_*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var onDisk []string
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		onDisk = append(onDisk, filepath.Base(f)+"\n"+string(b))
+	}
+	var embedded []string
+	for _, m := range Migrations {
+		embedded = append(embedded, fmt.Sprintf("%04d_%s.sql\n%s", m.Version, m.Name, m.SQL))
+	}
+	if !slices.Equal(onDisk, embedded) {
+		t.Fatalf("migrations/ (%d) и go/pg/zz_migrations.go (%d) различаются — запустите npm run gen (specscript evolve --write делает это сам)", len(onDisk), len(embedded))
+	}
+}
 
 func TestMigrationsMatchModel(t *testing.T) {
 	url := os.Getenv("SPEC_PG_URL")

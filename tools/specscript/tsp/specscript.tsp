@@ -104,8 +104,8 @@ extern dec event(target: Model);
 
 /**
  * Уведомление участникам о событии: кому и о чём сообщить (правило бизнеса; тексты утверждает человек). Можно несколько.
- *   @notify(#{ to: "child.parentIds", text: "child.name + ' сделала: ' + hw.title", link: "'/p/hw/' + event.homeworkId" })
- *   @event model StudentMarked { @ref(Homework, "hw") homeworkId: string; @ref(Child, "child") childId: string; }
+ *   @notify(#{ to: "child.parentIds", text: "kid.name + ': сделано — ' + hw.title", link: "'/p/hw/' + event.homeworkId" })
+ *   @event model StudentMarked { @ref(Homework, "hw") homeworkId: string; @ref(Child, "child") @ref(Account, "kid") childId: string; }
  * to — id участника (actor.id) или список id; text — текст; необязательные: when — условие, link — куда ведёт,
  * key — ключ, по которому уведомление снимает @unnotify. Всё — CEL: event.<поле> — данные события, связи — агрегаты
  * по полям события с @ref (по состоянию ПОСЛЕ команды; необязательное поле — под has(event.<поле>)).

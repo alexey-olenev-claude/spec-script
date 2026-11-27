@@ -30,7 +30,8 @@ switch (cmd) {
   case 'check': node('tsp-to-ir.ts'); node('check.ts', args); break;
   case 'render': node('tsp-to-ir.ts', [], true); node('render.ts'); node('render-model.ts'); node('render-tech.ts'); break;
   case 'gen': node('tsp-to-ir.ts'); gen(); break;
-  case 'evolve': node('tsp-to-ir.ts', [], true); gen(true); node('evolve.ts', args); break;
+  // --write добавляет миграцию в migrations/: встроенный список (go/pg/zz_migrations.go) — заново, иначе сервер её не применит
+  case 'evolve': node('tsp-to-ir.ts', [], true); gen(true); node('evolve.ts', args); if (args[0] === '--write' || args[0] === '--impl') node('emit-pg.ts', [], true); break;
   case 'verify': run('bash', [join(TOOLS, 'scripts', 'verify.sh'), ...args]); break;
   case 'init': node('init.ts', args); break;
   case 'version': case '--version': {

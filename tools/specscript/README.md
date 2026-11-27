@@ -229,7 +229,7 @@ CreateAccount(@trim @lowerAscii @matches("^[a-z0-9._-]{3,32}$", BadLogin) login:
 | `size(s)` | число символов, а не байтов | `utf8.RuneCountInString` |
 | `a + ' и ' + b` | склейка строк (даты — тоже строки) | `a + " и " + b` |
 
-В читаемом виде склейка с литералом — шаблон: `"`родитель.имя` подтвердил(а): «`название`»"`.
+В читаемом виде склейка с литералом — шаблон: `"`родитель.имя`: работа принята — «`название`»"`.
 
 `matches` — только литерал; выражение проверяется в модели на общее подмножество Go RE2 и JS (симулятор):
 без просмотра вперёд/назад, обратных ссылок, флагов `(?i)`, `\s`, `\u`/`\x`/`\p{…}`. Нормализация — в `set`:
@@ -394,11 +394,11 @@ relay := &pg.Relay{DB: db, Pub: subs, Source: "homework-story"}
 и проверяется сценариями. Тексты — бизнес-тексты, их утверждает человек.
 
 ```tsp
-@notify(#{ to: "child.parentIds", text: "kid.name + ' сделала: ' + hw.title", link: "'/p/hw/' + event.homeworkId" })
+@notify(#{ to: "child.parentIds", text: "kid.name + ': сделано — ' + hw.title", link: "'/p/hw/' + event.homeworkId" })
 @event model StudentMarked { @ref(Homework, "hw") homeworkId: string; @ref(Child, "child") @ref(Account, "kid") childId: string; }
 
 @notify(#{ when: "event.kind == 'Confirmed'", to: "event.childId", key: "'msg:' + event.messageId",
-           text: "sender.name + ' подтвердил(а): ' + event.title", link: "'/s/hw/' + event.homeworkId" })
+           text: "sender.name + ': работа принята — ' + event.title", link: "'/s/hw/' + event.homeworkId" })
 @event model MessageSent { messageId: string; childId: string; homeworkId: string; kind: MessageKind; @ref(Account, "sender") parentId: string; title: string; }
 
 @unnotify(#{ key: "'msg:' + event.messageId" })
@@ -409,6 +409,7 @@ relay := &pg.Relay{DB: db, Pub: subs, Source: "homework-story"}
   `event.<поле>` — данные события; связи — агрегаты по полям события с `@ref` (у одного поля их может быть несколько:
   один id — ребёнок и его учётная запись). Значения — по состоянию **после** команды (созданные ею агрегаты — тоже).
   Нужного значения нет в событии — добавьте поле: оно заполняется по имени из агрегата или параметра команды, как остальные.
+- Тексты — от третьего лица без рода («Маша: сделано — …», «Мама: работа принята — …»): пол участника модель не знает.
 - `@unnotify` — снять неснятые уведомления с таким `key` (у `@notify` — тот же `key`).
 - Запись — в той же транзакции, что изменения и outbox (служебная таблица `notifications`, её создаёт `specscript evolve`):
   уведомление не теряется и не приходит о том, что откатилось. Связанного агрегата нет — уведомление пропускается,
@@ -417,7 +418,7 @@ relay := &pg.Relay{DB: db, Pub: subs, Source: "homework-story"}
   только свои (получатель — участник запроса), по возрастанию курсора; `cursor` — значение `after` для следующего запроса.
   Снятое уведомление приходит снова — с `withdrawn: true` и новым курсором (`id` прежний): клиент убирает его у себя.
   В Go — `Service.Notifications(ctx, actor, after, limit)`. Доставка (опрос, push), тихие часы — `impl/` и клиент.
-- Сценарий: `then: { notified: [{ to: par-1, text: "Маша сделала: Упражнение 5", link: /p/hw/hw-1 }] }` — по порядку (события,
+- Сценарий: `then: { notified: [{ to: par-1, text: "Маша: сделано — Упражнение 5", link: /p/hw/hw-1 }] }` — по порядку (события,
   правила, получатели), сравниваются указанные поля (`to`, `text`, `link`, `key`, `event`); `notified: []` — никому.
   Снятие — `then: { withdrawn: ["msg:msg-1"] }`. Без этих ключей уведомления не сравниваются, но считаются: агрегат связи
   должен быть в `given`. `specscript check` показывает «Уведомления без сценария» — правила, которые ни один сценарий не проверил.

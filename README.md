@@ -1,0 +1,499 @@
+# SpecScript — инструменты
+
+Сценарии (YAML) + модель (TypeSpec + CEL) → детерминированный Go, читаемый вид для людей, миграции и контракты.
+Проект на этих инструментах — например, `examples/billing/`.
+
+## Проект
+
+```
+profile.yaml              project: { name, module, model } + хранилище, события, API
+spec/*.scenarios.yaml     сценарии — источник истины для поведения
+tsp/*.tsp                 модель; первая строка — import "@specdev/specscript";
+migrations/               миграции схемы и снимок модели (specscript evolve --write)
+go/go.mod                 модуль проекта; require + replace specdev/specscript => ../node_modules/@specdev/specscript/runtime (в разработке инструментов — <tools/specscript>/runtime)
+go/impl/                  единственный Go-код, который пишется руками (агентом)
+out/, go/*/zz_*           сгенерировано — не править
+package.json              devDependencies: "@specdev/specscript": версия инструментов — "github:…#npm-vX.Y.Z" (в разработке инструментов — "file:<tools/specscript>")
+```
+
+## Команды (из корня проекта, `npx specscript …` или `npm run …`)
+
+```bash
+specscript ir                    # модель -> out/model.ir.json (ошибки модели — здесь)
+specscript check                 # + проверка сценариев, матрица состояние × команда
+specscript render                # out/README.md → model.md, scenarios.md, schema.md, api.md — читаемый вид
+specscript gen                   # go/domain, go/tests, go/pg, go/api, go/kafka (zz_*)
+specscript evolve                # что изменилось со времени последней миграции: SQL, API, события
+specscript evolve --write <имя>  # записать migrations/NNNN_<имя>.sql и снимок
+specscript verify [--ci]         # всё: сценарии напрямую, через HTTP, на Postgres и Kafka в Docker; детерминизм
+```
+
+Postgres и Kafka для тестов: `scripts/pg.sh`, `scripts/kafka.sh` (печатают `SPEC_PG_URL`, `SPEC_KAFKA_BROKERS`; `stop` — убрать).
+Тесты самих инструментов: `npm test` (здесь; Relay — с `SPEC_PG_URL`).
+
+## Что где
+
+| Где | Что |
+| --- | --- |
+| `bin/specscript.ts` | Команда `specscript` |
+| `tsp/specscript.tsp`, `tsp/storage.tsp`, `tsp/specscript.js` | Язык: `@aggregate`, `@from`, `@branch`, `@label`, …; явные таблицы `SpecScript.Storage` |
+| `src/tsp-to-ir.ts`, `src/ir.ts` | Сборка IR из TypeSpec + проверки модели |
+| `src/check.ts`, `src/lib.ts` | Проверка сценариев по IR, матрица состояние × команда |
+| `src/render.ts`, `src/render-model.ts`, `src/cel-text.ts`, `src/labels.ts` | Читаемый вид: сценарии «Дано / Когда / Тогда», модель с диаграммой и матрицей; CEL — текстом; названия — `@label` |
+| `src/emit-go.ts`, `src/cel-go.ts` | Go: типы, команды, порты, хранилище в памяти, тесты из сценариев |
+| `src/emit-pg.ts`, `src/rel.ts`, `src/storage-ir.ts`, `src/ddl.ts`, `src/sql-filter.ts` | Postgres: реляционная модель, схема, репозитории, outbox; `@filter` → WHERE |
+| `src/emit-http.ts`, `src/http.ts` | HTTP: DTO, маршруты, OpenAPI |
+| `src/emit-events.ts`, `src/events.ts`, `src/schema.ts` | События: темы Kafka, AsyncAPI; JSON Schema — общая с OpenAPI |
+| `src/evolve.ts` | План миграции и изменений API и событий по разнице снимка и модели |
+| `src/templates.ts`, `templates/go/` | Общий Go-код проекта, от модели не зависит: помощники тестов, обёртки над `runtime` |
+| `runtime/` | Go-модуль `specdev/specscript`: `specrt` (ошибки, события, конверт, HTTP), `pgrt` (Relay, миграции), `kafkart` |
+| `scripts/verify.sh` | `specscript verify` |
+
+Что проверяется:
+
+1. **TypeSpec:** ссылки на типы, статусы, ошибки, события в `@emits`.
+2. **Библиотека SpecScript (`$onValidate`):** статус из чужого агрегата, `@to` вместе с `@branch`, неизвестная связь, команда или событие в `@branch`, все CEL-выражения (поля, значения enum, типы). Ошибки видны в `specscript ir` (и в редакторе с расширением TypeSpec).
+3. **Сценарии:** образцы и `given` по инвариантам, достижимость статуса, прогон команды по модели и сравнение с `then`.
+4. **Полнота:** матрица состояние × команда, покрытие веток сценариями.
+
+## Плагин Claude Code и OpenCode
+
+`tools/specscript` — это и плагин `specscript` для двух агентов, со скиллами нового проекта и изменения требований:
+
+- **Claude Code** (`.claude-plugin/plugin.json`): скиллы `specscript:new`, `specscript:change`. Каталог плагинов `spec-dev` —
+  `.claude-plugin/marketplace.json` в корне репозитория.
+- **OpenCode** (`server.ts` → `opencode/plugin.ts`): скиллы и команды `specscript-new`, `specscript-change`. Тексты — те же
+  `skills/<имя>/SKILL.md`; при загрузке `opencode/skills.ts` подставляет путь к плагину и имена через дефис.
+
+```
+claude plugin marketplace add <путь к spec-dev>
+claude plugin install specscript@spec-dev
+```
+
+```jsonc
+// OpenCode: ~/.config/opencode/opencode.jsonc
+{ "plugins": ["<путь к spec-dev>/tools/specscript"] }
+```
+
+Так подключается рабочая копия (разработка инструментов). Установка конкретной версии — плагина и пакета в проект, переход на новую
+версию и выпуск (`scripts/release.sh`) — в [README репозитория](../../README.md#версии).
+
+Плагин из локального каталога читается прямо из `tools/specscript`: правки скиллов действуют с новой сессии или после `/reload-plugins`
+(в OpenCode — `/reload`). Новый проект (`specscript init`) получает правила `AGENTS.md` и `CLAUDE.md` со ссылкой на них — для обоих агентов.
+Проекты ссылаются на ту же рабочую копию (`file:` в `package.json`, `replace` в `go.mod`).
+
+## Кто выполняет команду
+
+`@by` задаёт роли. Если правило зависит от того, кто именно действует (автор, связанный родитель), —
+`actor.id` в CEL: `@guard("actor.id == self.authorId", NotAuthor)`, `@guard("actor.id in child.parentIds", NotLinked)`.
+В сценарии — `as:` рядом с `by:` (`by: Parent`, `as: par-1`). В Go — `domain.Actor{Role, ID}`
+(`domain.ActorSystem` и т. п. — без ID), по HTTP — заголовки `X-Actor` (роль) и `X-Actor-Id`.
+Прототип доверяет заголовкам; в продакшене их ставит шлюз после аутентификации.
+
+Списки в CEL: `self.ids + [actor.id]`, `self.ids.filter(p, p != input.parentId)`, `x in self.ids`.
+Литерал пишется по типу места: в поле `roles: Actor[]` — `"['Admin', 'Parent']"`, в том числе в ветках
+`"input.alsoParent ? ['Admin', 'Parent'] : ['Admin']"` (значения проверяются по enum).
+
+Связь по параметру — `@ref` на параметре любой команды: `LinkParent(@ref(Account, "parent") parentId: string)`
+с `@guard("'Parent' in parent.roles", NotAParent)`. Агрегат читается в той же транзакции до проверок;
+нет такого — `NotFound` (404). В сценарии связанный агрегат — в `given`, иначе `then: { error: NotFound }`.
+Необязательный параметр (`@ref(SchoolTask, "previous") previousId?: string`) — связь только под `has()`:
+`@guard("!has(input.previousId) || previous.childId == input.childId", NotSameLesson)`; в Go — указатель, nil без параметра.
+По связи параметра можно вызвать команду: `invokes: "file.Detach"`.
+
+Несколько вызовов в одной ветке — списком, по порядку, в той же транзакции (ошибка любого откатывает всё):
+`@branch(#{ invokes: #[#{ command: "stage.Count" }, #{ command: "kid.Notify", args: #{ text: "self.title" } }], ... })`.
+
+Ответ команды, которая создала агрегат (`creates` — свой или в вызванной команде, если тип один), — 201,
+`Location` созданного и его представление; не создала в этот раз — 200 и представление самой команды.
+
+Сценарий без параметра команды: список — пустой, строка/число — нулевое значение (как в Go);
+необязательный — отсутствует (`has(input.x)` ложно). Ошибка вычисления — `✖` этого сценария, остальные проверяются.
+
+Встроенные ошибки в `then.error` (в Go — `specrt.Err…`): `NotFound`, `AlreadyExists`, `ActorNotAllowed`
+(участник не из `@by` — сценарий отказа), `InvalidInput`, `Conflict`, `PreconditionFailed`, `Unauthenticated`;
+остальные — `@error` модели (`spec check` проверяет имя).
+
+По HTTP участника по умолчанию дают заголовки (`api.HeaderActor`). Свой способ — хук:
+`api.New(svc, api.WithActor(func(r *http.Request, allowed []domain.Role) (domain.Actor, error) {...}))`
+(или `api.Routes(mux, svc, api.WithActor(...))` — см. «Маршруты в mux проекта»).
+`allowed` — роли из `@by` операции (для `GET /<агрегаты>/{id}` — все внешние): пользователю с ролями Admin и Parent
+хук выбирает подходящую. Ошибка модели из хука — как есть (`specrt.ErrUnauthenticated` — 401,
+`specrt.ErrActorNotAllowed` — 403), прочие (хранилище сессий недоступно) — 500; роль не из `allowed` — 403 (проверяет сервис).
+
+Как клиент передаёт участника, OpenAPI (`go/api/zz_openapi.json`) узнаёт из профиля:
+
+```yaml
+api:
+  kind: http
+  actor: session            # headers — по умолчанию: X-Actor (обязательный) и X-Actor-Id в каждой операции
+  session: { cookie: hs_session, roleHeader: X-Act-As }   # roleHeader — необязательно
+```
+
+При `actor: session` в операциях нет X-Actor / X-Actor-Id; `components.securitySchemes.session` — `apiKey in: cookie`
+с именем `session.cookie`, глобальный `security`; если задан `roleHeader` — в каждой операции необязательный заголовок
+с enum внешних ролей («от какой роли действует учётная запись с несколькими ролями»). «Кто может», 401/403 — как раньше.
+Сгенерированный Go не меняется: сессию читает хук `api.WithActor` в `main`, тесты по-прежнему ходят заголовками.
+`spec evolve`: смена `actor` — несовместимое изменение API («способ передать участника изменился»).
+
+## Читаемость модели: правила, ограничения параметров, вызовы по условию
+
+Три конструкции, чтобы исходник `.tsp` читался, а не только `out/model.md`.
+
+**Именованное условие — `@rule`** (на агрегате). Условие, которое повторяется или длинное, пишется один раз:
+
+```tsp
+@rule("linkedParent", "actor.id in child.parentIds", "связанный родитель")
+@rule("stageOpen", "child.stages.exists(s, …)", "этап задания открыт")
+model Homework { … }
+
+@guard("linkedParent", NotLinked)                 // вместо выражения — имя
+@guard("linkedParent && !self.credited", …)       // и внутри выражений
+```
+
+Имя подставляется как `(выражение)` во всех CEL агрегата (`@guard`, `when`, `set`, `@filter`, `@project`, `@readGuard`,
+в других правилах); доступно то же, что в месте использования. В `out/model.md` — раздел «Правила», а в командах —
+название правила со ссылкой. Симулятор, Go и SQL получают уже развёрнутое выражение — поведение то же, что без правила.
+
+**Ограничения параметров команды** — проверки ввода на самом параметре, а не в списке `@guard`
+(у параметров представления — то же самое, включая нормализацию: до `@guard` и `@filter`):
+
+```tsp
+AddAttachment(
+  @nonEmpty(FieldsRequired) name: string,
+  @atLeast(1, EmptyFile) @atMost(5242880, FileTooLarge) size: int64,
+  @oneOf(#["application/pdf", "image/png"], UnsupportedFileType) contentType: string,
+  @atMost(10, TooManyLinks) @matches("^https?://[^ ]+$", BadLink) links: string[],
+): void;
+```
+
+| Декоратор | Строка | Число | Список |
+| --- | --- | --- | --- |
+| `@nonEmpty(E)` | есть символы после `trim()` | — | есть элементы |
+| `@atMost(n, E)`, `@atLeast(n, E)` | символов | значение | элементов |
+| `@matches(re, E)` | RE2 (пишите `^…$`) | — | каждый элемент (строки) |
+| `@oneOf(#[…], E)` | одно из значений | одно из значений | — |
+
+`@oneOf` у параметра-перечисления сужает его значения: `@oneOf(#[Actor.Parent, Actor.Student], BadRole) role: Actor`.
+
+Нарушение — указанная ошибка модели (422), как у `@guard`. Проверяются **до** `@guard` (сначала форма ввода, потом
+правила бизнеса; роль и статус — ещё раньше), по порядку параметров: порядок параметров задаёт, какая ошибка будет
+первой. Необязательный параметр — только если передан.
+
+**Нормализация параметра** — `@trim`, `@lowerAscii` на строковом параметре, до всех проверок: дальше (ограничения,
+`@guard`, `when`, `set`, события) `input.<имя>` уже нормализованный — выражение не повторяется в проверке и в `set`:
+
+```tsp
+CreateAccount(@trim @lowerAscii @matches("^[a-z0-9._-]{3,32}$", BadLogin) login: string,
+              @trim @nonEmpty(NameRequired) name: string): void;
+@branch(#{ set: #{ login: "input.login", name: "input.name" } })
+```
+
+У нормализуемого параметра `pattern` и `maxLength` в OpenAPI не выдаются (клиент шлёт «  Masha », сервер приводит сам);
+в описании свойства — что именно делает сервер.
+В `out/model.md` ограничения стоят у параметра, а в «Проверках» остаются правила бизнеса. В OpenAPI — ограничения
+схемы запроса (`minLength`, `maximum`, `pattern`, `maxItems`, `enum`): клиент может проверить до отправки;
+для `specscript evolve` это совместимое изменение («ограничения ввода изменились»), в том числе сужение перечисления через `@oneOf`.
+
+**Вызов по условию и общие эффекты** — чтобы независимые «если» не размножали ветки:
+
+```tsp
+@branch(#{ to: HomeworkStatus.Deleted, set: #{ attachmentIds: "[]" }, emits: #["HomeworkRemoved"],
+           invokes: #[#{ command: "child.RemoveFromStage", when: "self.published", args: #{ homeworkId: "self.id" } },
+                      #{ command: "school.HomeworkDeleted", when: "has(self.schoolTaskId)" }] })
+```
+
+`when` вызова считается по состоянию до команды; `has(...)` в нём разрешает необязательную связь.
+Так же — создание по условию: `creates: #{ when: "self.published && stageOpen", aggregate: "Message", … }`
+(события `creates.emits` — только если создан). `@creates` на команде вместе с `@branch` — общий для всех веток.
+`@effect` и `@emits` вместе с `@branch` — общие для всех веток (в ветке остаётся только то, чем она отличается):
+
+```tsp
+@effect("confirmedBy", "self.confirmedBy.filter(p, p != input.parentId)")
+@emits(ConfirmationCancelled)
+@branch(#{ when: "size(self.confirmedBy) > 1" })
+@branch(#{ when: "self.studentMarked", to: HomeworkStatus.AwaitingReview })
+@branch(#{ to: HomeworkStatus.Upcoming })
+```
+
+Большую модель делите на файлы по агрегатам (`tsp/homework.tsp`, `tsp/child.tsp`, в `main.tsp` — `import`): так читается diff.
+
+## Строки в CEL
+
+| CEL | Что | Go |
+| --- | --- | --- |
+| `s.trim()` | без пробельных символов по краям (Unicode, как `unicode.IsSpace`) | `strings.TrimSpace` |
+| `s.lowerAscii()` | нижний регистр только A–Z; кириллица и прочее — как есть | `specrt.LowerASCII` |
+| `s.matches('^[a-z0-9._-]{3,32}$')` | совпадение в любом месте строки (якоря — `^…$`) | `specrt.Matches` (RE2) |
+| `s.startsWith(x)`, `s.endsWith(x)`, `s.contains(x)` | начало, конец, подстрока | `strings.HasPrefix` / `HasSuffix` / `Contains` |
+| `size(s)` | число символов, а не байтов | `utf8.RuneCountInString` |
+| `a + ' и ' + b` | склейка строк (даты — тоже строки) | `a + " и " + b` |
+
+В читаемом виде склейка с литералом — шаблон: `"`родитель.имя` подтвердил(а): «`название`»"`.
+
+`matches` — только литерал; выражение проверяется в модели на общее подмножество Go RE2 и JS (симулятор):
+без просмотра вперёд/назад, обратных ссылок, флагов `(?i)`, `\s`, `\u`/`\x`/`\p{…}`. Нормализация — в `set`:
+`login: "input.login.trim().lowerAscii()"`; тогда `@unique` сравнивает уже нормализованные значения.
+
+## Связь «один ко многим»
+
+`@refs(Homework, "draftHomeworks") draftHomeworkIds: string[]` — на поле агрегата или параметре команды.
+В CEL `draftHomeworks` — список агрегатов: `selected.all(h, !h.published)`,
+`draftHomeworks.filter(h, size(h.confirmedBy) > 0).map(h, h.id)`.
+`invokesEach: "draftHomeworks.Publish"` в `@branch` — команда каждого из них в той же транзакции
+(`eachArgs` — параметры, в CEL `item` — текущий агрегат); список берётся по состоянию до команды.
+В хранилище — дочерняя таблица без внешнего ключа (список перезаписывается целиком; ссылки проверяет модель).
+
+В сценарии несколько агрегатов одного вида — списком: `Homework: [{ id: hw-2 }, { id: hw-3 }]`;
+команда — над первым или над `on: hw-3`; в `then` — по `id` или по порядку в `given`.
+Ячейка матрицы засчитывается и тогда, когда команду вызвала другая команда; команде, которая не зависит
+от статуса (из всех незавершённых, статус не меняет и не читает), достаточно одного сценария.
+
+## Создание без родителя (фабрика)
+
+`@factory` — команда создаёт агрегат своего вида; существующий не нужен (self нет, нет `@from`):
+
+```tsp
+@commands(Account)
+interface AccountCommands {
+  @factory                                   // @factory(#{ id: "input.login" }) — id из параметров
+  @by(Actor.Admin)
+  @guard("size(input.login) > 0", LoginRequired)
+  @branch(#{ when: "'Student' in input.roles", set: #{ login: "input.login", roles: "input.roles" }, emits: #["AccountCreated"],
+             creates: #{ aggregate: "Child", status: ChildStatus.NoDraft, id: "self.id", emits: #["ChildCreated"] } })
+  @branch(#{ set: #{ login: "input.login", roles: "input.roles" }, emits: #["AccountCreated"] })
+  CreateAccount(login: string, roles: Actor[]): void;
+}
+```
+
+- В `@guard`, `when`, `set` — `input`, `actor` и связи по параметрам (`@ref(Child, "child") childId: string`).
+  `creates` в ветке фабрики видит `self` — новый агрегат после `set` (`id: "self.id"` — тот же id).
+- Статус — `to` ветки или `@to`, иначе `@initial`. Поля без `set` — нулевые, списки — пустые.
+- id — `IDs.New` (в сценариях и тестах `account-new`) или `@factory(#{ id: CEL })`; занят — `AlreadyExists` (HTTP 409).
+- Go: `Service.CreateAccount(ctx, actor, in)` → `Outcome.Created` (созданный фабрикой — первый). HTTP: `POST /accounts` → 201 + `Location`;
+  если фабрик с HTTP несколько — `POST /accounts/<имя>` (`CreateAccount` → `/accounts/create`; смена пути — несовместимое изменение API).
+- Сценарий: `given` может быть пустым; в `then.created` — все созданные: `{ Account: {...}, Child: {...} }`.
+- Матрица: у фабрики нет строки статуса — `specscript check` показывает её отдельно («Создание Account»).
+- `creates` у любой команды: `link` (ссылка на создателя) — необязательно, `id` — CEL для id нового.
+
+Enum ролей (`@by`) можно использовать и как тип поля (`roles: Actor[]`): в Go это `domain.Role`.
+
+## Уникальность
+
+`@unique(LoginTaken) login: string` — значение не повторяется среди всех агрегатов вида; иначе ошибка модели.
+Проверяется при каждой записи — создании и любой команде, которая меняет поле. MemStore проверяет сам, Postgres —
+уникальным индексом (`accounts_login_key`); нарушение — `LoginTaken` (422), а не 500; две одновременные записи —
+одна проходит, другая получает ошибку (`go/pg/zz_unique_test.go`). Сценарий — `given` с агрегатом с тем же значением
+→ `then: { error: LoginTaken }`. `specscript evolve`: на новой таблице индекс создаётся сразу, на таблице с данными —
+только с решением `unique: [Account.login]` в `migrations/next.yaml` (повторы — убрать в `sql`).
+
+## Кто видит агрегат по id
+
+```tsp
+@readBy(Actor.Parent, Actor.Admin)
+@readGuard("actor.role == 'Admin' || actor.id in self.parentIds")
+model Child { ... }
+```
+
+- `@readBy` — роли; другая роль — `ActorNotAllowed` (403). `@readGuard` — условие на CEL: `self`, его связи
+  (`@ref`, `@refs`, `@hasMany`), `actor.id`, `actor.role`; ложно — `NotFound` (404): чужой агрегат неотличим от несуществующего.
+- Без правила — читает любой внешний участник (как раньше). `@noRead` — по id не читается (только представления).
+- Go: `Service.Read<Агрегат>(ctx, actor, id)` — с правилом; `Service.Get<Агрегат>(ctx, id)` — без участника, для `impl/`.
+  HTTP `GET /<агрегаты>/{id}` — через `Read`. Ответ команды — агрегат после неё (без правила чтения: её выполнил сам участник).
+- Сценарий: `read: { Child: kid-1, by: Parent, as: par-1 }` → `then: { Child: { поля } }` или `then: { error: NotFound }`.
+- `spec evolve`: правило — в OpenAPI (`x-read`); убрали роль или добавили/изменили условие — несовместимо, добавили роль — совместимо.
+
+## Обратная связь и проекции
+
+`@hasMany("homeworks", Homework, "childId")` у Child — задания ребёнка (у которых `childId` = id; поле-список —
+«содержит id»). Только для чтения: `@filter`, `@project`, `@readGuard`. Хранилище ищет по колонке (индекс ссылки) или
+по дочерней таблице списка (индекс по значению).
+
+Проекция — представление, которое отдаёт не агрегат, а модель с полями на CEL:
+
+```tsp
+model JourneyStage { n: int64; text: string; done: int64; total: int64; }
+model Journey { stages: JourneyStage[]; hiddenAhead: boolean; }
+
+@views(Child)
+interface ChildScreens {
+  @by(Actor.Student) @guard("actor.id == input.childId", NotOwnHomework)
+  @filter("self.id == input.childId")
+  @project(#{
+    stages: "self.stages.filter(s, <открыт>).map(s, {'n': s.n, 'text': s.text, 'done': size(...), 'total': size(s.homeworkIds)})",
+    hiddenAhead: "self.stages.exists(s, !<открыт>)",
+  })
+  StudentJourney(childId: string): Journey[];
+}
+```
+
+- Структура — литерал словаря `{'поле': значение}`; тип — по месту (поле проекции, элемент `map`, элемент списка в `set`,
+  `args`, `eachArgs`: `attachments: "self.attachments + [{'id': input.fileId, 'name': input.name}]"`), поля проверяются.
+- Списки: `xs[i]` (вне границ в Go — нулевое значение; пишите `size(xs) > i ? xs[i].name : ''`).
+- Даты: `addDays(дата, n)` — на n дней позже, `-13` — раньше: «за 14 дней, включая сегодня» — `h.completedOn >= addDays(input.today, -13)`.
+- Go: тип проекции в `domain`, `Service.StudentJourney` → `[]Journey`; HTTP — `{ "items": [JourneyView...] }`.
+- Сценарий: `then: { items: [{ поля }, ...] }` — по порядку; у каждого элемента сравниваются указанные поля.
+
+## HTTP делает impl/
+
+`@httpImpl` на команде: она есть в `Service` (матрица, сценарии, тесты — как у обычной), но сгенерированного маршрута нет.
+Проект регистрирует свой обработчик на том же пути (`POST /homeworks/{id}/add-attachment`) — например, когда вместе с
+командой приходит файл. В OpenAPI — операция с `x-impl: true`: путь, «Кто может», описание из модели, 401/403/404/422;
+тело и ответ не описаны (их задаёт обработчик). Тесты сценариев вызывают такую команду напрямую.
+
+## Маршруты в mux проекта
+
+`api.Routes(mux, svc, opts...)` регистрирует все сгенерированные маршруты точными шаблонами (метод + путь) в mux проекта —
+рядом с маршрутами `impl/` и экранами; список префиксов в `main` не нужен. `api.New` — то же отдельным обработчиком
+(тесты, простые проекты). Маршрут `@httpImpl` API не регистрирует; если обработчик `impl/` и сгенерированный маршрут
+совпали (команда без `@httpImpl`), `http.ServeMux` падает при старте — конфликт виден сразу.
+
+## Какие команды доступны (allowed)
+
+`api: { allowed: true }` в профиле — у представления агрегата (`GET /<агрегаты>/{id}`, ответ команды, представления
+без проекции) поле `allowed`: команды этого агрегата, которые участник запроса может вызвать сейчас. Экрану не нужно
+повторять матрицу (`if status === ...`): кнопка — `h.allowed.includes('Confirm')`; в OpenAPI — enum имён команд
+(в TS — объединение строк).
+
+- Считается в домене (`Service.Allowed<Агрегат>(ctx, actor, xs...)`) теми же проверками, что у команды: роль (`@by`),
+  статус (`@from`; запрещённые и конечные — нет), `@guard` без параметров команды. Связанного агрегата нет — команды нет.
+- В списке — команды с HTTP-маршрутом (и `@httpImpl`), кроме фабрик, `System`-only, внутренних и таймеров.
+- Проверки с `input.*` и связью по параметру — только при вызове. Те из них, что смотрят и на состояние
+  (`input.parentId in self.confirmedBy`), отмечены в `out/model.md`: «кнопка может показаться, а команда — отказать».
+- Тесты сценариев проверяют свойство: команда прошла — она была в `allowed` до вызова; отказ по роли или статусу —
+  её там не было.
+- Проекции (`@project`) поля `allowed` не получают.
+
+## Фоновая работа и события внутри процесса
+
+Без брокера (`events.delivery: outbox`, Kafka нет) события из outbox доставляет тот же `pg.Relay` обработчикам `impl/`:
+
+```go
+subs := &domain.Subscribers{            // поле на каждое событие модели; данные уже разобраны в тип события
+	StoryRequested:    []func(context.Context, domain.StoryRequested) error{specrt.WakeOn[domain.StoryRequested](worker)},
+	AttachmentRemoved: []func(context.Context, domain.AttachmentRemoved) error{files.AttachmentRemoved},
+	Bad:               func(e specrt.Envelope, err error) { log.Error("событие не читается", "id", e.ID, "err", err) },
+}
+relay := &pg.Relay{DB: db, Pub: subs, Source: "homework-story"}
+```
+
+Опечатка в имени события — ошибка компиляции. Правила доставки — в `specrt.Deliver`: «хотя бы один раз», обработчик
+идемпотентен и возвращает ошибку, только если повтор может помочь; данные не разобрать — `Bad`, событие пропускается.
+
+Общие циклы для `impl/` (`specrt`, от модели не зависят):
+
+- `specrt.Loop{Drain, Every}` — внешняя работа по шаблону «событие-запрос → System-команды результата»: событие
+  только будит (`WakeOn`), `Drain` обрабатывает всё из System-представления «что ждёт» — при старте, по событию и раз
+  в `Every` (по умолчанию минута). Повторы, лимиты и тексты причин — в `Drain` (это решения проекта).
+- `specrt.Daily{Run, Loc, At}` — раз в день по местному времени (команды-таймеры): первый проход сразу при старте
+  (наверстать дни, когда процесс не работал), затем после `At` (по умолчанию 00:05). `Run(ctx, day)` идемпотентен.
+
+## Уведомления участникам
+
+«Кому и о чём сообщить» — правило бизнеса: оно записано в модели на событии, видно в `out/model.md` (раздел «Уведомления»)
+и проверяется сценариями. Тексты — бизнес-тексты, их утверждает человек.
+
+```tsp
+@notify(#{ to: "child.parentIds", text: "kid.name + ' сделала: ' + hw.title", link: "'/p/hw/' + event.homeworkId" })
+@event model StudentMarked { @ref(Homework, "hw") homeworkId: string; @ref(Child, "child") @ref(Account, "kid") childId: string; }
+
+@notify(#{ when: "event.kind == 'Confirmed'", to: "event.childId", key: "'msg:' + event.messageId",
+           text: "sender.name + ' подтвердил(а): ' + event.title", link: "'/s/hw/' + event.homeworkId" })
+@event model MessageSent { messageId: string; childId: string; homeworkId: string; kind: MessageKind; @ref(Account, "sender") parentId: string; title: string; }
+
+@unnotify(#{ key: "'msg:' + event.messageId" })
+@event model MessageWithdrawn { messageId: string; … }
+```
+
+- `to` — id участника (`actor.id`) или список id; `text` — текст; необязательные `when`, `link`, `key`. Всё — CEL:
+  `event.<поле>` — данные события; связи — агрегаты по полям события с `@ref` (у одного поля их может быть несколько:
+  один id — ребёнок и его учётная запись). Значения — по состоянию **после** команды (созданные ею агрегаты — тоже).
+  Нужного значения нет в событии — добавьте поле: оно заполняется по имени из агрегата или параметра команды, как остальные.
+- `@unnotify` — снять неснятые уведомления с таким `key` (у `@notify` — тот же `key`).
+- Запись — в той же транзакции, что изменения и outbox (служебная таблица `notifications`, её создаёт `specscript evolve`):
+  уведомление не теряется и не приходит о том, что откатилось. Связанного агрегата нет — уведомление пропускается,
+  команда не отменяется.
+- Клиент: `GET /notifications?after=<cursor>&limit=<n>` → `{ items: [{ id, seq, event, text, link, key, withdrawn, at }], cursor }` —
+  только свои (получатель — участник запроса), по возрастанию курсора; `cursor` — значение `after` для следующего запроса.
+  Снятое уведомление приходит снова — с `withdrawn: true` и новым курсором (`id` прежний): клиент убирает его у себя.
+  В Go — `Service.Notifications(ctx, actor, after, limit)`. Доставка (опрос, push), тихие часы — `impl/` и клиент.
+- Сценарий: `then: { notified: [{ to: par-1, text: "Маша сделала: Упражнение 5", link: /p/hw/hw-1 }] }` — по порядку (события,
+  правила, получатели), сравниваются указанные поля (`to`, `text`, `link`, `key`, `event`); `notified: []` — никому.
+  Снятие — `then: { withdrawn: ["msg:msg-1"] }`. Без этих ключей уведомления не сравниваются, но считаются: агрегат связи
+  должен быть в `given`. `specscript check` показывает «Уведомления без сценария» — правила, которые ни один сценарий не проверил.
+
+`profile.yaml: clients: [web, android]` — у проекта есть устанавливаемый клиент: он обновляется не сразу, поэтому
+`specscript evolve` у несовместимых изменений API пишет, что старые версии приложения перестанут работать.
+
+## Таблицы impl/
+
+Свои таблицы `impl/` (сессии, состояние синхронизации) — в той же цепочке миграций, что и модель:
+`specscript evolve --impl auth_tables` создаёт `migrations/NNNN_auth_tables.sql` с пометкой `-- impl:` в первой строке;
+SQL пишется руками, применяется `pg.Migrate` по порядку вместе с остальными. Снимок модели не меняется.
+`evolve` (и `verify`) проверяет, что такая миграция не трогает таблицы модели и служебные (`outbox`, `schema_migrations`):
+их меняет только `specscript evolve`. Применённую миграцию не правят — следующая `--impl`.
+`CREATE TABLE IF NOT EXISTS` при старте больше не нужен: база новой установки получает таблицы из той же цепочки.
+
+## Представления
+
+Именованная выборка агрегатов только для чтения — для экранов и таймеров. Объявляется рядом с агрегатом:
+
+```tsp
+@views(Homework)
+interface HomeworkViews {
+  /** Задания ребёнка для связанного родителя. */
+  @label("Задания ребёнка")
+  @by(Actor.Parent)
+  @guard("actor.id in child.parentIds", NotLinked)
+  @filter("self.childId == input.childId && self.status != 'Deleted'")
+  @orderBy("dueDate", "-title")
+  ChildHomework(@ref(Child, "child") childId: string): Homework[];
+}
+```
+
+- `@guard` — до выборки: `input`, `actor` и связи по параметрам (`@ref`/`@refs` на параметре); `self` нет.
+- `@filter` — на каждый агрегат: `self`, его связи (`child.*` по `self.childId`), `input`, `actor`. Нет — все.
+- `@orderBy` — обязательные простые поля, `-поле` — по убыванию; последний ключ всегда `id`; строки — побайтно.
+- Результат — агрегаты целиком. Имя представления не совпадает с командами (общее пространство имён Go).
+
+Генерация: метод `HomeworkRepo.ChildHomework` (кандидаты), `Service.ChildHomework(ctx, actor, in)` — участник, проверки,
+фильтр и порядок; HTTP — `GET /homeworks/views/child-homework?childId=…` → `{ "items": [...] }` (только `System` — без HTTP).
+Postgres сужает выборку простыми частями `@filter` верхнего уровня через `&&` (поле == параметр или значение, да/нет,
+сравнение чисел и дат, `поле in [...]`) — это видно в комментарии к методу в `go/pg/zz_store.go`; остальное
+(связи, списки, `has`, `<` для строк) проверяется только в Go. Фильтр целиком всегда проверяется в Go,
+поэтому в памяти и в Postgres результат одинаковый. Связанные агрегаты читаются по одному разу на id.
+
+Сценарий запроса — `query` вместо `when`; `then` — id по порядку или отказ:
+
+```yaml
+- id: parent/list
+  section: parent
+  title: Родитель видит задания ребёнка
+  given:
+    Child: { status: NoDraft }
+    Homework: [{ id: hw-1, status: Upcoming }, { id: hw-2, status: Deleted }]
+  query:
+    ChildHomework: { childId: kid-1 }
+    by: Parent
+    as: par-1
+  then:
+    ids: [hw-1]          # [] — пусто; или error: NotLinked
+```
+
+`specscript check` предупреждает о представлениях без сценария и без сценария отказа на каждую `@guard`.
+`specscript evolve`: новое представление — совместимое изменение API; удалённое, новый обязательный параметр,
+удалённый параметр, смена типа — несовместимые.
+
+## События во внешний мир
+
+Команда пишет события в `outbox` в той же транзакции, что и данные. `pg.Relay` читает outbox по порядку,
+отправляет пачку через `specrt.Publisher` и удаляет отправленное — тоже одной транзакцией.
+
+- **Конверт** (`specrt.Envelope`) один для всех событий: `id`, `type`, `source`, `aggregate`, `aggregateId`, `time`, `data`.
+- **Kafka** (`kafka.Publisher`): тема — по агрегату (`<source>.invoice`; исключения — `events.topics` в профиле),
+  ключ — ID агрегата, поэтому события одного агрегата приходят по порядку; заголовки `type` и `id`.
+- **Хотя бы один раз:** если отправка прошла, а транзакция Relay не зафиксировалась, события уйдут повторно
+  с тем же `id` — получатель отбрасывает дубли.
+- **Один Relay на базу** (advisory lock): несколько экземпляров сервиса не перемешивают порядок.
+- **Контракт** — `go/kafka/zz_asyncapi.json`; `specscript evolve` сравнивает его со снимком: удалено событие или поле,
+  сменилась тема, новое значение enum — несовместимо (получатель может их не знать).

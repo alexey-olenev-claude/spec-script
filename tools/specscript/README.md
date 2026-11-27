@@ -56,20 +56,30 @@ Postgres и Kafka для тестов: `scripts/pg.sh`, `scripts/kafka.sh` (пе
 3. **Сценарии:** образцы и `given` по инвариантам, достижимость статуса, прогон команды по модели и сравнение с `then`.
 4. **Полнота:** матрица состояние × команда, покрытие веток сценариями.
 
-## Плагин Claude Code
+## Плагин Claude Code и OpenCode
 
-`tools/specscript` — это и плагин `specscript` (`.claude-plugin/plugin.json`): скиллы `specscript:new` (новый проект) и `specscript:change`
-(изменение требований). Каталог плагинов `spec-dev` — `.claude-plugin/marketplace.json` в корне репозитория.
+`tools/specscript` — это и плагин `specscript` для двух агентов, со скиллами нового проекта и изменения требований:
+
+- **Claude Code** (`.claude-plugin/plugin.json`): скиллы `specscript:new`, `specscript:change`. Каталог плагинов `spec-dev` —
+  `.claude-plugin/marketplace.json` в корне репозитория.
+- **OpenCode** (`server.ts` → `opencode/plugin.ts`): скиллы и команды `specscript-new`, `specscript-change`. Тексты — те же
+  `skills/<имя>/SKILL.md`; при загрузке `opencode/skills.ts` подставляет путь к плагину и имена через дефис.
 
 ```
 claude plugin marketplace add <путь к spec-dev>
 claude plugin install specscript@spec-dev
 ```
 
+```jsonc
+// OpenCode: ~/.config/opencode/opencode.jsonc
+{ "plugins": ["<путь к spec-dev>/tools/specscript"] }
+```
+
 Так подключается рабочая копия (разработка инструментов). Установка конкретной версии — плагина и пакета в проект, переход на новую
 версию и выпуск (`scripts/release.sh`) — в [README репозитория](../../README.md#версии).
 
-Плагин из локального каталога читается прямо из `tools/specscript`: правки скиллов действуют с новой сессии или после `/reload-plugins`.
+Плагин из локального каталога читается прямо из `tools/specscript`: правки скиллов действуют с новой сессии или после `/reload-plugins`
+(в OpenCode — `/reload`). Новый проект (`specscript init`) получает правила `AGENTS.md` и `CLAUDE.md` со ссылкой на них — для обоих агентов.
 Проекты ссылаются на ту же рабочую копию (`file:` в `package.json`, `replace` в `go.mod`).
 
 ## Кто выполняет команду

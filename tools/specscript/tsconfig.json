@@ -1,0 +1,16 @@
+{
+  // проверка типов — только для плагина OpenCode (server.ts, opencode/); инструменты выполняются node как есть
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["server.ts", "opencode"]
+}

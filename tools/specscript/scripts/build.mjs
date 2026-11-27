@@ -3,7 +3,8 @@
 // Зачем сборка: Node не выполняет TypeScript из node_modules, а пакет по версии ставится именно туда
 // (в разработке проект ссылается на рабочую копию через file: — там исходники .ts выполняются как есть).
 // Что делает: .ts -> .js (только убирает типы, код тот же), ссылки на .ts -> .js; остальное копируется.
-// В пакете: bin, src, tsp, templates, scripts (verify, pg, kafka), runtime (общий Go-код), README.
+// В пакете: bin, src, tsp, templates, scripts (verify, pg, kafka), runtime (общий Go-код), README,
+// плагин OpenCode (server.js, opencode/) и скиллы (skills/) — OpenCode ставит плагин этим же пакетом.
 
 import { stripTypeScriptTypes } from 'node:module';
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
@@ -21,7 +22,7 @@ const REPO = 'github:alexey-olenev-claude/spec-script';
 const toJs = code => code.replace(/(['"`])((?:\.{1,2}\/)?[\w./-]+)\.ts\1/g, '$1$2.js$1');
 
 rmSync(DIST, { recursive: true, force: true });
-for (const dir of ['bin', 'src']) {
+for (const dir of ['bin', 'src', 'opencode']) {
   mkdirSync(join(DIST, dir), { recursive: true });
   for (const f of readdirSync(join(ROOT, dir))) {
     if (!f.endsWith('.ts') || f.endsWith('.test.ts')) continue;
@@ -30,7 +31,8 @@ for (const dir of ['bin', 'src']) {
     if (dir === 'bin') chmodSync(out, 0o755);
   }
 }
-for (const dir of ['tsp', 'templates', 'runtime']) cpSync(join(ROOT, dir), join(DIST, dir), { recursive: true });
+writeFileSync(join(DIST, 'server.js'), toJs(stripTypeScriptTypes(readFileSync(join(ROOT, 'server.ts'), 'utf8'))));
+for (const dir of ['tsp', 'templates', 'runtime', 'skills']) cpSync(join(ROOT, dir), join(DIST, dir), { recursive: true });
 writeFileSync(join(DIST, 'tsp', 'specscript.js'), toJs(readFileSync(join(ROOT, 'tsp', 'specscript.js'), 'utf8')));
 mkdirSync(join(DIST, 'scripts'));
 for (const f of ['verify.sh', 'pg.sh', 'kafka.sh']) {
@@ -41,11 +43,13 @@ cpSync(join(ROOT, 'README.md'), join(DIST, 'README.md'));
 
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 delete pkg.scripts;
+delete pkg.devDependencies;   // типы плагина OpenCode и tsc — только для проверки в разработке
 pkg.bin = { specscript: 'bin/specscript.js' };
 // признак собранного пакета: по нему specscript init пишет в новый проект эту же версию
 pkg.specscript = { release: `${REPO}#npm-v${pkg.version}` };
 writeFileSync(join(DIST, 'package.json'), JSON.stringify(pkg, null, 2) + '\n');
 
-const left = readdirSync(join(DIST, 'src')).filter(f => /from '[^']*\.ts'/.test(readFileSync(join(DIST, 'src', f), 'utf8')));
+const left = [...['src', 'opencode', 'bin'].flatMap(d => readdirSync(join(DIST, d)).map(f => join(d, f))), 'server.js']
+  .filter(f => /from '[^']*\.ts'/.test(readFileSync(join(DIST, f), 'utf8')));
 if (left.length) { console.error(`✖ в сборке остались импорты .ts: ${left.join(', ')}`); process.exit(1); }
 console.log(`Собрано: dist/ — @specdev/specscript ${pkg.version}`);

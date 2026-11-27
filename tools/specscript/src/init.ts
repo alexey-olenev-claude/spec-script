@@ -85,7 +85,9 @@ replace specdev/specscript => ${RELEASE ? '../node_modules/@specdev/specscript/r
     devDependencies: { '@specdev/specscript': RELEASE ?? `file:${rel(TOOLS, root)}` },
   }, null, 2) + '\n',
   '.gitignore': 'node_modules/\n',
-  'CLAUDE.md': readFileSync(join(TOOLS, 'templates', 'project', 'CLAUDE.md.tmpl'), 'utf8').replaceAll('{{name}}', name),
+  // правила проекта — одни для агентов: AGENTS.md читает OpenCode, CLAUDE.md (Claude Code) подключает его
+  'AGENTS.md': readFileSync(join(TOOLS, 'templates', 'project', 'AGENTS.md.tmpl'), 'utf8').replaceAll('{{name}}', name),
+  'CLAUDE.md': '@AGENTS.md\n',
   'go/go.sum': readFileSync(join(TOOLS, 'runtime', 'go.sum'), 'utf8'),
 };
 

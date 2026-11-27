@@ -30,4 +30,16 @@ diff -r -x node_modules -x package.json -x package-lock.json -x go.mod "$EX" "$W
 SPECSCRIPT_NO_INSTALL=1 npx specscript init "$W/new" demo specdev/demo >/dev/null
 grep -q '"@specdev/specscript": "github:' "$W/new/package.json" && grep -q 'node_modules/@specdev/specscript/runtime' "$W/new/go/go.mod" \
   || { echo "✖ specscript init из пакета не закрепил версию"; exit 1; }
+[ "$(cat "$W/new/CLAUDE.md")" = "@AGENTS.md" ] && grep -q 'specscript-new' "$W/new/AGENTS.md" \
+  || { echo "✖ правила нового проекта: AGENTS.md и CLAUDE.md со ссылкой на него"; exit 1; }
+
+# плагин OpenCode из установленного пакета: скиллы с путём к пакету, без следов Claude Code
+node --input-type=module -e '
+  const { loadSkills } = await import(process.argv[1] + "/opencode/skills.js");
+  const ss = loadSkills();
+  if (ss.map(s => s.id).join() !== "specscript-change,specscript-new") throw new Error("скиллы: " + ss.map(s => s.id));
+  for (const s of ss) if (/\$\{|\{\{|specscript:|CLAUDE_PLUGIN_ROOT/.test(s.content) || !s.path.includes("/node_modules/@specdev/specscript/skills/")) throw new Error("скилл " + s.id);
+  const p = (await import(process.argv[1] + "/server.js")).default;
+  if (p.id !== "specscript" || typeof p.setup !== "function") throw new Error("server.js: не плагин");
+' "$W/p/node_modules/@specdev/specscript" || { echo "✖ плагин OpenCode в пакете"; exit 1; }
 printf '\n✔ собранный пакет работает как рабочая копия\n'

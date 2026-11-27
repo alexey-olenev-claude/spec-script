@@ -16,6 +16,9 @@ const root = resolve(dir);
 
 const TOOLS = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const rel = (to: string, from: string) => relative(from, to) || '.';
+// собранный пакет (установлен по версии: scripts/build.mjs пишет package.json: specscript.release) — проект получает ту же версию,
+// общий Go-код — из установленного пакета; рабочая копия инструментов — проект ссылается на неё (file:, для разработки инструментов)
+const RELEASE: string | undefined = JSON.parse(readFileSync(join(TOOLS, 'package.json'), 'utf8')).specscript?.release;
 const ns = name.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join('');
 
 function runtimeRequires(): string {
@@ -74,12 +77,12 @@ require specdev/specscript v0.0.0
 
 ${runtimeRequires()}
 
-replace specdev/specscript => ${rel(join(TOOLS, 'runtime'), join(root, 'go'))}
+replace specdev/specscript => ${RELEASE ? '../node_modules/@specdev/specscript/runtime' : rel(join(TOOLS, 'runtime'), join(root, 'go'))}
 `,
   'package.json': JSON.stringify({
     name, private: true, type: 'module',
     scripts: { check: 'specscript check', render: 'specscript render', gen: 'specscript gen', evolve: 'specscript evolve', verify: 'specscript verify' },
-    devDependencies: { '@specdev/specscript': `file:${rel(TOOLS, root)}` },
+    devDependencies: { '@specdev/specscript': RELEASE ?? `file:${rel(TOOLS, root)}` },
   }, null, 2) + '\n',
   '.gitignore': 'node_modules/\n',
   'CLAUDE.md': readFileSync(join(TOOLS, 'templates', 'project', 'CLAUDE.md.tmpl'), 'utf8').replaceAll('{{name}}', name),
@@ -95,5 +98,6 @@ for (const [f, body] of Object.entries(files)) {
   mkdirSync(p.slice(0, p.lastIndexOf('/')), { recursive: true });
   writeFileSync(p, body);
 }
-execFileSync('npm', ['install', '--silent'], { cwd: root, stdio: 'inherit' });
+// SPECSCRIPT_NO_INSTALL=1 — только файлы (проверка сборки до релиза: тега этой версии ещё нет)
+if (!process.env.SPECSCRIPT_NO_INSTALL) execFileSync('npm', ['install', '--silent'], { cwd: root, stdio: 'inherit' });
 console.log(`Создан проект ${name} в ${dir}. Дальше: скилл specscript:new — сценарии и модель.`);

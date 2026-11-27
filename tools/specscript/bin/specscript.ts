@@ -7,8 +7,10 @@
 //   specscript evolve    разница схемы и API с последней миграцией; specscript evolve --write <имя>
 //   specscript verify    всё целиком: модель, сценарии, генерация, go test, Postgres, Kafka, детерминизм
 //   specscript init <каталог> <имя> <go-модуль>   новый проект
+//   specscript version   версия инструментов
 
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -31,7 +33,12 @@ switch (cmd) {
   case 'evolve': node('tsp-to-ir.ts', [], true); gen(true); node('evolve.ts', args); break;
   case 'verify': run('bash', [join(TOOLS, 'scripts', 'verify.sh'), ...args]); break;
   case 'init': node('init.ts', args); break;
+  case 'version': case '--version': {
+    const p = JSON.parse(readFileSync(join(TOOLS, 'package.json'), 'utf8'));
+    console.log(`${p.version}${p.specscript?.release ? '' : ' (рабочая копия)'}`);
+    break;
+  }
   default:
-    console.log('spec <ir|check|render|gen|evolve|verify|init> — см. tools/specscript/README.md');
+    console.log('specscript <ir|check|render|gen|evolve|verify|init|version> — см. tools/specscript/README.md');
     process.exit(cmd ? 1 : 0);
 }

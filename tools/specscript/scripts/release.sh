@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Релиз инструментов SpecScript: одна версия у плагина Claude Code, генераторов и общего Go-кода.
+#   tools/specscript/scripts/release.sh <X.Y.Z> [--push]
+# Что делает:
+#   1. проверяет: ветка main, рабочая копия чистая, тегов этой версии ещё нет;
+#   2. ставит версию в package.json и .claude-plugin/plugin.json (без новой версии Claude Code не обновит плагин);
+#   3. тесты инструментов, verify примера, сборка пакета (build.mjs) и его проверка (smoke.sh);
+#   4. коммит «Релиз vX.Y.Z» и два тега:
+#        vX.Y.Z      — репозиторий: по нему подключается каталог плагинов (claude plugin marketplace add …#vX.Y.Z);
+#        npm-vX.Y.Z  — собранный пакет (дерево dist/): его ставит проект (package.json: github:…#npm-vX.Y.Z);
+#   5. --push — отправляет main и оба тега; без него — печатает команду.
+# Выпущенные теги не переставляют: исправление — новая версия.
+set -euo pipefail
+V="${1:-}"; PUSH="${2:-}"
+[[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "release.sh <X.Y.Z> [--push]  — версия, например 0.2.0"; exit 1; }
+[ -z "$PUSH" ] || [ "$PUSH" = "--push" ] || { echo "✖ второй аргумент — только --push"; exit 1; }
+T="$(cd "$(dirname "$0")/.." && pwd)"
+R="$(git -C "$T" rev-parse --show-toplevel)"
+cd "$R"
+
+[ "$(git branch --show-current)" = "main" ] || { echo "✖ релиз — с ветки main"; exit 1; }
+[ -z "$(git status --porcelain)" ] || { echo "✖ рабочая копия не чистая: закоммитьте или уберите изменения"; git status --short; exit 1; }
+for tag in "v$V" "npm-v$V"; do
+  git rev-parse -q --verify "refs/tags/$tag" >/dev/null && { echo "✖ тег $tag уже есть: выпущенную версию не меняют — возьмите следующую"; exit 1; }
+done
+
+echo "== Версия $V"
+(cd "$T" && npm version "$V" --no-git-tag-version --allow-same-version >/dev/null)
+perl -pi -e 's/("version":\s*")[^"]*(")/${1}'"$V"'${2}/' "$T/.claude-plugin/plugin.json"
+grep -q "\"version\": \"$V\"" "$T/.claude-plugin/plugin.json" && grep -q "\"version\": \"$V\"" "$T/package.json" \
+  || { echo "✖ версия не записалась в package.json / plugin.json"; exit 1; }
+
+log="$(mktemp)"   # вывод шага показывается, только если шаг упал
+echo "== Тесты инструментов"
+(cd "$T" && npm test >"$log" 2>&1) || { tail -40 "$log"; echo "✖ npm test"; exit 1; }
+echo "== verify примера (рабочая копия)"
+(cd "$R/examples/billing" && npm run verify >"$log" 2>&1) || { tail -40 "$log"; echo "✖ examples/billing: npm run verify"; exit 1; }
+rm -f "$log"
+[ -z "$(git status --porcelain -- examples)" ] || { echo "✖ verify изменил сгенерированное в examples/ — закоммитьте это до релиза"; exit 1; }
+echo "== Сборка и проверка пакета"
+(cd "$T" && node scripts/build.mjs && scripts/smoke.sh | tail -2)
+
+git add "$T/package.json" "$T/package-lock.json" "$T/.claude-plugin/plugin.json"
+git diff --cached --quiet || git commit -q -m "Релиз v$V${RELEASE_NOTE:+
+
+$RELEASE_NOTE}"
+git tag -a "v$V" -m "SpecScript $V"
+
+# тег пакета: коммит без истории, дерево — содержимое dist/ (npm ставит пакет из корня репозитория по тегу)
+idx="$(mktemp -u)"
+tree="$(cd "$T/dist" && GIT_DIR="$R/.git" GIT_WORK_TREE="$T/dist" GIT_INDEX_FILE="$idx" git add -A -f . \
+  && GIT_DIR="$R/.git" GIT_INDEX_FILE="$idx" git write-tree)"
+rm -f "$idx"
+commit="$(git commit-tree "$tree" -m "@specdev/specscript $V — сборка из v$V ($(git rev-parse --short HEAD))")"
+git tag "npm-v$V" "$commit"
+
+echo
+echo "✔ Релиз $V: коммит $(git rev-parse --short HEAD), теги v$V и npm-v$V"
+if [ "$PUSH" = "--push" ]; then git push origin main "v$V" "npm-v$V"
+else echo "Отправить: git push origin main v$V npm-v$V"; fi

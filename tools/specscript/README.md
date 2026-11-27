@@ -10,10 +10,10 @@ profile.yaml              project: { name, module, model } + хранилище,
 spec/*.scenarios.yaml     сценарии — источник истины для поведения
 tsp/*.tsp                 модель; первая строка — import "@specdev/specscript";
 migrations/               миграции схемы и снимок модели (specscript evolve --write)
-go/go.mod                 модуль проекта; require + replace specdev/specscript => <tools/specscript>/runtime
+go/go.mod                 модуль проекта; require + replace specdev/specscript => ../node_modules/@specdev/specscript/runtime (в разработке инструментов — <tools/specscript>/runtime)
 go/impl/                  единственный Go-код, который пишется руками (агентом)
 out/, go/*/zz_*           сгенерировано — не править
-package.json              devDependencies: "@specdev/specscript": "file:<tools/specscript>"
+package.json              devDependencies: "@specdev/specscript": версия инструментов — "github:…#npm-vX.Y.Z" (в разработке инструментов — "file:<tools/specscript>")
 ```
 
 ## Команды (из корня проекта, `npx specscript …` или `npm run …`)
@@ -66,7 +66,8 @@ claude plugin marketplace add <путь к spec-dev>
 claude plugin install specscript@spec-dev
 ```
 
-Установка на другом компьютере (клон, зависимости, каталог) — в [README репозитория](../../README.md#установка-на-другом-компьютере).
+Так подключается рабочая копия (разработка инструментов). Установка конкретной версии — плагина и пакета в проект, переход на новую
+версию и выпуск (`scripts/release.sh`) — в [README репозитория](../../README.md#версии).
 
 Плагин из локального каталога читается прямо из `tools/specscript`: правки скиллов действуют с новой сессии или после `/reload-plugins`.
 Проекты ссылаются на ту же рабочую копию (`file:` в `package.json`, `replace` в `go.mod`).

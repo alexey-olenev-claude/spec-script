@@ -66,6 +66,8 @@ claude plugin marketplace add <путь к spec-dev>
 claude plugin install specscript@spec-dev
 ```
 
+Установка на другом компьютере (клон, зависимости, каталог) — в [README репозитория](../../README.md#установка-на-другом-компьютере).
+
 Плагин из локального каталога читается прямо из `tools/specscript`: правки скиллов действуют с новой сессии или после `/reload-plugins`.
 Проекты ссылаются на ту же рабочую копию (`file:` в `package.json`, `replace` в `go.mod`).
 

@@ -184,3 +184,10 @@ test('уведомление (@notify): event.<поле>, связи событ�
   assert.equal(notifyRules(ir2, 'Paid').notes.length, 1);
   assert.equal(notifyRules(ir2, 'Other').withdraws.length, 1);
 });
+
+test('string(): число и bool строкой', () => {
+  const s: Scope = { self: { go: 'x', type: { k: 'model', name: 'A' } } };
+  assert.equal(cg.translate("'(' + string(self.n) + '★)'", s).code, '"(" + strconv.FormatInt(x.N, 10) + "★)"');
+  assert.equal(cg.translate('string(self.n > 0)', s).code, 'strconv.FormatBool(x.N > 0)');
+  assert.throws(() => cg.translate('string(self.due)', s), /string\(\) от optional/);
+});

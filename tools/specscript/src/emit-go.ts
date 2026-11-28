@@ -315,6 +315,13 @@ for (const [name, a] of aggs) {
       else
         s += `\t${rn}, err := ${repo(r.aggregate)}.Get(ctx, ${src})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
     }
+    // @hasMany: агрегаты, которые ссылаются на этот (только чтение, по состоянию до команды, в той же транзакции)
+    // переменная — имя связи само по себе, не поле (self.wishes, input.wishes — не она)
+    if (!F) for (const [hn, h] of Object.entries<any>(a.hasMany ?? {})) {
+      if (!new RegExp(`(?<![.\\w])${hn}\\b`).test(exprs)) continue;
+      scope[hn] = { go: hn, type: { k: 'list', of: { k: 'model', name: h.aggregate } } };
+      s += `\t${hn}, err := ${repo(h.aggregate)}.By${pascal(h.field)}(ctx, x.ID) // @hasMany: ${h.aggregate}.${h.field}\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
+    }
     for (const g of c.guards ?? []) s += `\t// ${g.expr}\n\tif !(${boolExpr(g.expr, scope)}) {\n\t\treturn nil, Err${g.error}\n\t}\n`;
     s += `\tout := &${RT}.Outcome{}\n\tvar created []func() error\n`;
     if (F) {
@@ -444,7 +451,7 @@ for (const [name, a] of aggs) {
         per += `${t}${rn}, err := ${rn}Of(x.${pascal(r.field)})\n${t}if err != nil {\n${t}\treturn err\n${t}}\n`;
     }
     for (const [hn, h] of Object.entries<any>(a.hasMany ?? {})) {
-      if (!new RegExp(`\\b${hn}\\b`).test(exprs)) continue;
+      if (!new RegExp(`(?<![.\\w])${hn}\\b`).test(exprs)) continue;
       scope[hn] = irs[hn];
       per += `${t}${hn}, err := ${repo(h.aggregate)}.By${pascal(h.field)}(ctx, x.ID) // @hasMany: ${h.aggregate}.${h.field}\n${t}if err != nil {\n${t}\treturn err\n${t}}\n`;
     }
@@ -832,7 +839,7 @@ for (const dir of ['go/domain', 'go/tests']) {
 }
 
 const KNOWN: Record<string, string> = {
-  context: 'context', time: 'time', errors: 'errors', json: 'encoding/json', cmp: 'cmp', maps: 'maps', url: 'net/url', strings: 'strings', utf8: 'unicode/utf8', http: 'net/http', api: `${MOD}/api`, slices: 'slices', testing: 'testing', os: 'os', pg: `${MOD}/pg`,
+  context: 'context', time: 'time', strconv: 'strconv', errors: 'errors', json: 'encoding/json', cmp: 'cmp', maps: 'maps', url: 'net/url', strings: 'strings', utf8: 'unicode/utf8', http: 'net/http', api: `${MOD}/api`, slices: 'slices', testing: 'testing', os: 'os', pg: `${MOD}/pg`,
   [RT]: `${RUNTIME}/${RT}`, domain: `${MOD}/domain`,
 };
 function withImports(body: string): string {

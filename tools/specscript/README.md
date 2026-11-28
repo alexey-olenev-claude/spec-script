@@ -228,6 +228,7 @@ CreateAccount(@trim @lowerAscii @matches("^[a-z0-9._-]{3,32}$", BadLogin) login:
 | `s.startsWith(x)`, `s.endsWith(x)`, `s.contains(x)` | начало, конец, подстрока | `strings.HasPrefix` / `HasSuffix` / `Contains` |
 | `size(s)` | число символов, а не байтов | `utf8.RuneCountInString` |
 | `a + ' и ' + b` | склейка строк (даты — тоже строки) | `a + " и " + b` |
+| `string(n)` | число (или bool) строкой: `'(' + string(event.price) + '★)'` | `strconv.FormatInt(n, 10)` |
 
 В читаемом виде склейка с литералом — шаблон: `"`родитель.имя`: работа принята — «`название`»"`.
 
@@ -306,8 +307,18 @@ model Child { ... }
 ## Обратная связь и проекции
 
 `@hasMany("homeworks", Homework, "childId")` у Child — задания ребёнка (у которых `childId` = id; поле-список —
-«содержит id»). Только для чтения: `@filter`, `@project`, `@readGuard`. Хранилище ищет по колонке (индекс ссылки) или
-по дочерней таблице списка (индекс по значению).
+«содержит id»). Только для чтения: `@filter`, `@project`, `@readGuard` и команды — `@guard`, `when`, `set`, `args` у `invokes`,
+`creates.set` (по состоянию до команды, в той же транзакции; в фабрике — нет: агрегата ещё нет). Менять связанные агрегаты —
+их командами (`invokes`, `invokesEach`). Хранилище ищет по колонке (индекс ссылки) или по дочерней таблице списка
+(индекс по значению). В сценарии связанные агрегаты — из `given`, по порядку id.
+
+```tsp
+@hasMany("wishes", Wish, "childId")
+@rule("spent", "sum(wishes.filter(w, w.status in ['Pending', 'Granted']).map(w, w.price))")
+model Child { … }
+
+@guard("stars - spent >= reward.price", NotEnoughStars)   // в команде Child
+```
 
 Проекция — представление, которое отдаёт не агрегат, а модель с полями на CEL:
 

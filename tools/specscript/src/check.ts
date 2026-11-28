@@ -206,6 +206,12 @@ function run(world: World, type: string, id: string | undefined, cmdName: string
         for (const rid of relIds(r, state, input))
           if (!world[r.aggregate]?.[rid]) return { error: r.param ? 'NotFound' : `в given нет ${r.aggregate} ${rid} (нужен связи «${name}»)` };
     c = { ...ctx(agg, state, world, cmd, input), input, actor };
+    // @hasMany — агрегаты, которые ссылаются на этот: из given, по порядку id (как в Go), по состоянию до команды
+    for (const [hn, h] of Object.entries(agg.hasMany ?? {}))
+      if (new RegExp(`(?<![.\\w])${hn}\\b`).test(exprs))
+        c[hn] = Object.values(world[h.aggregate] ?? {})
+          .filter(x => (h.list ? (x[h.field] ?? []).includes(state.id) : x[h.field] === state.id))
+          .sort((p, q) => cmpVal(p.id, q.id)).map(x => withDerived(ir.aggregates[h.aggregate], x));
     for (const g of cmd.guards ?? []) if (!cel(g.expr, c)) return { error: g.error };
   }
 

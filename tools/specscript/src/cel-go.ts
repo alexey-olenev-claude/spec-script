@@ -352,6 +352,16 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
             if (k.type.k !== 'int') fail(`addDays: второй аргумент — целое число дней`);
             return { code: `specrt.AddDays(${d.code}, ${k.code})`, type: { k: 'string', date: true } };
           }
+          if (name === 'string') {
+            // string(x) — число или bool строкой (для текстов: '(' + string(event.price) + '★)')
+            if (args.length !== 1) fail(`string(значение)`);
+            const x = go(args[0]);
+            if (x.type.k === 'int') return { code: `strconv.FormatInt(${x.code}, 10)`, type: STR };
+            if (x.type.k === 'bool') return { code: `strconv.FormatBool(${x.code})`, type: STR };
+            if (x.type.k === 'string') return x;
+            if (x.type.k === 'enum') return { code: `string(${x.code})`, type: STR };
+            return fail(`string() от ${show(x.type)}`);
+          }
           if (name === 'sum') {
             const x = go(args[0]);
             if (x.type.k !== 'list' || x.type.of.k !== 'int') fail(`sum() принимает list<int>, получено ${show(x.type)}`);

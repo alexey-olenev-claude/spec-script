@@ -135,6 +135,7 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
         const [name, args] = n.args;
         if (name === 'has') return `${go(args[0])} указан`;
         if (name === 'size') return `размер ${go(args[0], 7)}`;
+        if (name === 'string') return go(args[0], 7);   // число строкой — в тексте это то же число
         if (name === 'addDays') {
           const k = args[1], lit = k.op === 'value' ? Number(k.args) : k.op === '-_' && k.args.op === 'value' ? -Number(k.args.args) : undefined;
           return lit === undefined ? `${go(args[0], 5)} + ${go(k, 6)} дн.` : `${go(args[0], 5)} ${lit < 0 ? '−' : '+'} ${Math.abs(lit)} дн.`;

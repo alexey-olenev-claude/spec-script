@@ -491,7 +491,10 @@ export function buildIR(program: Program, source = 'tsp') {
         const op = ops.get(`${aName}.${cName}`)!;
         // фабрика: self нет (агрегат ещё создаётся), связи — только по параметрам; creates видит self — новый агрегат
         const base: Scope = { input: { go: 'in', type: { k: 'model', name: `${cName}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
-        const sc: Scope = c.factory ? { ...relScope({}, '', c), ...base } : { ...self, ...relScope(a, aName, c), ...base };
+        // @hasMany — только чтение, по состоянию до команды (в фабрике агрегата ещё нет — и связанных с ним тоже)
+        const hm: Scope = c.factory ? {} : Object.fromEntries(Object.entries<any>(a.hasMany ?? {}).map(([hn, h]) => [hn, { go: hn, type: { k: 'list', of: { k: 'model', name: h.aggregate } } }]));
+        for (const rn of Object.keys(c.relations ?? {})) if (a.hasMany?.[rn]) report(`${aName}.${cName}: связь параметра «${rn}» — имя уже занято @hasMany агрегата`, op);
+        const sc: Scope = c.factory ? { ...relScope({}, '', c), ...base } : { ...self, ...relScope(a, aName, c), ...hm, ...base };
         const csc: Scope = c.factory ? { ...sc, ...self } : sc;
         const selfHint = (e: string) => c.factory && e.includes('неизвестная переменная «self»') ? `${aName}.${cName}: в фабрике нет self — агрегат ещё создаётся (поля — из input; self есть только в creates)` : e;
         hint = selfHint;

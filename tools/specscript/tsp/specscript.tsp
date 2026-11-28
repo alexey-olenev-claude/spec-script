@@ -80,7 +80,8 @@ extern dec unique(target: ModelProperty, error: Model);
  * Обратная связь «один ко многим» (только чтение): агрегаты aggregate, у которых поле field — id этого агрегата
  * (field: string) или содержит его (field: string[]). В CEL — список агрегатов по имени name:
  * `@hasMany("homeworks", Homework, "childId")` у Child → `size(homeworks.filter(h, h.status == 'Overdue'))`.
- * Доступна в @filter и @project представлений и в @readGuard; в командах — нет (команда меняет один агрегат и его ссылки).
+ * Доступна в @filter и @project представлений, в @readGuard и в командах — только чтение, по состоянию до команды (@guard, when,
+ * set, args у invokes, creates.set): «звёзд хватает» по заданиям ребёнка. Менять связанные — по-прежнему их командами (invokes).
  */
 extern dec hasMany(target: Model, name: valueof string, aggregate: Model, field: valueof string);
 

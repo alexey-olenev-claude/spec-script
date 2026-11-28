@@ -1,0 +1,66 @@
+// DDL из реляционной модели: полная схема (emit-pg) и отдельные операторы (миграции, evolve.ts).
+// Имена ограничений и индексов выводятся из таблицы и колонок — по ним миграции находят, что менять.
+
+                                                   
+
+// Зарезервированные слова Postgres (reserved, в том числе «can be function or type»): имя колонки — в кавычках.
+// Имя поля — бизнесовое («from», «order», «user» читаются естественно), поэтому не запрещается, а квотируется.
+const RESERVED = new Set(('all analyse analyze and any array as asc asymmetric authorization binary both case cast check collate collation column ' +
+  'concurrently constraint create cross current_catalog current_date current_role current_schema current_time current_timestamp current_user ' +
+  'default deferrable desc distinct do else end except false fetch for foreign freeze from full grant group having ilike in initially inner ' +
+  'intersect into is isnull join lateral leading left like limit localtime localtimestamp natural not notnull null offset on only or order ' +
+  'outer overlaps placing primary references returning right select session_user similar some symmetric system_user table tablesample then ' +
+  'to trailing true union unique user using variadic verbose when where window with').split(' '));
+export const qid = (n        ) => (RESERVED.has(n) ? `"${n}"` : n);
+export const sqlType = (c        ) => (c.kind === 'int' ? 'integer' : c.kind);
+export const checkName = (t        , c        ) => `${t}_${c}_check`;
+export const fkName = (t        , c        ) => `${t}_${c}_fk`;
+export const indexName = (t        , cols          ) => `${t}_${cols.join('_')}_idx`;
+export const uniqueName = (t        , cols          ) => `${t}_${cols.join('_')}_key`;
+export const createUnique = (t        , cols          ) => `CREATE UNIQUE INDEX ${uniqueName(t, cols)} ON ${t} (${cols.map(qid).join(', ')});`;
+export const checkExpr = (c        ) => `${qid(c.name)} IN (${c.check .map(v => `'${v}'`).join(', ')})`;
+
+export const colDDL = (t        , c        , pk = false) =>
+  `${qid(c.name)} ${sqlType(c)}${pk ? ' PRIMARY KEY' : c.nullable ? '' : ' NOT NULL'}` +
+  (c.default !== undefined ? ` DEFAULT ${c.default}` : '') +
+  (c.check ? ` CONSTRAINT ${checkName(t, c.name)} CHECK (${checkExpr(c)})` : '');
+
+export const rootOf = (rel     , t       ) => rel.tables.find(r => r.role === 'root' && r.aggregate === t.aggregate) ;
+
+export function createTable(rel     , t       )         {
+  const lines           = [];
+  if (t.role === 'root') {
+    for (const c of t.columns) lines.push(colDDL(t.name, c, c.name === 'id'));
+    lines.push(`version bigint NOT NULL DEFAULT 0`);
+  } else {
+    lines.push(`${t.parentColumn} text NOT NULL REFERENCES ${rootOf(rel, t).name}(id) ON DELETE CASCADE`, `pos integer NOT NULL`);
+    for (const c of t.columns) lines.push(colDDL(t.name, c));
+    lines.push(`PRIMARY KEY (${t.parentColumn}, pos)`);
+  }
+  return `CREATE TABLE ${t.name} (\n${lines.map(l => '  ' + l).join(',\n')}\n);`;
+}
+
+export const createIndex = (t        , cols          ) => `CREATE INDEX ${indexName(t, cols)} ON ${t} (${cols.map(qid).join(', ')});`;
+export const addFK = (t        , c        ) =>
+  `ALTER TABLE ${t} ADD CONSTRAINT ${fkName(t, c.name)} FOREIGN KEY (${qid(c.name)}) REFERENCES ${c.references}(id) DEFERRABLE INITIALLY DEFERRED;`;
+
+export const OUTBOX = `CREATE TABLE outbox (\n  id bigserial PRIMARY KEY,\n  name text NOT NULL,\n  aggregate text NOT NULL,\n  aggregate_id text NOT NULL,\n  data jsonb NOT NULL,\n  created_at timestamptz NOT NULL DEFAULT now()\n);`;
+
+// Уведомления (@notify): id — постоянный номер, seq — курсор (растёт при записи и при снятии).
+export const NOTIFICATIONS = `CREATE TABLE notifications (\n  id bigserial PRIMARY KEY,\n  seq bigserial NOT NULL,\n  recipient text NOT NULL,\n  event text NOT NULL,\n  text text NOT NULL,\n  link text NOT NULL,\n  key text NOT NULL,\n  withdrawn boolean NOT NULL DEFAULT false,\n  created_at timestamptz NOT NULL DEFAULT now()\n);\n` +
+  `CREATE INDEX notifications_recipient_seq_idx ON notifications (recipient, seq);\nCREATE INDEX notifications_key_idx ON notifications (key);`;
+
+// Полная схема: таблицы, индексы, затем внешние ключи (отложенные: агрегаты в транзакции сохраняются в любом порядке).
+export function schemaSQL(rel     )         {
+  let sql = '';
+  const fks           = [];
+  for (const t of rel.tables) {
+    sql += createTable(rel, t) + '\n';
+    for (const ix of t.indexes) sql += createIndex(t.name, ix) + '\n';
+    for (const u of t.unique ?? []) sql += createUnique(t.name, u.columns) + '\n';
+    for (const c of t.columns) if (c.references) fks.push(addFK(t.name, c));
+    sql += '\n';
+  }
+  sql += `-- внешние ключи — после всех таблиц; отложенные: агрегаты в транзакции сохраняются в любом порядке\n${fks.join('\n')}\n\n`;
+  return sql + OUTBOX + '\n' + (rel.notifications ? '\n' + NOTIFICATIONS + '\n' : '');
+}

@@ -400,7 +400,7 @@ if (import.meta.main) {
   if (p.sql.length) console.log(`Схема (${p.first ? 'первая миграция — вся схема' : 'SQL миграции'}):\n${p.sql.map(s => '  ' + s.replace(/\n/g, '\n  ')).join('\n')}`);
   else console.log('Схема: без изменений');
   // устанавливаемые клиенты (profile.yaml: clients — всё, кроме web) обновляются не сразу: старые версии живут дольше сайта
-  const cl = loadProfile().clients;
+  const prof = loadProfile(), cl = prof.clients ?? prof.project?.clients;   // clients — в корне профиля или в project
   if (cl !== undefined && (!Array.isArray(cl) || cl.some(x => typeof x !== 'string'))) { console.log('✖ profile.yaml: clients — список имён клиентов, например [web, android]'); process.exit(1); }
   const installed = (cl ?? []).filter(x => x !== 'web');
   if (p.api.breaking.length) console.log(`API — несовместимо${installed.length ? ` (старые версии приложения перестанут работать, пока не обновятся: ${installed.join(', ')})` : ''}:\n${p.api.breaking.map(b => '  ✖ ' + b).join('\n')}`);

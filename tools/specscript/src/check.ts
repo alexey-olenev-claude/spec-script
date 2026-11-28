@@ -21,7 +21,15 @@ const files = scenPaths.map(p => ({ path: p, ...loadScenarios(p) }));
 let errors = 0;
 const fail = (id: string, msg: string) => { errors++; console.log(`  ✖ ${id}: ${msg}`); };
 // null в сценарии — «поля нет» (необязательное поле без значения)
-const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+// во вложенных объектах тоже: поле со значением null — то же, что его нет (как в Go-тестах через HTTP)
+const noNulls = (x: unknown): unknown => Array.isArray(x) ? x.map(noNulls)
+  : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => [k, noNulls(v)])) : x;
+const same = (a: unknown, b: unknown) => JSON.stringify(noNulls(a) ?? null) === JSON.stringify(noNulls(b) ?? null);
+// then.items: объект — перечисленные поля (рекурсивно), список — та же длина и элементы по порядку
+const partial = (g: any, w: any): boolean =>
+  Array.isArray(w) ? Array.isArray(g) && g.length === w.length && w.every((x, i) => partial(g[i], x))
+  : w && typeof w === 'object' ? !!g && typeof g === 'object' && !Array.isArray(g) && Object.entries(w).every(([k, x]) => partial(g[k], x))
+  : same(g, w);
 
 type World = Record<string, Record<string, Dict>>; // тип агрегата -> id -> состояние в сценарии
 const relsOf = (agg: Aggregate, cmd?: any) => ({ ...(agg.relations ?? {}), ...(cmd?.relations ?? {}) }) as Record<string, any>;
@@ -406,7 +414,7 @@ function checkQuery(sc: QueryScenario) {
     else sc.then.items.forEach((want, i) => {
       for (const [k, x] of Object.entries(want))
         if (!(k in out.items![i])) fail(sc.id, `then.items[${i}]: у проекции нет поля «${k}»`);
-        else if (!same(out.items![i][k], x)) fail(sc.id, `then.items[${i}].${k} = ${JSON.stringify(x)}, модель даёт ${JSON.stringify(out.items![i][k])}`);
+        else if (!partial(out.items![i][k], x)) fail(sc.id, `then.items[${i}].${k} = ${JSON.stringify(x)}, модель даёт ${JSON.stringify(out.items![i][k])}`);
     });
   } else if (out.items) fail(sc.id, `${sc.query.view} — проекция: then: { items: [{ поля }, ...] }`);
   else if (out.ids.join(',') !== sc.then.ids.join(','))

@@ -35,6 +35,7 @@ export type Profile = {
     name: string;                       // имя сервиса: заголовок OpenAPI
     module: string;                     // путь Go-модуля проекта (go/go.mod)
     model?: string;                     // точка входа модели; по умолчанию tsp/main.tsp
+    clients?: string[];                 // то же, что clients в корне профиля
   };
   storage?: {
     kind?: 'memory' | 'postgres';

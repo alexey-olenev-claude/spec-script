@@ -77,6 +77,7 @@ export const $decorators = {
     branch: (ctx, t, opts) => push(ctx, 'branch', t, opts),
 
     workCalendar: set('workCalendar'),
+    noDelete: set('noDelete'),
     hasMany: (ctx, t, name, aggregate, field) => push(ctx, 'hasMany', t, { name, aggregate, field }),
     readBy: (ctx, t, ...actors) => ctx.program.stateMap(key('readBy')).set(t, actors),
     readGuard: (ctx, t, expr) => push(ctx, 'readGuard', t, expr),

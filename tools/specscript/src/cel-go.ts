@@ -323,10 +323,23 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
             const none = `${goOf(other.type)}{}`;
             return { code: `func() ${goOf(other.type)} { if ${cond.code} { return ${empty(l) ? none : other.code} }; return ${empty(l) ? other.code : none} }()`, type: other.type };
           }
+          // null в одной ветке — «нет значения»: результат необязательный (has(input.s) ? sub.unitId : null)
+          const isNull = (v: any) => v.op === 'value' && v.args === null;
+          if (isNull(l) !== isNull(r)) {
+            const o = isNull(l) ? narrow(present(c, true), () => go(r)) : narrow(present(c), () => go(l));
+            const t: T = o.type.k === 'ptr' ? o.type : { k: 'ptr', of: o.type };
+            const v = o.type.k === 'ptr' ? o.code : `${RTP}.Ptr(${o.code})`;
+            return { code: `func() ${goOf(t)} { if ${cond.code} { return ${isNull(l) ? 'nil' : v} }; return ${isNull(l) ? v : 'nil'} }()`, type: t };
+          }
           const isLit = (v: any) => v.op === 'value' && typeof v.args === 'string';
           const a = isLit(l) ? null : narrow(present(c), () => go(l)), b = isLit(r) ? null : narrow(present(c, true), () => go(r));
           const t = (a ?? b ?? go(l)).type;
           const x = a ? a.code : literalAs(l, t), y = b ? b.code : literalAs(r, t);
+          // значение и необязательное значение того же типа — результат необязательный
+          if (a && b && !same(a.type, b.type) && (a.type.k === 'ptr') !== (b.type.k === 'ptr')) {
+            const [pa, pb] = [a, b].map(o => (o.type.k === 'ptr' ? o : { code: `${RTP}.Ptr(${o.code})`, type: { k: 'ptr', of: o.type } as T }));
+            if (same(pa.type, pb.type)) return { code: `func() ${goOf(pa.type)} { if ${cond.code} { return ${pa.code} }; return ${pb.code} }()`, type: pa.type };
+          }
           if (a && b && !same(a.type, b.type)) fail(`ветки ?: разных типов: ${show(a.type)} и ${show(b.type)}`);
           if (!a && b && b.type.k !== 'string' && b.type.k !== 'enum') fail(`ветки ?: разных типов: string и ${show(b.type)}`);
           if (a && !b && a.type.k !== 'string' && a.type.k !== 'enum') fail(`ветки ?: разных типов: ${show(a.type)} и string`);

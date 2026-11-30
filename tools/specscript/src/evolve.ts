@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { loadProfile, type Column, type Rel, type Table } from './rel.ts';
-import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS } from './ddl.ts';
+import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NO_DELETE_FN, noDeleteOn, noDeleteOff } from './ddl.ts';
 
 export type Decisions = {
   rename?: Record<string, string>;                    // "Агрегат": "Новое" | "Агрегат.поле[.поле]": "новоеИмя"
@@ -22,6 +22,7 @@ export type Decisions = {
   drop?: string[];                                    // ключи колонок и таблиц, которые можно удалить (данные теряются)
   unique?: string[];                                  // ключи колонок: новый @unique на таблице с данными — повторов нет (или убраны в sql)
   sql?: string[];                                     // свои операторы: после добавления колонок, до проверок и удалений
+  allowDelete?: string[];                             // агрегаты, у которых снят @noDelete: записи снова можно удалять
   api?: { breaking?: string[] };                      // подтверждённые несовместимые изменения API (ключи из отчёта)
 };
 export type Plan = { sql: string[]; problems: string[]; api: { breaking: string[]; compatible: string[] } };
@@ -86,6 +87,16 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
   if (old.notifications && !cur.notifications) {
     if (allowDrop('notifications')) B.removeTables.push('DROP TABLE notifications;');
     else problems.push('в модели больше нет уведомлений (@notify): таблица notifications с данными будет удалена → drop: [notifications]');
+  }
+
+  // @noDelete: добавлен — триггеры (после создания таблиц); снят — только по решению: защиту данных просто так не убирают
+  for (const t of cur.tables) {
+    const ot = oldBy.get(tableKey(t));
+    if (t.noDelete && !ot?.noDelete) B.add2.push(NO_DELETE_FN, noDeleteOn(t.name));
+    if (ot?.noDelete && !t.noDelete) {
+      if ((d.allowDelete ?? []).includes(t.aggregate)) { used.add(`allowDelete:${t.aggregate}`); B.drop.push(noDeleteOff(ot.name)); }
+      else problems.push(`${t.aggregate}: снят @noDelete — записи таблицы ${t.name} снова можно будет удалять; если так и нужно → allowDelete: [${t.aggregate}]`);
+    }
   }
 
   // 1. снять ограничения и индексы, которых в новой модели нет или они другие (по старым SQL-именам)
@@ -196,6 +207,7 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
   for (const kind of ['backfill', 'enum', 'convert'] as const)
     for (const k of Object.keys(d[kind] ?? {})) if (!used.has(`${kind}:${k}`)) problems.push(`next.yaml: ${kind}.${k} — такого изменения нет`);
   for (const k of d.drop ?? []) if (!used.has(`drop:${k}`)) problems.push(`next.yaml: drop ${k} — такого удаления нет`);
+  for (const k of d.allowDelete ?? []) if (!used.has(`allowDelete:${k}`)) problems.push(`next.yaml: allowDelete ${k} — у агрегата нет снятого @noDelete`);
   for (const k of Object.keys(d.rename ?? {})) {
     const [agg, ...path] = k.split('.');
     if (!old.tables.some(t => t.aggregate === agg && (!path.length || t.field === path[0] || t.columns.some(c => c.path[0] === path[0]))))

@@ -72,6 +72,7 @@ if (profile.storage?.kind === 'postgres') {
     const ix = [...t.indexes.map(cols => `- ${code(indexName(t.name, cols))} — поиск по ${cols.map(code).join(', ')}`),
       ...(t.unique ?? []).map(u => `- ${code(uniqueName(t.name, u.columns))} — **уникально** ${u.columns.map(code).join(', ')}; нарушение — ошибка «${L(u.error, u.error)}»`)];
     if (ix.length) body.push('**Индексы:**\n' + ix.join('\n'));
+    if (t.noDelete) body.push('**Строки не удаляются** (`@noDelete`): триггеры `specscript_no_delete` и `specscript_no_truncate` запрещают DELETE и TRUNCATE.');
     body.push(toTop);
   });
   const outbox = rel.tables.length + 1;

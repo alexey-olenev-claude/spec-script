@@ -355,7 +355,7 @@ for (const [name, a] of aggs) {
       const sets = Object.entries<string>(b.set ?? {});
       const ptrSet = new Set<string>();   // значение уже необязательное (input.x?, поле?) — в необязательное поле как есть
       for (const [f, e] of sets) {
-        const t = cg.translate(e, scope, cg.fromField(a.fields[f]));
+        const t = cg.translate(e, scope, cg.fromField(a.fields[f]), b.when);   // в ветке when уже истинно
         if (t.type.k === 'ptr') ptrSet.add(f);
         // явный тип: литерал (0, "") иначе получит тип Go по умолчанию (int), а не тип поля
         o += `${indent}var set${pascal(f)} ${cg.goOf(t.type)} = ${t.code} // ${f} = ${e}\n`;
@@ -374,13 +374,13 @@ for (const [name, a] of aggs) {
         const outer = indent;
         if (cr.when) { o += `${outer}if doCreate {\n`; indent += '\t'; }
         o += `${indent}n := &${T}{${pascal(tgt.stateField)}: ${enumConst(tgt.fields[tgt.stateField].enum, cr.status)}}\n`;
-        o += cr.id ? `${indent}n.ID = ${cg.translate(cr.id, crScope).code} // ${cr.id}\n` : `${indent}n.ID = s.ids.New(${q(T)}, x.ID)\n`;
+        o += cr.id ? `${indent}n.ID = ${cg.translate(cr.id, crScope, undefined, [b.when, cr.when].filter(Boolean).map(x => `(${x})`).join(' && ') || undefined).code} // ${cr.id}\n` : `${indent}n.ID = s.ids.New(${q(T)}, x.ID)\n`;
         // списки — пустые, а не nil: так же, как после чтения из хранилища (JSON [] и в памяти, и в Postgres, и по HTTP)
         for (const [f, fd] of Object.entries<any>(tgt.fields)) if (fd.type === 'list') o += `${indent}n.${pascal(f)} = ${goType(fd)}{}\n`;
         if (cr.link) o += `${indent}n.${pascal(cr.link)} = ${tgt.fields[cr.link].optional ? '&x.ID' : 'x.ID'}\n`;
         for (const f of cr.copy ?? []) o += `${indent}n.${pascal(f)} = *${RT}.Clone(&x.${pascal(f)})\n`;
         for (const [f, e] of Object.entries<string>(cr.set ?? {})) {
-          const want = cg.fromField(tgt.fields[f]), t = cg.translate(e, crScope, want);
+          const want = cg.fromField(tgt.fields[f]), t = cg.translate(e, crScope, want, [b.when, cr.when].filter(Boolean).map(x => `(${x})`).join(' && ') || undefined);
           const ptr = cg.goOf(want) === '*' + cg.goOf(t.type);
           if (cg.goOf(t.type) !== cg.goOf(want) && !ptr) throw new Error(`CEL «${e}»: тип ${cg.goOf(t.type)}, а поле ${T}.${f} — ${cg.goOf(want)}`);
           o += `${indent}n.${pascal(f)} = ${ptr ? `${RT}.Ptr(${t.code})` : t.code} // ${e}\n`;
@@ -408,7 +408,7 @@ for (const [name, a] of aggs) {
         const r = relsOf(a, c)[inv.relation];
         if (!ir.aggregates[r.aggregate].commands[inv.command]) throw new Error(`нет команды ${r.aggregate}.${inv.command}`);
         const tp = ir.aggregates[r.aggregate].commands[inv.command].params;
-        const argList = Object.entries<string>(inv.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, scope, cg.fromField(tp[p])).code}`).join(', ');
+        const argList = Object.entries<string>(inv.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, scope, cg.fromField(tp[p]), [b.when, inv.when].filter(Boolean).map(x => `(${x})`).join(' && ') || undefined).code}`).join(', ');
         const call = `sub, err := s.${goName(lower(inv.command))}(ctx, st, ActorSystem, ${goName(inv.relation)}, ${inv.command}Input{${argList}})\n`;
         const body = `if err != nil {\n\treturn nil, err\n}\nout.Add(sub)\n`;
         // вызов по условию: условие — по состоянию до команды (значения set уже посчитаны выше, в self ещё не записаны)

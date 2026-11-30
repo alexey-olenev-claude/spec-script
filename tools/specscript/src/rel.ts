@@ -27,6 +27,7 @@ export type Table = {
   columns: Column[];            // без служебных (version, parent, pos)
   indexes: string[][];          // колонки
   unique?: { columns: string[]; error: string }[];  // @unique: уникальный индекс; нарушение — эта ошибка модели
+  noDelete?: true;              // @noDelete: строки не удаляются (триггеры на DELETE и TRUNCATE)
 };
 export type Rel = { tables: Table[]; notifications?: true };   // notifications — служебная таблица уведомлений (@notify в модели)
 
@@ -140,7 +141,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
       ...(o.indexes ?? []).map(ix => ix.map(byField)),
     ];
     const unique = (a.unique ?? []).map((u: any) => ({ columns: [byField(u.field)], error: u.error }));
-    tables.push({ name: x?.name ?? tableOf(agg), aggregate: agg, role: 'root', columns: cols, indexes, ...(unique.length ? { unique } : {}) });
+    tables.push({ name: x?.name ?? tableOf(agg), aggregate: agg, role: 'root', columns: cols, indexes, ...(unique.length ? { unique } : {}), ...(a.noDelete ? { noDelete: true as const } : {}) });
 
     for (const [fname, f] of Object.entries<any>(a.fields)) {
       if (f.type !== 'list' || cols.some(c => c.json && c.path[0] === fname)) continue;

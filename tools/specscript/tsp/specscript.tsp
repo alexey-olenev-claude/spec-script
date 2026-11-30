@@ -88,6 +88,13 @@ extern dec unique(target: ModelProperty, error: Model);
 extern dec hasMany(target: Model, name: valueof string, aggregate: Model, field: valueof string);
 
 /**
+ * Записи агрегата не удаляются (например, материалы дела): в Postgres — триггеры, запрещающие DELETE и TRUNCATE таблицы
+ * агрегата (и из impl/, и вручную). Команды удаления в модели и так нет; запрет — в самой базе.
+ * specscript evolve: добавление — миграция с триггерами; снятие — только по решению (next.yaml: allowDelete: [Агрегат]).
+ */
+extern dec noDelete(target: Model);
+
+/**
  * Производственный календарь: агрегат года, id — год строкой ("2026"); его ведёт администратор обычными командами.
  * Поля: holidays: plainDate[] — нерабочие дни (праздники, переносы), workdays: plainDate[] — рабочие субботы и воскресенья;
  * остальные дни: понедельник–пятница — рабочие, суббота и воскресенье — нет.

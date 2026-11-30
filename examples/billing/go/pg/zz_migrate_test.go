@@ -78,7 +78,7 @@ func TestMigrationsMatchModel(t *testing.T) {
 // ofImpl — объект таблицы из миграций impl/ (ImplTables): модель о них не знает.
 func ofImpl(s string) bool {
 	for _, t := range ImplTables {
-		if strings.HasPrefix(s, "column "+t+".") || strings.HasPrefix(s, "constraint "+t+" ") || strings.HasPrefix(s, "index ") && strings.Contains(s, " ON "+t+" ") {
+		if strings.HasPrefix(s, "column "+t+".") || strings.HasPrefix(s, "trigger "+t+" ") || strings.HasPrefix(s, "constraint "+t+" ") || strings.HasPrefix(s, "index ") && strings.Contains(s, " ON "+t+" ") {
 			return true
 		}
 	}
@@ -120,6 +120,10 @@ SELECT 'constraint ' || c.conrelid::regclass::text || ' ' || c.conname || ' ' ||
 UNION ALL
 SELECT 'index ' || indexname || ' ' || replace(indexdef, $1 || '.', '')
   FROM pg_indexes WHERE schemaname = $1
+UNION ALL
+SELECT 'trigger ' || c.relname || ' ' || t.tgname
+  FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = $1 AND NOT t.tgisinternal
 ORDER BY 1`, schema)
 	if err != nil {
 		t.Fatal(err)

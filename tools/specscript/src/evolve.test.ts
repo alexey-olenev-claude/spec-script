@@ -254,3 +254,14 @@ test('входной параметр: новое значение перечи�
   assert.ok(wider.compatible.some(c => c.includes('параметр X-Actor: новые значения B')), wider.compatible.join('\n'));
   assert.ok(planApi(op(['A', 'B']), op(['A'])).breaking.some(b => b.includes('параметр X-Actor: тип изменился')));
 });
+
+test('@noDelete: добавлен — триггеры; снят — только по решению allowDelete', () => {
+  const r = change(r => { table(r, 'invoices').noDelete = true; });
+  const p = planSchema(base, r, {});
+  assert.deepEqual(p.problems, []);
+  assert.ok(p.sql.some(s => s.startsWith('CREATE OR REPLACE FUNCTION specscript_no_delete()')), p.sql.join('\n'));
+  assert.ok(p.sql.some(s => s.includes('CREATE TRIGGER specscript_no_delete BEFORE DELETE ON invoices')), p.sql.join('\n'));
+  problem(planSchema(r, base, {}).problems, 'allowDelete: [Invoice]');
+  has(planSchema(r, base, { allowDelete: ['Invoice'] }).sql, 'DROP TRIGGER specscript_no_delete ON invoices;\nDROP TRIGGER specscript_no_truncate ON invoices;');
+  problem(planSchema(base, base, { allowDelete: ['Invoice'] }).problems, 'нет снятого @noDelete');
+});

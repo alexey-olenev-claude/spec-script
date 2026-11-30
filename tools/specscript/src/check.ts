@@ -292,7 +292,7 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
     const nid = cr.id ? String(celValue(cr.id, cc)) : `${state.id}-r`;
     // как в Go: нулевые значения, затем копия, ссылка, set (не образец)
     const s: Dict = { ...zeroState(target), ...structuredClone(copied), id: nid, [target.stateField]: cr.status, ...(cr.link ? { [cr.link]: state.id } : {}) };
-    for (const [k, e] of Object.entries(cr.set ?? {})) s[k] = celValue(e, cc);
+    for (const [k, e] of Object.entries(cr.set ?? {})) { const v = celValue(e, cc); if (v == null) delete s[k]; else s[k] = v; }   // null — поля нет
     if (!factory) for (const [k, v] of Object.entries(args)) if (target.fields[k]) s[k] = v;
     if (cr.backlink) me[cr.backlink] = s.id;
     if (next[cr.aggregate]?.[nid] || (cr.aggregate === type && nid === id)) return { error: 'AlreadyExists' };

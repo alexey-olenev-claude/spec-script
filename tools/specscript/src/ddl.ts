@@ -50,6 +50,14 @@ export const OUTBOX = `CREATE TABLE outbox (\n  id bigserial PRIMARY KEY,\n  nam
 export const NOTIFICATIONS = `CREATE TABLE notifications (\n  id bigserial PRIMARY KEY,\n  seq bigserial NOT NULL,\n  recipient text NOT NULL,\n  event text NOT NULL,\n  text text NOT NULL,\n  link text NOT NULL,\n  key text NOT NULL,\n  withdrawn boolean NOT NULL DEFAULT false,\n  created_at timestamptz NOT NULL DEFAULT now()\n);\n` +
   `CREATE INDEX notifications_recipient_seq_idx ON notifications (recipient, seq);\nCREATE INDEX notifications_key_idx ON notifications (key);`;
 
+// @noDelete: строки таблицы агрегата не удаляются — ни DELETE, ни TRUNCATE (имена триггеров не зависят от имени таблицы)
+export const NO_DELETE_FN = `CREATE OR REPLACE FUNCTION specscript_no_delete() RETURNS trigger LANGUAGE plpgsql AS $$\n` +
+  `BEGIN\n  RAISE EXCEPTION 'записи таблицы % не удаляются (@noDelete)', TG_TABLE_NAME USING ERRCODE = 'restrict_violation';\nEND\n$$;`;
+export const noDeleteOn = (t: string) =>
+  `CREATE TRIGGER specscript_no_delete BEFORE DELETE ON ${t} FOR EACH ROW EXECUTE FUNCTION specscript_no_delete();\n` +
+  `CREATE TRIGGER specscript_no_truncate BEFORE TRUNCATE ON ${t} FOR EACH STATEMENT EXECUTE FUNCTION specscript_no_delete();`;
+export const noDeleteOff = (t: string) => `DROP TRIGGER specscript_no_delete ON ${t};\nDROP TRIGGER specscript_no_truncate ON ${t};`;
+
 // Полная схема: таблицы, индексы, затем внешние ключи (отложенные: агрегаты в транзакции сохраняются в любом порядке).
 export function schemaSQL(rel: Rel): string {
   let sql = '';
@@ -62,5 +70,7 @@ export function schemaSQL(rel: Rel): string {
     sql += '\n';
   }
   sql += `-- внешние ключи — после всех таблиц; отложенные: агрегаты в транзакции сохраняются в любом порядке\n${fks.join('\n')}\n\n`;
+  const nd = rel.tables.filter(t => t.noDelete);
+  if (nd.length) sql += `-- @noDelete: записи не удаляются\n${NO_DELETE_FN}\n${nd.map(t => noDeleteOn(t.name)).join('\n')}\n\n`;
   return sql + OUTBOX + '\n' + (rel.notifications ? '\n' + NOTIFICATIONS + '\n' : '');
 }

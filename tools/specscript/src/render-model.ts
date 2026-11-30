@@ -138,6 +138,7 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
       : `**Кто видит по id:** ${roles}${rd?.guards ? `; условие: ${rd.guards.map((g: string) => celText(g, ctx)).join(' **и** ')}` : ''}` +
         `${rd ? '' : ' (правила чтения нет)'}.${rd?.guards ? ' Если условие не выполнено — агрегат как будто не существует (404).' : ''}`);
   }
+  if (a.noDelete) out.push('**Записи не удаляются** (@noDelete): удаление запрещено и в базе.');
   if (a.hasMany) out.push('**Связанные (только чтение):** ' + Object.entries<any>(a.hasMany).map(([hn, h]) =>
     `\`${hn}\` — ${L(h.aggregate, h.aggregate).toLowerCase()}, у которых \`${fieldL(h.aggregate, h.field)}\` ${h.list ? 'содержит' : '='} id`).join('; ') + '.');
 

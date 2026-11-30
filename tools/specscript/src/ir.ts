@@ -146,6 +146,7 @@ export function buildIR(program: Program, source = 'tsp') {
       ...(get('readBy', m) ? { actors: get('readBy', m).map(name) } : {}),
       ...(get('readGuard', m) ? { guards: get('readGuard', m) } : {}),
     };
+    if (has('noDelete', m)) agg.noDelete = true;
     if (has('noRead', m) && (get('readBy', m) || get('readGuard', m))) report(`${m.name}: @noRead вместе с @readBy/@readGuard`, m);
     for (const a of get('readBy', m) ?? []) { doc(a.enum.name, a.enum); doc(`${a.enum.name}.${a.name}`, a); }
     for (const h of get('hasMany', m) ?? []) {
@@ -490,9 +491,9 @@ export function buildIR(program: Program, source = 'tsp') {
   if (!problems.length) {
     const cg = createCelGo(withInputs(ir), pascal);
     let hint = (e: string) => e;
-    const celCheck = (expr: string, scope: Scope, node: any, want?: string, wantT?: T) => {
+    const celCheck = (expr: string, scope: Scope, node: any, want?: string, wantT?: T, assume?: string) => {
       try {
-        const t = cg.translate(expr, scope, wantT);
+        const t = cg.translate(expr, scope, wantT, assume);
         if (want && cg.goOf(t.type) !== want && want !== '*' + cg.goOf(t.type)) report(`CEL «${expr}»: ожидался ${want}, получено ${cg.goOf(t.type)}`, node);
       } catch (e: any) { report(hint(e.message), node); }
     };
@@ -522,9 +523,11 @@ export function buildIR(program: Program, source = 'tsp') {
         for (const b of c.branches ?? []) {
           const node = decNode(op, 'branch', ([o]) => o?.when === (b.when && orig(b.when)) && enumVal(o?.to) === b.to);
           if (b.when) celCheck(b.when, sc, node, 'bool');
+          // when ветки уже проверен: has() в нём открывает необязательные связи и значения в set, creates и args
+          const bw = b.when, cw = [b.when, b.creates?.when].filter(Boolean).map(x => `(${x})`).join(' && ') || undefined;
           for (const [f, e] of Object.entries<string>(b.set ?? {})) {
             if (!a.fields[f]) report(`${aName}.${cName}: set — у ${aName} нет поля «${f}»`, node);
-            else celCheck(e, sc, node, cg.goOf(cg.fromField(a.fields[f])), cg.fromField(a.fields[f]));
+            else celCheck(e, sc, node, cg.goOf(cg.fromField(a.fields[f])), cg.fromField(a.fields[f]), bw);
           }
           for (const [inv, each] of [...(b.invokes ?? []).map((i: any) => [i, false]), [b.invokesEach, true]] as [any, boolean][]) {
             if (!inv) continue;
@@ -539,7 +542,7 @@ export function buildIR(program: Program, source = 'tsp') {
             if (each && inv.when) celCheck(inv.when, isc, node, 'bool');
             for (const [p, e] of Object.entries<string>(inv.args ?? {})) {
               if (!target.params[p]) report(`${aName}.${cName}: у ${inv.command} нет параметра «${p}»`, node);
-              else celCheck(e, isc, node, cg.goOf(cg.fromField(target.params[p])), cg.fromField(target.params[p]));
+              else celCheck(e, isc, node, cg.goOf(cg.fromField(target.params[p])), cg.fromField(target.params[p]), [b.when, each ? undefined : inv.when].filter(Boolean).map(x => `(${x})`).join(' && ') || undefined);
             }
             for (const p of Object.keys(target.params ?? {}))
               if (!(p in (inv.args ?? {})) && !target.params[p].optional) report(`${aName}.${cName}: не передан параметр «${p}» в ${inv.command}`, node);
@@ -547,9 +550,9 @@ export function buildIR(program: Program, source = 'tsp') {
           for (const [f, e] of Object.entries<string>(b.creates?.set ?? {})) {
             const field = ir.aggregates[b.creates.aggregate]?.fields[f];
             if (!field) report(`${aName}.${cName}: у ${b.creates.aggregate} нет поля «${f}»`, node);
-            else celCheck(e, csc, node, cg.goOf(cg.fromField(field)), cg.fromField(field));
+            else celCheck(e, csc, node, cg.goOf(cg.fromField(field)), cg.fromField(field), cw);
           }
-          if (b.creates?.id) celCheck(b.creates.id, csc, node, 'string');
+          if (b.creates?.id) celCheck(b.creates.id, csc, node, 'string', undefined, cw);
           if (b.creates?.when) { if (c.factory) report(`${aName}.${cName}: creates.when в фабрике не поддержан`, node); else celCheck(b.creates.when, sc, node, 'bool'); }
           if (b.creates?.link && !ir.aggregates[b.creates.aggregate]?.fields[b.creates.link]) report(`${aName}.${cName}: creates.link — у ${b.creates.aggregate} нет поля «${b.creates.link}»`, node);
           if (b.creates?.backlink && !a.fields[b.creates.backlink]) report(`${aName}.${cName}: creates.backlink — у ${aName} нет поля «${b.creates.backlink}»`, node);

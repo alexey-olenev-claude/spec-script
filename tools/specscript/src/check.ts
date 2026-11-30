@@ -56,8 +56,11 @@ const ctx = (agg: Aggregate, self: Dict, world: World, cmd?: any, input: Dict = 
 };
 
 function reachable(agg: Aggregate): Set<string> {
-  // начальный и статусы, в которых агрегат создают фабрики
-  const starts = [agg.initial, ...Object.values(agg.commands).filter(c => c.factory).flatMap(c => branchesOf(c).map(b => b.to!))];
+  // начальный, статусы, в которых агрегат создают фабрики, и статусы создания (creates.status) в командах любых агрегатов
+  const name = Object.keys(ir.aggregates).find(n => ir.aggregates[n] === agg);
+  const starts = [agg.initial, ...Object.values(agg.commands).filter(c => c.factory).flatMap(c => branchesOf(c).map(b => b.to!)),
+    ...Object.values(ir.aggregates).flatMap(x => Object.values(x.commands)).flatMap(c => branchesOf(c))
+      .filter(b => b.creates?.aggregate === name).map(b => b.creates!.status)];
   const seen = new Set(starts);
   const queue = [...seen];
   while (queue.length) {

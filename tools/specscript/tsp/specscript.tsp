@@ -20,13 +20,16 @@ extern dec aggregate(target: Model);
 /** Поле-статус агрегата. Его enum — список состояний автомата. */
 extern dec status(target: ModelProperty);
 
-/** Начальное состояние. */
+/** Начальное состояние. Достижимы и состояния, в которых агрегат создают (creates.status, ветки фабрики). */
 extern dec initial(target: Model, state: EnumMember);
 
-/** Конечные состояния: из них нет переходов. */
+/**
+ * Конечные состояния: из них нет переходов. Команда, у которой конечное состояние явно в @from, в нём разрешена —
+ * без смены статуса (@keepStatus; постконтроль закрытой заявки); остальные команды там — @terminalError.
+ */
 extern dec terminal(target: Model, ...states: EnumMember[]);
 
-/** Ошибка для любой не описанной команды в конечном состоянии. */
+/** Ошибка для любой команды в конечном состоянии, у которой его нет в @from и @forbidden. */
 extern dec terminalError(target: Model, error: Model);
 
 /** Инвариант на CEL: должен выполняться всегда. */

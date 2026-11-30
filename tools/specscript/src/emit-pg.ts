@@ -9,7 +9,7 @@
 
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { pascal, goEnum } from './cel-go.ts';
+import { pascal, goEnum, goName as goLocal } from './cel-go.ts';
 import { writeTemplates } from './templates.ts';
 import { buildRel, loadProfile, projectOf, RUNTIME, type Column, type Table } from './rel.ts';
 const MOD = projectOf().module;
@@ -77,21 +77,21 @@ for (const t of rel.tables) {
 for (const t of roots) {
   const A = t.aggregate, lists = listsOf(A);
   // домен -> строки
-  rows += `func ${lowerFirst(A)}ToRows(x *domain.${A}) (r ${A}Row${lists.map(l => `, ${lowerFirst(pascal(l.field!))} []${rowType(l)}`).join('')}) {\n`;
+  rows += `func ${lowerFirst(A)}ToRows(x *domain.${A}) (r ${A}Row${lists.map(l => `, ${goLocal(lowerFirst(pascal(l.field!)))} []${rowType(l)}`).join('')}) {\n`;
   rows += `\tr = ${A}Row{${mapped(t).map(c => `${goName(c.name)}: ${toRow(c, 'x')}`).join(', ')}, Version: x.Version}\n`;
   for (const l of lists) {
-    const v = lowerFirst(pascal(l.field!));
+    const v = goLocal(lowerFirst(pascal(l.field!)));
     rows += `\tfor i, e := range x.${pascal(l.field!)} {\n\t\t${v} = append(${v}, ${rowType(l)}{${goName(l.parentColumn!)}: x.ID, Pos: int32(i), ` +
       mapped(l).map(c => `${goName(c.name)}: ${toRow(c, 'e')}`).join(', ') + `})\n\t}\n`;
   }
   rows += `\treturn\n}\n\n`;
   // строки -> домен
-  rows += `func ${lowerFirst(A)}FromRows(r ${A}Row${lists.map(l => `, ${lowerFirst(pascal(l.field!))} []${rowType(l)}`).join('')}) *domain.${A} {\n\tx := &domain.${A}{}\n`;
+  rows += `func ${lowerFirst(A)}FromRows(r ${A}Row${lists.map(l => `, ${goLocal(lowerFirst(pascal(l.field!)))} []${rowType(l)}`).join('')}) *domain.${A} {\n\tx := &domain.${A}{}\n`;
   for (const c of mapped(t))
     rows += c.json ? `\tfromJSON(r.${goName(c.name)}, &${access('x', c)})\n` : `\t${access('x', c)} = ${fromRow(c, 'r')}\n`;
   rows += `\tx.Version = r.Version\n`;
   for (const l of lists) {
-    const v = lowerFirst(pascal(l.field!)), F = pascal(l.field!);
+    const v = goLocal(lowerFirst(pascal(l.field!))), F = pascal(l.field!);
     const elem = l.elem!.model ? `domain.${l.elem!.model}{${l.columns.map(c => `${c.path.map(pascal).join('.')}: ${fromRow(c, 'e')}`).join(', ')}}` : fromRow(l.columns[0], 'e');
     const elemType = l.elem!.model ? `domain.${l.elem!.model}` : l.elem!.enum ? `domain.${goEnum(ir, l.elem!.enum)}` : rowGo(l.columns[0]);
     rows += `\tx.${F} = make([]${elemType}, 0, len(${v}))\n\tfor _, e := range ${v} {\n\t\tx.${F} = append(x.${F}, ${elem})\n\t}\n`;
@@ -125,11 +125,11 @@ for (const t of roots) {
   st += `\terr := r.t.tx.QueryRow(ctx, query, id).Scan(${allGo(t).map(f => `&x.${f}`).join(', ')})\n`;
   st += `\tif errors.Is(err, pgx.ErrNoRows) {\n\t\treturn nil, specrt.ErrNotFound\n\t}\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
   for (const l of lists) {
-    const v = lowerFirst(pascal(l.field!));
+    const v = goLocal(lowerFirst(pascal(l.field!)));
     st += `\t${v}Rows, err := r.t.tx.Query(ctx, ${q(`SELECT ${allCols(l).join(', ')} FROM ${l.name} WHERE ${l.parentColumn} = $1 ORDER BY pos`)}, id)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
     st += `\t${v}, err := pgx.CollectRows(${v}Rows, func(row pgx.CollectableRow) (e ${rowType(l)}, err error) {\n\t\terr = row.Scan(${allGo(l).map(f => `&e.${f}`).join(', ')})\n\t\treturn\n\t})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
   }
-  st += `\treturn ${lowerFirst(A)}FromRows(x${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')}), nil\n}\n\n`;
+  st += `\treturn ${lowerFirst(A)}FromRows(x${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')}), nil\n}\n\n`;
   // представления: кандидаты по простой части @filter (src/sql-filter.ts), точный фильтр — в Service
   const views = Object.entries<any>(ir.aggregates[A].views ?? {});
   for (const [vn, v] of views) {
@@ -154,20 +154,20 @@ for (const t of roots) {
       `\tout := make([]*domain.${A}, 0, len(ids))\n\tfor _, id := range ids {\n\t\tx, err := r.load(ctx, id, false)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\tout = append(out, x)\n\t}\n\treturn out, nil\n}\n\n`;
   // Save
   st += `// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.\nfunc (r ${R}) Save(ctx context.Context, x *domain.${A}) error {\n`;
-  st += `\trow${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;
+  st += `\trow${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;
   const set = nonId.map((c, i) => `${qid(c.name)} = $${i + 2}`).join(', ');
   st += `\ttag, err := r.t.tx.Exec(ctx, ${q(`UPDATE ${t.name} SET ${set}, version = version + 1 WHERE id = $1 AND version = $${nonId.length + 2}`)}, row.ID, ${nonId.map(c => `row.${goName(c.name)}`).join(', ')}, x.Version)\n`;
   st += `\tif err != nil {\n\t\treturn pgErr(err)\n\t}\n\tif tag.RowsAffected() == 0 {\n\t\treturn specrt.ErrConflict\n\t}\n\tx.Version++\n`;
   for (const l of lists) st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`DELETE FROM ${l.name} WHERE ${l.parentColumn} = $1`)}, x.ID); err != nil {\n\t\treturn err\n\t}\n`;
-  st += `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')})\n}\n\n`;
+  st += `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')})\n}\n\n`;
   // Create
-  st += `func (r ${R}) Create(ctx context.Context, x *domain.${A}) error {\n\trow${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;
+  st += `func (r ${R}) Create(ctx context.Context, x *domain.${A}) error {\n\trow${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;
   st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`INSERT INTO ${t.name} (${mapped(t).map(c => qid(c.name)).join(', ')}, version) VALUES (${params(mapped(t).length + 1)})`)}, ${mapped(t).map(c => `row.${goName(c.name)}`).join(', ')}, row.Version); err != nil {\n\t\treturn pgErr(err)\n\t}\n`;
-  st += `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + lowerFirst(pascal(l.field!))).join('')})\n}\n\n`;
+  st += `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')})\n}\n\n`;
   // дочерние строки
-  st += `func insert${A}Lists(ctx context.Context, tx pgx.Tx${lists.map(l => `, ${lowerFirst(pascal(l.field!))} []${rowType(l)}`).join('')}) error {\n`;
+  st += `func insert${A}Lists(ctx context.Context, tx pgx.Tx${lists.map(l => `, ${goLocal(lowerFirst(pascal(l.field!)))} []${rowType(l)}`).join('')}) error {\n`;
   for (const l of lists) {
-    const v = lowerFirst(pascal(l.field!));
+    const v = goLocal(lowerFirst(pascal(l.field!)));
     st += `\tfor _, e := range ${v} {\n\t\tif _, err := tx.Exec(ctx, ${q(`INSERT INTO ${l.name} (${allCols(l).join(', ')}) VALUES (${params(allCols(l).length)})`)}, ${allGo(l).map(f => `e.${f}`).join(', ')}); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n`;
   }
   st += `\treturn nil\n}\n\n`;

@@ -246,3 +246,11 @@ test('уведомления (@notify): таблица notifications появл�
   has(planSchema(r, base, { drop: ['notifications'] }).sql, 'DROP TABLE notifications;');
   problem(planSchema(base, base, { drop: ['notifications'] }).problems, 'такого удаления нет');
 });
+
+test('входной параметр: новое значение перечисления — совместимо, удалённое — нет', () => {
+  const op = (roles: string[]) => ({ openapi: '3.1.0', paths: { '/x': { get: { parameters: [{ name: 'X-Actor', in: 'header', required: true, schema: { type: 'string', enum: roles } }] } } } });
+  const wider = planApi(op(['A']), op(['A', 'B']));
+  assert.deepEqual(wider.breaking, []);
+  assert.ok(wider.compatible.some(c => c.includes('параметр X-Actor: новые значения B')), wider.compatible.join('\n'));
+  assert.ok(planApi(op(['A', 'B']), op(['A'])).breaking.some(b => b.includes('параметр X-Actor: тип изменился')));
+});

@@ -31,6 +31,14 @@ func Notes(event string, to []string, text, link, key string) []Notification {
 	return out
 }
 
+// Opt — необязательный получатель списком: нет значения — нет получателя.
+func Opt(id *string) []string {
+	if id == nil {
+		return nil
+	}
+	return []string{*id}
+}
+
 // NotificationsLimit — сколько уведомлений отдаётся за один запрос: по умолчанию и самое большее.
 const (
 	NotificationsDefault = 100

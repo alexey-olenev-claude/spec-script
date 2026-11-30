@@ -9,6 +9,17 @@ export const pascal = (s: string) => {
   return (s[0].toUpperCase() + s.slice(1)).replace(/Id$/, 'ID');
 };
 
+// Имя из модели как локальное имя Go: ключевые слова и предопределённые имена Go (case, type, len, string) и имена,
+// которые занимает сгенерированный код (x — агрегат команды, in — параметры, ctx, err, …), — с «_» в конце.
+const GO_RESERVED = new Set(('break case chan const continue default defer else fallthrough for func go goto if import interface map package range ' +
+  'return select struct switch type var any bool byte comparable complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string ' +
+  'uint uint8 uint16 uint32 uint64 uintptr true false iota nil append cap clear close complex copy delete imag len make max min new panic print ' +
+  'println real recover x in ctx st s out err actor item r rid sub n created res ev e errors specrt strings slices cmp maps time strconv json utf8 domain').split(' '));
+export const goName = (s: string) => (GO_RESERVED.has(s) ? s + '_' : s);
+// переменная лямбды (.map(s, …)) видна только в теле выражения: занятые там — ключевые слова Go и то, что выражения читают
+const LAMBDA_TAKEN = new Set([...GO_RESERVED].filter(w => !['s', 'out', 'err', 'r', 'rid', 'sub', 'n', 'created', 'res', 'e', 'st', 'ctx'].includes(w)));
+const lambdaName = (s: string) => (LAMBDA_TAKEN.has(s) ? s + '_' : s);
+
 // Параметры команд как типы `<Команда>Input` — чтобы CEL видел input.amount и т. п.
 export const withInputs = (ir: any) => ({
   ...ir,
@@ -28,16 +39,26 @@ export const withInputs = (ir: any) => ({
 export type Rel = { aggregate: string; field?: string; param?: string; many?: boolean; optional?: boolean };
 export const relsOf = (agg: any, cmd?: any): Record<string, Rel> => ({ ...(agg.relations ?? {}), ...(cmd?.relations ?? {}) });
 
-// Связи как переменные CEL: ссылка — агрегат, @refs — список агрегатов. Ссылка на свой тип — не контекст.
+// Связь invokes/invokesEach по имени: связи агрегата и команды, для invokesEach — ещё и @hasMany
+// (агрегаты, которые ссылаются на этот: hasMany — поле у них и список ли оно).
+export const relOrMany = (agg: any, cmd: any, name: string): (Rel & { hasMany?: { field: string; list?: boolean } }) | undefined => {
+  const r = relsOf(agg, cmd)[name];
+  if (r) return r;
+  const h = agg.hasMany?.[name];
+  return h ? { aggregate: h.aggregate, many: true, hasMany: { field: h.field, ...(h.list ? { list: true } : {}) } } : undefined;
+};
+
+// Связи как переменные CEL: ссылка — агрегат, @refs — список агрегатов. Ссылка на агрегат своего вида (previous) — тоже:
+// это другая строка того же вида, читается в той же транзакции.
 export function relScope(agg: any, aggName: string, cmd?: any): Scope {
   const sc: Scope = {};
   for (const [rn, r] of Object.entries(relsOf(agg, cmd))) {
-    if (r.many) sc[rn] = { go: rn, type: { k: 'list', of: { k: 'model', name: r.aggregate } } };
+    if (r.many) sc[rn] = { go: goName(rn), type: { k: 'list', of: { k: 'model', name: r.aggregate } } };
     // необязательный @ref (параметр или поле): связь — только под has(input.<параметр>) / has(self.<поле>) (в Go — nil без значения)
-    else if (r.optional && (r.param || r.aggregate !== aggName)) sc[rn] = { go: rn, type: { k: 'model', name: r.aggregate }, ...(r.param
+    else if (r.optional) sc[rn] = { go: goName(rn), type: { k: 'model', name: r.aggregate }, ...(r.param
       ? { when: `in.${pascal(r.param)}`, hint: `связь «${rn}» — только под has(input.${r.param})` }
       : { when: `x.${pascal(r.field!)}`, hint: `связь «${rn}» — только под has(self.${r.field})` }) };
-    else if (r.param || r.aggregate !== aggName) sc[rn] = { go: rn, type: { k: 'model', name: r.aggregate } };
+    else sc[rn] = { go: goName(rn), type: { k: 'model', name: r.aggregate } };
   }
   return sc;
 }
@@ -47,7 +68,7 @@ export function relScope(agg: any, aggName: string, cmd?: any): Scope {
 export function eventScope(ir: any, event: string): Scope {
   const sc: Scope = { event: { go: 'ev', type: { k: 'model', name: event } } };
   for (const [rn, r] of Object.entries<any>(ir.eventRelations?.[event] ?? {}))
-    sc[rn] = { go: rn, type: { k: 'model', name: r.aggregate },
+    sc[rn] = { go: goName(rn), type: { k: 'model', name: r.aggregate },
       ...(r.optional ? { when: `ev.${pascal(r.field)}`, hint: `связь «${rn}» — только под has(event.${r.field})` } : {}) };
   return sc;
 }
@@ -101,7 +122,7 @@ export function re2Problem(re: string): string | undefined {
 // Переменные для чтения: связи агрегата и обратные (@hasMany) — список агрегатов.
 export function readScope(agg: any, aggName: string): Scope {
   const sc = relScope(agg, aggName);
-  for (const [hn, h] of Object.entries<any>(agg.hasMany ?? {})) sc[hn] = { go: hn, type: { k: 'list', of: { k: 'model', name: h.aggregate } } };
+  for (const [hn, h] of Object.entries<any>(agg.hasMany ?? {})) sc[hn] = { go: goName(hn), type: { k: 'list', of: { k: 'model', name: h.aggregate } } };
   return sc;
 }
 
@@ -161,7 +182,8 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
   }
 
   // want — тип, куда пойдёт значение (поле, параметр): строковый литерал для поля-enum — значение enum ('Sending').
-  function translate(expr: string, scope: Scope, want?: T): Out {
+  // assume — условие, которое уже проверено снаружи (when у @notify): has() в нём сужает необязательные значения в expr
+  function translate(expr: string, scope: Scope, want?: T, assume?: string): Out {
     const fail = (msg: string): never => { throw new Error(`CEL «${expr}»: ${msg}`); };
     const wrap = (o: Out) => (o.binary ? `(${o.code})` : o.code);
 
@@ -175,7 +197,8 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
     // поля, которые точно есть, если n истинно (negated: если n ложно)
     function present(n: any, negated = false): string[] {
       if (n.op === '!_') return present(n.args, !negated);
-      if (n.op === (negated ? '||' : '&&')) return [...present(n.args[0], negated), ...present(n.args[1], negated)];
+      // правый операнд — при уже суженных левым: !has(input.p) || !has(prev.x) || … — prev видна под has(input.p)
+      if (n.op === (negated ? '||' : '&&')) { const l = present(n.args[0], negated); return [...l, ...narrow(l, () => present(n.args[1], negated))]; }
       if (!negated && n.op === 'call' && n.args[0] === 'has' && n.args[1][0]?.op === '.') {
         const x = field(go(n.args[1][0].args[0]), n.args[1][0].args[1], true);
         if (x.type.k === 'ptr') return [x.code];
@@ -226,13 +249,13 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
       if (list.type.k !== 'list') fail(`${kind}() применяется к списку, а не к ${show(list.type)}`);
       const v = args[0].args as string;
       const elem = (list.type as any).of as T;
-      const saved = scope; scope = { ...scope, [v]: { go: v, type: elem } };
+      const saved = scope; scope = { ...scope, [v]: { go: lambdaName(v), type: elem } };
       let body: Out;
       try { body = bodyWant ? typed(args[1], bodyWant) : go(args[1]); } finally { scope = saved; }
       if (kind !== 'map' && body.type.k !== 'bool') fail(`условие в ${kind}() должно быть bool`);
       const fn = { all: 'All', exists: 'Exists', map: 'Map', filter: 'Filter' }[kind];
       return {
-        code: `specrt.${fn}(${list.code}, func(${v} ${goOf(elem)}) ${goOf(body.type)} { return ${body.code} })`,
+        code: `specrt.${fn}(${list.code}, func(${lambdaName(v)} ${goOf(elem)}) ${goOf(body.type)} { return ${body.code} })`,
         type: kind === 'map' ? { k: 'list', of: body.type } : kind === 'filter' ? list.type : BOOL,
       };
     }
@@ -287,6 +310,14 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
           const [c, l, r] = n.args;
           const cond = go(c);
           if (cond.type.k !== 'bool') fail(`условие в ?: должно быть bool, получено ${show(cond.type)}`);
+          // пустой список в одной ветке — тип по другой: has(x) ? [x] : []
+          const empty = (v: any) => v.op === 'list' && !v.args.length;
+          if (empty(l) !== empty(r)) {
+            const other = empty(l) ? narrow(present(c, true), () => go(r)) : narrow(present(c), () => go(l));
+            if (other.type.k !== 'list') fail(`ветки ?: разных типов: список и ${show(other.type)}`);
+            const none = `${goOf(other.type)}{}`;
+            return { code: `func() ${goOf(other.type)} { if ${cond.code} { return ${empty(l) ? none : other.code} }; return ${empty(l) ? other.code : none} }()`, type: other.type };
+          }
           const isLit = (v: any) => v.op === 'value' && typeof v.args === 'string';
           const a = isLit(l) ? null : narrow(present(c), () => go(l)), b = isLit(r) ? null : narrow(present(c, true), () => go(r));
           const t = (a ?? b ?? go(l)).type;
@@ -447,6 +478,11 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
     if (ast?.op === 'value' && ast.args === null) {
       if (want?.k === 'ptr') return { code: 'nil', type: want };
       fail(`null — только для необязательного поля или параметра («нет значения»)`);
+    }
+    if (assume) {
+      let cond: any;
+      try { cond = parse(assume).ast; } catch { cond = undefined; }
+      if (cond) return narrow(present(cond), () => typed(ast, want?.k === 'ptr' ? want.of : want));
     }
     return typed(ast, want?.k === 'ptr' ? want.of : want);
   }

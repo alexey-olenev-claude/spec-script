@@ -43,7 +43,7 @@ function invokedCreates(ir: any, agg: string, cmd: string, seen = new Set<string
   const out = new Set<string>();
   const a = ir.aggregates[agg], c = a.commands[cmd];
   for (const b of branchesOf(c)) for (const inv of [...(b.invokes ?? []), ...(b.invokesEach ? [b.invokesEach] : [])]) {
-    const t = { ...(a.relations ?? {}), ...(c.relations ?? {}) }[inv.relation]?.aggregate, key = `${t}.${inv.command}`;
+    const t = ({ ...(a.relations ?? {}), ...(c.relations ?? {}) }[inv.relation] ?? a.hasMany?.[inv.relation])?.aggregate, key = `${t}.${inv.command}`;
     if (!t || seen.has(key)) continue;
     seen.add(key);
     for (const sb of branchesOf(ir.aggregates[t].commands[inv.command])) if (sb.creates) out.add(sb.creates.aggregate);
@@ -101,7 +101,7 @@ export function commandErrors(ir: any, agg: string, cmd: string, seen = new Set<
   for (const t of touched) for (const u of ir.aggregates[t].unique ?? []) out.add(u.error);
   if (a.terminalError && a.terminal.some((t: string) => !c.from.includes(t) && !c.forbidden?.[t])) out.add(a.terminalError);
   for (const b of branchesOf(c)) for (const inv of [...(b.invokes ?? []), ...(b.invokesEach ? [b.invokesEach] : [])]) {
-    const target = { ...(a.relations ?? {}), ...(c.relations ?? {}) }[inv.relation].aggregate;
+    const target = ({ ...(a.relations ?? {}), ...(c.relations ?? {}) }[inv.relation] ?? a.hasMany?.[inv.relation]).aggregate;
     for (const e of commandErrors(ir, target, inv.command, seen)) out.add(e);
   }
   return [...out].sort();

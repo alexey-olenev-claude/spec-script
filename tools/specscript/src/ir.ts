@@ -2,7 +2,7 @@
 // Используется дважды: в $onValidate библиотеки (ошибки в редакторе) и в tsp-to-ir.ts (запись IR).
 
 import { isErrorModel, getDoc, type Program, type Model, type Type, type Operation } from '@typespec/compiler';
-import { createCelGo, pascal, withInputs, relScope, relsOf, readScope, guaranteedHas, eventScope, type Scope, type T } from './cel-go.ts';
+import { createCelGo, pascal, withInputs, relScope, relsOf, relOrMany, readScope, guaranteedHas, eventScope, type Scope, type T } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { storageIR } from './storage-ir.ts';
 import { expandRules, mapExprs, type Rules } from './rules.ts';
@@ -262,7 +262,8 @@ export function buildIR(program: Program, source = 'tsp') {
         ...(b.invokes ? { invokes: (typeof b.invokes === 'string' ? [{ command: b.invokes, args: b.args }] : b.invokes)
           .map((i: any) => ({ relation: String(i?.command ?? '').split('.')[0], command: String(i?.command ?? '').split('.')[1], args: i?.args ?? {}, ...(i?.when ? { when: i.when } : {}) })) } : {}),
         ...(b.invokes && typeof b.invokes !== 'string' && b.args ? { _argsWithList: true } : {}),
-        ...(b.invokesEach ? { invokesEach: { relation: b.invokesEach.split('.')[0], command: b.invokesEach.split('.')[1], args: b.eachArgs ?? {} } } : {}),
+        // invokesEach — по @refs или @hasMany; eachWhen — каким из них (CEL с item, по их состоянию до вызова)
+        ...(b.invokesEach ? { invokesEach: { relation: b.invokesEach.split('.')[0], command: b.invokesEach.split('.')[1], args: b.eachArgs ?? {}, ...(b.eachWhen ? { when: b.eachWhen } : {}) } } : {}),
         ...(b.creates ? { creates: { ...b.creates, status: enumVal(b.creates.status) } } : {}),
       }));
 
@@ -377,7 +378,7 @@ export function buildIR(program: Program, source = 'tsp') {
       for (const o of v.order) {
         const f = agg.fields[o.field];
         if (!f) report(`${where}: @orderBy — у ${aggModel.name} нет поля «${o.field}»`, decNode(op, 'orderBy'));
-        else if (f.optional || ['list', 'model'].includes(f.type)) report(`${where}: @orderBy «${o.field}» — сортировать можно по обязательному простому полю`, decNode(op, 'orderBy'));
+        else if (['list', 'model'].includes(f.type) || f.optional && f.type === 'boolean') report(`${where}: @orderBy «${o.field}» — сортировать можно по простому полю (необязательное да/нет — нельзя)`, decNode(op, 'orderBy'));
       }
       (agg.views ??= {})[vName] = v;
     }
@@ -428,8 +429,11 @@ export function buildIR(program: Program, source = 'tsp') {
     ir.roleEnum = [...roleEnums][0];
     ir.roles = [...byMembers[0].enum.members.keys()];   // все роли (actor.role в CEL)
   }
-  ir.actors = [...new Set(Object.values<any>(ir.aggregates).flatMap(a =>
-    [...Object.values<any>(a.commands), ...Object.values<any>(a.views ?? {})].flatMap(c => c.actors)))];
+  // участники — из @by команд и представлений и из @readBy (роль, которая только читает по id, — тоже участник)
+  // (в конце, после ролей из @by: порядок ролей — часть контракта API, X-Actor)
+  ir.actors = [...new Set([...Object.values<any>(ir.aggregates).flatMap(a =>
+    [...Object.values<any>(a.commands), ...Object.values<any>(a.views ?? {})].flatMap(c => c.actors)),
+    ...Object.values<any>(ir.aggregates).flatMap(a => a.read?.actors ?? [])])];
 
   for (const [aName, a] of Object.entries<any>(ir.aggregates))
     for (const [cName, c] of Object.entries<any>(a.commands)) {
@@ -513,7 +517,7 @@ export function buildIR(program: Program, source = 'tsp') {
           }
           for (const [inv, each] of [...(b.invokes ?? []).map((i: any) => [i, false]), [b.invokesEach, true]] as [any, boolean][]) {
             if (!inv) continue;
-            const rel = relsOf(a, c)[inv.relation];
+            const rel = each ? relOrMany(a, c, inv.relation) : relsOf(a, c)[inv.relation];
             const key = each ? 'invokesEach' : 'invokes';
             if (!rel) { report(`${aName}.${cName}: ${key} — нет связи «${inv.relation}»`, node); continue; }
             if (!!rel.many !== each) { report(`${aName}.${cName}: ${key} «${inv.relation}» — ${rel.many ? 'это @refs: нужен invokesEach' : 'это @ref: нужен invokes'}`, node); continue; }
@@ -521,6 +525,7 @@ export function buildIR(program: Program, source = 'tsp') {
             if (!target) { report(`${aName}.${cName}: у ${rel.aggregate} нет команды ${inv.command}`, node); continue; }
             const isc: Scope = each ? { ...sc, item: { go: 'item', type: { k: 'model', name: rel.aggregate } } } : sc;
             if (!each && inv.when) celCheck(inv.when, sc, node, 'bool');
+            if (each && inv.when) celCheck(inv.when, isc, node, 'bool');
             for (const [p, e] of Object.entries<string>(inv.args ?? {})) {
               if (!target.params[p]) report(`${aName}.${cName}: у ${inv.command} нет параметра «${p}»`, node);
               else celCheck(e, isc, node, cg.goOf(cg.fromField(target.params[p])), cg.fromField(target.params[p]));
@@ -572,12 +577,14 @@ export function buildIR(program: Program, source = 'tsp') {
       if (!emitted.has(n.event)) report(`${n.event}: уведомление о событии, которое не публикует ни одна команда`, node);
       for (const [rn, r] of Object.entries<any>(ir.eventRelations?.[n.event] ?? {}))
         if (!ir.aggregates[r.aggregate]) report(`${n.event}.${r.field}: @ref — ${r.aggregate} не @aggregate`, node);
-      const typeOf = (k: string) => { try { return cg.goOf(cg.translate(n[k], sc).type); } catch (e: any) { report(e.message, node); return undefined; } };
-      for (const [k, want] of [['when', ['bool']], ['to', ['string', '[]string']], ['text', ['string']], ['link', ['string']], ['key', ['string']]] as const) {
+      // when уже проверено: has() в нём сужает необязательные значения в to, text, link, key
+      const typeOf = (k: string) => { try { return cg.goOf(cg.translate(n[k], sc, undefined, k === 'when' ? undefined : n.when).type); } catch (e: any) { report(e.message, node); return undefined; } };
+      for (const [k, want] of [['when', ['bool']], ['to', ['string', '*string', '[]string']], ['text', ['string']], ['link', ['string']], ['key', ['string']]] as const) {
         if (n[k] === undefined) continue;
         const t = typeOf(k);
         if (t && !(want as readonly string[]).includes(t)) report(`CEL «${n[k]}»: ${k} — ожидался ${want.join(' или ')}, получено ${t}`, node);
         if (k === 'to' && t === '[]string') n.many = true;
+        if (k === 'to' && t === '*string') n.opt = true;   // нет значения — нет получателя
       }
     }
   }

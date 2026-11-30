@@ -191,3 +191,24 @@ test('string(): число и bool строкой', () => {
   assert.equal(cg.translate('string(self.n > 0)', s).code, 'strconv.FormatBool(x.N > 0)');
   assert.throws(() => cg.translate('string(self.due)', s), /string\(\) от optional/);
 });
+
+test('has() в цепочке || и &&: следующие операнды видят сужение предыдущих', () => {
+  const ir3 = { aggregates: { A: { fields: { n: { type: 'int' } }, derived: {}, commands: {} }, P: { fields: { x: { type: 'int', optional: true } }, derived: {}, commands: {} } },
+    types: { In: { p: { type: 'string', optional: true } } }, enums: {} };
+  const g = createCelGo(ir3, pascal);
+  const sc: Scope = { self: { go: 'x', type: { k: 'model', name: 'A' } }, input: { go: 'in', type: { k: 'model', name: 'In' } },
+    ...relScope({}, '', { relations: { prev: { aggregate: 'P', param: 'p', optional: true } } }) };
+  assert.equal(g.translate('!has(input.p) || !has(prev.x) || prev.x > self.n', sc).type.k, 'bool');
+  assert.equal(g.translate('has(input.p) && has(prev.x) && prev.x > self.n', sc).type.k, 'bool');
+  assert.throws(() => g.translate('!has(prev.x) || !has(input.p)', sc), /только под has\(input.p\)/);
+});
+
+test('пустой список в ветке ?: — тип по другой ветке', () => {
+  const ir4 = { aggregates: { A: { fields: { e: { type: 'string', optional: true } }, derived: {}, commands: {} } }, types: {}, enums: {} };
+  const g = createCelGo(ir4, pascal);
+  const sc: Scope = { self: { go: 'x', type: { k: 'model', name: 'A' } } };
+  const t = g.translate('has(self.e) ? [self.e] : []', sc);
+  assert.equal(g.goOf(t.type), '[]string');
+  assert.match(t.code, /return \[\]string\{\*?\(?\*x\.E\)?\}|return \[\]string\{\(\*x\.E\)\}/);
+  assert.equal(g.goOf(g.translate('self.e', sc, undefined, 'has(self.e)').type), 'string');
+});

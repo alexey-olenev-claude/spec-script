@@ -25,7 +25,7 @@ export type Branch = {
   to?: string;                                      // нет — статус не меняется (@keepStatus)
   emits: string[];
   invokes?: { relation: string; command: string; args?: Record<string, string> }[]; // вызовы команд связанных агрегатов по порядку, в той же транзакции
-  invokesEach?: { relation: string; command: string; args?: Record<string, string> }; // то же для каждого из @refs (в args — item)
+  invokesEach?: { relation: string; command: string; args?: Record<string, string>; when?: string }; // то же для каждого из @refs или @hasMany (в args и when — item)
   set?: Record<string, string>;                    // эффекты: поле self <- CEL (по состоянию до команды)
   creates?: Creates;
 };
@@ -67,7 +67,7 @@ export type Aggregate = {
   hasMany?: Record<string, { aggregate: string; field: string; list?: true }>;   // обратные связи (только чтение)
   read?: { none?: true; actors?: string[]; guards?: string[] };                 // чтение по id
 };
-export type NotifyRule = { event: string; when?: string; to: string; text: string; link?: string; key?: string; many?: boolean };
+export type NotifyRule = { event: string; when?: string; to: string; text: string; link?: string; key?: string; many?: boolean; opt?: boolean };
 export type IR = { aggregates: Record<string, Aggregate>; events?: Record<string, Dict>;
   notify?: NotifyRule[]; unnotify?: { event: string; when?: string; key: string }[];
   eventRelations?: Record<string, Record<string, { aggregate: string; field: string; optional?: boolean }>> };
@@ -83,7 +83,7 @@ export function agentParams(cmd: Command): string[] {
     ...(cmd.guards ?? []).map(g => g.expr),
     ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {}),
       ...Object.values(b.creates?.set ?? {}), b.creates?.id ?? '', (b.creates as any)?.when ?? '', ...(b.invokes ?? []).flatMap(i => [i.relation + '.', (i as any).when ?? '', ...Object.values(i.args ?? {})]),
-      ...Object.values(b.invokesEach?.args ?? {}), b.invokesEach ? b.invokesEach.relation + ' ' : '']),
+      ...Object.values(b.invokesEach?.args ?? {}), b.invokesEach?.when ?? '', b.invokesEach ? b.invokesEach.relation + ' ' : '']),
     cmd.factory?.id ?? '',
   ].join(' ');
   // параметр связи (@ref/@refs) используется, если выражения читают связь
@@ -134,6 +134,23 @@ export const ownerOf = (ir: IR, cmdName: string): string | undefined =>
   Object.entries(ir.aggregates).find(([, a]) => a.commands[cmdName])?.[0];
 export const viewOwnerOf = (ir: IR, view: string): string | undefined =>
   Object.entries(ir.aggregates).find(([, a]) => a.views?.[view])?.[0];
+
+// id созданного агрегата в сценарии без id в then.created — как в Go-тестах: по правилам модели (DerivedIDs, creates.id).
+// self — агрегат команды из given (с вычисляемыми полями); связи в выражении id — не вычислить: id нужен в then.created.
+export function createdIdOf(ir: IR, sc: CommandScenario, type: string, crType: string): string {
+  const cmd: any = ir.aggregates[type].commands[sc.when.command], F = !!cmd.factory;
+  const ctx: Dict = { input: sc.when.args, actor: { id: sc.when.as ?? '' } };
+  const agg = ir.aggregates[type];
+  const list = sc.given[type] ?? [];
+  const data = F ? undefined : (sc.when.on ? list.find(d => (d.id ?? instantiate(agg, d[agg.stateField], d).id) === sc.when.on) : list[0]);
+  const self = data ? withDerived(agg, instantiate(agg, data[agg.stateField], data)) : undefined;
+  const mainId: string = F ? (cmd.factory.id ? String(celValue(cmd.factory.id, ctx)) : `${type.toLowerCase()}-new`) : self!.id;
+  if (F && crType === type) return mainId;
+  const def = branchesOf(cmd).map((b: any) => b.creates).find((x: any) => x?.aggregate === crType);
+  if (!def?.id) return `${mainId}-r`;
+  try { return String(celValue(def.id, { ...ctx, self: F ? { id: mainId } : self })); }
+  catch { throw new Error(`id созданного ${crType} не вычислить по given (${def.id}) — укажите id в then.created`); }
+}
 
 // ---------- сценарии ----------
 

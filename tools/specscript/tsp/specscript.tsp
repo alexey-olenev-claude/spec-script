@@ -60,6 +60,8 @@ extern dec sampleFor(target: Model, state: EnumMember, value: valueof unknown);
  * (`@ref(SchoolTask, "school") schoolTaskId?: string`) — под has(self.schoolTaskId).
  * Связь по параметру годится и для invokes ("file.Detach"); необязательная — только в ветке, где when гарантирует
  * значение: has(...) условием через && (`when: "self.published && has(self.schoolTaskId)"`).
+ * Ссылка на агрегат своего вида (`@ref(Case, "previous") previousCaseId?: string` у Case) — тоже связь: другой агрегат
+ * того же вида, читается в той же транзакции. has() в цепочке && / || действует на все следующие операнды.
  */
 extern dec ref(target: ModelProperty, aggregate: Model, name: valueof string);
 
@@ -107,7 +109,7 @@ extern dec event(target: Model);
  * Уведомление участникам о событии: кому и о чём сообщить (правило бизнеса; тексты утверждает человек). Можно несколько.
  *   @notify(#{ to: "child.parentIds", text: "kid.name + ': сделано — ' + hw.title", link: "'/p/hw/' + event.homeworkId" })
  *   @event model StudentMarked { @ref(Homework, "hw") homeworkId: string; @ref(Child, "child") @ref(Account, "kid") childId: string; }
- * to — id участника (actor.id) или список id; text — текст; необязательные: when — условие, link — куда ведёт,
+ * to — id участника (actor.id), необязательное поле (нет значения — нет получателя) или список id; text — текст; необязательные: when — условие, link — куда ведёт,
  * key — ключ, по которому уведомление снимает @unnotify. Всё — CEL: event.<поле> — данные события, связи — агрегаты
  * по полям события с @ref (по состоянию ПОСЛЕ команды; необязательное поле — под has(event.<поле>)).
  * Уведомления пишутся в той же транзакции, что и изменения; участник читает свои — GET /notifications?after=<курсор>.
@@ -195,7 +197,8 @@ extern dec creates(target: Operation, aggregate: Model, state: EnumMember, opts:
 /**
  * Ветка команды. Ветки проверяются сверху вниз, срабатывает первая подходящая.
  * opts: { when?, to, emits, set?: { поле: CEL }, invokes?: "связь.Команда" | [{ command: "связь.Команда", args? }], args?: { параметр: CEL },
- *         invokesEach?: "связь.Команда", eachArgs?: { параметр: CEL с item — текущий агрегат },
+ *         invokesEach?: "связь.Команда" — по @refs или @hasMany, eachArgs?: { параметр: CEL с item — текущий агрегат },
+ *         eachWhen?: CEL с item — каким из них (остальные пропускаются),
  *         creates?: { aggregate, status, link?, backlink?, copy?, set?, id?, emits? } }
  * emits — события о самом агрегате, creates.emits — о созданном. Поля события заполняются по имени:
  * <агрегат>Id — ID, иначе поле агрегата после команды (в том числе вычисляемое), иначе параметр команды.
@@ -267,5 +270,5 @@ extern dec filter(target: Operation, expr: valueof string);
  */
 extern dec project(target: Operation, fields: valueof unknown);
 
-/** Порядок: поля агрегата по возрастанию, "-поле" — по убыванию. Последний ключ всегда id. */
+/** Порядок: поля агрегата по возрастанию, "-поле" — по убыванию; необязательное поле — пустые в конце. Последний ключ всегда id. */
 extern dec orderBy(target: Operation, ...fields: valueof string[]);

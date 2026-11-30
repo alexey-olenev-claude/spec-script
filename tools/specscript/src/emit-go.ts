@@ -6,8 +6,8 @@
 import { writeTemplates } from './templates.ts';
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { loadScenarios, branchesOf, ownerOf, viewOwnerOf, agentParams, celValue, errGo, type Dict } from './lib.ts';
-import { createCelGo, pascal, withInputs, relsOf, relScope, readScope, goEnum, eventScope, notifyRules, type Scope } from './cel-go.ts';
+import { loadScenarios, branchesOf, ownerOf, viewOwnerOf, agentParams, celValue, errGo, createdIdOf, type Dict } from './lib.ts';
+import { createCelGo, pascal, goName, withInputs, relsOf, relOrMany, relScope, readScope, goEnum, eventScope, notifyRules, type Scope } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { loadProfile, projectOf, RUNTIME } from './rel.ts';
 const MOD = projectOf().module;
@@ -44,7 +44,7 @@ function goType(f: Dict): string {
     case 'string': case 'plainDate': return f.optional ? '*string' : 'string';
     case 'int': return f.optional ? '*int64' : 'int64';
     case 'boolean': return f.optional ? '*bool' : 'bool';
-    case 'enum': return goEnum(ir, f.enum);
+    case 'enum': return (f.optional ? '*' : '') + goEnum(ir, f.enum);
     case 'list': return '[]' + goType(f.of);
     case 'model': return f.optional ? '*' + f.model : f.model;
     default:
@@ -67,7 +67,7 @@ const backFields = (agg: string): string[] => [...new Set(aggs.flatMap(([, a]) =
 {
   let s = `package domain\n\n`;
   // все значения enum ролей, если он — тип поля или параметра; иначе — роли из @by
-  const roles: string[] = ir.enums[ir.roleEnum] ?? ir.actors;
+  const roles: string[] = ir.enums[ir.roleEnum] ?? ir.roles ?? ir.actors;   // все значения enum ролей
   s += `// Role — роль участника (@by в модели${ir.enums[ir.roleEnum] ? `; enum ${ir.roleEnum}` : ''}).\ntype Role string\n\nconst (\n${roles.map((a: string) => `\tRole${a} Role = ${q(a)}`).join('\n')}\n)\n\n`;
   s += `// Actor — кто выполняет команду: роль и идентификатор (actor.id в CEL).\ntype Actor struct {\n\tRole Role\n\tID   string\n}\n\n`;
   s += `// Участники без идентификатора — когда правила модели не смотрят, кто именно выполняет.\nvar (\n${ir.actors.map((a: string) => `\tActor${a} = Actor{Role: Role${a}}`).join('\n')}\n)\n\n`;
@@ -178,19 +178,19 @@ if (NOTIFY) {
     for (const rn of R.rels) {
       const r = ir.eventRelations[e][rn], src = `ev.${pascal(r.field)}`;
       s += r.optional
-        ? `\t\t\tvar ${rn} *${r.aggregate}\n\t\t\tif ${src} != nil {\n\t\t\t\tr, err := st.${plural(r.aggregate)}().Get(ctx, *${src})\n\t\t\t\tif errors.Is(err, ${RT}.ErrNotFound) {\n\t\t\t\t\tcontinue\n\t\t\t\t}\n\t\t\t\tif err != nil {\n\t\t\t\t\treturn err\n\t\t\t\t}\n\t\t\t\t${rn} = r\n\t\t\t}\n`
-        : `\t\t\t${rn}, err := st.${plural(r.aggregate)}().Get(ctx, ${src})\n\t\t\tif errors.Is(err, ${RT}.ErrNotFound) {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tif err != nil {\n\t\t\t\treturn err\n\t\t\t}\n`;
+        ? `\t\t\tvar ${goName(rn)} *${r.aggregate}\n\t\t\tif ${src} != nil {\n\t\t\t\tr, err := st.${plural(r.aggregate)}().Get(ctx, *${src})\n\t\t\t\tif errors.Is(err, ${RT}.ErrNotFound) {\n\t\t\t\t\tcontinue\n\t\t\t\t}\n\t\t\t\tif err != nil {\n\t\t\t\t\treturn err\n\t\t\t\t}\n\t\t\t\t${goName(rn)} = r\n\t\t\t}\n`
+        : `\t\t\t${goName(rn)}, err := st.${plural(r.aggregate)}().Get(ctx, ${src})\n\t\t\tif errors.Is(err, ${RT}.ErrNotFound) {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tif err != nil {\n\t\t\t\treturn err\n\t\t\t}\n`;
     }
-    const str = (x: string | undefined) => (x ? cg.translate(x, sc).code : '""');
+    const str = (x: string | undefined, when?: string) => (x ? cg.translate(x, sc, undefined, when).code : '""');
     for (const w of R.withdraws) {
       s += `\t\t\t// снять: ${w.key}${w.when ? `, если ${w.when}` : ''}\n`;
-      const call = `if err := st.Notifications().Withdraw(ctx, []string{${str(w.key)}}); err != nil {\n\treturn err\n}\n`;
+      const call = `if err := st.Notifications().Withdraw(ctx, []string{${str(w.key, w.when)}}); err != nil {\n\treturn err\n}\n`;
       s += (w.when ? `if ${boolExpr(w.when, sc)} {\n${call.replace(/^/gm, '\t').trimEnd()}\n}\n` : call).split('\n').filter(Boolean).map(l => '\t\t\t' + l).join('\n') + '\n';
     }
     for (const n of R.notes) {
       s += `\t\t\t// кому: ${n.to}; текст: ${n.text}${n.when ? `; если ${n.when}` : ''}\n`;
-      const to = cg.translate(n.to, sc).code;
-      const call = `if err := st.Notifications().Add(ctx, ${RT}.Notes(${q(e)}, ${n.many ? to : `[]string{${to}}`}, ${str(n.text)}, ${str(n.link)}, ${str(n.key)})); err != nil {\n\treturn err\n}\n`;
+      const to = cg.translate(n.to, sc, undefined, n.when).code;
+      const call = `if err := st.Notifications().Add(ctx, ${RT}.Notes(${q(e)}, ${n.many ? to : n.opt ? `${RT}.Opt(${to})` : `[]string{${to}}`}, ${str(n.text, n.when)}, ${str(n.link, n.when)}, ${str(n.key, n.when)})); err != nil {\n\treturn err\n}\n`;
       s += (n.when ? `if ${boolExpr(n.when, sc)} {\n${call.replace(/^/gm, '\t').trimEnd()}\n}\n` : call).split('\n').filter(Boolean).map(l => '\t\t\t' + l).join('\n') + '\n';
     }
   }
@@ -250,18 +250,18 @@ for (const [name, a] of aggs) {
     s += `// ${cn}: ${F ? 'создаёт ' + name : c.from.join(', ')} → ${doc}.${c.internal ? ' Внутренняя команда.' : ''}${c.timer ? ' Запускается таймером.' : ''}${F ? ' Созданный — первый в Outcome.Created.' : ''}\n`;
     if (F) s += `func (s *Service) ${cn}(ctx context.Context, actor Actor, in ${cn}Input) (${RT}.Outcome, error) {\n` +
       `\tvar res ${RT}.Outcome\n\terr := s.uow.Do(ctx, func(st Store) error {\n` +
-      `\t\tout, err := s.${lower(cn)}(ctx, st, actor, in)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
+      `\t\tout, err := s.${goName(lower(cn))}(ctx, st, actor, in)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
       `\t\tres = *out\n${NOTIFY_CALL}\t\treturn st.Outbox().Add(ctx, out.Events)\n\t})\n\treturn res, err\n}\n\n`;
     else s += `func (s *Service) ${cn}(ctx context.Context, actor Actor, id string, in ${cn}Input, opts ...${RT}.CallOpt) (${RT}.Outcome, error) {\n` +
       `\tvar res ${RT}.Outcome\n` +
       `\terr := s.uow.Do(ctx, func(st Store) error {\n` +
       `\t\tx, err := ${repo(name)}.Get(ctx, id)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
       `\t\tif err := ${RT}.CheckVersion(x.Version, opts); err != nil {\n\t\t\treturn err\n\t\t}\n` +
-      `\t\tout, err := s.${lower(cn)}(ctx, st, actor, x, in)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
+      `\t\tout, err := s.${goName(lower(cn))}(ctx, st, actor, x, in)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
       `\t\tres = *out\n${NOTIFY_CALL}\t\treturn st.Outbox().Add(ctx, out.Events)\n\t})\n\treturn res, err\n}\n\n`;
 
     // внутренний метод: вся логика команды
-    s += `func (s *Service) ${lower(cn)}(ctx context.Context, st Store, actor Actor, ${F ? '' : `x *${name}, `}in ${cn}Input) (*${RT}.Outcome, error) {\n`;
+    s += `func (s *Service) ${goName(lower(cn))}(ctx context.Context, st Store, actor Actor, ${F ? '' : `x *${name}, `}in ${cn}Input) (*${RT}.Outcome, error) {\n`;
     s += `\tif !${RT}.OneOf(actor.Role, ${c.actors.map((x: string) => `Role${x}`).join(', ')}) {\n\t\treturn nil, ${RT}.ErrActorNotAllowed\n\t}\n`;
 
     // @trim, @lowerAscii: дальше in.<параметр> — нормализованный
@@ -300,27 +300,27 @@ for (const [name, a] of aggs) {
     const exprs = [...(c.guards ?? []).map((g: any) => g.expr),
       ...branchesOf(c).flatMap((b: any) => [b.when, b.creates?.id, b.creates?.when, ...Object.values(b.creates?.set ?? {}), ...Object.values(b.set ?? {})]),
       ...branchesOf(c).flatMap((b: any) => (b.invokes ?? []).flatMap((i: any) => [i.relation + '.', i.when ?? '', ...Object.values(i.args ?? {})])),
-      ...branchesOf(c).flatMap((b: any) => Object.values(b.invokesEach?.args ?? {}))].filter(Boolean).join(' ');
+      ...branchesOf(c).flatMap((b: any) => [...Object.values(b.invokesEach?.args ?? {}), b.invokesEach?.when ?? ''])].filter(Boolean).join(' ');
     // фабрика: self нет (агрегат создаётся), связи — по параметрам; creates видит self — новый агрегат после set
     const scope: Scope = { ...(F ? {} : selfScope), input: { go: 'in', type: { k: 'model', name: `${cn}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
     const rscope = F ? relScope({}, '', c) : relScope(a, name, c);
     for (const [rn, r] of Object.entries(F ? c.relations ?? {} : relsOf(a, c)) as [string, any][]) {
-      if (!rscope[rn] || !new RegExp(`\\b${rn}\\b`).test(exprs)) continue;
+      if (!rscope[rn] || !new RegExp(`(?<![.\\w])${rn}\\b`).test(exprs)) continue;
       scope[rn] = rscope[rn];
       const src = r.param ? `in.${pascal(r.param)}` : `x.${pascal(r.field!)}`;
       if (r.many) // @refs: список агрегатов (значения — для чтения в CEL)
-        s += `\t${rn} := make([]${r.aggregate}, 0, len(${src}))\n\tfor _, rid := range ${src} {\n\t\tr, err := ${repo(r.aggregate)}.Get(ctx, rid)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\t${rn} = append(${rn}, *r)\n\t}\n`;
+        s += `\t${goName(rn)} := make([]${r.aggregate}, 0, len(${src}))\n\tfor _, rid := range ${src} {\n\t\tr, err := ${repo(r.aggregate)}.Get(ctx, rid)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\t${goName(rn)} = append(${goName(rn)}, *r)\n\t}\n`;
       else if (r.optional) // необязательный @ref: без параметра — nil (в CEL — только под has())
-        s += `\tvar ${rn} *${r.aggregate}\n\tif ${src} != nil {\n\t\tr, err := ${repo(r.aggregate)}.Get(ctx, *${src})\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\t${rn} = r\n\t}\n`;
+        s += `\tvar ${goName(rn)} *${r.aggregate}\n\tif ${src} != nil {\n\t\tr, err := ${repo(r.aggregate)}.Get(ctx, *${src})\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\t${goName(rn)} = r\n\t}\n`;
       else
-        s += `\t${rn}, err := ${repo(r.aggregate)}.Get(ctx, ${src})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
+        s += `\t${goName(rn)}, err := ${repo(r.aggregate)}.Get(ctx, ${src})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
     }
     // @hasMany: агрегаты, которые ссылаются на этот (только чтение, по состоянию до команды, в той же транзакции)
     // переменная — имя связи само по себе, не поле (self.wishes, input.wishes — не она)
     if (!F) for (const [hn, h] of Object.entries<any>(a.hasMany ?? {})) {
       if (!new RegExp(`(?<![.\\w])${hn}\\b`).test(exprs)) continue;
       scope[hn] = { go: hn, type: { k: 'list', of: { k: 'model', name: h.aggregate } } };
-      s += `\t${hn}, err := ${repo(h.aggregate)}.By${pascal(h.field)}(ctx, x.ID) // @hasMany: ${h.aggregate}.${h.field}\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
+      s += `\t${goName(hn)}, err := ${repo(h.aggregate)}.By${pascal(h.field)}(ctx, x.ID) // @hasMany: ${h.aggregate}.${h.field}\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
     }
     for (const g of c.guards ?? []) s += `\t// ${g.expr}\n\tif !(${boolExpr(g.expr, scope)}) {\n\t\treturn nil, Err${g.error}\n\t}\n`;
     s += `\tout := &${RT}.Outcome{}\n\tvar created []func() error\n`;
@@ -337,8 +337,11 @@ for (const [name, a] of aggs) {
       let o = '';
       // invokesEach — по списку ДО команды (эффекты ниже могут его изменить), как и всё остальное в ветке
       if (b.invokesEach) {
-        const r = relsOf(a, c)[b.invokesEach.relation];
-        o += `${indent}eachIDs := slices.Clone(${r.param ? `in.${pascal(r.param)}` : `x.${pascal(r.field!)}`})\n`;
+        const r = relOrMany(a, c, b.invokesEach.relation)!;
+        // @hasMany: id тех, кто ссылается на этот агрегат (по порядку id)
+        if (r.hasMany) o += `${indent}eachList, err := ${repo(r.aggregate)}.By${pascal(r.hasMany.field)}(ctx, x.ID)\n${indent}if err != nil {\n${indent}\treturn nil, err\n${indent}}\n` +
+          `${indent}eachIDs := ${RT}.Map(eachList, func(e ${r.aggregate}) string { return e.ID })\n`;
+        else o += `${indent}eachIDs := slices.Clone(${r.param ? `in.${pascal(r.param)}` : `x.${pascal(r.field!)}`})\n`;
       }
       // эффекты: сначала все значения по состоянию ДО команды, присваивание — после
       const sets = Object.entries<string>(b.set ?? {});
@@ -398,7 +401,7 @@ for (const [name, a] of aggs) {
         if (!ir.aggregates[r.aggregate].commands[inv.command]) throw new Error(`нет команды ${r.aggregate}.${inv.command}`);
         const tp = ir.aggregates[r.aggregate].commands[inv.command].params;
         const argList = Object.entries<string>(inv.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, scope, cg.fromField(tp[p])).code}`).join(', ');
-        const call = `sub, err := s.${lower(inv.command)}(ctx, st, ActorSystem, ${inv.relation}, ${inv.command}Input{${argList}})\n`;
+        const call = `sub, err := s.${goName(lower(inv.command))}(ctx, st, ActorSystem, ${goName(inv.relation)}, ${inv.command}Input{${argList}})\n`;
         const body = `if err != nil {\n\treturn nil, err\n}\nout.Add(sub)\n`;
         // вызов по условию: условие — по состоянию до команды (значения set уже посчитаны выше, в self ещё не записаны)
         if (inv.when) o += `${indent}if ${whenOf(inv)} {\n${(call + body).split('\n').filter(Boolean).map(l => `${indent}\t${l}`).join('\n')}\n${indent}}\n`;
@@ -406,15 +409,16 @@ for (const [name, a] of aggs) {
           : (call + body).split('\n').filter(Boolean).map(l => indent + l).join('\n') + '\n';
       }
       if (b.invokesEach) {
-        const r = relsOf(a, c)[b.invokesEach.relation], T = r.aggregate;
+        const r = relOrMany(a, c, b.invokesEach.relation)!, T = r.aggregate;
         if (!ir.aggregates[T].commands[b.invokesEach.command]) throw new Error(`нет команды ${T}.${b.invokesEach.command}`);
         const src = 'eachIDs';
         const isc: Scope = { ...scope, item: { go: 'item', type: { k: 'model', name: T } } };
         const tp = ir.aggregates[T].commands[b.invokesEach.command].params;
         const argList = Object.entries<string>(b.invokesEach.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, isc, cg.fromField(tp[p])).code}`).join(', ');
         // каждый связанный агрегат — его собственной командой, в той же транзакции
-        o += `${indent}for _, rid := range ${src} {\n${indent}\titem, err := ${repo(T)}.Get(ctx, rid)\n${indent}\tif err != nil {\n${indent}\t\treturn nil, err\n${indent}\t}\n` +
-          `${indent}\tsub, err := s.${lower(b.invokesEach.command)}(ctx, st, ActorSystem, item, ${b.invokesEach.command}Input{${argList}})\n${indent}\tif err != nil {\n${indent}\t\treturn nil, err\n${indent}\t}\n${indent}\tout.Add(sub)\n${indent}}\n`;
+        const skip = b.invokesEach.when ? `${indent}\t// ${b.invokesEach.when}\n${indent}\tif !(${boolExpr(b.invokesEach.when, isc)}) {\n${indent}\t\tcontinue\n${indent}\t}\n` : '';
+        o += `${indent}for _, rid := range ${src} {\n${indent}\titem, err := ${repo(T)}.Get(ctx, rid)\n${indent}\tif err != nil {\n${indent}\t\treturn nil, err\n${indent}\t}\n` + skip +
+          `${indent}\tsub, err := s.${goName(lower(b.invokesEach.command))}(ctx, st, ActorSystem, item, ${b.invokesEach.command}Input{${argList}})\n${indent}\tif err != nil {\n${indent}\t\treturn nil, err\n${indent}\t}\n${indent}\tout.Add(sub)\n${indent}}\n`;
       }
       for (const em of branchEmissions(name, b)) if (!(em.created && b.creates?.when)) o += `${indent}out.Events = append(out.Events, ${eventLit(em.event, em.about, c, em.created ? 'n' : 'x')})\n`;
       return o;
@@ -440,20 +444,20 @@ for (const [name, a] of aggs) {
     const irs = readScope(a, name);
     let pre = '', per = '';
     for (const [rn, r] of Object.entries<any>(relsOf(a))) {
-      if (!irs[rn] || !new RegExp(`\\b${rn}\\b`).test(exprs)) continue;
+      if (!irs[rn] || !new RegExp(`(?<![.\\w])${rn}\\b`).test(exprs)) continue;
       scope[rn] = irs[rn];
       pre += `${t}${rn}Of := ${RT}.Cached(func(id string) (*${r.aggregate}, error) { return ${repo(r.aggregate)}.Get(ctx, id) })\n`;
       if (r.many)
-        per += `${t}${rn} := make([]${r.aggregate}, 0, len(x.${pascal(r.field)}))\n${t}for _, rid := range x.${pascal(r.field)} {\n${t}\tr, err := ${rn}Of(rid)\n${t}\tif err != nil {\n${t}\t\treturn err\n${t}\t}\n${t}\t${rn} = append(${rn}, *r)\n${t}}\n`;
+        per += `${t}${goName(rn)} := make([]${r.aggregate}, 0, len(x.${pascal(r.field)}))\n${t}for _, rid := range x.${pascal(r.field)} {\n${t}\tr, err := ${rn}Of(rid)\n${t}\tif err != nil {\n${t}\t\treturn err\n${t}\t}\n${t}\t${goName(rn)} = append(${goName(rn)}, *r)\n${t}}\n`;
       else if (r.optional) // необязательный @ref: без значения — nil (в CEL — только под has())
-        per += `${t}var ${rn} *${r.aggregate}\n${t}if x.${pascal(r.field)} != nil {\n${t}\tr, err := ${rn}Of(*x.${pascal(r.field)})\n${t}\tif err != nil {\n${t}\t\treturn err\n${t}\t}\n${t}\t${rn} = r\n${t}}\n`;
+        per += `${t}var ${goName(rn)} *${r.aggregate}\n${t}if x.${pascal(r.field)} != nil {\n${t}\tr, err := ${rn}Of(*x.${pascal(r.field)})\n${t}\tif err != nil {\n${t}\t\treturn err\n${t}\t}\n${t}\t${goName(rn)} = r\n${t}}\n`;
       else
-        per += `${t}${rn}, err := ${rn}Of(x.${pascal(r.field)})\n${t}if err != nil {\n${t}\treturn err\n${t}}\n`;
+        per += `${t}${goName(rn)}, err := ${rn}Of(x.${pascal(r.field)})\n${t}if err != nil {\n${t}\treturn err\n${t}}\n`;
     }
     for (const [hn, h] of Object.entries<any>(a.hasMany ?? {})) {
       if (!new RegExp(`(?<![.\\w])${hn}\\b`).test(exprs)) continue;
       scope[hn] = irs[hn];
-      per += `${t}${hn}, err := ${repo(h.aggregate)}.By${pascal(h.field)}(ctx, x.ID) // @hasMany: ${h.aggregate}.${h.field}\n${t}if err != nil {\n${t}\treturn err\n${t}}\n`;
+      per += `${t}${goName(hn)}, err := ${repo(h.aggregate)}.By${pascal(h.field)}(ctx, x.ID) // @hasMany: ${h.aggregate}.${h.field}\n${t}if err != nil {\n${t}\treturn err\n${t}}\n`;
     }
     return { pre, per, scope };
   };
@@ -533,13 +537,13 @@ for (const [name, a] of aggs) {
     const gscope: Scope = { ...base };
     const prs = relScope({}, '', v);
     for (const [rn, r] of Object.entries<any>(v.relations ?? {})) {
-      if (!new RegExp(`\\b${rn}\\b`).test(gexprs)) continue;
+      if (!new RegExp(`(?<![.\\w])${rn}\\b`).test(gexprs)) continue;
       gscope[rn] = prs[rn];
       const src = `in.${pascal(r.param)}`;
       if (r.many)
-        s += `\t\t${rn} := make([]${r.aggregate}, 0, len(${src}))\n\t\tfor _, rid := range ${src} {\n\t\t\tr, err := ${repo(r.aggregate)}.Get(ctx, rid)\n\t\t\tif err != nil {\n\t\t\t\treturn err\n\t\t\t}\n\t\t\t${rn} = append(${rn}, *r)\n\t\t}\n`;
+        s += `\t\t${goName(rn)} := make([]${r.aggregate}, 0, len(${src}))\n\t\tfor _, rid := range ${src} {\n\t\t\tr, err := ${repo(r.aggregate)}.Get(ctx, rid)\n\t\t\tif err != nil {\n\t\t\t\treturn err\n\t\t\t}\n\t\t\t${goName(rn)} = append(${goName(rn)}, *r)\n\t\t}\n`;
       else
-        s += `\t\t${rn}, err := ${repo(r.aggregate)}.Get(ctx, ${src})\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n`;
+        s += `\t\t${goName(rn)}, err := ${repo(r.aggregate)}.Get(ctx, ${src})\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n`;
     }
     for (const g of v.guards ?? []) s += `\t\t// ${g.expr}\n\t\tif !(${boolExpr(g.expr, gscope)}) {\n\t\t\treturn Err${g.error}\n\t\t}\n`;
     s += `\t\txs, err := ${repo(name)}.${vn}(ctx, in)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n`;
@@ -554,7 +558,8 @@ for (const [name, a] of aggs) {
     } else s += `\t\tpicked = xs\n`;
     const cmpOf = (f: string, x: string, y: string) => a.fields[f].type === 'boolean' ? `${RT}.CompareBool(${x}.${pascal(f)}, ${y}.${pascal(f)})` : `cmp.Compare(${x}.${pascal(f)}, ${y}.${pascal(f)})`;
     s += `\t\tslices.SortFunc(picked, func(a, b *${T}) int {\n`;
-    for (const o of v.order) s += `\t\t\tif c := ${o.desc ? cmpOf(o.field, 'b', 'a') : cmpOf(o.field, 'a', 'b')}; c != 0 {\n\t\t\t\treturn c\n\t\t\t}\n`;
+    // необязательное поле: пустые — в конце (и при обратном порядке)
+    for (const o of v.order) s += `\t\t\tif c := ${a.fields[o.field].optional ? `${RT}.CompareOpt(a.${pascal(o.field)}, b.${pascal(o.field)}, ${!!o.desc})` : o.desc ? cmpOf(o.field, 'b', 'a') : cmpOf(o.field, 'a', 'b')}; c != 0 {\n\t\t\t\treturn c\n\t\t\t}\n`;
     s += `\t\t\treturn cmp.Compare(a.ID, b.ID)\n\t\t})\n`;
     if (P) {
       // проекция: поля по агрегату после фильтра и порядка
@@ -641,7 +646,7 @@ for (const [name, a] of aggs) {
       if (sc.read) {
         for (const [t, list] of Object.entries(sc.given)) list.forEach((data, i) => {
           const { [statusOf(t)]: st, ...rest } = data;
-          const v = lower(t) + (i ? i + 1 : '');
+          const v = goName(lower(t) + (i ? i + 1 : ''));
           s += `\t${v} := domain.Sample${t}(domain.${enumConst(enumOf(t), st)})\n`;
           if (Object.keys(rest).length) s += `\th.patch(${v}, ${bq(JSON.stringify(rest))})\n`;
           s += `\th.st.Put${t}(${v})\n`;
@@ -658,7 +663,7 @@ for (const [name, a] of aggs) {
       if (sc.query) {
         for (const [t, list] of Object.entries(sc.given)) list.forEach((data, i) => {
           const { [statusOf(t)]: st, ...rest } = data;
-          const v = lower(t) + (i ? i + 1 : '');
+          const v = goName(lower(t) + (i ? i + 1 : ''));
           s += `\t${v} := domain.Sample${t}(domain.${enumConst(enumOf(t), st)})\n`;
           if (Object.keys(rest).length) s += `\th.patch(${v}, ${bq(JSON.stringify(rest))})\n`;
           s += `\th.st.Put${t}(${v})\n`;
@@ -691,7 +696,7 @@ for (const [name, a] of aggs) {
       const vars: Record<string, { v: string; id: string }[]> = {};
       for (const [t, list] of Object.entries(sc.given)) list.forEach((data, i) => {
         const { [statusOf(t)]: st, ...rest } = data;
-        const v = lower(t) + (i ? i + 1 : '');
+        const v = goName(lower(t) + (i ? i + 1 : ''));
         (vars[t] ??= []).push({ v, id: data.id ?? ir.aggregates[t].examples?.[st]?.id ?? ir.aggregates[t].examples?.base?.id });
         s += `\t${v} := domain.Sample${t}(domain.${enumConst(enumOf(t), st)})\n`;
         if (Object.keys(rest).length) s += `\th.patch(${v}, ${bq(JSON.stringify(rest))})\n`;
@@ -722,22 +727,15 @@ for (const [name, a] of aggs) {
       else {
         s += `\th.ok(err)\n`;
         for (const [t, list] of Object.entries(sc.then.states)) list.forEach((data, i) => {
-          const ref = data.id ? q(data.id) : `${vars[t]?.[i]?.v ?? lower(t)}.ID`;
+          const ref = data.id ? q(data.id) : `${vars[t]?.[i]?.v ?? goName(lower(t))}.ID`;
           s += `\th.expect(h.st.${t}(${ref}), ${bq(JSON.stringify(data))})\n`;
           if (http) s += `\th.view(h.st.${t}(${ref}), ${bq(JSON.stringify(data))})\n`;
         });
         // id созданных — по тем же правилам, что в модели (DerivedIDs, id: CEL); указан в then.created — он
-        const ctxCel = { input: sc.when.args, actor: { id: sc.when.as ?? '' } };
-        const mainId = F ? (cmdIR.factory.id ? String(celValue(cmdIR.factory.id, ctxCel)) : `${type.toLowerCase()}-new`) : tv!.id;
         for (const cr of sc.then.created) {
           let cid: string;
           if (cr.data.id) cid = String(cr.data.id);
-          else if (F && cr.type === type) cid = mainId;
-          else {
-            const def = branchesOf(cmdIR).map((b: any) => b.creates).find((x: any) => x?.aggregate === cr.type);
-            try { cid = def?.id ? String(celValue(def.id, { ...ctxCel, self: { id: mainId } })) : `${mainId}-r`; }
-            catch { throw new Error(`${sc.id}: id созданного ${cr.type} не вычислить — укажите id в then.created`); }
-          }
+          else try { cid = createdIdOf(ir, sc, type, cr.type); } catch (e: any) { throw new Error(`${sc.id}: ${e.message}`); }
           s += `\th.expect(h.st.${cr.type}(${q(cid)}), ${bq(JSON.stringify(cr.data))})\n`;
           if (http && routeOf(routes, sc.when.command)?.creates === cr.type && sc.when.actor !== SYSTEM)
             s += `\th.createdAt(${q(routes.bases[cr.type] + '/' + cid)})\n`;

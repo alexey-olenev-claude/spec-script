@@ -240,9 +240,10 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
         parts.push(`вызывает: ${rel ? `[${cmdL(rel.aggregate, inv.command)}](#${id(inv.command)})${whom}` : `${inv.relation}.${inv.command}`}${inv.when ? ` — если ${celText(inv.when, cctx)}` : ''}`);
       }
       if (b.invokesEach) {
-        const rel = { ...(a.relations ?? {}), ...(c.relations ?? {}) }[b.invokesEach.relation];
-        const what = rel?.param ? `*${L(`${name}.${cn}.${rel.param}`, rel.param)}*` : rel ? `\`${fieldL(name, rel.field)}\`` : b.invokesEach.relation;
-        parts.push(`для каждого из ${what}: ${rel ? `[${cmdL(rel.aggregate, b.invokesEach.command)}](#${id(b.invokesEach.command)})` : b.invokesEach.command}`);
+        const hm = a.hasMany?.[b.invokesEach.relation];
+        const rel = { ...(a.relations ?? {}), ...(c.relations ?? {}) }[b.invokesEach.relation] ?? (hm ? { aggregate: hm.aggregate } : undefined);
+        const what = rel?.param ? `*${L(`${name}.${cn}.${rel.param}`, rel.param)}*` : hm ? `\`${L(`${name}.${b.invokesEach.relation}`, b.invokesEach.relation)}\`` : rel ? `\`${fieldL(name, rel.field)}\`` : b.invokesEach.relation;
+        parts.push(`для каждого из ${what}${b.invokesEach.when ? `, где ${celText(b.invokesEach.when, { ...cctx, item: rel?.aggregate })}` : ''}: ${rel ? `[${cmdL(rel.aggregate, b.invokesEach.command)}](#${id(b.invokesEach.command)})` : b.invokesEach.command}`);
       }
       return parts;
     };

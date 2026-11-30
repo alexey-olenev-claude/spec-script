@@ -3,6 +3,7 @@
 package specrt
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -238,6 +239,21 @@ func CompareBool(a, b bool) int {
 		return -1
 	}
 	return 1
+}
+
+// CompareOpt — порядок для @orderBy по необязательному полю: пустые — в конце, и при обратном порядке тоже.
+func CompareOpt[T cmp.Ordered](a, b *T, desc bool) int {
+	switch {
+	case a == nil && b == nil:
+		return 0
+	case a == nil:
+		return 1
+	case b == nil:
+		return -1
+	case desc:
+		return cmp.Compare(*b, *a)
+	}
+	return cmp.Compare(*a, *b)
 }
 
 // ---------- строки (CEL) ----------

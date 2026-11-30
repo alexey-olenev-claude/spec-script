@@ -5,10 +5,10 @@ import { readdirSync } from 'node:fs';
 import {
   loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
   type Aggregate, type Dict, type Scenario, type QueryScenario, type ReadScenario,
-  NORMALIZE,
+  NORMALIZE, createdIdOf,
 } from './lib.ts';
 import { eventSource } from './events.ts';
-import { notifyRules } from './cel-go.ts';
+import { notifyRules, relOrMany } from './cel-go.ts';
 
 // по умолчанию — все spec/*.scenarios.yaml; можно передать конкретные файлы
 const irPath = 'out/model.ir.json'; // собирается из tsp/ командой npm run ir
@@ -43,14 +43,14 @@ const relIds = (r: any, self: Dict, input: Dict): string[] => {
   return r.many ? [...(v ?? [])] : v != null ? [v] : [];
 };
 
-// контекст CEL: self + связанные агрегаты по имени связи (ссылка на свой тип — не контекст)
+// контекст CEL: self + связанные агрегаты по имени связи (и своего вида — другой агрегат того же вида)
 const ctx = (agg: Aggregate, self: Dict, world: World, cmd?: any, input: Dict = {}): Dict => {
   const out: Dict = { self: withDerived(agg, self) };
   for (const [name, r] of Object.entries(relsOf(agg, cmd))) {
     const target = ir.aggregates[r.aggregate];
     const found = relIds(r, self, input).map(id => world[r.aggregate]?.[id]).filter(Boolean).map(s => withDerived(target, s!));
     if (r.many) out[name] = found;
-    else if ((r.param || target !== agg) && found.length) out[name] = found[0];
+    else if (found.length) out[name] = found[0];
   }
   return out;
 };
@@ -157,7 +157,7 @@ function uniqueError(world: World, created: Created[]): string | undefined {
 function cmdExprs(cmd: any): string {
   return [...(cmd.guards ?? []).map((g: any) => g.expr),
     ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {}), ...Object.values(b.creates?.set ?? {}), b.creates?.id ?? '', (b.creates as any)?.when ?? '',
-      ...(b.invokes ?? []).flatMap(i => [i.relation + '.', ...Object.values(i.args ?? {})]), ...Object.values(b.invokesEach?.args ?? {}),
+      ...(b.invokes ?? []).flatMap(i => [i.relation + '.', ...Object.values(i.args ?? {})]), ...Object.values(b.invokesEach?.args ?? {}), (b.invokesEach as any)?.when ?? '',
       b.invokesEach ? b.invokesEach.relation + ' ' : ''])].join(' ');
 }
 
@@ -202,7 +202,7 @@ function run(world: World, type: string, id: string | undefined, cmdName: string
     // связанный агрегат нужен, только если на него ссылаются выражения команды (как в Go: загружается только тогда)
     // по параметру — нет агрегата с таким id: NotFound, как в Go; по полю — неполный given
     for (const [name, r] of Object.entries(relsOf(agg, cmd)))
-      if ((r.many || r.param || r.aggregate !== type) && new RegExp(`\\b${name}\\b`).test(exprs))
+      if (new RegExp(`(?<![.\\w])${name}\\b`).test(exprs))
         for (const rid of relIds(r, state, input))
           if (!world[r.aggregate]?.[rid]) return { error: r.param ? 'NotFound' : `в given нет ${r.aggregate} ${rid} (нужен связи «${name}»)` };
     c = { ...ctx(agg, state, world, cmd, input), input, actor };
@@ -254,10 +254,14 @@ function run(world: World, type: string, id: string | undefined, cmdName: string
     cells.push(...sub.cells);
   }
   if (branch.invokesEach) {
-    // каждый из @refs — его собственной командой, по очереди, в той же транзакции
-    const r = relsOf(agg, cmd)[branch.invokesEach.relation];
-    for (const rid of relIds(r, state, input)) {
+    // каждый из @refs или @hasMany — его собственной командой, по очереди, в той же транзакции; eachWhen — каким из них
+    const r = relOrMany(agg, cmd, branch.invokesEach.relation)!;
+    const ids = r.hasMany ? Object.values(world[r.aggregate] ?? {})
+      .filter(x => (r.hasMany!.list ? (x[r.hasMany!.field] ?? []).includes(state.id) : x[r.hasMany!.field] === state.id))
+      .map(x => x.id as string).sort((p, q) => cmpVal(p, q)) : relIds(r, state, input);
+    for (const rid of ids) {
       const item = withDerived(ir.aggregates[r.aggregate], next[r.aggregate][rid]);
+      if ((branch.invokesEach as any).when && !cel((branch.invokesEach as any).when, { ...c, item })) continue;
       const subArgs = Object.fromEntries(Object.entries(branch.invokesEach.args ?? {}).map(([p, e]) => [p, celValue(e, { ...c, item })]));
       const sub = run(next, r.aggregate, rid, branch.invokesEach.command, subArgs);
       if (!('world' in sub)) return sub;
@@ -317,7 +321,11 @@ function notesOf(events: Ev[], world: World, created: Created[]): { error: strin
     for (const n of R.notes) {
       if (n.when && !cel(n.when, c)) continue;
       fired.push(`notify#${ir.notify!.indexOf(n)}`);
-      const to = celValue(n.to, c), text = String(celValue(n.text, c));
+      // необязательный получатель (to — поле?): нет значения — нет получателя
+      let to: unknown;
+      try { to = celValue(n.to, c); } catch (e: any) { if (n.opt && /No such key/.test(String(e?.message))) continue; throw e; }
+      if (to == null) continue;
+      const text = String(celValue(n.text, c));
       const link = n.link ? String(celValue(n.link, c)) : '', key = n.key ? String(celValue(n.key, c)) : '';
       for (const id of [...new Set((Array.isArray(to) ? to : [to]) as string[])]) if (id) notes.push({ to: id, text, link, key, event: e.name });
     }
@@ -333,7 +341,11 @@ const coveredViewErrors = new Set<string>(); // "Type.View:Error"
 const cmpVal = (a: any, b: any) => (a === b ? 0 : a < b ? -1 : 1);
 function order(list: Dict[], keys: { field: string; desc?: boolean }[]): Dict[] {
   return [...list].sort((a, b) => {
-    for (const k of keys) { const c = cmpVal(a[k.field], b[k.field]); if (c) return k.desc ? -c : c; }
+    for (const k of keys) {
+      const x = a[k.field], y = b[k.field];
+      if (x == null || y == null) { if (x == null && y == null) continue; return x == null ? 1 : -1; }   // пустые — в конце
+      const c = cmpVal(x, y); if (c) return k.desc ? -c : c;
+    }
     return cmpVal(a.id, b.id);
   });
 }
@@ -343,7 +355,7 @@ function order(list: Dict[], keys: { field: string; desc?: boolean }[]): Dict[] 
 function readCtx(type: string, self: Dict, world: World, exprs: string): { error: string } | { ctx: Dict } {
   const agg = ir.aggregates[type];
   for (const [name, r] of Object.entries(relsOf(agg)))
-    if ((r.many || r.aggregate !== type) && new RegExp(`\\b${name}\\b`).test(exprs))
+    if (new RegExp(`(?<![.\\w])${name}\\b`).test(exprs))
       for (const rid of relIds(r, self, {}))
         if (!world[r.aggregate]?.[rid]) return { error: `в given нет ${r.aggregate} ${rid} (нужен связи «${name}» у ${type} ${self.id})` };
   const c = ctx(agg, self, world);
@@ -485,6 +497,15 @@ function formalFields(cmd: any, agg: Aggregate, args: Dict) {
 }
 const hasAgentEffects = (cmd: any) => agentParams(cmd).length > 0;
 
+// id сценария — один на проект: по нему тест Go и якорь в out/scenarios.md
+{
+  const seenId = new Map<string, string>();
+  for (const file of files) for (const sc of file.scenarios) {
+    if (seenId.has(sc.id)) fail(sc.id, `id уже есть в ${seenId.get(sc.id)} — id сценария уникален во всех spec/*.scenarios.yaml`);
+    else seenId.set(sc.id, file.path);
+  }
+}
+
 for (const file of files) {
 console.log(`\nСценарии: ${file.path}\n`);
 for (const sc of file.scenarios) {
@@ -553,6 +574,13 @@ function checkScenario(sc: any, file: any) {
             fail(sc.id, `then: ${name}.${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(got[k])}`);
       });
       for (const m of out.created) if (!sc.then.created.some(x => x.type === m.type)) fail(sc.id, `команда создаёт ${m.type}, но в then.created его нет`);
+      // id созданного без id в then.created — Go-тест вычислит его так же; не вычислить — ошибка здесь, а не в gen
+      for (const x of sc.then.created) if (!x.data.id) {
+        try {
+          const want = createdIdOf(ir, sc, type, x.type), m = out.created.find(y => y.type === x.type);
+          if (m && m.state.id !== want) fail(sc.id, `then.created: id созданного ${x.type} — ${m.state.id}, а Go-тест ищет ${want}: укажите id в then.created`);
+        } catch (e: any) { fail(sc.id, `then.created: ${e.message}`); }
+      }
       for (const x of sc.then.created) {
         const m = out.created.find(y => y.type === x.type);
         if (!m) { fail(sc.id, `в then.created есть ${x.type}, но команда его не создаёт`); continue; }

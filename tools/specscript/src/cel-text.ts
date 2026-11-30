@@ -10,7 +10,7 @@ import { parse } from '@marcbachmann/cel-js';
 
 // view — cmd это представление; guard — проверка представления (связи — по параметрам, self нет)
 import { eventFieldLabel } from './labels.ts';
-export type CelCtx = { ir: any; agg: string; cmd?: string; view?: boolean; guard?: boolean; raw?: boolean; event?: string };   // event — выражение уведомления (@notify): event.<поле> и связи события   // raw — само определение @rule: не сворачивать в название
+export type CelCtx = { ir: any; agg: string; cmd?: string; view?: boolean; guard?: boolean; raw?: boolean; event?: string; item?: string };   // item — агрегат элемента invokesEach (eachWhen, args)   // event — выражение уведомления (@notify): event.<поле> и связи события   // raw — само определение @rule: не сворачивать в название
 type Ty = { type?: string; enum?: string; of?: Ty; model?: string } | undefined;
 
 const OPS: Record<string, string> = { '==': '=', '!=': '≠', '<': '<', '<=': '≤', '>': '>', '>=': '≥', '+': '+', '-': '−', '*': '×', '/': '÷', '%': 'mod' };
@@ -47,6 +47,7 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
     if (name === 'self') return { model: ctx?.agg, text: '' };
     if (name === 'input') return { text: '', input: true };
     if (name === 'actor') return { text: '' };
+    if (name === 'item' && ctx?.item) return { model: ctx.item, text: labelOf(ir, ctx.item, ctx.item).toLowerCase() };
     if (ctx?.event) {
       if (name === 'event') return { model: `event:${ctx.event}`, text: '' };
       const er = ir?.eventRelations?.[ctx.event]?.[name];

@@ -7,7 +7,7 @@
 
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { createCelGo, pascal, withInputs, goEnum, type T } from './cel-go.ts';
+import { createCelGo, pascal, goName, withInputs, goEnum, type T } from './cel-go.ts';
 import { branchesOf } from './lib.ts';
 import { loadProfile, projectOf, RUNTIME } from './rel.ts';
 const PROJECT = projectOf();
@@ -56,8 +56,8 @@ function viewType(f: any): string {
 function toView(f: any, v: string): string {
   switch (f.type) {
     case 'enum':
-      if (f.optional) throw new Error('HTTP: необязательный enum в представлении не поддержан');
-      return `string(${v})`;
+      // необязательное: нет значения — null
+      return f.optional ? `func() *string { if ${v} == nil { return nil }; s := string(*${v}); return &s }()` : `string(${v})`;
     case 'model':
       return f.optional ? `func() *${view(f.model)} { if ${v} == nil { return nil }; r := ${viewFn(f.model)}(*${v}); return &r }()` : `${viewFn(f.model)}(${v})`;
     case 'list': {
@@ -133,13 +133,13 @@ for (const r of routes.commands) {
     const P = pascal(n), conv = (v: string) => (f.type === 'enum' ? `domain.${goEnum(ir, f.enum)}(${v})`
       : f.type === 'list' && f.of.type === 'enum' ? `specrt.Map(${v}, func(s string) domain.${goEnum(ir, f.of.enum)} { return domain.${goEnum(ir, f.of.enum)}(s) })` : v);
     if (f.optional) {
-      if (f.type === 'enum') throw new Error('HTTP: необязательный параметр-enum не поддержан');
-      dto += `\tin.${P} = r.${P}\n`;
+      if (f.type === 'enum') dto += `\tif r.${P} != nil {\n\t\tv := domain.${goEnum(ir, f.enum)}(*r.${P})\n\t\tin.${P} = &v\n\t}\n`;
+      else dto += `\tin.${P} = r.${P}\n`;
       if (f.type === 'plainDate') dto += `\tif in.${P} != nil {\n\t\tif err = specrt.Date(${q(n)}, *in.${P}); err != nil {\n\t\t\treturn in, err\n\t\t}\n\t}\n`;
     } else if (f.type === 'boolean') {
       dto += `\tin.${P} = specrt.Deref(r.${P}) // нет поля — false\n`;
     } else {
-      dto += `\t${lower(P)}, err := specrt.Required(${q(n)}, r.${P})\n\tif err != nil {\n\t\treturn in, err\n\t}\n\tin.${P} = ${conv(lower(P))}\n`;
+      dto += `\t${goName(lower(P))}, err := specrt.Required(${q(n)}, r.${P})\n\tif err != nil {\n\t\treturn in, err\n\t}\n\tin.${P} = ${conv(goName(lower(P)))}\n`;
       if (f.type === 'plainDate') dto += `\tif err = specrt.Date(${q(n)}, in.${P}); err != nil {\n\t\treturn in, err\n\t}\n`;
     }
   }
@@ -161,13 +161,13 @@ for (const r of routes.views) {
   const v = ir.aggregates[r.agg].views[r.view];
   dto += `// view${r.view}Input — параметры GET ${r.path}.\nfunc view${r.view}Input(q *specrt.QueryParams) (in domain.${r.view}Input, err error) {\n`;
   for (const [n, f] of Object.entries<any>(v.params)) {
-    const P = pascal(n), tmp = lower(P);
+    const P = pascal(n), tmp = goName(lower(P));
     if (f.type === 'boolean') { dto += `\tif in.${P}, err = q.Bool(${q(n)}); err != nil {\n\t\treturn in, err\n\t}\n`; continue; }
     const getter = f.type === 'int' ? 'Int' : ['string', 'plainDate', 'enum'].includes(f.type) || String(f.type).startsWith('ref:') ? 'String' : undefined;
     if (!getter) throw new Error(`HTTP: параметр ${r.view}.${n} типа ${f.type} не поддержан в строке запроса`);
-    if (f.optional && f.type === 'enum') throw new Error('HTTP: необязательный параметр-enum не поддержан');
     dto += `\t${tmp}, err := q.${getter}(${q(n)})\n\tif err != nil {\n\t\treturn in, err\n\t}\n`;
-    if (f.optional) dto += `\tin.${P} = ${tmp}\n`;
+    if (f.optional && f.type === 'enum') dto += `\tif ${tmp} != nil {\n\t\tv := domain.${goEnum(ir, f.enum)}(*${tmp})\n\t\tin.${P} = &v\n\t}\n`;
+    else if (f.optional) dto += `\tin.${P} = ${tmp}\n`;
     else dto += `\tif ${tmp} == nil {\n\t\treturn in, &specrt.InputError{Field: ${q(n)}, Detail: "обязательный параметр"}\n\t}\n\tin.${P} = ${f.type === 'enum' ? `domain.${goEnum(ir, f.enum)}(*${tmp})` : `*${tmp}`}\n`;
     if (f.type === 'plainDate') dto += f.optional
       ? `\tif in.${P} != nil {\n\t\tif err = specrt.Date(${q(n)}, *in.${P}); err != nil {\n\t\t\treturn in, err\n\t\t}\n\t}\n`

@@ -233,7 +233,14 @@ export function planApi(old: any, cur: any): { breaking: string[]; compatible: s
       for (const [id, x] of olds) {
         const y = news.get(id);
         if (!y) { breaking.push(`${k(x)} удалён`); continue; }
-        if (JSON.stringify(x.schema) !== JSON.stringify(y.schema)) breaking.push(`${k(x)}: тип изменился`);
+        // входной параметр: новые допустимые значения перечисления старых клиентов не ломают (X-Actor с новой ролью)
+        const noEnum = (s: any) => JSON.stringify({ ...s, enum: undefined });
+        const widened = Array.isArray(x.schema?.enum) && Array.isArray(y.schema?.enum) && noEnum(x.schema) === noEnum(y.schema)
+          && x.schema.enum.every((v: any) => y.schema.enum.includes(v));
+        if (widened && y.schema.enum.length === x.schema.enum.length) { /* те же значения в другом порядке — не изменение */ }
+        else if (widened && JSON.stringify(x.schema) !== JSON.stringify(y.schema))
+          compatible.push(`${k(x)}: новые значения ${y.schema.enum.filter((v: any) => !x.schema.enum.includes(v)).join(', ')}`);
+        else if (JSON.stringify(x.schema) !== JSON.stringify(y.schema)) breaking.push(`${k(x)}: тип изменился`);
         if (!x.required && y.required) breaking.push(`${k(x)}: стал обязательным`);
         if (x.required && !y.required) compatible.push(`${k(x)}: стал необязательным`);
       }

@@ -292,7 +292,14 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
     const nid = cr.id ? String(celValue(cr.id, cc)) : `${state.id}-r`;
     // как в Go: нулевые значения, затем копия, ссылка, set (не образец)
     const s: Dict = { ...zeroState(target), ...structuredClone(copied), id: nid, [target.stateField]: cr.status, ...(cr.link ? { [cr.link]: state.id } : {}) };
-    for (const [k, e] of Object.entries(cr.set ?? {})) { const v = celValue(e, cc); if (v == null) delete s[k]; else s[k] = v; }   // null — поля нет
+    // необязательное поле из необязательного значения (self.executorId без значения) — поля нет, как nil в Go
+    for (const [k, e] of Object.entries(cr.set ?? {})) {
+      let v: unknown;
+      try { v = celValue(e, cc); } catch (err: any) {
+        if (target.fields[k]?.optional && /^[\w.]+$/.test(e) && /No such key/.test(String(err?.message))) v = undefined; else throw err;
+      }
+      if (v == null) delete s[k]; else s[k] = v;   // null — поля нет
+    }
     if (!factory) for (const [k, v] of Object.entries(args)) if (target.fields[k]) s[k] = v;
     if (cr.backlink) me[cr.backlink] = s.id;
     if (next[cr.aggregate]?.[nid] || (cr.aggregate === type && nid === id)) return { error: 'AlreadyExists' };
@@ -528,8 +535,11 @@ for (const sc of file.scenarios) {
   try { checkScenario(sc, file); } catch (e: any) {
     // ошибка вычисления в модели (параметра нет в сценарии, не то значение) — ошибка этого сценария, остальные проверяются
     const key = /No such key: (\w+)/.exec(String(e?.message ?? e))?.[1];
-    const cmd = (sc as any).when?.command;
-    fail(sc.id, key && cmd ? `у команды ${cmd} в сценарии нет параметра ${key} (необязательный — в модели через has(input.${key}))`
+    const cmd = (sc as any).when?.command, owner = cmd ? ownerOf(ir, cmd) : undefined;
+    const isParam = !!(key && owner && (ir.aggregates[owner].commands[cmd] as any).params?.[key]);
+    // параметр команды — одно; поле агрегата без значения (self.<поле>, связь) — другое
+    fail(sc.id, key && isParam ? `у команды ${cmd} в сценарии нет параметра ${key} (необязательный — в модели через has(input.${key}))`
+      : key ? `нет значения «${key}» (необязательное поле — в модели через has(….${key}))`
       : `ошибка вычисления: ${String(e?.message ?? e).split('\n')[0]}`);
   }
   if (errors === before) console.log(`  ✔ ${sc.id}`);

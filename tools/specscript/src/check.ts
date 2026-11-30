@@ -8,7 +8,7 @@ import {
   NORMALIZE, createdIdOf, NoWorkCalendarError, setWorkCalendar,
 } from './lib.ts';
 import { eventSource } from './events.ts';
-import { notifyRules, relOrMany } from './cel-go.ts';
+import { notifyRules, relOrMany, mentions, hasNotify } from './cel-go.ts';
 
 // по умолчанию — все spec/*.scenarios.yaml; можно передать конкретные файлы
 const irPath = 'out/model.ir.json'; // собирается из tsp/ командой npm run ir
@@ -42,6 +42,11 @@ const relIds = (r: any, self: Dict, input: Dict): string[] => {
   const v = r.param ? input[r.param] : self[r.field];
   return r.many ? [...(v ?? [])] : v != null ? [v] : [];
 };
+
+// @hasMany: агрегаты, которые ссылаются на этот (поле — id или список id), по порядку id — как в Go
+const backRefs = (world: World, h: { aggregate: string; field: string; list?: boolean }, id: string): Dict[] =>
+  Object.values(world[h.aggregate] ?? {}).filter(x => (h.list ? (x[h.field] ?? []).includes(id) : x[h.field] === id))
+    .sort((a, b) => (a.id === b.id ? 0 : a.id < b.id ? -1 : 1));
 
 // контекст CEL: self + связанные агрегаты по имени связи (и своего вида — другой агрегат того же вида)
 const ctx = (agg: Aggregate, self: Dict, world: World, cmd?: any, input: Dict = {}): Dict => {
@@ -196,7 +201,7 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
   if (factory) {
     const base: Dict = { input, actor };
     for (const [name, r] of Object.entries<any>(cmd.relations ?? {})) {
-      if (!new RegExp(`\\b${name}\\b`).test(exprs)) continue;
+      if (!mentions(exprs, name)) continue;
       if (r.optional && input[r.param] == null) continue;   // необязательный @ref без параметра — связи нет
       const ids: string[] = r.many ? input[r.param] ?? [] : [input[r.param]];
       if (ids.some(x => !world[r.aggregate]?.[x])) return { error: 'NotFound' };   // нет агрегата по id из параметра
@@ -216,16 +221,14 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
     // связанный агрегат нужен, только если на него ссылаются выражения команды (как в Go: загружается только тогда)
     // по параметру — нет агрегата с таким id: NotFound, как в Go; по полю — неполный given
     for (const [name, r] of Object.entries(relsOf(agg, cmd)))
-      if (new RegExp(`(?<![.\\w])${name}\\b`).test(exprs))
+      if (mentions(exprs, name))
         for (const rid of relIds(r, state, input))
           if (!world[r.aggregate]?.[rid]) return { error: r.param ? 'NotFound' : `в given нет ${r.aggregate} ${rid} (нужен связи «${name}»)` };
     c = { ...ctx(agg, state, world, cmd, input), input, actor };
     // @hasMany — агрегаты, которые ссылаются на этот: из given, по порядку id (как в Go), по состоянию до команды
     for (const [hn, h] of Object.entries(agg.hasMany ?? {}))
-      if (new RegExp(`(?<![.\\w])${hn}\\b`).test(exprs))
-        c[hn] = Object.values(world[h.aggregate] ?? {})
-          .filter(x => (h.list ? (x[h.field] ?? []).includes(state.id) : x[h.field] === state.id))
-          .sort((p, q) => cmpVal(p.id, q.id)).map(x => withDerived(ir.aggregates[h.aggregate], x));
+      if (mentions(exprs, hn))
+        c[hn] = backRefs(world, h, state.id).map(x => withDerived(ir.aggregates[h.aggregate], x));
     for (const g of cmd.guards ?? []) if (!cel(g.expr, c)) return { error: g.error };
   }
 
@@ -270,9 +273,7 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
   if (branch.invokesEach) {
     // каждый из @refs или @hasMany — его собственной командой, по очереди, в той же транзакции; eachWhen — каким из них
     const r = relOrMany(agg, cmd, branch.invokesEach.relation)!;
-    const ids = r.hasMany ? Object.values(world[r.aggregate] ?? {})
-      .filter(x => (r.hasMany!.list ? (x[r.hasMany!.field] ?? []).includes(state.id) : x[r.hasMany!.field] === state.id))
-      .map(x => x.id as string).sort((p, q) => cmpVal(p, q)) : relIds(r, state, input);
+    const ids = r.hasMany ? backRefs(world, { aggregate: r.aggregate, ...r.hasMany }, state.id).map(x => x.id as string) : relIds(r, state, input);
     for (const rid of ids) {
       const item = withDerived(ir.aggregates[r.aggregate], next[r.aggregate][rid]);
       if ((branch.invokesEach as any).when && !cel((branch.invokesEach as any).when, { ...c, item })) continue;
@@ -376,14 +377,12 @@ function order(list: Dict[], keys: { field: string; desc?: boolean }[]): Dict[] 
 function readCtx(type: string, self: Dict, world: World, exprs: string): { error: string } | { ctx: Dict } {
   const agg = ir.aggregates[type];
   for (const [name, r] of Object.entries(relsOf(agg)))
-    if (new RegExp(`(?<![.\\w])${name}\\b`).test(exprs))
+    if (mentions(exprs, name))
       for (const rid of relIds(r, self, {}))
         if (!world[r.aggregate]?.[rid]) return { error: `в given нет ${r.aggregate} ${rid} (нужен связи «${name}» у ${type} ${self.id})` };
   const c = ctx(agg, self, world);
   for (const [hn, h] of Object.entries(agg.hasMany ?? {}))
-    c[hn] = Object.values(world[h.aggregate] ?? {})
-      .filter(x => (h.list ? (x[h.field] ?? []).includes(self.id) : x[h.field] === self.id))
-      .sort((a, b) => cmpVal(a.id, b.id)).map(x => withDerived(ir.aggregates[h.aggregate], x));
+    c[hn] = backRefs(world, h, self.id).map(x => withDerived(ir.aggregates[h.aggregate], x));
   return { ctx: c };
 }
 
@@ -400,7 +399,7 @@ function runQuery0(world: World, type: string, view: string, args: Dict, actor: 
   // связи параметров — только те, на которые ссылаются проверки (как в Go: загружаются только тогда)
   const gexprs = (v.guards ?? []).map(g => g.expr).join(' ');
   for (const [name, r] of Object.entries(v.relations ?? {})) {
-    if (!new RegExp(`\\b${name}\\b`).test(gexprs)) continue;
+    if (!mentions(gexprs, name)) continue;
     const ids: string[] = r.many ? input[r.param] ?? [] : [input[r.param]];
     const found = ids.map(id => world[r.aggregate]?.[id]);
     if (found.some(x => !x)) return { error: 'NotFound' };   // нет агрегата по id из параметра
@@ -733,7 +732,7 @@ if (Object.values(ir.aggregates).some(a => a.views || a.read)) {
 }
 
 // ---------- уведомления: каждое правило проверено сценарием ----------
-if (ir.notify?.length || ir.unnotify?.length) {
+if (hasNotify(ir)) {
   const gaps = [
     ...(ir.notify ?? []).map((n, i) => [`notify#${i}`, `${n.event}: кому ${n.to}${n.when ? ` (если ${n.when})` : ''} — нет сценария с then.notified`] as const),
     ...(ir.unnotify ?? []).map((n, i) => [`unnotify#${i}`, `${n.event}: снять ${n.key} — нет сценария с then.withdrawn`] as const),

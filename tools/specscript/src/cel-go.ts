@@ -44,6 +44,14 @@ export const withInputs = (ir: any) => ({
 export type Rel = { aggregate: string; field?: string; param?: string; many?: boolean; optional?: boolean };
 export const relsOf = (agg: any, cmd?: any): Record<string, Rel> => ({ ...(agg.relations ?? {}), ...(cmd?.relations ?? {}) });
 
+// Упоминается ли переменная (связь, @hasMany) в выражениях: имя само по себе, а не поле с тем же именем (self.wishes, input.wishes).
+// Одно правило для симулятора и генераторов — от него зависит, что загружается.
+export const mentions = (exprs: string, name: string) => new RegExp(`(?<![.\\w])${name}\\b`).test(exprs);
+// Условия, которые уже проверены к моменту вычисления (when ветки, creates, вызова), — одним выражением для сужения has().
+export const allOf = (...conds: (string | undefined)[]) => conds.filter(Boolean).map(x => `(${x})`).join(' && ') || undefined;
+// В модели есть уведомления (@notify, @unnotify).
+export const hasNotify = (ir: any) => !!(ir.notify?.length || ir.unnotify?.length);
+
 // Связь invokes/invokesEach по имени: связи агрегата и команды, для invokesEach — ещё и @hasMany
 // (агрегаты, которые ссылаются на этот: hasMany — поле у них и список ли оно).
 export const relOrMany = (agg: any, cmd: any, name: string): (Rel & { hasMany?: { field: string; list?: boolean } }) | undefined => {
@@ -81,7 +89,7 @@ export function eventScope(ir: any, event: string): Scope {
 export function notifyRules(ir: any, event: string): { notes: any[]; withdraws: any[]; rels: string[] } {
   const notes = (ir.notify ?? []).filter((n: any) => n.event === event), withdraws = (ir.unnotify ?? []).filter((n: any) => n.event === event);
   const exprs = [...notes, ...withdraws].flatMap((n: any) => [n.when, n.to, n.text, n.link, n.key]).filter(Boolean).join(' ');
-  return { notes, withdraws, rels: Object.keys(ir.eventRelations?.[event] ?? {}).filter(rn => new RegExp(`\\b${rn}\\b`).test(exprs)) };
+  return { notes, withdraws, rels: Object.keys(ir.eventRelations?.[event] ?? {}).filter(rn => mentions(exprs, rn)) };
 }
 
 // Что гарантирует условие ветки: has(self.<поле>) / has(input.<параметр>) — конъюнкты верхнего уровня (a && has(...) && b).
@@ -265,6 +273,17 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
       };
     }
 
+    // `c ? x : null` (или наоборот): null — «нет значения», результат необязательный; value — как вычислить другую ветку
+    function nullBranch(n: any, cond: Out, value: (v: any) => Out): Out | undefined {
+      const [c, l, r] = n.args, isNull = (v: any) => v.op === 'value' && v.args === null;
+      if (isNull(l) === isNull(r)) return undefined;
+      const first = isNull(l);
+      const o = first ? narrow(present(c, true), () => value(r)) : narrow(present(c), () => value(l));
+      const t: T = o.type.k === 'ptr' ? o.type : { k: 'ptr', of: o.type };
+      const v = o.type.k === 'ptr' ? o.code : `${RTP}.Ptr(${o.code})`;
+      return { code: `func() ${goOf(t)} { if ${cond.code} { return ${first ? 'nil' : v} }; return ${first ? v : 'nil'} }()`, type: t };
+    }
+
     function translate0(n: any, sc: Scope): Out {
       const saved = scope; scope = sc;
       try { return go(n); } finally { scope = saved; }
@@ -323,14 +342,8 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
             const none = `${goOf(other.type)}{}`;
             return { code: `func() ${goOf(other.type)} { if ${cond.code} { return ${empty(l) ? none : other.code} }; return ${empty(l) ? other.code : none} }()`, type: other.type };
           }
-          // null в одной ветке — «нет значения»: результат необязательный (has(input.s) ? sub.unitId : null)
-          const isNull = (v: any) => v.op === 'value' && v.args === null;
-          if (isNull(l) !== isNull(r)) {
-            const o = isNull(l) ? narrow(present(c, true), () => go(r)) : narrow(present(c), () => go(l));
-            const t: T = o.type.k === 'ptr' ? o.type : { k: 'ptr', of: o.type };
-            const v = o.type.k === 'ptr' ? o.code : `${RTP}.Ptr(${o.code})`;
-            return { code: `func() ${goOf(t)} { if ${cond.code} { return ${isNull(l) ? 'nil' : v} }; return ${isNull(l) ? v : 'nil'} }()`, type: t };
-          }
+          const orNull = nullBranch(n, cond, go);
+          if (orNull) return orNull;
           const isLit = (v: any) => v.op === 'value' && typeof v.args === 'string';
           const a = isLit(l) ? null : narrow(present(c), () => go(l)), b = isLit(r) ? null : narrow(present(c, true), () => go(r));
           const t = (a ?? b ?? go(l)).type;
@@ -497,15 +510,8 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
       if (t && n.op === '?:' && (n.args[1].op === 'list' || n.args[2].op === 'list' || t.k === 'enum' || t.k === 'model')) {
         const cond = go(n.args[0]);
         if (cond.type.k !== 'bool') fail(`условие в ?: должно быть bool, получено ${show(cond.type)}`);
-        // null в одной ветке — «нет значения»: другая ветка — по типу поля (литерал — значение перечисления), результат необязательный
-        const isNull = (v: any) => v.op === 'value' && v.args === null;
-        if (isNull(n.args[1]) !== isNull(n.args[2])) {
-          const l = isNull(n.args[1]);
-          const o = l ? narrow(present(n.args[0], true), () => typed(n.args[2], t)) : narrow(present(n.args[0]), () => typed(n.args[1], t));
-          const pt: T = o.type.k === 'ptr' ? o.type : { k: 'ptr', of: o.type };
-          const v = o.type.k === 'ptr' ? o.code : `${RTP}.Ptr(${o.code})`;
-          return { code: `func() ${goOf(pt)} { if ${cond.code} { return ${l ? 'nil' : v} }; return ${l ? v : 'nil'} }()`, type: pt };
-        }
+        const orNull = nullBranch(n, cond, x => typed(x, t));
+        if (orNull) return orNull;
         const a = narrow(present(n.args[0]), () => typed(n.args[1], t)), b = narrow(present(n.args[0], true), () => typed(n.args[2], t));
         if (!same(a.type, b.type)) fail(`ветки ?: разных типов: ${show(a.type)} и ${show(b.type)}`);
         return { code: `func() ${goOf(a.type)} { if ${cond.code} { return ${a.code} }; return ${b.code} }()`, type: a.type };

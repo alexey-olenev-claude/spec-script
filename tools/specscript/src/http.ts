@@ -8,6 +8,7 @@
 
 import { plural, snake, type Profile } from './rel.ts';
 import { branchesOf } from './lib.ts';
+import { mentions } from './cel-go.ts';
 
 export const SYSTEM = 'System';
 const kebab = (s: string) => snake(s).replace(/_/g, '-');
@@ -127,10 +128,10 @@ export function allowedPlan(ir: any, routes: Routes, agg: string): AllowedCmd[] 
     if (r.agg !== agg || r.factory) continue;
     const c = a.commands[r.cmd];
     const paramRels = Object.entries<any>(c.relations ?? {}).map(([rn]) => rn);
-    const usesInput = (e: string) => /\binput\./.test(e) || paramRels.some(rn => new RegExp(`\\b${rn}\\b`).test(e));
+    const usesInput = (e: string) => /\binput\./.test(e) || paramRels.some(rn => mentions(e, rn));
     const gs = c.guards ?? [];
     const rels = Object.keys({ ...(a.relations ?? {}), ...(c.relations ?? {}) });
-    const state = (e: string) => /\b(self|actor)\./.test(e) || rels.some(rn => new RegExp(`\\b${rn}\\b`).test(e));
+    const state = (e: string) => /\b(self|actor)\./.test(e) || rels.some(rn => mentions(e, rn));
     out.push({ cmd: r.cmd, actors: c.actors, from: c.from,
       guards: gs.filter((g: any) => !usesInput(g.expr)),
       skipped: gs.filter((g: any) => usesInput(g.expr)).map((g: any) => ({ expr: g.expr, error: g.error, state: state(g.expr) })) });

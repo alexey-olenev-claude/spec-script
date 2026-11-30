@@ -4,6 +4,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { snake, type SqlKind, type StorageTable } from './storage-ir.ts';
+import { hasNotify } from './cel-go.ts';
 
 export { snake, type SqlKind };
 export type Column = {
@@ -168,7 +169,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
   const names = tables.map(t => t.name);
   for (const n of names) if (names.indexOf(n) !== names.lastIndexOf(n)) problems.push(`две таблицы с именем ${n}`);
   if (problems.length) throw new Error(problems.join('\n'));
-  const notifications = !!(ir.notify?.length || ir.unnotify?.length);
+  const notifications = hasNotify(ir);
   if (notifications && tables.some(t => t.name === 'notifications')) throw new Error('таблица notifications занята уведомлениями (@notify) — задайте агрегату другое имя таблицы (profile.yaml: storage.tables)');
   const cls = (ir.notify ?? []).some((n: any) => n.class);
   return { tables, ...(notifications ? { notifications: true as const } : {}), ...(notifications && cls ? { notificationClass: true as const } : {}) };

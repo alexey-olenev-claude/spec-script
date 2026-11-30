@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { Environment } from '@marcbachmann/cel-js';
+import { mentions } from './cel-go.ts';
 
 export type Dict = Record<string, any>;
 
@@ -87,7 +88,7 @@ export function agentParams(cmd: Command): string[] {
     cmd.factory?.id ?? '',
   ].join(' ');
   // параметр связи (@ref/@refs) используется, если выражения читают связь
-  const viaRel = new Set(Object.entries<any>(cmd.relations ?? {}).filter(([n]) => new RegExp(`\\b${n}\\b`).test(exprs)).map(([, r]) => r.param));
+  const viaRel = new Set(Object.entries<any>(cmd.relations ?? {}).filter(([n]) => mentions(exprs, n)).map(([, r]) => r.param));
   return Object.keys((cmd as any).params ?? {}).filter(p => !viaRel.has(p) && !new RegExp(`\\binput\\.${p}\\b`).test(exprs));
 }
 

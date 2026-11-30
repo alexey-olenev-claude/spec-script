@@ -7,7 +7,7 @@
 
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { createCelGo, pascal, goName, withInputs, goEnum, type T } from './cel-go.ts';
+import { createCelGo, pascal, goName, withInputs, goEnum, hasNotify, type T } from './cel-go.ts';
 import { branchesOf } from './lib.ts';
 import { loadProfile, projectOf, RUNTIME } from './rel.ts';
 const PROJECT = projectOf();
@@ -28,7 +28,7 @@ if (!httpEnabled(loadProfile())) {
 const cg = createCelGo(withInputs(ir), pascal);
 const routes = httpRoutes(ir);
 const ALLOWED = allowedEnabled(loadProfile());
-const NOTIFY = !!(ir.notify?.length || ir.unnotify?.length);   // уведомления (@notify): GET /notifications
+const NOTIFY = hasNotify(ir);   // уведомления (@notify): GET /notifications
 const NOTES_PATH = '/notifications';
 const NOTE_CLASS = (ir.notify ?? []).some((n: any) => n.class);   // @notify class — поле class в ответе
 const q = (s: string) => JSON.stringify(s);

@@ -91,6 +91,7 @@ replace specdev/specscript => ../node_modules/@specdev/specscript/runtime
 ```
 tools/specscript/scripts/release.sh 0.3.0          # проверки, сборка, коммит «Релиз v0.3.0», теги v0.3.0 и npm-v0.3.0
 tools/specscript/scripts/release.sh 0.3.0 --push   # то же и отправка main с тегами
+tools/specscript/scripts/release.sh 0.3.0 --push --install   # и перевести на эту версию плагины Claude Code и OpenCode на этой машине
 ```
 
 Скрипт ставит версию в `package.json` и `.claude-plugin/plugin.json`, гоняет тесты инструментов (с проверкой типов плагина

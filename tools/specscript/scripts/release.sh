@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Релиз инструментов SpecScript: одна версия у плагина Claude Code, генераторов и общего Go-кода.
-#   tools/specscript/scripts/release.sh <X.Y.Z> [--push]
+#   tools/specscript/scripts/release.sh <X.Y.Z> [--push] [--install]
 # Что делает:
 #   1. проверяет: ветка main, рабочая копия чистая, тегов этой версии ещё нет;
 #   2. ставит версию в package.json и .claude-plugin/plugin.json (без новой версии Claude Code не обновит плагин);
@@ -8,12 +8,16 @@
 #   4. коммит «Релиз vX.Y.Z» и два тега:
 #        vX.Y.Z      — репозиторий: по нему подключается каталог плагинов (claude plugin marketplace add …#vX.Y.Z);
 #        npm-vX.Y.Z  — собранный пакет (дерево dist/): его ставит проект (package.json: github:…#npm-vX.Y.Z);
-#   5. --push — отправляет main и оба тега; без него — печатает команду.
+#   5. --push — отправляет main и оба тега; без него — печатает команду;
+#   6. --install (вместе с --push) — переводит на эту версию плагины на этой машине: Claude Code (каталог spec-dev по тегу)
+#      и OpenCode (пакет по тегу; прежняя версия из конфига убирается).
 # Выпущенные теги не переставляют: исправление — новая версия.
 set -euo pipefail
-V="${1:-}"; PUSH="${2:-}"
-[[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "release.sh <X.Y.Z> [--push]  — версия, например 0.2.0"; exit 1; }
-[ -z "$PUSH" ] || [ "$PUSH" = "--push" ] || { echo "✖ второй аргумент — только --push"; exit 1; }
+V="${1:-}"; PUSH=""; INSTALL=""
+[[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "release.sh <X.Y.Z> [--push] [--install]  — версия, например 0.2.0"; exit 1; }
+for a in "${@:2}"; do case "$a" in --push) PUSH=1;; --install) INSTALL=1;; *) echo "✖ неизвестный аргумент $a (есть --push, --install)"; exit 1;; esac; done
+[ -z "$INSTALL" ] || [ -n "$PUSH" ] || { echo "✖ --install — только вместе с --push: плагины ставятся с GitHub по тегу"; exit 1; }
+REPO="alexey-olenev-claude/spec-script"
 T="$(cd "$(dirname "$0")/.." && pwd)"
 R="$(git -C "$T" rev-parse --show-toplevel)"
 cd "$R"
@@ -56,5 +60,20 @@ git tag "npm-v$V" "$commit"
 
 echo
 echo "✔ Релиз $V: коммит $(git rev-parse --short HEAD), теги v$V и npm-v$V"
-if [ "$PUSH" = "--push" ]; then git push origin main "v$V" "npm-v$V"
+if [ -n "$PUSH" ]; then git push origin main "v$V" "npm-v$V"
 else echo "Отправить: git push origin main v$V npm-v$V"; fi
+
+if [ -n "$INSTALL" ]; then
+  echo "== Плагины на этой машине -> $V"
+  if command -v claude >/dev/null; then
+    claude plugin marketplace remove spec-dev >/dev/null 2>&1 || true
+    claude plugin marketplace add "$REPO#v$V" >/dev/null && claude plugin install specscript@spec-dev >/dev/null \
+      && echo "Claude Code: specscript@spec-dev $V (новая сессия или /reload-plugins)" || echo "✖ Claude Code: плагин не установлен"
+  else echo "Claude Code: команды claude нет — пропущено"; fi
+  if command -v opencode >/dev/null; then
+    cfg="${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.jsonc"
+    old="$(grep -o "github:$REPO#npm-v[0-9.]*" "$cfg" 2>/dev/null | grep -v "#npm-v$V\$" | sort -u || true)"
+    (cd /tmp && opencode plugin add "github:$REPO#npm-v$V" >/dev/null) && echo "OpenCode: github:$REPO#npm-v$V" || echo "✖ OpenCode: плагин не установлен"
+    for o in $old; do (cd /tmp && opencode plugin remove "$o" >/dev/null) && echo "OpenCode: убрана прежняя $o"; done
+  else echo "OpenCode: команды opencode нет — пропущено"; fi
+fi

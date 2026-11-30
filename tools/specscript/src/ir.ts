@@ -2,7 +2,7 @@
 // Используется дважды: в $onValidate библиотеки (ошибки в редакторе) и в tsp-to-ir.ts (запись IR).
 
 import { isErrorModel, getDoc, type Program, type Model, type Type, type Operation } from '@typespec/compiler';
-import { createCelGo, pascal, withInputs, relScope, relsOf, relOrMany, readScope, guaranteedHas, eventScope, calScope, type Scope, type T } from './cel-go.ts';
+import { createCelGo, pascal, withInputs, relScope, relsOf, relOrMany, readScope, guaranteedHas, eventScope, calScope, allOf, type Scope, type T } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { storageIR } from './storage-ir.ts';
 import { expandRules, mapExprs, type Rules } from './rules.ts';
@@ -216,6 +216,12 @@ export function buildIR(program: Program, source = 'tsp') {
       if (paramGuards.length) t.guards = [...paramGuards, ...(t.guards ?? [])];
   };
 
+  const eachOf = (b: any) => {
+    const e = typeof b.invokesEach === 'string' ? { command: b.invokesEach, args: b.eachArgs, when: b.eachWhen } : b.invokesEach ?? {};
+    const [relation, command] = String(e.command ?? '').split('.');
+    return { relation, command, args: e.args ?? {}, ...(e.when ? { when: e.when } : {}) };
+  };
+
   // ---------- команды ----------
   const ops = new Map<string, Operation>(); // "Agg.Cmd" -> операция
   for (const [t, aggModel] of all('commands')) {
@@ -274,8 +280,10 @@ export function buildIR(program: Program, source = 'tsp') {
         ...(b.invokes ? { invokes: (typeof b.invokes === 'string' ? [{ command: b.invokes, args: b.args }] : b.invokes)
           .map((i: any) => ({ relation: String(i?.command ?? '').split('.')[0], command: String(i?.command ?? '').split('.')[1], args: i?.args ?? {}, ...(i?.when ? { when: i.when } : {}) })) } : {}),
         ...(b.invokes && typeof b.invokes !== 'string' && b.args ? { _argsWithList: true } : {}),
-        // invokesEach — по @refs или @hasMany; eachWhen — каким из них (CEL с item, по их состоянию до вызова)
-        ...(b.invokesEach ? { invokesEach: { relation: b.invokesEach.split('.')[0], command: b.invokesEach.split('.')[1], args: b.eachArgs ?? {}, ...(b.eachWhen ? { when: b.eachWhen } : {}) } } : {}),
+        // invokesEach — по @refs или @hasMany: #{ command, when?, args? }, как вызов в invokes (when — каким из них; в CEL — item).
+        // Прежняя запись — строка "связь.Команда" + eachArgs, eachWhen — работает.
+        ...(b.invokesEach ? { invokesEach: eachOf(b) } : {}),
+        ...(b.invokesEach && typeof b.invokesEach !== 'string' && (b.eachArgs || b.eachWhen) ? { _eachMixed: true } : {}),
         ...(b.creates ? { creates: { ...b.creates, status: enumVal(b.creates.status) } } : {}),
       }));
 
@@ -327,6 +335,8 @@ export function buildIR(program: Program, source = 'tsp') {
       for (const b of cmd.branches ?? []) {
         check(b.to, branchNode(b));
         if (b._argsWithList) { report(`${where}: invokes списком — args у каждого вызова: [{ command, args }]`, branchNode(b)); delete b._argsWithList; }
+        if (b._eachMixed) { report(`${where}: invokesEach — #{ command, when, args }; eachArgs и eachWhen — только с записью строкой`, branchNode(b)); delete b._eachMixed; }
+        if (b.invokesEach && (!b.invokesEach.relation || !b.invokesEach.command)) report(`${where}: invokesEach — "связь.Команда" (или #{ command: "связь.Команда", when?, args? })`, branchNode(b));
         if (b.invokes) {
           for (const inv of b.invokes) {
             if (!inv.relation || !inv.command) { report(`${where}: invokes — "связь.Команда"`, branchNode(b)); continue; }
@@ -542,7 +552,7 @@ export function buildIR(program: Program, source = 'tsp') {
           const node = decNode(op, 'branch', ([o]) => o?.when === (b.when && orig(b.when)) && enumVal(o?.to) === b.to);
           if (b.when) celCheck(b.when, sc, node, 'bool');
           // when ветки уже проверен: has() в нём открывает необязательные связи и значения в set, creates и args
-          const bw = b.when, cw = [b.when, b.creates?.when].filter(Boolean).map(x => `(${x})`).join(' && ') || undefined;
+          const bw = b.when, cw = allOf(b.when, b.creates?.when);
           for (const [f, e] of Object.entries<string>(b.set ?? {})) {
             if (!a.fields[f]) report(`${aName}.${cName}: set — у ${aName} нет поля «${f}»`, node);
             else celCheck(e, sc, node, cg.goOf(cg.fromField(a.fields[f])), cg.fromField(a.fields[f]), bw);
@@ -560,7 +570,7 @@ export function buildIR(program: Program, source = 'tsp') {
             if (each && inv.when) celCheck(inv.when, isc, node, 'bool');
             for (const [p, e] of Object.entries<string>(inv.args ?? {})) {
               if (!target.params[p]) report(`${aName}.${cName}: у ${inv.command} нет параметра «${p}»`, node);
-              else celCheck(e, isc, node, cg.goOf(cg.fromField(target.params[p])), cg.fromField(target.params[p]), [b.when, each ? undefined : inv.when].filter(Boolean).map(x => `(${x})`).join(' && ') || undefined);
+              else celCheck(e, isc, node, cg.goOf(cg.fromField(target.params[p])), cg.fromField(target.params[p]), allOf(b.when, each ? undefined : inv.when));
             }
             for (const p of Object.keys(target.params ?? {}))
               if (!(p in (inv.args ?? {})) && !target.params[p].optional) report(`${aName}.${cName}: не передан параметр «${p}» в ${inv.command}`, node);

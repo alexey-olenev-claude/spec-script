@@ -220,8 +220,8 @@ extern dec creates(target: Operation, aggregate: Model, state: EnumMember, opts:
 /**
  * Ветка команды. Ветки проверяются сверху вниз, срабатывает первая подходящая.
  * opts: { when?, to, emits, set?: { поле: CEL }, invokes?: "связь.Команда" | [{ command: "связь.Команда", args? }], args?: { параметр: CEL },
- *         invokesEach?: "связь.Команда" — по @refs или @hasMany, eachArgs?: { параметр: CEL с item — текущий агрегат },
- *         eachWhen?: CEL с item — каким из них (остальные пропускаются),
+ *         invokesEach?: { command: "связь.Команда", when?, args? } — команда каждого из связи @refs или @hasMany; в when
+ *           (каким из них) и args — item, текущий агрегат. Короче: invokesEach: "связь.Команда" (+ eachArgs, eachWhen — прежняя запись),
  *         creates?: { aggregate, status, link?, backlink?, copy?, set?, id?, emits? } }
  * emits — события о самом агрегате, creates.emits — о созданном. Поля события заполняются по имени:
  * <агрегат>Id — ID, иначе поле агрегата после команды (в том числе вычисляемое), иначе параметр команды.

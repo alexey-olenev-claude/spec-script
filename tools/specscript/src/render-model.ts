@@ -13,6 +13,7 @@ import { branchEmissions } from './events.ts';
 import { eventFieldLabel } from './labels.ts';
 import { loadProfile } from './rel.ts';
 import { httpRoutes, allowedEnabled, allowedPlan } from './http.ts';
+import { hasNotify } from './cel-go.ts';
 
 const ir: any = loadIR('out/model.ir.json');
 // api.allowed: проверки с параметрами команды кнопка не учитывает — отметить у команды
@@ -332,7 +333,7 @@ for (const [e, fields] of Object.entries<any>(ir.events)) {
 }
 
 // уведомления: кому и о чём сообщить (@notify), что снять (@unnotify)
-if (ir.notify?.length || ir.unnotify?.length) {
+if (hasNotify(ir)) {
   common('уведомления', 'Уведомления');
   // текст-шаблон: 'a' + x.y + 'b' -> «a{x.y}b»
   const tmpl = (expr: string, ctx: CelCtx): string => {

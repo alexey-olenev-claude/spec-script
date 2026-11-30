@@ -1,0 +1,207 @@
+// go/tests/zz_scenarios_test.go и zz_store_test.go — тесты из сценариев и хранилище для них.
+
+import { ir, RT, ALLOWED, ROUTES, NOTIFY, lower, q, bq, enumConst, files, aggs } from './go-ctx.js';
+import { loadScenarios, ownerOf, viewOwnerOf, errGo, createdIdOf } from './lib.js';
+import { goName } from './cel-go.js';
+import { loadProfile } from './rel.js';
+import { httpRoutes, httpEnabled, routeOf, viewRouteOf, allowedPlan, SYSTEM } from './http.js';
+import { readdirSync } from 'node:fs';
+
+export function emitTests()       {
+  let s = `package tests\n\n`;
+  const http = httpEnabled(loadProfile()), routes = httpRoutes(ir);
+  const pathExpr = (path        , v        ) => { const [a, b] = path.split('{id}'); return `${q(a)}+${v}.ID` + (b ? `+${q(b)}` : ''); };
+  const testName = (id        ) => 'TestScenario_' + id.replace(/[^A-Za-z0-9]+/g, '_');
+
+  for (const f of readdirSync('spec').filter(f => f.endsWith('.scenarios.yaml')).sort()) {
+    const file = loadScenarios(`spec/${f}`);
+    s += `// ---------- spec/${f} ----------\n\n`;
+    for (const sc of file.scenarios) {
+      const enumOf = (t        ) => ir.aggregates[t].fields[ir.aggregates[t].stateField].enum;
+      const statusOf = (t        ) => ir.aggregates[t].stateField;
+      s += `// ${sc.title}${sc.why ? ' — ' + sc.why : ''}\nfunc ${testName(sc.id)}(t *testing.T) {\n\th := newHarness(t)\n`;
+      if (sc.read) {
+        for (const [t, list] of Object.entries(sc.given)) list.forEach((data, i) => {
+          const { [statusOf(t)]: st, ...rest } = data;
+          const v = goName(lower(t) + (i ? i + 1 : ''));
+          s += `\t${v} := domain.Sample${t}(domain.${enumConst(enumOf(t), st)})\n`;
+          if (Object.keys(rest).length) s += `\th.patch(${v}, ${bq(JSON.stringify(rest))})\n`;
+          s += `\th.st.Put${t}(${v})\n`;
+        });
+        const rd = sc.read;
+        const actorLit = rd.as !== undefined ? `domain.Actor{Role: domain.Role${rd.actor}, ID: ${q(rd.as)}}` : `domain.Actor${rd.actor}`;
+        const path = http && rd.actor !== SYSTEM && !ir.aggregates[rd.type].read?.none ? routes.bases[rd.type] + '/' + encodeURIComponent(rd.id) : '';
+        s += `\t${'error' in sc.then ? '_' : 'got'}, err := h.read(${actorLit}, ${q(path)}, func() (any, error) {\n\t\treturn h.svc.Read${rd.type}(h.ctx, ${actorLit}, ${q(rd.id)})\n\t})\n`;
+        if ('error' in sc.then) s += `\th.isErr(err, ${errGo(sc.then.error)})\n`;
+        else s += `\th.ok(err)\n\th.fields("", got, ${bq(JSON.stringify(sc.then.fields))})\n`;
+        s += `}\n\n`;
+        continue;
+      }
+      if (sc.query) {
+        for (const [t, list] of Object.entries(sc.given)) list.forEach((data, i) => {
+          const { [statusOf(t)]: st, ...rest } = data;
+          const v = goName(lower(t) + (i ? i + 1 : ''));
+          s += `\t${v} := domain.Sample${t}(domain.${enumConst(enumOf(t), st)})\n`;
+          if (Object.keys(rest).length) s += `\th.patch(${v}, ${bq(JSON.stringify(rest))})\n`;
+          s += `\th.st.Put${t}(${v})\n`;
+        });
+        const qv = sc.query, T = viewOwnerOf(ir, qv.view) ;
+        s += `\tvar in domain.${qv.view}Input\n`;
+        if (Object.keys(qv.args).length) s += `\th.patch(&in, ${bq(JSON.stringify(qv.args))})\n`;
+        const actorLit = qv.as !== undefined ? `domain.Actor{Role: domain.Role${qv.actor}, ID: ${q(qv.as)}}` : `domain.Actor${qv.actor}`;
+        const direct = `func() ([]string, error) {\n\t\txs, err := h.svc.${qv.view}(h.ctx, ${actorLit}, in)\n\t\treturn specrt.Map(xs, func(x *domain.${T}) string { return x.ID }), err\n\t}`;
+        const route = http && qv.actor !== SYSTEM ? viewRouteOf(routes, qv.view) : undefined;
+        // параметры запроса — в порядке объявления (детерминированно)
+        const qs = Object.keys(ir.aggregates[T].views[qv.view].params).filter(k => k in qv.args)
+          .map(k => `${encodeURIComponent(k)}=${encodeURIComponent(String(qv.args[k]))}`).join('&');
+        const path = q(route ? route.path + (qs ? '?' + qs : '') : '');
+        if (ir.aggregates[T].views[qv.view].projection) {
+          // проекция: поля каждого элемента по порядку
+          s += `\t${'error' in sc.then ? '_' : 'items'}, err := h.items(${actorLit}, ${path}, func() (any, error) {\n\t\treturn h.svc.${qv.view}(h.ctx, ${actorLit}, in)\n\t})\n`;
+          if ('error' in sc.then) s += `\th.isErr(err, ${errGo(sc.then.error)})\n`;
+          else s += `\th.ok(err)\n\th.itemsAre(items, ${bq(JSON.stringify((sc.then       ).items))})\n`;
+        } else {
+          s += `\t${'error' in sc.then ? '_' : 'ids'}, err := h.query(${actorLit}, ${path}, ${direct})\n`;
+          if ('error' in sc.then) s += `\th.isErr(err, ${errGo(sc.then.error)})\n`;
+          else s += `\th.ok(err)\n\th.ids(ids${(sc.then       ).ids.map((x        ) => ', ' + q(x)).join('')})\n`;
+        }
+        s += `}\n\n`;
+        continue;
+      }
+      const type = ownerOf(ir, sc.when.command) ;
+      // несколько агрегатов одного вида: переменные invoice, invoice2, ...; id — из given или образца
+      const vars                                              = {};
+      for (const [t, list] of Object.entries(sc.given)) list.forEach((data, i) => {
+        const { [statusOf(t)]: st, ...rest } = data;
+        const v = goName(lower(t) + (i ? i + 1 : ''));
+        (vars[t] ??= []).push({ v, id: data.id ?? ir.aggregates[t].examples?.[st]?.id ?? ir.aggregates[t].examples?.base?.id });
+        s += `\t${v} := domain.Sample${t}(domain.${enumConst(enumOf(t), st)})\n`;
+        if (Object.keys(rest).length) s += `\th.patch(${v}, ${bq(JSON.stringify(rest))})\n`;
+        s += `\th.st.Put${t}(${v})\n`;
+      });
+      const cmdIR = ir.aggregates[type].commands[sc.when.command], F = !!cmdIR.factory;
+      // снятие (@unnotify) видно только на существующем уведомлении: перед командой — по одному с каждым ожидаемым ключом
+      if (NOTIFY && !('error' in sc.then) && sc.then.withdrawn?.length) s += `\th.seedNotes(${sc.then.withdrawn.map(q).join(', ')})\n`;
+      const tv = F ? undefined : (sc.when.on ? vars[type].find(x => x.id === sc.when.on) : vars[type][0]) ;
+      s += `\tvar in domain.${sc.when.command}Input\n`;
+      if (Object.keys(sc.when.args).length) s += `\th.patch(&in, ${bq(JSON.stringify(sc.when.args))})\n`;
+      const actorLit = sc.when.as !== undefined ? `domain.Actor{Role: domain.Role${sc.when.actor}, ID: ${q(sc.when.as)}}` : `domain.Actor${sc.when.actor}`;
+      const direct = `h.svc.${sc.when.command}(h.ctx, ${actorLit}, ${F ? '' : `${tv .v}.ID, `}in)`;
+      const route = http && sc.when.actor !== SYSTEM ? routeOf(routes, sc.when.command) : undefined;
+      // allowed до команды: успех — команда была в списке; отказ по роли или статусу — не было
+      const ap = ALLOWED && !F ? allowedPlan(ir, ROUTES, type).find(p => p.cmd === sc.when.command) : undefined;
+      if (ap) {
+        const gst = sc.given[type][vars[type].indexOf(tv )][statusOf(type)];
+        const deny = !ap.actors.includes(sc.when.actor) || !ap.from.includes(gst);
+        s += `\tallowed := h.allowedOf(func() ([][]string, error) { return h.svc.Allowed${type}(h.ctx, ${actorLit}, ${tv .v}) })\n`;
+        (sc       )._allowed = `\th.allowedAgrees(${q(sc.when.command)}, allowed, err, ${deny})\n`;
+      }
+      // через HTTP (SPEC_VIA=http) — если команда доступна снаружи; иначе напрямую
+      if (route) s += `\terr := h.call(${actorLit}, ${F ? q(route.path) : pathExpr(route.path, tv .v)}, ${bq(JSON.stringify(sc.when.args))}, func() error {\n\t\t_, err := ${direct}\n\t\treturn err\n\t})\n`;
+      else s += `\t_, err := ${direct}\n`;
+      s += (sc       )._allowed ?? '';
+      if ('error' in sc.then) s += `\th.isErr(err, ${errGo(sc.then.error)})\n`;
+      else {
+        s += `\th.ok(err)\n`;
+        for (const [t, list] of Object.entries(sc.then.states)) list.forEach((data, i) => {
+          const ref = data.id ? q(data.id) : `${vars[t]?.[i]?.v ?? goName(lower(t))}.ID`;
+          s += `\th.expect(h.st.${t}(${ref}), ${bq(JSON.stringify(data))})\n`;
+          if (http) s += `\th.view(h.st.${t}(${ref}), ${bq(JSON.stringify(data))})\n`;
+        });
+        // id созданных — по тем же правилам, что в модели (DerivedIDs, id: CEL); указан в then.created — он
+        for (const cr of sc.then.created) {
+          let cid        ;
+          if (cr.data.id) cid = String(cr.data.id);
+          else try { cid = createdIdOf(ir, sc, type, cr.type); } catch (e     ) { throw new Error(`${sc.id}: ${e.message}`); }
+          s += `\th.expect(h.st.${cr.type}(${q(cid)}), ${bq(JSON.stringify(cr.data))})\n`;
+          if (http && routeOf(routes, sc.when.command)?.creates === cr.type && sc.when.actor !== SYSTEM)
+            s += `\th.createdAt(${q(routes.bases[cr.type] + '/' + cid)})\n`;
+          if (http) s += `\th.view(h.st.${cr.type}(${q(cid)}), ${bq(JSON.stringify(cr.data))})\n`;
+        }
+        s += `\th.events(${sc.then.events.map(e => q(e.name)).join(', ')})\n`;
+        if (NOTIFY && sc.then.notified) s += `\th.notified(${bq(JSON.stringify(sc.then.notified))})\n`;
+        if (NOTIFY && sc.then.withdrawn) s += `\th.withdrawn(${sc.then.withdrawn.map(q).join(', ')})\n`;
+        const nth                         = {};
+        for (const e of sc.then.events) {
+          const k = nth[e.name] = (nth[e.name] ?? -1) + 1;
+          if (e.data) s += `\th.event(${q(e.name)}, ${k}, ${bq(JSON.stringify(e.data))})\n`;
+        }
+      }
+      s += `}\n\n`;
+    }
+  }
+  files['tests/zz_scenarios_test.go'] = s;
+
+  // хранилище для тестов: в памяти или Postgres (SPEC_PG_URL), если профиль это предусматривает
+  const pg = loadProfile().storage?.kind === 'postgres';
+  let st = `package tests\n\n// store — то, что тестам нужно от хранилища: транзакции, прямая запись и чтение агрегатов, outbox.\ntype store interface {\n\tdomain.UnitOfWork\n`;
+  for (const [n] of aggs) st += `\tPut${n}(*domain.${n})\n\t${n}(id string) *domain.${n}\n`;
+  st += `\tEvents() []${RT}.Event\n${NOTIFY ? `\tNotifications() []${RT}.Notification\n` : ''}}\n\n`;
+  st += `func newStore(t *testing.T) store {\n`;
+  if (pg) st += `\tif url := os.Getenv("SPEC_PG_URL"); url != "" {\n\t\treturn pg.ForTest(t, url)\n\t}\n`;
+  st += `\treturn domain.NewMemStore()\n}\n`;
+  st += `\n// newAPI — HTTP API для прогона сценариев через транспорт (SPEC_VIA=http); nil — вызывать сервис напрямую.\nfunc newAPI(svc *domain.Service) http.Handler {\n`;
+  if (httpEnabled(loadProfile())) st += `\tif os.Getenv("SPEC_VIA") == "http" {\n\t\treturn api.New(svc)\n\t}\n`;
+  st += `\treturn nil\n}\n`;
+  if (NOTIFY) st += `
+// notified сравнивает уведомления команды (не снятые) по порядку: получатель, текст и то, что ещё указано в сценарии (link, key).
+// Каждый получатель видит свои через Service.Notifications (как GET /notifications).
+func (h *harness) notified(want string) {
+	h.t.Helper()
+	var w []map[string]any
+	_ = json.Unmarshal([]byte(want), &w)
+	var got []${RT}.Notification
+	for _, n := range h.st.Notifications() {
+		if !n.Withdrawn {
+			got = append(got, n)
+		}
+	}
+	if len(got) != len(w) {
+		h.t.Fatalf("уведомлений %d, ожидалось %d: %+v", len(got), len(w), got)
+	}
+	for i, n := range got {
+		g := map[string]any{"to": n.To, "text": n.Text, "link": n.Link, "key": n.Key, "event": n.Event, "class": n.Class}
+		for k, v := range w[i] {
+			if g[k] != v {
+				h.t.Errorf("уведомление %d: %s = %v, ожидалось %v", i+1, k, g[k], v)
+			}
+		}
+		mine, err := h.svc.Notifications(h.ctx, domain.Actor{ID: n.To}, 0, 0)
+		h.ok(err)
+		if !slices.ContainsFunc(mine, func(x ${RT}.Notification) bool { return x.ID == n.ID }) {
+			h.t.Errorf("уведомление %d: получатель %s не видит его в своих", i+1, n.To)
+		}
+	}
+}
+
+// seedNotes кладёт по уведомлению с каждым ключом — чтобы команде было что снять.
+func (h *harness) seedNotes(keys ...string) {
+	h.t.Helper()
+	h.ok(h.st.Do(h.ctx, func(st domain.Store) error {
+		for _, k := range keys {
+			if err := st.Notifications().Add(h.ctx, ${RT}.Notes("Seed", []string{"seed"}, "seed", "", k)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+}
+
+// withdrawn сравнивает ключи снятых уведомлений (без порядка и повторов).
+func (h *harness) withdrawn(want ...string) {
+	h.t.Helper()
+	got := []string{}
+	for _, n := range h.st.Notifications() {
+		if n.Withdrawn && !slices.Contains(got, n.Key) {
+			got = append(got, n.Key)
+		}
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		h.t.Errorf("сняты уведомления %v, ожидалось %v", got, want)
+	}
+}
+`;
+  files['tests/zz_store_test.go'] = st;
+}

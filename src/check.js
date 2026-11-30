@@ -1,0 +1,779 @@
+// Проверка модели и сценариев + матрица «состояние × команда».
+// Запуск: node src/check.ts [scenarios.yaml] [model.ir.json]
+
+import { readdirSync } from 'node:fs';
+import {
+  loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
+                                                                                  
+  NORMALIZE, createdIdOf, NoWorkCalendarError, setWorkCalendar,
+} from './lib.js';
+import { eventSource } from './events.js';
+import { notifyRules, relOrMany } from './cel-go.js';
+
+// по умолчанию — все spec/*.scenarios.yaml; можно передать конкретные файлы
+const irPath = 'out/model.ir.json'; // собирается из tsp/ командой npm run ir
+const args = process.argv.slice(2);
+const scenPaths = args.length ? args
+  : readdirSync('spec').filter(f => f.endsWith('.scenarios.yaml')).sort().map(f => `spec/${f}`);
+const ir = loadIR(irPath);
+const files = scenPaths.map(p => ({ path: p, ...loadScenarios(p) }));
+
+let errors = 0;
+const fail = (id        , msg        ) => { errors++; console.log(`  ✖ ${id}: ${msg}`); };
+// null в сценарии — «поля нет» (необязательное поле без значения)
+// во вложенных объектах тоже: поле со значением null — то же, что его нет (как в Go-тестах через HTTP)
+const noNulls = (x         )          => Array.isArray(x) ? x.map(noNulls)
+  : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => [k, noNulls(v)])) : x;
+const same = (a         , b         ) => JSON.stringify(noNulls(a) ?? null) === JSON.stringify(noNulls(b) ?? null);
+// then.items: объект — перечисленные поля (рекурсивно), список — та же длина и элементы по порядку
+const partial = (g     , w     )          =>
+  Array.isArray(w) ? Array.isArray(g) && g.length === w.length && w.every((x, i) => partial(g[i], x))
+  : w && typeof w === 'object' ? !!g && typeof g === 'object' && !Array.isArray(g) && Object.entries(w).every(([k, x]) => partial(g[k], x))
+  : same(g, w);
+
+                                                   // тип агрегата -> id -> состояние в сценарии
+const relsOf = (agg           , cmd      ) => ({ ...(agg.relations ?? {}), ...(cmd?.relations ?? {}) })                       ;
+
+const violated = (agg           , state      ) =>
+  agg.invariants.filter(inv => !cel(inv.expr, { self: withDerived(agg, state) }));
+
+// id связанных агрегатов: ссылка — одно, @refs — список (из поля или параметра команды)
+const relIds = (r     , self      , input      )           => {
+  const v = r.param ? input[r.param] : self[r.field];
+  return r.many ? [...(v ?? [])] : v != null ? [v] : [];
+};
+
+// контекст CEL: self + связанные агрегаты по имени связи (и своего вида — другой агрегат того же вида)
+const ctx = (agg           , self      , world       , cmd      , input       = {})       => {
+  const out       = { self: withDerived(agg, self) };
+  for (const [name, r] of Object.entries(relsOf(agg, cmd))) {
+    const target = ir.aggregates[r.aggregate];
+    const found = relIds(r, self, input).map(id => world[r.aggregate]?.[id]).filter(Boolean).map(s => withDerived(target, s ));
+    if (r.many) out[name] = found;
+    else if (found.length) out[name] = found[0];
+  }
+  return out;
+};
+
+function reachable(agg           )              {
+  // начальный, статусы, в которых агрегат создают фабрики, и статусы создания (creates.status) в командах любых агрегатов
+  const name = Object.keys(ir.aggregates).find(n => ir.aggregates[n] === agg);
+  const starts = [agg.initial, ...Object.values(agg.commands).filter(c => c.factory).flatMap(c => branchesOf(c).map(b => b.to )),
+    ...Object.values(ir.aggregates).flatMap(x => Object.values(x.commands)).flatMap(c => branchesOf(c))
+      .filter(b => b.creates?.aggregate === name).map(b => b.creates .status)];
+  const seen = new Set(starts);
+  const queue = [...seen];
+  while (queue.length) {
+    const s = queue.shift() ;
+    for (const c of Object.values(agg.commands))
+      if (c.from.includes(s))
+        for (const b of branchesOf(c)) if (b.to && !seen.has(b.to)) { seen.add(b.to); queue.push(b.to); }
+  }
+  return seen;
+}
+
+// ---------- 1. образцы ----------
+console.log(`\nОбразцы: ${irPath}\n`);
+for (const [name, agg] of Object.entries(ir.aggregates))
+  for (const status of agg.fields[agg.stateField].values ) {
+    const bad = violated(agg, instantiate(agg, status));
+    if (bad.length) fail(`${name}.${status}`, `образец нарушает ${bad.map(i => i.id).join(', ')}`);
+    else console.log(`  ✔ ${name}.${status}`);
+  }
+
+// ---------- 2. given ----------
+function buildWorld(sc          )               {
+  const world        = {};
+  let ok = true;
+  for (const [type, list] of Object.entries(sc.given)) for (const data of list) {
+    const agg = ir.aggregates[type];
+    if (!agg) { fail(sc.id, `given: нет агрегата ${type}`); ok = false; continue; }
+    for (const [k, v] of Object.entries(data)) {
+      const f = agg.fields[k];
+      if (!f) { fail(sc.id, `given: у ${type} нет поля «${k}»`); ok = false; }
+      else if (f.type === 'enum' && k !== agg.stateField && v !== null && !f.values .includes(v          )) {
+        fail(sc.id, `given: ${type}.${k} = «${v}» — не значение ${(f       ).enum} (${f.values .join(', ')})`); ok = false;
+      }
+    }
+    const status = data[agg.stateField];
+    if (!agg.fields[agg.stateField].values .includes(status)) { fail(sc.id, `given: у ${type} неизвестный статус «${status}»`); ok = false; continue; }
+    if (!reachable(agg).has(status)) { fail(sc.id, `given: ${type}.${status} недостижим`); ok = false; }
+    const s = instantiate(agg, status, data);
+    if (world[type]?.[s.id]) { fail(sc.id, `given: два ${type} с id ${s.id} — укажите id`); ok = false; continue; }
+    (world[type] ??= {})[s.id] = s;
+    for (const inv of violated(agg, s)) { fail(sc.id, `given: ${type} ${s.id} нарушает ${inv.id}`); ok = false; }
+  }
+  // связи: если агрегат нужного вида есть в given, ссылка должна указывать на него
+  for (const [type, byId] of Object.entries(world)) for (const state of Object.values(byId))
+    for (const [name, r] of Object.entries(relsOf(ir.aggregates[type])))
+      if (r.aggregate !== type && world[r.aggregate] && !r.many) // @refs: в given — только те, что нужны команде (проверяется при прогоне)
+        for (const id of relIds(r, state, {}))
+          if (!world[r.aggregate][id])
+            fail(sc.id, `given: ${type}.${r.field} = ${id}, а в given ${r.aggregate}: ${Object.keys(world[r.aggregate]).join(', ')} (связь ${name})`);
+  for (const [t, a] of Object.entries(ir.aggregates)) for (const u of a.unique ?? []) {
+    const seenV = new Map                ();
+    for (const x of Object.values(world[t] ?? {})) {
+      if (x[u.field] === undefined || x[u.field] === null) continue;
+      const k = JSON.stringify(x[u.field]);
+      if (seenV.has(k)) { fail(sc.id, `given: у ${t} ${seenV.get(k)} и ${x.id} одно значение ${u.field} = ${k} (оно уникально)`); ok = false; }
+      seenV.set(k, x.id);
+    }
+  }
+  return ok ? world : null;
+}
+
+// ---------- 3. прогон по модели ----------
+                                             
+              
+                     
+                         
+                                                                                            
+                                       
+
+// Данные события — по правилу из events.ts, по состоянию после команды.
+function eventData(event        , about        , cmd     , state      , input      )       {
+  const full = withDerived(ir.aggregates[about], state);
+  return Object.fromEntries(Object.keys((ir       ).events[event] ?? {}).map(f => {
+    const src = eventSource(ir, about, cmd, f);
+    return [f, !src ? undefined : src.kind === 'id' ? state.id : src.kind === 'input' ? input[src.name] : full[src.name]];
+  }));
+}
+
+const ZERO                          = { int: 0, boolean: false, string: '', plainDate: '' };
+// список — пустой (в Go nil); необязательный — отсутствует
+const zeroParams = (params                                                       = {})       =>
+  Object.fromEntries(Object.entries(params).filter(([, p]) => !p.optional && (p.type in ZERO || p.type === 'list')).map(([k, p]) => [k, p.type === 'list' ? [] : ZERO[p.type]]));
+// новый агрегат фабрики — как в Go: нулевые значения, пустые списки, необязательных нет
+const zeroState = (agg           )       => Object.fromEntries(Object.entries(agg.fields).flatMap(([k, f]) =>
+  f.optional ? [] : f.type === 'list' ? [[k, []]] : f.type in ZERO ? [[k, ZERO[f.type]]] : String(f.type).startsWith('ref:') ? [[k, '']] : []));
+
+// @unique: значение поля не повторяется среди агрегатов вида (после команды, с созданными)
+function uniqueError(world       , created           )                     {
+  for (const [t, a] of Object.entries(ir.aggregates)) for (const u of a.unique ?? []) {
+    const all = [...Object.values(world[t] ?? {}), ...created.filter(c => c.type === t).map(c => c.state)];
+    const vals = all.map(x => x[u.field]).filter(v => v !== undefined && v !== null);
+    if (new Set(vals.map(v => JSON.stringify(v))).size !== vals.length) return u.error;
+  }
+}
+
+// связи команды, на которые ссылаются её выражения
+function cmdExprs(cmd     )         {
+  return [...(cmd.guards ?? []).map((g     ) => g.expr),
+    ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {}), ...Object.values(b.creates?.set ?? {}), b.creates?.id ?? '', (b.creates       )?.when ?? '',
+      ...(b.invokes ?? []).flatMap(i => [i.relation + '.', ...Object.values(i.args ?? {})]), ...Object.values(b.invokesEach?.args ?? {}), (b.invokesEach       )?.when ?? '',
+      b.invokesEach ? b.invokesEach.relation + ' ' : ''])].join(' ');
+}
+
+// id — агрегат команды; у фабрики не нужен (агрегат создаётся)
+// @trim, @lowerAscii на параметре — до всего остального
+const normalized = (params                                 , args      )       => {
+  const out = { ...args };
+  for (const [p, pd] of Object.entries     (params ?? {})) {
+    if (pd.optional && out[p] === null) delete out[p];   // null у необязательного параметра — значения нет (ограничения не проверяются)
+    if (pd.normalize && typeof out[p] === 'string') out[p] = pd.normalize.reduce((x        , f        ) => NORMALIZE[f](x), out[p]);
+  }
+  return out;
+};
+
+// производственный календарь: года — агрегаты @workCalendar из мира сценария (id — год)
+const calendarFrom = (world       ) => setWorkCalendar(y => (ir       ).workCalendar ? world[(ir       ).workCalendar]?.[String(y)]        : undefined);
+
+function run(world       , type        , id                    , cmdName        , args      , actor       = { id: '', role: 'System' })          {
+  calendarFrom(world);
+  try { return run0(world, type, id, cmdName, args, actor); }
+  catch (e) { if (e instanceof NoWorkCalendarError) return { error: 'NoWorkCalendar' }; throw e; }
+}
+
+function run0(world       , type        , id                    , cmdName        , args      , actor      )          {
+  const agg = ir.aggregates[type];
+  const cmd = agg.commands[cmdName];
+  const factory = !!cmd.factory;
+  // неуказанный параметр — нулевое значение по типу, как в Go (необязательный — отсутствует)
+  args = normalized((cmd       ).params, args);
+  const input = { ...zeroParams((cmd       ).params), ...args };
+  const exprs = cmdExprs(cmd);
+  let state      , c      ;
+  if (factory) {
+    const base       = { input, actor };
+    for (const [name, r] of Object.entries     (cmd.relations ?? {})) {
+      if (!new RegExp(`\\b${name}\\b`).test(exprs)) continue;
+      if (r.optional && input[r.param] == null) continue;   // необязательный @ref без параметра — связи нет
+      const ids           = r.many ? input[r.param] ?? [] : [input[r.param]];
+      if (ids.some(x => !world[r.aggregate]?.[x])) return { error: 'NotFound' };   // нет агрегата по id из параметра
+      const full = ids.map(x => withDerived(ir.aggregates[r.aggregate], world[r.aggregate][x]));
+      base[name] = r.many ? full : full[0];
+    }
+    c = base;
+    for (const g of cmd.guards ?? []) if (!cel(g.expr, c)) return { error: g.error };
+    id = cmd.factory .id ? String(celValue(cmd.factory .id, c)) : `${type.toLowerCase()}-new`;
+    if (world[type]?.[id]) return { error: 'AlreadyExists' };
+    state = { ...zeroState(agg), id };
+  } else {
+    state = world[type][id ];
+    const d = decide(agg, state[agg.stateField], cmdName);
+    if (d.kind === 'undecided') return { undecided: `${type}.${state[agg.stateField]} × ${cmdName}` };
+    if (d.kind !== 'transition') return { error: d.error };
+    // связанный агрегат нужен, только если на него ссылаются выражения команды (как в Go: загружается только тогда)
+    // по параметру — нет агрегата с таким id: NotFound, как в Go; по полю — неполный given
+    for (const [name, r] of Object.entries(relsOf(agg, cmd)))
+      if (new RegExp(`(?<![.\\w])${name}\\b`).test(exprs))
+        for (const rid of relIds(r, state, input))
+          if (!world[r.aggregate]?.[rid]) return { error: r.param ? 'NotFound' : `в given нет ${r.aggregate} ${rid} (нужен связи «${name}»)` };
+    c = { ...ctx(agg, state, world, cmd, input), input, actor };
+    // @hasMany — агрегаты, которые ссылаются на этот: из given, по порядку id (как в Go), по состоянию до команды
+    for (const [hn, h] of Object.entries(agg.hasMany ?? {}))
+      if (new RegExp(`(?<![.\\w])${hn}\\b`).test(exprs))
+        c[hn] = Object.values(world[h.aggregate] ?? {})
+          .filter(x => (h.list ? (x[h.field] ?? []).includes(state.id) : x[h.field] === state.id))
+          .sort((p, q) => cmpVal(p.id, q.id)).map(x => withDerived(ir.aggregates[h.aggregate], x));
+    for (const g of cmd.guards ?? []) if (!cel(g.expr, c)) return { error: g.error };
+  }
+
+  const all = branchesOf(cmd);
+  const i = all.findIndex(b => !b.when || cel(b.when, c));
+  if (i < 0) return { error: `ни одна ветка ${cmdName} не подошла` };
+  const branch = all[i];
+
+  const next        = structuredClone(world);
+  (next[type] ??= {});
+  const me = next[type][id ] = { ...state, [agg.stateField]: branch.to ?? state[agg.stateField] };
+  // эффекты считаются по состоянию до команды
+  // необязательное поле из необязательного значения (input.x, где x не передан) — поля нет, как nil в Go
+  const optValue = (f        , e        ) => {
+    try { return celValue(e, c) ?? undefined; } catch (err     ) {   // null — «нет значения», как отсутствующее поле
+      if (agg.fields[f]?.optional && /^[\w.]+$/.test(e) && /No such key/.test(String(err?.message))) return undefined;
+      throw err;
+    }
+  };
+  const effects = Object.fromEntries(Object.entries(branch.set ?? {}).map(([f, e]) => [f, optValue(f, e)]));
+  Object.assign(me, effects);
+  // фабрика: creates видит self — новый агрегат после set
+  const cc = factory ? { ...c, self: withDerived(agg, me) } : c;
+  const events       = [];
+  const created            = [];
+  const branches = [`${type}.${cmdName}#${i}`];
+  const cells = [`${type}|${factory ? '*' : state[agg.stateField]}×${cmdName}`]; // в том числе ячейки вызванных команд
+
+  for (const inv of branch.invokes ?? []) {
+    // вызовы команд связанных агрегатов — по порядку, та же транзакция: ошибка любого откатывает всё
+    if (inv.when && !celValue(inv.when, c)) continue;
+    const r = relsOf(agg, cmd)[inv.relation];
+    const subArgs = Object.fromEntries(Object.entries(inv.args ?? {}).map(([p, e]) => [p, celValue(e, c)]));
+    const sub = run(next, r.aggregate, relIds(r, state, input)[0], inv.command, subArgs);
+    if (!('world' in sub)) return sub;
+    Object.assign(next, sub.world);
+    events.push(...sub.events);
+    created.push(...sub.created);
+    branches.push(...sub.branches);
+    cells.push(...sub.cells);
+  }
+  if (branch.invokesEach) {
+    // каждый из @refs или @hasMany — его собственной командой, по очереди, в той же транзакции; eachWhen — каким из них
+    const r = relOrMany(agg, cmd, branch.invokesEach.relation) ;
+    const ids = r.hasMany ? Object.values(world[r.aggregate] ?? {})
+      .filter(x => (r.hasMany .list ? (x[r.hasMany .field] ?? []).includes(state.id) : x[r.hasMany .field] === state.id))
+      .map(x => x.id          ).sort((p, q) => cmpVal(p, q)) : relIds(r, state, input);
+    for (const rid of ids) {
+      const item = withDerived(ir.aggregates[r.aggregate], next[r.aggregate][rid]);
+      if ((branch.invokesEach       ).when && !cel((branch.invokesEach       ).when, { ...c, item })) continue;
+      const subArgs = Object.fromEntries(Object.entries(branch.invokesEach.args ?? {}).map(([p, e]) => [p, celValue(e, { ...c, item })]));
+      const sub = run(next, r.aggregate, rid, branch.invokesEach.command, subArgs);
+      if (!('world' in sub)) return sub;
+      Object.assign(next, sub.world);
+      events.push(...sub.events);
+      created.push(...sub.created);
+      branches.push(...sub.branches);
+      cells.push(...sub.cells);
+    }
+  }
+
+  // упрощение: аргументы команды с именами полей записываются в состояние (настоящие эффекты — позже)
+  if (!branch.creates || factory) for (const [k, v] of Object.entries(args)) if (agg.fields[k] && !(k in effects)) me[k] = v;
+  let made                     ;
+  if (branch.creates && (!(branch.creates       ).when || celValue((branch.creates       ).when, c))) {
+    const cr = branch.creates;
+    const target = ir.aggregates[cr.aggregate];
+    const copied = Object.fromEntries((cr.copy ?? []).map(k => [k, state[k]]));
+    const nid = cr.id ? String(celValue(cr.id, cc)) : `${state.id}-r`;
+    // как в Go: нулевые значения, затем копия, ссылка, set (не образец)
+    const s       = { ...zeroState(target), ...structuredClone(copied), id: nid, [target.stateField]: cr.status, ...(cr.link ? { [cr.link]: state.id } : {}) };
+    // необязательное поле из необязательного значения (self.executorId без значения) — поля нет, как nil в Go
+    for (const [k, e] of Object.entries(cr.set ?? {})) {
+      let v         ;
+      try { v = celValue(e, cc); } catch (err     ) {
+        if (target.fields[k]?.optional && /^[\w.]+$/.test(e) && /No such key/.test(String(err?.message))) v = undefined; else throw err;
+      }
+      if (v == null) delete s[k]; else s[k] = v;   // null — поля нет
+    }
+    if (!factory) for (const [k, v] of Object.entries(args)) if (target.fields[k]) s[k] = v;
+    if (cr.backlink) me[cr.backlink] = s.id;
+    if (next[cr.aggregate]?.[nid] || (cr.aggregate === type && nid === id)) return { error: 'AlreadyExists' };
+    made = { type: cr.aggregate, state: s };
+  }
+  for (const e of branch.emits) events.push({ name: e, data: eventData(e, type, cmd, me, c.input) });
+  if (made) for (const e of branch.creates?.emits ?? []) events.push({ name: e, data: eventData(e, made.type, cmd, made.state, c.input) });
+  // фабрика: новый агрегат — первый из созданных, а не изменённый
+  if (factory) { delete next[type][id ]; created.unshift({ type, state: me }); }
+  if (made) created.push(made);
+  const ue = uniqueError(next, created);
+  if (ue) return { error: ue };
+  return { world: next, created, events, branches, cells };
+}
+
+// ---------- уведомления (@notify, @unnotify) ----------
+// По событиям команды, по состоянию после неё (созданные агрегаты — тоже). Порядок: события, правила, получатели.
+                                                                                                  
+const coveredNotes = new Set        ();   // "notify#i" / "unnotify#i" — правило сработало в сценарии, который его проверяет
+function notesOf(events      , world       , created           )                                                                              {
+  const notes         = [], withdrawn           = [], fired           = [];
+  const find = (agg        , id        ) => created.find(c => c.type === agg && c.state.id === id)?.state ?? world[agg]?.[id];
+  for (const e of events) {
+    const R = notifyRules(ir, e.name);
+    if (!R.notes.length && !R.withdraws.length) continue;
+    const c       = { event: e.data };
+    for (const rn of R.rels) {
+      const r = ir.eventRelations [e.name][rn], rid = e.data[r.field];
+      if (rid == null) continue;   // необязательное поле без значения — связи нет (в CEL — под has)
+      const s = find(r.aggregate, rid);
+      if (!s) return { error: `в given нет ${r.aggregate} ${rid} (нужен уведомлению о ${e.name}: связь «${rn}»)` };
+      c[rn] = withDerived(ir.aggregates[r.aggregate], s);
+    }
+    for (const w of R.withdraws) if (!w.when || cel(w.when, c)) { withdrawn.push(String(celValue(w.key, c))); fired.push(`unnotify#${ir.unnotify .indexOf(w)}`); }
+    for (const n of R.notes) {
+      if (n.when && !cel(n.when, c)) continue;
+      fired.push(`notify#${ir.notify .indexOf(n)}`);
+      // необязательный получатель (to — поле?): нет значения — нет получателя
+      let to         ;
+      try { to = celValue(n.to, c); } catch (e     ) { if (n.opt && /No such key/.test(String(e?.message))) continue; throw e; }
+      if (to == null) continue;
+      const text = String(celValue(n.text, c));
+      const link = n.link ? String(celValue(n.link, c)) : '', key = n.key ? String(celValue(n.key, c)) : '';
+      for (const id of [...new Set((Array.isArray(to) ? to : [to])            )]) if (id) notes.push({ to: id, text, link, key, event: e.name, class: n.class ?? '' });
+    }
+  }
+  return { notes, withdrawn, fired };
+}
+
+// ---------- запрос к представлению ----------
+const coveredViews = new Set        ();   // "Type.View"
+const coveredViewErrors = new Set        (); // "Type.View:Error"
+
+// Порядок как в Go: ключи @orderBy, затем id; строки — побайтно.
+const cmpVal = (a     , b     ) => (a === b ? 0 : a < b ? -1 : 1);
+function order(list        , keys                                     )         {
+  return [...list].sort((a, b) => {
+    for (const k of keys) {
+      const x = a[k.field], y = b[k.field];
+      if (x == null || y == null) { if (x == null && y == null) continue; return x == null ? 1 : -1; }   // пустые — в конце
+      const c = cmpVal(x, y); if (c) return k.desc ? -c : c;
+    }
+    return cmpVal(a.id, b.id);
+  });
+}
+
+// Контекст CEL для чтения: self, его связи и обратные связи (@hasMany) — те, на которые ссылается выражение.
+// Связь по полю, которой нет в given, — неполный сценарий.
+function readCtx(type        , self      , world       , exprs        )                                    {
+  const agg = ir.aggregates[type];
+  for (const [name, r] of Object.entries(relsOf(agg)))
+    if (new RegExp(`(?<![.\\w])${name}\\b`).test(exprs))
+      for (const rid of relIds(r, self, {}))
+        if (!world[r.aggregate]?.[rid]) return { error: `в given нет ${r.aggregate} ${rid} (нужен связи «${name}» у ${type} ${self.id})` };
+  const c = ctx(agg, self, world);
+  for (const [hn, h] of Object.entries(agg.hasMany ?? {}))
+    c[hn] = Object.values(world[h.aggregate] ?? {})
+      .filter(x => (h.list ? (x[h.field] ?? []).includes(self.id) : x[h.field] === self.id))
+      .sort((a, b) => cmpVal(a.id, b.id)).map(x => withDerived(ir.aggregates[h.aggregate], x));
+  return { ctx: c };
+}
+
+function runQuery(world       , type        , view        , args      , actor      )                                                        {
+  calendarFrom(world);
+  try { return runQuery0(world, type, view, args, actor); }
+  catch (e) { if (e instanceof NoWorkCalendarError) return { error: 'NoWorkCalendar' }; throw e; }
+}
+
+function runQuery0(world       , type        , view        , args      , actor      )                                                        {
+  const agg = ir.aggregates[type], v = agg.views [view];
+  const input = { ...zeroParams(v.params), ...normalized(v.params, args) };
+  const base       = { input, actor };
+  // связи параметров — только те, на которые ссылаются проверки (как в Go: загружаются только тогда)
+  const gexprs = (v.guards ?? []).map(g => g.expr).join(' ');
+  for (const [name, r] of Object.entries(v.relations ?? {})) {
+    if (!new RegExp(`\\b${name}\\b`).test(gexprs)) continue;
+    const ids           = r.many ? input[r.param] ?? [] : [input[r.param]];
+    const found = ids.map(id => world[r.aggregate]?.[id]);
+    if (found.some(x => !x)) return { error: 'NotFound' };   // нет агрегата по id из параметра
+    const full = found.map(x => withDerived(ir.aggregates[r.aggregate], x ));
+    base[name] = r.many ? full : full[0];
+  }
+  for (const g of v.guards ?? []) if (!cel(g.expr, base)) return { error: g.error };
+  const picked         = [];
+  for (const self of Object.values(world[type] ?? {})) {
+    if (v.filter) {
+      const rc = readCtx(type, self, world, v.filter);
+      if ('error' in rc) return rc;
+      if (!cel(v.filter, { ...rc.ctx, ...base })) continue;
+    }
+    picked.push(self);
+  }
+  const sorted = order(picked, v.order);
+  if (!v.projection) return { ids: sorted.map(x => x.id) };
+  // проекция: поля считаются по агрегату после фильтра и порядка
+  const pexprs = Object.values(v.projection.fields).join(' ');
+  const items         = [];
+  for (const self of sorted) {
+    const rc = readCtx(type, self, world, pexprs);
+    if ('error' in rc) return rc;
+    items.push(Object.fromEntries(Object.entries(v.projection.fields).map(([f, e]) => [f, celValue(e, { ...rc.ctx, ...base })])));
+  }
+  return { ids: sorted.map(x => x.id), items };
+}
+
+function checkQuery(sc               ) {
+  const type = viewOwnerOf(ir, sc.query.view);
+  if (!type) { fail(sc.id, `нет представления ${sc.query.view}`); return; }
+  const v = ir.aggregates[type].views [sc.query.view];
+  const denied = !v.actors.includes(sc.query.actor);
+  if (denied && !('error' in sc.then && sc.then.error === 'ActorNotAllowed'))
+    fail(sc.id, `${sc.query.actor} не может смотреть ${sc.query.view} (разрешено: ${v.actors.join(', ')}; отказ — then: { error: ActorNotAllowed })`);
+  for (const [k, x] of Object.entries(sc.query.args)) {
+    const p = v.params[k];
+    if (!p) fail(sc.id, `у ${sc.query.view} нет параметра «${k}»`);
+    else if (p.type === 'enum' && !p.values.includes(x)) fail(sc.id, `${sc.query.view}.${k} = «${x}» — не значение ${p.enum} (${p.values.join(', ')})`);
+  }
+  for (const [k, p] of Object.entries     (v.params))
+    if (!p.optional && p.type !== 'boolean' && !(k in sc.query.args)) fail(sc.id, `не передан параметр «${k}» представления ${sc.query.view}`);
+  const world = buildWorld(sc       );
+  if (!world) return;
+  const out = denied ? { error: 'ActorNotAllowed' } : runQuery(world, type, sc.query.view, sc.query.args, { id: sc.query.as ?? '', role: sc.query.actor });
+  coveredViews.add(`${type}.${sc.query.view}`);
+  if ('error' in sc.then) {
+    if (!('error' in out)) fail(sc.id, `ожидалась ошибка ${sc.then.error}, а модель показывает [${out.ids.join(', ')}]`);
+    else if (out.error !== sc.then.error) fail(sc.id, `ожидалась ошибка ${sc.then.error}, модель даёт ${out.error}`);
+    else coveredViewErrors.add(`${type}.${sc.query.view}:${out.error}`);
+  } else if ('error' in out) fail(sc.id, `ожидался список, а модель даёт ошибку ${out.error}${out.error === 'NotFound' ? ' — нет агрегата по id из параметра: добавьте его в given' : ''}`);
+  else if ('items' in sc.then) {
+    if (!out.items) { fail(sc.id, `then.items — у проекции; ${sc.query.view} отдаёт агрегаты: then: { ids: [...] }`); return; }
+    if (out.items.length !== sc.then.items.length) fail(sc.id, `then: ${sc.then.items.length} элемент(ов), модель даёт ${out.items.length}: ${JSON.stringify(out.items)}`);
+    else sc.then.items.forEach((want, i) => {
+      for (const [k, x] of Object.entries(want))
+        if (!(k in out.items [i])) fail(sc.id, `then.items[${i}]: у проекции нет поля «${k}»`);
+        else if (!partial(out.items [i][k], x)) fail(sc.id, `then.items[${i}].${k} = ${JSON.stringify(x)}, модель даёт ${JSON.stringify(out.items [i][k])}`);
+    });
+  } else if (out.items) fail(sc.id, `${sc.query.view} — проекция: then: { items: [{ поля }, ...] }`);
+  else if (out.ids.join(',') !== sc.then.ids.join(','))
+    fail(sc.id, `then: ids [${sc.then.ids.join(', ')}], модель даёт [${out.ids.join(', ')}]`);
+}
+
+// ---------- чтение по id ----------
+const coveredReads = new Set        ();   // "Type:ok" / "Type:NotFound" / ...
+function checkRead(sc              ) {
+  const { type, id, actor } = sc.read;
+  const agg = ir.aggregates[type];
+  if (!agg) { fail(sc.id, `read: нет агрегата ${type}`); return; }
+  const world = buildWorld(sc       );
+  if (!world) return;
+  const out = (()                                      => {
+    const rule = agg.read;
+    if (actor === 'System' || rule?.none || (rule?.actors && !rule.actors.includes(actor))) return { error: 'ActorNotAllowed' };
+    const self = world[type]?.[id];
+    if (!self) return { error: 'NotFound' };
+    for (const g of rule?.guards ?? []) {
+      const rc = readCtx(type, self, world, g);
+      if ('error' in rc) return rc;
+      if (!cel(g, { ...rc.ctx, actor: { id: sc.read.as ?? '', role: actor } })) return { error: 'NotFound' };   // чужое неотличимо от несуществующего
+    }
+    return { state: withDerived(agg, self) };
+  })();
+  coveredReads.add(`${type}:${'error' in out ? out.error : 'ok'}`);
+  if ('error' in sc.then) {
+    if (!('error' in out)) fail(sc.id, `ожидалась ошибка ${sc.then.error}, а чтение проходит`);
+    else if (out.error !== sc.then.error) fail(sc.id, `ожидалась ошибка ${sc.then.error}, модель даёт ${out.error}`);
+  } else if ('error' in out) fail(sc.id, `ожидалось чтение, а модель даёт ошибку ${out.error}`);
+  else for (const [k, v] of Object.entries(sc.then.fields))
+    if (!same(out.state[k], v)) fail(sc.id, `then: ${type}.${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(out.state[k])}`);
+}
+
+// ---------- проход по сценариям ----------
+const coveredCells = new Set        ();    // "Type|Status×Command"
+const coveredBranches = new Set        (); // "Type.Command#i"
+// Поля, которые в сценарии меняются, но модель их не меняет: это делает код агента, проверяют Go-тесты.
+// Поле, которое по сценарию не меняется, симулятор проверяет и у команды с кодом агента.
+const skipped = new Map                  (); // "Команда: поле" -> сценарии
+const skip = (cmd        , field        , id        ) => {
+  const k = `${cmd}: ${field}`;
+  skipped.set(k, [...(skipped.get(k) ?? []), id]);
+};
+
+// Поля, которые команда меняет формально (модель знает как) — остальные меняет агент.
+function formalFields(cmd     , agg           , args      ) {
+  const own = new Set        ([agg.stateField, ...Object.keys(args)]); // аргументы с именем поля — приближение эффекта агента
+  const created = new Set        (['id']);
+  for (const b of branchesOf(cmd)) {
+    Object.keys(b.set ?? {}).forEach(f => own.add(f));
+    if (b.creates) {
+      const t = ir.aggregates[b.creates.aggregate];
+      [t.stateField, b.creates.link, ...(b.creates.copy ?? []), ...Object.keys(b.creates.set ?? {}), ...Object.keys(args)].forEach(f => created.add(f));
+      if (b.creates.backlink) own.add(b.creates.backlink);
+    }
+    if (b.invokes || b.invokesEach) own.add('*related'); // связанные агрегаты меняются их собственными командами — формально
+  }
+  if (cmd.factory) own.forEach(f => created.add(f));   // фабрика: её агрегат — созданный
+  return { own, created };
+}
+const hasAgentEffects = (cmd     ) => agentParams(cmd).length > 0;
+
+// id сценария — один на проект: по нему тест Go и якорь в out/scenarios.md
+{
+  const seenId = new Map                ();
+  for (const file of files) for (const sc of file.scenarios) {
+    if (seenId.has(sc.id)) fail(sc.id, `id уже есть в ${seenId.get(sc.id)} — id сценария уникален во всех spec/*.scenarios.yaml`);
+    else seenId.set(sc.id, file.path);
+  }
+}
+
+for (const file of files) {
+console.log(`\nСценарии: ${file.path}\n`);
+for (const sc of file.scenarios) {
+  const before = errors;
+  try { checkScenario(sc, file); } catch (e     ) {
+    // ошибка вычисления в модели (параметра нет в сценарии, не то значение) — ошибка этого сценария, остальные проверяются
+    const key = /No such key: (\w+)/.exec(String(e?.message ?? e))?.[1];
+    const cmd = (sc       ).when?.command, owner = cmd ? ownerOf(ir, cmd) : undefined;
+    const isParam = !!(key && owner && (ir.aggregates[owner].commands[cmd]       ).params?.[key]);
+    // параметр команды — одно; поле агрегата без значения (self.<поле>, связь) — другое
+    fail(sc.id, key && isParam ? `у команды ${cmd} в сценарии нет параметра ${key} (необязательный — в модели через has(input.${key}))`
+      : key ? `нет значения «${key}» (необязательное поле — в модели через has(….${key}))`
+      : `ошибка вычисления: ${String(e?.message ?? e).split('\n')[0]}`);
+  }
+  if (errors === before) console.log(`  ✔ ${sc.id}`);
+}
+}
+
+function checkScenario(sc     , file     ) {
+  if (!file.sections[sc.section]) fail(sc.id, `нет раздела «${sc.section}»`);
+  if ('error' in sc.then && !(ir       ).errors.includes(sc.then.error) && !BUILTIN_ERRORS.includes(sc.then.error))
+    fail(sc.id, `then.error: нет ошибки ${sc.then.error} (ошибки модели — @error; встроенные: ${BUILTIN_ERRORS.join(', ')})`);
+  if (sc.query) { checkQuery(sc); return; }
+  if (sc.read) { checkRead(sc); return; }
+
+  const type = ownerOf(ir, sc.when.command);
+  if (!type) { fail(sc.id, `нет команды ${sc.when.command}`); return; }
+  const agg = ir.aggregates[type];
+  const cmd = agg.commands[sc.when.command];
+  const denied = !cmd.actors.includes(sc.when.actor);
+  if (denied && !('error' in sc.then && sc.then.error === 'ActorNotAllowed'))
+    fail(sc.id, `${sc.when.actor} не может выполнять ${sc.when.command} (разрешено: ${cmd.actors.join(', ')}; отказ — then: { error: ActorNotAllowed })`);
+  const factory = !!cmd.factory;
+  if (!factory && !sc.given[type]) { fail(sc.id, `${sc.when.command} — команда ${type}, но в given нет ${type}`); return; }
+  if (factory && sc.when.on) fail(sc.id, `when.on у фабрики не нужен: агрегат создаётся`);
+  for (const [k, v] of Object.entries(sc.when.args)) {
+    const p = (cmd       ).params?.[k];
+    if (!p) fail(sc.id, `у ${sc.when.command} нет параметра «${k}»`);
+    else if (p.type === 'enum' && !p.values.includes(v)) fail(sc.id, `${sc.when.command}.${k} = «${v}» — не значение ${p.enum} (${p.values.join(', ')})`);
+  }
+
+  const world = buildWorld(sc);
+  const targetId = world && !factory ? (sc.when.on ?? Object.keys(world[type])[0]) : undefined;
+  if (world && !factory && !world[type][targetId ]) fail(sc.id, `when.on: в given нет ${type} ${sc.when.on}`);
+  else if (world) {
+    coveredCells.add(`${type}|${factory ? '*' : world[type][targetId ][agg.stateField]}×${sc.when.command}`);
+    const out = denied ? { error: 'ActorNotAllowed' }          : run(world, type, targetId, sc.when.command, sc.when.args, { id: sc.when.as ?? '', role: sc.when.actor });
+
+    if ('undecided' in out) fail(sc.id, `модель не определяет ${out.undecided}`);
+    else if ('error' in sc.then) {
+      if (!('error' in out)) fail(sc.id, `ожидалась ошибка ${sc.then.error}, а модель выполняет команду успешно`);
+      else if (out.error !== sc.then.error) fail(sc.id, `ожидалась ошибка ${sc.then.error}, модель даёт ${out.error}`);
+    } else if ('error' in out) fail(sc.id, `ожидался успех, а модель даёт ошибку ${out.error}${out.error === 'NotFound' ? ' — нет агрегата по id из параметра: добавьте его в given' : ''}`);
+    else {
+      out.branches.forEach(b => coveredBranches.add(b));
+      out.cells.forEach(c => coveredCells.add(c));
+      const agentFx = hasAgentEffects(cmd);
+      const formal = formalFields(cmd, agg, sc.when.args);
+      for (const [t, list] of Object.entries(sc.then.states)) list.forEach((data, i) => {
+        // агрегат в then — по id, иначе по порядку в given
+        const tid = data.id ?? Object.keys(world[t] ?? {})[i];
+        const got = out.world[t]?.[tid];
+        if (!got) { fail(sc.id, `then: ${t} ${tid ?? `#${i + 1}`} нет в сценарии`); return; }
+        const name = Object.keys(world[t]).length > 1 ? `${t} ${tid}` : t;
+        for (const [k, v] of Object.entries(data))
+          if (same(got[k], v)) continue;
+          else if (agentFx && t === type && tid === targetId && !formal.own.has(k)) skip(sc.when.command, k, sc.id);
+          else
+            fail(sc.id, `then: ${name}.${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(got[k])}`);
+      });
+      for (const m of out.created) if (!sc.then.created.some(x => x.type === m.type)) fail(sc.id, `команда создаёт ${m.type}, но в then.created его нет`);
+      // id созданного без id в then.created — Go-тест вычислит его так же; не вычислить — ошибка здесь, а не в gen
+      for (const x of sc.then.created) if (!x.data.id) {
+        try {
+          const want = createdIdOf(ir, sc, type, x.type), m = out.created.find(y => y.type === x.type);
+          if (m && m.state.id !== want) fail(sc.id, `then.created: id созданного ${x.type} — ${m.state.id}, а Go-тест ищет ${want}: укажите id в then.created`);
+        } catch (e     ) { fail(sc.id, `then.created: ${e.message}`); }
+      }
+      for (const x of sc.then.created) {
+        const m = out.created.find(y => y.type === x.type);
+        if (!m) { fail(sc.id, `в then.created есть ${x.type}, но команда его не создаёт`); continue; }
+        for (const [k, v] of Object.entries(x.data))
+          if (same(m.state[k], v)) continue;
+          else if (agentFx && !formal.created.has(k)) skip(sc.when.command, `created.${k}`, sc.id);
+          else
+            fail(sc.id, `then.created: ${x.type}.${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(m.state[k])}`);
+      }
+
+      for (const [t, byId] of Object.entries(out.world)) for (const s of Object.values(byId))
+        for (const inv of violated(ir.aggregates[t], s)) fail(sc.id, `после команды ${t} ${s.id} нарушает ${inv.id}`);
+      for (const m of out.created)
+        for (const inv of violated(ir.aggregates[m.type], m.state))
+          fail(sc.id, `созданный ${m.type} нарушает ${inv.id}`);
+
+      // уведомления: считаются всегда (связь без агрегата в given — неполный сценарий, как в Go), сравниваются — если указаны
+      const nt = notesOf(out.events, out.world, out.created);
+      if ('error' in nt) fail(sc.id, nt.error);
+      else {
+        if (sc.then.notified) {
+          nt.fired.filter(f => f.startsWith('notify#')).forEach(f => coveredNotes.add(f));
+          const show = (n      ) => `${n.to}: «${n.text}»`;
+          if (nt.notes.length !== sc.then.notified.length) fail(sc.id, `then.notified: ${sc.then.notified.length}, модель даёт ${nt.notes.length}: [${nt.notes.map(show).join(', ')}]`);
+          else sc.then.notified.forEach((w      , i        ) => {
+            for (const [k, v] of Object.entries(w))
+              if (!(k in nt.notes[i])) fail(sc.id, `then.notified[${i}]: нет поля «${k}» (есть: to, text, link, key, event, class)`);
+              else if (!same((nt.notes[i]        )[k], v)) fail(sc.id, `then.notified[${i}].${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify((nt.notes[i]        )[k])}`);
+          });
+        }
+        if (sc.then.withdrawn) {
+          nt.fired.filter(f => f.startsWith('unnotify#')).forEach(f => coveredNotes.add(f));
+          const exp = [...new Set        (sc.then.withdrawn)].sort().join(', '), got = [...new Set(nt.withdrawn)].sort().join(', ');
+          if (exp !== got) fail(sc.id, `then.withdrawn: [${exp}], модель даёт [${got}]`);
+        }
+      }
+
+      const exp = sc.then.events.map(e => e.name).sort().join(', '), got = out.events.map(e => e.name).sort().join(', ');
+      if (exp !== got) fail(sc.id, `then: события [${exp}], модель даёт [${got}]`);
+      const seen                         = {}; // одноимённые события — по порядку появления
+      for (const e of sc.then.events) {
+        const k = seen[e.name] = (seen[e.name] ?? -1) + 1;
+        const o = out.events.filter(x => x.name === e.name)[k];
+        if (o && e.data) for (const [k, v] of Object.entries(e.data)) {
+          if (!(k in o.data)) fail(sc.id, `then: у события ${e.name} нет поля «${k}»`);
+          else if (!same(o.data[k], v)) fail(sc.id, `then: ${e.name}.${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(o.data[k])}`);
+        }
+      }
+    }
+  }
+}
+
+// ---------- 4. матрица и покрытие ----------
+for (const [name, agg] of Object.entries(ir.aggregates)) {
+  const states = agg.fields[agg.stateField].values ;
+  const cmds = Object.entries(agg.commands).filter(([, c]) => !c.timer && !c.factory).map(([n]) => n);
+  const factories = Object.entries(agg.commands).filter(([, c]) => c.factory);
+  const cell = (s        , c        ) => {
+    const d = decide(agg, s, c);
+    return d.kind === 'transition' ? `→ ${d.to.join(' | ')}`
+      : d.kind === 'forbidden' ? `✗ ${d.error}`
+      : d.kind === 'terminal' ? '✗ (правило)'
+      : '?';
+  };
+
+  console.log(`\nМатрица ${name}  (→ переход, ✗ ошибка,${agg.terminalError ? ` ✗ (правило) — ${agg.terminalError} для конечных,` : ''} ? не решено, * есть сценарий)\n`);
+  const w = Math.max(...states.flatMap(s => cmds.map(c => cell(s, c).length)), ...cmds.map(c => c.length)) + 4;
+  const sw = Math.max(...states.map(x => x.length)) + 2;
+  console.log(''.padEnd(sw) + cmds.map(c => c.padEnd(w)).join(''));
+  for (const s of states)
+    console.log(s.padEnd(sw) + cmds.map(c => (cell(s, c) + (coveredCells.has(`${name}|${s}×${c}`) ? ' *' : '')).padEnd(w)).join(''));
+
+  // команда, поведение которой не зависит от статуса (из всех незавершённых, статус не меняет и не читает):
+  // одного сценария достаточно для всех её ячеек
+  const live = states.filter(s => !agg.terminal.includes(s));
+  const independent = (c        ) => {
+    const cmd = agg.commands[c];
+    const exprs = [...(cmd.guards ?? []).map(g => g.expr), ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {})])].join(' ');
+    return live.every(s => cmd.from.includes(s)) && !Object.keys(cmd.forbidden ?? {}).length
+      && branchesOf(cmd).every(b => !b.to) && !new RegExp(`\\bself\\.${agg.stateField}\\b`).test(exprs);
+  };
+  for (const c of cmds) if (independent(c) && live.some(s => coveredCells.has(`${name}|${s}×${c}`)))
+    live.forEach(s => coveredCells.add(`${name}|${s}×${c}`));
+  const open = states.flatMap(s => cmds.filter(c => decide(agg, s, c).kind === 'undecided').map(c => `${s} × ${c}`));
+  const uncovered = states.flatMap(s => cmds
+    .filter(c => ['transition', 'forbidden'].includes(decide(agg, s, c).kind) && !coveredCells.has(`${name}|${s}×${c}`))
+    .map(c => `${s} × ${c}`));
+  const uncoveredBranches = Object.entries(agg.commands).flatMap(([c, cmd]) =>
+    cmd.branches ? cmd.branches.map((b, i) => [`${name}.${c}#${i}`, `${c}: ветка → ${b.to ?? 'без смены статуса'}${b.when ? ` (${b.when})` : ' (иначе)'}`]         )
+      .filter(([k]) => !coveredBranches.has(k)).map(([, txt]) => txt) : []);
+
+  if (factories.length) {
+    console.log(`\nСоздание ${name} (фабрики — без статуса до команды):`);
+    for (const [c, cmd] of factories)
+      console.log(`  ${c}  → ${[...new Set(branchesOf(cmd).map(b => b.to))].join(' | ')}${coveredCells.has(`${name}|*×${c}`) ? ' *' : ''}`);
+    for (const [c] of factories) if (!coveredCells.has(`${name}|*×${c}`)) uncovered.push(`создание × ${c}`);
+  }
+  console.log(`\nВопросы к вам (${open.length}):`);
+  open.forEach(q => console.log(`  ? ${q}`));
+  console.log(`Решено, но нет сценария (${uncovered.length + uncoveredBranches.length}):`);
+  [...uncovered, ...uncoveredBranches].forEach(q => console.log(`  - ${q}`));
+}
+
+// ---------- представления: сценарии ----------
+const viewGaps           = [];
+for (const [aName, agg] of Object.entries(ir.aggregates))
+  for (const [vName, v] of Object.entries(agg.views ?? {})) {
+    if (!coveredViews.has(`${aName}.${vName}`)) viewGaps.push(`${vName}: нет сценария`);
+    for (const g of v.guards ?? []) if (!coveredViewErrors.has(`${aName}.${vName}:${g.error}`)) viewGaps.push(`${vName}: нет сценария отказа ${g.error}`);
+  }
+// правило чтения: есть сценарий чтения и, если есть условие, — сценарий отказа
+for (const [aName, agg] of Object.entries(ir.aggregates)) {
+  if (!agg.read || agg.read.none) continue;
+  if (!coveredReads.has(`${aName}:ok`)) viewGaps.push(`чтение ${aName}: нет сценария read`);
+  if (agg.read.guards && !coveredReads.has(`${aName}:NotFound`)) viewGaps.push(`чтение ${aName}: нет сценария отказа по условию (NotFound)`);
+}
+if (Object.values(ir.aggregates).some(a => a.views || a.read)) {
+  console.log(`\nПредставления без сценария (${viewGaps.length}):`);
+  viewGaps.forEach(q => console.log(`  - ${q}`));
+}
+
+// ---------- уведомления: каждое правило проверено сценарием ----------
+if (ir.notify?.length || ir.unnotify?.length) {
+  const gaps = [
+    ...(ir.notify ?? []).map((n, i) => [`notify#${i}`, `${n.event}: кому ${n.to}${n.when ? ` (если ${n.when})` : ''} — нет сценария с then.notified`]         ),
+    ...(ir.unnotify ?? []).map((n, i) => [`unnotify#${i}`, `${n.event}: снять ${n.key} — нет сценария с then.withdrawn`]         ),
+  ].filter(([k]) => !coveredNotes.has(k)).map(([, t]) => t);
+  console.log(`\nУведомления без сценария (${gaps.length}):`);
+  gaps.forEach(q => console.log(`  - ${q}`));
+}
+
+// ---------- 5. эффекты, которые пишет агент ----------
+// Команда с параметрами без формальных эффектов (set) реализуется агентом в impl/.
+// Компилятор не заметит, если агент забудет параметр, — заметить может только сценарий.
+// Правила: (а) хотя бы один успешный сценарий проверяет что-то кроме статуса;
+//          (б) параметр с именем поля агрегата проверяется хотя бы одним сценарием.
+const warnings           = [];
+for (const [aName, agg] of Object.entries(ir.aggregates))
+  for (const [cName, cmd] of Object.entries(agg.commands)) {
+    const params = agentParams(cmd);
+    if (!params.length) continue;
+    const ok = files.flatMap(f => f.scenarios).filter(sc => sc.when?.command === cName && !('error' in sc.then));
+    const asserted = new Set(ok.flatMap(sc => {
+      const t = sc.then       ;
+      return [...(t.states?.[aName] ?? []).flatMap((d      ) => Object.keys(d)), ...(t.created ?? []).flatMap((x     ) => Object.keys(x.data))];
+    }).filter(f => f !== agg.stateField));
+    if (!asserted.size)
+      warnings.push(`${aName}.${cName}: ни один сценарий не проверяет, что команда меняет (кроме статуса) — параметры: ${params.join(', ')}`);
+    for (const p of params) {
+      const isField = agg.fields[p] || (cmd.creates && ir.aggregates[cmd.creates.aggregate]?.fields[p])
+        || branchesOf(cmd).some(b => b.creates && ir.aggregates[b.creates.aggregate]?.fields[p]);
+      if (isField && !asserted.has(p)) warnings.push(`${aName}.${cName}: параметр «${p}» совпадает с полем, но ни один сценарий не проверяет его запись`);
+      if (!isField && asserted.size) {
+        // параметр не совпадает с полем — проверим, что хотя бы сценарий передаёт его
+        const passed = ok.some(sc => p in sc.when .args);
+        if (!passed) warnings.push(`${aName}.${cName}: параметр «${p}» не передаётся ни в одном успешном сценарии`);
+      }
+    }
+  }
+console.log(`\nПоля, которые меняет код агента (проверяют Go-тесты, симулятор пропускает) (${skipped.size}):`);
+for (const [k, ids] of skipped) console.log(`  ${k}  — ${ids.join(', ')}`);
+console.log(`\nЭффекты агента без проверки (${warnings.length}):`);
+warnings.forEach(w => console.log(`  ! ${w}`));
+
+console.log(`\nОшибок: ${errors}\n`);
+process.exit(errors ? 1 : 0);

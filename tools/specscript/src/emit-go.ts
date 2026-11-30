@@ -364,7 +364,7 @@ for (const [name, a] of aggs) {
       // условия вызовов (invokes.when) — тоже по состоянию ДО команды
       const whenOf = (inv: any) => `call${b.invokes.indexOf(inv) + 1}`;
       for (const inv of b.invokes ?? []) if (inv.when) o += `${indent}${whenOf(inv)} := ${boolExpr(inv.when, scope)} // ${inv.relation}.${inv.command}, если ${inv.when}\n`;
-      if (b.creates?.when) o += `${indent}doCreate := ${boolExpr(b.creates.when, scope)} // создать ${b.creates.aggregate}, если ${b.creates.when}\n`;
+      if (b.creates?.when) o += `${indent}doCreate := ${boolExpr(b.creates.when, scope)} // создать ${b.creates.aggregate}, если ${b.creates.when}\n${branchEmissions(name, b).some(em => em.created) ? `${indent}var createdEvents []${RT}.Event\n` : ''}`;
       // фабрика: новый агрегат получает поля до creates — creates видит его после set
       if (F) {
         for (const [f] of sets) o += `${indent}x.${pascal(f)} = ${a.fields[f].optional && !ptrSet.has(f) ? `${RT}.Ptr(set${pascal(f)})` : `set${pascal(f)}`}\n`;
@@ -393,7 +393,8 @@ for (const [name, a] of aggs) {
         o += `${indent}out.Created = append(out.Created, ${RT}.Ref{Aggregate: ${q(T)}, ID: n.ID})\n`;
         // события о созданном — только если создан
         if (cr.when) {
-          for (const em of branchEmissions(name, b)) if (em.created) o += `${indent}out.Events = append(out.Events, ${eventLit(em.event, em.about, c, 'n')})\n`;
+          // события о созданном — после вызовов и событий самого агрегата, как в симуляторе (ниже)
+          for (const em of branchEmissions(name, b)) if (em.created) o += `${indent}createdEvents = append(createdEvents, ${eventLit(em.event, em.about, c, 'n')})\n`;
           indent = outer; o += `${indent}}\n`;
         }
       } else if (needsHook(c)) {
@@ -429,7 +430,9 @@ for (const [name, a] of aggs) {
         o += `${indent}for _, rid := range ${src} {\n${indent}\titem, err := ${repo(T)}.Get(ctx, rid)\n${indent}\tif err != nil {\n${indent}\t\treturn nil, err\n${indent}\t}\n` + skip +
           `${indent}\tsub, err := s.${goName(lower(b.invokesEach.command))}(ctx, st, ActorSystem, item, ${b.invokesEach.command}Input{${argList}})\n${indent}\tif err != nil {\n${indent}\t\treturn nil, err\n${indent}\t}\n${indent}\tout.Add(sub)\n${indent}}\n`;
       }
+      // порядок событий (и уведомлений по ним): вызванных команд (invokes, invokesEach), самого агрегата, созданного
       for (const em of branchEmissions(name, b)) if (!(em.created && b.creates?.when)) o += `${indent}out.Events = append(out.Events, ${eventLit(em.event, em.about, c, em.created ? 'n' : 'x')})\n`;
+      if (b.creates?.when && branchEmissions(name, b).some(em => em.created)) o += `${indent}out.Events = append(out.Events, createdEvents...)\n`;
       return o;
     };
 

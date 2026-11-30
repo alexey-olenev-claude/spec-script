@@ -165,8 +165,10 @@ function cmdExprs(cmd: any): string {
 // @trim, @lowerAscii на параметре — до всего остального
 const normalized = (params: Record<string, any> | undefined, args: Dict): Dict => {
   const out = { ...args };
-  for (const [p, pd] of Object.entries<any>(params ?? {}))
+  for (const [p, pd] of Object.entries<any>(params ?? {})) {
+    if (pd.optional && out[p] === null) delete out[p];   // null у необязательного параметра — значения нет (ограничения не проверяются)
     if (pd.normalize && typeof out[p] === 'string') out[p] = pd.normalize.reduce((x: string, f: string) => NORMALIZE[f](x), out[p]);
+  }
   return out;
 };
 

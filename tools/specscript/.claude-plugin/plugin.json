@@ -1,6 +1,6 @@
 {
   "name": "specscript",
   "description": "SpecScript → Code: бизнес-сценарии (YAML) и модель (TypeSpec + CEL) → детерминированный Go, читаемый вид, миграции. Скиллы: новый проект (specscript:new) и изменение требований (specscript:change). Тот же плагин есть для OpenCode.",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "author": { "name": "Alexey Olenev" }
 }

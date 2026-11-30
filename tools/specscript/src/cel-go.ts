@@ -497,6 +497,15 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
       if (t && n.op === '?:' && (n.args[1].op === 'list' || n.args[2].op === 'list' || t.k === 'enum' || t.k === 'model')) {
         const cond = go(n.args[0]);
         if (cond.type.k !== 'bool') fail(`условие в ?: должно быть bool, получено ${show(cond.type)}`);
+        // null в одной ветке — «нет значения»: другая ветка — по типу поля (литерал — значение перечисления), результат необязательный
+        const isNull = (v: any) => v.op === 'value' && v.args === null;
+        if (isNull(n.args[1]) !== isNull(n.args[2])) {
+          const l = isNull(n.args[1]);
+          const o = l ? narrow(present(n.args[0], true), () => typed(n.args[2], t)) : narrow(present(n.args[0]), () => typed(n.args[1], t));
+          const pt: T = o.type.k === 'ptr' ? o.type : { k: 'ptr', of: o.type };
+          const v = o.type.k === 'ptr' ? o.code : `${RTP}.Ptr(${o.code})`;
+          return { code: `func() ${goOf(pt)} { if ${cond.code} { return ${l ? 'nil' : v} }; return ${l ? v : 'nil'} }()`, type: pt };
+        }
         const a = narrow(present(n.args[0]), () => typed(n.args[1], t)), b = narrow(present(n.args[0], true), () => typed(n.args[2], t));
         if (!same(a.type, b.type)) fail(`ветки ?: разных типов: ${show(a.type)} и ${show(b.type)}`);
         return { code: `func() ${goOf(a.type)} { if ${cond.code} { return ${a.code} }; return ${b.code} }()`, type: a.type };

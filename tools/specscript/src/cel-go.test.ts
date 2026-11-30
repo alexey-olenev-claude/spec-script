@@ -212,3 +212,15 @@ test('пустой список в ветке ?: — тип по другой в
   assert.match(t.code, /return \[\]string\{\*?\(?\*x\.E\)?\}|return \[\]string\{\(\*x\.E\)\}/);
   assert.equal(g.goOf(g.translate('self.e', sc, undefined, 'has(self.e)').type), 'string');
 });
+
+test('?: с null и литералом значения перечисления — необязательное поле-перечисление', () => {
+  const ir5 = { aggregates: { A: { fields: { doc: { type: 'enum', enum: 'Doc', values: ['Request', 'Reply'], optional: true } }, derived: {}, commands: {} } },
+    types: { In: { kind: { type: 'string' } } }, enums: { Doc: ['Request', 'Reply'] } };
+  const g = createCelGo(ir5, pascal);
+  const sc: Scope = { self: { go: 'x', type: { k: 'model', name: 'A' } }, input: { go: 'in', type: { k: 'model', name: 'In' } } };
+  const want = g.fromField(ir5.aggregates.A.fields.doc);
+  const t = g.translate("input.kind == 'Odu' ? 'Request' : null", sc, want);
+  assert.equal(g.goOf(t.type), '*Doc');
+  assert.match(t.code, /specrt\.Ptr\(DocRequest\)/);
+  assert.throws(() => g.translate("input.kind == 'Odu' ? 'Nope' : null", sc, want), /не значение Doc/);
+});

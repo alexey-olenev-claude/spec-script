@@ -335,6 +335,8 @@ function rewrite(expr: string): string {
     }
     const m = /^\.(trim|lowerAscii|matches)\s*\(/.exec(expr.slice(i));
     if (m) { out += `.spec${m[1][0].toUpperCase()}${m[1].slice(1)}(`; i += m[0].length; continue; }
+    // null — dyn(null): иначе cel-js не примет `c ? 'Request' : null` (ветки разных типов); в Go это необязательное значение
+    if (/^null\b/.test(expr.slice(i)) && !/[\w.]/.test(expr[i - 1] ?? '')) { out += 'dyn(null)'; i += 4; continue; }
     out += ch; i++;
   }
   renamed.set(expr, out);

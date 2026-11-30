@@ -15,6 +15,11 @@ const GO_RESERVED = new Set(('break case chan const continue default defer else 
   'return select struct switch type var any bool byte comparable complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string ' +
   'uint uint8 uint16 uint32 uint64 uintptr true false iota nil append cap clear close complex copy delete imag len make max min new panic print ' +
   'println real recover x in ctx st s out err actor item r rid sub n created res ev e errors specrt strings slices cmp maps time strconv json utf8 domain').split(' '));
+// производственный календарь в области видимости CEL (команды и представления — там он читается в транзакции)
+export const WCAL = '$workCalendar';
+export const calScope = (ir: any): Scope => (ir.workCalendar ? { [WCAL]: { go: 'wcal', type: { k: 'bool' } } } : {});
+// вызов функций календаря в выражениях — тогда команде или представлению нужен календарь
+export const usesCalendar = (exprs: string) => /\b(addWorkDays|workDaysBetween)\s*\(/.test(exprs);
 export const goName = (s: string) => (GO_RESERVED.has(s) ? s + '_' : s);
 // переменная лямбды (.map(s, …)) видна только в теле выражения: занятые там — ключевые слова Go и то, что выражения читают
 const LAMBDA_TAKEN = new Set([...GO_RESERVED].filter(w => !['s', 'out', 'err', 'r', 'rid', 'sub', 'n', 'created', 'res', 'e', 'st', 'ctx'].includes(w)));
@@ -275,7 +280,7 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
           return fail(`литерал ${String(n.args)} не поддержан (деньги — целые числа)`);
         case 'id':
         {
-          const v = scope[n.args] ?? fail(`неизвестная переменная «${n.args}» (доступны: ${Object.keys(scope).join(', ')})`);
+          const v = (n.args !== WCAL ? scope[n.args] : undefined) ?? fail(`неизвестная переменная «${n.args}» (доступны: ${Object.keys(scope).filter(k => k !== WCAL).join(', ')})`);
           if (v.when && !narrowed.has(v.when)) fail(v.hint ?? `«${n.args}» — сначала has()`);
           return { code: v.go, type: v.type };
         }
@@ -382,6 +387,20 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
             if (d.type.k !== 'string' || !(d.type as any).date) fail(`addDays: первый аргумент — дата (поле или параметр plainDate), получено ${show(d.type)}`);
             if (k.type.k !== 'int') fail(`addDays: второй аргумент — целое число дней`);
             return { code: `specrt.AddDays(${d.code}, ${k.code})`, type: { k: 'string', date: true } };
+          }
+          if (name === 'addWorkDays' || name === 'workDaysBetween') {
+            // производственный календарь (@workCalendar): только там, где он читается в транзакции — команды и представления
+            const cal = scope[WCAL];
+            if (!cal) fail(`${name}() — только в командах и представлениях (календарь читается в их транзакции)${ir.workCalendar ? '' : '; и нужен агрегат с @workCalendar'}`);
+            if (args.length !== 2) fail(name === 'addWorkDays' ? `addWorkDays(дата, рабочие дни)` : `workDaysBetween(дата, дата)`);
+            const d = go(args[0]), k = go(args[1]);
+            if (d.type.k !== 'string' || !(d.type as any).date) fail(`${name}: первый аргумент — дата (plainDate), получено ${show(d.type)}`);
+            if (name === 'addWorkDays') {
+              if (k.type.k !== 'int') fail(`addWorkDays: второй аргумент — целое число рабочих дней`);
+              return { code: `${cal.go}.AddWorkDays(${d.code}, ${k.code})`, type: { k: 'string', date: true } };
+            }
+            if (k.type.k !== 'string' || !(k.type as any).date) fail(`workDaysBetween: второй аргумент — дата (plainDate)`);
+            return { code: `${cal.go}.WorkDaysBetween(${d.code}, ${k.code})`, type: INT };
           }
           if (name === 'string') {
             // string(x) — число или bool строкой (для текстов: '(' + string(event.price) + '★)')

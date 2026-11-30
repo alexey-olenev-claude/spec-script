@@ -93,7 +93,7 @@ for (const t of roots) {
   for (const l of lists) {
     const v = goLocal(lowerFirst(pascal(l.field!))), F = pascal(l.field!);
     const elem = l.elem!.model ? `domain.${l.elem!.model}{${l.columns.map(c => `${c.path.map(pascal).join('.')}: ${fromRow(c, 'e')}`).join(', ')}}` : fromRow(l.columns[0], 'e');
-    const elemType = l.elem!.model ? `domain.${l.elem!.model}` : l.elem!.enum ? `domain.${goEnum(ir, l.elem!.enum)}` : rowGo(l.columns[0]);
+    const elemType = l.elem!.model ? `domain.${l.elem!.model}` : l.elem!.enum ? `domain.${goEnum(ir, l.elem!.enum)}` : l.columns[0].kind === 'date' ? 'string' : rowGo(l.columns[0]);   // список дат — строки ГГГГ-ММ-ДД, как в домене
     rows += `\tx.${F} = make([]${elemType}, 0, len(${v}))\n\tfor _, e := range ${v} {\n\t\tx.${F} = append(x.${F}, ${elem})\n\t}\n`;
   }
   rows += `\treturn x\n}\n\n`;
@@ -119,6 +119,7 @@ for (const t of roots) {
   const nonId = mapped(t).filter(c => c.name !== 'id');
   st += `func (t *txStore) ${plural(A)}() domain.${A}Repo { return ${R}{t} }\n\ntype ${R} struct{ t *txStore }\n\n`;
   // Get — для команды: строка блокируется до конца транзакции; load без блокировки — для представлений
+  if (ir.workCalendar === A) st += `// Peek — без блокировки: производственный календарь читают все команды с рабочими днями.\nfunc (r ${R}) Peek(ctx context.Context, id string) (*domain.${A}, error) {\n\treturn r.load(ctx, id, false)\n}\n\n`;
   st += `func (r ${R}) Get(ctx context.Context, id string) (*domain.${A}, error) {\n\treturn r.load(ctx, id, true)\n}\n\n`;
   st += `func (r ${R}) load(ctx context.Context, id string, lock bool) (*domain.${A}, error) {\n\tvar x ${A}Row\n`;
   st += `\tquery := ${q(`SELECT ${allCols(t).join(', ')} FROM ${t.name} WHERE id = $1`)}\n\tif lock {\n\t\tquery += " FOR UPDATE"\n\t}\n`;

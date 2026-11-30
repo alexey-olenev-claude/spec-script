@@ -126,7 +126,7 @@ export function decide(agg: Aggregate, status: string, cmdName: string): Decisio
 }
 
 // Ошибки инструментов (specrt), а не модели: в сценарии then.error они пишутся так же, в Go — specrt.Err<Имя>.
-export const BUILTIN_ERRORS = ['NotFound', 'AlreadyExists', 'ActorNotAllowed', 'InvalidInput', 'Conflict', 'PreconditionFailed', 'Unauthenticated'];
+export const BUILTIN_ERRORS = ['NoWorkCalendar', 'NotFound', 'AlreadyExists', 'ActorNotAllowed', 'InvalidInput', 'Conflict', 'PreconditionFailed', 'Unauthenticated'];
 export const errGo = (e: string) => (BUILTIN_ERRORS.includes(e) ? `specrt.Err${e}` : `domain.Err${e}`);
 
 // Найти агрегат, которому принадлежит команда.
@@ -290,6 +290,36 @@ const env = new Environment({ unlistedVariablesAreDyn: true, homogeneousAggregat
   .registerFunction('string.specMatches(string): bool', (x: string, re: string) => {
     if (!reCache.has(re)) reCache.set(re, new RegExp(re, 'u'));
     return reCache.get(re)!.test(x);
+  });
+
+// производственный календарь (@workCalendar) для addWorkDays / workDaysBetween — как specrt.WorkCalendar в Go.
+// Источник задаёт симулятор (года — из given); года нет — NoWorkCalendarError: команда отказывает ошибкой NoWorkCalendar.
+export class NoWorkCalendarError extends Error { constructor(year: number) { super(`нет производственного календаря на ${year} год`); } }
+let calendarSource: (year: number) => { holidays?: string[]; workdays?: string[] } | undefined = () => undefined;
+export const setWorkCalendar = (f: typeof calendarSource) => { calendarSource = f; };
+const isWorkDay = (t: Date): boolean => {
+  const y = calendarSource(t.getUTCFullYear());
+  if (!y) throw new NoWorkCalendarError(t.getUTCFullYear());
+  const d = t.toISOString().slice(0, 10);
+  if ((y.workdays ?? []).includes(d)) return true;
+  if ((y.holidays ?? []).includes(d)) return false;
+  return t.getUTCDay() !== 0 && t.getUTCDay() !== 6;
+};
+env.registerFunction('addWorkDays(string, int): string', (d: string, n: bigint) => {
+  const t = new Date(d + 'T00:00:00Z');
+  if (isNaN(t.getTime())) return d;
+  let k = Number(n); const step = k < 0 ? -1 : 1; k = Math.abs(k);
+  while (k > 0) { t.setUTCDate(t.getUTCDate() + step); if (isWorkDay(t)) k--; }
+  return t.toISOString().slice(0, 10);
+})
+  .registerFunction('workDaysBetween(string, string): int', (a: string, b: string) => {
+    let ta = new Date(a + 'T00:00:00Z'), tb = new Date(b + 'T00:00:00Z');
+    if (isNaN(ta.getTime()) || isNaN(tb.getTime())) return 0n;
+    let sign = 1n;
+    if (tb < ta) { [ta, tb] = [tb, ta]; sign = -1n; }
+    let n = 0n;
+    for (const t = new Date(ta); ; ) { t.setUTCDate(t.getUTCDate() + 1); if (t > tb) break; if (isWorkDay(t)) n++; }
+    return sign * n;
   });
 
 const renamed = new Map<string, string>();

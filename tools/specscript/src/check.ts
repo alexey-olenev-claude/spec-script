@@ -5,7 +5,7 @@ import { readdirSync } from 'node:fs';
 import {
   loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
   type Aggregate, type Dict, type Scenario, type QueryScenario, type ReadScenario,
-  NORMALIZE, createdIdOf,
+  NORMALIZE, createdIdOf, NoWorkCalendarError, setWorkCalendar,
 } from './lib.ts';
 import { eventSource } from './events.ts';
 import { notifyRules, relOrMany } from './cel-go.ts';
@@ -170,7 +170,16 @@ const normalized = (params: Record<string, any> | undefined, args: Dict): Dict =
   return out;
 };
 
+// производственный календарь: года — агрегаты @workCalendar из мира сценария (id — год)
+const calendarFrom = (world: World) => setWorkCalendar(y => (ir as any).workCalendar ? world[(ir as any).workCalendar]?.[String(y)] as any : undefined);
+
 function run(world: World, type: string, id: string | undefined, cmdName: string, args: Dict, actor: Dict = { id: '', role: 'System' }): Outcome {
+  calendarFrom(world);
+  try { return run0(world, type, id, cmdName, args, actor); }
+  catch (e) { if (e instanceof NoWorkCalendarError) return { error: 'NoWorkCalendar' }; throw e; }
+}
+
+function run0(world: World, type: string, id: string | undefined, cmdName: string, args: Dict, actor: Dict): Outcome {
   const agg = ir.aggregates[type];
   const cmd = agg.commands[cmdName];
   const factory = !!cmd.factory;
@@ -367,6 +376,12 @@ function readCtx(type: string, self: Dict, world: World, exprs: string): { error
 }
 
 function runQuery(world: World, type: string, view: string, args: Dict, actor: Dict): { error: string } | { ids: string[]; items?: Dict[] } {
+  calendarFrom(world);
+  try { return runQuery0(world, type, view, args, actor); }
+  catch (e) { if (e instanceof NoWorkCalendarError) return { error: 'NoWorkCalendar' }; throw e; }
+}
+
+function runQuery0(world: World, type: string, view: string, args: Dict, actor: Dict): { error: string } | { ids: string[]; items?: Dict[] } {
   const agg = ir.aggregates[type], v = agg.views![view];
   const input = { ...zeroParams(v.params), ...normalized(v.params, args) };
   const base: Dict = { input, actor };

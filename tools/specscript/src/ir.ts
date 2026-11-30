@@ -2,7 +2,7 @@
 // Используется дважды: в $onValidate библиотеки (ошибки в редакторе) и в tsp-to-ir.ts (запись IR).
 
 import { isErrorModel, getDoc, type Program, type Model, type Type, type Operation } from '@typespec/compiler';
-import { createCelGo, pascal, withInputs, relScope, relsOf, relOrMany, readScope, guaranteedHas, eventScope, type Scope, type T } from './cel-go.ts';
+import { createCelGo, pascal, withInputs, relScope, relsOf, relOrMany, readScope, guaranteedHas, eventScope, calScope, type Scope, type T } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { storageIR } from './storage-ir.ts';
 import { expandRules, mapExprs, type Rules } from './rules.ts';
@@ -153,6 +153,17 @@ export function buildIR(program: Program, source = 'tsp') {
       (agg.hasMany ??= {})[h.name] = { aggregate: h.aggregate.name, field: h.field };
     }
   }
+  // @workCalendar: производственный календарь — один агрегат вида «год», поля holidays и workdays: plainDate[]
+  for (const [t] of all('workCalendar')) {
+    const m = t as Model, a = ir.aggregates[m.name];
+    if (!a) { report(`${m.name}: @workCalendar — только у @aggregate`, m); continue; }
+    if (ir.workCalendar) { report(`${m.name}: @workCalendar — календарь уже ${ir.workCalendar}, нужен один`, m); continue; }
+    for (const f of ['holidays', 'workdays'])
+      if (a.fields[f]?.type !== 'list' || a.fields[f].of?.type !== 'plainDate' || a.fields[f].optional)
+        report(`${m.name}: @workCalendar — нужно поле ${f}: plainDate[] (${f === 'holidays' ? 'нерабочие дни' : 'рабочие субботы и воскресенья'})`, m);
+    ir.workCalendar = m.name;
+  }
+
   // @hasMany: поле агрегата-цели — id (string, @ref) или список id (string[], @refs)
   for (const [aName, a] of Object.entries<any>(ir.aggregates))
     for (const [hn, h] of Object.entries<any>(a.hasMany ?? {})) {
@@ -494,7 +505,7 @@ export function buildIR(program: Program, source = 'tsp') {
       for (const [cName, c] of Object.entries<any>(a.commands)) {
         const op = ops.get(`${aName}.${cName}`)!;
         // фабрика: self нет (агрегат ещё создаётся), связи — только по параметрам; creates видит self — новый агрегат
-        const base: Scope = { input: { go: 'in', type: { k: 'model', name: `${cName}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
+        const base: Scope = { input: { go: 'in', type: { k: 'model', name: `${cName}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } }, ...calScope(ir) };
         // @hasMany — только чтение, по состоянию до команды (в фабрике агрегата ещё нет — и связанных с ним тоже)
         const hm: Scope = c.factory ? {} : Object.fromEntries(Object.entries<any>(a.hasMany ?? {}).map(([hn, h]) => [hn, { go: hn, type: { k: 'list', of: { k: 'model', name: h.aggregate } } }]));
         for (const rn of Object.keys(c.relations ?? {})) if (a.hasMany?.[rn]) report(`${aName}.${cName}: связь параметра «${rn}» — имя уже занято @hasMany агрегата`, op);
@@ -596,7 +607,7 @@ export function buildIR(program: Program, source = 'tsp') {
     for (const [aName, a] of Object.entries<any>(ir.aggregates))
       for (const [vName, v] of Object.entries<any>(a.views ?? {})) {
         const op = viewOps.get(`${aName}.${vName}`)!;
-        const base: Scope = { input: { go: 'in', type: { k: 'model', name: `${vName}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
+        const base: Scope = { input: { go: 'in', type: { k: 'model', name: `${vName}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } }, ...calScope(ir) };
         // связь параметра выборки (@ref на параметре) — только в @guard: в фильтре и проекции — связи агрегата
         const paramRel = (m: string) => {
           const n = m.match(/неизвестная переменная «(\w+)»/)?.[1];

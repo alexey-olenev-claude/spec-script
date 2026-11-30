@@ -88,6 +88,17 @@ extern dec unique(target: ModelProperty, error: Model);
 extern dec hasMany(target: Model, name: valueof string, aggregate: Model, field: valueof string);
 
 /**
+ * Производственный календарь: агрегат года, id — год строкой ("2026"); его ведёт администратор обычными командами.
+ * Поля: holidays: plainDate[] — нерабочие дни (праздники, переносы), workdays: plainDate[] — рабочие субботы и воскресенья;
+ * остальные дни: понедельник–пятница — рабочие, суббота и воскресенье — нет.
+ * В CEL команд (@guard, when, set, creates, args) и представлений (@guard, @filter, @project):
+ *   addWorkDays(дата, n) — дата через n рабочих дней (n < 0 — раньше), workDaysBetween(a, b) — рабочих дней после a до b включительно.
+ * Календаря на нужный год нет — команда отказывает ошибкой NoWorkCalendar (HTTP 422; в сценарии then: { error: NoWorkCalendar }).
+ * В сценарии календарь — в given, как любой агрегат.
+ */
+extern dec workCalendar(target: Model);
+
+/**
  * Кто читает агрегат по id (Service.Read<Агрегат>, HTTP GET /<агрегаты>/{id}). Роль не из списка — ActorNotAllowed (403).
  * Без @readBy и @noRead — читает любой внешний участник (как раньше).
  */

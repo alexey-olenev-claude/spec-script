@@ -236,6 +236,28 @@ CreateAccount(@trim @lowerAscii @matches("^[a-z0-9._-]{3,32}$", BadLogin) login:
 без просмотра вперёд/назад, обратных ссылок, флагов `(?i)`, `\s`, `\u`/`\x`/`\p{…}`. Нормализация — в `set`:
 `login: "input.login.trim().lowerAscii()"`; тогда `@unique` сравнивает уже нормализованные значения.
 
+## Рабочие дни (производственный календарь)
+
+Сроки в рабочих днях считаются по календарю, который ведёт администратор: это обычный агрегат с `@workCalendar`,
+один на год (id — год строкой), поля `holidays` (нерабочие дни) и `workdays` (рабочие субботы и воскресенья).
+Остальные дни: понедельник–пятница — рабочие, суббота и воскресенье — нет.
+
+```tsp
+@aggregate @workCalendar @initial(CalendarStatus.Active) @terminal()
+model WorkCalendar { id: string; @status status: CalendarStatus; holidays: plainDate[]; workdays: plainDate[]; }
+
+@effect("deadline", "addWorkDays(input.registeredOn, 15)")                      // срок — 15 рабочих дней
+@filter("has(self.deadline) && workDaysBetween(input.today, self.deadline) <= 3")  // срочные
+```
+
+- `addWorkDays(дата, n)` — дата через n рабочих дней (n < 0 — раньше); `workDaysBetween(a, b)` — рабочих дней после `a`
+  до `b` включительно (b раньше a — со знаком минус). Только в командах и представлениях: календарь читается в их транзакции
+  (без блокировки строки). Одинаково в симуляторе и в Go.
+- Нужного года нет — команда или представление отказывает ошибкой `NoWorkCalendar` (HTTP 422), а не считает выходными
+  только субботу и воскресенье. В сценарии календарь — в `given` (`WorkCalendar: { id: "2026", holidays: [...] }`),
+  отказ — `then: { error: NoWorkCalendar }`.
+- В читаемом виде: «*дата регистрации* + 15 рабочих дней», «рабочих дней с *сегодня* по `срок` ≤ 3».
+
 ## Связь «один ко многим»
 
 `@refs(Homework, "draftHomeworks") draftHomeworkIds: string[]` — на поле агрегата или параметре команды.

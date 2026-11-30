@@ -7,7 +7,7 @@ import { writeTemplates } from './templates.ts';
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { loadScenarios, branchesOf, ownerOf, viewOwnerOf, agentParams, celValue, errGo, createdIdOf, type Dict } from './lib.ts';
-import { createCelGo, pascal, goName, withInputs, relsOf, relOrMany, relScope, readScope, goEnum, eventScope, notifyRules, type Scope } from './cel-go.ts';
+import { createCelGo, pascal, goName, calScope, usesCalendar, withInputs, relsOf, relOrMany, relScope, readScope, goEnum, eventScope, notifyRules, type Scope } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { loadProfile, projectOf, RUNTIME } from './rel.ts';
 const MOD = projectOf().module;
@@ -126,7 +126,7 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
 {
   let s = `package domain\n\n`;
   for (const [name, a] of aggs) {
-    s += `type ${name}Repo interface {\n\tGet(ctx context.Context, id string) (*${name}, error)\n\tSave(ctx context.Context, x *${name}) error\n\tCreate(ctx context.Context, x *${name}) error\n`;
+    s += `type ${name}Repo interface {\n\tGet(ctx context.Context, id string) (*${name}, error)\n${ir.workCalendar === name ? `\t// Peek — как Get, но без блокировки (производственный календарь читают все команды с рабочими днями).\n\tPeek(ctx context.Context, id string) (*${name}, error)\n` : ''}\tSave(ctx context.Context, x *${name}) error\n\tCreate(ctx context.Context, x *${name}) error\n`;
     for (const f of backFields(name))
       s += `\t// By${pascal(f)} — агрегаты, у которых ${f} ${a.fields[f].type === 'list' ? 'содержит' : '='} id (@hasMany; только чтение).\n\tBy${pascal(f)}(ctx context.Context, id string) ([]${name}, error)\n`;
     for (const vn of Object.keys(a.views ?? {}))
@@ -203,6 +203,11 @@ if (NOTIFY) {
   files['domain/zz_notify.go'] = s;
 }
 
+// календарь года из хранилища — без блокировки строки (Peek): команды с рабочими днями не ждут друг друга
+const calendarDecl = (t: string) => `${t}wcal := ${RT}.NewWorkCalendar(func(y int) (*${RT}.CalendarYear, error) {\n` +
+  `${t}\tc, err := st.${plural(ir.workCalendar)}().Peek(ctx, ${RT}.CalendarID(y))\n${t}\tif err != nil {\n${t}\t\treturn nil, err\n${t}\t}\n` +
+  `${t}\treturn &${RT}.CalendarYear{Holidays: c.Holidays, Workdays: c.Workdays}, nil\n${t}})\n`;
+
 // ---------- zz_<aggregate>.go ----------
 for (const [name, a] of aggs) {
   const status = a.stateField;
@@ -261,7 +266,10 @@ for (const [name, a] of aggs) {
       `\t\tres = *out\n${NOTIFY_CALL}\t\treturn st.Outbox().Add(ctx, out.Events)\n\t})\n\treturn res, err\n}\n\n`;
 
     // внутренний метод: вся логика команды
-    s += `func (s *Service) ${goName(lower(cn))}(ctx context.Context, st Store, actor Actor, ${F ? '' : `x *${name}, `}in ${cn}Input) (*${RT}.Outcome, error) {\n`;
+    // производственный календарь (addWorkDays, workDaysBetween): год читается в транзакции команды; года нет — ErrNoWorkCalendar
+    const calUse = usesCalendar(JSON.stringify(c));
+    s += `func (s *Service) ${goName(lower(cn))}(ctx context.Context, st Store, actor Actor, ${F ? '' : `x *${name}, `}in ${cn}Input) (${calUse ? `res_ *${RT}.Outcome, err_ error` : `*${RT}.Outcome, error`}) {\n`;
+    if (calUse) s += `\tdefer ${RT}.RecoverCalendar(&err_)\n` + calendarDecl('\t');
     s += `\tif !${RT}.OneOf(actor.Role, ${c.actors.map((x: string) => `Role${x}`).join(', ')}) {\n\t\treturn nil, ${RT}.ErrActorNotAllowed\n\t}\n`;
 
     // @trim, @lowerAscii: дальше in.<параметр> — нормализованный
@@ -302,7 +310,7 @@ for (const [name, a] of aggs) {
       ...branchesOf(c).flatMap((b: any) => (b.invokes ?? []).flatMap((i: any) => [i.relation + '.', i.when ?? '', ...Object.values(i.args ?? {})])),
       ...branchesOf(c).flatMap((b: any) => [...Object.values(b.invokesEach?.args ?? {}), b.invokesEach?.when ?? ''])].filter(Boolean).join(' ');
     // фабрика: self нет (агрегат создаётся), связи — по параметрам; creates видит self — новый агрегат после set
-    const scope: Scope = { ...(F ? {} : selfScope), input: { go: 'in', type: { k: 'model', name: `${cn}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
+    const scope: Scope = { ...(F ? {} : selfScope), input: { go: 'in', type: { k: 'model', name: `${cn}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } }, ...(calUse ? calScope(ir) : {}) };
     const rscope = F ? relScope({}, '', c) : relScope(a, name, c);
     for (const [rn, r] of Object.entries(F ? c.relations ?? {} : relsOf(a, c)) as [string, any][]) {
       if (!rscope[rn] || !new RegExp(`(?<![.\\w])${rn}\\b`).test(exprs)) continue;
@@ -519,7 +527,9 @@ for (const [name, a] of aggs) {
     const T = name, P = v.projection?.model;
     const R = P ?? `*${T}`;   // элемент результата: агрегат или проекция
     s += `// ${vn} — представление: ${v.filter ?? 'все'}${v.order.length ? `; порядок: ${v.order.map((o: any) => (o.desc ? '-' : '') + o.field).join(', ')}` : ''}${P ? `; проекция ${P}` : ''}.\n`;
-    s += `func (s *Service) ${vn}(ctx context.Context, actor Actor, in ${vn}Input) ([]${R}, error) {\n\tvar res []${R}\n\terr := s.uow.Do(ctx, func(st Store) error {\n`;
+    const calUse = usesCalendar(JSON.stringify(v));
+    s += `func (s *Service) ${vn}(ctx context.Context, actor Actor, in ${vn}Input) ([]${R}, error) {\n\tvar res []${R}\n\terr := s.uow.Do(ctx, func(st Store) ${calUse ? '(err error)' : 'error'} {\n`;
+    if (calUse) s += `\t\tdefer ${RT}.RecoverCalendar(&err)\n` + calendarDecl('\t\t');
     s += `\t\tif !${RT}.OneOf(actor.Role, ${v.actors.map((x: string) => `Role${x}`).join(', ')}) {\n\t\t\treturn ${RT}.ErrActorNotAllowed\n\t\t}\n`;
     // @trim, @lowerAscii: дальше (проверки, запрос к хранилищу, фильтр) in.<параметр> — нормализованный
     for (const [pn, pd] of Object.entries<any>(v.params)) if (pd.normalize) {
@@ -531,7 +541,7 @@ for (const [name, a] of aggs) {
       const val = pd.optional ? `*in.${pascal(pn)}` : `in.${pascal(pn)}`;
       s += `\t\tif !(${pd.optional ? `in.${pascal(pn)} == nil || ` : ''}${RT}.OneOf(${val}, ${pd.values.map((m: string) => enumConst(pd.enum, m)).join(', ')})) {\n\t\t\treturn ${RT}.ErrInvalidInput\n\t\t}\n`;
     }
-    const base: Scope = { input: { go: 'in', type: { k: 'model', name: `${vn}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
+    const base: Scope = { input: { go: 'in', type: { k: 'model', name: `${vn}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } }, ...(calUse ? calScope(ir) : {}) };
     // связи параметров — для проверок (только те, на которые они ссылаются)
     const gexprs = (v.guards ?? []).map((g: any) => g.expr).join(' ');
     const gscope: Scope = { ...base };
@@ -601,6 +611,7 @@ for (const [name, a] of aggs) {
   for (const [n] of aggs) {
     s += `func (t *memTx) ${plural(n)}() ${n}Repo { return mem${n}Repo{t.d.${plural(n)}} }\n\n`;
     s += `type mem${n}Repo struct{ m map[string]*${n} }\n\n`;
+    if (ir.workCalendar === n) s += `func (r mem${n}Repo) Peek(ctx context.Context, id string) (*${n}, error) { return r.Get(ctx, id) }\n\n`;
     s += `func (r mem${n}Repo) Get(_ context.Context, id string) (*${n}, error) {\n\tx, ok := r.m[id]\n\tif !ok {\n\t\treturn nil, ${RT}.ErrNotFound\n\t}\n\treturn ${RT}.Clone(x), nil\n}\n\n`;
     const uq = ir.aggregates[n].unique ?? [];
     const uqCheck = uq.length ? `\tif err := r.unique(x); err != nil {\n\t\treturn err\n\t}\n` : '';

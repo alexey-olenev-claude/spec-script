@@ -113,7 +113,7 @@ function reqType(f: any): string {
     case 'boolean': return '*bool';
     case 'list': {
       // список простых значений (id, строки, числа); список структур через HTTP пока не принимается
-      const e = f.of, ok = ['string', 'int', 'enum'].includes(e.type) || String(e.type).startsWith('ref:');
+      const e = f.of, ok = ['string', 'int', 'enum', 'plainDate'].includes(e.type) || String(e.type).startsWith('ref:');
       if (!ok || f.optional) throw new Error(`HTTP: параметр-список ${JSON.stringify(f)} не поддержан в запросе`);
       return '*[]' + (e.type === 'int' ? 'int64' : 'string');
     }
@@ -141,6 +141,8 @@ for (const r of routes.commands) {
     } else {
       dto += `\t${goName(lower(P))}, err := specrt.Required(${q(n)}, r.${P})\n\tif err != nil {\n\t\treturn in, err\n\t}\n\tin.${P} = ${conv(goName(lower(P)))}\n`;
       if (f.type === 'plainDate') dto += `\tif err = specrt.Date(${q(n)}, in.${P}); err != nil {\n\t\treturn in, err\n\t}\n`;
+      // список дат (производственный календарь): каждая — ГГГГ-ММ-ДД
+      if (f.type === 'list' && f.of.type === 'plainDate') dto += `\tfor _, d := range in.${P} {\n\t\tif err = specrt.Date(${q(n)}, d); err != nil {\n\t\t\treturn in, err\n\t\t}\n\t}\n`;
     }
   }
   dto += `\treturn in, nil\n}\n\n`;

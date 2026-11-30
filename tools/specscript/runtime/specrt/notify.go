@@ -13,6 +13,7 @@ type Notification struct {
 	Text      string    `json:"text"`
 	Link      string    `json:"link,omitempty"`
 	Key       string    `json:"key,omitempty"`
+	Class     string    `json:"class,omitempty"` // класс (@notify class): по нему доставка выбирает каналы
 	Withdrawn bool      `json:"withdrawn"`
 	At        time.Time `json:"at"`
 }
@@ -29,6 +30,14 @@ func Notes(event string, to []string, text, link, key string) []Notification {
 		out = append(out, Notification{To: id, Event: event, Text: text, Link: link, Key: key})
 	}
 	return out
+}
+
+// WithClass — класс уведомлениям одного правила (@notify class).
+func WithClass(list []Notification, class string) []Notification {
+	for i := range list {
+		list[i].Class = class
+	}
+	return list
 }
 
 // Opt — необязательный получатель списком: нет значения — нет получателя.

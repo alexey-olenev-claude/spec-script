@@ -317,7 +317,7 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
 
 // ---------- уведомления (@notify, @unnotify) ----------
 // По событиям команды, по состоянию после неё (созданные агрегаты — тоже). Порядок: события, правила, получатели.
-type Note = { to: string; text: string; link: string; key: string; event: string };
+type Note = { to: string; text: string; link: string; key: string; event: string; class: string };
 const coveredNotes = new Set<string>();   // "notify#i" / "unnotify#i" — правило сработало в сценарии, который его проверяет
 function notesOf(events: Ev[], world: World, created: Created[]): { error: string } | { notes: Note[]; withdrawn: string[]; fired: string[] } {
   const notes: Note[] = [], withdrawn: string[] = [], fired: string[] = [];
@@ -343,7 +343,7 @@ function notesOf(events: Ev[], world: World, created: Created[]): { error: strin
       if (to == null) continue;
       const text = String(celValue(n.text, c));
       const link = n.link ? String(celValue(n.link, c)) : '', key = n.key ? String(celValue(n.key, c)) : '';
-      for (const id of [...new Set((Array.isArray(to) ? to : [to]) as string[])]) if (id) notes.push({ to: id, text, link, key, event: e.name });
+      for (const id of [...new Set((Array.isArray(to) ? to : [to]) as string[])]) if (id) notes.push({ to: id, text, link, key, event: e.name, class: n.class ?? '' });
     }
   }
   return { notes, withdrawn, fired };
@@ -632,7 +632,7 @@ function checkScenario(sc: any, file: any) {
           if (nt.notes.length !== sc.then.notified.length) fail(sc.id, `then.notified: ${sc.then.notified.length}, модель даёт ${nt.notes.length}: [${nt.notes.map(show).join(', ')}]`);
           else sc.then.notified.forEach((w: Dict, i: number) => {
             for (const [k, v] of Object.entries(w))
-              if (!(k in nt.notes[i])) fail(sc.id, `then.notified[${i}]: нет поля «${k}» (есть: to, text, link, key, event)`);
+              if (!(k in nt.notes[i])) fail(sc.id, `then.notified[${i}]: нет поля «${k}» (есть: to, text, link, key, event, class)`);
               else if (!same((nt.notes[i] as Dict)[k], v)) fail(sc.id, `then.notified[${i}].${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify((nt.notes[i] as Dict)[k])}`);
           });
         }

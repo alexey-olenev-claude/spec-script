@@ -345,10 +345,13 @@ if (ir.notify?.length || ir.unnotify?.length) {
   };
   out.push('Кому и о чём сообщить, когда произошло событие. Уведомление записывается вместе с изменениями команды (та же транзакция); ' +
     'значения — по состоянию после команды. Участник получает свои уведомления запросом `GET /notifications?after=<курсор>`.');
-  if (ir.notify?.length) out.push(['| Событие | Когда | Кому | Текст | Куда ведёт | Ключ |', '| --- | --- | --- | --- | --- | --- |',
+  // класс (@notify class): колонка, если он есть хотя бы у одного правила; название — @label значения перечисления
+  const hasClass = ir.notify?.some((n: any) => n.class);
+  const classL = (n: any) => (n.class ? (n.classEnum ? `«${L(`${n.classEnum}.${n.class}`, n.class)}»` : `«${n.class}»`) : '—');
+  if (ir.notify?.length) out.push([`| Событие | Когда | Кому | Текст | Куда ведёт | Ключ |${hasClass ? ' Класс |' : ''}`, `| --- | --- | --- | --- | --- | --- |${hasClass ? ' --- |' : ''}`,
     ...ir.notify.map((n: any) => {
       const ctx: CelCtx = { ir, agg: '', event: n.event };
-      return `| ${evLink(n.event)} | ${cell(n.when ? celText(n.when, ctx) : 'всегда')} | ${cell(celText(n.to, ctx))} | ${cell(tmpl(n.text, ctx))} | ${cell(n.link ? tmpl(n.link, ctx) : '—')} | ${cell(n.key ? tmpl(n.key, ctx) : '—')} |`;
+      return `| ${evLink(n.event)} | ${cell(n.when ? celText(n.when, ctx) : 'всегда')} | ${cell(celText(n.to, ctx))} | ${cell(tmpl(n.text, ctx))} | ${cell(n.link ? tmpl(n.link, ctx) : '—')} | ${cell(n.key ? tmpl(n.key, ctx) : '—')} |${hasClass ? ` ${classL(n)} |` : ''}`;
     })].join('\n'));
   if (ir.unnotify?.length) out.push('**Снятие уведомлений** (получатель увидит, что уведомление снято):\n' + ir.unnotify.map((n: any) => {
     const ctx: CelCtx = { ir, agg: '', event: n.event };

@@ -128,7 +128,8 @@ extern dec event(target: Model);
  *   @notify(#{ to: "child.parentIds", text: "kid.name + ': сделано — ' + hw.title", link: "'/p/hw/' + event.homeworkId" })
  *   @event model StudentMarked { @ref(Homework, "hw") homeworkId: string; @ref(Child, "child") @ref(Account, "kid") childId: string; }
  * to — id участника (actor.id), необязательное поле (нет значения — нет получателя) или список id; text — текст; необязательные: when — условие, link — куда ведёт,
- * key — ключ, по которому уведомление снимает @unnotify. Всё — CEL: event.<поле> — данные события, связи — агрегаты
+ * key — ключ, по которому уведомление снимает @unnotify; class — класс уведомления (значение перечисления модели,
+ * например NotificationClass.Critical): по нему доставка выбирает каналы (почта для критичных — impl/), в читаемом виде — колонка «Класс». Всё — CEL: event.<поле> — данные события, связи — агрегаты
  * по полям события с @ref (по состоянию ПОСЛЕ команды; необязательное поле — под has(event.<поле>)).
  * Уведомления пишутся в той же транзакции, что и изменения; участник читает свои — GET /notifications?after=<курсор>.
  * В сценарии — then: { notified: [{ to, text, link }] } (по порядку; [] — никому).

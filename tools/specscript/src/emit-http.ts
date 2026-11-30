@@ -30,6 +30,7 @@ const routes = httpRoutes(ir);
 const ALLOWED = allowedEnabled(loadProfile());
 const NOTIFY = !!(ir.notify?.length || ir.unnotify?.length);   // уведомления (@notify): GET /notifications
 const NOTES_PATH = '/notifications';
+const NOTE_CLASS = (ir.notify ?? []).some((n: any) => n.class);   // @notify class — поле class в ответе
 const q = (s: string) => JSON.stringify(s);
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
 const view = (model: string) => `${model}View`;
@@ -181,9 +182,9 @@ for (const r of routes.views) {
 if (NOTIFY) {
   if (Object.values(routes.bases).includes(NOTES_PATH)) throw new Error(`HTTP: маршрут ${NOTES_PATH} занят уведомлениями (@notify) — агрегат с таким именем не поддержан`);
   dto += `// NotificationView — уведомление участнику (@notify).\ntype NotificationView struct {\n\tID int64 ${tag('id')} // постоянный номер уведомления\n\tSeq int64 ${tag('seq')} // курсор: растёт при записи и при снятии\n` +
-    `\tEvent string ${tag('event')}\n\tText string ${tag('text')}\n\tLink string ${tag('link')}\n\tKey string ${tag('key')}\n\tWithdrawn bool ${tag('withdrawn')} // снято (@unnotify): убрать у получателя\n\tAt string ${tag('at')}\n}\n\n` +
+    `\tEvent string ${tag('event')}\n\tText string ${tag('text')}\n\tLink string ${tag('link')}\n\tKey string ${tag('key')}\n${NOTE_CLASS ? `\tClass string ${tag('class')} // класс уведомления (@notify class)\n` : ''}\tWithdrawn bool ${tag('withdrawn')} // снято (@unnotify): убрать у получателя\n\tAt string ${tag('at')}\n}\n\n` +
     `// NotificationList — ответ GET ${NOTES_PATH}: уведомления по возрастанию курсора; Cursor — значение after для следующего запроса.\ntype NotificationList struct {\n\tItems []NotificationView ${tag('items')}\n\tCursor int64 ${tag('cursor')}\n}\n\n` +
-    `func notificationView(x specrt.Notification) NotificationView {\n\treturn NotificationView{ID: x.ID, Seq: x.Seq, Event: x.Event, Text: x.Text, Link: x.Link, Key: x.Key, Withdrawn: x.Withdrawn, At: x.At.UTC().Format("2006-01-02T15:04:05Z07:00")}\n}\n\n`;
+    `func notificationView(x specrt.Notification) NotificationView {\n\treturn NotificationView{ID: x.ID, Seq: x.Seq, Event: x.Event, Text: x.Text, Link: x.Link, Key: x.Key, ${NOTE_CLASS ? 'Class: x.Class, ' : ''}Withdrawn: x.Withdrawn, At: x.At.UTC().Format("2006-01-02T15:04:05Z07:00")}\n}\n\n`;
 }
 
 // ---------- маршруты ----------
@@ -452,7 +453,9 @@ for (const r of routes.impl) {
 }
 if (NOTIFY) {
   const str = (description: string) => ({ type: 'string', description });
-  schemas.NotificationView = { type: 'object', required: ['id', 'seq', 'event', 'text', 'link', 'key', 'withdrawn', 'at'], properties: {
+  const classes = [...new Set((ir.notify ?? []).map((n: any) => n.class).filter(Boolean))].sort() as string[];
+  schemas.NotificationView = { type: 'object', required: ['id', 'seq', 'event', 'text', 'link', 'key', ...(NOTE_CLASS ? ['class'] : []), 'withdrawn', 'at'], properties: {
+    ...(NOTE_CLASS ? { class: { type: 'string', enum: ['', ...classes], description: 'класс уведомления (пусто — без класса): по нему клиент выбирает, как показать' } } : {}),
     id: { type: 'integer', format: 'int64', description: 'постоянный номер уведомления' },
     seq: { type: 'integer', format: 'int64', description: 'курсор: растёт при записи и при снятии' },
     event: str('событие модели'), text: str('текст'), link: str('куда ведёт (может быть пустым)'), key: str('ключ для снятия (может быть пустым)'),

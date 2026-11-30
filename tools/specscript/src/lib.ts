@@ -67,7 +67,7 @@ export type Aggregate = {
   hasMany?: Record<string, { aggregate: string; field: string; list?: true }>;   // обратные связи (только чтение)
   read?: { none?: true; actors?: string[]; guards?: string[] };                 // чтение по id
 };
-export type NotifyRule = { event: string; when?: string; to: string; text: string; link?: string; key?: string; many?: boolean; opt?: boolean };
+export type NotifyRule = { event: string; when?: string; to: string; text: string; link?: string; key?: string; many?: boolean; opt?: boolean; class?: string; classEnum?: string };
 export type IR = { aggregates: Record<string, Aggregate>; events?: Record<string, Dict>;
   notify?: NotifyRule[]; unnotify?: { event: string; when?: string; key: string }[];
   eventRelations?: Record<string, Record<string, { aggregate: string; field: string; optional?: boolean }>> };

@@ -190,7 +190,8 @@ if (NOTIFY) {
     for (const n of R.notes) {
       s += `\t\t\t// кому: ${n.to}; текст: ${n.text}${n.when ? `; если ${n.when}` : ''}\n`;
       const to = cg.translate(n.to, sc, undefined, n.when).code;
-      const call = `if err := st.Notifications().Add(ctx, ${RT}.Notes(${q(e)}, ${n.many ? to : n.opt ? `${RT}.Opt(${to})` : `[]string{${to}}`}, ${str(n.text, n.when)}, ${str(n.link, n.when)}, ${str(n.key, n.when)})); err != nil {\n\treturn err\n}\n`;
+      const notes = `${RT}.Notes(${q(e)}, ${n.many ? to : n.opt ? `${RT}.Opt(${to})` : `[]string{${to}}`}, ${str(n.text, n.when)}, ${str(n.link, n.when)}, ${str(n.key, n.when)})`;
+      const call = `if err := st.Notifications().Add(ctx, ${n.class ? `${RT}.WithClass(${notes}, ${q(n.class)})` : notes}); err != nil {\n\treturn err\n}\n`;
       s += (n.when ? `if ${boolExpr(n.when, sc)} {\n${call.replace(/^/gm, '\t').trimEnd()}\n}\n` : call).split('\n').filter(Boolean).map(l => '\t\t\t' + l).join('\n') + '\n';
     }
   }
@@ -794,7 +795,7 @@ func (h *harness) notified(want string) {
 		h.t.Fatalf("уведомлений %d, ожидалось %d: %+v", len(got), len(w), got)
 	}
 	for i, n := range got {
-		g := map[string]any{"to": n.To, "text": n.Text, "link": n.Link, "key": n.Key, "event": n.Event}
+		g := map[string]any{"to": n.To, "text": n.Text, "link": n.Link, "key": n.Key, "event": n.Event, "class": n.Class}
 		for k, v := range w[i] {
 			if g[k] != v {
 				h.t.Errorf("уведомление %d: %s = %v, ожидалось %v", i+1, k, g[k], v)

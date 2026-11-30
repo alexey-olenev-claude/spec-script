@@ -29,7 +29,7 @@ export type Table = {
   unique?: { columns: string[]; error: string }[];  // @unique: уникальный индекс; нарушение — эта ошибка модели
   noDelete?: true;              // @noDelete: строки не удаляются (триггеры на DELETE и TRUNCATE)
 };
-export type Rel = { tables: Table[]; notifications?: true };   // notifications — служебная таблица уведомлений (@notify в модели)
+export type Rel = { tables: Table[]; notifications?: true; notificationClass?: true };   // notificationClass — колонка class (@notify class)   // notifications — служебная таблица уведомлений (@notify в модели)
 
 export type Profile = {
   project?: {
@@ -170,5 +170,6 @@ export function buildRel(ir: any, profile: Profile): Rel {
   if (problems.length) throw new Error(problems.join('\n'));
   const notifications = !!(ir.notify?.length || ir.unnotify?.length);
   if (notifications && tables.some(t => t.name === 'notifications')) throw new Error('таблица notifications занята уведомлениями (@notify) — задайте агрегату другое имя таблицы (profile.yaml: storage.tables)');
-  return { tables, ...(notifications ? { notifications: true as const } : {}) };
+  const cls = (ir.notify ?? []).some((n: any) => n.class);
+  return { tables, ...(notifications ? { notifications: true as const } : {}), ...(notifications && cls ? { notificationClass: true as const } : {}) };
 }

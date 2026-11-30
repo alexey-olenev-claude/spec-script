@@ -418,17 +418,27 @@ export function buildIR(program: Program, source = 'tsp') {
     }
   }
   // ---------- уведомления: @notify / @unnotify на событии ----------
-  for (const [dec, keys, need] of [['notify', ['when', 'to', 'text', 'link', 'key'], ['to', 'text']], ['unnotify', ['when', 'key'], ['key']]] as const)
+  for (const [dec, keys, need] of [['notify', ['when', 'to', 'text', 'link', 'key', 'class'], ['to', 'text']], ['unnotify', ['when', 'key'], ['key']]] as const)
     for (const [t, list] of all(dec)) {
       const m = t as Model;
       if (!has('event', m)) { report(`${m.name}: @${dec} — только у события (@event)`, m); continue; }
       for (const o of list as any[]) {
-        const node = decNode(m, dec, ([x]) => JSON.stringify(x) === JSON.stringify(o));
+        // значения перечислений внутри (class: NotificationClass.Critical) — по имени: сами объекты циклические
+        const key = (v: any) => JSON.stringify(v, (_k, x) => (x?.valueKind === 'EnumValue' ? `${x.value.enum.name}.${x.value.name}` : x));
+        const node = decNode(m, dec, ([x]) => key(x) === key(o));
         const bad = Object.keys(o ?? {}).filter(k => !(keys as readonly string[]).includes(k));
         if (bad.length) report(`${m.name}: @${dec} — неизвестные ключи: ${bad.join(', ')} (есть: ${keys.join(', ')})`, node);
+        // class — значение перечисления модели (NotificationClass.Critical) или строка: не CEL
+        let cls: { class?: string; classEnum?: string } = {};
+        if (o?.class !== undefined) {
+          if (o.class?.valueKind === 'EnumValue') cls = { class: o.class.value.name, classEnum: o.class.value.enum.name };
+          else if (typeof o.class === 'string' && /^[A-Za-z][\w-]*$/.test(o.class)) cls = { class: o.class };
+          else report(`${m.name}: @notify — class: значение перечисления (NotificationClass.Critical) или слово латиницей`, node);
+          if (cls.classEnum) { const en = o.class.value.enum; fieldType(en); }
+        }
         const miss = need.filter(k => typeof o?.[k] !== 'string');
         if (miss.length) { report(`${m.name}: @${dec} — нужны ${miss.join(', ')} (CEL строкой)`, node); continue; }
-        (ir[dec] ??= []).push({ event: m.name, ...Object.fromEntries(keys.filter(k => typeof o[k] === 'string').map(k => [k, o[k]])), _node: node });
+        (ir[dec] ??= []).push({ event: m.name, ...Object.fromEntries(keys.filter(k => k !== 'class' && typeof o[k] === 'string').map(k => [k, o[k]])), ...cls, _node: node });
       }
     }
   for (const ns of program.getGlobalNamespaceType().namespaces.values())
@@ -594,6 +604,7 @@ export function buildIR(program: Program, source = 'tsp') {
       // when уже проверено: has() в нём сужает необязательные значения в to, text, link, key
       const typeOf = (k: string) => { try { return cg.goOf(cg.translate(n[k], sc, undefined, k === 'when' ? undefined : n.when).type); } catch (e: any) { report(e.message, node); return undefined; } };
       for (const [k, want] of [['when', ['bool']], ['to', ['string', '*string', '[]string']], ['text', ['string']], ['link', ['string']], ['key', ['string']]] as const) {
+        if (k !== 'when' && typeof n[k] !== 'string' && n[k] !== undefined) continue;
         if (n[k] === undefined) continue;
         const t = typeOf(k);
         if (t && !(want as readonly string[]).includes(t)) report(`CEL «${n[k]}»: ${k} — ожидался ${want.join(' или ')}, получено ${t}`, node);

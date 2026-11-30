@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { loadProfile, type Column, type Rel, type Table } from './rel.ts';
-import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NO_DELETE_FN, noDeleteOn, noDeleteOff } from './ddl.ts';
+import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, NO_DELETE_FN, noDeleteOn, noDeleteOff } from './ddl.ts';
 
 export type Decisions = {
   rename?: Record<string, string>;                    // "Агрегат": "Новое" | "Агрегат.поле[.поле]": "новоеИмя"
@@ -84,6 +84,11 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
     alter: [] as string[], add2: [] as string[], removeCols: [] as string[], removeTables: [] as string[] };
   // служебная таблица уведомлений: появились @notify — создать; исчезли — удалить (только по решению: в ней данные)
   if (cur.notifications && !old.notifications) B.create.push(NOTIFICATIONS);
+  if (cur.notificationClass && !old.notificationClass) B.add.push(NOTIFICATION_CLASS);
+  if (old.notificationClass && !cur.notificationClass && cur.notifications) {
+    if (allowDrop('notifications.class')) B.removeCols.push('ALTER TABLE notifications DROP COLUMN class;');
+    else problems.push('в правилах @notify больше нет class: колонка notifications.class с данными будет удалена → drop: [notifications.class]');
+  }
   if (old.notifications && !cur.notifications) {
     if (allowDrop('notifications')) B.removeTables.push('DROP TABLE notifications;');
     else problems.push('в модели больше нет уведомлений (@notify): таблица notifications с данными будет удалена → drop: [notifications]');

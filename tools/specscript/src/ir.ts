@@ -313,12 +313,13 @@ export function buildIR(program: Program, source = 'tsp') {
         delete cmd.set; delete cmd.emits;
       }
       const check = (s: string, node: any) => { if (s && !states.includes(s)) report(`${where}: состояние ${s} не принадлежит ${aggModel.name}`, node); };
-      // из конечного состояния (явно в @from) — только без смены статуса: из него нет переходов
+      // из конечного состояния (явно в @from) — без смены статуса или в другое конечное (Закрыта → Архивирована):
+      // назад в работу из конечного нельзя
       const fromTerminal = cmd.from.filter((s: string) => agg.terminal.includes(s));
       if (fromTerminal.length && !cmd.keepStatus) {
         const tos = cmd.branches ? cmd.branches.map((b: any) => b.to) : [cmd.to];
-        for (const s of fromTerminal) if (tos.some((t: string | undefined) => t && t !== s))
-          report(`${where}: @from(${s}) — ${s} конечное: команда в нём только без смены статуса (@keepStatus или ветки без to); переходы — отдельной командой`, decNode(op, 'from'));
+        for (const s of fromTerminal) for (const t of tos) if (t && !agg.terminal.includes(t))
+          report(`${where}: @from(${s}) — ${s} конечное: команда в нём не меняет статус или переводит в конечный, а ${t} — не конечный`, decNode(op, 'from'));
       }
       cmd.from.forEach((s: string) => check(s, decNode(op, 'from')));
       check(cmd.to, decNode(op, 'to'));

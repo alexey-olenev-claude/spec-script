@@ -1,4 +1,4 @@
-// node --test src/rewrite-ids.test.ts
+// node --test src/migrate-ids.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
-const script = join(dirname(fileURLToPath(import.meta.url)), 'rewrite-ids.ts');
+const script = join(dirname(fileURLToPath(import.meta.url)), 'migrate-ids.ts');
 const status = { type: 'enum', enum: 'S', values: ['Open'] };
 const ir = {
   aggregates: {
@@ -54,8 +54,8 @@ model Task { id: string; }
 model Unit { id: string; }
 `;
 
-test('rewrite-ids: id по модели, созданные — предсказуемые, id в тексте, остальное не трогается', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'rewrite-ids-'));
+test('migrate ids: id по модели, созданные — предсказуемые, id в тексте, остальное не трогается', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'migrate-ids-'));
   for (const d of ['out', 'spec', 'tsp']) mkdirSync(join(dir, d));
   writeFileSync(join(dir, 'profile.yaml'), 'project: { name: t, module: t/t, model: tsp/main.tsp }\nstorage: { kind: postgres, keys: bigint }\n');
   writeFileSync(join(dir, 'out/model.ir.json'), JSON.stringify(ir));

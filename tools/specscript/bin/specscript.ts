@@ -5,7 +5,8 @@
 //   specscript render    читаемый вид: out/README.md (содержание), model.md, scenarios.md, schema.md, api.md
 //   specscript gen       генерация Go (domain, tests, pg, api, kafka)
 //   specscript evolve    разница схемы и API с последней миграцией; specscript evolve --write <имя>
-//   specscript rewrite-ids [--write]   переход на числовые ключи: переписать id в сценариях и образцах (отчёт; --write — записать)
+//   specscript migrate <переход> [--write]   разовые переходы проекта (не каждодневные команды): без --write — отчёт
+//       ids — на числовые ключи: переписать id в сценариях и образцах
 //   specscript verify    всё целиком: модель, сценарии, генерация, go test, Postgres, Kafka, детерминизм
 //   specscript init <каталог> <имя> <go-модуль>   новый проект
 //   specscript version   версия инструментов
@@ -33,7 +34,13 @@ switch (cmd) {
   case 'gen': node('tsp-to-ir.ts'); gen(); break;
   // --write добавляет миграцию в migrations/: встроенный список (go/pg/zz_migrations.go) — заново, иначе сервер её не применит
   case 'evolve': node('tsp-to-ir.ts', [], true); gen(true); node('evolve.ts', args); if (args[0] === '--write' || args[0] === '--impl') node('emit-pg.ts', [], true); break;
-  case 'rewrite-ids': node('tsp-to-ir.ts', [], true); node('rewrite-ids.ts', args); break;
+  // разовые переходы проекта: отдельно от команд языка
+  case 'migrate': {
+    const MIGRATIONS: Record<string, string> = { ids: 'migrate-ids.ts' };
+    if (!MIGRATIONS[args[0]]) { console.log(`specscript migrate <${Object.keys(MIGRATIONS).join('|')}> [--write] — разовые переходы проекта, см. README: «Переходы проекта»`); process.exit(args[0] ? 1 : 0); }
+    node('tsp-to-ir.ts', [], true); node(MIGRATIONS[args[0]], args.slice(1));
+    break;
+  }
   case 'verify': run('bash', [join(TOOLS, 'scripts', 'verify.sh'), ...args]); break;
   case 'init': node('init.ts', args); break;
   case 'version': case '--version': {
@@ -42,6 +49,6 @@ switch (cmd) {
     break;
   }
   default:
-    console.log('specscript <ir|check|render|gen|evolve|rewrite-ids|verify|init|version> — см. tools/specscript/README.md');
+    console.log('specscript <ir|check|render|gen|evolve|verify|init|version> — каждый день; specscript migrate — разовые переходы — см. tools/specscript/README.md');
     process.exit(cmd ? 1 : 0);
 }

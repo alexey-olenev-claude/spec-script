@@ -1,4 +1,4 @@
-// specscript rewrite-ids [--write] — переход готового проекта на числовые ключи (profile: storage.keys: bigint) и @externalId:
+// specscript migrate ids [--write] — разовый переход готового проекта на числовые ключи (profile: storage.keys: bigint) и @externalId:
 // переписывает id агрегатов в сценариях (given, when, then, query, read) и образцах модели (@sample, @sampleFor).
 //   Что такое id, определяется по модели: поле id, @ref, @refs, параметры-ссылки, when.on, then.ids — а не по совпадению текста.
 //   Новая запись — «агрегат_число»: kno_case_1, sub_task_3 (префикс — имя агрегата или profile: storage.idPrefix); так же
@@ -110,7 +110,7 @@ const isLocal = (o: Occ, type: string): Created | undefined => {
 };
 const mapped = new Map<string, string>();   // «Вид|прежний id» -> новая запись
 // соответствие прошлых запусков: проект, переведённый не до конца, доводится — прежний id помнится, даже если как id его уже нигде нет
-const MEMO = 'out/rewrite-ids.json';
+const MEMO = 'out/migrate-ids.json';
 const memo: Record<string, string> = existsSync(MEMO) ? JSON.parse(readFileSync(MEMO, 'utf8')) : {};
 for (const [k, v] of Object.entries(memo)) {
   const [type, old] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)];
@@ -219,4 +219,4 @@ if (inside.length) {
 }
 if (WRITE) writeFileSync(MEMO, JSON.stringify(Object.fromEntries([...mapped].filter(([k, v]) => !k.endsWith(`|${v}`)).sort()), null, 2) + '\n');
 console.log(WRITE ? `\nЗаписано. Дальше: specscript check — остальное (id в выражениях модели, id созданных вложенными командами) он покажет.`
-  : `\nЭто отчёт, файлы не изменены. Записать: specscript rewrite-ids --write`);
+  : `\nЭто отчёт, файлы не изменены. Записать: specscript migrate ids --write`);

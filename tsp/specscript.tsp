@@ -1,0 +1,358 @@
+// SpecScript — словарь предметной модели поверх TypeSpec.
+// Реализация декораторов — spec.js; сборка IR — src/tsp-to-ir.ts.
+
+import "./specscript.js";
+
+using TypeSpec.Reflection;
+
+namespace SpecScript;
+
+// ---------- названия ----------
+
+/** Название для людей — в читаемом виде модели (out/model.md) вместо имени из кода. */
+extern dec label(target: unknown, name: valueof string);
+
+// ---------- агрегат ----------
+
+/** Агрегат: граница согласованности, меняется только целиком. */
+extern dec aggregate(target: Model);
+
+/** Поле-статус агрегата. Его enum — список состояний автомата. */
+extern dec status(target: ModelProperty);
+
+/** Начальное состояние. Достижимы и состояния, в которых агрегат создают (creates.status, ветки фабрики). */
+extern dec initial(target: Model, state: EnumMember);
+
+/**
+ * Конечные состояния: в них команды отказывают (@terminalError). Команда, у которой конечное состояние явно в @from,
+ * в нём разрешена — без смены статуса (@keepStatus; постконтроль закрытой заявки) или с переходом в другое конечное
+ * (Закрыта → Архивирована); вернуть в работу (в не конечное) нельзя.
+ */
+extern dec terminal(target: Model, ...states: EnumMember[]);
+
+/** Ошибка для любой команды в конечном состоянии, у которой его нет в @from и @forbidden. */
+extern dec terminalError(target: Model, error: Model);
+
+/** Инвариант на CEL: должен выполняться всегда. */
+extern dec invariant(target: Model, id: valueof string, expr: valueof string);
+
+/** Вычисляемое поле на CEL; label — название для людей. */
+extern dec derived(target: Model, name: valueof string, expr: valueof string, label?: valueof string);
+
+/**
+ * Именованное условие агрегата на CEL (bool): пишется один раз, в выражениях — по имени.
+ *   @rule("linkedParent", "actor.id in child.parentIds", "связанный родитель")
+ *   @guard("linkedParent", NotLinked)          @guard("linkedParent && !self.credited", …)
+ * Имя подставляется как (выражение) во всех CEL этого агрегата: @guard, when, set, @filter, @project, @readGuard,
+ * @invariant, @derived и в других правилах. Доступно то же, что в месте использования (self, actor, input, связи):
+ * правило с actor в @invariant — ошибка. label — название для людей: в читаемом виде вместо выражения — оно, со ссылкой.
+ */
+extern dec rule(target: Model, name: valueof string, expr: valueof string, label?: valueof string);
+
+/** Образец агрегата для сценариев (база). */
+extern dec sample(target: Model, value: valueof unknown);
+
+/** Отличия образца для конкретного состояния. null — поля нет. */
+extern dec sampleFor(target: Model, state: EnumMember, value: valueof unknown);
+
+/**
+ * Ссылка на другой агрегат; name — имя связи в CEL-выражениях. На поле агрегата — его связь;
+ * на параметре команды, фабрики или представления — агрегат по id из параметра: читается в той же транзакции
+ * до проверок @guard; нет такого — NotFound (HTTP 404; в сценарии then: { error: NotFound }).
+ * Необязательный параметр команды (`previousId?: string`) — связь есть, только если он передан: в CEL — только под
+ * has(input.previousId) (`!has(input.previousId) || previous.childId == input.childId`). Так же необязательное поле
+ * (`@ref(SchoolTask, "school") schoolTaskId?: string`) — под has(self.schoolTaskId).
+ * Связь по параметру годится и для invokes ("file.Detach"); необязательная — только в ветке, где when гарантирует
+ * значение: has(...) условием через && (`when: "self.published && has(self.schoolTaskId)"`).
+ * Ссылка на агрегат своего вида (`@ref(Case, "previous") previousCaseId?: string` у Case) — тоже связь: другой агрегат
+ * того же вида, читается в той же транзакции. has() в цепочке && / || действует на все следующие операнды.
+ */
+extern dec ref(target: ModelProperty, aggregate: Model, name: valueof string);
+
+/**
+ * Ссылки на несколько агрегатов (поле или параметр команды — список id); name — имя связи в CEL:
+ * там это список агрегатов (`homeworks.all(h, h.status != 'Deleted')`). Команды каждого — invokesEach в @branch.
+ */
+extern dec refs(target: ModelProperty, aggregate: Model, name: valueof string);
+
+/**
+ * Значение поля уникально среди всех агрегатов этого вида; иначе — error (@error модели).
+ * Проверяется при каждой записи (создание, любая команда): в памяти — хранилищем, в Postgres — уникальным индексом
+ * (одновременные записи: одна проходит, другая получает error). Необязательное поле: уникальны указанные значения.
+ */
+extern dec unique(target: ModelProperty, error: Model);
+
+/**
+ * Обратная связь «один ко многим» (только чтение): агрегаты aggregate, у которых поле field — id этого агрегата
+ * (field: string) или содержит его (field: string[]). В CEL — список агрегатов по имени name:
+ * `@hasMany("homeworks", Homework, "childId")` у Child → `size(homeworks.filter(h, h.status == 'Overdue'))`.
+ * Доступна в @filter и @project представлений, в @readGuard и в командах — только чтение, по состоянию до команды (@guard, when,
+ * set, args у invokes, creates.set): «звёзд хватает» по заданиям ребёнка. Менять связанные — по-прежнему их командами (invokes).
+ * Связи читаются и как поля значения: у элемента — `subTasks.exists(t, actor.id in t.unit.headIds)`, у связанного агрегата —
+ * `kase.subTasks.filter(…)` (в правилах чтения, проверках, представлениях, @notify). В @derived и @invariant связей нет:
+ * они вычисляются без хранилища.
+ */
+extern dec hasMany(target: Model, name: valueof string, aggregate: Model, field: valueof string);
+
+/**
+ * Справочник: @dictionary("dict_case_type", Actor.Admin) — таблица и кто ведёт.
+ * На модели: значения добавляет участник. Модель становится агрегатом (без @aggregate) со стандартными полями
+ * id (код значения, в базе — code), status (Active | Inactive, в базе — is_active), title, sortOrder, description?,
+ * validFrom?, validTo?; свои поля — полями модели. Команды Create<Имя>, Update<Имя>, Set<Имя>Active и представление
+ * <Имя>List появляются сами; значения не удаляются.
+ * На enum (системный справочник): коды — значения enum, названия — из @label; агрегат <Enum>Dict без команды создания;
+ * строки создаёт схема базы, поля этого enum получают внешний ключ на справочник.
+ * Несколько enum с одной таблицей — один справочник (агрегат назван по таблице: dict_channel -> DictChannel), строки — объединение кодов.
+ * fields — модель со своими полями системного справочника (string, int, boolean); значения — @dictionaryValue у значений enum;
+ * их задаёт модель, приложение не меняет. @label и описание этой модели (она может быть и пустой) — название и описание справочника.
+ */
+extern dec dictionary(target: Model | Enum, table: valueof string, by: EnumMember, fields?: Model);
+
+/** Значения своих полей системного справочника (fields в @dictionary) для значения enum: @dictionaryValue(#{ isTerminal: true }). */
+extern dec dictionaryValue(target: EnumMember, values: valueof unknown);
+
+/**
+ * Формат кода значения справочника (на модели с @dictionary): @codePattern("^[A-Za-z][A-Za-z0-9_]*$").
+ * Create<Имя> с другим кодом — отказ DictionaryCodeInvalid.
+ */
+extern dec codePattern(target: Model, pattern: valueof string);
+
+/**
+ * Номер для людей из последовательности: @number("КНО-{yyyy}-{seq:5}") на строковом поле — заполняется при создании агрегата,
+ * в транзакции команды. {seq} — очередное число (в Postgres — sequence базы), {seq:5} — с нулями до 5 знаков, {yyyy} — год.
+ * Номер не сбрасывается с новым годом. Уникальность — @unique на том же поле.
+ */
+extern dec number(target: ModelProperty, template: valueof string);
+
+/**
+ * Внешний идентификатор: id агрегата — UUIDv7 (генерируется в коде при создании), его получают другие системы.
+ * При storage.keys: bigint в базе рядом с числовым ключом — колонка external_uuid; у агрегата без @externalId id — само число.
+ * В сценарии и образце id пишется как у остальных — kno_case_1; UUID для симулятора и тестов выводится из числа.
+ */
+extern dec externalId(target: Model);
+
+/**
+ * Уникальность по нескольким полям и по условию: @uniqueBy(#["projectId", "incomingNo"], DuplicateIncoming, "self.status != 'Cancelled'") —
+ * «одна действующая заявка на входящий номер в проекте». Условие — CEL по обязательным простым полям (переводится в SQL):
+ * в Postgres — уникальный индекс (с WHERE — частичный), нарушение — эта ошибка модели; так же проверяют симулятор и хранилище в памяти.
+ */
+extern dec uniqueBy(target: Model, fields: valueof string[], error: Model, when?: valueof string);
+
+/**
+ * Инвариант, который проверяет и база: @check("no-self-link", "self.childId != self.parentId") — как @invariant в модели
+ * и CHECK в Postgres. Выражение — CEL по обязательным простым полям (сравнения, in, &&, ||, !): иначе — @invariant.
+ */
+extern dec check(target: Model, id: valueof string, expr: valueof string);
+
+/**
+ * Индекс для поиска: @indexBy(#["deadline", "-registeredOn"]) — поля агрегата, "-поле" — по убыванию;
+ * необязательное условие — частичный индекс: @indexBy(#["executorId"], "self.status == 'InProgress'").
+ * Индекс по выражению, GIN и т. п. — SQL-дополнением (storage/*.sql).
+ */
+extern dec indexBy(target: Model, fields: valueof string[], when?: valueof string);
+
+/**
+ * Записи агрегата не удаляются (например, материалы дела): в Postgres — триггеры, запрещающие DELETE и TRUNCATE таблицы
+ * агрегата (и из impl/, и вручную). Команды удаления в модели и так нет; запрет — в самой базе.
+ * specscript evolve: добавление — миграция с триггерами; снятие — только по решению (next.yaml: allowDelete: [Агрегат]).
+ */
+extern dec noDelete(target: Model);
+
+/**
+ * Производственный календарь: агрегат года, id — год строкой ("2026"); его ведёт администратор обычными командами.
+ * Поля: holidays: plainDate[] — нерабочие дни (праздники, переносы), workdays: plainDate[] — рабочие субботы и воскресенья;
+ * остальные дни: понедельник–пятница — рабочие, суббота и воскресенье — нет.
+ * В CEL команд (@guard, when, set, creates, args) и представлений (@guard, @filter, @project):
+ *   addWorkDays(дата, n) — дата через n рабочих дней (n < 0 — раньше), workDaysBetween(a, b) — рабочих дней после a до b включительно.
+ * Календаря на нужный год нет — команда отказывает ошибкой NoWorkCalendar (HTTP 422; в сценарии then: { error: NoWorkCalendar }).
+ * В сценарии календарь — в given, как любой агрегат.
+ */
+extern dec workCalendar(target: Model);
+
+/**
+ * Кто читает агрегат по id (Service.Read<Агрегат>, HTTP GET /<агрегаты>/{id}). Роль не из списка — ActorNotAllowed (403).
+ * Без @readBy и @noRead — читает любой внешний участник (как раньше).
+ */
+extern dec readBy(target: Model, ...actors: EnumMember[]);
+
+/**
+ * Условие чтения по id на CEL: self, его связи (@ref, @refs, @hasMany), actor (actor.id, actor.role). Можно несколько — все должны выполняться.
+ * Ложно — NotFound (404): чужой агрегат неотличим от несуществующего.
+ */
+extern dec readGuard(target: Model, expr: valueof string);
+
+/** Агрегат по id не читается снаружи: только представления. Service.Get<Агрегат> (без участника) — для impl. */
+extern dec noRead(target: Model);
+
+/** Доменное событие. */
+extern dec event(target: Model);
+
+/**
+ * Уведомление участникам о событии: кому и о чём сообщить (правило бизнеса; тексты утверждает человек). Можно несколько.
+ *   @notify(#{ to: "child.parentIds", text: "kid.name + ': сделано — ' + hw.title", link: "'/p/hw/' + event.homeworkId" })
+ *   @event model StudentMarked { @ref(Homework, "hw") homeworkId: string; @ref(Child, "child") @ref(Account, "kid") childId: string; }
+ * to — id участника (actor.id), необязательное поле (нет значения — нет получателя) или список id (пустые пропускаются); text — текст; необязательные: when — условие, link — куда ведёт,
+ * key — ключ, по которому уведомление снимает @unnotify; class — класс уведомления (значение перечисления модели,
+ * например NotificationClass.Critical): по нему доставка выбирает каналы (почта для критичных — impl/), в читаемом виде — колонка «Класс». Всё — CEL: event.<поле> — данные события, связи — агрегаты
+ * по полям события с @ref (по состоянию ПОСЛЕ команды; необязательное поле — под has(event.<поле>)).
+ * Уведомления пишутся в той же транзакции, что и изменения; участник читает свои — GET /notifications?after=<курсор>.
+ * В сценарии — then: { notified: [{ to, text, link }] } (по порядку; [] — никому).
+ */
+extern dec notify(target: Model, opts: valueof unknown);
+
+/**
+ * Снять уведомления по событию: @unnotify(#{ key: "'msg:' + event.messageId" }) — все неснятые уведомления с таким key
+ * (у @notify — тот же key) помечаются снятыми; получатель увидит это в GET /notifications (withdrawn: true).
+ * Необязательное when — условие. В сценарии — then: { withdrawn: ["msg:m-1"] }.
+ */
+extern dec unnotify(target: Model, opts: valueof unknown);
+
+// ---------- команды ----------
+
+/** Интерфейс с командами агрегата. */
+extern dec commands(target: Interface, aggregate: Model);
+
+/** Кто может выполнять команду. */
+extern dec by(target: Operation, ...actors: EnumMember[]);
+
+/** Из каких состояний команда разрешена. */
+extern dec from(target: Operation, ...states: EnumMember[]);
+
+/** В какое состояние переводит (простая команда). */
+extern dec to(target: Operation, state: EnumMember);
+
+/** В этом состоянии команда запрещена с этой ошибкой. */
+extern dec forbidden(target: Operation, state: EnumMember, error: Model);
+
+/**
+ * Условие на CEL; если ложно — ошибка. Можно несколько: проверяются сверху вниз. В CEL доступны self, связи, input — параметры команды
+ * и actor.id — кто именно выполняет команду (в сценарии — `as:` рядом с `by:`), actor.role — его роль.
+ * Необязательное поле — только после has() в том же выражении: has(self.f) && …, !has(self.f) || …, has(self.f) ? … : ….
+ * Строки: trim(), lowerAscii(), matches('литерал RE2'), startsWith/endsWith/contains, size() — в символах (README инструментов).
+ */
+extern dec guard(target: Operation, expr: valueof string, error: Model);
+
+/**
+ * Формальный эффект команды: поле self <- CEL (по состоянию до команды). Вместе с @branch — общий эффект всех веток
+ * (set ветки для того же поля — важнее).
+ */
+extern dec effect(target: Operation, field: valueof string, expr: valueof string);
+
+/** События, которые публикует команда. Вместе с @branch — общие события всех веток (перед событиями ветки). */
+extern dec emits(target: Operation, ...events: Model[]);
+
+/** Команда не меняет статус (вместо @to): в каждом статусе из @from он остаётся прежним. */
+extern dec keepStatus(target: Operation);
+
+/** Команду запускает таймер. */
+extern dec timer(target: Operation);
+
+/** Команда вызывается только из других команд. */
+extern dec internalCommand(target: Operation);
+
+/**
+ * HTTP команды делает impl/: команда есть в Service (матрица, сценарии — как у обычной), но сгенерированного
+ * маршрута нет — свой обработчик в mux проекта на том же пути (POST /<агрегаты>/{id}/<команда>), например когда
+ * вместе с командой приходит файл. В OpenAPI — операция с x-impl: true, «Кто может» и описанием из модели;
+ * тело запроса и ответ — не описаны (их задаёт impl/).
+ */
+extern dec httpImpl(target: Operation);
+
+/**
+ * Фабрика: команда создаёт агрегат своего вида — существующий не нужен (self нет, нет @from).
+ * Статус — из @to или to ветки, иначе @initial. Поля — set в @branch / @effect (CEL по input, actor и связям параметров:
+ * `@ref(Child, "child") childId: string`). opts: { id?: CEL } — id нового агрегата; нет — выдаёт IDs
+ * (в сценариях и тестах — «<агрегат в нижнем регистре>-new», например account-new).
+ * creates в ветке фабрики видит self — новый агрегат после set: `creates: #{ aggregate: "Child", id: "self.id", ... }`.
+ * Если агрегат с таким id уже есть — AlreadyExists (HTTP 409). HTTP: POST /<агрегаты> → 201 + Location.
+ */
+extern dec factory(target: Operation, opts?: valueof unknown);
+
+/** Команда меняет несколько агрегатов в одной транзакции. */
+extern dec transactional(target: Operation);
+
+/**
+ * Команда создаёт агрегат. opts: { link?, backlink?, copy?, set?, id?, emits? } — emits: события о созданном агрегате;
+ * link — поле нового агрегата со ссылкой на этот; backlink — поле этого агрегата, куда записывается id нового
+ * (поле-список — дополняется); id — CEL: id нового (например "self.id" — тот же, что у этого агрегата).
+ */
+extern dec creates(target: Operation, aggregate: Model, state: EnumMember, opts: valueof unknown);
+
+/**
+ * Ветка команды. Ветки проверяются сверху вниз, срабатывает первая подходящая.
+ * opts: { when?, to, emits, set?: { поле: CEL }, invokes?: "связь.Команда" | [{ command: "связь.Команда", args? }], args?: { параметр: CEL },
+ *         invokesEach?: { command: "связь.Команда", when?, args? } (или список таких) — команда каждого из связи @refs или @hasMany; в when
+ *           (каким из них) и args — item, текущий агрегат. Короче: invokesEach: "связь.Команда" (+ eachArgs, eachWhen — прежняя запись),
+ *         creates?: { aggregate, status, link?, backlink?, copy?, set?, id?, emits? } }
+ * emits — события о самом агрегате, creates.emits — о созданном. Поля события заполняются по имени:
+ * <агрегат>Id — ID, иначе поле агрегата после команды (в том числе вычисляемое), иначе параметр команды.
+ * set — формальные эффекты: значения считаются по состоянию ДО команды и записываются в self.
+ * Очистить необязательное поле — "null" («нет значения»): set: #{ homeworkId: "null" }; у обязательного поля — ошибка.
+ * Литерал структуры — по типу поля: attachments: "self.attachments + [{'id': input.fileId, 'name': input.name}]".
+ * invokes — команда связанного агрегата (связь поля или @ref-параметра) в той же транзакции; списком — несколько
+ * по порядку: invokes: #[#{ command: "stage.Count" }, #{ command: "kid.Notify", args: #{ text: "self.title" } }].
+ * Вызов по условию — when у вызова (по состоянию ДО команды): независимые «если» не размножают ветки:
+ *   invokes: #[#{ command: "child.RemoveFromStage", when: "self.published", args: #{ homeworkId: "self.id" } },
+ *              #{ command: "school.HomeworkDeleted", when: "has(self.schoolTaskId)" }]
+ * Необязательная связь — когда when ветки или вызова гарантирует значение: has(...) условием через &&.
+ * creates по условию — when у creates (тоже по состоянию ДО команды): creates: #{ when: "self.published", aggregate: … }.
+ * @creates на команде вместе с @branch — общий для всех веток (ветка со своим creates — свой).
+ */
+extern dec branch(target: Operation, opts: valueof unknown);
+
+// ---------- ограничения параметров команды и представления ----------
+// У представления — так же: до @guard и @filter. На поле модели или события эти декораторы — ошибка (там они не действуют).
+// Проверки ввода — на самом параметре, а не в общем списке @guard: в читаемом виде они рядом с параметром,
+// в OpenAPI — ограничения схемы (клиент может проверить до отправки). Нарушение — указанная ошибка модели.
+// Проверяются ДО @guard (сначала форма ввода, потом правила бизнеса), по порядку параметров.
+// Необязательный параметр проверяется, только если передан.
+
+/** Не пусто: строка — есть символы кроме пробелов по краям (trim), список — есть элементы. */
+extern dec nonEmpty(target: ModelProperty, error: Model);
+/** Не больше n: число — значение, строка — символов, список — элементов. */
+extern dec atMost(target: ModelProperty, n: valueof int64, error: Model);
+/** Не меньше n: число — значение, строка — символов, список — элементов. */
+extern dec atLeast(target: ModelProperty, n: valueof int64, error: Model);
+/** Соответствует регулярному выражению RE2 (целиком — пишите ^…$); у списка строк — каждый элемент. */
+extern dec matches(target: ModelProperty, pattern: valueof string, error: Model);
+/** Одно из значений (строки или целые); у параметра-перечисления — его значения: @oneOf(#[Actor.Parent, Actor.Student], BadRole). */
+extern dec oneOf(target: ModelProperty, values: valueof unknown, error: Model);
+
+// Нормализация строкового параметра ДО всех проверок: дальше (ограничения, @guard, when, set, события) input.<имя> —
+// уже нормализованный. Несколько — по порядку записи: @trim @lowerAscii login: string.
+/** Убрать пробельные символы по краям (как trim() в CEL). */
+extern dec trim(target: ModelProperty);
+/** Привести A–Z к нижнему регистру (как lowerAscii() в CEL). */
+extern dec lowerAscii(target: ModelProperty);
+
+// ---------- представления ----------
+
+/**
+ * Интерфейс с представлениями агрегата: именованные выборки только для чтения.
+ * Операция — представление: параметры — то, что передаёт клиент; результат — агрегаты целиком (`: Homework[]`).
+ * На операции: @by, @guard (проверка участника до выборки), @filter, @orderBy, @label и описание.
+ *
+ * В @guard доступны input, actor и связи по параметрам (`@ref(Child, "child") childId: string` — в CEL `child`);
+ * self нет. В @filter — self (очередной агрегат), его связи (как в командах: child.* по self.childId), input, actor.
+ * Связи параметров в @filter не видны: там `child` — связь самого агрегата.
+ */
+extern dec views(target: Interface, aggregate: Model);
+
+/**
+ * Какие агрегаты показывает представление — условие на CEL (bool). Нет @filter — все.
+ * Простые части условия, соединённые через && (поле == параметр, поле == значение, да/нет, сравнение чисел и дат),
+ * хранилище проверяет само (Postgres — в WHERE, по индексу ссылки); всё условие целиком всегда проверяется в Go,
+ * поэтому результат в памяти и в Postgres одинаковый.
+ */
+extern dec filter(target: Operation, expr: valueof string);
+
+/**
+ * Проекция: результат представления — не агрегат, а модель (`: Journey[]`), поля которой считаются CEL
+ * по self, его связям (@ref, @refs, @hasMany), input и actor: #{ поле: "CEL", ... }. Структура внутри — литерал
+ * словаря по типу поля: `self.stages.map(s, {'n': s.n, 'text': s.text})` в поле JourneyStage[].
+ * Необязательные поля можно не указывать. Порядок (@orderBy) — по полям агрегата, до проекции.
+ */
+extern dec project(target: Operation, fields: valueof unknown);
+
+/** Порядок: поля агрегата по возрастанию, "-поле" — по убыванию; необязательное поле — пустые в конце. Последний ключ всегда id. */
+extern dec orderBy(target: Operation, ...fields: valueof string[]);

@@ -3,7 +3,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { Environment } from '@marcbachmann/cel-js';
 import { mentions } from './cel-go.ts';
 import { loadProfile } from './rel.ts';
-import { createHash } from 'node:crypto';
+import { snake } from './storage-ir.ts';
 
 export type Dict = Record<string, any>;
 
@@ -152,20 +152,104 @@ export const idKinds = (ir: IR, profile: any = loadProfile()): Record<string, Id
   Object.fromEntries(Object.keys(ir.aggregates).map(t => [t, idKind(ir, t, profile)]));
 export const idLooksLike = (kind: IdKind, id: string) => kind === 'number' ? /^[1-9]\d{0,17}$/.test(id)
   : kind === 'uuid' ? /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id) : true;
-// Предсказуемый id созданного — то же правило, что specrt.DerivedIDs в Go: source — агрегат, чья команда создаёт ('' — фабрика).
-export function derivedId(kind: IdKind, type: string, source: string): string {
-  if (kind === 'number') {
-    let h = 0x811c9dc5;
-    for (const b of Buffer.from(`${type}|${source}`, 'utf8')) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; }
-    return String(h + 1_000_000);
+// ---------- id в сценариях и образцах при числовых ключах: «агрегат_число» ----------
+// В сценарии и образце id агрегата с числовым ключом (и с @externalId) пишется как kno_case_1: префикс — имя агрегата
+// в snake_case (или profile: storage.idPrefix), число — ключ. В домене, базе, API и событиях это "1"
+// (у @externalId — UUID, выведенный из числа). Перевод — здесь, один для симулятора и Go-тестов.
+export const idPrefixes = (ir: IR, profile: any = loadProfile()): Record<string, string> =>
+  Object.fromEntries(Object.entries(idKinds(ir, profile)).filter(([, k]) => k !== 'text')
+    .map(([a]) => [a, String(profile?.storage?.idPrefix?.[a] ?? snake(a))]));
+// UUID агрегата с @externalId в сценариях и тестах — из числа: то же считает specrt.ScenarioUUID в Go
+export const scenarioUuid = (n: number) => `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`;
+export const domainId = (kind: IdKind, n: number) => (kind === 'uuid' ? scenarioUuid(n) : String(n));
+// число за id домена (для «следующего по порядку»); не число и не UUID из сценария — нет
+export const idNumber = (kind: IdKind, id: string): number | undefined =>
+  kind === 'number' && /^[1-9]\d{0,14}$/.test(id) ? Number(id)
+  : kind === 'uuid' && /^00000000-0000-7000-8000-\d{12}$/.test(id) ? Number(id.slice(-12)) : undefined;
+
+export type IdNotation = { prefixes: Record<string, string>; byPrefix: Record<string, string>; kinds: Record<string, IdKind>; re?: RegExp };
+export function idNotation(ir: IR, profile: any = loadProfile()): IdNotation {
+  const kinds = idKinds(ir, profile), prefixes = idPrefixes(ir, profile);
+  const byPrefix = Object.fromEntries(Object.entries(prefixes).map(([a, p]) => [p, a]));
+  for (const [a, p] of Object.entries(prefixes)) if (byPrefix[p] !== a) throw new Error(`префикс id «${p}» у двух агрегатов (${a}, ${byPrefix[p]}) — задайте разные в profile.yaml: storage.idPrefix`);
+  const ps = Object.values(prefixes).sort((a, b) => b.length - a.length);
+  return { prefixes, byPrefix, kinds, re: ps.length ? new RegExp(`(?<![\\w-])(${ps.join('|')})_(\\d+)(?![\\w-])`, 'g') : undefined };
+}
+// запись -> id домена во всех строках значения (и внутри текста: ссылка «/cases/kno_case_1», составной ключ)
+export function resolveIdText(n: IdNotation, v: any): any {
+  if (!n.re) return v;
+  if (typeof v === 'string') return v.replace(n.re, (_m, p: string, d: string) => domainId(n.kinds[n.byPrefix[p]], Number(d)));
+  if (Array.isArray(v)) return v.map(x => resolveIdText(n, x));
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, resolveIdText(n, x)]));
+  return v;
+}
+// значение там, где модель ждёт id агрегата want: префикс другого агрегата — ошибка
+function wrongPrefix(n: IdNotation, v: any, want: string, where: string, errors: string[]) {
+  if (typeof v !== 'string' || !n.prefixes[want]) return;
+  const m = /^([a-z][a-z0-9_]*)_(\d+)$/.exec(v);
+  const got = m && n.byPrefix[m[1]];
+  if (got && got !== want) errors.push(`${where} = «${v}» — это id ${got}, а здесь id ${want} (${n.prefixes[want]}_N)`);
+}
+const refOfField = (f: any): string | undefined => (typeof f?.type === 'string' && f.type.startsWith('ref:') ? f.type.slice(4) : undefined);
+function checkFields(ir: IR, n: IdNotation, data: any, fields: Record<string, any>, where: string, errors: string[], own?: string) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+  for (const [k, v] of Object.entries<any>(data)) {
+    const f = fields[k], r = own && k === 'id' ? own : refOfField(f);
+    if (r) wrongPrefix(n, v, r, `${where}.${k}`, errors);
+    else if (f?.type === 'list' && refOfField(f.of) && Array.isArray(v)) v.forEach((x, i) => wrongPrefix(n, x, refOfField(f.of)!, `${where}.${k}[${i}]`, errors));
+    else if (f?.type === 'list' && f.of?.type === 'model' && Array.isArray(v)) v.forEach((x, i) => checkFields(ir, n, x, (ir as any).types[f.of.model] ?? {}, `${where}.${k}[${i}]`, errors));
+    else if (f?.type === 'model') checkFields(ir, n, v, (ir as any).types[f.model] ?? {}, `${where}.${k}`, errors);
   }
-  if (kind === 'uuid') {
-    const b = createHash('sha1').update(`${type}|${source}`, 'utf8').digest().subarray(0, 16);
-    b[6] = (b[6] & 0x0f) | 0x50; b[8] = (b[8] & 0x3f) | 0x80;
-    const x = b.toString('hex');
-    return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20, 32)}`;
+}
+// образцы модели (@sample, @sampleFor): проверка префиксов и перевод записи — при записи IR
+export function resolveSampleIds(ir: IR, profile: any = loadProfile()): string[] {
+  const n = idNotation(ir, profile), errors: string[] = [];
+  if (!n.re) return errors;
+  for (const [t, a] of Object.entries<any>(ir.aggregates)) for (const [st, ex] of Object.entries<any>(a.examples ?? {})) {
+    checkFields(ir, n, ex, a.fields, `образец ${t}${st === 'base' ? '' : ` (${st})`}`, errors, t);
+    a.examples[st] = resolveIdText(n, ex);
   }
-  return source ? `${source}-r` : `${type.toLowerCase()}-new`;
+  return errors;
+}
+// сценарии файла: проверка префиксов там, где модель знает вид id, и перевод записи в id домена (на месте)
+export function resolveScenarioIds(ir: IR, file: ScenarioFile, profile: any = loadProfile()): Map<string, string[]> {
+  const n = idNotation(ir, profile), out = new Map<string, string[]>();
+  if (!n.re) return out;
+  const A = (t: string): any => (ir.aggregates as any)[t];
+  const param = (owner: string, op: any, p: string): any => {
+    const f = op.params?.[p];
+    if (refOfField(f) || (f?.type === 'list' && refOfField(f.of))) return f;
+    for (const r of Object.values<any>(op.relations ?? {})) if (r.param === p) return r.many ? { type: 'list', of: { type: `ref:${r.aggregate}` } } : { type: `ref:${r.aggregate}` };
+    return f;
+  };
+  for (const sc of file.scenarios as any[]) {
+    const errors: string[] = [];
+    for (const [t, list] of Object.entries<any>(sc.given ?? {})) if (A(t)) list.forEach((d: any) => checkFields(ir, n, d, A(t).fields, `given: ${t}`, errors, t));
+    const op = sc.when ?? sc.query, opName = sc.when?.command ?? sc.query?.view;
+    const owner = opName && Object.keys(ir.aggregates).find(a => (sc.when ? A(a).commands : A(a).views)?.[opName]);
+    if (owner) {
+      const def = sc.when ? A(owner).commands[opName] : A(owner).views[opName];
+      checkFields(ir, n, op.args, Object.fromEntries(Object.keys(op.args ?? {}).map(p => [p, param(owner, def, p)])), `${opName}`, errors);
+      if (sc.when?.on) wrongPrefix(n, sc.when.on, owner, 'when.on', errors);
+      (sc.then?.ids ?? []).forEach((x: any, i: number) => wrongPrefix(n, x, owner, `then.ids[${i}]`, errors));
+    }
+    if (sc.read && A(sc.read.type)) wrongPrefix(n, sc.read.id, sc.read.type, `read: ${sc.read.type}`, errors);
+    for (const [t, list] of Object.entries<any>(sc.then?.states ?? {})) if (A(t)) list.forEach((d: any) => checkFields(ir, n, d, A(t).fields, `then: ${t}`, errors, t));
+    for (const c of sc.then?.created ?? []) if (A(c.type)) checkFields(ir, n, c.data, A(c.type).fields, `then.created: ${c.type}`, errors, c.type);
+    for (const e of sc.then?.events ?? []) if (e.data) checkFields(ir, n, e.data, (ir as any).events?.[e.name] ?? {}, `then.events: ${e.name}`, errors);
+    if (errors.length) out.set(sc.id, errors);
+    for (const k of ['given', 'when', 'query', 'read', 'then']) if (sc[k]) sc[k] = resolveIdText(n, sc[k]);
+  }
+  return out;
+}
+// Предсказуемый id созданного в сценарии и тестах. Строковый id: «<источник>-r», у фабрики — «<агрегат>-new» (specrt.DerivedIDs).
+// Числовой ключ и @externalId: следующий по порядку после id этого вида, которые уже есть (specrt.ScenarioIDs):
+// в given kno_case_1 и kno_case_2 — созданная будет kno_case_3; UUID — из того же числа.
+export const derivedId = (type: string, source: string): string => (source ? `${source}-r` : `${type.toLowerCase()}-new`);
+export function nextId(kind: IdKind, existing: Iterable<string>, made = 0): string {
+  let max = 0;
+  for (const id of existing) max = Math.max(max, idNumber(kind, String(id)) ?? 0);
+  return domainId(kind, max + made + 1);
 }
 
 // id созданного агрегата в сценарии без id в then.created — как в Go-тестах: по правилам модели (DerivedIDs, creates.id).
@@ -177,10 +261,13 @@ export function createdIdOf(ir: IR, sc: CommandScenario, type: string, crType: s
   const list = sc.given[type] ?? [];
   const data = F ? undefined : (sc.when.on ? list.find(d => (d.id ?? instantiate(agg, d[agg.stateField], d).id) === sc.when.on) : list[0]);
   const self = data ? withDerived(agg, instantiate(agg, data[agg.stateField], data)) : undefined;
-  const mainId: string = F ? (cmd.factory.id ? String(celValue(cmd.factory.id, ctx)) : derivedId(idKind(ir, type), type, '')) : self!.id;
+  // id в given: заданный или из образца статуса
+  const givenIds = (t: string) => (sc.given[t] ?? []).map(d => String(d.id ?? instantiate(ir.aggregates[t], d[ir.aggregates[t].stateField], d).id));
+  const auto = (t: string, source: string) => (idKind(ir, t) === 'text' ? derivedId(t, source) : nextId(idKind(ir, t), givenIds(t)));
+  const mainId: string = F ? (cmd.factory.id ? String(celValue(cmd.factory.id, ctx)) : auto(type, '')) : self!.id;
   if (F && crType === type) return mainId;
   const def = branchesOf(cmd).map((b: any) => b.creates).find((x: any) => x?.aggregate === crType);
-  if (!def?.id) return derivedId(idKind(ir, crType), crType, mainId);
+  if (!def?.id) return auto(crType, mainId);
   try { return String(celValue(def.id, { ...ctx, self: F ? { id: mainId } : self })); }
   catch { throw new Error(`id созданного ${crType} не вычислить по given (${def.id}) — укажите id в then.created`); }
 }

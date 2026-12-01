@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { compile, NodeHost, formatDiagnostic } from '@typespec/compiler';
 import { buildIR } from './ir.ts';
 import { projectOf } from './rel.ts';
+import { resolveSampleIds } from './lib.ts';
 
 // точка входа: модель хранения из профиля (она импортирует доменную модель) или сама доменная модель
 const [mainPath = projectOf().main, outPath = 'out/model.ir.json'] = process.argv.slice(2);
@@ -27,6 +28,9 @@ for (const d of program.diagnostics) {
 if (program.hasError()) process.exit(1);
 
 const { ir } = buildIR(program, mainPath);
+// образцы: запись id «агрегат_число» (числовые ключи) -> id домена; чужой префикс у ссылки — ошибка
+const sampleErrors = resolveSampleIds(ir as any);
+if (sampleErrors.length) { for (const e of sampleErrors) console.log(`✖ ${e}`); process.exit(1); }
 mkdirSync('out', { recursive: true });
 writeFileSync(outPath, JSON.stringify(ir, null, 2) + '\n');
 console.log(`Записано: ${outPath}  (агрегатов: ${Object.keys(ir.aggregates).length})`);

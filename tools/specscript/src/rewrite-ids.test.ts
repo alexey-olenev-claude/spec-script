@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { derivedId } from './lib.ts';
 
 const script = join(dirname(fileURLToPath(import.meta.url)), 'rewrite-ids.ts');
 const status = { type: 'enum', enum: 'S', values: ['Open'] };
@@ -70,19 +69,17 @@ test('rewrite-ids: id по модели, созданные — предсказ
 
   const r = run('--write');
   assert.equal(r.status, 0, r.stderr);
-  const C1 = '0195a000-0000-7000-8000-000000000001', C2 = '0195a000-0000-7000-8000-000000000002';
-  const task = derivedId('number', 'Task', C1);
   assert.equal(readFileSync(join(dir, 'tsp/main.tsp'), 'utf8'), model
-    .replace('id: "case-1", key: "unit-1/7", unitId: "unit-1"', `id: "${C1}", key: "1/7", unitId: "1"`)
-    .replace('id: "task-1", caseId: "case-1"', `id: "1", caseId: "${C1}"`)
-    .replace('id: "unit-1", headIds', 'id: "1", headIds'));
+    .replace('id: "case-1", key: "unit-1/7", unitId: "unit-1"', 'id: "case_1", key: "unit_1/7", unitId: "unit_1"')
+    .replace('id: "task-1", caseId: "case-1"', 'id: "task_1", caseId: "case_1"')
+    .replace('id: "unit-1", headIds', 'id: "unit_1", headIds'));
   assert.equal(readFileSync(join(dir, 'spec/a.scenarios.yaml'), 'utf8'), scenarios
-    .replaceAll('unitId: unit-1', 'unitId: "1"')
-    .replace('caseId: case-1 }\n', `caseId: "${C1}" }\n`)
-    .replace('taskId: case-1-r, caseId: case-1', `taskId: "${task}", caseId: "${C1}"`)   // id созданного — как у симулятора и Go-тестов
-    .replace('link: "/cases/case-1"', `link: "/cases/${C1}"`)
-    .replace('{ id: case-2,', `{ id: "${C2}",`)
-    .replace('ids: [case-1]', `ids: ["${C1}"]`));
+    .replaceAll('unitId: unit-1', 'unitId: unit_1')
+    .replace('caseId: case-1 }\n', 'caseId: case_1 }\n')
+    .replace('taskId: case-1-r, caseId: case-1', 'taskId: task_1, caseId: case_1')   // созданная — следующая по порядку (в given задач нет)
+    .replace('link: "/cases/case-1"', 'link: "/cases/case_1"')
+    .replace('{ id: case-2,', '{ id: case_2,')
+    .replace('ids: [case-1]', 'ids: [case_1]'));
   assert.match(r.stdout, /Заменено внутри текста/);
   // повторный запуск ничего не меняет
   assert.match(run().stdout, /Всего замен: 0/);

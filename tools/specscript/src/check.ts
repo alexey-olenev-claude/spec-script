@@ -5,7 +5,7 @@ import { readdirSync } from 'node:fs';
 import {
   loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
   type Aggregate, type Dict, type Scenario, type QueryScenario, type ReadScenario,
-  NORMALIZE, createdIdOf, eachesOf, idKinds, idLooksLike, derivedId, NoWorkCalendarError, setWorkCalendar,
+  NORMALIZE, createdIdOf, eachesOf, idKinds, idLooksLike, derivedId, nextId, resolveScenarioIds, NoWorkCalendarError, setWorkCalendar,
 } from './lib.ts';
 import { eventSource } from './events.ts';
 import { notifyRules, relOrMany, mentions, hasNotify } from './cel-go.ts';
@@ -17,6 +17,9 @@ const scenPaths = args.length ? args
   : readdirSync('spec').filter(f => f.endsWith('.scenarios.yaml')).sort().map(f => `spec/${f}`);
 const ir = loadIR(irPath);
 const files = scenPaths.map(p => ({ path: p, ...loadScenarios(p) }));
+// запись id «агрегат_число» (числовые ключи) -> id домена; чужой префикс там, где модель знает вид id, — ошибка сценария
+const ID_ERRORS = new Map<string, string[]>();
+for (const f of files) for (const [id, errs] of resolveScenarioIds(ir, f as any)) ID_ERRORS.set(id, errs);
 
 // @number: номера по порядку в пределах сценария — как в Go-тестах (хранилище пустое, последовательность с 1); год — текущий
 let NUMSEQ = new Map<string, number>();
@@ -247,7 +250,7 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
     }
     c = base;
     for (const g of cmd.guards ?? []) if (!cel(g.expr, c)) return { error: g.error };
-    id = cmd.factory!.id ? String(celValue(cmd.factory!.id, c)) : derivedId(KINDS[type], type, '');
+    id = cmd.factory!.id ? String(celValue(cmd.factory!.id, c)) : KINDS[type] === 'text' ? derivedId(type, '') : nextId(KINDS[type], Object.keys(world[type] ?? {}));
     if (world[type]?.[id]) return { error: 'AlreadyExists' };
     state = numbered(type, { ...zeroState(agg), id });
   } else {
@@ -332,7 +335,8 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
     const cr = branch.creates;
     const target = ir.aggregates[cr.aggregate];
     const copied = Object.fromEntries((cr.copy ?? []).map(k => [k, state[k]]));
-    const nid = cr.id ? String(celValue(cr.id, cc)) : derivedId(KINDS[cr.aggregate], cr.aggregate, state.id);
+    const nid = cr.id ? String(celValue(cr.id, cc)) : KINDS[cr.aggregate] === 'text' ? derivedId(cr.aggregate, state.id)
+      : nextId(KINDS[cr.aggregate], Object.keys(next[cr.aggregate] ?? {}));
     // как в Go: нулевые значения, затем копия, ссылка, set (не образец)
     const s: Dict = { ...zeroState(target), ...structuredClone(copied), id: nid, [target.stateField]: cr.status, ...(cr.link ? { [cr.link]: state.id } : {}) };
     // необязательное поле из необязательного значения (self.executorId без значения) — поля нет, как nil в Go
@@ -592,6 +596,7 @@ for (const sc of file.scenarios) {
 
 function checkScenario(sc: any, file: any) {
   NUMSEQ = new Map();
+  for (const e of ID_ERRORS.get(sc.id) ?? []) fail(sc.id, e);
   if (!file.sections[sc.section]) fail(sc.id, `нет раздела «${sc.section}»`);
   if ('error' in sc.then && !(ir as any).errors.includes(sc.then.error) && !BUILTIN_ERRORS.includes(sc.then.error))
     fail(sc.id, `then.error: нет ошибки ${sc.then.error} (ошибки модели — @error; встроенные: ${BUILTIN_ERRORS.join(', ')})`);

@@ -6,17 +6,22 @@ import (
 	"time"
 )
 
-// Те же значения проверяет src/ids.test.ts: симулятор и Go-тесты считают id созданных одинаково.
-func TestDerivedIDs(t *testing.T) {
-	if got := DerivedNumber("Task", "7"); got != "4271123941" {
-		t.Errorf("DerivedNumber = %s", got)
+// Те же правила проверяет src/ids.test.ts: симулятор и Go-тесты считают id созданных одинаково.
+func TestScenarioIDs(t *testing.T) {
+	ids := NewScenarioIDs(map[string]string{"Task": IDNumber, "Case": IDUUID})
+	ids.Start(map[string]int64{"Task": 2})
+	if a, b := ids.New("Task", "x"), ids.New("Task", "x"); a != "3" || b != "4" {
+		t.Errorf("число по порядку: %s, %s", a, b)
 	}
-	if got := DerivedUUID("Case", ""); got != "1dcded2c-6b4c-57db-bb06-3d6247b8b74d" {
-		t.Errorf("DerivedUUID = %s", got)
+	if got := ids.New("Case", ""); got != "00000000-0000-7000-8000-000000000001" {
+		t.Errorf("UUID из числа: %s", got)
 	}
-	d := DerivedIDs{Kinds: map[string]string{"Task": IDNumber, "Case": IDUUID}}
-	if d.New("Task", "7") != "4271123941" || d.New("Case", "") != "1dcded2c-6b4c-57db-bb06-3d6247b8b74d" || d.New("Unit", "") != "unit-new" || d.New("Unit", "x") != "x-r" {
-		t.Error("DerivedIDs: вид id")
+	if ids.New("Unit", "") != "unit-new" || ids.New("Unit", "x") != "x-r" {
+		t.Error("строковый id")
+	}
+	ids.Start(nil)
+	if got := ids.New("Task", ""); got != "1" {
+		t.Errorf("новый тест — с начала: %s", got)
 	}
 }
 

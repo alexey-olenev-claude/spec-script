@@ -127,7 +127,7 @@ extern dec number(target: ModelProperty, template: valueof string);
 /**
  * Внешний идентификатор: id агрегата — UUIDv7 (генерируется в коде при создании), его получают другие системы.
  * При storage.keys: bigint в базе рядом с числовым ключом — колонка external_uuid; у агрегата без @externalId id — само число.
- * В сценарии id такого агрегата — UUID.
+ * В сценарии и образце id пишется как у остальных — kno_case_1; UUID для симулятора и тестов выводится из числа.
  */
 extern dec externalId(target: Model);
 

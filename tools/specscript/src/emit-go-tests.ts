@@ -1,7 +1,7 @@
 // go/tests/zz_scenarios_test.go и zz_store_test.go — тесты из сценариев и хранилище для них.
 
 import { ir, RT, ALLOWED, ROUTES, NOTIFY, lower, q, bq, enumConst, files, aggs, JOURNAL } from './go-ctx.ts';
-import { loadScenarios, ownerOf, viewOwnerOf, errGo, createdIdOf, idKinds } from './lib.ts';
+import { loadScenarios, ownerOf, viewOwnerOf, errGo, createdIdOf, idKinds, idNumber, resolveScenarioIds } from './lib.ts';
 import { goName } from './cel-go.ts';
 import { loadProfile } from './rel.ts';
 import { httpRoutes, httpEnabled, routeOf, viewRouteOf, allowedPlan, SYSTEM } from './http.ts';
@@ -42,6 +42,8 @@ function givenGo(sc: { given: Record<string, any[]> }): { code: string; vars: Re
   return { code, vars };
 }
 
+const KINDS = idKinds(ir);
+
 export function emitTests(): void {
   let s = `package tests\n\n`;
   const http = httpEnabled(loadProfile()), routes = httpRoutes(ir);
@@ -50,6 +52,7 @@ export function emitTests(): void {
 
   for (const f of readdirSync('spec').filter(f => f.endsWith('.scenarios.yaml')).sort()) {
     const file = loadScenarios(`spec/${f}`);
+    for (const [id, errs] of resolveScenarioIds(ir, file)) throw new Error(`${id}: ${errs[0]}`);   // запись id «агрегат_число» -> id домена
     s += `// ---------- spec/${f} ----------\n\n`;
     for (const sc of file.scenarios) {
       const enumOf = (t: string) => ir.aggregates[t].fields[ir.aggregates[t].stateField].enum;
@@ -95,6 +98,12 @@ export function emitTests(): void {
       // несколько агрегатов одного вида: переменные invoice, invoice2, ...; id — из given или образца
       const G = givenGo(sc), vars = G.vars;
       s += G.code;
+      // числовые ключи: созданные получают номера по порядку после id из given (как в симуляторе)
+      if (Object.values(KINDS).some(k => k !== 'text')) {
+        const last = Object.entries(vars).filter(([t]) => KINDS[t] !== 'text')
+          .map(([t, xs]) => [t, Math.max(0, ...xs.map(x => idNumber(KINDS[t], String(x.id)) ?? 0))] as const).filter(([, n]) => n > 0);
+        s += `\ttestIDs.Start(${last.length ? `map[string]int64{${last.map(([t, n]) => `${q(t)}: ${n}`).join(', ')}}` : 'nil'})\n`;
+      }
       const cmdIR = ir.aggregates[type].commands[sc.when.command], F = !!cmdIR.factory;
       // снятие (@unnotify) видно только на существующем уведомлении: перед командой — по одному с каждым ожидаемым ключом
       if (NOTIFY && !('error' in sc.then) && sc.then.withdrawn?.length) s += `\th.seedNotes(${sc.then.withdrawn.map(q).join(', ')})\n`;
@@ -172,7 +181,8 @@ func (h *harness) journaled(command, outcome, actorID, role string) {
 `;
   // id созданных в тестах — предсказуемые, по виду id агрегата (строка, число, UUID): так же считает симулятор
   const kinds = Object.entries(idKinds(ir)).filter(([, k]) => k !== 'text');
-  st += `var testIDs = ${RT}.DerivedIDs{${kinds.length ? `Kinds: map[string]string{${kinds.map(([a, k]) => `${q(a)}: ${RT}.${k === 'number' ? 'IDNumber' : 'IDUUID'}`).join(', ')}}` : ''}}\n\n`;
+  st += kinds.length ? `var testIDs = ${RT}.NewScenarioIDs(map[string]string{${kinds.map(([a, k]) => `${q(a)}: ${RT}.${k === 'number' ? 'IDNumber' : 'IDUUID'}`).join(', ')}})\n\n`
+    : `var testIDs = ${RT}.DerivedIDs{}\n\n`;
   st += `func newStore(t *testing.T) store {\n`;
   if (pg) st += `\tif url := os.Getenv("SPEC_PG_URL"); url != "" {\n\t\treturn pg.ForTest(t, url)\n\t}\n`;
   st += `\treturn domain.NewMemStore()\n}\n`;

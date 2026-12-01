@@ -1,18 +1,25 @@
 // specscript rewrite-ids [--write] — переход готового проекта на числовые ключи (profile: storage.keys: bigint) и @externalId:
 // переписывает id агрегатов в сценариях (given, when, then, query, read) и образцах модели (@sample, @sampleFor).
 //   Что такое id, определяется по модели: поле id, @ref, @refs, параметры-ссылки, when.on, then.ids — а не по совпадению текста.
-//   Каждому прежнему id — одно новое значение во всех файлах: число по порядку (у @externalId — UUID). Справочники не трогаются.
-//   id созданного командой (в then) — предсказуемый, тот же, что выдадут симулятор и Go-тесты.
+//   Новая запись — «агрегат_число»: kno_case_1, sub_task_3 (префикс — имя агрегата или profile: storage.idPrefix); так же
+//   и у @externalId. Каждому прежнему id — одна запись во всех файлах, числа — по порядку. Справочники не трогаются.
+//   id созданного командой (в then) — следующий по порядку после id этого вида в given: тот же выдадут симулятор и Go-тесты.
 //   Строка без типа в модели (поле события, получатель уведомления), равная известному id, заменяется «по значению»;
 //   id внутри текста (ссылка, составной ключ) — тоже. Все такие замены выводятся списком на проверку.
 // Без --write — только отчёт. Запускается из корня проекта после `specscript ir`.
 
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { parseDocument, isMap, isSeq, isScalar } from 'yaml';
-import { loadIR, idKinds, idLooksLike, derivedId, type IdKind } from './lib.ts';
+import { loadIR, idKinds, idPrefixes, idNumber } from './lib.ts';
 
 const ir: any = loadIR('out/model.ir.json');
-const KINDS = idKinds(ir);
+const KINDS = idKinds(ir), PREFIX = idPrefixes(ir);
+// запись «агрегат_число» и число за ней
+const note = (type: string, n: number) => `${PREFIX[type]}_${n}`;
+const noteNumber = (type: string, id: string): number | undefined => {
+  const m = new RegExp(`^${PREFIX[type]}_(\\d+)$`).exec(id);
+  return m ? Number(m[1]) : idNumber(KINDS[type], id);   // число без префикса и UUID из сценария — тоже уже ключ
+};
 const WRITE = process.argv.includes('--write');
 if (!Object.values(KINDS).some(k => k !== 'text')) {
   console.log('✖ переписывать нечего: id всех агрегатов — строки. Сначала включите profile.yaml: storage.keys: bigint (или @externalId в модели).');
@@ -215,27 +222,35 @@ const isLocal = (o: Occ, type: string): Local | undefined => {
 const ambiguous: Occ[] = [];
 for (const o of occs) if (!o.type) {
   const ts = known.get(o.old);
-  if (ts?.size === 1) { o.type = [...ts][0]; (o as any).byValue = true; }
-  else if (ts && ts.size > 1 && ![...ts].every(t => idLooksLike(KINDS[t], o.old))) ambiguous.push(o);   // уже в новом виде — не вопрос
+  // (голое число — не признак id: «по значению» его не трогаем)
+  if (ts?.size === 1 && !/^\d+$/.test(o.old)) { o.type = [...ts][0]; (o as any).byValue = true; }
+  else if (ts && ts.size > 1 && ![...ts].every(t => noteNumber(t, o.old) !== undefined)) ambiguous.push(o);   // уже в новом виде — не вопрос
 }
-const mapped = new Map<string, string>();   // «Вид|прежний id» -> новый
-const taken: Record<string, Set<string>> = {}, counter: Record<string, number> = {};
+const mapped = new Map<string, string>();   // «Вид|прежний id» -> новая запись
+const taken: Record<string, Set<number>> = {}, counter: Record<string, number> = {};
 const typedOccs = occs.filter(o => o.type && KINDS[o.type] !== 'text');
-for (const o of typedOccs) if (!isLocal(o, o.type!) && idLooksLike(KINDS[o.type!], o.old)) { mapped.set(`${o.type}|${o.old}`, o.old); (taken[o.type!] ??= new Set()).add(o.old); }
-let uuidN = 0;
-const fresh = (type: string, kind: IdKind): string => {
-  for (;;) {
-    const id = kind === 'uuid' ? `0195a000-0000-7000-8000-${String(++uuidN).padStart(12, '0')}` : String(counter[type] = (counter[type] ?? 0) + 1);
-    if (!taken[type]?.has(id)) { (taken[type] ??= new Set()).add(id); return id; }
-  }
-};
+// id, за которым уже стоит число (kno_case_5, "5", UUID из сценария), число сохраняет
+for (const o of typedOccs) if (!isLocal(o, o.type!)) {
+  const n = noteNumber(o.type!, o.old);
+  if (n !== undefined) { mapped.set(`${o.type}|${o.old}`, note(o.type!, n)); (taken[o.type!] ??= new Set()).add(n); }
+}
 const newId = (type: string, old: string) => {
   const k = `${type}|${old}`;
-  if (!mapped.has(k)) mapped.set(k, fresh(type, KINDS[type] as IdKind));
+  if (!mapped.has(k)) {
+    let n: number;
+    do n = counter[type] = (counter[type] ?? 0) + 1; while (taken[type]?.has(n));
+    (taken[type] ??= new Set()).add(n);
+    mapped.set(k, note(type, n));
+  }
   return mapped.get(k)!;
 };
 for (const o of typedOccs) if (!isLocal(o, o.type!)) newId(o.type!, o.old);
 
+// созданный командой: следующий по порядку после id этого вида в given сценария
+const localId = (o: Occ, l: Local): string => {
+  const given = [...(((o as any)._ctx as Ctx).given?.[l.crType] ?? [])].map(old => noteNumber(l.crType, newId(l.crType, old)) ?? 0);
+  return note(l.crType, Math.max(0, ...given) + 1);
+};
 // ---------- правки ----------
 type Edit = { start: number; end: number; text: string };
 const edits = new Map<string, Edit[]>();
@@ -243,16 +258,16 @@ const byValue = new Map<string, number>();
 let changed = 0;
 for (const o of typedOccs) {
   const l = isLocal(o, o.type!);
-  const id = l ? derivedId(KINDS[l.crType] as IdKind, l.crType, l.factory ? '' : (KINDS[l.mainType] === 'text' ? l.mainOld ?? '' : newId(l.mainType, l.mainOld ?? '')))
-    : newId(o.type!, o.old);
-  const src = texts.get(o.file)!.slice(o.start, o.end), text = JSON.stringify(id);
-  if (src === text || (src === id && !/^\d/.test(id))) continue;
+  const id = l ? localId(o, l) : newId(o.type!, o.old);
+  // в YAML запись — без кавычек, в образце модели — строка
+  const src = texts.get(o.file)!.slice(o.start, o.end), text = o.file.endsWith('.tsp') ? JSON.stringify(id) : id;
+  if (src === text || src === JSON.stringify(id)) continue;
   (edits.get(o.file) ?? edits.set(o.file, []).get(o.file)!).push({ start: o.start, end: o.end, text });
   changed++;
   if ((o as any).byValue) byValue.set(`${o.type} ${o.old} → ${id}`, (byValue.get(`${o.type} ${o.old} → ${id}`) ?? 0) + 1);
 }
 // id внутри текста (ключ, ссылка, сообщение — то, что модель собирает из id): заменяется, если это id одного вида; всё — на проверку
-const olds = [...known.keys()].filter(x => x.length >= 3 && [...known.get(x)!].some(t => !idLooksLike(KINDS[t], x)));
+const olds = [...known.keys()].filter(x => x.length >= 3 && [...known.get(x)!].some(t => noteNumber(t, x) === undefined));
 const inside: string[] = [], insideDone: string[] = [];
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const re = olds.length ? new RegExp(`(?<![\\w-])(?:${olds.sort((a, b) => b.length - a.length).map(esc).join('|')})(?![\\w-])`, 'g') : undefined;
@@ -262,7 +277,7 @@ if (re) for (const o of occs) if (!o.type && !known.has(o.old) && o.old.search(r
     const ts = known.get(m)!;
     if (ts.size !== 1) { unsure = true; return m; }
     const type = [...ts][0], l = isLocal({ ...o, old: m } as Occ, type);
-    return l ? derivedId(KINDS[l.crType] as IdKind, l.crType, l.factory ? '' : (KINDS[l.mainType] === 'text' ? l.mainOld ?? '' : newId(l.mainType, l.mainOld ?? ''))) : newId(type, m);
+    return l ? localId({ ...o, old: m } as Occ, l) : newId(type, m);
   });
   const at = `${o.file}:${lineOf(o.file, o.start)}  ${o.where}: ${JSON.stringify(o.old)}`;
   if (unsure || text === o.old) { inside.push(at); continue; }

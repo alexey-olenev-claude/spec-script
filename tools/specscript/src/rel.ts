@@ -69,6 +69,7 @@ export type Profile = {
     comments?: boolean;         // COMMENT ON TABLE / COLUMN из @label и описаний модели
     onDelete?: 'restrict';      // внешние ключи — с явным ON DELETE RESTRICT (по умолчанию — без ON DELETE)
     refsForeignKeys?: boolean;  // списки ссылок (@refs) — с внешним ключом на агрегат (по умолчанию — без: ссылки проверяет модель)
+    idPrefix?: Record<string, string>;   // префикс id агрегата в сценариях и образцах: { KnoCase: case } -> case_1 (по умолчанию — kno_case_1)
     keys?: 'bigint';            // числовые ключи: id bigint GENERATED ALWAYS AS IDENTITY, внешние ключи — bigint; id агрегата — это число
                                 // (у агрегата с @externalId — UUIDv7 в колонке external_uuid)
     naming?: Naming;            // имена по регламенту: tables: singular | plural; шаблоны primaryKey, foreignKey, unique, check, index ({table}, {column}, {columns})
@@ -119,6 +120,20 @@ export function buildRel(ir: any, profile: Profile): Rel {
   if (st.schema !== undefined && !ident.test(st.schema)) problems.push('профиль: storage.schema — имя схемы БД (латиница, цифры, _)');
   if (st.versionColumn !== undefined && !ident.test(st.versionColumn)) problems.push('профиль: storage.versionColumn — имя колонки (латиница, цифры, _)');
   if (st.keys !== undefined && st.keys !== 'bigint') problems.push('профиль: storage.keys — bigint (или не задавать)');
+  {
+    // префиксы id в сценариях: свои (storage.idPrefix) и по умолчанию (имя агрегата в snake_case) — разные у разных агрегатов
+    const pre: Record<string, string> = {};
+    for (const [a, p] of Object.entries(st.idPrefix ?? {})) {
+      if (!ir.aggregates[a]) problems.push(`профиль: storage.idPrefix.${a} — нет такого агрегата`);
+      else if (ir.aggregates[a].dictionary) problems.push(`профиль: storage.idPrefix.${a} — у справочника id — код, префикс не нужен`);
+      else if (typeof p !== 'string' || !/^[a-z][a-z0-9_]*$/.test(p)) problems.push(`профиль: storage.idPrefix.${a} — латиница в нижнем регистре, цифры и _ (например case)`);
+    }
+    for (const a of Object.keys(ir.aggregates)) if (!ir.aggregates[a].dictionary) {
+      const p = String(st.idPrefix?.[a] ?? snake(a));
+      if (pre[p]) problems.push(`профиль: префикс id «${p}» у двух агрегатов (${pre[p]}, ${a}) — задайте разные в storage.idPrefix`);
+      pre[p] = a;
+    }
+  }
   const KEYS = st.keys === 'bigint';
   const keyOf = (agg: string): 'number' | 'uuid' => (ir.aggregates[agg]?.externalId ? 'uuid' : 'number');
   const isDict = (agg: string) => !!ir.aggregates[agg]?.dictionary;   // справочник: ключ — code (текст) при любых storage.keys

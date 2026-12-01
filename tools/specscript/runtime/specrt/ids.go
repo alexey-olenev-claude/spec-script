@@ -2,11 +2,11 @@ package specrt
 
 import (
 	"crypto/rand"
-	"crypto/sha1"
 	"encoding/binary"
 	"encoding/hex"
-	"hash/fnv"
+	"fmt"
 	"strconv"
+	"sync"
 	"time"
 )
 
@@ -35,19 +35,43 @@ func formatUUID(b [16]byte) string {
 	return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:32]
 }
 
-// DerivedNumber — предсказуемый числовой id для тестов из сценариев (то же правило — в симуляторе, src/lib.ts).
-func DerivedNumber(aggregate, source string) string {
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(aggregate + "|" + source))
-	return strconv.FormatUint(uint64(h.Sum32())+1_000_000, 10)
+// ScenarioIDs — id созданных в тестах из сценариев при числовых ключах: число по порядку — следующее после id
+// этого вида из given (в given kno_case_1 и kno_case_2 — созданная будет 3); у @externalId — UUID из того же числа.
+// То же правило — в симуляторе (src/lib.ts: nextId). Строковые id — как у DerivedIDs.
+type ScenarioIDs struct {
+	kinds map[string]string
+	mu    sync.Mutex
+	last  map[string]int64
 }
 
-// DerivedUUID — предсказуемый UUID для тестов из сценариев (то же правило — в симуляторе, src/lib.ts).
-func DerivedUUID(aggregate, source string) string {
-	sum := sha1.Sum([]byte(aggregate + "|" + source))
-	var b [16]byte
-	copy(b[:], sum[:16])
-	b[6] = b[6]&0x0f | 0x50
-	b[8] = b[8]&0x3f | 0x80
-	return formatUUID(b)
+// NewScenarioIDs: kinds — вид id агрегата (IDNumber, IDUUID); нет в списке — строка.
+func NewScenarioIDs(kinds map[string]string) *ScenarioIDs {
+	return &ScenarioIDs{kinds: kinds, last: map[string]int64{}}
 }
+
+// Start — начало теста: last — наибольшее число среди id агрегатов вида в given.
+func (s *ScenarioIDs) Start(last map[string]int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.last = map[string]int64{}
+	for k, v := range last {
+		s.last[k] = v
+	}
+}
+
+func (s *ScenarioIDs) New(aggregate, source string) string {
+	kind := s.kinds[aggregate]
+	if kind != IDNumber && kind != IDUUID {
+		return DerivedIDs{}.New(aggregate, source)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.last[aggregate]++
+	if kind == IDUUID {
+		return ScenarioUUID(s.last[aggregate])
+	}
+	return strconv.FormatInt(s.last[aggregate], 10)
+}
+
+// ScenarioUUID — UUID агрегата с @externalId в сценариях и тестах: запись kno_case_7 — это ScenarioUUID(7).
+func ScenarioUUID(n int64) string { return fmt.Sprintf("00000000-0000-7000-8000-%012d", n) }

@@ -1,13 +1,14 @@
 // go/domain/zz_notify.go — уведомления по событиям команды (@notify, @unnotify) и чтение своих уведомлений.
 
-import { ir, RT, plural, q, cg, boolExpr, files } from './go-ctx.ts';
+import { ir, RT, plural, q, cg, boolExpr, files, RET, LOAD, guarded } from './go-ctx.ts';
 import { pascal, goName, eventScope, notifyRules } from './cel-go.ts';
 
 export function emitNotify(): void {
   let s = `package domain\n\n`;
   s += `// notify — уведомления по событиям команды (@notify, @unnotify): в той же транзакции, по состоянию после команды.\n` +
     `// Связанного агрегата нет (NotFound) — уведомления об этом событии пропускаются: уведомление не отменяет команду.\n` +
-    `func (s *Service) notify(ctx context.Context, st Store, events []${RT}.Event) error {\n\tfor _, e := range events {\n\t\tswitch ev := e.Data.(type) {\n`;
+    `func (s *Service) notify(ctx context.Context, st Store, events []${RT}.Event) ${RET} {\n${LOAD}\tfor _, e := range events {\n\t\tswitch ev := e.Data.(type) {\n`;
+  cg.takeNeeds();
   for (const e of Object.keys(ir.events)) {
     const R = notifyRules(ir, e);
     if (!R.notes.length && !R.withdraws.length) continue;
@@ -28,12 +29,14 @@ export function emitNotify(): void {
     for (const n of R.notes) {
       s += `\t\t\t// кому: ${n.to}; текст: ${n.text}${n.when ? `; если ${n.when}` : ''}\n`;
       const to = cg.translate(n.to, sc, undefined, n.when).code;
-      const notes = `${RT}.Notes(${q(e)}, ${n.many ? to : n.opt ? `${RT}.Opt(${to})` : `[]string{${to}}`}, ${str(n.text, n.when)}, ${str(n.link, n.when)}, ${str(n.key, n.when)})`;
+      const notes = `${RT}.Notes(${q(e)}, ${n.optMany ? `${RT}.Present(${to})` : n.many ? to : n.opt ? `${RT}.Opt(${to})` : `[]string{${to}}`}, ${str(n.text, n.when)}, ${str(n.link, n.when)}, ${str(n.key, n.when)})`;
       const call = `if err := st.Notifications().Add(ctx, ${n.class ? `${RT}.WithClass(${notes}, ${q(n.class)})` : notes}); err != nil {\n\treturn err\n}\n`;
       s += (n.when ? `if ${boolExpr(n.when, sc)} {\n${call.replace(/^/gm, '\t').trimEnd()}\n}\n` : call).split('\n').filter(Boolean).map(l => '\t\t\t' + l).join('\n') + '\n';
     }
   }
   s += `\t\t}\n\t}\n\treturn nil\n}\n\n`;
+  // связи, прочитанные как поля (kase.subTasks): связанного нет — уведомления пропускаются, команда не отменяется
+  s = guarded(s, { t: '\t', named: '(err_ error)', plain: 'error', err: 'err_', recover: 'RecoverSkipNotFound' });
   s += `// Notifications — уведомления участника (только свои: получатель — actor.ID) с курсором больше after, по возрастанию курсора.\n` +
     `// limit — не больше ${RT}.NotificationsMax (0 — ${RT}.NotificationsDefault). Снятые (@unnotify) приходят снова — с Withdrawn и новым курсором.\n` +
     `func (s *Service) Notifications(ctx context.Context, actor Actor, after int64, limit int) ([]${RT}.Notification, error) {\n` +

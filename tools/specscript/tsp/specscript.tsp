@@ -88,6 +88,9 @@ extern dec unique(target: ModelProperty, error: Model);
  * `@hasMany("homeworks", Homework, "childId")` у Child → `size(homeworks.filter(h, h.status == 'Overdue'))`.
  * Доступна в @filter и @project представлений, в @readGuard и в командах — только чтение, по состоянию до команды (@guard, when,
  * set, args у invokes, creates.set): «звёзд хватает» по заданиям ребёнка. Менять связанные — по-прежнему их командами (invokes).
+ * Связи читаются и как поля значения: у элемента — `subTasks.exists(t, actor.id in t.unit.headIds)`, у связанного агрегата —
+ * `kase.subTasks.filter(…)` (в правилах чтения, проверках, представлениях, @notify). В @derived и @invariant связей нет:
+ * они вычисляются без хранилища.
  */
 extern dec hasMany(target: Model, name: valueof string, aggregate: Model, field: valueof string);
 
@@ -131,7 +134,7 @@ extern dec event(target: Model);
  * Уведомление участникам о событии: кому и о чём сообщить (правило бизнеса; тексты утверждает человек). Можно несколько.
  *   @notify(#{ to: "child.parentIds", text: "kid.name + ': сделано — ' + hw.title", link: "'/p/hw/' + event.homeworkId" })
  *   @event model StudentMarked { @ref(Homework, "hw") homeworkId: string; @ref(Child, "child") @ref(Account, "kid") childId: string; }
- * to — id участника (actor.id), необязательное поле (нет значения — нет получателя) или список id; text — текст; необязательные: when — условие, link — куда ведёт,
+ * to — id участника (actor.id), необязательное поле (нет значения — нет получателя) или список id (пустые пропускаются); text — текст; необязательные: when — условие, link — куда ведёт,
  * key — ключ, по которому уведомление снимает @unnotify; class — класс уведомления (значение перечисления модели,
  * например NotificationClass.Critical): по нему доставка выбирает каналы (почта для критичных — impl/), в читаемом виде — колонка «Класс». Всё — CEL: event.<поле> — данные события, связи — агрегаты
  * по полям события с @ref (по состоянию ПОСЛЕ команды; необязательное поле — под has(event.<поле>)).
@@ -220,7 +223,7 @@ extern dec creates(target: Operation, aggregate: Model, state: EnumMember, opts:
 /**
  * Ветка команды. Ветки проверяются сверху вниз, срабатывает первая подходящая.
  * opts: { when?, to, emits, set?: { поле: CEL }, invokes?: "связь.Команда" | [{ command: "связь.Команда", args? }], args?: { параметр: CEL },
- *         invokesEach?: { command: "связь.Команда", when?, args? } — команда каждого из связи @refs или @hasMany; в when
+ *         invokesEach?: { command: "связь.Команда", when?, args? } (или список таких) — команда каждого из связи @refs или @hasMany; в when
  *           (каким из них) и args — item, текущий агрегат. Короче: invokesEach: "связь.Команда" (+ eachArgs, eachWhen — прежняя запись),
  *         creates?: { aggregate, status, link?, backlink?, copy?, set?, id?, emits? } }
  * emits — события о самом агрегате, creates.emits — о созданном. Поля события заполняются по имени:

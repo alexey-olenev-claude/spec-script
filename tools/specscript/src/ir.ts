@@ -4,6 +4,7 @@
 import { isErrorModel, getDoc, type Program, type Model, type Type, type Operation } from '@typespec/compiler';
 import { createCelGo, pascal, withInputs, relScope, relsOf, relOrMany, readScope, guaranteedHas, eventScope, calScope, allOf, type Scope, type T } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
+import { eachesOf } from './lib.ts';
 import { storageIR } from './storage-ir.ts';
 import { expandRules, mapExprs, type Rules } from './rules.ts';
 
@@ -216,10 +217,14 @@ export function buildIR(program: Program, source = 'tsp') {
       if (paramGuards.length) t.guards = [...paramGuards, ...(t.guards ?? [])];
   };
 
+  // один вызов — объект (как раньше), несколько — список
   const eachOf = (b: any) => {
-    const e = typeof b.invokesEach === 'string' ? { command: b.invokesEach, args: b.eachArgs, when: b.eachWhen } : b.invokesEach ?? {};
-    const [relation, command] = String(e.command ?? '').split('.');
-    return { relation, command, args: e.args ?? {}, ...(e.when ? { when: e.when } : {}) };
+    const one = (e: any) => {
+      const [relation, command] = String(e?.command ?? '').split('.');
+      return { relation, command, args: e?.args ?? {}, ...(e?.when ? { when: e.when } : {}) };
+    };
+    if (Array.isArray(b.invokesEach)) return b.invokesEach.length === 1 ? one(b.invokesEach[0]) : b.invokesEach.map(one);
+    return one(typeof b.invokesEach === 'string' ? { command: b.invokesEach, args: b.eachArgs, when: b.eachWhen } : b.invokesEach);
   };
 
   // ---------- команды ----------
@@ -299,7 +304,7 @@ export function buildIR(program: Program, source = 'tsp') {
         if (!cmd.branches && !cmd.to) cmd.to = agg.initial;
         for (const b of cmd.branches ?? []) {
           b.to ??= agg.initial;
-          if (b.invokes || b.invokesEach) report(`${where}: invokes в фабрике не поддержан`, branchNode(b));
+          if (b.invokes || eachesOf(b).length) report(`${where}: invokes в фабрике не поддержан`, branchNode(b));
         }
       } else {
         if (!cmd.from.length) report(`${where}: нет @from`, op);
@@ -336,7 +341,7 @@ export function buildIR(program: Program, source = 'tsp') {
         check(b.to, branchNode(b));
         if (b._argsWithList) { report(`${where}: invokes списком — args у каждого вызова: [{ command, args }]`, branchNode(b)); delete b._argsWithList; }
         if (b._eachMixed) { report(`${where}: invokesEach — #{ command, when, args }; eachArgs и eachWhen — только с записью строкой`, branchNode(b)); delete b._eachMixed; }
-        if (b.invokesEach && (!b.invokesEach.relation || !b.invokesEach.command)) report(`${where}: invokesEach — "связь.Команда" (или #{ command: "связь.Команда", when?, args? })`, branchNode(b));
+        if (eachesOf(b).some(e => !e.relation || !e.command)) report(`${where}: invokesEach — "связь.Команда" (или #{ command: "связь.Команда", when?, args? })`, branchNode(b));
         if (b.invokes) {
           for (const inv of b.invokes) {
             if (!inv.relation || !inv.command) { report(`${where}: invokes — "связь.Команда"`, branchNode(b)); continue; }
@@ -529,8 +534,15 @@ export function buildIR(program: Program, source = 'tsp') {
       const m = aggModels.get(aName)!;
       const self: Scope = { self: { go: 'x', type: { k: 'model', name: aName } } };
 
+      // связь в @derived (и @invariant) — понятной ошибкой: они вычисляются без хранилища
+      const noRels = (e: string) => {
+        const v = e.match(/неизвестная переменная «(\w+)»/)?.[1];
+        return v && (a.relations?.[v] || a.hasMany?.[v]) ? `${aName}: «${v}» — связь: в @derived и @invariant связи недоступны (вычисляются без хранилища); правило по связям — @rule или выражение в команде, представлении, @notify` : e;
+      };
+      hint = noRels;
       for (const inv of a.invariants) celCheck(inv.expr, self, decNode(m, 'invariant', ([id]) => id === inv.id), 'bool');
       for (const [d, e] of Object.entries<string>(a.derived ?? {})) celCheck(e, self, decNode(m, 'derived', ([n]) => n === d));
+      hint = (e: string) => e;
       for (const [cName, c] of Object.entries<any>(a.commands)) {
         const op = ops.get(`${aName}.${cName}`)!;
         // фабрика: self нет (агрегат ещё создаётся), связи — только по параметрам; creates видит self — новый агрегат
@@ -557,7 +569,7 @@ export function buildIR(program: Program, source = 'tsp') {
             if (!a.fields[f]) report(`${aName}.${cName}: set — у ${aName} нет поля «${f}»`, node);
             else celCheck(e, sc, node, cg.goOf(cg.fromField(a.fields[f])), cg.fromField(a.fields[f]), bw);
           }
-          for (const [inv, each] of [...(b.invokes ?? []).map((i: any) => [i, false]), [b.invokesEach, true]] as [any, boolean][]) {
+          for (const [inv, each] of [...(b.invokes ?? []).map((i: any) => [i, false]), ...eachesOf(b).map(e => [e, true])] as [any, boolean][]) {
             if (!inv) continue;
             const rel = each ? relOrMany(a, c, inv.relation) : relsOf(a, c)[inv.relation];
             const key = each ? 'invokesEach' : 'invokes';
@@ -598,8 +610,9 @@ export function buildIR(program: Program, source = 'tsp') {
               if (!src) { report(`${aName}.${cName}: поле «${f}» события ${event} не из чего заполнить — нет такого поля у ${about} и параметра у ${cName}`, node); continue; }
               const st = src.kind === 'id' ? 'string'
                 : src.kind === 'field' ? cg.goOf(cg.fromField(ab.fields[src.name]))
-                : src.kind === 'derived' ? cg.goOf(cg.translate(ab.derived[src.name], { self: { go: 'x', type: { k: 'model', name: about } } }).type)
+                : src.kind === 'derived' ? (() => { try { return cg.goOf(cg.translate(ab.derived[src.name], { self: { go: 'x', type: { k: 'model', name: about } } }).type); } catch { return undefined; } })()
                 : cg.goOf(cg.fromField(c.params[src.name]));
+              if (st === undefined) continue;   // ошибка в самом @derived уже показана на нём
               const want = cg.goOf(cg.fromField(ef));
               if (bare(st) !== bare(want)) report(`${aName}.${cName}: поле «${f}» события ${event} — ${want}, а источник (${src.kind} ${about}) — ${st}`, node);
             }
@@ -621,13 +634,14 @@ export function buildIR(program: Program, source = 'tsp') {
         if (!ir.aggregates[r.aggregate]) report(`${n.event}.${r.field}: @ref — ${r.aggregate} не @aggregate`, node);
       // when уже проверено: has() в нём сужает необязательные значения в to, text, link, key
       const typeOf = (k: string) => { try { return cg.goOf(cg.translate(n[k], sc, undefined, k === 'when' ? undefined : n.when).type); } catch (e: any) { report(e.message, node); return undefined; } };
-      for (const [k, want] of [['when', ['bool']], ['to', ['string', '*string', '[]string']], ['text', ['string']], ['link', ['string']], ['key', ['string']]] as const) {
+      for (const [k, want] of [['when', ['bool']], ['to', ['string', '*string', '[]string', '[]*string']], ['text', ['string']], ['link', ['string']], ['key', ['string']]] as const) {
         if (k !== 'when' && typeof n[k] !== 'string' && n[k] !== undefined) continue;
         if (n[k] === undefined) continue;
         const t = typeOf(k);
         if (t && !(want as readonly string[]).includes(t)) report(`CEL «${n[k]}»: ${k} — ожидался ${want.join(' или ')}, получено ${t}`, node);
         if (k === 'to' && t === '[]string') n.many = true;
         if (k === 'to' && t === '*string') n.opt = true;   // нет значения — нет получателя
+        if (k === 'to' && t === '[]*string') n.optMany = true;   // список необязательных: без пустых
       }
     }
   }

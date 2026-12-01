@@ -45,8 +45,7 @@ export function mapExprs(a: any, f: (e: string) => string) {
       if (typeof b.when === 'string') b.when = f(b.when);
       rec(b.set);
       for (const inv of b.invokes ?? []) { rec(inv.args); if (typeof inv.when === 'string') inv.when = f(inv.when); }
-      rec(b.invokesEach?.args);
-      if (typeof b.invokesEach?.when === 'string') b.invokesEach.when = f(b.invokesEach.when);
+      for (const e of !b.invokesEach ? [] : Array.isArray(b.invokesEach) ? b.invokesEach : [b.invokesEach]) { rec(e.args); if (typeof e.when === 'string') e.when = f(e.when); }
       if (b.creates) { rec(b.creates.set); if (typeof b.creates.id === 'string') b.creates.id = f(b.creates.id); }
     }
   }

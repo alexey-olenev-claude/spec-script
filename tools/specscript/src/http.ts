@@ -7,7 +7,7 @@
 // Команда, создающая агрегат, отвечает 201 + Location созданного (если в этот раз он создан).
 
 import { plural, snake, type Profile } from './rel.ts';
-import { branchesOf } from './lib.ts';
+import { branchesOf, eachesOf } from './lib.ts';
 import { mentions } from './cel-go.ts';
 
 export const SYSTEM = 'System';
@@ -43,7 +43,7 @@ export function actorAuth(p: Profile): ActorAuth {
 function invokedCreates(ir: any, agg: string, cmd: string, seen = new Set<string>()): string[] {
   const out = new Set<string>();
   const a = ir.aggregates[agg], c = a.commands[cmd];
-  for (const b of branchesOf(c)) for (const inv of [...(b.invokes ?? []), ...(b.invokesEach ? [b.invokesEach] : [])]) {
+  for (const b of branchesOf(c)) for (const inv of [...(b.invokes ?? []), ...eachesOf(b)]) {
     const t = ({ ...(a.relations ?? {}), ...(c.relations ?? {}) }[inv.relation] ?? a.hasMany?.[inv.relation])?.aggregate, key = `${t}.${inv.command}`;
     if (!t || seen.has(key)) continue;
     seen.add(key);
@@ -101,7 +101,7 @@ export function commandErrors(ir: any, agg: string, cmd: string, seen = new Set<
   const touched = new Set<string>([agg, ...branchesOf(c).map((b: any) => b.creates?.aggregate).filter(Boolean)]);
   for (const t of touched) for (const u of ir.aggregates[t].unique ?? []) out.add(u.error);
   if (a.terminalError && a.terminal.some((t: string) => !c.from.includes(t) && !c.forbidden?.[t])) out.add(a.terminalError);
-  for (const b of branchesOf(c)) for (const inv of [...(b.invokes ?? []), ...(b.invokesEach ? [b.invokesEach] : [])]) {
+  for (const b of branchesOf(c)) for (const inv of [...(b.invokes ?? []), ...eachesOf(b)]) {
     const target = ({ ...(a.relations ?? {}), ...(c.relations ?? {}) }[inv.relation] ?? a.hasMany?.[inv.relation]).aggregate;
     for (const e of commandErrors(ir, target, inv.command, seen)) out.add(e);
   }

@@ -5,7 +5,7 @@ import { readdirSync } from 'node:fs';
 import {
   loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
   type Aggregate, type Dict, type Scenario, type QueryScenario, type ReadScenario,
-  NORMALIZE, createdIdOf, NoWorkCalendarError, setWorkCalendar,
+  NORMALIZE, createdIdOf, eachesOf, NoWorkCalendarError, setWorkCalendar,
 } from './lib.ts';
 import { eventSource } from './events.ts';
 import { notifyRules, relOrMany, mentions, hasNotify } from './cel-go.ts';
@@ -48,12 +48,28 @@ const backRefs = (world: World, h: { aggregate: string; field: string; list?: bo
   Object.values(world[h.aggregate] ?? {}).filter(x => (h.list ? (x[h.field] ?? []).includes(id) : x[h.field] === id))
     .sort((a, b) => (a.id === b.id ? 0 : a.id < b.id ? -1 : 1));
 
+// Агрегат для CEL: вычисляемые поля и — если выражения читают связи как поля значения (t.unit.headIds, kase.subTasks) —
+// сами связанные агрегаты (на два шага от агрегата контекста: как загрузчики в Go). NEST — мир и выражения текущего вычисления.
+let NEST: { world: World; exprs: string } = { world: {}, exprs: '' };
+const nameOf = new Map<Aggregate, string>(Object.entries(ir.aggregates).map(([n, a]) => [a, n]));
+function full(type: string, state: Dict, depth = 2): Dict {
+  const agg = ir.aggregates[type], out = withDerived(agg, state);
+  if (depth <= 0) return out;
+  const read = (n: string) => new RegExp(`\\.${n}\\b`).test(NEST.exprs);
+  for (const [rn, r] of Object.entries(agg.relations ?? {})) if (read(rn)) {
+    const xs = relIds(r, state, {}).map(id => NEST.world[r.aggregate]?.[id]).filter(Boolean).map(x => full(r.aggregate, x!, depth - 1));
+    if (r.many) out[rn] = xs; else if (xs.length) out[rn] = xs[0];
+  }
+  for (const [hn, h] of Object.entries(agg.hasMany ?? {})) if (read(hn))
+    out[hn] = backRefs(NEST.world, h, state.id).map(x => full(h.aggregate, x, depth - 1));
+  return out;
+}
+
 // контекст CEL: self + связанные агрегаты по имени связи (и своего вида — другой агрегат того же вида)
 const ctx = (agg: Aggregate, self: Dict, world: World, cmd?: any, input: Dict = {}): Dict => {
-  const out: Dict = { self: withDerived(agg, self) };
+  const out: Dict = { self: full(nameOf.get(agg)!, self) };
   for (const [name, r] of Object.entries(relsOf(agg, cmd))) {
-    const target = ir.aggregates[r.aggregate];
-    const found = relIds(r, self, input).map(id => world[r.aggregate]?.[id]).filter(Boolean).map(s => withDerived(target, s!));
+    const found = relIds(r, self, input).map(id => world[r.aggregate]?.[id]).filter(Boolean).map(s => full(r.aggregate, s!));
     if (r.many) out[name] = found;
     else if (found.length) out[name] = found[0];
   }
@@ -137,10 +153,10 @@ type Ev = { name: string; data: Dict };
 
 // Данные события — по правилу из events.ts, по состоянию после команды.
 function eventData(event: string, about: string, cmd: any, state: Dict, input: Dict): Dict {
-  const full = withDerived(ir.aggregates[about], state);
+  const whole = withDerived(ir.aggregates[about], state);
   return Object.fromEntries(Object.keys((ir as any).events[event] ?? {}).map(f => {
     const src = eventSource(ir, about, cmd, f);
-    return [f, !src ? undefined : src.kind === 'id' ? state.id : src.kind === 'input' ? input[src.name] : full[src.name]];
+    return [f, !src ? undefined : src.kind === 'id' ? state.id : src.kind === 'input' ? input[src.name] : whole[src.name]];
   }));
 }
 
@@ -165,8 +181,7 @@ function uniqueError(world: World, created: Created[]): string | undefined {
 function cmdExprs(cmd: any): string {
   return [...(cmd.guards ?? []).map((g: any) => g.expr),
     ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {}), ...Object.values(b.creates?.set ?? {}), b.creates?.id ?? '', (b.creates as any)?.when ?? '',
-      ...(b.invokes ?? []).flatMap(i => [i.relation + '.', ...Object.values(i.args ?? {})]), ...Object.values(b.invokesEach?.args ?? {}), (b.invokesEach as any)?.when ?? '',
-      b.invokesEach ? b.invokesEach.relation + ' ' : ''])].join(' ');
+      ...(b.invokes ?? []).flatMap(i => [i.relation + '.', ...Object.values(i.args ?? {})]), ...eachesOf(b).flatMap(e => [...Object.values(e.args ?? {}), e.when ?? '', e.relation + ' '])])].join(' ');
 }
 
 // id — агрегат команды; у фабрики не нужен (агрегат создаётся)
@@ -197,6 +212,7 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
   args = normalized((cmd as any).params, args);
   const input = { ...zeroParams((cmd as any).params), ...args };
   const exprs = cmdExprs(cmd);
+  NEST = { world, exprs };
   let state: Dict, c: Dict;
   if (factory) {
     const base: Dict = { input, actor };
@@ -205,8 +221,8 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
       if (r.optional && input[r.param] == null) continue;   // необязательный @ref без параметра — связи нет
       const ids: string[] = r.many ? input[r.param] ?? [] : [input[r.param]];
       if (ids.some(x => !world[r.aggregate]?.[x])) return { error: 'NotFound' };   // нет агрегата по id из параметра
-      const full = ids.map(x => withDerived(ir.aggregates[r.aggregate], world[r.aggregate][x]));
-      base[name] = r.many ? full : full[0];
+      const got = ids.map(x => full(r.aggregate, world[r.aggregate][x]));
+      base[name] = r.many ? got : got[0];
     }
     c = base;
     for (const g of cmd.guards ?? []) if (!cel(g.expr, c)) return { error: g.error };
@@ -228,7 +244,7 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
     // @hasMany — агрегаты, которые ссылаются на этот: из given, по порядку id (как в Go), по состоянию до команды
     for (const [hn, h] of Object.entries(agg.hasMany ?? {}))
       if (mentions(exprs, hn))
-        c[hn] = backRefs(world, h, state.id).map(x => withDerived(ir.aggregates[h.aggregate], x));
+        c[hn] = backRefs(world, h, state.id).map(x => full(h.aggregate, x));
     for (const g of cmd.guards ?? []) if (!cel(g.expr, c)) return { error: g.error };
   }
 
@@ -270,15 +286,15 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
     branches.push(...sub.branches);
     cells.push(...sub.cells);
   }
-  if (branch.invokesEach) {
+  for (const ie of eachesOf(branch)) {
     // каждый из @refs или @hasMany — его собственной командой, по очереди, в той же транзакции; eachWhen — каким из них
-    const r = relOrMany(agg, cmd, branch.invokesEach.relation)!;
+    const r = relOrMany(agg, cmd, ie.relation)!;
     const ids = r.hasMany ? backRefs(world, { aggregate: r.aggregate, ...r.hasMany }, state.id).map(x => x.id as string) : relIds(r, state, input);
     for (const rid of ids) {
-      const item = withDerived(ir.aggregates[r.aggregate], next[r.aggregate][rid]);
-      if ((branch.invokesEach as any).when && !cel((branch.invokesEach as any).when, { ...c, item })) continue;
-      const subArgs = Object.fromEntries(Object.entries(branch.invokesEach.args ?? {}).map(([p, e]) => [p, celValue(e, { ...c, item })]));
-      const sub = run(next, r.aggregate, rid, branch.invokesEach.command, subArgs);
+      const item = full(r.aggregate, next[r.aggregate][rid]);
+      if (ie.when && !cel(ie.when, { ...c, item })) continue;
+      const subArgs = Object.fromEntries(Object.entries(ie.args ?? {}).map(([p, e]) => [p, celValue(e, { ...c, item })]));
+      const sub = run(next, r.aggregate, rid, ie.command, subArgs);
       if (!('world' in sub)) return sub;
       Object.assign(next, sub.world);
       events.push(...sub.events);
@@ -331,13 +347,14 @@ function notesOf(events: Ev[], world: World, created: Created[]): { error: strin
   for (const e of events) {
     const R = notifyRules(ir, e.name);
     if (!R.notes.length && !R.withdraws.length) continue;
+    NEST = { world, exprs: [...R.notes, ...R.withdraws].flatMap((n: any) => [n.when, n.to, n.text, n.link, n.key]).filter(Boolean).join(' ') };
     const c: Dict = { event: e.data };
     for (const rn of R.rels) {
       const r = ir.eventRelations![e.name][rn], rid = e.data[r.field];
       if (rid == null) continue;   // необязательное поле без значения — связи нет (в CEL — под has)
       const s = find(r.aggregate, rid);
       if (!s) return { error: `в given нет ${r.aggregate} ${rid} (нужен уведомлению о ${e.name}: связь «${rn}»)` };
-      c[rn] = withDerived(ir.aggregates[r.aggregate], s);
+      c[rn] = full(r.aggregate, s);
     }
     for (const w of R.withdraws) if (!w.when || cel(w.when, c)) { withdrawn.push(String(celValue(w.key, c))); fired.push(`unnotify#${ir.unnotify!.indexOf(w)}`); }
     for (const n of R.notes) {
@@ -375,6 +392,7 @@ function order(list: Dict[], keys: { field: string; desc?: boolean }[]): Dict[] 
 // Контекст CEL для чтения: self, его связи и обратные связи (@hasMany) — те, на которые ссылается выражение.
 // Связь по полю, которой нет в given, — неполный сценарий.
 function readCtx(type: string, self: Dict, world: World, exprs: string): { error: string } | { ctx: Dict } {
+  NEST = { world, exprs };
   const agg = ir.aggregates[type];
   for (const [name, r] of Object.entries(relsOf(agg)))
     if (mentions(exprs, name))
@@ -382,7 +400,7 @@ function readCtx(type: string, self: Dict, world: World, exprs: string): { error
         if (!world[r.aggregate]?.[rid]) return { error: `в given нет ${r.aggregate} ${rid} (нужен связи «${name}» у ${type} ${self.id})` };
   const c = ctx(agg, self, world);
   for (const [hn, h] of Object.entries(agg.hasMany ?? {}))
-    c[hn] = backRefs(world, h, self.id).map(x => withDerived(ir.aggregates[h.aggregate], x));
+    c[hn] = backRefs(world, h, self.id).map(x => full(h.aggregate, x));
   return { ctx: c };
 }
 
@@ -398,13 +416,14 @@ function runQuery0(world: World, type: string, view: string, args: Dict, actor: 
   const base: Dict = { input, actor };
   // связи параметров — только те, на которые ссылаются проверки (как в Go: загружаются только тогда)
   const gexprs = (v.guards ?? []).map(g => g.expr).join(' ');
+  NEST = { world, exprs: gexprs };
   for (const [name, r] of Object.entries(v.relations ?? {})) {
     if (!mentions(gexprs, name)) continue;
     const ids: string[] = r.many ? input[r.param] ?? [] : [input[r.param]];
     const found = ids.map(id => world[r.aggregate]?.[id]);
     if (found.some(x => !x)) return { error: 'NotFound' };   // нет агрегата по id из параметра
-    const full = found.map(x => withDerived(ir.aggregates[r.aggregate], x!));
-    base[name] = r.many ? full : full[0];
+    const got = found.map(x => full(r.aggregate, x!));
+    base[name] = r.many ? got : got[0];
   }
   for (const g of v.guards ?? []) if (!cel(g.expr, base)) return { error: g.error };
   const picked: Dict[] = [];
@@ -516,7 +535,7 @@ function formalFields(cmd: any, agg: Aggregate, args: Dict) {
       [t.stateField, b.creates.link, ...(b.creates.copy ?? []), ...Object.keys(b.creates.set ?? {}), ...Object.keys(args)].forEach(f => created.add(f));
       if (b.creates.backlink) own.add(b.creates.backlink);
     }
-    if (b.invokes || b.invokesEach) own.add('*related'); // связанные агрегаты меняются их собственными командами — формально
+    if (b.invokes || eachesOf(b).length) own.add('*related'); // связанные агрегаты меняются их собственными командами — формально
   }
   if (cmd.factory) own.forEach(f => created.add(f));   // фабрика: её агрегат — созданный
   return { own, created };

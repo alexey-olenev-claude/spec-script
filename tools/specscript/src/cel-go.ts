@@ -44,6 +44,8 @@ export const withInputs = (ir: any) => ({
 export type Rel = { aggregate: string; field?: string; param?: string; many?: boolean; optional?: boolean };
 export const relsOf = (agg: any, cmd?: any): Record<string, Rel> => ({ ...(agg.relations ?? {}), ...(cmd?.relations ?? {}) });
 
+// Имя загрузчика связи «Агрегат.связь» в сгенерированном Go (см. loadersGo в go-ctx.ts).
+export const loaderName = (agg: string, rel: string) => `load${agg}${rel[0].toUpperCase()}${rel.slice(1)}`;
 // Упоминается ли переменная (связь, @hasMany) в выражениях: имя само по себе, а не поле с тем же именем (self.wishes, input.wishes).
 // Одно правило для симулятора и генераторов — от него зависит, что загружается.
 export const mentions = (exprs: string, name: string) => new RegExp(`(?<![.\\w])${name}\\b`).test(exprs);
@@ -183,6 +185,7 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
     t.k === 'int' ? 'int64' : t.k === 'string' ? 'string' : t.k === 'bool' ? 'bool'
     : t.k === 'enum' ? goEnum(ir, t.name) : t.k === 'model' ? t.name : t.k === 'list' ? '[]' + goOf(t.of) : '*' + goOf(t.of);
 
+  const needs = new Set<string>();
   // вычисляемые поля агрегата: их тип выводится из выражения
   const derivedTypes = new Map<string, T>();
   function derivedType(agg: string, name: string): T {
@@ -197,6 +200,7 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
   // want — тип, куда пойдёт значение (поле, параметр): строковый литерал для поля-enum — значение enum ('Sending').
   // assume — условие, которое уже проверено снаружи (when у @notify): has() в нём сужает необязательные значения в expr
   function translate(expr: string, scope: Scope, want?: T, assume?: string): Out {
+    const pure = Object.keys(scope).every(k => k === 'self');   // @derived, @invariant: только self, хранилища нет
     const fail = (msg: string): never => { throw new Error(`CEL «${expr}»: ${msg}`); };
     const wrap = (o: Out) => (o.binary ? `(${o.code})` : o.code);
 
@@ -232,6 +236,19 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
       const fields = agg ? agg.fields : ir.types[name];
       if (fields?.[f]) return { code: `${obj.code}.${pascal(f)}`, type: fromField(fields[f]) };
       if (agg?.derived?.[f]) return { code: `${obj.code}.${pascal(f)}()`, type: derivedType(name, f) };
+      // связь агрегата как поле значения: t.unit.headIds у элемента @hasMany, kase.subTasks у связи события —
+      // связанное читается из хранилища по ходу вычисления (не в @derived и @invariant: там хранилища нет)
+      const rel = agg?.relations?.[f], hm = agg?.hasMany?.[f];
+      if (rel || hm) {
+        if (pure) fail(`«${f}» — связь ${name}: в @derived и @invariant связи недоступны (вычисляются без хранилища)`);
+        const fn = loaderName(name, f);
+        needs.add(`${name}.${f}`);
+        if (hm) return { code: `${fn}(${obj.code}.ID)`, type: { k: 'list', of: { k: 'model', name: hm.aggregate } } };
+        const id = `${obj.code}.${pascal(rel.field)}`;
+        if (rel.many) return { code: `${fn}(${id})`, type: { k: 'list', of: { k: 'model', name: rel.aggregate } } };
+        if (rel.optional && !narrowed.has(id)) fail(`связь «${f}» — только под has(….${rel.field}) (поле необязательное)`);
+        return { code: `${fn}(${rel.optional ? `*${id}` : id})`, type: { k: 'model', name: rel.aggregate } };
+      }
       return fail(`у ${name} нет поля «${f}»`);
     }
 
@@ -534,5 +551,7 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
     return typed(ast, want?.k === 'ptr' ? want.of : want);
   }
 
-  return { translate, fromField, goOf };
+  // связи, прочитанные из выражений как поля («Агрегат.связь») — с прошлого вызова takeNeeds: им нужны загрузчики (loaderName)
+  const takeNeeds = (): string[] => { const out = [...needs].sort(); needs.clear(); return out; };
+  return { translate, fromField, goOf, takeNeeds };
 }

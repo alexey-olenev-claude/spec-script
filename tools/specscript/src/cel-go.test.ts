@@ -224,3 +224,22 @@ test('?: с null и литералом значения перечисления
   assert.match(t.code, /specrt\.Ptr\(DocRequest\)/);
   assert.throws(() => g.translate("input.kind == 'Odu' ? 'Nope' : null", sc, want), /не значение Doc/);
 });
+
+test('связь как поле значения: элемент @hasMany и связанный агрегат; в @derived — ошибка', () => {
+  const ir6 = { aggregates: {
+    Case: { fields: { id: { type: 'string' } }, derived: {}, commands: {}, hasMany: { tasks: { aggregate: 'Task', field: 'caseId' } } },
+    Task: { fields: { id: { type: 'string' }, caseId: { type: 'ref:Case' }, unitId: { type: 'ref:Unit', optional: true } }, derived: {}, commands: {},
+      relations: { kase: { aggregate: 'Case', field: 'caseId' }, unit: { aggregate: 'Unit', field: 'unitId', optional: true } } },
+    Unit: { fields: { id: { type: 'string' }, headIds: { type: 'list', of: { type: 'string' } } }, derived: {}, commands: {} },
+  }, types: { Actor: { id: { type: 'string' } } }, enums: {} };
+  const g = createCelGo(ir6, pascal);
+  const sc: Scope = { self: { go: 'x', type: { k: 'model', name: 'Case' } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } },
+    tasks: { go: 'tasks', type: { k: 'list', of: { k: 'model', name: 'Task' } } } };
+  const t = g.translate('tasks.exists(t, has(t.unitId) && actor.id in t.unit.headIds)', sc);
+  assert.match(t.code, /loadTaskUnit\(\*t\.UnitID\)\.HeadIds/);
+  assert.equal(g.translate('size(self.tasks)', sc).code, 'int64(len(loadCaseTasks(x.ID)))');
+  assert.deepEqual(g.takeNeeds(), ['Case.tasks', 'Task.unit']);
+  assert.deepEqual(g.takeNeeds(), []);
+  assert.throws(() => g.translate('tasks.exists(t, actor.id in t.unit.headIds)', sc), /только под has\(….unitId\)/);
+  assert.throws(() => g.translate('size(self.tasks)', { self: sc.self }), /в @derived и @invariant связи недоступны/);
+});

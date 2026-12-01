@@ -48,6 +48,17 @@ func Opt(id *string) []string {
 	return []string{*id}
 }
 
+// Present — получатели из списка необязательных значений: без пустых.
+func Present(ids []*string) []string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if id != nil {
+			out = append(out, *id)
+		}
+	}
+	return out
+}
+
 // NotificationsLimit — сколько уведомлений отдаётся за один запрос: по умолчанию и самое большее.
 const (
 	NotificationsDefault = 100

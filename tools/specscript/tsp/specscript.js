@@ -13,7 +13,11 @@ export const $lib = createTypeSpecLibrary({
 });
 
 export function $onValidate(program) {
-  for (const p of buildIR(program).problems)
+  let problems;
+  // сбой самой проверки — ошибкой модели с текстом, а не падением компилятора TypeSpec
+  try { problems = buildIR(program).problems; }
+  catch (e) { problems = [{ message: `проверка модели: ${e?.message ?? e}`, target: program.getGlobalNamespaceType() }]; }
+  for (const p of problems)
     $lib.reportDiagnostic(program, { code: 'model', format: { msg: p.message }, target: p.target });
 }
 

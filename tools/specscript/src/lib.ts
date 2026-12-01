@@ -26,7 +26,7 @@ export type Branch = {
   to?: string;                                      // нет — статус не меняется (@keepStatus)
   emits: string[];
   invokes?: { relation: string; command: string; args?: Record<string, string> }[]; // вызовы команд связанных агрегатов по порядку, в той же транзакции
-  invokesEach?: { relation: string; command: string; args?: Record<string, string>; when?: string }; // то же для каждого из @refs или @hasMany (в args и when — item)
+  invokesEach?: Each | Each[];                     // то же для каждого из @refs или @hasMany (в args и when — item); несколько — списком
   set?: Record<string, string>;                    // эффекты: поле self <- CEL (по состоянию до команды)
   creates?: Creates;
 };
@@ -73,6 +73,11 @@ export type IR = { aggregates: Record<string, Aggregate>; events?: Record<string
   notify?: NotifyRule[]; unnotify?: { event: string; when?: string; key: string }[];
   eventRelations?: Record<string, Record<string, { aggregate: string; field: string; optional?: boolean }>> };
 
+export type Each = { relation: string; command: string; args?: Record<string, string>; when?: string };
+// invokesEach ветки списком (в IR один вызов — объектом, несколько — массивом)
+export const eachesOf = (b: { invokesEach?: Each | Each[] } | undefined): Each[] =>
+  !b?.invokesEach ? [] : Array.isArray(b.invokesEach) ? b.invokesEach : [b.invokesEach];
+
 // Простая команда — это команда с одной веткой.
 export const branchesOf = (cmd: Command): Branch[] =>
   cmd.branches ?? [{ to: cmd.to!, emits: cmd.emits ?? [], creates: cmd.creates, set: (cmd as any).set }];
@@ -84,7 +89,7 @@ export function agentParams(cmd: Command): string[] {
     ...(cmd.guards ?? []).map(g => g.expr),
     ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {}),
       ...Object.values(b.creates?.set ?? {}), b.creates?.id ?? '', (b.creates as any)?.when ?? '', ...(b.invokes ?? []).flatMap(i => [i.relation + '.', (i as any).when ?? '', ...Object.values(i.args ?? {})]),
-      ...Object.values(b.invokesEach?.args ?? {}), b.invokesEach?.when ?? '', b.invokesEach ? b.invokesEach.relation + ' ' : '']),
+      ...eachesOf(b).flatMap(e => [...Object.values(e.args ?? {}), e.when ?? '', e.relation + ' '])]),
     cmd.factory?.id ?? '',
   ].join(' ');
   // параметр связи (@ref/@refs) используется, если выражения читают связь

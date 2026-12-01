@@ -29,21 +29,18 @@ const dateLayout = "2006-01-02"
 
 type calYear struct{ off, on map[string]bool }
 
-type calendarMissing struct{ err error }
+// calendarMissing — прерывание вычисления выражения (нет календаря, не прочитать связанный агрегат): см. Recover.
+type calendarMissing = abort
 
 // NewWorkCalendar — календарь, который читает год функцией load (NotFound — года нет).
 func NewWorkCalendar(load func(year int) (*CalendarYear, error)) *WorkCalendar {
 	return &WorkCalendar{load: load, years: map[int]calYear{}}
 }
 
-// RecoverCalendar — в defer команды или представления: нет года — ErrNoWorkCalendar, ошибка чтения — она же.
+// RecoverCalendar — прежнее имя Recover.
 func RecoverCalendar(err *error) {
 	if r := recover(); r != nil {
-		m, ok := r.(calendarMissing)
-		if !ok {
-			panic(r)
-		}
-		*err = m.err
+		recovered(r, err)
 	}
 }
 

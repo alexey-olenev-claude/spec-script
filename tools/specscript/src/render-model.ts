@@ -6,7 +6,7 @@
 // Запуск: node src/render-model.ts   (после npm run ir)
 
 import { readdirSync, writeFileSync } from 'node:fs';
-import { loadIR, loadScenarios, branchesOf, decide, agentParams, type Scenario } from './lib.ts';
+import { loadIR, loadScenarios, branchesOf, decide, agentParams, eachesOf, type Scenario } from './lib.ts';
 import { celText, type CelCtx } from './cel-text.ts';
 import { parse as celParse } from '@marcbachmann/cel-js';
 import { branchEmissions } from './events.ts';
@@ -245,11 +245,11 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
         const whom = rel?.param ? ` (${L(`${name}.${cn}.${rel.param}`, rel.param)})` : '';
         parts.push(`вызывает: ${rel ? `[${cmdL(rel.aggregate, inv.command)}](#${id(inv.command)})${whom}` : `${inv.relation}.${inv.command}`}${inv.when ? ` — если ${celText(inv.when, cctx)}` : ''}`);
       }
-      if (b.invokesEach) {
-        const hm = a.hasMany?.[b.invokesEach.relation];
-        const rel = { ...(a.relations ?? {}), ...(c.relations ?? {}) }[b.invokesEach.relation] ?? (hm ? { aggregate: hm.aggregate } : undefined);
-        const what = rel?.param ? `*${L(`${name}.${cn}.${rel.param}`, rel.param)}*` : hm ? `\`${L(`${name}.${b.invokesEach.relation}`, b.invokesEach.relation)}\`` : rel ? `\`${fieldL(name, rel.field)}\`` : b.invokesEach.relation;
-        parts.push(`для каждого из ${what}${b.invokesEach.when ? `, где ${celText(b.invokesEach.when, { ...cctx, item: rel?.aggregate })}` : ''}: ${rel ? `[${cmdL(rel.aggregate, b.invokesEach.command)}](#${id(b.invokesEach.command)})` : b.invokesEach.command}`);
+      for (const ie of eachesOf(b)) {
+        const hm = a.hasMany?.[ie.relation];
+        const rel = { ...(a.relations ?? {}), ...(c.relations ?? {}) }[ie.relation] ?? (hm ? { aggregate: hm.aggregate } : undefined);
+        const what = rel?.param ? `*${L(`${name}.${cn}.${rel.param}`, rel.param)}*` : hm ? `\`${L(`${name}.${ie.relation}`, ie.relation)}\`` : rel ? `\`${fieldL(name, rel.field)}\`` : ie.relation;
+        parts.push(`для каждого из ${what}${ie.when ? `, где ${celText(ie.when, { ...cctx, item: rel?.aggregate })}` : ''}: ${rel ? `[${cmdL(rel.aggregate, ie.command)}](#${id(ie.command)})` : ie.command}`);
       }
       return parts;
     };

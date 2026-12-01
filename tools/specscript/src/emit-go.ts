@@ -3,8 +3,8 @@
 //   go/tests/zz_*_test.go     — тесты из сценариев
 // Запуск: node src/emit-go.ts   (после npm run ir)
 
-import { MOD, ir, DRY, HEADER, RT, ALLOWED, ROUTES, NOTIFY, JOURNAL, lower, plural, q, bq, enumConst, cg, needsHook, boolExpr, goType, structFields, files, aggs, backFields } from './go-ctx.ts';
-import { branchesOf, type Dict } from './lib.ts';
+import { MOD, ir, DRY, HEADER, RT, ALLOWED, ROUTES, NOTIFY, JOURNAL, RET, LOAD, guarded, loadersGo, lower, plural, q, bq, enumConst, cg, needsHook, boolExpr, goType, structFields, files, aggs, backFields } from './go-ctx.ts';
+import { branchesOf, eachesOf, type Dict } from './lib.ts';
 import { pascal, goName, calScope, usesCalendar, relsOf, relOrMany, relScope, readScope, mentions, allOf, type Scope } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { RUNTIME } from './rel.ts';
@@ -208,8 +208,9 @@ for (const [name, a] of aggs) {
     // внутренний метод: вся логика команды
     // производственный календарь (addWorkDays, workDaysBetween): год читается в транзакции команды; года нет — ErrNoWorkCalendar
     const calUse = usesCalendar(JSON.stringify(c));
-    s += `func (s *Service) ${goName(lower(cn))}(ctx context.Context, st Store, actor Actor, ${F ? '' : `x *${name}, `}in ${cn}Input) (${calUse ? `res_ *${RT}.Outcome, err_ error` : `*${RT}.Outcome, error`}) {\n`;
-    if (calUse) s += `\tdefer ${RT}.RecoverCalendar(&err_)\n` + calendarDecl('\t');
+    cg.takeNeeds();
+    const cmdStart = s.length;
+    s += `func (s *Service) ${goName(lower(cn))}(ctx context.Context, st Store, actor Actor, ${F ? '' : `x *${name}, `}in ${cn}Input) (${RET}) {\n${LOAD}`;
     s += `\tif !${RT}.OneOf(actor.Role, ${c.actors.map((x: string) => `Role${x}`).join(', ')}) {\n\t\treturn nil, ${RT}.ErrActorNotAllowed\n\t}\n`;
 
     s += normalizeParams(c.params, '\t');
@@ -244,7 +245,7 @@ for (const [name, a] of aggs) {
     const exprs = [...(c.guards ?? []).map((g: any) => g.expr),
       ...branchesOf(c).flatMap((b: any) => [b.when, b.creates?.id, b.creates?.when, ...Object.values(b.creates?.set ?? {}), ...Object.values(b.set ?? {})]),
       ...branchesOf(c).flatMap((b: any) => (b.invokes ?? []).flatMap((i: any) => [i.relation + '.', i.when ?? '', ...Object.values(i.args ?? {})])),
-      ...branchesOf(c).flatMap((b: any) => [...Object.values(b.invokesEach?.args ?? {}), b.invokesEach?.when ?? ''])].filter(Boolean).join(' ');
+      ...branchesOf(c).flatMap((b: any) => eachesOf(b).flatMap(e => [...Object.values(e.args ?? {}), e.when ?? '']))].filter(Boolean).join(' ');
     // фабрика: self нет (агрегат создаётся), связи — по параметрам; creates видит self — новый агрегат после set
     const scope: Scope = { ...(F ? {} : selfScope), input: { go: 'in', type: { k: 'model', name: `${cn}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } }, ...(calUse ? calScope(ir) : {}) };
     const rscope = F ? relScope({}, '', c) : relScope(a, name, c);
@@ -280,12 +281,13 @@ for (const [name, a] of aggs) {
     const emitBranch = (b: any, indent: string) => {
       let o = '';
       // invokesEach — по списку ДО команды (эффекты ниже могут его изменить), как и всё остальное в ветке
-      if (b.invokesEach) {
-        const r = relOrMany(a, c, b.invokesEach.relation)!;
+      for (const [ei, ie] of eachesOf(b).entries()) {
+        const N = ei ? String(ei + 1) : '';
+        const r = relOrMany(a, c, ie.relation)!;
         // @hasMany: id тех, кто ссылается на этот агрегат (по порядку id)
-        if (r.hasMany) o += `${indent}eachList, err := ${repo(r.aggregate)}.By${pascal(r.hasMany.field)}(ctx, x.ID)\n${indent}if err != nil {\n${indent}\treturn nil, err\n${indent}}\n` +
-          `${indent}eachIDs := ${RT}.Map(eachList, func(e ${r.aggregate}) string { return e.ID })\n`;
-        else o += `${indent}eachIDs := slices.Clone(${r.param ? `in.${pascal(r.param)}` : `x.${pascal(r.field!)}`})\n`;
+        if (r.hasMany) o += `${indent}eachList${N}, err := ${repo(r.aggregate)}.By${pascal(r.hasMany.field)}(ctx, x.ID)\n${indent}if err != nil {\n${indent}\treturn nil, err\n${indent}}\n` +
+          `${indent}eachIDs${N} := ${RT}.Map(eachList${N}, func(e ${r.aggregate}) string { return e.ID })\n`;
+        else o += `${indent}eachIDs${N} := slices.Clone(${r.param ? `in.${pascal(r.param)}` : `x.${pascal(r.field!)}`})\n`;
       }
       // эффекты: сначала все значения по состоянию ДО команды, присваивание — после
       const sets = Object.entries<string>(b.set ?? {});
@@ -353,17 +355,18 @@ for (const [name, a] of aggs) {
         else o += many ? `${indent}{\n${(call + body).split('\n').filter(Boolean).map(l => `${indent}\t${l}`).join('\n')}\n${indent}}\n`
           : (call + body).split('\n').filter(Boolean).map(l => indent + l).join('\n') + '\n';
       }
-      if (b.invokesEach) {
-        const r = relOrMany(a, c, b.invokesEach.relation)!, T = r.aggregate;
-        if (!ir.aggregates[T].commands[b.invokesEach.command]) throw new Error(`нет команды ${T}.${b.invokesEach.command}`);
-        const src = 'eachIDs';
+      for (const [ei, ie] of eachesOf(b).entries()) {
+        const N = ei ? String(ei + 1) : '';
+        const r = relOrMany(a, c, ie.relation)!, T = r.aggregate;
+        if (!ir.aggregates[T].commands[ie.command]) throw new Error(`нет команды ${T}.${ie.command}`);
+        const src = `eachIDs${N}`;
         const isc: Scope = { ...scope, item: { go: 'item', type: { k: 'model', name: T } } };
-        const tp = ir.aggregates[T].commands[b.invokesEach.command].params;
-        const argList = Object.entries<string>(b.invokesEach.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, isc, cg.fromField(tp[p])).code}`).join(', ');
+        const tp = ir.aggregates[T].commands[ie.command].params;
+        const argList = Object.entries<string>(ie.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, isc, cg.fromField(tp[p])).code}`).join(', ');
         // каждый связанный агрегат — его собственной командой, в той же транзакции
-        const skip = b.invokesEach.when ? `${indent}\t// ${b.invokesEach.when}\n${indent}\tif !(${boolExpr(b.invokesEach.when, isc)}) {\n${indent}\t\tcontinue\n${indent}\t}\n` : '';
+        const skip = ie.when ? `${indent}\t// ${ie.when}\n${indent}\tif !(${boolExpr(ie.when, isc)}) {\n${indent}\t\tcontinue\n${indent}\t}\n` : '';
         o += `${indent}for _, rid := range ${src} {\n${indent}\titem, err := ${repo(T)}.Get(ctx, rid)\n${indent}\tif err != nil {\n${indent}\t\treturn nil, err\n${indent}\t}\n` + skip +
-          `${indent}\tsub, err := s.${goName(lower(b.invokesEach.command))}(ctx, st, ActorSystem, item, ${b.invokesEach.command}Input{${argList}})\n${indent}\tif err != nil {\n${indent}\t\treturn nil, err\n${indent}\t}\n${indent}\tout.Add(sub)\n${indent}}\n`;
+          `${indent}\tsub, err := s.${goName(lower(ie.command))}(ctx, st, ActorSystem, item, ${ie.command}Input{${argList}})\n${indent}\tif err != nil {\n${indent}\t\treturn nil, err\n${indent}\t}\n${indent}\tout.Add(sub)\n${indent}}\n`;
       }
       // порядок событий (и уведомлений по ним): вызванных команд (invokes, invokesEach), самого агрегата, созданного
       for (const em of branchEmissions(name, b)) if (!(em.created && b.creates?.when)) o += `${indent}out.Events = append(out.Events, ${eventLit(em.event, em.about, c, em.created ? 'n' : 'x')})\n`;
@@ -383,6 +386,7 @@ for (const [name, a] of aggs) {
     s += `\tif err := ${repo(name)}.${F ? 'Create' : 'Save'}(ctx, x); err != nil {\n\t\treturn nil, err\n\t}\n`;
     s += `\tfor _, create := range created {\n\t\tif err := create(); err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t}\n`;
     s += `\treturn out, nil\n}\n\n`;
+    s = s.slice(0, cmdStart) + guarded(s.slice(cmdStart), { t: '\t', named: `res_ *${RT}.Outcome, err_ error`, plain: `*${RT}.Outcome, error`, err: 'err_', calendar: calUse ? calendarDecl('\t') : undefined });
   }
   // связи агрегата для чтения (@ref, @refs, @hasMany), на которые ссылаются выражения: код загрузки внутри цикла по x.
   // pre — до цикла (кеш по id: связанный агрегат читается один раз), per — для очередного x; t — отступ.
@@ -419,7 +423,9 @@ for (const [name, a] of aggs) {
     if (!roles.length) s += `\treturn nil, ${RT}.ErrActorNotAllowed\n}\n\n`;
     else {
       s += `\tif !${RT}.OneOf(actor.Role, ${roles.map(x => `Role${x}`).join(', ')}) {\n\t\treturn nil, ${RT}.ErrActorNotAllowed\n\t}\n`;
-      s += `\tvar x *${name}\n\terr := s.uow.Do(ctx, func(st Store) error {\n\t\tvar err error\n\t\tif x, err = ${repo(name)}.Get(ctx, id); err != nil {\n\t\t\treturn err\n\t\t}\n`;
+      cg.takeNeeds();
+      const readStart = s.length;
+      s += `\tvar x *${name}\n\terr := s.uow.Do(ctx, func(st Store) ${RET} {\n${LOAD}\t\tvar err error\n\t\tif x, err = ${repo(name)}.Get(ctx, id); err != nil {\n\t\t\treturn err\n\t\t}\n`;
       if (rd.guards) {
         const L = readLoads(rd.guards.join(' '), '\t\t');
         const sc: Scope = { ...L.scope, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
@@ -427,6 +433,7 @@ for (const [name, a] of aggs) {
         for (const g of rd.guards) s += `\t\t// ${g}\n\t\tif !(${boolExpr(g, sc)}) {\n\t\t\treturn ${RT}.ErrNotFound\n\t\t}\n`;
       }
       s += `\t\treturn nil\n\t})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\treturn x, nil\n}\n\n`;
+      s = s.slice(0, readStart) + guarded(s.slice(readStart), { t: '\t\t', named: '(err_ error)', plain: 'error', err: 'err_' });
     }
   }
 
@@ -442,21 +449,26 @@ for (const [name, a] of aggs) {
     else {
       const L = readLoads(plan.flatMap(p => p.guards.map(g => g.expr)).join(' '), '\t\t\t');
       const sc: Scope = { ...L.scope, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
-      s += `\terr := s.uow.Do(ctx, func(st Store) error {\n` + L.pre.replace(/^\t/gm, '') + `\t\tfor i, x := range xs {\n\t\t\tok := []string{}\n`;
+      cg.takeNeeds();
+      const allowedStart = s.length, allNeeds: string[] = [];
+      s += `\terr := s.uow.Do(ctx, func(st Store) error {\n${LOAD}` + L.pre.replace(/^\t/gm, '') + `\t\tfor i, x := range xs {\n\t\t\tok := []string{}\n`;
       // связи — только для команды, которой подходят роль и статус (как в самой команде; связанный читается один раз)
       for (const p of plan) {
         const head = `${RT}.OneOf(actor.Role, ${p.actors.map(x => `Role${x}`).join(', ')}) && ${RT}.OneOf(x.${S}, ${p.from.map(v => enumConst(enumName, v)).join(', ')})`;
         const gs = p.guards.map(g => `(${boolExpr(g.expr, sc)})`);
+        const nested = cg.takeNeeds();   // связи, прочитанные как поля значений: чтение может прервать вычисление — в своей функции
+        allNeeds.push(...nested);
         const per = readLoads(p.guards.map(g => g.expr).join(' '), '\t\t\t\t').per;
         const add = `ok = append(ok, ${q(p.cmd)})`;
         s += p.guards.map(g => `\t\t\t// ${p.cmd}: ${g.expr}\n`).join('');
-        if (!per) s += `\t\t\tif ${[head, ...gs].join(' && ')} {\n\t\t\t\t${add}\n\t\t\t}\n`;
+        if (!per && !nested.length) s += `\t\t\tif ${[head, ...gs].join(' && ')} {\n\t\t\t\t${add}\n\t\t\t}\n`;
         // связанного нет (NotFound) — команда тоже отказала бы: не в списке
-        else s += `\t\t\tif ${head} {\n\t\t\t\tyes, err := func() (bool, error) {\n${per.replace(/^/gm, '\t').replace(/return err\n/g, 'return false, err\n')}` +
+        else s += `\t\t\tif ${head} {\n\t\t\t\tyes, err := func() (${nested.length ? '_ bool, err_ error' : 'bool, error'}) {\n${nested.length ? `\t\t\t\t\tdefer ${RT}.Recover(&err_)\n` : ''}${per.replace(/^/gm, '\t').replace(/return err\n/g, 'return false, err\n')}` +
           `\t\t\t\t\treturn ${gs.join(' && ')}, nil\n\t\t\t\t}()\n` +
           `\t\t\t\tif err != nil && !errors.Is(err, ${RT}.ErrNotFound) {\n\t\t\t\t\treturn err\n\t\t\t\t}\n\t\t\t\tif yes {\n\t\t\t\t\t${add}\n\t\t\t\t}\n\t\t\t}\n`;
       }
       s += `\t\t\tres[i] = ok\n\t\t}\n\t\treturn nil\n\t})\n\treturn res, err\n}\n\n`;
+      s = s.slice(0, allowedStart) + s.slice(allowedStart).replace(LOAD, loadersGo('\t\t', [...new Set(allNeeds)].sort()));
     }
   }
 
@@ -467,8 +479,9 @@ for (const [name, a] of aggs) {
     const R = P ?? `*${T}`;   // элемент результата: агрегат или проекция
     s += `// ${vn} — представление: ${v.filter ?? 'все'}${v.order.length ? `; порядок: ${v.order.map((o: any) => (o.desc ? '-' : '') + o.field).join(', ')}` : ''}${P ? `; проекция ${P}` : ''}.\n`;
     const calUse = usesCalendar(JSON.stringify(v));
-    s += `func (s *Service) ${vn}(ctx context.Context, actor Actor, in ${vn}Input) ([]${R}, error) {\n\tvar res []${R}\n\terr := s.uow.Do(ctx, func(st Store) ${calUse ? '(err error)' : 'error'} {\n`;
-    if (calUse) s += `\t\tdefer ${RT}.RecoverCalendar(&err)\n` + calendarDecl('\t\t');
+    cg.takeNeeds();
+    const viewStart = s.length;
+    s += `func (s *Service) ${vn}(ctx context.Context, actor Actor, in ${vn}Input) ([]${R}, error) {\n\tvar res []${R}\n\terr := s.uow.Do(ctx, func(st Store) ${RET} {\n${LOAD}`;
     s += `\t\tif !${RT}.OneOf(actor.Role, ${v.actors.map((x: string) => `Role${x}`).join(', ')}) {\n\t\t\treturn ${RT}.ErrActorNotAllowed\n\t\t}\n`;
     s += normalizeParams(v.params, '\t\t');
     for (const [pn, pd] of Object.entries<any>(v.params)) {
@@ -520,6 +533,7 @@ for (const [name, a] of aggs) {
       s += `\t\t\t})\n\t\t}\n`;
     } else s += `\t\tres = picked\n`;
     s += `\t\treturn nil\n\t})\n\tif res == nil {\n\t\tres = []${R}{}\n\t}\n\treturn res, err\n}\n\n`;
+    s = s.slice(0, viewStart) + guarded(s.slice(viewStart), { t: '\t\t', named: '(err_ error)', plain: 'error', err: 'err_', calendar: calUse ? calendarDecl('\t\t') : undefined });
   }
   if (aggs[0][0] === name) s += `func mustJSON(x any, s string) {\n\tif err := json.Unmarshal([]byte(s), x); err != nil {\n\t\tpanic(err)\n\t}\n}\n`;
   files[`domain/zz_${lower(name)}.go`] = s;

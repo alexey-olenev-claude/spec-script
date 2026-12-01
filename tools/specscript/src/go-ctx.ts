@@ -3,7 +3,7 @@
 
 import { readFileSync } from 'node:fs';
 import { agentParams, type Dict } from './lib.ts';
-import { createCelGo, pascal, withInputs, goEnum, hasNotify, type Scope } from './cel-go.ts';
+import { createCelGo, pascal, withInputs, goEnum, hasNotify, loaderName, type Scope } from './cel-go.ts';
 import { loadProfile, projectOf } from './rel.ts';
 import { httpRoutes, allowedEnabled } from './http.ts';
 
@@ -53,6 +53,24 @@ export function goType(f: Dict): string {
 export const structFields = (fields: Dict) => Object.entries(fields)
   .map(([n, f]: [string, any]) => `\t${pascal(n)} ${goType(f)} \`json:"${n}${f.optional ? ',omitempty' : ''}"\``)
   .join('\n');
+
+// Функция, выражения которой читают хранилище по ходу вычисления (связь как поле значения: t.unit.headIds; рабочие дни):
+// в её тексте RET — место результата, LOAD — место объявлений в начале тела. guarded() подставляет их, когда текст готов:
+// нужны загрузчики (cg.takeNeeds) или календарь — именованный результат, defer Recover и объявления; иначе — как обычно.
+export const RET = '@@RET@@', LOAD = '@@LOAD@@';
+export function guarded(text: string, o: { t: string; named: string; plain: string; err: string; calendar?: string; needs?: string[]; recover?: string }): string {
+  const needs = o.needs ?? cg.takeNeeds();
+  if (!needs.length && !o.calendar) return text.replace(RET, o.plain).replace(LOAD, '');
+  return text.replace(RET, o.named).replace(LOAD, `${o.t}defer ${RT}.${o.recover ?? 'Recover'}(&${o.err})\n${o.calendar ?? ''}${loadersGo(o.t, needs)}`);
+}
+// загрузчики связей «Агрегат.связь»: ссылка (@ref) — агрегат по id, @refs — список по id, @hasMany — те, кто ссылается
+export const loadersGo = (t: string, needs: string[]) => needs.map(n => {
+  const [agg, rel] = n.split('.'), a = ir.aggregates[agg], hm = a.hasMany?.[rel], r = a.relations?.[rel], fn = loaderName(agg, rel);
+  if (hm) return `${t}${fn} := ${RT}.ListLoader(func(id string) ([]${hm.aggregate}, error) { return st.${plural(hm.aggregate)}().By${pascal(hm.field)}(ctx, id) }) // @hasMany ${agg}.${rel}\n`;
+  if (r.many) return `${t}${fn} := ${RT}.ListLoader(func(ids []string) ([]${r.aggregate}, error) {\n${t}\tout := make([]${r.aggregate}, 0, len(ids))\n${t}\tfor _, id := range ids {\n` +
+    `${t}\t\tx, err := st.${plural(r.aggregate)}().Get(ctx, id)\n${t}\t\tif err != nil {\n${t}\t\t\treturn nil, err\n${t}\t\t}\n${t}\t\tout = append(out, *x)\n${t}\t}\n${t}\treturn out, nil\n${t}}) // @refs ${agg}.${rel}\n`;
+  return `${t}${fn} := ${RT}.Loader(func(id string) (*${r.aggregate}, error) { return st.${plural(r.aggregate)}().Get(ctx, id) }) // @ref ${agg}.${rel}\n`;
+}).join('');
 
 export const files: Record<string, string> = {};
 export const aggs = Object.entries<any>(ir.aggregates);

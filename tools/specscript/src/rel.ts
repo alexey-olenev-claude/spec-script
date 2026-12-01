@@ -30,7 +30,7 @@ export type Table = {
   unique?: { columns: string[]; error: string }[];  // @unique: уникальный индекс; нарушение — эта ошибка модели
   noDelete?: true;              // @noDelete: строки не удаляются (триггеры на DELETE и TRUNCATE)
 };
-export type Rel = { tables: Table[]; notifications?: true; notificationClass?: true };   // notificationClass — колонка class (@notify class)   // notifications — служебная таблица уведомлений (@notify в модели)
+export type Rel = { tables: Table[]; notifications?: true; notificationClass?: true; journal?: true };   // journal — служебная таблица журнала действий (profile: journal)   // notificationClass — колонка class (@notify class)   // notifications — служебная таблица уведомлений (@notify в модели)
 
 export type Profile = {
   project?: {
@@ -50,6 +50,7 @@ export type Profile = {
     source?: string;                    // источник в конверте события и префикс тем
     topics?: Record<string, string>;    // тема агрегата вместо <source>.<агрегат в snake_case>
   };
+  journal?: boolean;                    // журнал действий: каждая команда пишет запись (кто, чем, над чем, было → стало) в своей транзакции
   clients?: string[];                   // клиенты API: web, android, ios… Устанавливаемые (не web) обновляются не сразу — evolve отмечает это у несовместимых изменений
   api?: {
     kind?: 'http';
@@ -172,5 +173,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
   const notifications = hasNotify(ir);
   if (notifications && tables.some(t => t.name === 'notifications')) throw new Error('таблица notifications занята уведомлениями (@notify) — задайте агрегату другое имя таблицы (profile.yaml: storage.tables)');
   const cls = (ir.notify ?? []).some((n: any) => n.class);
-  return { tables, ...(notifications ? { notifications: true as const } : {}), ...(notifications && cls ? { notificationClass: true as const } : {}) };
+  if (profile.journal !== undefined && typeof profile.journal !== 'boolean') throw new Error('profile.yaml: journal — true или false');
+  if (profile.journal && tables.some(t => t.name === 'journal')) throw new Error('таблица journal занята журналом действий (profile: journal) — задайте агрегату другое имя таблицы');
+  return { tables, ...(notifications ? { notifications: true as const } : {}), ...(notifications && cls ? { notificationClass: true as const } : {}), ...(profile.journal ? { journal: true as const } : {}) };
 }

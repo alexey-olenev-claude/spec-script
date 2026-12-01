@@ -81,6 +81,13 @@ if (profile.storage?.kind === 'postgres') {
     'События команд записываются в той же транзакции, что и агрегат, и потом отправляются (outbox). ' +
     'Колонки: `id` bigserial, `name` — имя события, `aggregate`, `aggregate_id`, `data` jsonb, `created_at`. ' +
     'Ещё одна служебная — `schema_migrations` (применённые миграции). Таблицы `impl/` — в миграциях с `-- impl:`, модель их не описывает.', toTop);
+  if (rel.journal) {
+    toc.push(`- [journal](#t-journal) — служебная: журнал действий`);
+    body.push(`<a id="t-journal"></a>\n\n## ${code('journal')} — служебная`,
+      'Журнал действий (`profile.yaml: journal: true`): каждая команда в своей транзакции пишет, кто (`actor_id`, `actor_role`), какой командой (`command`), ' +
+      'над каким объектом (`aggregate`, `aggregate_id`), с каким итогом (`outcome`: `ok` или код отказа), что изменилось (`changes`: поле → было и стало), ' +
+      'какие события (`events`) и что создано (`created`). Отказ по правилу — отдельной записью. Триггеры запрещают UPDATE, DELETE и TRUNCATE.', toTop);
+  }
   if (rel.notifications) {
     toc.push(`- [${outbox + 1}. notifications](#t-notifications) — служебная: уведомления участникам`);
     body.push(`<a id="t-notifications"></a>\n\n## ${outbox + 1}. ${code('notifications')} — служебная`,

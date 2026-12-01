@@ -265,3 +265,13 @@ test('@noDelete: добавлен — триггеры; снят — тольк�
   has(planSchema(r, base, { allowDelete: ['Invoice'] }).sql, 'DROP TRIGGER specscript_no_delete ON invoices;\nDROP TRIGGER specscript_no_truncate ON invoices;');
   problem(planSchema(base, base, { allowDelete: ['Invoice'] }).problems, 'нет снятого @noDelete');
 });
+
+test('журнал действий (profile: journal): таблица появляется сама, удаляется только с решением', () => {
+  const r = change(r => { r.journal = true; });
+  const p = planSchema(base, r, {});
+  assert.deepEqual(p.problems, []);
+  assert.ok(p.sql.length === 1 && p.sql[0].startsWith('CREATE TABLE journal ('), p.sql.join('\n'));
+  assert.ok(p.sql[0].includes('BEFORE UPDATE OR DELETE ON journal') && p.sql[0].includes('BEFORE TRUNCATE ON journal'));
+  problem(planSchema(r, base, {}).problems, 'drop: [journal]');
+  assert.ok(planSchema(r, base, { drop: ['journal'] }).sql.some(s => s.startsWith('DROP TABLE journal;')));
+});

@@ -1,6 +1,6 @@
 // go/tests/zz_scenarios_test.go и zz_store_test.go — тесты из сценариев и хранилище для них.
 
-import { ir, RT, ALLOWED, ROUTES, NOTIFY, lower, q, bq, enumConst, files, aggs } from './go-ctx.ts';
+import { ir, RT, ALLOWED, ROUTES, NOTIFY, lower, q, bq, enumConst, files, aggs, JOURNAL } from './go-ctx.ts';
 import { loadScenarios, ownerOf, viewOwnerOf, errGo, createdIdOf } from './lib.ts';
 import { goName } from './cel-go.ts';
 import { loadProfile } from './rel.ts';
@@ -100,6 +100,9 @@ export function emitTests(): void {
       if (route) s += `\terr := h.call(${actorLit}, ${F ? q(route.path) : pathExpr(route.path, tv!.v)}, ${bq(JSON.stringify(sc.when.args))}, func() error {\n\t\t_, err := ${direct}\n\t\treturn err\n\t})\n`;
       else s += `\t_, err := ${direct}\n`;
       s += (sc as any)._allowed ?? '';
+      // журнал действий: успешная команда и отказ по правилу модели — последней записью (встроенные ошибки могут не дойти до сервиса)
+      const model = 'error' in sc.then && ir.errors.includes(sc.then.error);
+      if (JOURNAL && (!('error' in sc.then) || model)) s += `\th.journaled(${q(sc.when.command)}, ${q('error' in sc.then ? sc.then.error : 'ok')}, ${q(sc.when.as ?? '')}, ${q(sc.when.actor)})\n`;
       if ('error' in sc.then) s += `\th.isErr(err, ${errGo(sc.then.error)})\n`;
       else {
         s += `\th.ok(err)\n`;
@@ -136,7 +139,21 @@ export function emitTests(): void {
   const pg = loadProfile().storage?.kind === 'postgres';
   let st = `package tests\n\n// store — то, что тестам нужно от хранилища: транзакции, прямая запись и чтение агрегатов, outbox.\ntype store interface {\n\tdomain.UnitOfWork\n`;
   for (const [n] of aggs) st += `\tPut${n}(*domain.${n})\n\t${n}(id string) *domain.${n}\n`;
-  st += `\tEvents() []${RT}.Event\n${NOTIFY ? `\tNotifications() []${RT}.Notification\n` : ''}}\n\n`;
+  st += `\tEvents() []${RT}.Event\n${NOTIFY ? `\tNotifications() []${RT}.Notification\n` : ''}${JOURNAL ? `\tJournal() []${RT}.JournalEntry\n` : ''}}\n\n`;
+  if (JOURNAL) st += `// journaled: последняя запись журнала — эта команда этого участника с этим итогом ("ok" или код отказа).
+func (h *harness) journaled(command, outcome, actorID, role string) {
+	h.t.Helper()
+	j := h.st.Journal()
+	if len(j) == 0 {
+		h.t.Fatalf("журнал пуст, ожидалась запись %s: %s", command, outcome)
+	}
+	e := j[len(j)-1]
+	if e.Command != command || e.Outcome != outcome || e.ActorID != actorID || e.ActorRole != role {
+		h.t.Errorf("журнал: %s %s от %s (%s), ожидалось %s %s от %s (%s)", e.Command, e.Outcome, e.ActorID, e.ActorRole, command, outcome, actorID, role)
+	}
+}
+
+`;
   st += `func newStore(t *testing.T) store {\n`;
   if (pg) st += `\tif url := os.Getenv("SPEC_PG_URL"); url != "" {\n\t\treturn pg.ForTest(t, url)\n\t}\n`;
   st += `\treturn domain.NewMemStore()\n}\n`;

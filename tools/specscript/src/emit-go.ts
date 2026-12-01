@@ -3,7 +3,7 @@
 //   go/tests/zz_*_test.go     — тесты из сценариев
 // Запуск: node src/emit-go.ts   (после npm run ir)
 
-import { MOD, ir, DRY, HEADER, RT, ALLOWED, ROUTES, NOTIFY, lower, plural, q, bq, enumConst, cg, needsHook, boolExpr, goType, structFields, files, aggs, backFields } from './go-ctx.ts';
+import { MOD, ir, DRY, HEADER, RT, ALLOWED, ROUTES, NOTIFY, JOURNAL, lower, plural, q, bq, enumConst, cg, needsHook, boolExpr, goType, structFields, files, aggs, backFields } from './go-ctx.ts';
 import { branchesOf, type Dict } from './lib.ts';
 import { pascal, goName, calScope, usesCalendar, relsOf, relOrMany, relScope, readScope, mentions, allOf, type Scope } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
@@ -91,7 +91,9 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
     `\tAdd(ctx context.Context, notes []${RT}.Notification) error\n` +
     `\t// Withdraw помечает снятыми неснятые уведомления с этими ключами (@unnotify) и двигает их курсор.\n\tWithdraw(ctx context.Context, keys []string) error\n` +
     `\t// After — уведомления получателя с курсором больше after, по возрастанию курсора, не больше limit.\n\tAfter(ctx context.Context, to string, after int64, limit int) ([]${RT}.Notification, error)\n}\n\n`;
-  s += `// Store — доступ к агрегатам внутри одной транзакции.\ntype Store interface {\n${aggs.map(([n]) => `\t${plural(n)}() ${n}Repo`).join('\n')}\n\tOutbox() Outbox\n${NOTIFY ? '\tNotifications() Notifications\n' : ''}}\n\n`;
+  if (JOURNAL) s += `// Journal — журнал действий (profile: journal): запись — в транзакции команды; записи не меняются и не удаляются.\ntype Journal interface {\n` +
+    `\tAdd(ctx context.Context, e ${RT}.JournalEntry) error\n\t// After — записи с номером больше after, по порядку, не больше limit.\n\tAfter(ctx context.Context, after int64, limit int) ([]${RT}.JournalEntry, error)\n}\n\n`;
+  s += `// Store — доступ к агрегатам внутри одной транзакции.\ntype Store interface {\n${aggs.map(([n]) => `\t${plural(n)}() ${n}Repo`).join('\n')}\n\tOutbox() Outbox\n${NOTIFY ? '\tNotifications() Notifications\n' : ''}${JOURNAL ? '\tJournal() Journal\n' : ''}}\n\n`;
   s += `// UnitOfWork выполняет fn в одной транзакции: ошибка откатывает всё.\ntype UnitOfWork interface {\n\tDo(ctx context.Context, fn func(Store) error) error\n}\n\n`;
 
   // эффекты — то, что пишет агент: команды с параметрами меняют данные, а как именно — модель не знает
@@ -116,6 +118,15 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
 }
 
 const NOTIFY_CALL = NOTIFY ? `\t\tif err := s.notify(ctx, st, out.Events); err != nil {\n\t\t\treturn err\n\t\t}\n` : '';
+
+// ---------- zz_journal.go: журнал действий (profile: journal) ----------
+if (JOURNAL) files['domain/zz_journal.go'] = `package domain\n\n` +
+  `// refused — отказ по правилу: запись журнала отдельной транзакцией (команда откатилась). Сбой записи ответа не меняет.\n` +
+  `func (s *Service) refused(ctx context.Context, actor Actor, command, aggregate, id string, err error) {\n\te := ${RT}.Refusal(actor.ID, string(actor.Role), command, aggregate, id, err)\n\tif e == nil {\n\t\treturn\n\t}\n` +
+  `\t_ = s.uow.Do(ctx, func(st Store) error { return st.Journal().Add(ctx, *e) })\n}\n\n` +
+  `// JournalAfter — записи журнала с номером больше after, по порядку (экран аудитора — в impl/: кто может читать журнал, решает проект).\n` +
+  `func (s *Service) JournalAfter(ctx context.Context, after int64, limit int) ([]${RT}.JournalEntry, error) {\n\tvar res []${RT}.JournalEntry\n` +
+  `\terr := s.uow.Do(ctx, func(st Store) (err error) {\n\t\tres, err = st.Journal().After(ctx, after, limit)\n\t\treturn err\n\t})\n\treturn res, err\n}\n`;
 
 // ---------- zz_notify.go: уведомления по событиям команды (emit-go-notify.ts) ----------
 if (NOTIFY) emitNotify();
@@ -177,17 +188,22 @@ for (const [name, a] of aggs) {
     const doc = c.keepStatus ? 'статус не меняется' : branchesOf(c).map((b: any) => b.to).join(' | ');
     const F = !!c.factory;
     s += `// ${cn}: ${F ? 'создаёт ' + name : c.from.join(', ')} → ${doc}.${c.internal ? ' Внутренняя команда.' : ''}${c.timer ? ' Запускается таймером.' : ''}${F ? ' Созданный — первый в Outcome.Created.' : ''}\n`;
+    // журнал действий: запись — в транзакции команды (было → стало по её агрегату); отказ — отдельной записью после отката
+    const jAdd = (before: string) => JOURNAL ? `\t\tif err := st.Journal().Add(ctx, ${RT}.Journaled(actor.ID, string(actor.Role), ${q(cn)}, ${q(name)}, x.ID, ${RT}.Changes(${before}, x), out)); err != nil {\n\t\t\treturn err\n\t\t}\n` : '';
+    const jRefused = (id: string) => JOURNAL ? `\tif err != nil {\n\t\ts.refused(ctx, actor, ${q(cn)}, ${q(name)}, ${id}, err)\n\t}\n` : '';
     if (F) s += `func (s *Service) ${cn}(ctx context.Context, actor Actor, in ${cn}Input) (${RT}.Outcome, error) {\n` +
       `\tvar res ${RT}.Outcome\n\terr := s.uow.Do(ctx, func(st Store) error {\n` +
       `\t\tout, err := s.${goName(lower(cn))}(ctx, st, actor, in)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
-      `\t\tres = *out\n${NOTIFY_CALL}\t\treturn st.Outbox().Add(ctx, out.Events)\n\t})\n\treturn res, err\n}\n\n`;
+      (JOURNAL ? `\t\tx, err := ${repo(name)}.Get(ctx, out.Created[0].ID)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` + jAdd('nil') : '') +
+      `\t\tres = *out\n${NOTIFY_CALL}\t\treturn st.Outbox().Add(ctx, out.Events)\n\t})\n${jRefused('""')}\treturn res, err\n}\n\n`;
     else s += `func (s *Service) ${cn}(ctx context.Context, actor Actor, id string, in ${cn}Input, opts ...${RT}.CallOpt) (${RT}.Outcome, error) {\n` +
       `\tvar res ${RT}.Outcome\n` +
       `\terr := s.uow.Do(ctx, func(st Store) error {\n` +
       `\t\tx, err := ${repo(name)}.Get(ctx, id)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
       `\t\tif err := ${RT}.CheckVersion(x.Version, opts); err != nil {\n\t\t\treturn err\n\t\t}\n` +
-      `\t\tout, err := s.${goName(lower(cn))}(ctx, st, actor, x, in)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
-      `\t\tres = *out\n${NOTIFY_CALL}\t\treturn st.Outbox().Add(ctx, out.Events)\n\t})\n\treturn res, err\n}\n\n`;
+      (JOURNAL ? `\t\tbefore := ${RT}.Snapshot(x)\n` : '') +
+      `\t\tout, err := s.${goName(lower(cn))}(ctx, st, actor, x, in)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` + jAdd('before') +
+      `\t\tres = *out\n${NOTIFY_CALL}\t\treturn st.Outbox().Add(ctx, out.Events)\n\t})\n${jRefused('id')}\treturn res, err\n}\n\n`;
 
     // внутренний метод: вся логика команды
     // производственный календарь (addWorkDays, workDaysBetween): год читается в транзакции команды; года нет — ErrNoWorkCalendar

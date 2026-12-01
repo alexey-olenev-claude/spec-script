@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { loadProfile, type Column, type Rel, type Table } from './rel.ts';
-import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, NO_DELETE_FN, noDeleteOn, noDeleteOff } from './ddl.ts';
+import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, NO_DELETE_FN, noDeleteOn, noDeleteOff } from './ddl.ts';
 
 export type Decisions = {
   rename?: Record<string, string>;                    // "Агрегат": "Новое" | "Агрегат.поле[.поле]": "новоеИмя"
@@ -83,6 +83,12 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
   const B = { drop: [] as string[], rename: [] as string[], create: [] as string[], add: [] as string[], data: [] as string[],
     alter: [] as string[], add2: [] as string[], removeCols: [] as string[], removeTables: [] as string[] };
   // служебная таблица уведомлений: появились @notify — создать; исчезли — удалить (только по решению: в ней данные)
+  // журнал действий: включили — таблица с запретом правки; выключили — только по решению (в нём история)
+  if (cur.journal && !old.journal) B.create.push(JOURNAL);
+  if (old.journal && !cur.journal) {
+    if (allowDrop('journal')) B.removeTables.push('DROP TABLE journal;\nDROP FUNCTION specscript_journal_immutable();');
+    else problems.push('журнал действий выключен (profile: journal): таблица journal с историей будет удалена → drop: [journal]');
+  }
   if (cur.notifications && !old.notifications) B.create.push(NOTIFICATIONS);
   if (cur.notificationClass && !old.notificationClass) B.add.push(NOTIFICATION_CLASS);
   if (old.notificationClass && !cur.notificationClass && cur.notifications) {
@@ -351,7 +357,7 @@ export function current() {
 // Миграции таблиц impl/ (первая строка — IMPL_MARK): SQL пишет человек/агент, применяются в той же цепочке.
 // Модель их не видит; проверяется только, что они не трогают таблицы модели.
 export const IMPL_MARK = '-- impl:';
-const SERVICE_TABLES = ['outbox', 'schema_migrations', 'notifications'];
+const SERVICE_TABLES = ['outbox', 'schema_migrations', 'notifications', 'journal'];
 export function implTables(sql: string): string[] {
   const noComments = sql.replace(/--.*$/gm, '');
   const re = /\b(?:CREATE\s+(?:UNLOGGED\s+)?TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE(?:\s+IF\s+EXISTS)?|DROP\s+TABLE(?:\s+IF\s+EXISTS)?|(?:CREATE\s+(?:UNIQUE\s+)?INDEX[^;]*?\bON)|INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE(?:\s+TABLE)?)\s+(?:ONLY\s+)?"?([a-z_][a-z0-9_]*)"?/gi;

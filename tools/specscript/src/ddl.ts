@@ -53,6 +53,15 @@ export const NOTIFICATIONS = `CREATE TABLE notifications (\n  id bigserial PRIMA
 // класс уведомления (@notify class): колонка добавляется, когда правило с классом появилось (та же команда — в схеме и в миграции)
 export const NOTIFICATION_CLASS = `ALTER TABLE notifications ADD COLUMN class text NOT NULL DEFAULT '';`;
 
+// Журнал действий (profile: journal): записи не меняются и не удаляются.
+export const JOURNAL = `CREATE TABLE journal (\n  id bigserial PRIMARY KEY,\n  at timestamptz NOT NULL DEFAULT now(),\n  actor_id text NOT NULL,\n  actor_role text NOT NULL,\n` +
+  `  command text NOT NULL,\n  aggregate text NOT NULL,\n  aggregate_id text NOT NULL,\n  outcome text NOT NULL,\n  changes jsonb NOT NULL,\n  events jsonb NOT NULL,\n  created jsonb NOT NULL\n);\n` +
+  `CREATE INDEX journal_aggregate_aggregate_id_idx ON journal (aggregate, aggregate_id);\nCREATE INDEX journal_actor_id_idx ON journal (actor_id);\n` +
+  `CREATE OR REPLACE FUNCTION specscript_journal_immutable() RETURNS trigger LANGUAGE plpgsql AS $$\n` +
+  `BEGIN\n  RAISE EXCEPTION 'журнал действий не меняется и не удаляется' USING ERRCODE = 'restrict_violation';\nEND\n$$;\n` +
+  `CREATE TRIGGER specscript_journal_rows BEFORE UPDATE OR DELETE ON journal FOR EACH ROW EXECUTE FUNCTION specscript_journal_immutable();\n` +
+  `CREATE TRIGGER specscript_journal_truncate BEFORE TRUNCATE ON journal FOR EACH STATEMENT EXECUTE FUNCTION specscript_journal_immutable();`;
+
 // @noDelete: строки таблицы агрегата не удаляются — ни DELETE, ни TRUNCATE (имена триггеров не зависят от имени таблицы)
 export const NO_DELETE_FN = `CREATE OR REPLACE FUNCTION specscript_no_delete() RETURNS trigger LANGUAGE plpgsql AS $$\n` +
   `BEGIN\n  RAISE EXCEPTION 'записи таблицы % не удаляются (@noDelete)', TG_TABLE_NAME USING ERRCODE = 'restrict_violation';\nEND\n$$;`;
@@ -75,5 +84,6 @@ export function schemaSQL(rel: Rel): string {
   sql += `-- внешние ключи — после всех таблиц; отложенные: агрегаты в транзакции сохраняются в любом порядке\n${fks.join('\n')}\n\n`;
   const nd = rel.tables.filter(t => t.noDelete);
   if (nd.length) sql += `-- @noDelete: записи не удаляются\n${NO_DELETE_FN}\n${nd.map(t => noDeleteOn(t.name)).join('\n')}\n\n`;
+  if (rel.journal) sql += JOURNAL + '\n\n';
   return sql + OUTBOX + '\n' + (rel.notifications ? '\n' + NOTIFICATIONS + '\n' + (rel.notificationClass ? NOTIFICATION_CLASS + '\n' : '') : '');
 }

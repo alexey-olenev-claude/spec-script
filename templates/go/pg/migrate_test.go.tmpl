@@ -1,0 +1,143 @@
+package pg
+
+// Цепочка миграций, применённая к пустой базе, даёт ту же схему, что генерируется из модели (zz_schema.sql).
+// Сравниваются колонки, ограничения и индексы по каталогу Postgres. Нужен SPEC_PG_URL.
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Встроенный список (zz_migrations.go) — те же файлы migrations/*.sql: миграция, записанная после генерации,
+// иначе не попадёт в сервер (Migrate применяет только встроенные). Без базы.
+func TestMigrationsEmbedded(t *testing.T) {
+	files, err := filepath.Glob("../../migrations/[0-9][0-9][0-9][0-9]_*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var onDisk []string
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		onDisk = append(onDisk, filepath.Base(f)+"\n"+string(b))
+	}
+	var embedded []string
+	for _, m := range Migrations {
+		embedded = append(embedded, fmt.Sprintf("%04d_%s.sql\n%s", m.Version, m.Name, m.SQL))
+	}
+	if !slices.Equal(onDisk, embedded) {
+		t.Fatalf("migrations/ (%d) и go/pg/zz_migrations.go (%d) различаются — запустите npm run gen (specscript evolve --write делает это сам)", len(onDisk), len(embedded))
+	}
+}
+
+func TestMigrationsMatchModel(t *testing.T) {
+	url := os.Getenv("SPEC_PG_URL")
+	if url == "" {
+		t.Skip("нет SPEC_PG_URL")
+	}
+	if len(Migrations) == 0 {
+		if strings.Count(Schema, "CREATE TABLE") <= 1 { // только outbox
+			t.Skip("в модели нет агрегатов — миграций пока нет")
+		}
+		t.Fatal("нет миграций: specscript evolve --write init")
+	}
+	ctx := context.Background()
+	chain := catalog(t, ctx, url, "m_chain", func(db *pgxpool.Pool) error { return Migrate(ctx, db) })
+	model := catalog(t, ctx, url, "m_model", func(db *pgxpool.Pool) error { _, err := db.Exec(ctx, Schema); return err })
+	chain = slices.DeleteFunc(chain, func(s string) bool { return strings.Contains(s, "schema_migrations") })
+	full := slices.Clone(chain)
+	chain = slices.DeleteFunc(chain, ofImpl)
+	for _, s := range model {
+		if !slices.Contains(chain, s) {
+			t.Errorf("есть в модели, нет после миграций: %s", s)
+		}
+	}
+	for _, s := range chain {
+		if !slices.Contains(model, s) {
+			t.Errorf("есть после миграций, нет в модели: %s", s)
+		}
+	}
+	// повторный запуск ничего не делает (со всеми миграциями, и impl/ тоже)
+	again := catalog(t, ctx, url, "m_chain", nil, func(db *pgxpool.Pool) error { return Migrate(ctx, db) })
+	if !slices.Equal(slices.DeleteFunc(again, func(s string) bool { return strings.Contains(s, "schema_migrations") }), full) {
+		t.Error("повторный Migrate изменил схему")
+	}
+}
+
+// ofImpl — объект таблицы из миграций impl/ (ImplTables): модель о них не знает.
+func ofImpl(s string) bool {
+	for _, t := range ImplTables {
+		if strings.HasPrefix(s, "column "+t+".") || strings.HasPrefix(s, "trigger "+t+" ") || strings.HasPrefix(s, "comment "+t+" ") || strings.HasPrefix(s, "comment "+t+".") || strings.HasPrefix(s, "constraint "+t+" ") || strings.HasPrefix(s, "index ") && strings.Contains(s, " ON "+t+" ") {
+			return true
+		}
+	}
+	return false
+}
+
+// catalog создаёт схему (если fresh != nil — заново), выполняет в ней apply и возвращает описание объектов.
+func catalog(t *testing.T, ctx context.Context, url, schema string, fresh func(*pgxpool.Pool) error, apply ...func(*pgxpool.Pool) error) []string {
+	t.Helper()
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if fresh != nil {
+		if _, err := db.Exec(ctx, "DROP SCHEMA IF EXISTS "+schema+" CASCADE; CREATE SCHEMA "+schema); err != nil {
+			t.Fatal(err)
+		}
+		if err := fresh(db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range apply {
+		if err := f(db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := db.Query(ctx, `
+SELECT 'column ' || table_name || '.' || column_name || ' ' || data_type || ' null=' || is_nullable || ' default=' || coalesce(column_default, '')
+  FROM information_schema.columns WHERE table_schema = $1
+UNION ALL
+SELECT 'constraint ' || c.conrelid::regclass::text || ' ' || c.conname || ' ' || pg_get_constraintdef(c.oid)
+  FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = $1
+UNION ALL
+SELECT 'index ' || indexname || ' ' || replace(indexdef, $1 || '.', '')
+  FROM pg_indexes WHERE schemaname = $1
+UNION ALL
+SELECT 'comment ' || c.relname || coalesce('.' || a.attname, '') || ' ' || d.description
+  FROM pg_description d JOIN pg_class c ON c.oid = d.objoid AND d.classoid = 'pg_class'::regclass
+  JOIN pg_namespace n ON n.oid = c.relnamespace LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = d.objsubid AND d.objsubid > 0
+  WHERE n.nspname = $1
+UNION ALL
+SELECT 'trigger ' || c.relname || ' ' || t.tgname
+  FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = $1 AND NOT t.tgisinternal
+ORDER BY 1`, schema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, s)
+	}
+	return out
+}

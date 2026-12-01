@@ -22,3 +22,6 @@ func FormatNumber(template string, n int64, at time.Time) string {
 		return fmt.Sprintf("%0*d", width, n)
 	})
 }
+
+// NumberNow — номер по шаблону с текущим годом: для given в тестах из сценариев (то же считает симулятор).
+func NumberNow(template string, n int64) string { return FormatNumber(template, n, time.Now()) }

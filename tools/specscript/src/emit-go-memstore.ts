@@ -26,6 +26,7 @@ export function emitMemstore(): void {
     `// Notifications — все уведомления в порядке записи (только зафиксированные транзакции).\nfunc (m *MemStore) Notifications() []${RT}.Notification { return m.d.Notes }\n\n`;
   if (NUMBERS.length) s += `func (t *memTx) Numbers() Numbers { return memNumbers{t.d} }\n\ntype memNumbers struct{ d *memData }\n\n` +
     `func (n memNumbers) Next(_ context.Context, key, template string) (string, error) {\n\tif n.d.Numbers == nil {\n\t\tn.d.Numbers = map[string]int64{}\n\t}\n\tn.d.Numbers[key]++\n\treturn ${RT}.FormatNumber(template, n.d.Numbers[key], time.Now()), nil\n}\n\n`;
+  if (NUMBERS.length) s += `// SeedNumber: последний выданный номер поля (для тестов: номера из given уже заняты).\nfunc (m *MemStore) SeedNumber(key string, n int64) {\n\tif m.d.Numbers == nil {\n\t\tm.d.Numbers = map[string]int64{}\n\t}\n\tm.d.Numbers[key] = n\n}\n\n`;
   if (JOURNAL) s += `func (t *memTx) Journal() Journal { return memJournal{t.d} }\n\ntype memJournal struct{ d *memData }\n\n` +
     `func (j memJournal) Add(_ context.Context, e ${RT}.JournalEntry) error {\n\te.ID, e.At = int64(len(j.d.Journal)+1), time.Now().UTC()\n\tj.d.Journal = append(j.d.Journal, e)\n\treturn nil\n}\n\n` +
     `func (j memJournal) After(_ context.Context, after int64, limit int) ([]${RT}.JournalEntry, error) {\n\tvar out []${RT}.JournalEntry\n\tfor _, e := range j.d.Journal {\n\t\tif e.ID > after && (limit <= 0 || len(out) < limit) {\n\t\t\tout = append(out, e)\n\t\t}\n\t}\n\treturn out, nil\n}\n\n` +
@@ -50,7 +51,10 @@ export function emitMemstore(): void {
       for (const u of ub) {
         const eq = u.fields.map((f: string) => { const F = pascal(f); return ir.aggregates[n].fields[f].optional ? `x.${F} != nil && o.${F} != nil && *x.${F} == *o.${F}` : `x.${F} == o.${F}`; });
         const when = (v: string) => (u.when ? [`(${cg.translate(u.when, { self: { go: v, type: { k: 'model', name: n } } }).code})`] : []);
-        s += `\t\tif ${[...eq, ...when('x'), ...when('o')].join(' && ')} { // ${u.fields.join(', ')}${u.when ? `, если ${u.when}` : ''}\n\t\t\treturn Err${u.error}\n\t\t}\n`;
+        // условие вида has(self.поле) у поля из ключа уже проверено сравнением — второй раз не пишется (go vet: redundant and)
+        const atoms = new Set(eq.flatMap((e: string) => e.split(' && ')));
+        const conds = [...eq, ...[...when('x'), ...when('o')].filter(w => !atoms.has(w.slice(1, -1)))];
+        s += `\t\tif ${conds.join(' && ')} { // ${u.fields.join(', ')}${u.when ? `, если ${u.when}` : ''}\n\t\t\treturn Err${u.error}\n\t\t}\n`;
       }
       s += `\t}\n\treturn nil\n}\n\n`;
     }

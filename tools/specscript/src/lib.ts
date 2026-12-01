@@ -238,6 +238,13 @@ export function showIds(legend: Map<string, Set<string>> | undefined, msg: strin
   }
   return notes.length ? `${msg}  [${notes.join('; ')}]` : msg;
 }
+// Номер по шаблону @number: {seq} — число, {seq:5} — с нулями, {yyyy} — текущий год (как specrt.FormatNumber в Go).
+export const formatNumber = (template: string, n: number): string => template.replaceAll('{yyyy}', String(new Date().getFullYear()))
+  .replace(/\{seq(?::(\d+))?\}/g, (_m: string, w?: string) => (w ? String(n).padStart(Number(w), '0') : String(n)));
+// Поле @number агрегата из given без значения в сценарии: номер из числа id (kno_case_3 -> КНО-2026-00003), а если id не число —
+// по порядку в given. Одинаково в симуляторе и Go-тестах; созданный командой получает следующий номер.
+export const givenNumberSeq = (kind: IdKind, id: string, index: number): number => idNumber(kind, id) ?? index + 1;
+
 // Предсказуемый id созданного в сценарии и тестах. Строковый id: «<источник>-r», у фабрики — «<агрегат>-new» (specrt.DerivedIDs).
 // Числовой ключ и @externalId: следующий по порядку после id этого вида, которые уже есть (specrt.ScenarioIDs):
 // в given kno_case_1 и kno_case_2 — созданная будет kno_case_3; UUID — из того же числа.

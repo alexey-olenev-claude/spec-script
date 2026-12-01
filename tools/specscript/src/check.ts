@@ -5,7 +5,7 @@ import { readdirSync } from 'node:fs';
 import {
   loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
   type Aggregate, type Dict, type Scenario, type QueryScenario, type ReadScenario,
-  NORMALIZE, createdIdOf, eachesOf, idKinds, idLooksLike, derivedId, nextId, resolveScenarioIds, showIds, idPrefixes, type ScenarioIds, NoWorkCalendarError, setWorkCalendar,
+  NORMALIZE, createdIdOf, eachesOf, idKinds, idLooksLike, derivedId, nextId, resolveScenarioIds, showIds, idPrefixes, formatNumber, givenNumberSeq, type ScenarioIds, NoWorkCalendarError, setWorkCalendar,
 } from './lib.ts';
 import { eventSource } from './events.ts';
 import { notifyRules, relOrMany, mentions, hasNotify } from './cel-go.ts';
@@ -27,12 +27,13 @@ const numbered = (type: string, state: Dict) => {
   for (const [f, fd] of Object.entries<any>(ir.aggregates[type].fields)) if (fd.number) {
     const n = (NUMSEQ.get(`${type}.${f}`) ?? 0) + 1;
     NUMSEQ.set(`${type}.${f}`, n);
-    state[f] = String(fd.number).replaceAll('{yyyy}', String(new Date().getFullYear())).replace(/\{seq(?::(\d+))?\}/g, (_m: string, w?: string) => (w ? String(n).padStart(Number(w), '0') : String(n)));
+    state[f] = formatNumber(String(fd.number), n);
   }
   return state;
 };
 const KINDS = idKinds(ir);   // вид id агрегата: строка, число из базы (storage.keys: bigint), UUID (@externalId)
 let errors = 0;
+const earlyRemarks: string[] = [];   // замечания, найденные при прогоне сценариев
 // id в сообщении — как они записаны в сценарии (kno_case_1); у числа — подписью в скобках
 const PREFIX = idPrefixes(ir);
 // системный справочник назван по таблице (с 0.5.0): прежнее имя <Enum>Dict в сценарии — подсказка с новым
@@ -155,6 +156,12 @@ function buildWorld(sc: Scenario): World | null {
     if (!agg.fields[agg.stateField].values!.includes(status)) { fail(sc.id, `given: у ${type} неизвестный статус «${status}»`); ok = false; continue; }
     if (!reachable(agg).has(status)) { fail(sc.id, `given: ${type}.${status} недостижим`); ok = false; }
     const s = instantiate(agg, status, data);
+    // @number без значения в given — номер из числа id; последовательность продолжится после наибольшего
+    for (const [f, fd] of Object.entries<any>(agg.fields)) if (fd.number && !(f in data)) {
+      const n = givenNumberSeq(KINDS[type], String(s.id), list.indexOf(data));
+      s[f] = formatNumber(String(fd.number), n);
+      NUMSEQ.set(`${type}.${f}`, Math.max(NUMSEQ.get(`${type}.${f}`) ?? 0, n));
+    }
     if (!idLooksLike(KINDS[type], String(s.id))) { fail(sc.id, `given: ${type}.id = «${s.id}» — ${KINDS[type] === 'number' ? 'id этого агрегата — число из базы (profile: storage.keys: bigint): в сценарии и образце — число' : 'id этого агрегата — UUID (@externalId): в сценарии и образце — UUID'}`); ok = false; }
     if (world[type]?.[s.id]) { fail(sc.id, `given: два ${type} с id ${s.id} — укажите id`); ok = false; continue; }
     (world[type] ??= {})[s.id] = s;
@@ -510,6 +517,11 @@ function checkQuery(sc: QueryScenario) {
     if (!p.optional && p.type !== 'boolean' && !(k in sc.query.args)) fail(sc.id, `не передан параметр «${k}» представления ${sc.query.view}`);
   const world = buildWorld(sc as any);
   if (!world) return;
+  // ссылка из given на агрегат с @externalId, которого в given нет: в Postgres для неё создаётся запись-заготовка,
+  // и представление по этому агрегату её увидит (в памяти и в симуляторе её нет)
+  for (const [t, byId] of Object.entries(world)) for (const state of Object.values(byId)) for (const r of Object.values<any>((ir.aggregates[t] as any).relations ?? {}))
+    if (r.aggregate === type && KINDS[type] === 'uuid') for (const rid of [state[r.field]].flat().filter(Boolean))
+      if (!world[type]?.[rid as string]) earlyRemarks.push(`${sc.id}: given ${t}.${r.field} ссылается на ${type}, которого нет в given, а представление — по ${type}: в Postgres в списке появится запись-заготовка — добавьте ${type} в given`);
   const out = denied ? { error: 'ActorNotAllowed' } : runQuery(world, type, sc.query.view, sc.query.args, { id: sc.query.as ?? '', role: sc.query.actor });
   coveredViews.add(`${type}.${sc.query.view}`);
   if ('error' in sc.then) {
@@ -843,7 +855,7 @@ console.log(`\nЭффекты агента без проверки (${warnings.l
 warnings.forEach(w => console.log(`  ! ${w}`));
 
 // ---------- замечания: не ошибки сценариев, но стоит посмотреть ----------
-const remarks: string[] = [];
+const remarks: string[] = [...earlyRemarks];
 // числовые ключи: id агрегата в тексте уведомления — человеку покажется число или UUID, а не номер
 {
   const idFields = (ev: string): string[] => Object.entries<any>((ir as any).events?.[ev] ?? {}).filter(([f, fd]) => {

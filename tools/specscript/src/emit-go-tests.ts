@@ -1,8 +1,8 @@
 // go/tests/zz_scenarios_test.go и zz_store_test.go — тесты из сценариев и хранилище для них.
 
-import { ir, RT, ALLOWED, ROUTES, NOTIFY, lower, q, bq, enumConst, files, aggs, JOURNAL } from './go-ctx.ts';
-import { loadScenarios, ownerOf, viewOwnerOf, errGo, createdIdOf, idKinds, idNumber, resolveScenarioIds } from './lib.ts';
-import { goName } from './cel-go.ts';
+import { ir, RT, ALLOWED, ROUTES, NOTIFY, NUMBERS, lower, q, bq, enumConst, files, aggs, JOURNAL } from './go-ctx.ts';
+import { loadScenarios, ownerOf, viewOwnerOf, errGo, createdIdOf, idKinds, idNumber, resolveScenarioIds, givenNumberSeq } from './lib.ts';
+import { goName, pascal } from './cel-go.ts';
 import { loadProfile } from './rel.ts';
 import { httpRoutes, httpEnabled, routeOf, viewRouteOf, allowedPlan, SYSTEM } from './http.ts';
 import { readdirSync } from 'node:fs';
@@ -14,6 +14,7 @@ function givenGo(sc: { given: Record<string, any[]> }): { code: string; vars: Re
   const statusOf = (t: string) => ir.aggregates[t].stateField;
   const vars: Record<string, { v: string; id: string }[]> = {};
   const items: { t: string; v: string; id: string; decl: string; data: any }[] = [];
+  const seq: Record<string, number> = {};   // наибольший номер @number среди given — созданный получит следующий
   for (const t of Object.keys(sc.given)) if (!ir.aggregates[t]) throw new Error(`${(sc as any).id}: given: нет агрегата ${t} (specscript check покажет подробности)`);
   for (const [t, list] of Object.entries(sc.given)) list.forEach((data, i) => {
     const { [statusOf(t)]: st, ...rest } = data;
@@ -21,7 +22,13 @@ function givenGo(sc: { given: Record<string, any[]> }): { code: string; vars: Re
     const id = data.id ?? ir.aggregates[t].examples?.[st]?.id ?? ir.aggregates[t].examples?.base?.id;
     (vars[t] ??= []).push({ v, id });
     items.push({ t, v, id, data: { ...(ir.aggregates[t].examples?.base ?? {}), ...(ir.aggregates[t].examples?.[st] ?? {}), ...data },
-      decl: `\t${v} := domain.Sample${t}(domain.${enumConst(enumOf(t), st)})\n` + (Object.keys(rest).length ? `\th.patch(${v}, ${bq(JSON.stringify(rest))})\n` : '') });
+      decl: `\t${v} := domain.Sample${t}(domain.${enumConst(enumOf(t), st)})\n` + (Object.keys(rest).length ? `\th.patch(${v}, ${bq(JSON.stringify(rest))})\n` : '') +
+        // @number без значения в given — номер из числа id (как в симуляторе)
+        NUMBERS.filter(([a, f]) => a === t && !(f in data)).map(([, f, tplN]) => {
+          const n = givenNumberSeq(KINDS[t], String(id), i);
+          seq[`${t}.${f}`] = Math.max(seq[`${t}.${f}`] ?? 0, n);
+          return `\t${v}.${pascal(f)} = ${RT}.NumberNow(${q(tplN)}, ${n})\n`;
+        }).join('') });
   });
   // кто на кого ссылается среди given
   const deps = (x: typeof items[number]) => Object.values<any>(ir.aggregates[x.t].relations ?? {}).flatMap(r => {
@@ -40,7 +47,7 @@ function givenGo(sc: { given: Record<string, any[]> }): { code: string; vars: Re
   // порядок важен только при числовых ключах (ссылка ищет агрегат в базе); иначе — как в given
   const asGiven = loadProfile().storage?.keys !== 'bigint' || order.every((x, i) => x === items[i]);
   const code = asGiven ? items.map(x => x.decl + put(x)).join('') : items.map(x => x.decl).join('') + order.map(put).join('');
-  return { code, vars };
+  return { code: code + Object.entries(seq).map(([k, n]) => `\th.st.SeedNumber(${q(k)}, ${n})\n`).join(''), vars };
 }
 
 const KINDS = idKinds(ir);
@@ -165,6 +172,7 @@ export function emitTests(): void {
   const pg = loadProfile().storage?.kind === 'postgres';
   let st = `package tests\n\n// store — то, что тестам нужно от хранилища: транзакции, прямая запись и чтение агрегатов, outbox.\ntype store interface {\n\tdomain.UnitOfWork\n`;
   for (const [n] of aggs) st += `\tPut${n}(*domain.${n})\n\t${n}(id string) *domain.${n}\n`;
+  if (NUMBERS.length) st += `\tSeedNumber(key string, n int64)\n`;
   st += `\tEvents() []${RT}.Event\n${NOTIFY ? `\tNotifications() []${RT}.Notification\n` : ''}${JOURNAL ? `\tJournal() []${RT}.JournalEntry\n` : ''}}\n\n`;
   if (JOURNAL) st += `// journaled: последняя запись журнала — эта команда этого участника с этим итогом ("ok" или код отказа).
 func (h *harness) journaled(command, outcome, actorID, role string) {

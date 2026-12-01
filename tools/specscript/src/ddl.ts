@@ -1,6 +1,7 @@
 // DDL из реляционной модели: полная схема (emit-pg) и отдельные операторы (миграции, evolve.ts).
 // Имена ограничений и индексов выводятся из таблицы и колонок — по ним миграции находят, что менять.
 
+import { createHash } from 'node:crypto';
 import type { Column, Table, Rel } from './rel.ts';
 
 // Зарезервированные слова Postgres (reserved, в том числе «can be function or type»): имя колонки — в кавычках.
@@ -30,14 +31,18 @@ export const notesTable = () => NOTES;
 export const notesObjects = (t: string) => ({ pk: `${t}_pkey`, indexes: [`${t}_recipient_seq_idx`, `${t}_key_idx`], sequences: [`${t}_id_seq`, `${t}_seq_seq`] });
 export const versionColumn = () => VERSION;
 export const onDelete = () => ON_DELETE;
-const tpl = (t: string, table: string, cols: string[]) => t.replaceAll('{table}', table).replaceAll('{columns}', cols.join('_')).replaceAll('{column}', cols[0] ?? '');
+// Имя объекта базы не длиннее 63 символов: Postgres длинное молча обрезает, и имя в схеме перестаёт совпадать с именем
+// в коде (ошибка уникальности по имени индекса). Длинное — начало и хеш полного имени.
+export const sqlName = (n: string) => (n.length <= 63 ? n : `${n.slice(0, 54)}_${createHash('sha1').update(n).digest('hex').slice(0, 8)}`);
+const tpl = (t: string, table: string, cols: string[]) => sqlName(t.replaceAll('{table}', table).replaceAll('{columns}', cols.join('_')).replaceAll('{column}', cols[0] ?? ''));
 export const pkName = (t: string) => tpl(N.primaryKey, t, []);
 export const checkName = (t: string, c: string) => tpl(N.check, t, [c]);
 export const fkName = (t: string, c: string) => tpl(N.foreignKey, t, [c]);
 export const indexName = (t: string, cols: string[]) => tpl(N.index, t, cols);
 export const uniqueName = (t: string, cols: string[]) => tpl(N.unique, t, cols);
 // частичная уникальность (@uniqueBy с условием): свой шаблон naming.uniqueIndex, иначе — имя уникальности + _partial
-export const partialUniqueName = (t: string, cols: string[]) => (N.uniqueIndex ? tpl(N.uniqueIndex, t, cols) : uniqueName(t, cols) + '_partial');
+export const partialUniqueName = (t: string, cols: string[]) => (N.uniqueIndex ? tpl(N.uniqueIndex, t, cols) : tpl(N.unique + '_partial', t, cols));
+export const partialIndexName = (t: string, cols: string[]) => tpl(N.index + '_partial', t, cols);
 // служебные колонки (storage.audit): когда создана и когда изменена строка
 export const AUDIT_COLS = ['created_at timestamptz NOT NULL DEFAULT now()', 'updated_at timestamptz NOT NULL DEFAULT now()'];
 export const createUnique = (t: string, cols: string[]) => `CREATE UNIQUE INDEX ${uniqueName(t, cols)} ON ${t} (${cols.map(qid).join(', ')});`;
@@ -56,7 +61,7 @@ export const rootOf = (rel: Rel, t: Table) => rel.tables.find(r => r.role === 'r
 
 // ключ строки по внешнему идентификатору: ссылки на агрегат с @externalId хранятся числом. Нет такого агрегата — ошибка
 // (как нарушение внешнего ключа), а не пустая ссылка.
-export const keyFnName = (t: string) => `${t}_key`;
+export const keyFnName = (t: string) => sqlName(`${t}_key`);
 const keyFn = (t: string) => `CREATE OR REPLACE FUNCTION ${keyFnName(t)}(u uuid) RETURNS bigint LANGUAGE plpgsql STABLE AS $$\nDECLARE k bigint;\nBEGIN\n` +
   `  IF u IS NULL THEN RETURN NULL; END IF;\n  SELECT id INTO k FROM ${t} WHERE external_uuid = u;\n` +
   `  IF k IS NULL THEN RAISE EXCEPTION 'нет записи ${t} с external_uuid %', u USING ERRCODE = 'foreign_key_violation'; END IF;\n  RETURN k;\nEND\n$$;`;

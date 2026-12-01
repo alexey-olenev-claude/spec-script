@@ -14,7 +14,7 @@ import { writeTemplates } from './templates.ts';
 import { buildRel, loadProfile, projectOf, RUNTIME, type Column, type Table } from './rel.ts';
 const MOD = projectOf().module;
 import { goPlural } from './cel-go.ts';
-import { schemaSQL, uniqueName, pkName, versionColumn, useRel, keyFnName, flagRd, notesTable, qid } from './ddl.ts';
+import { schemaSQL, uniqueName, pkName, versionColumn, useRel, keyFnName, flagRd, notesTable, sqlName, qid } from './ddl.ts';
 import { sqlFilter } from './sql-filter.ts';
 import { IMPL_MARK, implTables } from './evolve.ts';
 
@@ -109,6 +109,7 @@ function lowerFirst(s: string) { return s[0].toLowerCase() + s.slice(1); }
 // storage.keys: bigint — в базе ключи числовые (у агрегата с @externalId id — external_uuid), в домене id — строка:
 // rd — выражение чтения колонки (ключ -> id домена), wr — значение для записи ($n -> ключ), keyWhere — строка по id домена.
 const KEYS = rel.keys === 'bigint';
+let fxNumbers = '';   // SeedNumber для тестов (@number)
 const NT = notesTable();   // таблица уведомлений: notifications или notification (naming.tables: singular)
 const rootOfAgg = (agg: string) => roots.find(t => t.aggregate === agg)!;
 const ownId = (t: Table, c: Column) => c.idOf === t.aggregate && t.role === 'root' && c.path.join('.') === 'id';
@@ -259,7 +260,9 @@ if (rel.notifications) {
 {
   // @number: «Агрегат.поле» -> последовательность
   const seqs = roots.flatMap(t => Object.entries<any>(ir.aggregates[t.aggregate].fields).filter(([, f]) => f.number)
-    .map(([f]) => [`${t.aggregate}.${f}`, t.extras!.find(x => x.kind === 'sequence' && x.name === `${t.name}_${t.columns.find(c => c.path.join('.') === f)!.name}_seq`)!.name]));
+    .map(([f]) => [`${t.aggregate}.${f}`, t.extras!.find(x => x.kind === 'sequence' && x.name === sqlName(`${t.name}_${t.columns.find(c => c.path.join('.') === f)!.name}_seq`))!.name]));
+  if (seqs.length) fxNumbers = `// SeedNumber: последний выданный номер поля (номера из given уже заняты).\nfunc (f *Fixtures) SeedNumber(key string, n int64) {\n\tf.t.Helper()\n` +
+    `\tseq := map[string]string{${seqs.map(([k, v]) => `${q(k)}: ${q(v)}`).join(', ')}}[key]\n\tif _, err := f.db.Exec(context.Background(), "SELECT setval($1::regclass, $2)", seq, n); err != nil {\n\t\tf.t.Fatal(err)\n\t}\n}\n\n`;
   if (seqs.length) st += `func (t *txStore) Numbers() domain.Numbers { return numbers{t.tx} }\n\ntype numbers struct{ tx pgx.Tx }\n\n` +
     `// Next: очередной номер из последовательности поля (@number) — в транзакции команды; откат номер не возвращает (пропуск в нумерации).\n` +
     `func (n numbers) Next(ctx context.Context, key, template string) (string, error) {\n\tseq := map[string]string{${seqs.map(([k, v]) => `${q(k)}: ${q(v)}`).join(', ')}}[key]\n` +
@@ -288,19 +291,44 @@ st += `func textPtr[E ~string](e *E) *string {\n\tif e == nil {\n\t\treturn nil\
 let fx = `package pg\n\nimport (\n\t"context"\n\t_ "embed"\n\t"encoding/json"\n\t"errors"\n\t"sync"\n\t"testing"\n\n\t"github.com/jackc/pgx/v5"\n\t"github.com/jackc/pgx/v5/pgxpool"\n\n\t"${MOD}/domain"\n\t"${RUNTIME}/specrt"\n)\n\n`;
 fx += `//go:embed zz_schema.sql\nvar Schema string\n\n`;
 fx += `var (\n\tpools   = map[string]*pgxpool.Pool{}\n\tpoolsMu sync.Mutex\n)\n\n`;
-fx += `// Fixtures — Store для тестов из сценариев: чистая база, прямая запись агрегатов, чтение outbox.\ntype Fixtures struct {\n\t*Store\n\tt testing.TB\n}\n\n`;
+// Ссылка на агрегат с @externalId хранится его числовым ключом, поэтому строка-цель должна существовать уже при вставке.
+// В given цель может стоять позже (заявка ссылается на материал, материал — на заявку) или её может не быть вовсе
+// (с текстовыми ключами такой given загружался). Для этого — заготовка: запись по образцу начального статуса с нужным id;
+// когда настоящая запись приходит, заготовка получает её значения (строка и ключ остаются: на них уже ссылаются).
+const uuidRefs = (A: string) => Object.values<any>(ir.aggregates[A].relations ?? {}).filter(r => r.field && rootOfAgg(r.aggregate)?.key === 'uuid');
+const STUBS = roots.some(t => uuidRefs(t.aggregate).length > 0);
+const stubTargets = new Set(roots.flatMap(t => uuidRefs(t.aggregate).map(r => r.aggregate as string)));
+fx += `// Fixtures — Store для тестов из сценариев: чистая база, прямая запись агрегатов, чтение outbox.\ntype Fixtures struct {\n\t*Store\n\tt testing.TB\n${STUBS ? '\tstubs map[string]bool // заготовки: записи, на которые given сослался раньше, чем они появились (или которых в нём нет)\n' : ''}}\n\n`;
 fx += `// ForTest пересоздаёт схему при первом подключении к url и очищает таблицы перед каждым тестом.\nfunc ForTest(t testing.TB, url string) *Fixtures {\n\tt.Helper()\n\tctx := context.Background()\n\tpoolsMu.Lock()\n\tdefer poolsMu.Unlock()\n\tdb, ok := pools[url]\n\tif !ok {\n\t\tvar err error\n\t\tif db, err = ${rel.schema ? 'Open' : 'pgxpool.New'}(ctx, url); err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n\t\tif _, err := db.Exec(ctx, "DROP SCHEMA ${rel.schema ?? 'public'} CASCADE; CREATE SCHEMA ${rel.schema ?? 'public'};\\n"+Schema); err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n\t\tpools[url] = db\n\t}\n`;
 // session_replication_role = replica: триггеры @noDelete и внешние ключи при очистке перед тестом не срабатывают
 // очистка перед тестом: DELETE и сброс последовательностей, а не TRUNCATE — тот на каждый вызов создаёт новые файлы таблиц,
 // прежние живут до контрольной точки: на сотнях сценариев в Postgres кончается место (inode)
 const CLEAN = [...rel.tables.map(t => t.name), 'outbox', ...(rel.notifications ? [NT] : []), ...(rel.journal ? ['journal'] : [])];
-fx += `\tif _, err := db.Exec(ctx, ${q(`BEGIN; SET LOCAL session_replication_role = replica; ${CLEAN.map(t => `DELETE FROM ${t}; `).join('')}SELECT setval(s.oid, 1, false) FROM pg_class s JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i') JOIN pg_class t ON t.oid = d.refobjid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE s.relkind = 'S' AND n.nspname = current_schema() AND t.relname IN (${CLEAN.map(t => `'${t}'`).join(', ')}); ${rel.tables.filter(t => t.seed).map(t => t.seed + ' ').join('')}COMMIT`)}); err != nil {\n\t\tt.Fatal(err)\n\t}\n\treturn &Fixtures{Store: New(db), t: t}\n}\n\n`;
+fx += `\tif _, err := db.Exec(ctx, ${q(`BEGIN; SET LOCAL session_replication_role = replica; ${CLEAN.map(t => `DELETE FROM ${t}; `).join('')}SELECT setval(s.oid, 1, false) FROM pg_class s JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i') JOIN pg_class t ON t.oid = d.refobjid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE s.relkind = 'S' AND n.nspname = current_schema() AND t.relname IN (${CLEAN.map(t => `'${t}'`).join(', ')}); ${rel.tables.filter(t => t.seed).map(t => t.seed + ' ').join('')}COMMIT`)}); err != nil {\n\t\tt.Fatal(err)\n\t}\n\treturn &Fixtures{Store: New(db), t: t${STUBS ? ', stubs: map[string]bool{}' : ''}}\n}\n\n`;
 fx += `// put пишет агрегат напрямую: связанные агрегаты в сценарии могут отсутствовать, поэтому внешние ключи не проверяются.\nfunc (f *Fixtures) put(create func(context.Context, domain.Store) error) {\n\tf.t.Helper()\n\tctx := context.Background()\n\terr := f.Do(ctx, func(st domain.Store) error {\n\t\tif _, err := st.(*txStore).tx.Exec(ctx, "SET LOCAL session_replication_role = replica"); err != nil {\n\t\t\treturn err\n\t\t}\n\t\treturn create(ctx, st)\n\t})\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n}\n\n`;
 for (const t of roots) {
   const A = t.aggregate;
   // системный справочник: строка значения уже есть — заменяется
   const seeded = rootOfAgg(A).seed ? `\n\t\tif _, err := st.(*txStore).tx.Exec(ctx, ${q(`DELETE FROM ${rootOfAgg(A).name} WHERE ${pkOf(rootOfAgg(A))} = $1`)}, x.ID); err != nil {\n\t\t\treturn err\n\t\t}\n\t\t` : ' ';
-  fx += `func (f *Fixtures) Put${A}(x *domain.${A}) {\n\tf.t.Helper()\n\tf.put(func(ctx context.Context, st domain.Store) error {${seeded}return st.${plural(A)}().Create(ctx, x)${seeded === ' ' ? ' ' : '\n\t'}})\n}\n\n`;
+  const refs = STUBS ? uuidRefs(A) : [];
+  const refsCall = refs.length ? `\tf.refs${A}(x)\n` : '';
+  const replace = stubTargets.has(A) ? `\tif f.stubs[${q(A + '|')}+x.ID] { // была заготовкой: строка остаётся, значения — настоящие\n\t\tdelete(f.stubs, ${q(A + '|')}+x.ID)\n` +
+    `\t\tf.put(func(ctx context.Context, st domain.Store) error {\n\t\t\ttx, v := st.(*txStore).tx, x.Version\n` +
+    `\t\t\tif err := tx.QueryRow(ctx, ${q(`SELECT ${V} FROM ${t.name} WHERE ${keyWhere(t, 1)}`)}, x.ID).Scan(&x.Version); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n` +
+    `\t\t\tif err := st.${plural(A)}().Save(ctx, x); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n\t\t\tx.Version = v\n` +
+    `\t\t\t_, err := tx.Exec(ctx, ${q(`UPDATE ${t.name} SET ${V} = $2 WHERE ${keyWhere(t, 1)}`)}, x.ID, v)\n\t\t\treturn err\n\t\t})\n\t\treturn\n\t}\n` : '';
+  fx += `func (f *Fixtures) Put${A}(x *domain.${A}) {\n\tf.t.Helper()\n${refsCall}${replace}\tf.put(func(ctx context.Context, st domain.Store) error {${seeded}return st.${plural(A)}().Create(ctx, x)${seeded === ' ' ? ' ' : '\n\t'}})\n}\n\n`;
+  if (refs.length) fx += `// refs${A}: заготовки для ссылок на агрегаты с @externalId, которых ещё нет.\nfunc (f *Fixtures) refs${A}(x *domain.${A}) {\n` +
+    refs.map(r => { const F = pascal(r.field), T = r.aggregate; return r.many ? `\tfor _, id := range x.${F} {\n\t\tf.stub${T}(id)\n\t}\n` : ir.aggregates[A].fields[r.field].optional ? `\tif x.${F} != nil {\n\t\tf.stub${T}(*x.${F})\n\t}\n` : `\tf.stub${T}(x.${F})\n`; }).join('') + `}\n\n`;
+  if (stubTargets.has(A)) {
+    const a = ir.aggregates[A], initial = `domain.${goEnum(ir, a.fields[a.stateField].enum)}${a.initial}`;
+    // значения образца, которые не должны повторяться (@unique, @uniqueBy): у заготовки — свои
+    const uniq = [...new Set<string>([...(a.unique ?? []).map((u: any) => u.field), ...(a.uniqueBy ?? []).flatMap((u: any) => u.fields)])].filter(f => a.fields[f]?.type === 'string');
+    fx += `// stub${A}: заготовка записи ${A} с этим id — по образцу начального статуса.\nfunc (f *Fixtures) stub${A}(id string) {\n\tif id == "" || f.stubs[${q(A + '|')}+id] || f.${A}(id) != nil {\n\t\treturn\n\t}\n` +
+      `\tx := domain.Sample${A}(${initial})\n\tx.ID = id\n` + uniq.map(f => a.fields[f].optional ? `\tx.${pascal(f)} = nil\n` : `\tx.${pascal(f)} += " " + id\n`).join('') +
+      `\tf.stubs[${q(A + '|')}+id] = true // до вставки: ссылки образцов друг на друга не зациклят\n${refs.length ? `\tf.refs${A}(x)\n` : ''}` +
+      `\tf.put(func(ctx context.Context, st domain.Store) error { return st.${plural(A)}().Create(ctx, x) })\n}\n\n`;
+  }
   fx += `// ${A} читает агрегат; nil, если его нет.\nfunc (f *Fixtures) ${A}(id string) *domain.${A} {\n\tf.t.Helper()\n\tvar x *domain.${A}\n\terr := f.Do(context.Background(), func(st domain.Store) (err error) {\n\t\tx, err = st.${plural(A)}().Get(context.Background(), id)\n\t\treturn err\n\t})\n\tif errors.Is(err, specrt.ErrNotFound) {\n\t\treturn nil\n\t}\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n\treturn x\n}\n\n`;
 }
 fx += `// Events — события из outbox в порядке записи.\nfunc (f *Fixtures) Events() []specrt.Event {\n\tf.t.Helper()\n\trows, err := f.db.Query(context.Background(), "SELECT name, aggregate, aggregate_id, data FROM outbox ORDER BY id")\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n\tdefer rows.Close()\n\tvar out []specrt.Event\n\tfor rows.Next() {\n\t\tvar e specrt.Event\n\t\tvar data []byte\n\t\tif err := rows.Scan(&e.Name, &e.Aggregate, &e.ID, &data); err != nil {\n\t\t\tf.t.Fatal(err)\n\t\t}\n\t\te.Data = json.RawMessage(data)\n\t\tout = append(out, e)\n\t}\n\treturn out\n}\n`;
@@ -310,6 +338,8 @@ if (rel.journal) fx += `\n// Journal — журнал действий в пор
 if (rel.notifications) fx += `\n// Notifications — все уведомления в порядке записи.\nfunc (f *Fixtures) Notifications() []specrt.Notification {\n\tf.t.Helper()\n` +
   `\trows, err := f.db.Query(context.Background(), ${q(`SELECT ${rel.notificationClass ? 'id, seq, recipient, event, text, link, key, class, withdrawn, created_at' : 'id, seq, recipient, event, text, link, key, withdrawn, created_at'} FROM ${NT} ORDER BY id`)})\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n` +
   `\tout, err := pgx.CollectRows(rows, scanNote)\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n\treturn out\n}\n`;
+
+fx += fxNumbers;
 
 // ---------- запись ----------
 mkdirSync(DIR, { recursive: true });

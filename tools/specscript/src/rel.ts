@@ -5,7 +5,7 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { snake, type SqlKind, type StorageTable } from './storage-ir.ts';
 import { hasNotify } from './cel-go.ts';
-import { isReserved, useRel, uniqueName, checkName, indexName, qid, partialUniqueName } from './ddl.ts';
+import { isReserved, useRel, uniqueName, checkName, indexName, qid, partialUniqueName, partialIndexName, sqlName } from './ddl.ts';
 import { sqlCondition } from './sql-filter.ts';
 
 export { snake, type SqlKind };
@@ -296,7 +296,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
     }
     for (const x of a.indexes ?? []) {
       const cols = x.fields.map((f: any) => ({ name: colOf(f.field), desc: f.desc })), where = cond(x.when, '@indexBy');
-      const name = indexName(t.name, cols.map((c: any) => c.name)) + (where ? '_partial' : '');
+      const name = where ? partialIndexName(t.name, cols.map((c: any) => c.name)) : indexName(t.name, cols.map((c: any) => c.name));
       // такой индекс генератор уже строит сам (по ссылке или из профиля) — второй не нужен
       const auto = t.indexes.find(ix => indexName(t.name, ix) === name);
       if (auto && !where && !cols.some((c: any) => c.desc) && auto.join(',') === cols.map((c: any) => c.name).join(',')) continue;
@@ -305,7 +305,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
     }
     // @number: последовательность принадлежит колонке (удаляется с ней, сбрасывается при очистке таблицы)
     for (const [f, fd] of Object.entries<any>(a.fields)) if (fd.number) {
-      const col = colOf(f), name = `${t.name}_${col}_seq`;
+      const col = colOf(f), name = sqlName(`${t.name}_${col}_seq`);
       extras.push({ kind: 'sequence', name, def: 'sequence', create: `CREATE SEQUENCE ${name} OWNED BY ${t.name}.${qid(col)};`, drop: `DROP SEQUENCE IF EXISTS ${name};` });
     }
     // системный справочник: строки значений enum — в схеме (и в миграции при новых значениях); название, порядок и прочее дальше ведёт приложение

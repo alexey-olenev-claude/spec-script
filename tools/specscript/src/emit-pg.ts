@@ -132,6 +132,17 @@ const keyWhere = (t: Table, n: number) => !t.key ? `${pkOf(t)} = $${n}` : t.key 
 const idRd = (t: Table) => !t.key ? pkOf(t) : t.key === 'uuid' ? 'external_uuid::text' : `${pkOf(t)}::text`;
 // таблица списка: ссылка на родителя
 const parentRd = (l: Table) => { const r = rootOfAgg(l.aggregate); return !r.key ? l.parentColumn! : r.key === 'uuid' ? `(SELECT k.external_uuid::text FROM ${r.name} k WHERE k.id = ${l.name}.${l.parentColumn})` : `${l.parentColumn}::text`; };
+// В запросе чтения UUID переводится в ключ без отказа: нет такого агрегата — строк нет (как в хранилище в памяти).
+// Отказ (keyFn) — только при записи: ссылка на несуществующий агрегат — нарушение внешнего ключа.
+// id не того вида (не UUID, не число) — тоже «строк нет»: значение приводится к типу ключа, только если оно на него похоже
+// (ошибка приведения оборвала бы транзакцию).
+const UUID_RE = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
+const asUuid = (n: number) => `(CASE WHEN $${n}::text ~ '${UUID_RE}' THEN $${n}::text::uuid END)`;
+const asNumber = (n: number) => `(CASE WHEN $${n}::text ~ '^[0-9]{1,18}$' THEN $${n}::text::bigint END)`;
+const keyLookup = (target: Table, n: number) => `(SELECT k.id FROM ${target.name} k WHERE k.external_uuid = ${asUuid(n)})`;
+const keyArg = (target: Table, n: number) => (target.key === 'uuid' ? keyLookup(target, n) : target.key === 'number' ? asNumber(n) : `$${n}`);
+const rdArg = (t: Table, c: Column, n: number): string => (c.idOf && !ownId(t, c) ? keyArg(rootOfAgg(c.idOf), n) : wr(t, c, n));
+const parentArg = (l: Table, n: number) => keyArg(rootOfAgg(l.aggregate), n);
 const parentWr = (l: Table, n: number) => { const r = rootOfAgg(l.aggregate); return !r.key ? `$${n}` : r.key === 'uuid' ? `${keyFnName(r.name)}($${n}::uuid)` : `$${n}::bigint`; };
 const selCols = (t: Table) => [
   ...(t.role === 'list' ? [parentRd(t), 'pos'] : []), ...mapped(t).map(c => rd(t, c)), ...(t.role === 'root' ? [V] : []),
@@ -185,7 +196,7 @@ for (const t of roots) {
   st += `\tif errors.Is(err, pgx.ErrNoRows)${KEYS ? ' || badKey(err)' : ''} {\n\t\treturn nil, specrt.ErrNotFound\n\t}\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
   for (const l of lists) {
     const v = goLocal(lowerFirst(pascal(l.field!)));
-    st += `\t${v}Rows, err := r.t.tx.Query(ctx, ${q(`SELECT ${selCols(l).join(', ')} FROM ${l.name} WHERE ${l.parentColumn} = ${parentWr(l, 1)} ORDER BY pos`)}, id)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
+    st += `\t${v}Rows, err := r.t.tx.Query(ctx, ${q(`SELECT ${selCols(l).join(', ')} FROM ${l.name} WHERE ${l.parentColumn} = ${parentArg(l, 1)} ORDER BY pos`)}, id)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
     st += `\t${v}, err := pgx.CollectRows(${v}Rows, func(row pgx.CollectableRow) (e ${rowType(l)}, err error) {\n\t\terr = row.Scan(${allGo(l).map(f => `&e.${f}`).join(', ')})\n\t\treturn\n\t})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
   }
   st += `\treturn ${lowerFirst(A)}FromRows(x${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')}), nil\n}\n\n`;
@@ -202,8 +213,8 @@ for (const t of roots) {
   for (const f of backs) {
     const col = t.columns.find(c => c.path.length === 1 && c.path[0] === f && !c.json);
     const lt = listsOf(A).find(l => l.field === f);
-    const sql = col ? `SELECT ${idRd(t)} FROM ${t.name} WHERE ${qid(col.name)} = ${wr(t, col, 1)} ORDER BY ${pkOf(t)}`
-      : lt ? (KEYS ? `SELECT DISTINCT ${parentRd(lt)} FROM ${lt.name} WHERE value = ${wr(lt, lt.columns[0], 1)} ORDER BY 1`
+    const sql = col ? `SELECT ${idRd(t)} FROM ${t.name} WHERE ${qid(col.name)} = ${rdArg(t, col, 1)} ORDER BY ${pkOf(t)}`
+      : lt ? (KEYS ? `SELECT DISTINCT ${parentRd(lt)} FROM ${lt.name} WHERE value = ${rdArg(lt, lt.columns[0], 1)} ORDER BY 1`
         : `SELECT DISTINCT ${lt.parentColumn} FROM ${lt.name} WHERE value = $1 ORDER BY ${lt.parentColumn}`) : undefined;
     if (!sql) throw new Error(`${A}.${f}: @hasMany по полю в jsonb не поддержан — храните его колонкой или дочерней таблицей`);
     st += `func (r ${R}) By${pascal(f)}(ctx context.Context, id string) ([]domain.${A}, error) {\n\txs, err := r.list(ctx, ${q(sql)}, id)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tout := make([]domain.${A}, 0, len(xs))\n\tfor _, x := range xs {\n\t\tout = append(out, *x)\n\t}\n\treturn out, nil\n}\n\n`;

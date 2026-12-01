@@ -4,6 +4,7 @@ import { Environment } from '@marcbachmann/cel-js';
 import { mentions } from './cel-go.ts';
 import { loadProfile } from './rel.ts';
 import { snake } from './storage-ir.ts';
+import { idWalker, plain } from './scenario-ids.ts';
 
 export type Dict = Record<string, any>;
 
@@ -27,7 +28,7 @@ export type Branch = {
   when?: string;                                   // CEL; доступны self и связанные агрегаты по имени связи
   to?: string;                                      // нет — статус не меняется (@keepStatus)
   emits: string[];
-  invokes?: { relation: string; command: string; args?: Record<string, string> }[]; // вызовы команд связанных агрегатов по порядку, в той же транзакции
+  invokes?: { relation: string; command: string; args?: Record<string, string>; when?: string }[]; // вызовы команд связанных агрегатов по порядку, в той же транзакции
   invokesEach?: Each | Each[];                     // то же для каждого из @refs или @hasMany (в args и when — item); несколько — списком
   set?: Record<string, string>;                    // эффекты: поле self <- CEL (по состоянию до команды)
   creates?: Creates;
@@ -146,7 +147,7 @@ export const viewOwnerOf = (ir: IR, view: string): string | undefined =>
 // Вид id агрегата: text — строка (по умолчанию); number — число из базы (profile: storage.keys: bigint); uuid — UUIDv7 (@externalId).
 export type IdKind = 'text' | 'number' | 'uuid';
 export const idKind = (ir: IR, type: string, profile: any = loadProfile()): IdKind =>
-  (ir.aggregates[type] as any)?.dictionary ? 'text'   // справочник: id — код значения
+  (ir.aggregates[type] as any)?.key ? (ir.aggregates[type] as any).key.kind   // свой ключ (@ownKey, справочник): строка или число, как задано
   : (ir.aggregates[type] as any)?.externalId ? 'uuid' : profile?.storage?.keys === 'bigint' ? 'number' : 'text';
 export const idKinds = (ir: IR, profile: any = loadProfile()): Record<string, IdKind> =>
   Object.fromEntries(Object.keys(ir.aggregates).map(t => [t, idKind(ir, t, profile)]));
@@ -184,63 +185,58 @@ export function resolveIdText(n: IdNotation, v: any): any {
   return v;
 }
 // значение там, где модель ждёт id агрегата want: префикс другого агрегата — ошибка
-function wrongPrefix(n: IdNotation, v: any, want: string, where: string, errors: string[]) {
-  if (typeof v !== 'string' || !n.prefixes[want]) return;
+function wrongPrefix(n: IdNotation, v: unknown, want: string | undefined, where: string, errors: string[]) {
+  if (typeof v !== 'string' || !want || !n.prefixes[want]) return;
   const m = /^([a-z][a-z0-9_]*)_(\d+)$/.exec(v);
   const got = m && n.byPrefix[m[1]];
   if (got && got !== want) errors.push(`${where} = «${v}» — это id ${got}, а здесь id ${want} (${n.prefixes[want]}_N)`);
-}
-const refOfField = (f: any): string | undefined => (typeof f?.type === 'string' && f.type.startsWith('ref:') ? f.type.slice(4) : undefined);
-function checkFields(ir: IR, n: IdNotation, data: any, fields: Record<string, any>, where: string, errors: string[], own?: string) {
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return;
-  for (const [k, v] of Object.entries<any>(data)) {
-    const f = fields[k], r = own && k === 'id' ? own : refOfField(f);
-    if (r) wrongPrefix(n, v, r, `${where}.${k}`, errors);
-    else if (f?.type === 'list' && refOfField(f.of) && Array.isArray(v)) v.forEach((x, i) => wrongPrefix(n, x, refOfField(f.of)!, `${where}.${k}[${i}]`, errors));
-    else if (f?.type === 'list' && f.of?.type === 'model' && Array.isArray(v)) v.forEach((x, i) => checkFields(ir, n, x, (ir as any).types[f.of.model] ?? {}, `${where}.${k}[${i}]`, errors));
-    else if (f?.type === 'model') checkFields(ir, n, v, (ir as any).types[f.model] ?? {}, `${where}.${k}`, errors);
-  }
 }
 // образцы модели (@sample, @sampleFor): проверка префиксов и перевод записи — при записи IR
 export function resolveSampleIds(ir: IR, profile: any = loadProfile()): string[] {
   const n = idNotation(ir, profile), errors: string[] = [];
   if (!n.re) return errors;
+  const walk = idWalker(ir, plain, (_n, v, type, c) => wrongPrefix(n, v, type, c.where, errors));
   for (const [t, a] of Object.entries<any>(ir.aggregates)) for (const [st, ex] of Object.entries<any>(a.examples ?? {})) {
-    checkFields(ir, n, ex, a.fields, `образец ${t}${st === 'base' ? '' : ` (${st})`}`, errors, t);
+    walk.sample(ex, t, `образец ${t}${st === 'base' ? '' : ` (${st})`}`);
     a.examples[st] = resolveIdText(n, ex);
   }
   return errors;
 }
-// сценарии файла: проверка префиксов там, где модель знает вид id, и перевод записи в id домена (на месте)
-export function resolveScenarioIds(ir: IR, file: ScenarioFile, profile: any = loadProfile()): Map<string, string[]> {
-  const n = idNotation(ir, profile), out = new Map<string, string[]>();
+// Сценарии файла: проверка префиксов там, где модель знает вид id, и перевод записи в id домена (на месте).
+// Результат по сценарию: errors — чужие префиксы; legend — «id домена -> как записано в сценарии» для сообщений об ошибках.
+export type ScenarioIds = { errors: string[]; legend: Map<string, Set<string>> };
+export function resolveScenarioIds(ir: IR, file: ScenarioFile, profile: any = loadProfile()): Map<string, ScenarioIds> {
+  const n = idNotation(ir, profile), out = new Map<string, ScenarioIds>();
   if (!n.re) return out;
-  const A = (t: string): any => (ir.aggregates as any)[t];
-  const param = (owner: string, op: any, p: string): any => {
-    const f = op.params?.[p];
-    if (refOfField(f) || (f?.type === 'list' && refOfField(f.of))) return f;
-    for (const r of Object.values<any>(op.relations ?? {})) if (r.param === p) return r.many ? { type: 'list', of: { type: `ref:${r.aggregate}` } } : { type: `ref:${r.aggregate}` };
-    return f;
-  };
-  for (const sc of file.scenarios as any[]) {
-    const errors: string[] = [];
-    for (const [t, list] of Object.entries<any>(sc.given ?? {})) if (A(t)) list.forEach((d: any) => checkFields(ir, n, d, A(t).fields, `given: ${t}`, errors, t));
-    const op = sc.when ?? sc.query, opName = sc.when?.command ?? sc.query?.view;
-    const owner = opName && Object.keys(ir.aggregates).find(a => (sc.when ? A(a).commands : A(a).views)?.[opName]);
-    if (owner) {
-      const def = sc.when ? A(owner).commands[opName] : A(owner).views[opName];
-      checkFields(ir, n, op.args, Object.fromEntries(Object.keys(op.args ?? {}).map(p => [p, param(owner, def, p)])), `${opName}`, errors);
-      if (sc.when?.on) wrongPrefix(n, sc.when.on, owner, 'when.on', errors);
-      (sc.then?.ids ?? []).forEach((x: any, i: number) => wrongPrefix(n, x, owner, `then.ids[${i}]`, errors));
+  let cur: ScenarioIds = { errors: [], legend: new Map() };
+  const note = (v: unknown) => {
+    if (typeof v === 'string') for (const m of v.matchAll(n.re!)) {
+      const id = domainId(n.kinds[n.byPrefix[m[1]]], Number(m[2]));
+      (cur.legend.get(id) ?? cur.legend.set(id, new Set()).get(id)!).add(m[0]);
     }
-    if (sc.read && A(sc.read.type)) wrongPrefix(n, sc.read.id, sc.read.type, `read: ${sc.read.type}`, errors);
-    for (const [t, list] of Object.entries<any>(sc.then?.states ?? {})) if (A(t)) list.forEach((d: any) => checkFields(ir, n, d, A(t).fields, `then: ${t}`, errors, t));
-    for (const c of sc.then?.created ?? []) if (A(c.type)) checkFields(ir, n, c.data, A(c.type).fields, `then.created: ${c.type}`, errors, c.type);
-    for (const e of sc.then?.events ?? []) if (e.data) checkFields(ir, n, e.data, (ir as any).events?.[e.name] ?? {}, `then.events: ${e.name}`, errors);
-    if (errors.length) out.set(sc.id, errors);
+  };
+  const walk = idWalker(ir, plain, (_n, v, type, c) => { wrongPrefix(n, v, type, c.where, cur.errors); note(v); });
+  const raw = file.rawScenarios ?? [];
+  file.scenarios.forEach((sc: any, i: number) => {
+    cur = { errors: [], legend: new Map() };
+    if (raw[i]) walk.scenario(raw[i]);
+    out.set(sc.id, cur);
     for (const k of ['given', 'when', 'query', 'read', 'then']) if (sc[k]) sc[k] = resolveIdText(n, sc[k]);
-  }
+  });
   return out;
+}
+// Сообщение об ошибке — с id так, как они записаны в сценарии: UUID заменяется записью (она одна),
+// к числу — подпись в скобках (за "1" могут стоять и unit_1, и task_1).
+// prefix — префикс вида id, который ждёт поле из сообщения (если известен): из записей с одним числом берётся она
+export function showIds(legend: Map<string, Set<string>> | undefined, msg: string, prefix?: string): string {
+  const notes: string[] = [];
+  for (const [id, all] of legend ?? []) {
+    const mine = prefix ? [...all].filter(x => x.startsWith(prefix + '_') && /^\d+$/.test(x.slice(prefix.length + 1))) : [];
+    const ns = mine.length ? new Set(mine) : all, names = [...ns].join(' | ');
+    if (!/^\d+$/.test(id)) { if (msg.includes(id)) { if (ns.size === 1) msg = msg.replaceAll(id, names); else notes.push(`${id} — ${names}`); } }
+    else if (msg.includes(`"${id}"`) || (/ids \[/.test(msg) && new RegExp(`(?<![\\w-])${id}(?![\\w-])`).test(msg))) notes.push(`${id} — ${names}`);
+  }
+  return notes.length ? `${msg}  [${notes.join('; ')}]` : msg;
 }
 // Предсказуемый id созданного в сценарии и тестах. Строковый id: «<источник>-r», у фабрики — «<агрегат>-new» (specrt.DerivedIDs).
 // Числовой ключ и @externalId: следующий по порядку после id этого вида, которые уже есть (specrt.ScenarioIDs):
@@ -302,6 +298,7 @@ export type ScenarioFile = {
   title: string; intro?: string;
   sections: Record<string, { title: string; text?: string }>;
   scenarios: Scenario[];
+  rawScenarios?: unknown[];   // как записаны в файле (до упрощения записи)
 };
 
 export const loadIR = (path: string): IR => JSON.parse(readFileSync(path, 'utf8'));
@@ -366,6 +363,8 @@ export function parseReadThen(o: Dict, id: string): ReadThen {
 
 export function loadScenarios(path: string): ScenarioFile {
   const doc = parseYaml(readFileSync(path, 'utf8'));
+  // сценарии как записаны — для обхода по типам модели (src/scenario-ids.ts): вид id проверяется до упрощения записи
+  doc.rawScenarios = structuredClone(doc.scenarios);
   doc.scenarios = doc.scenarios.map((s: Dict) => {
     if ([s.query, s.when, s.read].filter(Boolean).length > 1) throw new Error(`${s.id}: в сценарии нужно одно из when, query, read`);
     if (s.read) return { ...s, given: typedList(s.given ?? {}), read: parseRead(s.read, s.id), then: parseReadThen(s.then ?? {}, s.id) };

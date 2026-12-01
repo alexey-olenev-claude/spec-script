@@ -95,14 +95,23 @@ extern dec unique(target: ModelProperty, error: Model);
 extern dec hasMany(target: Model, name: valueof string, aggregate: Model, field: valueof string);
 
 /**
+ * Свой ключ: id агрегата задаёт модель (фабрика: @factory(#{ id: "input.code" })), а не база и не IDs.
+ * @ownKey("code") — ключ-строка в колонке code; @ownKey("year", "number") — целое число в колонке year.
+ * В домене, API и событиях id остаётся строкой. При storage.keys: bigint у такого агрегата нет автонумерации,
+ * а @factory id и creates.id разрешены. Так устроены справочник (@dictionary — ключ code) и производственный
+ * календарь при числовых ключах (@workCalendar — ключ year): им @ownKey писать не нужно.
+ */
+extern dec ownKey(target: Model, column: valueof string, kind?: valueof "text" | "number");
+
+/**
  * Справочник: @dictionary("dict_case_type", Actor.Admin) — таблица и кто ведёт.
  * На модели: значения добавляет участник. Модель становится агрегатом (без @aggregate) со стандартными полями
  * id (код значения, в базе — code), status (Active | Inactive, в базе — is_active), title, sortOrder, description?,
  * validFrom?, validTo?; свои поля — полями модели. Команды Create<Имя>, Update<Имя>, Set<Имя>Active и представление
  * <Имя>List появляются сами; значения не удаляются.
- * На enum (системный справочник): коды — значения enum, названия — из @label; агрегат <Enum>Dict без команды создания;
- * строки создаёт схема базы, поля этого enum получают внешний ключ на справочник.
- * Несколько enum с одной таблицей — один справочник (агрегат назван по таблице: dict_channel -> DictChannel), строки — объединение кодов.
+ * На enum (системный справочник): коды — значения enum, названия — из @label; агрегат без команды создания;
+ * строки создаёт схема базы, поля этого enum получают внешний ключ на справочник. Агрегат назван по таблице
+ * (dict_case_kind -> DictCaseKind). Несколько enum с одной таблицей — один справочник, строки — объединение кодов.
  * fields — модель со своими полями системного справочника (string, int, boolean); значения — @dictionaryValue у значений enum;
  * их задаёт модель, приложение не меняет. @label и описание этой модели (она может быть и пустой) — название и описание справочника.
  */

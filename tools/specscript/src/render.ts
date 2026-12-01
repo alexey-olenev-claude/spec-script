@@ -5,7 +5,7 @@
 // Запуск: node src/render.ts  (после npm run ir; все spec/*.scenarios.yaml -> один out/scenarios.md с содержанием)
 
 import { readdirSync, writeFileSync, rmSync } from 'node:fs';
-import { loadIR, loadScenarios, type Scenario } from './lib.ts';
+import { loadIR, loadScenarios, type Scenario, type CommandScenario } from './lib.ts';
 import { labelOf, eventFieldLabel, valueText } from './labels.ts';
 
 const ir: any = loadIR('out/model.ir.json');
@@ -31,7 +31,7 @@ const aggOf = (cmd: string) => Object.keys(ir.aggregates).find(an => ir.aggregat
 
 const pad = '\n        ';
 const givenText = (s: Scenario) => Object.entries(s.given).flatMap(([t, list]) => list.map(d => aggText(t, d))).join(pad) || 'ничего';
-const whenText = (s: Scenario) => {
+const whenText = (s: CommandScenario) => {
   const an = aggOf(s.when.command), c = an ? ir.aggregates[an].commands[s.when.command] : undefined;
   const cmd = an ? L(`${an}.${s.when.command}`, s.when.command) : s.when.command;
   const args = fieldsText(s.when.args, k => (an ? L(`${an}.${s.when.command}.${k}`, k) : k), k => c?.params?.[k]);
@@ -97,7 +97,7 @@ files.forEach(({ src, file }, fi) => {
     items.forEach((s, i) => {
       body.push(`<a id="${scAnchor(s.id)}"></a>\n\n#### ${sn}.${i + 1}. ${s.title}${isReject(s) ? ' · отказ' : ''}`);
       if (s.why) body.push(`*Почему:* ${s.why}`);
-      body.push(['```', `Дано:   ${givenText(s)}`, `Когда:  ${s.read ? readText(s) : s.query ? queryText(s) : whenText(s)}`, `Тогда:  ${thenText(s)}`, '```'].join('\n'));
+      body.push(['```', `Дано:   ${givenText(s)}`, `Когда:  ${s.read ? readText(s) : s.query ? queryText(s) : whenText(s as CommandScenario)}`, `Тогда:  ${thenText(s)}`, '```'].join('\n'));
     });
     body.push('[↑ к содержанию](#содержание)');
   });

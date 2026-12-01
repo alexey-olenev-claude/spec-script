@@ -14,6 +14,7 @@ function givenGo(sc: { given: Record<string, any[]> }): { code: string; vars: Re
   const statusOf = (t: string) => ir.aggregates[t].stateField;
   const vars: Record<string, { v: string; id: string }[]> = {};
   const items: { t: string; v: string; id: string; decl: string; data: any }[] = [];
+  for (const t of Object.keys(sc.given)) if (!ir.aggregates[t]) throw new Error(`${(sc as any).id}: given: нет агрегата ${t} (specscript check покажет подробности)`);
   for (const [t, list] of Object.entries(sc.given)) list.forEach((data, i) => {
     const { [statusOf(t)]: st, ...rest } = data;
     const v = goName(lower(t) + (i ? i + 1 : ''));
@@ -52,7 +53,7 @@ export function emitTests(): void {
 
   for (const f of readdirSync('spec').filter(f => f.endsWith('.scenarios.yaml')).sort()) {
     const file = loadScenarios(`spec/${f}`);
-    for (const [id, errs] of resolveScenarioIds(ir, file)) throw new Error(`${id}: ${errs[0]}`);   // запись id «агрегат_число» -> id домена
+    for (const [id, x] of resolveScenarioIds(ir, file)) if (x.errors.length) throw new Error(`${id}: ${x.errors[0]}`);   // запись id «агрегат_число» -> id домена
     s += `// ---------- spec/${f} ----------\n\n`;
     for (const sc of file.scenarios) {
       const enumOf = (t: string) => ir.aggregates[t].fields[ir.aggregates[t].stateField].enum;

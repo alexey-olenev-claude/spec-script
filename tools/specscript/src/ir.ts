@@ -177,6 +177,13 @@ export function buildIR(program: Program, source = 'tsp') {
     if (has('noDelete', m) || dict) agg.noDelete = true;
     if (dict) agg.dictionary = { table: dict.table };
     if (has('externalId', m)) agg.externalId = true;
+    // свой ключ: id задаёт модель (@ownKey; у справочника — code)
+    const ownKey = get('ownKey', m);
+    if (ownKey && dict) report(`${m.name}: @ownKey у справочника не нужен — его ключ — code`, decNode(m, 'ownKey'));
+    else if (ownKey && has('externalId', m)) report(`${m.name}: @ownKey вместе с @externalId — id либо задаёт модель, либо это UUID`, decNode(m, 'ownKey'));
+    else if (ownKey && !/^[a-z][a-z0-9_]*$/.test(ownKey.column)) report(`${m.name}: @ownKey — имя колонки: латиница в нижнем регистре, цифры и _`, decNode(m, 'ownKey'));
+    else if (ownKey) agg.key = { column: ownKey.column, kind: ownKey.kind };
+    if (dict) agg.key = { column: 'code', kind: 'text' };
     // ограничения и индексы уровня базы: @uniqueBy, @check (он же инвариант модели), @indexBy
     const simple = (f: string, dec: string) => {
       const fd = fields[f];
@@ -212,7 +219,8 @@ export function buildIR(program: Program, source = 'tsp') {
     for (const [t, d] of all('dictionary')) if (t.kind === 'Enum') byTable.set(d.table, [...(byTable.get(d.table) ?? []), [t, d]]);
     for (const [table, group] of byTable) {
       const [t, d] = group[0];
-      const n = group.length === 1 ? `${t.name}Dict` : table.split('_').map((p: string) => p[0].toUpperCase() + p.slice(1)).join('');
+      // агрегат назван по таблице: dict_case_kind -> DictCaseKind (одно правило — и для одного enum, и для нескольких)
+      const n = table.split('_').filter(Boolean).map((p: string) => p[0].toUpperCase() + p.slice(1)).join('');
       if (ir.aggregates[n]) { report(`@dictionary(${t.name}): имя агрегата ${n} занято`, t); continue; }
       for (const [t2, d2] of group) if (d2.by !== d.by) report(`@dictionary("${table}"): у ${t2.name} другой участник — справочник один, ведёт его один участник`, t2);
       const fm = group.map(([, x]) => x.fields).find(Boolean);
@@ -255,7 +263,7 @@ export function buildIR(program: Program, source = 'tsp') {
       dictBy.push(d.by); dicts.push([n, t]);
       ir.aggregates[n] = {
         fields: { ...dictFields(n), ...own }, stateField: 'status', initial: 'Active', terminal: [], examples: { base: { ...values[0] } }, invariants: [], commands: {},
-        noDelete: true, dictionary: { table, enum: t.name, ...(group.length > 1 ? { enums: group.map(([x]) => x.name) } : {}), ...(Object.keys(own).length ? { system: Object.keys(own) } : {}), ...(conflicts.length ? { conflicts } : {}), values },
+        noDelete: true, key: { column: 'code', kind: 'text' }, dictionary: { table, enum: t.name, ...(group.length > 1 ? { enums: group.map(([x]) => x.name) } : {}), ...(Object.keys(own).length ? { system: Object.keys(own) } : {}), ...(conflicts.length ? { conflicts } : {}), values },
       };
     }
   }

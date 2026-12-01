@@ -18,7 +18,7 @@ export const sqlType = (c: Column) => (c.kind === 'int' ? 'integer' : c.kind);
 // Шаблоны имён: {table}, {column}, {columns} (через _). По умолчанию — прежние имена инструментов.
 export const NAMING = { primaryKey: '{table}_pkey', foreignKey: '{table}_{column}_fk', unique: '{table}_{columns}_key',
   check: '{table}_{column}_check', index: '{table}_{columns}_idx' };
-let N = { ...NAMING }, VERSION = 'version', AUDIT = false, ON_DELETE = '', NOTES = 'notifications';
+let N: typeof NAMING & { uniqueIndex?: string } = { ...NAMING }, VERSION = 'version', AUDIT = false, ON_DELETE = '', NOTES = 'notifications';
 export function useRel(rel: Rel | undefined) {
   N = { ...NAMING, ...(rel?.naming ?? {}) }; VERSION = rel?.versionColumn ?? 'version'; AUDIT = !!rel?.audit;
   ON_DELETE = rel?.onDelete === 'restrict' ? ' ON DELETE RESTRICT' : '';

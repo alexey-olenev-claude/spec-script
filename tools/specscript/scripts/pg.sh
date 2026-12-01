@@ -4,12 +4,19 @@
 # идут одновременно и не мешают друг другу.
 #   scripts/pg.sh        — запустить (если ещё не запущен)
 #   scripts/pg.sh stop   — остановить и удалить
+#   scripts/pg.sh clean  — удалить базы проектов, которыми сейчас никто не пользуется (контейнер остаётся)
 set -euo pipefail
 NAME=spec-pg PORT="${SPEC_PG_PORT:-55439}" IMAGE=postgres:16.10-alpine
 DB="spec_$(printf %s "$PWD" | cksum | cut -d" " -f1)"
 URL="postgres://spec:spec@localhost:$PORT/$DB?sslmode=disable"
 
 if [ "${1:-}" = "stop" ]; then docker rm -f "$NAME" >/dev/null 2>&1 || true; exit 0; fi
+if [ "${1:-}" = "clean" ]; then
+  for db in $(docker exec "$NAME" psql -U spec -d spec -tAc "SELECT datname FROM pg_database d WHERE datname LIKE 'spec\_%' AND NOT EXISTS (SELECT 1 FROM pg_stat_activity a WHERE a.datname = d.datname)"); do
+    docker exec "$NAME" dropdb -U spec "$db" && echo "удалена база $db"
+  done
+  exit 0
+fi
 if [ -z "$(docker ps -q --filter "name=^${NAME}$")" ]; then
   docker rm -f "$NAME" >/dev/null 2>&1 || true
   docker run -d --name "$NAME" -p "127.0.0.1:$PORT:5432" --tmpfs /var/lib/postgresql/data \

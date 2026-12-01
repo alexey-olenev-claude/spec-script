@@ -115,13 +115,13 @@ const ownId = (t: Table, c: Column) => c.idOf === t.aggregate && t.role === 'roo
 const rd = (t: Table, c: Column): string => {
   const col = qid(c.name);
   if (c.flag) return flagRd(c);
-  if (!KEYS || !c.idOf) return col;
+  if (!c.idOf) return col;
   const target = rootOfAgg(c.idOf);
   return ownId(t, c) || target.key !== 'uuid' ? `${col}::text` : `(SELECT k.external_uuid::text FROM ${target.name} k WHERE k.id = ${t.name}.${col})`;
 };
 const wr = (t: Table, c: Column, n: number): string => {
   if (c.flag) return `($${n} = '${c.flag[0]}')`;
-  if (!KEYS || !c.idOf) return `$${n}`;
+  if (!c.idOf) return `$${n}`;
   const target = rootOfAgg(c.idOf);
   if (ownId(t, c)) return `$${n}::${target.key === 'uuid' ? 'uuid' : 'bigint'}`;
   return target.key === 'uuid' ? `${keyFnName(target.name)}($${n}::uuid)` : `$${n}::bigint`;

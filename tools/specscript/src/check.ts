@@ -5,7 +5,7 @@ import { readdirSync } from 'node:fs';
 import {
   loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
   type Aggregate, type Dict, type Scenario, type QueryScenario, type ReadScenario,
-  NORMALIZE, createdIdOf, eachesOf, idKinds, idLooksLike, derivedId, nextId, resolveScenarioIds, NoWorkCalendarError, setWorkCalendar,
+  NORMALIZE, createdIdOf, eachesOf, idKinds, idLooksLike, derivedId, nextId, resolveScenarioIds, showIds, idPrefixes, type ScenarioIds, NoWorkCalendarError, setWorkCalendar,
 } from './lib.ts';
 import { eventSource } from './events.ts';
 import { notifyRules, relOrMany, mentions, hasNotify } from './cel-go.ts';
@@ -18,8 +18,8 @@ const scenPaths = args.length ? args
 const ir = loadIR(irPath);
 const files = scenPaths.map(p => ({ path: p, ...loadScenarios(p) }));
 // запись id «агрегат_число» (числовые ключи) -> id домена; чужой префикс там, где модель знает вид id, — ошибка сценария
-const ID_ERRORS = new Map<string, string[]>();
-for (const f of files) for (const [id, errs] of resolveScenarioIds(ir, f as any)) ID_ERRORS.set(id, errs);
+const IDS = new Map<string, ScenarioIds>();
+for (const f of files) for (const [id, x] of resolveScenarioIds(ir, f as any)) IDS.set(id, x);
 
 // @number: номера по порядку в пределах сценария — как в Go-тестах (хранилище пустое, последовательность с 1); год — текущий
 let NUMSEQ = new Map<string, number>();
@@ -33,7 +33,28 @@ const numbered = (type: string, state: Dict) => {
 };
 const KINDS = idKinds(ir);   // вид id агрегата: строка, число из базы (storage.keys: bigint), UUID (@externalId)
 let errors = 0;
-const fail = (id: string, msg: string) => { errors++; console.log(`  ✖ ${id}: ${msg}`); };
+// id в сообщении — как они записаны в сценарии (kno_case_1); у числа — подписью в скобках
+const PREFIX = idPrefixes(ir);
+// системный справочник назван по таблице (с 0.5.0): прежнее имя <Enum>Dict в сценарии — подсказка с новым
+const dictRenamed = (msg: string): string => {
+  const name = /нет (?:агрегата|команды|представления) (\w+)/.exec(msg)?.[1];
+  if (name) for (const [n, a] of Object.entries<any>(ir.aggregates)) for (const e of a.dictionary?.enums ?? (a.dictionary?.enum ? [a.dictionary.enum] : []))
+    if (name.includes(`${e}Dict`) && `${e}Dict` !== n) return ` — системный справочник назван по таблице: ${name.replace(`${e}Dict`, n)}`;
+  // «в given нет DictCaseType»: в сценарии агрегат мог остаться под прежним именем
+  const missing = /в given нет (\w+)/.exec(msg)?.[1], d = missing && (ir.aggregates as any)[missing]?.dictionary;
+  const was = d ? (d.enums ?? (d.enum ? [d.enum] : [])).map((e: string) => `${e}Dict`).filter((x: string) => x !== missing) : [];
+  if (was.length) return ` — системный справочник назван по таблице: прежнее имя в сценарии (${was.join(', ')}) замените на ${missing}`;
+  return '';
+};
+const fail = (id: string, msg: string) => {
+  errors++;
+  msg += dictRenamed(msg);
+  // «Агрегат.поле = …» или «Событие.поле = …»: вид id, который ждёт поле
+  const m = /(\w+)\.(\w+) = /.exec(msg), a = m && (ir.aggregates as any)[m[1]];
+  const f = m && (a ? a.fields[m[2]] : (ir as any).events?.[m[1]]?.[m[2]]);
+  const t = m && a && m[2] === 'id' ? m[1] : [f?.type, f?.of?.type].find((x: any) => typeof x === 'string' && x.startsWith('ref:'))?.slice(4);
+  console.log(`  ✖ ${id}: ${showIds(IDS.get(id)?.legend, msg, t ? PREFIX[t] : undefined)}`);
+};
 // null в сценарии — «поля нет» (необязательное поле без значения)
 // во вложенных объектах тоже: поле со значением null — то же, что его нет (как в Go-тестах через HTTP)
 const noNulls = (x: unknown): unknown => Array.isArray(x) ? x.map(noNulls)
@@ -557,7 +578,7 @@ function formalFields(cmd: any, agg: Aggregate, args: Dict) {
     Object.keys(b.set ?? {}).forEach(f => own.add(f));
     if (b.creates) {
       const t = ir.aggregates[b.creates.aggregate];
-      [t.stateField, b.creates.link, ...(b.creates.copy ?? []), ...Object.keys(b.creates.set ?? {}), ...Object.keys(args)].forEach(f => created.add(f));
+      [t.stateField, b.creates.link, ...(b.creates.copy ?? []), ...Object.keys(b.creates.set ?? {}), ...Object.keys(args)].forEach(f => { if (f) created.add(f); });
       if (b.creates.backlink) own.add(b.creates.backlink);
     }
     if (b.invokes || eachesOf(b).length) own.add('*related'); // связанные агрегаты меняются их собственными командами — формально
@@ -596,7 +617,7 @@ for (const sc of file.scenarios) {
 
 function checkScenario(sc: any, file: any) {
   NUMSEQ = new Map();
-  for (const e of ID_ERRORS.get(sc.id) ?? []) fail(sc.id, e);
+  for (const e of IDS.get(sc.id)?.errors ?? []) fail(sc.id, e);
   if (!file.sections[sc.section]) fail(sc.id, `нет раздела «${sc.section}»`);
   if ('error' in sc.then && !(ir as any).errors.includes(sc.then.error) && !BUILTIN_ERRORS.includes(sc.then.error))
     fail(sc.id, `then.error: нет ошибки ${sc.then.error} (ошибки модели — @error; встроенные: ${BUILTIN_ERRORS.join(', ')})`);
@@ -636,7 +657,7 @@ function checkScenario(sc: any, file: any) {
       out.cells.forEach(c => coveredCells.add(c));
       const agentFx = hasAgentEffects(cmd);
       const formal = formalFields(cmd, agg, sc.when.args);
-      for (const [t, list] of Object.entries(sc.then.states)) list.forEach((data, i) => {
+      for (const [t, list] of Object.entries<Dict[]>(sc.then.states)) list.forEach((data, i) => {
         // агрегат в then — по id, иначе по порядку в given
         const tid = data.id ?? Object.keys(world[t] ?? {})[i];
         const got = out.world[t]?.[tid];
@@ -648,7 +669,7 @@ function checkScenario(sc: any, file: any) {
           else
             fail(sc.id, `then: ${name}.${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(got[k])}`);
       });
-      for (const m of out.created) if (!sc.then.created.some(x => x.type === m.type)) fail(sc.id, `команда создаёт ${m.type}, но в then.created его нет`);
+      for (const m of out.created) if (!sc.then.created.some((x: { type: string }) => x.type === m.type)) fail(sc.id, `команда создаёт ${m.type}, но в then.created его нет`);
       // id созданного без id в then.created — Go-тест вычислит его так же; не вычислить — ошибка здесь, а не в gen
       for (const x of sc.then.created) if (!x.data.id) {
         try {
@@ -693,7 +714,7 @@ function checkScenario(sc: any, file: any) {
         }
       }
 
-      const exp = sc.then.events.map(e => e.name).sort().join(', '), got = out.events.map(e => e.name).sort().join(', ');
+      const exp = sc.then.events.map((e: { name: string }) => e.name).sort().join(', '), got = out.events.map(e => e.name).sort().join(', ');
       if (exp !== got) fail(sc.id, `then: события [${exp}], модель даёт [${got}]`);
       const seen: Record<string, number> = {}; // одноимённые события — по порядку появления
       for (const e of sc.then.events) {
@@ -821,6 +842,8 @@ for (const [k, ids] of skipped) console.log(`  ${k}  — ${ids.join(', ')}`);
 console.log(`\nЭффекты агента без проверки (${warnings.length}):`);
 warnings.forEach(w => console.log(`  ! ${w}`));
 
+// ---------- замечания: не ошибки сценариев, но стоит посмотреть ----------
+const remarks: string[] = [];
 // числовые ключи: id агрегата в тексте уведомления — человеку покажется число или UUID, а не номер
 {
   const idFields = (ev: string): string[] => Object.entries<any>((ir as any).events?.[ev] ?? {}).filter(([f, fd]) => {
@@ -832,10 +855,17 @@ warnings.forEach(w => console.log(`  ! ${w}`));
   const noteIds = ((ir as any).notify ?? []).flatMap((n: any) => idFields(n.event)
     .filter(f => new RegExp(`(?<![.\\w])event\\.${f}\\b`).test(String(n.text ?? '')))
     .map(f => `${n.event}: в тексте — event.${f}: получатель увидит ${KINDS[Object.keys(ir.aggregates).find(a => f === a[0].toLowerCase() + a.slice(1) + 'Id') ?? ''] === 'uuid' ? 'UUID' : 'ключ из базы'}, а не номер для людей`));
-  if (noteIds.length) { console.log(`\nУведомления — id агрегата в тексте (${noteIds.length}):`); noteIds.forEach((w: string) => console.log(`  ! ${w}`)); }
+  noteIds.forEach((w: string) => remarks.push(`уведомление ${w}`));
+  // вычисляемый id при числовых ключах: id задаёт база. Если он не давал создать второй такой же агрегат — нужна уникальность
+  for (const [an, a] of Object.entries<any>(ir.aggregates)) if (KINDS[an] !== 'text' && !a.key && (ir as any).workCalendar !== an)
+    for (const [cn, c] of Object.entries<any>(a.commands)) if (c.factory?.id) remarks.push(`${an}.${cn}: @factory id — при числовых ключах id задаёт база: уберите id; если он не давал создать второй такой же агрегат — @uniqueBy`);
+  for (const [an, a] of Object.entries<any>(ir.aggregates)) for (const [cn, c] of Object.entries<any>(a.commands))
+    for (const b of c.branches ?? [{ creates: c.creates }]) if (b.creates?.id && KINDS[b.creates.aggregate] !== 'text' && !(ir.aggregates[b.creates.aggregate] as any).key && (ir as any).workCalendar !== b.creates.aggregate)
+      remarks.push(`${an}.${cn}: creates.id — при числовых ключах id задаёт база: уберите id (ссылка на созданного — backlink); если он не давал создать второй такой же — @uniqueBy`);
 }
 // общий справочник: один код в нескольких enum назван по-разному — в таблице одно название
 const dictConflicts = Object.values<any>(ir.aggregates).flatMap(a => a.dictionary?.conflicts ?? []);
-if (dictConflicts.length) { console.log(`\nСправочники — один код с разными названиями (${dictConflicts.length}):`); dictConflicts.forEach(w => console.log(`  ! ${w}`)); }
+dictConflicts.forEach(w => remarks.push(`справочник ${w}`));
+if (remarks.length) { console.log(`\nЗамечания (${remarks.length}):`); remarks.forEach(w => console.log(`  ! ${w}`)); }
 console.log(`\nОшибок: ${errors}\n`);
 process.exit(errors ? 1 : 0);

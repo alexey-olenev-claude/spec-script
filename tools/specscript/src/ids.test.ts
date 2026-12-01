@@ -20,9 +20,9 @@ test('вид id в сценарии', () => {
 });
 
 test('запись «агрегат_число» -> id домена, и внутри текста', () => {
-  const ir: any = { aggregates: { KnoCase: { externalId: true }, SubTask: {}, Currency: { dictionary: { table: 'd' } } } };
+  const ir: any = { aggregates: { KnoCase: { externalId: true }, SubTask: {}, Currency: { key: { column: 'code', kind: 'text' } }, WorkCalendar: { key: { column: 'year', kind: 'number' } } } };
   const n = idNotation(ir, { storage: { keys: 'bigint', idPrefix: { KnoCase: 'case' } } });
-  assert.deepEqual(n.prefixes, { KnoCase: 'case', SubTask: 'sub_task' });
+  assert.deepEqual(n.prefixes, { KnoCase: 'case', SubTask: 'sub_task', WorkCalendar: 'work_calendar' });   // свой ключ-строка — без префикса, ключ-число — с ним
   assert.deepEqual(resolveIdText(n, { id: 'sub_task_3', caseId: 'case_1', link: '/cases/case_1/sub_task_3', who: 'exp-1', code: 'RUB', list: ['sub_task_10'], n: 5 }),
     { id: '3', caseId: scenarioUuid(1), link: `/cases/${scenarioUuid(1)}/3`, who: 'exp-1', code: 'RUB', list: ['10'], n: 5 });
   assert.equal(resolveIdText(n, 'my_sub_task_3 x-sub_task_3'), 'my_sub_task_3 x-sub_task_3');   // часть другого слова — не id

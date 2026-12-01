@@ -1,5 +1,5 @@
 {
-  // проверка типов — только для плагина OpenCode (server.ts, opencode/); инструменты выполняются node как есть
+  // проверка типов — инструменты (src/, bin/) и плагин OpenCode (server.ts, opencode/); выполняет их node как есть
   "compilerOptions": {
     "target": "ES2023",
     "module": "NodeNext",
@@ -12,5 +12,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["server.ts", "opencode"]
+  "include": ["src", "bin", "server.ts", "opencode"]
 }

@@ -517,10 +517,10 @@ function checkQuery(sc: QueryScenario) {
     if (!p.optional && p.type !== 'boolean' && !(k in sc.query.args)) fail(sc.id, `не передан параметр «${k}» представления ${sc.query.view}`);
   const world = buildWorld(sc as any);
   if (!world) return;
-  // ссылка из given на агрегат с @externalId, которого в given нет: в Postgres для неё создаётся запись-заготовка,
+  // ссылка из given на агрегат с @externalId или на значение справочника, которых в given нет: в Postgres создаётся запись-заготовка,
   // и представление по этому агрегату её увидит (в памяти и в симуляторе её нет)
   for (const [t, byId] of Object.entries(world)) for (const state of Object.values(byId)) for (const r of Object.values<any>((ir.aggregates[t] as any).relations ?? {}))
-    if (r.aggregate === type && KINDS[type] === 'uuid') for (const rid of [state[r.field]].flat().filter(Boolean))
+    if (r.aggregate === type && (KINDS[type] === 'uuid' || (ir.aggregates[type] as any).dictionary)) for (const rid of [state[r.field]].flat().filter(Boolean))
       if (!world[type]?.[rid as string]) earlyRemarks.push(`${sc.id}: given ${t}.${r.field} ссылается на ${type}, которого нет в given, а представление — по ${type}: в Postgres в списке появится запись-заготовка — добавьте ${type} в given`);
   const out = denied ? { error: 'ActorNotAllowed' } : runQuery(world, type, sc.query.view, sc.query.args, { id: sc.query.as ?? '', role: sc.query.actor });
   coveredViews.add(`${type}.${sc.query.view}`);

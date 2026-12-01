@@ -302,11 +302,16 @@ st += `func textPtr[E ~string](e *E) *string {\n\tif e == nil {\n\t\treturn nil\
 let fx = `package pg\n\nimport (\n\t"context"\n\t_ "embed"\n\t"encoding/json"\n\t"errors"\n\t"sync"\n\t"testing"\n\n\t"github.com/jackc/pgx/v5"\n\t"github.com/jackc/pgx/v5/pgxpool"\n\n\t"${MOD}/domain"\n\t"${RUNTIME}/specrt"\n)\n\n`;
 fx += `//go:embed zz_schema.sql\nvar Schema string\n\n`;
 fx += `var (\n\tpools   = map[string]*pgxpool.Pool{}\n\tpoolsMu sync.Mutex\n)\n\n`;
-// Ссылка на агрегат с @externalId хранится его числовым ключом, поэтому строка-цель должна существовать уже при вставке.
+// Заготовки нужны двум видам ссылок из given.
+// 1. Ссылка на агрегат с @externalId хранится его числовым ключом, поэтому строка-цель должна существовать уже при вставке.
 // В given цель может стоять позже (заявка ссылается на материал, материал — на заявку) или её может не быть вовсе
 // (с текстовыми ключами такой given загружался). Для этого — заготовка: запись по образцу начального статуса с нужным id;
 // когда настоящая запись приходит, заготовка получает её значения (строка и ключ остаются: на них уже ссылаются).
-const uuidRefs = (A: string) => Object.values<any>(ir.aggregates[A].relations ?? {}).filter(r => r.field && rootOfAgg(r.aggregate)?.key === 'uuid');
+// 2. Ссылка на значение справочника: given загружается без проверки внешних ключей, но команда может скопировать код
+// в другую строку (дубль получает классификацию основной заявки) — и её фиксация упрётся во внешний ключ, если значения нет.
+// В памяти и в симуляторе такой сценарий проходит; заготовка значения делает Postgres таким же.
+const uuidRefs = (A: string) => Object.values<any>(ir.aggregates[A].relations ?? {}).filter(r => r.field && rootOfAgg(r.aggregate)
+  && (rootOfAgg(r.aggregate).key === 'uuid' || !!ir.aggregates[r.aggregate].dictionary));
 const STUBS = roots.some(t => uuidRefs(t.aggregate).length > 0);
 const stubTargets = new Set(roots.flatMap(t => uuidRefs(t.aggregate).map(r => r.aggregate as string)));
 fx += `// Fixtures — Store для тестов из сценариев: чистая база, прямая запись агрегатов, чтение outbox.\ntype Fixtures struct {\n\t*Store\n\tt testing.TB\n${STUBS ? '\tstubs map[string]bool // заготовки: записи, на которые given сослался раньше, чем они появились (или которых в нём нет)\n' : ''}}\n\n`;
@@ -329,7 +334,7 @@ for (const t of roots) {
     `\t\t\tif err := st.${plural(A)}().Save(ctx, x); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n\t\t\tx.Version = v\n` +
     `\t\t\t_, err := tx.Exec(ctx, ${q(`UPDATE ${t.name} SET ${V} = $2 WHERE ${keyWhere(t, 1)}`)}, x.ID, v)\n\t\t\treturn err\n\t\t})\n\t\treturn\n\t}\n` : '';
   fx += `func (f *Fixtures) Put${A}(x *domain.${A}) {\n\tf.t.Helper()\n${refsCall}${replace}\tf.put(func(ctx context.Context, st domain.Store) error {${seeded}return st.${plural(A)}().Create(ctx, x)${seeded === ' ' ? ' ' : '\n\t'}})\n}\n\n`;
-  if (refs.length) fx += `// refs${A}: заготовки для ссылок на агрегаты с @externalId, которых ещё нет.\nfunc (f *Fixtures) refs${A}(x *domain.${A}) {\n` +
+  if (refs.length) fx += `// refs${A}: заготовки для ссылок на агрегаты с @externalId и на значения справочников, которых ещё нет.\nfunc (f *Fixtures) refs${A}(x *domain.${A}) {\n` +
     refs.map(r => { const F = pascal(r.field), T = r.aggregate; return r.many ? `\tfor _, id := range x.${F} {\n\t\tf.stub${T}(id)\n\t}\n` : ir.aggregates[A].fields[r.field].optional ? `\tif x.${F} != nil {\n\t\tf.stub${T}(*x.${F})\n\t}\n` : `\tf.stub${T}(x.${F})\n`; }).join('') + `}\n\n`;
   if (stubTargets.has(A)) {
     const a = ir.aggregates[A], initial = `domain.${goEnum(ir, a.fields[a.stateField].enum)}${a.initial}`;

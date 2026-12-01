@@ -78,7 +78,7 @@ func TestMigrationsMatchModel(t *testing.T) {
 // ofImpl — объект таблицы из миграций impl/ (ImplTables): модель о них не знает.
 func ofImpl(s string) bool {
 	for _, t := range ImplTables {
-		if strings.HasPrefix(s, "column "+t+".") || strings.HasPrefix(s, "trigger "+t+" ") || strings.HasPrefix(s, "constraint "+t+" ") || strings.HasPrefix(s, "index ") && strings.Contains(s, " ON "+t+" ") {
+		if strings.HasPrefix(s, "column "+t+".") || strings.HasPrefix(s, "trigger "+t+" ") || strings.HasPrefix(s, "comment "+t+" ") || strings.HasPrefix(s, "comment "+t+".") || strings.HasPrefix(s, "constraint "+t+" ") || strings.HasPrefix(s, "index ") && strings.Contains(s, " ON "+t+" ") {
 			return true
 		}
 	}
@@ -120,6 +120,11 @@ SELECT 'constraint ' || c.conrelid::regclass::text || ' ' || c.conname || ' ' ||
 UNION ALL
 SELECT 'index ' || indexname || ' ' || replace(indexdef, $1 || '.', '')
   FROM pg_indexes WHERE schemaname = $1
+UNION ALL
+SELECT 'comment ' || c.relname || coalesce('.' || a.attname, '') || ' ' || d.description
+  FROM pg_description d JOIN pg_class c ON c.oid = d.objoid AND d.classoid = 'pg_class'::regclass
+  JOIN pg_namespace n ON n.oid = c.relnamespace LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = d.objsubid AND d.objsubid > 0
+  WHERE n.nspname = $1
 UNION ALL
 SELECT 'trigger ' || c.relname || ' ' || t.tgname
   FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace

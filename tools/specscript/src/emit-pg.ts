@@ -13,7 +13,7 @@ import { pascal, goEnum, goName as goLocal } from './cel-go.ts';
 import { writeTemplates } from './templates.ts';
 import { buildRel, loadProfile, projectOf, RUNTIME, type Column, type Table } from './rel.ts';
 const MOD = projectOf().module;
-import { schemaSQL, uniqueName, qid } from './ddl.ts';
+import { schemaSQL, uniqueName, pkName, versionColumn, useRel, qid } from './ddl.ts';
 import { sqlFilter } from './sql-filter.ts';
 import { IMPL_MARK, implTables } from './evolve.ts';
 
@@ -27,6 +27,9 @@ if (existsSync(DIR)) for (const f of readdirSync(DIR)) if (f.startsWith('zz_')) 
 if (profile.storage?.kind !== 'postgres') { console.log('storage.kind != postgres — адаптер Postgres не генерируется'); process.exit(0); }
 
 const rel = buildRel(ir, profile);
+useRel(rel);
+const V = versionColumn();   // колонка версии строки (storage.versionColumn)
+const TOUCH = rel.audit ? ', updated_at = now()' : '';   // storage.audit: изменение строки — в той же транзакции
 writeFileSync('out/model.rel.json', JSON.stringify({ _comment: 'Сгенерировано из out/model.ir.json + profile.yaml. Не редактировать.', ...rel }, null, 2) + '\n');
 
 const q = (s: string) => JSON.stringify(s);
@@ -102,7 +105,7 @@ function lowerFirst(s: string) { return s[0].toLowerCase() + s.slice(1); }
 
 // ---------- хранилище ----------
 const allCols = (t: Table) => [
-  ...(t.role === 'list' ? [t.parentColumn!, 'pos'] : []), ...mapped(t).map(c => qid(c.name)), ...(t.role === 'root' ? ['version'] : []),
+  ...(t.role === 'list' ? [t.parentColumn!, 'pos'] : []), ...mapped(t).map(c => qid(c.name)), ...(t.role === 'root' ? [V] : []),
 ];
 const allGo = (t: Table) => [
   ...(t.role === 'list' ? [goName(t.parentColumn!), 'Pos'] : []), ...mapped(t).map(c => goName(c.name)), ...(t.role === 'root' ? ['Version'] : []),
@@ -111,6 +114,11 @@ const params = (n: number, from = 1) => Array.from({ length: n }, (_, i) => `$${
 
 let st = `package pg\n\nimport (\n\t"context"\n\t"encoding/json"\n\t"errors"\n\t"time"\n\n\t"github.com/jackc/pgx/v5"\n\t"github.com/jackc/pgx/v5/pgconn"\n\t"github.com/jackc/pgx/v5/pgxpool"\n\n\t"${MOD}/domain"\n\t"${RUNTIME}/specrt"\n)\n\n`;
 st += `// Store — UnitOfWork на Postgres: одна команда — одна транзакция, события — в outbox той же транзакции.\ntype Store struct{ db *pgxpool.Pool }\n\nfunc New(db *pgxpool.Pool) *Store { return &Store{db: db} }\n\n// DB — пул соединений (для Relay и миграций).\nfunc (s *Store) DB() *pgxpool.Pool { return s.db }\n\n`;
+if (rel.schema) st += `// SchemaName — схема БД (profile: storage.schema): все таблицы, и служебные, — в ней.\nconst SchemaName = ${q(rel.schema)}\n\n` +
+  `// Open — пул соединений со схемой в пути поиска (search_path); схема создаётся, если её нет. Так подключаются сервис, миграции и тесты.\n` +
+  `func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {\n\tcfg, err := pgxpool.ParseConfig(url)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n` +
+  `\tcfg.ConnConfig.RuntimeParams["search_path"] = SchemaName\n\tdb, err := pgxpool.NewWithConfig(ctx, cfg)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n` +
+  `\tif _, err := db.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+SchemaName); err != nil {\n\t\tdb.Close()\n\t\treturn nil, err\n\t}\n\treturn db, nil\n}\n\n`;
 st += `func (s *Store) Do(ctx context.Context, fn func(domain.Store) error) error {\n\ttx, err := s.db.Begin(ctx)\n\tif err != nil {\n\t\treturn err\n\t}\n\tdefer tx.Rollback(ctx)\n\tif err := fn(&txStore{tx: tx}); err != nil {\n\t\treturn err\n\t}\n\treturn tx.Commit(ctx)\n}\n\n`;
 st += `// txStore — репозитории внутри транзакции.\ntype txStore struct{ tx pgx.Tx }\n\n`;
 st += `func (t *txStore) Outbox() domain.Outbox { return outbox{t.tx} }\n\n`;
@@ -157,13 +165,13 @@ for (const t of roots) {
   st += `// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.\nfunc (r ${R}) Save(ctx context.Context, x *domain.${A}) error {\n`;
   st += `\trow${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;
   const set = nonId.map((c, i) => `${qid(c.name)} = $${i + 2}`).join(', ');
-  st += `\ttag, err := r.t.tx.Exec(ctx, ${q(`UPDATE ${t.name} SET ${set}, version = version + 1 WHERE id = $1 AND version = $${nonId.length + 2}`)}, row.ID, ${nonId.map(c => `row.${goName(c.name)}`).join(', ')}, x.Version)\n`;
+  st += `\ttag, err := r.t.tx.Exec(ctx, ${q(`UPDATE ${t.name} SET ${set}, ${V} = ${V} + 1${TOUCH} WHERE id = $1 AND ${V} = $${nonId.length + 2}`)}, row.ID, ${nonId.map(c => `row.${goName(c.name)}`).join(', ')}, x.Version)\n`;
   st += `\tif err != nil {\n\t\treturn pgErr(err)\n\t}\n\tif tag.RowsAffected() == 0 {\n\t\treturn specrt.ErrConflict\n\t}\n\tx.Version++\n`;
   for (const l of lists) st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`DELETE FROM ${l.name} WHERE ${l.parentColumn} = $1`)}, x.ID); err != nil {\n\t\treturn err\n\t}\n`;
   st += `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')})\n}\n\n`;
   // Create
   st += `func (r ${R}) Create(ctx context.Context, x *domain.${A}) error {\n\trow${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;
-  st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`INSERT INTO ${t.name} (${mapped(t).map(c => qid(c.name)).join(', ')}, version) VALUES (${params(mapped(t).length + 1)})`)}, ${mapped(t).map(c => `row.${goName(c.name)}`).join(', ')}, row.Version); err != nil {\n\t\treturn pgErr(err)\n\t}\n`;
+  st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`INSERT INTO ${t.name} (${mapped(t).map(c => qid(c.name)).join(', ')}, ${V}) VALUES (${params(mapped(t).length + 1)})`)}, ${mapped(t).map(c => `row.${goName(c.name)}`).join(', ')}, row.Version); err != nil {\n\t\treturn pgErr(err)\n\t}\n`;
   st += `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')})\n}\n\n`;
   // дочерние строки
   st += `func insert${A}Lists(ctx context.Context, tx pgx.Tx${lists.map(l => `, ${goLocal(lowerFirst(pascal(l.field!)))} []${rowType(l)}`).join('')}) error {\n`;
@@ -176,7 +184,7 @@ for (const t of roots) {
 // нарушение уникальности — ошибка модели (одновременные записи: вторая получает её), а не 500
 {
   const cases = roots.flatMap(t => [
-    `\tcase ${q(t.name + '_pkey')}:\n\t\treturn specrt.ErrAlreadyExists`,
+    `\tcase ${q(pkName(t.name))}:\n\t\treturn specrt.ErrAlreadyExists`,
     ...(t.unique ?? []).map(u => `\tcase ${q(uniqueName(t.name, u.columns))}:\n\t\treturn domain.Err${u.error}`)]);
   st += `// pgErr: нарушение уникального индекса (23505) — доменная ошибка: id занят или @unique.\nfunc pgErr(err error) error {\n\tvar pe *pgconn.PgError\n\tif !errors.As(err, &pe) || pe.Code != "23505" {\n\t\treturn err\n\t}\n\tswitch pe.ConstraintName {\n${cases.join('\n')}\n\t}\n\treturn err\n}\n\n`;
 }
@@ -220,7 +228,7 @@ let fx = `package pg\n\nimport (\n\t"context"\n\t_ "embed"\n\t"encoding/json"\n\
 fx += `//go:embed zz_schema.sql\nvar Schema string\n\n`;
 fx += `var (\n\tpools   = map[string]*pgxpool.Pool{}\n\tpoolsMu sync.Mutex\n)\n\n`;
 fx += `// Fixtures — Store для тестов из сценариев: чистая база, прямая запись агрегатов, чтение outbox.\ntype Fixtures struct {\n\t*Store\n\tt testing.TB\n}\n\n`;
-fx += `// ForTest пересоздаёт схему при первом подключении к url и очищает таблицы перед каждым тестом.\nfunc ForTest(t testing.TB, url string) *Fixtures {\n\tt.Helper()\n\tctx := context.Background()\n\tpoolsMu.Lock()\n\tdefer poolsMu.Unlock()\n\tdb, ok := pools[url]\n\tif !ok {\n\t\tvar err error\n\t\tif db, err = pgxpool.New(ctx, url); err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n\t\tif _, err := db.Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public;\\n"+Schema); err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n\t\tpools[url] = db\n\t}\n`;
+fx += `// ForTest пересоздаёт схему при первом подключении к url и очищает таблицы перед каждым тестом.\nfunc ForTest(t testing.TB, url string) *Fixtures {\n\tt.Helper()\n\tctx := context.Background()\n\tpoolsMu.Lock()\n\tdefer poolsMu.Unlock()\n\tdb, ok := pools[url]\n\tif !ok {\n\t\tvar err error\n\t\tif db, err = ${rel.schema ? 'Open' : 'pgxpool.New'}(ctx, url); err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n\t\tif _, err := db.Exec(ctx, "DROP SCHEMA ${rel.schema ?? 'public'} CASCADE; CREATE SCHEMA ${rel.schema ?? 'public'};\\n"+Schema); err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n\t\tpools[url] = db\n\t}\n`;
 // session_replication_role = replica: триггеры @noDelete при очистке перед тестом не срабатывают
 fx += `\tif _, err := db.Exec(ctx, ${q(`BEGIN; SET LOCAL session_replication_role = replica; TRUNCATE ${[...rel.tables.map(t => t.name), 'outbox', ...(rel.notifications ? ['notifications'] : []), ...(rel.journal ? ['journal'] : [])].join(', ')} RESTART IDENTITY CASCADE; COMMIT`)}); err != nil {\n\t\tt.Fatal(err)\n\t}\n\treturn &Fixtures{Store: New(db), t: t}\n}\n\n`;
 fx += `// put пишет агрегат напрямую: связанные агрегаты в сценарии могут отсутствовать, поэтому внешние ключи не проверяются.\nfunc (f *Fixtures) put(create func(context.Context, domain.Store) error) {\n\tf.t.Helper()\n\tctx := context.Background()\n\terr := f.Do(ctx, func(st domain.Store) error {\n\t\tif _, err := st.(*txStore).tx.Exec(ctx, "SET LOCAL session_replication_role = replica"); err != nil {\n\t\t\treturn err\n\t\t}\n\t\treturn create(ctx, st)\n\t})\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n}\n\n`;

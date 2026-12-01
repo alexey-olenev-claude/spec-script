@@ -97,6 +97,7 @@ if (profile.storage?.kind === 'postgres') {
   }
   writeFileSync('out/schema.md', [HEAD('модели (tsp/) и profile.yaml'), '# Реляционная схема (PostgreSQL)',
     'Как модель хранится в базе: таблица на агрегат и таблица на каждое поле-список. Та же схема — в `go/pg/zz_schema.sql`; ' +
+    (rel.schema ? `все таблицы — в схеме БД \`${rel.schema}\` (подключение — \`pg.Open\`); ` : '') +
     'изменения схемы — миграции `migrations/` (`specscript evolve`). Описание полей и правил — [model.md](model.md).',
     '<a id="содержание"></a>\n\n## Содержание', toc.join('\n'), '**Связи:**', er.join('\n'), ...body].join('\n\n') + '\n');
   docs.push({ file: 'schema.md', title: 'Реляционная схема', about: `таблицы PostgreSQL: ${rel.tables.length} + служебная outbox`, toc });

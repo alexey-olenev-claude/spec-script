@@ -5,10 +5,12 @@ import { readFileSync, existsSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { snake, type SqlKind, type StorageTable } from './storage-ir.ts';
 import { hasNotify } from './cel-go.ts';
+import { isReserved } from './ddl.ts';
 
 export { snake, type SqlKind };
 export type Column = {
   name: string;                 // колонка SQL
+  comment?: string;             // COMMENT ON COLUMN (storage.comments): название и описание поля из модели
   path: string[];               // путь к значению в доменном объекте (поле или поле.подполе)
   kind: SqlKind;
   nullable: boolean;
@@ -20,6 +22,7 @@ export type Column = {
 };
 export type Table = {
   name: string;
+  comment?: string;             // COMMENT ON TABLE (storage.comments)
   aggregate: string;
   role: 'root' | 'list';
   field?: string;               // для list: поле-список агрегата
@@ -30,7 +33,13 @@ export type Table = {
   unique?: { columns: string[]; error: string }[];  // @unique: уникальный индекс; нарушение — эта ошибка модели
   noDelete?: true;              // @noDelete: строки не удаляются (триггеры на DELETE и TRUNCATE)
 };
-export type Rel = { tables: Table[]; notifications?: true; notificationClass?: true; journal?: true };   // journal — служебная таблица журнала действий (profile: journal)   // notificationClass — колонка class (@notify class)   // notifications — служебная таблица уведомлений (@notify в модели)
+export type Naming = { tables?: 'plural' | 'singular'; primaryKey?: string; foreignKey?: string; unique?: string; check?: string; index?: string };
+export type Rel = { tables: Table[]; notifications?: true; notificationClass?: true; journal?: true;
+  schema?: string;              // схема БД (storage.schema): объекты — в ней, подключение — с search_path
+  audit?: true;                 // created_at, updated_at в каждой таблице (storage.audit)
+  versionColumn?: string;       // имя колонки версии (storage.versionColumn), по умолчанию version
+  naming?: Naming;              // шаблоны имён (storage.naming) — только заданные
+};   // journal — служебная таблица журнала действий (profile: journal)   // notificationClass — колонка class (@notify class)   // notifications — служебная таблица уведомлений (@notify в модели)
 
 export type Profile = {
   project?: {
@@ -41,6 +50,11 @@ export type Profile = {
   };
   storage?: {
     kind?: 'memory' | 'postgres';
+    schema?: string;            // схема БД: все таблицы (и служебные) — в ней; подключение — pg.Open (search_path)
+    audit?: boolean;            // created_at и updated_at в каждой таблице
+    versionColumn?: string;     // имя колонки версии строки (по умолчанию version)
+    comments?: boolean;         // COMMENT ON TABLE / COLUMN из @label и описаний модели
+    naming?: Naming;            // имена по регламенту: tables: singular | plural; шаблоны primaryKey, foreignKey, unique, check, index ({table}, {column}, {columns})
     models?: string;            // явные таблицы (SpecScript.Storage), например tsp/storage.tsp
     tables?: Record<string, { table?: string; columns?: Record<string, string>; indexes?: string[][] }>;
   };
@@ -78,7 +92,22 @@ export const plural = (s: string) => (/[^aeiou]y$/.test(s) ? s.slice(0, -1) + 'i
 export function buildRel(ir: any, profile: Profile): Rel {
   const over = profile.storage?.tables ?? {};
   const problems: string[] = [];
-  const tableOf = (agg: string) => ir.storage?.tables.find((t: StorageTable) => t.aggregate === agg)?.name ?? over[agg]?.table ?? plural(snake(agg));
+  const st = profile.storage ?? {}, naming = st.naming ?? {};
+  // настройки хранения: неизвестное — ошибка
+  const ident = /^[a-z_][a-z0-9_]*$/;
+  for (const k of Object.keys(naming)) if (!['tables', 'primaryKey', 'foreignKey', 'unique', 'check', 'index'].includes(k)) problems.push(`профиль: storage.naming.${k} — нет такой настройки (есть tables, primaryKey, foreignKey, unique, check, index)`);
+  if (naming.tables && !['plural', 'singular'].includes(naming.tables)) problems.push('профиль: storage.naming.tables — plural или singular');
+  for (const k of ['primaryKey', 'foreignKey', 'unique', 'check', 'index'] as const)
+    if (naming[k] !== undefined && !/^[a-z0-9_{}]+$/.test(naming[k]!)) problems.push(`профиль: storage.naming.${k} — шаблон имени: латиница, цифры, _ и {table}, {column}, {columns}`);
+  if (st.schema !== undefined && !ident.test(st.schema)) problems.push('профиль: storage.schema — имя схемы БД (латиница, цифры, _)');
+  if (st.versionColumn !== undefined && !ident.test(st.versionColumn)) problems.push('профиль: storage.versionColumn — имя колонки (латиница, цифры, _)');
+  for (const k of ['audit', 'comments'] as const) if (st[k] !== undefined && typeof st[k] !== 'boolean') problems.push(`профиль: storage.${k} — true или false`);
+  const tableOf = (agg: string) => ir.storage?.tables.find((t: StorageTable) => t.aggregate === agg)?.name ?? over[agg]?.table ?? (naming.tables === 'singular' ? snake(agg) : plural(snake(agg)));
+  // комментарий объекта БД: название (@label) и описание из модели
+  const about = (key: string, fallback: string) => {
+    const l = ir.labels?.[key], d = ir.docs?.[key];
+    return l && d ? `${l}. ${d}` : l ?? d ?? fallback;
+  };
 
   // неизвестные ключи профиля — ошибка, а не тихое игнорирование
   for (const k of Object.keys(over)) {
@@ -104,19 +133,20 @@ export function buildRel(ir: any, profile: Profile): Rel {
   };
 
   // поля структуры -> колонки; вложенная структура разворачивается с префиксом
-  function columns(fields: Record<string, any>, names: Record<string, string>, where: string, prefix: string[] = []): Column[] {
+  // owner — модель, чьи это поля (для комментариев: её @label и описания)
+  function columns(fields: Record<string, any>, names: Record<string, string>, where: string, prefix: string[] = [], owner = where): Column[] {
     const out: Column[] = [];
     for (const [fname, f] of Object.entries<any>(fields)) {
       if (f.type === 'list') continue;
       const path = [...prefix, fname];
       const name = names[fname] ?? snake(path.join('_'));
       if (f.type === 'model') {
-        out.push(...columns(ir.types[f.model], {}, where, path).map(c => ({ ...c, nullable: c.nullable || !!f.optional })));
+        out.push(...columns(ir.types[f.model], {}, where, path, f.model).map(c => ({ ...c, nullable: c.nullable || !!f.optional })));
         continue;
       }
       const s = scalar(f);
       if (!s) { problems.push(`${where}.${fname}: тип ${f.type} не поддержан в реляционной модели`); continue; }
-      out.push({ name, path, nullable: !!f.optional, ...s });
+      out.push({ name, path, nullable: !!f.optional, ...s, ...(st.comments ? { comment: about(`${owner}.${fname}`, fname) } : {}) });
     }
     return out;
   }
@@ -143,7 +173,8 @@ export function buildRel(ir: any, profile: Profile): Rel {
       ...(o.indexes ?? []).map(ix => ix.map(byField)),
     ];
     const unique = (a.unique ?? []).map((u: any) => ({ columns: [byField(u.field)], error: u.error }));
-    tables.push({ name: x?.name ?? tableOf(agg), aggregate: agg, role: 'root', columns: cols, indexes, ...(unique.length ? { unique } : {}), ...(a.noDelete ? { noDelete: true as const } : {}) });
+    if (st.comments && x) for (const c of cols) if (c.path.length && !c.comment) c.comment = about(`${agg}.${c.path.join('.')}`, c.path.join('.'));
+    tables.push({ name: x?.name ?? tableOf(agg), ...(st.comments ? { comment: about(agg, agg) } : {}), aggregate: agg, role: 'root', columns: cols, indexes, ...(unique.length ? { unique } : {}), ...(a.noDelete ? { noDelete: true as const } : {}) });
 
     for (const [fname, f] of Object.entries<any>(a.fields)) {
       if (f.type !== 'list' || cols.some(c => c.json && c.path[0] === fname)) continue;
@@ -154,7 +185,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
         for (const [ef, e] of Object.entries<any>(ir.types[f.of.model]))
           if (e.type === 'list') problems.push(`${agg}.${fname}: у элемента ${f.of.model} список «${ef}» — вложенные списки в дочерней таблице не поддержаны: храните ${fname} в jsonb (@json в явной таблице)`);
         tables.push({ name, aggregate: agg, role: 'list', field: fname, elem: { model: f.of.model }, parentColumn,
-          columns: columns(ir.types[f.of.model], lo.columns ?? {}, `${agg}.${fname}`), indexes: [] });
+          columns: columns(ir.types[f.of.model], lo.columns ?? {}, `${agg}.${fname}`, [], f.of.model), indexes: [], ...(st.comments ? { comment: `${about(agg, agg)}: ${about(`${agg}.${fname}`, fname)}` } : {}) });
       } else {
         const s0 = scalar(f.of);
         if (!s0) { problems.push(`${agg}.${fname}: список ${f.of.type} не поддержан`); continue; }
@@ -163,10 +194,13 @@ export function buildRel(ir: any, profile: Profile): Rel {
         // по значению ищет обратная связь (@hasMany) — индекс
         const back = Object.values<any>(ir.aggregates).some((x: any) => Object.values<any>(x.hasMany ?? {}).some(h => h.aggregate === agg && h.field === fname));
         tables.push({ name, aggregate: agg, role: 'list', field: fname, elem: { scalar: s.kind, enum: s.enum }, parentColumn,
-          columns: [{ name: 'value', path: [], nullable: false, ...s }], indexes: back ? [['value']] : [] });
+          columns: [{ name: 'value', path: [], nullable: false, ...s, ...(st.comments ? { comment: about(`${agg}.${fname}`, fname) } : {}) }], indexes: back ? [['value']] : [],
+          ...(st.comments ? { comment: `${about(agg, agg)}: ${about(`${agg}.${fname}`, fname)}` } : {}) });
       }
     }
   }
+  // имя таблицы — без кавычек во всём SQL: зарезервированное слово (case, user, order — при именах в единственном числе) — задать явно
+  for (const t of tables) if (isReserved(t.name)) problems.push(`таблица ${t.name} (${t.aggregate}) — зарезервированное слово Postgres: задайте имя — profile.yaml: storage.tables: { ${t.role === 'root' ? t.aggregate : `${t.aggregate}.${t.field}`}: { table: … } }`);
   const names = tables.map(t => t.name);
   for (const n of names) if (names.indexOf(n) !== names.lastIndexOf(n)) problems.push(`две таблицы с именем ${n}`);
   if (problems.length) throw new Error(problems.join('\n'));
@@ -175,5 +209,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
   const cls = (ir.notify ?? []).some((n: any) => n.class);
   if (profile.journal !== undefined && typeof profile.journal !== 'boolean') throw new Error('profile.yaml: journal — true или false');
   if (profile.journal && tables.some(t => t.name === 'journal')) throw new Error('таблица journal занята журналом действий (profile: journal) — задайте агрегату другое имя таблицы');
-  return { tables, ...(notifications ? { notifications: true as const } : {}), ...(notifications && cls ? { notificationClass: true as const } : {}), ...(profile.journal ? { journal: true as const } : {}) };
+  const nm = Object.fromEntries(Object.entries(naming).filter(([k]) => k !== 'tables')) as Naming;
+  return { tables, ...(st.schema ? { schema: st.schema } : {}), ...(st.audit ? { audit: true as const } : {}), ...(st.versionColumn ? { versionColumn: st.versionColumn } : {}),
+    ...(Object.keys(nm).length ? { naming: nm } : {}), ...(notifications ? { notifications: true as const } : {}), ...(notifications && cls ? { notificationClass: true as const } : {}), ...(profile.journal ? { journal: true as const } : {}) };
 }

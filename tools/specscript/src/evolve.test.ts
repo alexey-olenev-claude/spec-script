@@ -275,3 +275,28 @@ test('журнал действий (profile: journal): таблица появ�
   problem(planSchema(r, base, {}).problems, 'drop: [journal]');
   assert.ok(planSchema(r, base, { drop: ['journal'] }).sql.some(s => s.startsWith('DROP TABLE journal;')));
 });
+
+test('настройки хранения: audit — ADD COLUMN, versionColumn — RENAME, имена и схема — только recreate', () => {
+  const audit = change(r => { r.audit = true; });
+  const p = planSchema(base, audit, {});
+  assert.deepEqual(p.problems, []);
+  has(p.sql, 'ALTER TABLE invoices ADD COLUMN created_at timestamptz NOT NULL DEFAULT now();');
+  has(p.sql, 'ALTER TABLE invoices ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now();');
+  problem(planSchema(audit, base, {}).problems, 'drop: [audit]');
+  has(planSchema(base, change(r => { r.versionColumn = 'row_version'; }), {}).sql, 'ALTER TABLE invoices RENAME COLUMN version TO row_version;');
+  const named = change(r => { r.naming = { index: 'idx_{table}_{columns}' }; r.schema = 'kno'; });
+  const q = planSchema(base, named, {});
+  problem(q.problems, 'storage.naming'); problem(q.problems, 'storage.schema');
+  const re = planSchema(base, named, { recreate: true });
+  assert.deepEqual(re.problems, []);
+  assert.ok(re.sql[0].startsWith('DROP TABLE IF EXISTS ') && re.sql[0].includes('invoices') && re.sql[0].endsWith('CASCADE;'));
+  assert.ok(re.sql[1].includes('CREATE TABLE invoices (') && re.sql[1].includes('idx_'), re.sql[1].slice(0, 400));
+  assert.deepEqual(planSchema(base, base, {}), { sql: [], problems: [] });   // настройки не «прилипают» к следующему плану
+});
+
+test('комментарии (storage.comments): новый текст — COMMENT ON', () => {
+  const a = change(r => { table(r, 'invoices').comment = 'Счёт'; col(r, 'invoices', 'status').comment = 'статус'; });
+  const b = change(r => { table(r, 'invoices').comment = 'Счёт клиенту'; col(r, 'invoices', 'status').comment = 'статус'; });
+  has(planSchema(base, a, {}).sql, "COMMENT ON TABLE invoices IS 'Счёт';");
+  assert.deepEqual(planSchema(a, b, {}).sql, ["COMMENT ON TABLE invoices IS 'Счёт клиенту';"]);
+});

@@ -12,16 +12,32 @@ const RESERVED = new Set(('all analyse analyze and any array as asc asymmetric a
   'outer overlaps placing primary references returning right select session_user similar some symmetric system_user table tablesample then ' +
   'to trailing true union unique user using variadic verbose when where window with').split(' '));
 export const qid = (n: string) => (RESERVED.has(n) ? `"${n}"` : n);
+export const isReserved = (n: string) => RESERVED.has(n);
 export const sqlType = (c: Column) => (c.kind === 'int' ? 'integer' : c.kind);
-export const checkName = (t: string, c: string) => `${t}_${c}_check`;
-export const fkName = (t: string, c: string) => `${t}_${c}_fk`;
-export const indexName = (t: string, cols: string[]) => `${t}_${cols.join('_')}_idx`;
-export const uniqueName = (t: string, cols: string[]) => `${t}_${cols.join('_')}_key`;
+// Настройки хранения из профиля (storage.naming, versionColumn, audit) — в реляционной модели: useRel() перед работой с её именами.
+// Шаблоны имён: {table}, {column}, {columns} (через _). По умолчанию — прежние имена инструментов.
+export const NAMING = { primaryKey: '{table}_pkey', foreignKey: '{table}_{column}_fk', unique: '{table}_{columns}_key',
+  check: '{table}_{column}_check', index: '{table}_{columns}_idx' };
+let N = { ...NAMING }, VERSION = 'version', AUDIT = false;
+export function useRel(rel: Rel | undefined) {
+  N = { ...NAMING, ...(rel?.naming ?? {}) }; VERSION = rel?.versionColumn ?? 'version'; AUDIT = !!rel?.audit;
+}
+export const versionColumn = () => VERSION;
+const tpl = (t: string, table: string, cols: string[]) => t.replaceAll('{table}', table).replaceAll('{columns}', cols.join('_')).replaceAll('{column}', cols[0] ?? '');
+export const pkName = (t: string) => tpl(N.primaryKey, t, []);
+export const checkName = (t: string, c: string) => tpl(N.check, t, [c]);
+export const fkName = (t: string, c: string) => tpl(N.foreignKey, t, [c]);
+export const indexName = (t: string, cols: string[]) => tpl(N.index, t, cols);
+export const uniqueName = (t: string, cols: string[]) => tpl(N.unique, t, cols);
+// служебные колонки (storage.audit): когда создана и когда изменена строка
+export const AUDIT_COLS = ['created_at timestamptz NOT NULL DEFAULT now()', 'updated_at timestamptz NOT NULL DEFAULT now()'];
 export const createUnique = (t: string, cols: string[]) => `CREATE UNIQUE INDEX ${uniqueName(t, cols)} ON ${t} (${cols.map(qid).join(', ')});`;
 export const checkExpr = (c: Column) => `${qid(c.name)} IN (${c.check!.map(v => `'${v}'`).join(', ')})`;
 
+// первичный ключ: имя по умолчанию Postgres даёт сам (<таблица>_pkey); другое — явным ограничением
+const pkInline = (t: string) => (pkName(t) === `${t}_pkey` ? ' PRIMARY KEY' : ` CONSTRAINT ${pkName(t)} PRIMARY KEY`);
 export const colDDL = (t: string, c: Column, pk = false) =>
-  `${qid(c.name)} ${sqlType(c)}${pk ? ' PRIMARY KEY' : c.nullable ? '' : ' NOT NULL'}` +
+  `${qid(c.name)} ${sqlType(c)}${pk ? pkInline(t) : c.nullable ? '' : ' NOT NULL'}` +
   (c.default !== undefined ? ` DEFAULT ${c.default}` : '') +
   (c.check ? ` CONSTRAINT ${checkName(t, c.name)} CHECK (${checkExpr(c)})` : '');
 
@@ -31,13 +47,30 @@ export function createTable(rel: Rel, t: Table): string {
   const lines: string[] = [];
   if (t.role === 'root') {
     for (const c of t.columns) lines.push(colDDL(t.name, c, c.name === 'id'));
-    lines.push(`version bigint NOT NULL DEFAULT 0`);
+    lines.push(`${VERSION} bigint NOT NULL DEFAULT 0`);
+    if (AUDIT) lines.push(...AUDIT_COLS);
   } else {
     lines.push(`${t.parentColumn} text NOT NULL REFERENCES ${rootOf(rel, t).name}(id) ON DELETE CASCADE`, `pos integer NOT NULL`);
     for (const c of t.columns) lines.push(colDDL(t.name, c));
-    lines.push(`PRIMARY KEY (${t.parentColumn}, pos)`);
+    if (AUDIT) lines.push(...AUDIT_COLS);
+    lines.push(`${pkName(t.name) === `${t.name}_pkey` ? '' : `CONSTRAINT ${pkName(t.name)} `}PRIMARY KEY (${t.parentColumn}, pos)`);
   }
-  return `CREATE TABLE ${t.name} (\n${lines.map(l => '  ' + l).join(',\n')}\n);`;
+  return `CREATE TABLE ${t.name} (\n${lines.map(l => '  ' + l).join(',\n')}\n);` + commentsSQL(t).map(c => '\n' + c).join('');
+}
+
+// COMMENT ON TABLE / COLUMN (storage.comments): тексты — из @label и описаний модели, служебные колонки — стандартные
+const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
+export const commentOnTable = (t: string, text: string) => `COMMENT ON TABLE ${t} IS ${lit(text)};`;
+export const commentOnColumn = (t: string, c: string, text: string) => `COMMENT ON COLUMN ${t}.${qid(c)} IS ${lit(text)};`;
+export function serviceComments(t: Table): [string, string][] {
+  if (!t.comment) return [];
+  return [...(t.role === 'root' ? [[VERSION, 'номер изменения строки (оптимистичная блокировка)']] : [[t.parentColumn!, 'агрегат, которому принадлежит строка списка'], ['pos', 'порядок в списке']]),
+    ...(AUDIT ? [['created_at', 'когда строка создана'], ['updated_at', 'когда строка изменена']] : [])] as [string, string][];
+}
+export function commentsSQL(t: Table): string[] {
+  if (!t.comment) return [];
+  return [commentOnTable(t.name, t.comment), ...t.columns.filter(c => c.comment).map(c => commentOnColumn(t.name, c.name, c.comment!)),
+    ...serviceComments(t).map(([c, text]) => commentOnColumn(t.name, c, text))];
 }
 
 export const createIndex = (t: string, cols: string[]) => `CREATE INDEX ${indexName(t, cols)} ON ${t} (${cols.map(qid).join(', ')});`;
@@ -72,6 +105,7 @@ export const noDeleteOff = (t: string) => `DROP TRIGGER specscript_no_delete ON 
 
 // Полная схема: таблицы, индексы, затем внешние ключи (отложенные: агрегаты в транзакции сохраняются в любом порядке).
 export function schemaSQL(rel: Rel): string {
+  useRel(rel);
   let sql = '';
   const fks: string[] = [];
   for (const t of rel.tables) {

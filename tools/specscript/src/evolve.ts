@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { loadProfile, type Column, type Rel, type Table } from './rel.ts';
-import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, NO_DELETE_FN, noDeleteOn, noDeleteOff } from './ddl.ts';
+import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUDIT_COLS, commentsSQL, useRel, pkName, NO_DELETE_FN, noDeleteOn, noDeleteOff } from './ddl.ts';
 
 export type Decisions = {
   rename?: Record<string, string>;                    // "Агрегат": "Новое" | "Агрегат.поле[.поле]": "новоеИмя"
@@ -22,6 +22,7 @@ export type Decisions = {
   drop?: string[];                                    // ключи колонок и таблиц, которые можно удалить (данные теряются)
   unique?: string[];                                  // ключи колонок: новый @unique на таблице с данными — повторов нет (или убраны в sql)
   sql?: string[];                                     // свои операторы: после добавления колонок, до проверок и удалений
+  recreate?: boolean;                                 // данных нет: удалить таблицы прежней схемы и создать заново (смена схемы БД, шаблонов имён)
   allowDelete?: string[];                             // агрегаты, у которых снят @noDelete: записи снова можно удалять
   api?: { breaking?: string[] };                      // подтверждённые несовместимые изменения API (ключи из отчёта)
 };
@@ -76,6 +77,18 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
   const allowDrop = (key: string) => (d.drop ?? []).includes(key) && (used.add(`drop:${key}`), true);
   for (const k of Object.keys(d.rename ?? {})) used.add(`rename:${k}`);
 
+  // данных нет (решение recreate: true): прежние таблицы удаляются, схема создаётся заново — для перехода, который не выразить ALTER
+  if (d.recreate) {
+    useRel(old);
+    const drop = [...old.tables.filter(t => t.role === 'list'), ...old.tables.filter(t => t.role === 'root')].map(t => t.name);
+    const service = ['outbox', ...(old.notifications ? ['notifications'] : []), ...(old.journal ? ['journal'] : [])];
+    return { sql: [`DROP TABLE IF EXISTS ${[...drop, ...service].join(', ')} CASCADE;`, schemaSQL(cur)], problems: [] };
+  }
+  // шаблоны имён и схема БД: ALTER их не меняет
+  const same = (a: any, b: any) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+  if (!same(old.naming, cur.naming)) problems.push('шаблоны имён (profile: storage.naming) изменились: ограничения и индексы переименовать нечем — данных нет → recreate: true');
+  if ((old.schema ?? '') !== (cur.schema ?? '')) problems.push(`схема БД (profile: storage.schema) изменилась: ${old.schema ?? 'public'} → ${cur.schema ?? 'public'} — таблицы остаются в прежней; данных нет → recreate: true`);
+  useRel(cur);
   const o = renamed(old, d.rename ?? {});
   const oldBy = new Map(o.tables.map(t => [tableKey(t), t]));
   const curBy = new Map(cur.tables.map(t => [tableKey(t), t]));
@@ -98,6 +111,22 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
   if (old.notifications && !cur.notifications) {
     if (allowDrop('notifications')) B.removeTables.push('DROP TABLE notifications;');
     else problems.push('в модели больше нет уведомлений (@notify): таблица notifications с данными будет удалена → drop: [notifications]');
+  }
+
+  // колонка версии переименована; служебные колонки created_at / updated_at включены или выключены
+  const ov = old.versionColumn ?? 'version', nv = cur.versionColumn ?? 'version';
+  for (const t of cur.tables) {
+    const ot = oldBy.get(tableKey(t));
+    if (!ot) continue;
+    if (ov !== nv && t.role === 'root') B.rename.push(`ALTER TABLE ${ot.name} RENAME COLUMN ${ov} TO ${nv};`);
+    if (cur.audit && !old.audit) B.add.push(...AUDIT_COLS.map(c => `ALTER TABLE ${t.name} ADD COLUMN ${c};`));
+    if (old.audit && !cur.audit) {
+      if (allowDrop('audit')) B.removeCols.push(`ALTER TABLE ${t.name} DROP COLUMN created_at, DROP COLUMN updated_at;`);
+      else problems.push(`служебные колонки выключены (profile: storage.audit): created_at и updated_at таблицы ${t.name} будут удалены → drop: [audit]`);
+    }
+    // комментарии: текст из модели изменился
+    const oc = new Map(commentsSQL({ ...ot, name: t.name }).map(x => [x.split(' IS ')[0], x]));
+    for (const x of commentsSQL(t)) if (oc.get(x.split(' IS ')[0]) !== x) B.add2.push(x);
   }
 
   // @noDelete: добавлен — триггеры (после создания таблиц); снят — только по решению: защиту данных просто так не убирают
@@ -128,7 +157,7 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
     if (!ot) { B.create.push(createTable(cur, t)); continue; }
     if (ot.name !== t.name) {
       B.rename.push(`ALTER TABLE ${ot.name} RENAME TO ${t.name};`);
-      B.rename.push(`ALTER TABLE ${t.name} RENAME CONSTRAINT ${ot.name}_pkey TO ${t.name}_pkey;`);
+      B.rename.push(`ALTER TABLE ${t.name} RENAME CONSTRAINT ${pkName(ot.name)} TO ${pkName(t.name)};`);
     }
     if (t.role === 'list' && ot.parentColumn !== t.parentColumn) B.rename.push(`ALTER TABLE ${t.name} RENAME COLUMN ${ot.parentColumn} TO ${t.parentColumn};`);
     if (t.role === 'list' && (ot.name !== t.name || ot.parentColumn !== t.parentColumn))

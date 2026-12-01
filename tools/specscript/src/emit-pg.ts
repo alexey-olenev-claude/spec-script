@@ -150,6 +150,7 @@ const allGo = (t: Table) => [
 const params = (n: number, from = 1) => Array.from({ length: n }, (_, i) => `$${i + from}`).join(', ');
 
 let st = `package pg\n\nimport (\n\t"context"\n\t"encoding/json"\n\t"errors"\n\t"strconv"\n\t"time"\n\n\t"github.com/jackc/pgx/v5"\n\t"github.com/jackc/pgx/v5/pgconn"\n\t"github.com/jackc/pgx/v5/pgxpool"\n\n\t"${MOD}/domain"\n\t"${RUNTIME}/specrt"\n)\n\n`;
+st += `// Имена служебных таблиц — для SQL в impl/: имя зависит от профиля (storage.naming), в тексте запроса его не пишут.\nconst (\n\tOutboxTable = "outbox"\n${rel.notifications ? `\tNotificationTable = ${q(NT)}\n` : ''}${rel.journal ? '\tJournalTable = "journal"\n' : ''})\n\n`;
 st += `// Store — UnitOfWork на Postgres: одна команда — одна транзакция, события — в outbox той же транзакции.\ntype Store struct{ db *pgxpool.Pool }\n\nfunc New(db *pgxpool.Pool) *Store { return &Store{db: db} }\n\n// DB — пул соединений (для Relay и миграций).\nfunc (s *Store) DB() *pgxpool.Pool { return s.db }\n\n`;
 if (rel.schema) st += `// SchemaName — схема БД (profile: storage.schema): все таблицы, и служебные, — в ней.\nconst SchemaName = ${q(rel.schema)}\n\n` +
   `// Open — пул соединений со схемой в пути поиска (search_path); схема создаётся, если её нет. Так подключаются сервис, миграции и тесты.\n` +

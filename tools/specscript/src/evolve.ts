@@ -26,7 +26,7 @@ export type Decisions = {
   allowDelete?: string[];                             // агрегаты, у которых снят @noDelete: записи снова можно удалять
   api?: { breaking?: string[] };                      // подтверждённые несовместимые изменения API (ключи из отчёта)
 };
-export type Plan = { sql: string[]; problems: string[]; api: { breaking: string[]; compatible: string[] } };
+export type Plan = { sql: string[]; problems: string[]; api: { breaking: string[]; compatible: string[] }; notes?: string[] };
 
 // ---------- ключи: доменные имена, не SQL ----------
 export const tableKey = (t: Table) => (t.role === 'root' ? t.aggregate : `${t.aggregate}.${t.field}`);
@@ -95,6 +95,12 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
   if ((old.schema ?? '') !== (cur.schema ?? '')) problems.push(`схема БД (profile: storage.schema) изменилась: ${old.schema ?? 'public'} → ${cur.schema ?? 'public'} — таблицы остаются в прежней; данных нет → recreate: true`);
   useRel(cur);
   const o = renamed(old, d.rename ?? {});
+  // агрегат назван иначе, а таблица та же (несколько справочников стали одним общим) — это он же: таблица остаётся
+  for (const t of o.tables.filter(t => t.role === 'root')) {
+    if (cur.tables.some(c => c.role === 'root' && c.aggregate === t.aggregate)) continue;
+    const now = cur.tables.find(c => c.role === 'root' && c.name === t.name && !o.tables.some(x => x.role === 'root' && x.aggregate === c.aggregate));
+    if (now) { const was = t.aggregate; for (const x of o.tables) if (x.aggregate === was) x.aggregate = now.aggregate; }
+  }
   const oldBy = new Map(o.tables.map(t => [tableKey(t), t]));
   const curBy = new Map(cur.tables.map(t => [tableKey(t), t]));
   const skipped = new Set<string>();   // колонки, которые не добавлены из-за нерешённого вопроса
@@ -237,7 +243,7 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
     }
   }
   for (const [key, ot] of oldBy) if (!curBy.has(key)) {
-    if (!allowDrop(key)) problems.push(`${ot.role === 'root' ? 'агрегат' : 'список'} ${key} удалён — таблица ${ot.name} пропадёт; если так и нужно → drop: [${key}] (если переименовано → rename)`);
+    if (!allowDrop(key)) problems.push(`${ot.role === 'root' ? 'агрегат' : 'список'} ${key} удалён — таблица ${ot.name} пропадёт; если так и нужно → drop: [${key}] (если переименовано → rename: { ${key}: <новое имя> })`);
     else B.removeTables[ot.role === 'list' ? 'unshift' : 'push'](`DROP TABLE ${ot.name};`);
   }
 
@@ -447,7 +453,16 @@ export function plan(): Plan & { first: boolean; same: boolean; decisions: Decis
   const problems = [...schema.problems,
     ...api.breaking.filter(b => !accepted.includes(b)).map(b => `API несовместимо: ${b} — если так и нужно → api: { breaking: ["${b}"] }`),
     ...accepted.filter(a => !api.breaking.includes(a)).map(a => `next.yaml: api.breaking "${a}" — такого изменения нет`)];
-  return { first: false, same, decisions, sql: schema.sql, problems, api };
+  // recreate: DROP … CASCADE снимает и внешние ключи таблиц impl/ на таблицы модели и служебные — модель их не вернёт
+  const notes: string[] = [];
+  if (decisions.recreate && schema.sql.length && snap.rel) {
+    const dropped = new Set([...snap.rel.tables.map((t: Table) => t.name), ...SERVICE_TABLES]);
+    for (const f of implFiles()) for (const m of f.sql.replace(/--.*$/gm, '').matchAll(/\bREFERENCES\s+(?:\w+\.)?"?(\w+)"?/gi))
+      if (dropped.has(m[1].toLowerCase())) notes.push(`migrations/${f.name}: внешний ключ на ${m[1].toLowerCase()}`);
+  }
+  const lost = [...new Set(notes)];
+  if (lost.length) schema.sql[0] = `-- ВНИМАНИЕ: DROP … CASCADE снимает внешние ключи таблиц impl/ (${lost.join('; ')}) — верните их миграцией impl/ (specscript evolve --impl <имя>)\n` + schema.sql[0];
+  return { first: false, same, decisions, sql: schema.sql, problems, api, ...(lost.length ? { notes: lost } : {}) };
 }
 
 if (import.meta.main) {
@@ -492,6 +507,7 @@ if (import.meta.main) {
   const installed = (cl ?? []).filter(x => x !== 'web');
   if (p.api.breaking.length) console.log(`API — несовместимо${installed.length ? ` (старые версии приложения перестанут работать, пока не обновятся: ${installed.join(', ')})` : ''}:\n${p.api.breaking.map(b => '  ✖ ' + b).join('\n')}`);
   if (p.api.compatible.length) console.log(`API — совместимо:\n${p.api.compatible.map(b => '  + ' + b).join('\n')}`);
+  if (p.notes?.length) console.log(`\n⚠ recreate удалит таблицы через CASCADE и вместе с ними снимет внешние ключи таблиц impl/ — модель их не вернёт:\n${p.notes.map(x => '  ! ' + x).join('\n')}\n  После этой миграции добавьте их заново: specscript evolve --impl <имя>`);
   if (p.problems.length) {
     console.log(`\nНужны решения (${NEXT}):\n${p.problems.map(x => '  ? ' + x).join('\n')}`);
     process.exit(1);

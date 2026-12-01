@@ -16,6 +16,11 @@ import (
 	"specdev/specscript/specrt"
 )
 
+// Имена служебных таблиц — для SQL в impl/: имя зависит от профиля (storage.naming), в тексте запроса его не пишут.
+const (
+	OutboxTable = "outbox"
+)
+
 // Store — UnitOfWork на Postgres: одна команда — одна транзакция, события — в outbox той же транзакции.
 type Store struct{ db *pgxpool.Pool }
 

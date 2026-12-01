@@ -816,5 +816,8 @@ for (const [k, ids] of skipped) console.log(`  ${k}  — ${ids.join(', ')}`);
 console.log(`\nЭффекты агента без проверки (${warnings.length}):`);
 warnings.forEach(w => console.log(`  ! ${w}`));
 
+// общий справочник: один код в нескольких enum назван по-разному — в таблице одно название
+const dictConflicts = Object.values<any>(ir.aggregates).flatMap(a => a.dictionary?.conflicts ?? []);
+if (dictConflicts.length) { console.log(`\nСправочники — один код с разными названиями (${dictConflicts.length}):`); dictConflicts.forEach(w => console.log(`  ! ${w}`)); }
 console.log(`\nОшибок: ${errors}\n`);
 process.exit(errors ? 1 : 0);

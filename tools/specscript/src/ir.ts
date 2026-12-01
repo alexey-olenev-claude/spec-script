@@ -224,7 +224,11 @@ export function buildIR(program: Program, source = 'tsp') {
         if (!['string', 'int', 'boolean'].includes(ft.type) || p.optional) report(`${fm.name}.${pname}: поле системного справочника — обязательное string, int или boolean`, p);
         else { own[pname] = ft; doc(`${n}.${pname}`, p); }
       }
-      doc(n, t);
+      // название и описание справочника: у одного enum — его; модель полей (третий параметр, может быть пустой) — важнее;
+      // у общего справочника без модели их нет (название одного из enum ввело бы в заблуждение)
+      if (group.length === 1) doc(n, t);
+      if (fm) doc(n, fm);
+      const conflicts: string[] = [];   // один код в нескольких enum с разными названиями — берётся первое
       const values: any[] = [];
       for (const [t2] of group) {
         doc(t2.name, t2);
@@ -241,6 +245,8 @@ export function buildIR(program: Program, source = 'tsp') {
             attrs[k] = v;
           }
           const same = values.find(v => v.id === mem.name);
+          const title = labels[`${t2.name}.${mem.name}`] ?? mem.name;
+          if (same && same.title !== title) conflicts.push(`${table}: код ${mem.name} — «${same.title}» и «${title}» (${t2.name}); в справочнике — «${same.title}»`);
           if (same) { for (const k of Object.keys(own)) if (same[k] !== attrs[k]) report(`@dictionary("${table}"): код ${mem.name} есть в нескольких enum с разным значением «${k}»`, mem); continue; }
           values.push({ id: mem.name, title: labels[`${t2.name}.${mem.name}`] ?? mem.name, sortOrder: values.length + 1, ...attrs });
         }
@@ -249,7 +255,7 @@ export function buildIR(program: Program, source = 'tsp') {
       dictBy.push(d.by); dicts.push([n, t]);
       ir.aggregates[n] = {
         fields: { ...dictFields(n), ...own }, stateField: 'status', initial: 'Active', terminal: [], examples: { base: { ...values[0] } }, invariants: [], commands: {},
-        noDelete: true, dictionary: { table, enum: t.name, ...(group.length > 1 ? { enums: group.map(([x]) => x.name) } : {}), ...(Object.keys(own).length ? { system: Object.keys(own) } : {}), values },
+        noDelete: true, dictionary: { table, enum: t.name, ...(group.length > 1 ? { enums: group.map(([x]) => x.name) } : {}), ...(Object.keys(own).length ? { system: Object.keys(own) } : {}), ...(conflicts.length ? { conflicts } : {}), values },
       };
     }
   }

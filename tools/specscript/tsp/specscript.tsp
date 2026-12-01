@@ -104,7 +104,7 @@ extern dec hasMany(target: Model, name: valueof string, aggregate: Model, field:
  * строки создаёт схема базы, поля этого enum получают внешний ключ на справочник.
  * Несколько enum с одной таблицей — один справочник (агрегат назван по таблице: dict_channel -> DictChannel), строки — объединение кодов.
  * fields — модель со своими полями системного справочника (string, int, boolean); значения — @dictionaryValue у значений enum;
- * их задаёт модель, приложение не меняет.
+ * их задаёт модель, приложение не меняет. @label и описание этой модели (она может быть и пустой) — название и описание справочника.
  */
 extern dec dictionary(target: Model | Enum, table: valueof string, by: EnumMember, fields?: Model);
 

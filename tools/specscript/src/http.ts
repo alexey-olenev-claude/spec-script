@@ -99,7 +99,7 @@ export function commandErrors(ir: any, agg: string, cmd: string, seen = new Set<
   const out = new Set<string>([...Object.values<string>(c.forbidden ?? {}), ...(c.guards ?? []).map((g: any) => g.error)]);
   // @unique: запись агрегата (и созданного) может нарушить уникальность
   const touched = new Set<string>([agg, ...branchesOf(c).map((b: any) => b.creates?.aggregate).filter(Boolean)]);
-  for (const t of touched) for (const u of ir.aggregates[t].unique ?? []) out.add(u.error);
+  for (const t of touched) for (const u of [...(ir.aggregates[t].unique ?? []), ...(ir.aggregates[t].uniqueBy ?? [])]) out.add(u.error);
   if (a.terminalError && a.terminal.some((t: string) => !c.from.includes(t) && !c.forbidden?.[t])) out.add(a.terminalError);
   for (const b of branchesOf(c)) for (const inv of [...(b.invokes ?? []), ...eachesOf(b)]) {
     const target = ({ ...(a.relations ?? {}), ...(c.relations ?? {}) }[inv.relation] ?? a.hasMany?.[inv.relation]).aggregate;

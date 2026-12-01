@@ -95,6 +95,26 @@ extern dec unique(target: ModelProperty, error: Model);
 extern dec hasMany(target: Model, name: valueof string, aggregate: Model, field: valueof string);
 
 /**
+ * Уникальность по нескольким полям и по условию: @uniqueBy(#["projectId", "incomingNo"], DuplicateIncoming, "self.status != 'Cancelled'") —
+ * «одна действующая заявка на входящий номер в проекте». Условие — CEL по обязательным простым полям (переводится в SQL):
+ * в Postgres — уникальный индекс (с WHERE — частичный), нарушение — эта ошибка модели; так же проверяют симулятор и хранилище в памяти.
+ */
+extern dec uniqueBy(target: Model, fields: valueof string[], error: Model, when?: valueof string);
+
+/**
+ * Инвариант, который проверяет и база: @check("no-self-link", "self.childId != self.parentId") — как @invariant в модели
+ * и CHECK в Postgres. Выражение — CEL по обязательным простым полям (сравнения, in, &&, ||, !): иначе — @invariant.
+ */
+extern dec check(target: Model, id: valueof string, expr: valueof string);
+
+/**
+ * Индекс для поиска: @indexBy(#["deadline", "-registeredOn"]) — поля агрегата, "-поле" — по убыванию;
+ * необязательное условие — частичный индекс: @indexBy(#["executorId"], "self.status == 'InProgress'").
+ * Индекс по выражению, GIN и т. п. — SQL-дополнением (storage/*.sql).
+ */
+extern dec indexBy(target: Model, fields: valueof string[], when?: valueof string);
+
+/**
  * Записи агрегата не удаляются (например, материалы дела): в Postgres — триггеры, запрещающие DELETE и TRUNCATE таблицы
  * агрегата (и из impl/, и вручную). Команды удаления в модели и так нет; запрет — в самой базе.
  * specscript evolve: добавление — миграция с триггерами; снятие — только по решению (next.yaml: allowDelete: [Агрегат]).

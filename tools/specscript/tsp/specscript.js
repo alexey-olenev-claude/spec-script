@@ -82,6 +82,9 @@ export const $decorators = {
 
     workCalendar: set('workCalendar'),
     noDelete: set('noDelete'),
+    uniqueBy: (ctx, t, fields, error, when) => push(ctx, 'uniqueBy', t, { fields, error, when }),
+    check: (ctx, t, id, expr) => push(ctx, 'check', t, { id, expr }),
+    indexBy: (ctx, t, fields, when) => push(ctx, 'indexBy', t, { fields, when }),
     hasMany: (ctx, t, name, aggregate, field) => push(ctx, 'hasMany', t, { name, aggregate, field }),
     readBy: (ctx, t, ...actors) => ctx.program.stateMap(key('readBy')).set(t, actors),
     readGuard: (ctx, t, expr) => push(ctx, 'readGuard', t, expr),

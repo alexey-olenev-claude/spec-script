@@ -11,7 +11,17 @@ import { qid } from './ddl.ts';
 
 export type SqlFilter = { where: string[]; args: string[] };   // args — выражения Go ($1, $2, … по порядку)
 
-export function sqlFilter(expr: string | undefined, aggName: string, ir: any, table: Table, view: any): SqlFilter {
+// Условие целиком в SQL — для ограничений и частичных индексов базы (@uniqueBy, @check, @indexBy): литералы — в тексте,
+// параметров нет; что не переводится — ошибка (в отличие от @filter, где SQL — лишь сужение).
+export function sqlCondition(expr: string, aggName: string, ir: any, table: Table, what: string): string {
+  const conj = (n: any): any[] => (n.op === '&&' ? [...conj(n.args[0]), ...conj(n.args[1])] : [n]);
+  const f = sqlFilter(expr, aggName, ir, table, { params: {} }, true);
+  if (f.where.length !== conj(parse(expr).ast).length || f.args.length)
+    throw new Error(`${aggName}: ${what} «${expr}» — не переводится в SQL: в условии базы — обязательные простые поля, сравнения, in, &&, ||, !`);
+  return f.where.join(' AND ');
+}
+
+export function sqlFilter(expr: string | undefined, aggName: string, ir: any, table: Table, view: any, inline = false): SqlFilter {
   const out: SqlFilter = { where: [], args: [] };
   if (!expr) return out;
   const a = ir.aggregates[aggName];
@@ -49,6 +59,7 @@ export function sqlFilter(expr: string | undefined, aggName: string, ir: any, ta
       if (typeof n.args === 'boolean') return c.kind === 'boolean' ? String(n.args).toUpperCase() : undefined;
       if (typeof n.args === 'string') {
         if (c.enum) return /^\w+$/.test(n.args) ? `'${n.args}'` : undefined;   // значение enum (проверено моделью)
+        if (c.kind === 'text' && inline) return `'${n.args.replace(/'/g, "''")}'`;
         if (c.kind === 'text') { args.push(JSON.stringify(n.args)); return `$${out.args.length + args.length}`; }
         if (c.kind === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(n.args)) return `DATE '${n.args}'`;
       }

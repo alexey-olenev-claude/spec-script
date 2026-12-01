@@ -144,6 +144,7 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
         `${rd ? '' : ' (правила чтения нет)'}.${rd?.guards ? ' Если условие не выполнено — агрегат как будто не существует (404).' : ''}`);
   }
   if (a.noDelete) out.push('**Записи не удаляются** (@noDelete): удаление запрещено и в базе.');
+  for (const u of a.uniqueBy ?? []) out.push(`**Не повторяется:** ${u.fields.map((f: string) => `\`${fieldL(name, f)}\``).join(' + ')}${u.when ? ` — среди тех, где ${celText(u.when, ctx)}` : ''}; иначе — ${errLink(u.error)}.`);
   if (a.hasMany) out.push('**Связанные (только чтение):** ' + Object.entries<any>(a.hasMany).map(([hn, h]) =>
     `\`${hn}\` — ${L(h.aggregate, h.aggregate).toLowerCase()}, у которых \`${fieldL(h.aggregate, h.field)}\` ${h.list ? 'содержит' : '='} id`).join('; ') + '.');
 

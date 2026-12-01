@@ -148,6 +148,27 @@ export function buildIR(program: Program, source = 'tsp') {
       ...(get('readGuard', m) ? { guards: get('readGuard', m) } : {}),
     };
     if (has('noDelete', m)) agg.noDelete = true;
+    // ограничения и индексы уровня базы: @uniqueBy, @check (он же инвариант модели), @indexBy
+    const simple = (f: string, dec: string) => {
+      const fd = fields[f];
+      if (!fd) report(`${m.name}: @${dec} — нет поля «${f}»`, decNode(m, dec));
+      else if (['list', 'model'].includes(fd.type)) report(`${m.name}: @${dec} «${f}» — только простое поле`, decNode(m, dec));
+      return !!fd;
+    };
+    for (const u of get('uniqueBy', m) ?? []) {
+      if (!isErrorModel(program, u.error)) report(`${m.name}: @uniqueBy — ошибка ${u.error.name} не @error`, decNode(m, 'uniqueBy'));
+      if (!Array.isArray(u.fields) || !u.fields.length) { report(`${m.name}: @uniqueBy — список полей: #["поле", …]`, decNode(m, 'uniqueBy')); continue; }
+      if (u.fields.every((f: string) => simple(f, 'uniqueBy'))) (agg.uniqueBy ??= []).push({ fields: u.fields, error: u.error.name, ...(u.when ? { when: u.when } : {}) });
+    }
+    for (const c of get('check', m) ?? []) {
+      (agg.checks ??= []).push({ id: c.id, expr: c.expr });
+      agg.invariants.push({ id: c.id, expr: c.expr });
+    }
+    for (const x of get('indexBy', m) ?? []) {
+      if (!Array.isArray(x.fields) || !x.fields.length) { report(`${m.name}: @indexBy — список полей: #["поле", "-поле"]`, decNode(m, 'indexBy')); continue; }
+      const fs = x.fields.map((f: string) => (f.startsWith('-') ? { field: f.slice(1), desc: true } : { field: f }));
+      if (fs.every((f: any) => simple(f.field, 'indexBy'))) (agg.indexes ??= []).push({ fields: fs, ...(x.when ? { when: x.when } : {}) });
+    }
     if (has('noRead', m) && (get('readBy', m) || get('readGuard', m))) report(`${m.name}: @noRead вместе с @readBy/@readGuard`, m);
     for (const a of get('readBy', m) ?? []) { doc(a.enum.name, a.enum); doc(`${a.enum.name}.${a.name}`, a); }
     for (const h of get('hasMany', m) ?? []) {
@@ -540,7 +561,9 @@ export function buildIR(program: Program, source = 'tsp') {
         return v && (a.relations?.[v] || a.hasMany?.[v]) ? `${aName}: «${v}» — связь: в @derived и @invariant связи недоступны (вычисляются без хранилища); правило по связям — @rule или выражение в команде, представлении, @notify` : e;
       };
       hint = noRels;
-      for (const inv of a.invariants) celCheck(inv.expr, self, decNode(m, 'invariant', ([id]) => id === inv.id), 'bool');
+      for (const inv of a.invariants) celCheck(inv.expr, self, decNode(m, a.checks?.some((c: any) => c.id === inv.id) ? 'check' : 'invariant', ([id]) => id === inv.id), 'bool');
+      for (const u of a.uniqueBy ?? []) if (u.when) celCheck(u.when, self, decNode(m, 'uniqueBy'), 'bool');
+      for (const x of a.indexes ?? []) if (x.when) celCheck(x.when, self, decNode(m, 'indexBy'), 'bool');
       for (const [d, e] of Object.entries<string>(a.derived ?? {})) celCheck(e, self, decNode(m, 'derived', ([n]) => n === d));
       hint = (e: string) => e;
       for (const [cName, c] of Object.entries<any>(a.commands)) {

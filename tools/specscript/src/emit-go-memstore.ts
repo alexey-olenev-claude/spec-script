@@ -1,6 +1,6 @@
 // go/domain/zz_memstore.go — хранилище в памяти с транзакциями (тесты и прототип).
 
-import { ir, RT, NOTIFY, JOURNAL, plural, files, aggs, backFields } from './go-ctx.ts';
+import { ir, RT, NOTIFY, JOURNAL, plural, files, aggs, backFields, cg } from './go-ctx.ts';
 import { pascal } from './cel-go.ts';
 
 export function emitMemstore(): void {
@@ -29,16 +29,22 @@ export function emitMemstore(): void {
     s += `type mem${n}Repo struct{ m map[string]*${n} }\n\n`;
     if (ir.workCalendar === n) s += `func (r mem${n}Repo) Peek(ctx context.Context, id string) (*${n}, error) { return r.Get(ctx, id) }\n\n`;
     s += `func (r mem${n}Repo) Get(_ context.Context, id string) (*${n}, error) {\n\tx, ok := r.m[id]\n\tif !ok {\n\t\treturn nil, ${RT}.ErrNotFound\n\t}\n\treturn ${RT}.Clone(x), nil\n}\n\n`;
-    const uq = ir.aggregates[n].unique ?? [];
-    const uqCheck = uq.length ? `\tif err := r.unique(x); err != nil {\n\t\treturn err\n\t}\n` : '';
+    const uq = ir.aggregates[n].unique ?? [], ub = ir.aggregates[n].uniqueBy ?? [];
+    const uqCheck = uq.length || ub.length ? `\tif err := r.unique(x); err != nil {\n\t\treturn err\n\t}\n` : '';
     s += `// Save записывает, только если версия не менялась с чтения, и увеличивает её.\nfunc (r mem${n}Repo) Save(_ context.Context, x *${n}) error {\n\tcur, ok := r.m[x.ID]\n\tif !ok {\n\t\treturn ${RT}.ErrNotFound\n\t}\n\tif cur.Version != x.Version {\n\t\treturn ${RT}.ErrConflict\n\t}\n${uqCheck}\tx.Version++\n\tr.m[x.ID] = ${RT}.Clone(x)\n\treturn nil\n}\n\n`;
     s += `func (r mem${n}Repo) Create(_ context.Context, x *${n}) error {\n\tif _, ok := r.m[x.ID]; ok {\n\t\treturn ${RT}.ErrAlreadyExists\n\t}\n${uqCheck}\tr.m[x.ID] = ${RT}.Clone(x)\n\treturn nil\n}\n\n`;
-    if (uq.length) {
-      // @unique — как уникальный индекс в Postgres: среди остальных агрегатов вида значение не повторяется
+    if (uq.length || ub.length) {
+      // @unique, @uniqueBy — как уникальный индекс в Postgres: среди остальных агрегатов вида значение не повторяется
       s += `func (r mem${n}Repo) unique(x *${n}) error {\n\tfor id, o := range r.m {\n\t\tif id == x.ID {\n\t\t\tcontinue\n\t\t}\n`;
       for (const u of uq) {
         const F = pascal(u.field), opt = ir.aggregates[n].fields[u.field].optional;
         s += `\t\tif ${opt ? `x.${F} != nil && o.${F} != nil && *x.${F} == *o.${F}` : `x.${F} == o.${F}`} {\n\t\t\treturn Err${u.error}\n\t\t}\n`;
+      }
+      // @uniqueBy: совпали все поля (пустое значение ни с чем не совпадает, как NULL в индексе) и оба подходят под условие
+      for (const u of ub) {
+        const eq = u.fields.map((f: string) => { const F = pascal(f); return ir.aggregates[n].fields[f].optional ? `x.${F} != nil && o.${F} != nil && *x.${F} == *o.${F}` : `x.${F} == o.${F}`; });
+        const when = (v: string) => (u.when ? [`(${cg.translate(u.when, { self: { go: v, type: { k: 'model', name: n } } }).code})`] : []);
+        s += `\t\tif ${[...eq, ...when('x'), ...when('o')].join(' && ')} { // ${u.fields.join(', ')}${u.when ? `, если ${u.when}` : ''}\n\t\t\treturn Err${u.error}\n\t\t}\n`;
       }
       s += `\t}\n\treturn nil\n}\n\n`;
     }

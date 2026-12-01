@@ -5,7 +5,8 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { snake, type SqlKind, type StorageTable } from './storage-ir.ts';
 import { hasNotify } from './cel-go.ts';
-import { isReserved } from './ddl.ts';
+import { isReserved, useRel, uniqueName, checkName, indexName, qid } from './ddl.ts';
+import { sqlCondition } from './sql-filter.ts';
 
 export { snake, type SqlKind };
 export type Column = {
@@ -32,6 +33,8 @@ export type Table = {
   indexes: string[][];          // колонки
   unique?: { columns: string[]; error: string }[];  // @unique: уникальный индекс; нарушение — эта ошибка модели
   noDelete?: true;              // @noDelete: строки не удаляются (триггеры на DELETE и TRUNCATE)
+  // @uniqueBy, @check, @indexBy: объект базы с именем по шаблону; def — что сравнивать при миграции; error — ошибка модели при нарушении
+  extras?: { kind: 'unique' | 'check' | 'index'; name: string; def: string; create: string; drop: string; error?: string }[];
 };
 export type Naming = { tables?: 'plural' | 'singular'; primaryKey?: string; foreignKey?: string; unique?: string; check?: string; index?: string };
 export type Rel = { tables: Table[]; notifications?: true; notificationClass?: true; journal?: true;
@@ -39,6 +42,7 @@ export type Rel = { tables: Table[]; notifications?: true; notificationClass?: t
   audit?: true;                 // created_at, updated_at в каждой таблице (storage.audit)
   versionColumn?: string;       // имя колонки версии (storage.versionColumn), по умолчанию version
   naming?: Naming;              // шаблоны имён (storage.naming) — только заданные
+  onDelete?: 'restrict';        // внешние ключи с явным ON DELETE RESTRICT (storage.onDelete)
   sql?: Record<string, string>; // дополнения на чистом SQL: storage/*.sql (файл -> текст) — то, что модель не выражает
 };   // journal — служебная таблица журнала действий (profile: journal)   // notificationClass — колонка class (@notify class)   // notifications — служебная таблица уведомлений (@notify в модели)
 
@@ -55,6 +59,7 @@ export type Profile = {
     audit?: boolean;            // created_at и updated_at в каждой таблице
     versionColumn?: string;     // имя колонки версии строки (по умолчанию version)
     comments?: boolean;         // COMMENT ON TABLE / COLUMN из @label и описаний модели
+    onDelete?: 'restrict';      // внешние ключи — с явным ON DELETE RESTRICT (по умолчанию — без ON DELETE)
     naming?: Naming;            // имена по регламенту: tables: singular | plural; шаблоны primaryKey, foreignKey, unique, check, index ({table}, {column}, {columns})
     models?: string;            // явные таблицы (SpecScript.Storage), например tsp/storage.tsp
     tables?: Record<string, { table?: string; columns?: Record<string, string>; indexes?: string[][] }>;
@@ -102,6 +107,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
     if (naming[k] !== undefined && !/^[a-z0-9_{}]+$/.test(naming[k]!)) problems.push(`профиль: storage.naming.${k} — шаблон имени: латиница, цифры, _ и {table}, {column}, {columns}`);
   if (st.schema !== undefined && !ident.test(st.schema)) problems.push('профиль: storage.schema — имя схемы БД (латиница, цифры, _)');
   if (st.versionColumn !== undefined && !ident.test(st.versionColumn)) problems.push('профиль: storage.versionColumn — имя колонки (латиница, цифры, _)');
+  if (st.onDelete !== undefined && st.onDelete !== 'restrict') problems.push('профиль: storage.onDelete — restrict (или не задавать)');
   for (const k of ['audit', 'comments'] as const) if (st[k] !== undefined && typeof st[k] !== 'boolean') problems.push(`профиль: storage.${k} — true или false`);
   const tableOf = (agg: string) => ir.storage?.tables.find((t: StorageTable) => t.aggregate === agg)?.name ?? over[agg]?.table ?? (naming.tables === 'singular' ? snake(agg) : plural(snake(agg)));
   // комментарий объекта БД: название (@label) и описание из модели
@@ -200,6 +206,33 @@ export function buildRel(ir: any, profile: Profile): Rel {
       }
     }
   }
+  // @uniqueBy, @check, @indexBy -> объекты базы (имена — по шаблонам профиля)
+  useRel({ tables: [], ...(Object.keys(Object.fromEntries(Object.entries(naming).filter(([k]) => k !== 'tables'))).length ? { naming: Object.fromEntries(Object.entries(naming).filter(([k]) => k !== 'tables')) } : {}) } as Rel);
+  for (const t of tables.filter(x => x.role === 'root')) {
+    const a = ir.aggregates[t.aggregate], extras: NonNullable<Table['extras']> = [];
+    const colOf = (f: string) => {
+      const c = t.columns.find(c => c.path.length === 1 && c.path[0] === f && !c.json);
+      if (!c) problems.push(`${t.aggregate}: поле «${f}» хранится не колонкой таблицы ${t.name} — в ограничении или индексе базы его нет`);
+      return c?.name ?? f;
+    };
+    const cond = (e: string | undefined, what: string) => { try { return e ? sqlCondition(e, t.aggregate, ir, t, what) : undefined; } catch (x: any) { problems.push(x.message); return undefined; } };
+    for (const u of a.uniqueBy ?? []) {
+      const cols = u.fields.map(colOf), where = cond(u.when, '@uniqueBy'), name = uniqueName(t.name, cols) + (where ? '_partial' : '');
+      extras.push({ kind: 'unique', name, def: `${cols.join(',')}|${where ?? ''}`, error: u.error,
+        create: `CREATE UNIQUE INDEX ${name} ON ${t.name} (${cols.map(qid).join(', ')})${where ? ` WHERE ${where}` : ''};`, drop: `DROP INDEX IF EXISTS ${name};` });
+    }
+    for (const c of a.checks ?? []) {
+      const sql = cond(c.expr, '@check'), name = checkName(t.name, snake(c.id).replace(/[^a-z0-9_]+/g, '_'));
+      if (sql) extras.push({ kind: 'check', name, def: sql, create: `ALTER TABLE ${t.name} ADD CONSTRAINT ${name} CHECK (${sql});`, drop: `ALTER TABLE ${t.name} DROP CONSTRAINT ${name};` });
+    }
+    for (const x of a.indexes ?? []) {
+      const cols = x.fields.map((f: any) => ({ name: colOf(f.field), desc: f.desc })), where = cond(x.when, '@indexBy');
+      const name = indexName(t.name, cols.map((c: any) => c.name)) + (where ? '_partial' : '');
+      extras.push({ kind: 'index', name, def: `${cols.map((c: any) => c.name + (c.desc ? ' desc' : '')).join(',')}|${where ?? ''}`,
+        create: `CREATE INDEX ${name} ON ${t.name} (${cols.map((c: any) => qid(c.name) + (c.desc ? ' DESC' : '')).join(', ')})${where ? ` WHERE ${where}` : ''};`, drop: `DROP INDEX IF EXISTS ${name};` });
+    }
+    if (extras.length) t.extras = extras;
+  }
   // имя таблицы — без кавычек во всём SQL: зарезервированное слово (case, user, order — при именах в единственном числе) — задать явно
   for (const t of tables) if (isReserved(t.name)) problems.push(`таблица ${t.name} (${t.aggregate}) — зарезервированное слово Postgres: задайте имя — profile.yaml: storage.tables: { ${t.role === 'root' ? t.aggregate : `${t.aggregate}.${t.field}`}: { table: … } }`);
   const names = tables.map(t => t.name);
@@ -223,5 +256,5 @@ export function buildRel(ir: any, profile: Profile): Rel {
     if (text) sql[f] = text;
   }
   return { tables, ...(st.schema ? { schema: st.schema } : {}), ...(st.audit ? { audit: true as const } : {}), ...(st.versionColumn ? { versionColumn: st.versionColumn } : {}),
-    ...(Object.keys(nm).length ? { naming: nm } : {}), ...(Object.keys(sql).length ? { sql } : {}), ...(notifications ? { notifications: true as const } : {}), ...(notifications && cls ? { notificationClass: true as const } : {}), ...(profile.journal ? { journal: true as const } : {}) };
+    ...(Object.keys(nm).length ? { naming: nm } : {}), ...(st.onDelete ? { onDelete: st.onDelete } : {}), ...(Object.keys(sql).length ? { sql } : {}), ...(notifications ? { notifications: true as const } : {}), ...(notifications && cls ? { notificationClass: true as const } : {}), ...(profile.journal ? { journal: true as const } : {}) };
 }

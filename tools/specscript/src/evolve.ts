@@ -58,7 +58,7 @@ function constraints(rel: Rel): { checks: Named; fks: Named; indexes: Named; uni
   for (const t of rel.tables) {
     for (const c of t.columns) {
       if (c.check) checks.set(checkName(t.name, c.name), { table: t.name, def: checkExpr(c) });
-      if (c.references) fks.set(fkName(t.name, c.name), { table: t.name, def: `${c.name}->${c.references}` });
+      if (c.references) fks.set(fkName(t.name, c.name), { table: t.name, def: `${c.name}->${c.references}${rel.onDelete ?? ''}` });
     }
     for (const ix of t.indexes) indexes.set(indexName(t.name, ix), { table: t.name, def: ix.join(',') });
     for (const u of t.unique ?? []) uniques.set(uniqueName(t.name, u.columns), { table: t.name, def: u.columns.join(',') });
@@ -145,6 +145,14 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
       if ((d.allowDelete ?? []).includes(t.aggregate)) { used.add(`allowDelete:${t.aggregate}`); B.drop.push(noDeleteOff(ot.name)); }
       else problems.push(`${t.aggregate}: снят @noDelete — записи таблицы ${t.name} снова можно будет удалять; если так и нужно → allowDelete: [${t.aggregate}]`);
     }
+  }
+
+  // @uniqueBy, @check, @indexBy: объект с тем же именем и определением остаётся; иначе — снять старый, создать новый
+  {
+    const all = (r: Rel) => new Map(r.tables.flatMap(t => (t.extras ?? []).map(x => [x.name, x] as const)));
+    const ox = all(o), nx = all(cur);
+    for (const [n, x] of ox) if (nx.get(n)?.def !== x.def && curBy.has(tableKey(o.tables.find(t => t.extras?.includes(x))!))) B.drop.push(x.drop);
+    for (const [n, x] of nx) if (ox.get(n)?.def !== x.def) B.add2.push(x.create);
   }
 
   // 1. снять ограничения и индексы, которых в новой модели нет или они другие (по старым SQL-именам)

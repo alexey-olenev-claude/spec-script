@@ -175,6 +175,12 @@ function uniqueError(world: World, created: Created[]): string | undefined {
     const vals = all.map(x => x[u.field]).filter(v => v !== undefined && v !== null);
     if (new Set(vals.map(v => JSON.stringify(v))).size !== vals.length) return u.error;
   }
+  // @uniqueBy: набор полей не повторяется среди подходящих под условие (пустое значение ни с чем не совпадает)
+  for (const [t, a] of Object.entries(ir.aggregates)) for (const u of (a as any).uniqueBy ?? []) {
+    const all = [...Object.values(world[t] ?? {}), ...created.filter(c => c.type === t).map(c => c.state)]
+      .filter(x => u.fields.every((f: string) => x[f] !== undefined && x[f] !== null) && (!u.when || cel(u.when, { self: withDerived(a, x) })));
+    if (new Set(all.map(x => JSON.stringify(u.fields.map((f: string) => x[f])))).size !== all.length) return u.error;
+  }
 }
 
 // связи команды, на которые ссылаются её выражения

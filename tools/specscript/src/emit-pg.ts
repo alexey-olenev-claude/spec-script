@@ -185,7 +185,8 @@ for (const t of roots) {
 {
   const cases = roots.flatMap(t => [
     `\tcase ${q(pkName(t.name))}:\n\t\treturn specrt.ErrAlreadyExists`,
-    ...(t.unique ?? []).map(u => `\tcase ${q(uniqueName(t.name, u.columns))}:\n\t\treturn domain.Err${u.error}`)]);
+    ...(t.unique ?? []).map(u => `\tcase ${q(uniqueName(t.name, u.columns))}:\n\t\treturn domain.Err${u.error}`),
+    ...(t.extras ?? []).filter(x => x.kind === 'unique').map(x => `\tcase ${q(x.name)}:\n\t\treturn domain.Err${x.error}`)]);
   st += `// pgErr: нарушение уникального индекса (23505) — доменная ошибка: id занят или @unique.\nfunc pgErr(err error) error {\n\tvar pe *pgconn.PgError\n\tif !errors.As(err, &pe) || pe.Code != "23505" {\n\t\treturn err\n\t}\n\tswitch pe.ConstraintName {\n${cases.join('\n')}\n\t}\n\treturn err\n}\n\n`;
 }
 st += `type outbox struct{ tx pgx.Tx }\n\nfunc (o outbox) Add(ctx context.Context, events []specrt.Event) error {\n\tfor _, e := range events {\n\t\tdata, err := json.Marshal(e.Data)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t\tif _, err := o.tx.Exec(ctx, "INSERT INTO outbox (name, aggregate, aggregate_id, data) VALUES ($1, $2, $3, $4)", e.Name, e.Aggregate, e.ID, data); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn nil\n}\n\n`;

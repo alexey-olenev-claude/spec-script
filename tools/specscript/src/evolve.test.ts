@@ -310,3 +310,15 @@ test('SQL-дополнения (storage/*.sql): новый и изменённы
   problem(planSchema(a, base, {}).problems, 'drop: [storage/10_views.sql]');
   assert.deepEqual(planSchema(a, base, { drop: ['storage/10_views.sql'], sql: ['DROP VIEW v;'] }), { sql: ['DROP VIEW v;'], problems: [] });
 });
+
+test('@uniqueBy, @check, @indexBy и ON DELETE: создать, заменить при изменении, снять', () => {
+  const x = (def: string) => ({ kind: 'unique' as const, name: 'uidx_invoices_a_b_partial', def, error: 'Dup',
+    create: `CREATE UNIQUE INDEX uidx_invoices_a_b_partial ON invoices (a, b) WHERE ${def};`, drop: 'DROP INDEX IF EXISTS uidx_invoices_a_b_partial;' });
+  const a = change(r => { table(r, 'invoices').extras = [x("status = 'Draft'")]; });
+  const b = change(r => { table(r, 'invoices').extras = [x("status <> 'Paid'")]; });
+  assert.deepEqual(planSchema(base, a, {}).sql, [a.tables.find(t => t.name === 'invoices')!.extras![0].create]);
+  assert.deepEqual(planSchema(a, b, {}).sql, ['DROP INDEX IF EXISTS uidx_invoices_a_b_partial;', b.tables.find(t => t.name === 'invoices')!.extras![0].create]);
+  assert.deepEqual(planSchema(a, base, {}).sql, ['DROP INDEX IF EXISTS uidx_invoices_a_b_partial;']);
+  const fk = planSchema(base, change(r => { r.onDelete = 'restrict'; }), {});
+  assert.ok(fk.sql.some(s => s.includes('DROP CONSTRAINT')) && fk.sql.some(s => s.includes('ON DELETE RESTRICT')), fk.sql.join('\n'));
+});

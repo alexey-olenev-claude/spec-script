@@ -18,11 +18,13 @@ export const sqlType = (c: Column) => (c.kind === 'int' ? 'integer' : c.kind);
 // Шаблоны имён: {table}, {column}, {columns} (через _). По умолчанию — прежние имена инструментов.
 export const NAMING = { primaryKey: '{table}_pkey', foreignKey: '{table}_{column}_fk', unique: '{table}_{columns}_key',
   check: '{table}_{column}_check', index: '{table}_{columns}_idx' };
-let N = { ...NAMING }, VERSION = 'version', AUDIT = false;
+let N = { ...NAMING }, VERSION = 'version', AUDIT = false, ON_DELETE = '';
 export function useRel(rel: Rel | undefined) {
   N = { ...NAMING, ...(rel?.naming ?? {}) }; VERSION = rel?.versionColumn ?? 'version'; AUDIT = !!rel?.audit;
+  ON_DELETE = rel?.onDelete === 'restrict' ? ' ON DELETE RESTRICT' : '';
 }
 export const versionColumn = () => VERSION;
+export const onDelete = () => ON_DELETE;
 const tpl = (t: string, table: string, cols: string[]) => t.replaceAll('{table}', table).replaceAll('{columns}', cols.join('_')).replaceAll('{column}', cols[0] ?? '');
 export const pkName = (t: string) => tpl(N.primaryKey, t, []);
 export const checkName = (t: string, c: string) => tpl(N.check, t, [c]);
@@ -75,7 +77,7 @@ export function commentsSQL(t: Table): string[] {
 
 export const createIndex = (t: string, cols: string[]) => `CREATE INDEX ${indexName(t, cols)} ON ${t} (${cols.map(qid).join(', ')});`;
 export const addFK = (t: string, c: Column) =>
-  `ALTER TABLE ${t} ADD CONSTRAINT ${fkName(t, c.name)} FOREIGN KEY (${qid(c.name)}) REFERENCES ${c.references}(id) DEFERRABLE INITIALLY DEFERRED;`;
+  `ALTER TABLE ${t} ADD CONSTRAINT ${fkName(t, c.name)} FOREIGN KEY (${qid(c.name)}) REFERENCES ${c.references}(id)${ON_DELETE} DEFERRABLE INITIALLY DEFERRED;`;
 
 export const OUTBOX = `CREATE TABLE outbox (\n  id bigserial PRIMARY KEY,\n  name text NOT NULL,\n  aggregate text NOT NULL,\n  aggregate_id text NOT NULL,\n  data jsonb NOT NULL,\n  created_at timestamptz NOT NULL DEFAULT now()\n);`;
 
@@ -116,6 +118,7 @@ export function schemaSQL(rel: Rel): string {
     sql += createTable(rel, t) + '\n';
     for (const ix of t.indexes) sql += createIndex(t.name, ix) + '\n';
     for (const u of t.unique ?? []) sql += createUnique(t.name, u.columns) + '\n';
+    for (const x of t.extras ?? []) sql += x.create + '\n';
     for (const c of t.columns) if (c.references) fks.push(addFK(t.name, c));
     sql += '\n';
   }

@@ -75,6 +75,21 @@ export function createTable(rel: Rel, t: Table): string {
     for (const c of t.columns) lines.push(t.key === 'number' && !t.manualKey && c.name === 'id' ? IDENTITY(t.name) : colDDL(t.name, c, (!t.key || !!t.manualKey) && c.name === (t.pk ?? 'id')));
     lines.push(`${VERSION} bigint NOT NULL DEFAULT 0`);
     if (AUDIT) lines.push(...AUDIT_COLS);
+  } else if (t.role === 'member') {
+    // член агрегата: своя строка (на неё ссылаются роли), пара «агрегат + кто» не повторяется
+    const root = rootOf(rel, t), who = t.columns[0].name;
+    lines.push(IDENTITY(t.name), `${t.parentColumn} ${root.key ? 'bigint' : 'text'} NOT NULL REFERENCES ${root.name}(${root.pk ?? 'id'}) ON DELETE CASCADE`);
+    for (const c of t.columns) lines.push(colDDL(t.name, c));
+    if (AUDIT) lines.push(...AUDIT_COLS);
+    lines.push(`CONSTRAINT ${uniqueName(t.name, [t.parentColumn!, who])} UNIQUE (${t.parentColumn}, ${qid(who)})`);
+  } else if (t.role === 'memberRole') {
+    // роли члена: роль у члена — один раз; pos — порядок в списке (storage...members.roles.pos)
+    const member = rel.tables.find(x => x.role === 'member' && x.aggregate === t.aggregate)!;
+    lines.push(`${t.parentColumn} bigint NOT NULL REFERENCES ${member.name}(id) ON DELETE CASCADE`);
+    for (const c of t.columns) lines.push(colDDL(t.name, c));
+    if (member.members?.pos) lines.push('pos integer NOT NULL');
+    if (AUDIT) lines.push(...AUDIT_COLS);
+    lines.push(`${pkName(t.name) === `${t.name}_pkey` ? '' : `CONSTRAINT ${pkName(t.name)} `}PRIMARY KEY (${t.parentColumn}, ${qid(t.columns[0].name)})`);
   } else {
     const root = rootOf(rel, t);
     lines.push(`${t.parentColumn} ${root.key ? 'bigint' : 'text'} NOT NULL REFERENCES ${root.name}(${root.pk ?? 'id'}) ON DELETE CASCADE`, `pos integer NOT NULL`);
@@ -91,7 +106,10 @@ export const commentOnTable = (t: string, text: string) => `COMMENT ON TABLE ${t
 export const commentOnColumn = (t: string, c: string, text: string) => `COMMENT ON COLUMN ${t}.${qid(c)} IS ${lit(text)};`;
 export function serviceComments(t: Table): [string, string][] {
   if (!t.comment) return [];
-  return [...(t.role === 'root' ? [[VERSION, 'номер изменения строки (оптимистичная блокировка)']] : [[t.parentColumn!, 'агрегат, которому принадлежит строка списка'], ['pos', 'порядок в списке']]),
+  return [...(t.role === 'root' ? [[VERSION, 'номер изменения строки (оптимистичная блокировка)']]
+    : t.role === 'member' ? [['id', 'номер члена'], [t.parentColumn!, 'агрегат, членом которого является']]
+    : t.role === 'memberRole' ? [[t.parentColumn!, 'член']]
+    : [[t.parentColumn!, 'агрегат, которому принадлежит строка списка'], ['pos', 'порядок в списке']]),
     ...(AUDIT ? [['created_at', 'когда строка создана'], ['updated_at', 'когда строка изменена']] : [])] as [string, string][];
 }
 export function commentsSQL(t: Table): string[] {

@@ -48,18 +48,35 @@ if (profile.storage?.kind === 'postgres') {
   const er = ['```mermaid', 'erDiagram'];
   for (const t of rel.tables) {
     if (t.role === 'list') er.push(`  ${rootName(t)} ||--o{ ${t.name} : "${L(`${t.aggregate}.${t.field}`, t.field!)}"`);
+    if (t.role === 'member') er.push(`  ${rootName(t)} ||--o{ ${t.name} : "члены"`);
+    if (t.role === 'memberRole') er.push(`  ${memberName(t)} ||--o{ ${t.name} : "роли"`);
     for (const c of t.columns) if (c.references) er.push(`  ${c.references} ${c.nullable ? '|o' : '||'}--o{ ${t.name} : "${c.name}"`);
   }
-  for (const t of rel.tables) er.push(`  ${t.name} {`, ...[...(t.role === 'list' ? [`text ${t.parentColumn} FK`, 'integer pos'] : []),
+  for (const t of rel.tables) er.push(`  ${t.name} {`, ...[...(t.role === 'list' ? [`text ${t.parentColumn} FK`, 'integer pos'] : t.role === 'member' ? ['bigint id PK', `text ${t.parentColumn} FK`] : t.role === 'memberRole' ? [`bigint ${t.parentColumn} FK`] : []),
     ...t.columns.map(c => `${sqlType(c)} ${c.name}${c.name === 'id' && t.role === 'root' ? ' PK' : c.references ? ' FK' : ''}`)].map(x => `    ${x}`), '  }');
   er.push('```');
+  function memberName(t: Table) { return rel.tables.find(r => r.role === 'member' && r.aggregate === t.aggregate)!.name; }
   function rootName(t: Table) { return rel.tables.find(r => r.role === 'root' && r.aggregate === t.aggregate)!.name; }
 
   rel.tables.forEach((t, i) => {
     const n = `${i + 1}`;
-    const what = t.role === 'root' ? `${aggL(t)} — ${code(t.aggregate)}` : `${aggL(t)}: список «${L(`${t.aggregate}.${t.field}`, t.field!)}» — ${code(`${t.aggregate}.${t.field}`)}`;
+    const mf = (x: Table) => Object.entries(rel.tables.find(r => r.role === 'member' && r.aggregate === x.aggregate)!.members!.fields);
+    const what = t.role === 'root' ? `${aggL(t)} — ${code(t.aggregate)}`
+      : t.role === 'member' ? `${aggL(t)}: члены — списки ${mf(t).map(([f]) => `«${L(`${t.aggregate}.${f}`, f)}»`).join(', ')}`
+      : t.role === 'memberRole' ? `${aggL(t)}: роли членов` : `${aggL(t)}: список «${L(`${t.aggregate}.${t.field}`, t.field!)}» — ${code(`${t.aggregate}.${t.field}`)}`;
     toc.push(`- [${n}. ${t.name}](#t-${t.name}) — ${what}`);
     body.push(`<a id="t-${t.name}"></a>\n\n## ${n}. ${code(t.name)} — ${what}`);
+    if (t.role === 'member' || t.role === 'memberRole') {
+      const fields = mf(t), m = rel.tables.find(r => r.role === 'member' && r.aggregate === t.aggregate)!;
+      body.push(t.role === 'member'
+        ? `Строка — член агрегата ([${rootName(t)}](#t-${rootName(t)})): пара «агрегат + ${code(m.members!.memberColumn)}» не повторяется. Член без ролей удаляется.`
+        : `Строка — роль члена ([${memberName(t)}](#t-${memberName(t)})); роль у члена — один раз${m.members!.pos ? ', `pos` — порядок в списке' : ''}. Список модели — члены с этой ролью: ${fields.map(([f, c]) => `${code(c)} — «${L(`${t.aggregate}.${f}`, f)}»`).join(', ')}.`);
+      body.push(['| Колонка | Тип | Пусто | Поле модели | Ограничения |', '| --- | --- | --- | --- | --- |',
+        ...(t.role === 'member' ? ['| `id` | bigint | нет | — | **первичный ключ** |', `| ${code(t.parentColumn!)} | ${m.parentColumn ? 'ссылка' : ''} | нет | — | ссылка → [${rootName(t)}](#t-${rootName(t)}), удаление каскадом |`]
+          : [`| ${code(t.parentColumn!)} | bigint | нет | — | ссылка → [${memberName(t)}](#t-${memberName(t)}), удаление каскадом |`]),
+        ...t.columns.map(c => `| ${code(c.name)} | ${typeOf(c)} | нет | ${t.role === 'member' ? 'элемент списков' : 'какой список'} | ${cell(rules(t, c))} |`)].join('\n'));
+      return;
+    }
     body.push(t.role === 'root'
       ? `Строка — один агрегат «${aggL(t)}» ([в модели](model.md#${t.aggregate.toLowerCase()})). \`version\` — версия для оптимистической блокировки (ETag в API).`
       : `Строка — элемент списка, по порядку \`pos\`; удаляется вместе с агрегатом ([${rootName(t)}](#t-${rootName(t)})).`);

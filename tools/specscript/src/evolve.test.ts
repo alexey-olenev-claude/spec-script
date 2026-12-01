@@ -322,3 +322,28 @@ test('@uniqueBy, @check, @indexBy и ON DELETE: создать, заменить
   const fk = planSchema(base, change(r => { r.onDelete = 'restrict'; }), {});
   assert.ok(fk.sql.some(s => s.includes('DROP CONSTRAINT')) && fk.sql.some(s => s.includes('ON DELETE RESTRICT')), fk.sql.join('\n'));
 });
+
+test('списки -> членство: строки переносятся, прежние таблицы удаляются; поле, убранное из членства, — по решению', () => {
+  const list = (field: string, name: string): any => ({ name, aggregate: 'Invoice', role: 'list', field, parentColumn: 'invoice_id', indexes: [],
+    elem: { scalar: 'text' }, columns: [{ name: 'value', path: [], nullable: false, kind: 'text' }] });
+  const withLists = change(r => { r.tables.push(list('watcherIds', 'invoice_watcher'), list('ownerIds', 'invoice_owner')); });
+  const withMembers = change(r => {
+    r.tables.push({ name: 'invoice_member', aggregate: 'Invoice', role: 'member', field: '#members', parentColumn: 'invoice_id', indexes: [],
+      members: { fields: { watcherIds: 'Watcher', ownerIds: 'Owner' }, memberColumn: 'employee_id', roleTable: 'member_role', roleColumn: 'role_code' },
+      columns: [{ name: 'employee_id', path: [], nullable: false, kind: 'text' }] } as any);
+    r.tables.push({ name: 'member_role', aggregate: 'Invoice', role: 'memberRole', field: '#members.roles', parentColumn: 'invoice_member_id', indexes: [],
+      columns: [{ name: 'role_code', path: [], nullable: false, kind: 'text' }] } as any);
+  });
+  const p = planSchema(withLists, withMembers, {});
+  assert.deepEqual(p.problems, []);
+  const sql = p.sql.join('\n');
+  for (const s of ['CREATE TABLE invoice_member', 'CREATE TABLE member_role', "SELECT m.id, 'Watcher' FROM invoice_watcher l", 'DROP TABLE invoice_owner;'])
+    assert.ok(sql.includes(s), `нет «${s}» в\n${sql}`);
+  assert.ok(sql.indexOf('INSERT INTO invoice_member') < sql.indexOf('DROP TABLE invoice_watcher'), 'перенос — до удаления');
+  // поле ушло из членства
+  const fewer = structuredClone(withMembers);
+  (fewer.tables.find(t => t.role === 'member') as any).members.fields = { ownerIds: 'Owner' };
+  fewer.tables.push(list('watcherIds', 'invoice_watcher'));
+  problem(planSchema(withMembers, fewer, {}).problems, 'drop: [Invoice.members.watcherIds]');
+  assert.ok(planSchema(withMembers, fewer, { drop: ['Invoice.members.watcherIds'] }).sql.some(s => s.includes("DELETE FROM member_role WHERE role_code = 'Watcher'")));
+});

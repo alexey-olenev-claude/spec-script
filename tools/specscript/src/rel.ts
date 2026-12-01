@@ -29,8 +29,10 @@ export type Table = {
   name: string;
   comment?: string;             // COMMENT ON TABLE (storage.comments)
   aggregate: string;
-  role: 'root' | 'list';
-  field?: string;               // для list: поле-список агрегата
+  // member — членство (несколько полей-списков в одной паре таблиц, storage.tables.<Агрегат>.members): строка — член агрегата;
+  // memberRole — роли члена: какой список его содержит
+  role: 'root' | 'list' | 'member' | 'memberRole';
+  field?: string;               // для list: поле-список агрегата; для member / memberRole — #members, #members.roles
   elem?: { model?: string; scalar?: SqlKind; enum?: string };  // элемент списка
   parentColumn?: string;        // для list: колонка со ссылкой на корень
   columns: Column[];            // без служебных (version, parent, pos)
@@ -42,8 +44,15 @@ export type Table = {
   manualKey?: true;             // числовой ключ задаёт модель, не база: производственный календарь — год (колонка year, без identity)
   key?: 'number' | 'uuid';      // storage.keys: bigint — id агрегата: само число (первичный ключ) или UUID в external_uuid рядом с числовым ключом
   // @uniqueBy, @check, @indexBy: объект базы с именем по шаблону; def — что сравнивать при миграции; error — ошибка модели при нарушении
+  // member: поля-списки агрегата -> код роли; memberColumn — кто член; roleTable, roleColumn — таблица ролей; pos — порядок в списке
+  members?: { fields: Record<string, string>; memberColumn: string; roleTable: string; roleColumn: string; pos?: true };
   extras?: { kind: 'unique' | 'check' | 'index' | 'sequence' | 'seed'; name: string; def: string; create: string; drop: string; error?: string }[];
 };
+// Несколько полей-списков агрегата — в одной паре связующих таблиц (членство и роли), модель и сценарии не меняются:
+// members: { table: project_member, column: employee_id, roles: { table: member_role, column: role_code, ref: dict_role, pos: true },
+//            fields: { expertIds: Expert, headIds: Head } }
+export type MembersProfile = { table: string; column: string; fields: Record<string, string>;
+  roles: { table: string; column?: string; ref?: string; pos?: boolean } };
 export type Naming = { tables?: 'plural' | 'singular'; primaryKey?: string; foreignKey?: string; unique?: string; uniqueIndex?: string; check?: string; index?: string };
 export type Rel = { tables: Table[]; notificationsTable?: string; notifications?: true; notificationClass?: true; journal?: true;
   schema?: string;              // схема БД (storage.schema): объекты — в ней, подключение — с search_path
@@ -75,7 +84,7 @@ export type Profile = {
                                 // (у агрегата с @externalId — UUIDv7 в колонке external_uuid)
     naming?: Naming;            // имена по регламенту: tables: singular | plural; шаблоны primaryKey, foreignKey, unique, check, index ({table}, {column}, {columns})
     models?: string;            // явные таблицы (SpecScript.Storage), например tsp/storage.tsp
-    tables?: Record<string, { table?: string; columns?: Record<string, string>; indexes?: string[][] }>;
+    tables?: Record<string, { table?: string; columns?: Record<string, string>; indexes?: string[][]; members?: MembersProfile }>;
   };
   events?: {
     delivery?: 'outbox';
@@ -169,6 +178,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
     const a = ir.aggregates[agg];
     if (!a) problems.push(`профиль: нет агрегата ${agg}`);
     else if (f && a.fields[f]?.type !== 'list') problems.push(`профиль: ${k} — не список`);
+    if (over[k].members && f) problems.push(`профиль: ${k}.members — членство задаётся у агрегата (storage.tables.${agg}.members)`);
     for (const c of Object.keys(over[k].columns ?? {}))
       if (a && !(f ? ir.types[a.fields[f]?.of?.model]?.[c] : a.fields[c])) problems.push(`профиль: ${k}.columns.${c} — нет такого поля`);
   }
@@ -250,8 +260,10 @@ export function buildRel(ir: any, profile: Profile): Rel {
     tables.push({ name: x?.name ?? tableOf(agg), ...(st.comments ? { comment: about(agg, agg) } : {}), aggregate: agg, role: 'root', ...(ownKey(agg)?.kind === 'text' ? { pk: cols.find(c => c.path.join('.') === 'id')!.name }
       : ownKey(agg) ? { key: 'number' as const, manualKey: true as const, pk: cols.find(c => c.path.join('.') === 'id')!.name } : KEYS ? { key: keyOf(agg) } : {}), columns: cols, indexes, ...(unique.length ? { unique } : {}), ...(a.noDelete ? { noDelete: true as const } : {}) });
 
+    // членство: поля-списки — в паре таблиц «член + роли», а не по таблице на поле
+    const mp: MembersProfile | undefined = o.members, memberFields = new Set(Object.keys(mp?.fields ?? {}));
     for (const [fname, f] of Object.entries<any>(a.fields)) {
-      if (f.type !== 'list' || cols.some(c => c.json && c.path[0] === fname)) continue;
+      if (f.type !== 'list' || cols.some(c => c.json && c.path[0] === fname) || memberFields.has(fname)) continue;
       const lo = over[`${agg}.${fname}`] ?? {};
       const name = lo.table ?? `${snake(agg)}_${snake(fname)}`;
       const parentColumn = `${snake(agg)}_id`;
@@ -273,6 +285,35 @@ export function buildRel(ir: any, profile: Profile): Rel {
           columns: [{ name: 'value', path: [], nullable: false, ...s, ...(st.comments ? { comment: about(`${agg}.${fname}`, fname) } : {}) }], indexes: back || s.references ? [['value']] : [],
           ...(st.comments ? { comment: `${ir.labels?.[agg] ?? agg}: ${ir.labels?.[`${agg}.${fname}`] ?? fname}` } : {}) });
       }
+    }
+    if (mp) {
+      const where = `профиль: storage.tables.${agg}.members`;
+      const bad = (m: string) => problems.push(`${where}${m}`);
+      if (x) bad(` — агрегат описан явно (${x.model}): членство с явной таблицей не поддержано`);
+      if (!mp.table || !/^[a-z][a-z0-9_]*$/.test(mp.table)) bad('.table — имя таблицы членства (латиница в нижнем регистре)');
+      if (!mp.column || !/^[a-z][a-z0-9_]*$/.test(mp.column)) bad('.column — колонка «кто член», например employee_id');
+      if (!mp.roles?.table || !/^[a-z][a-z0-9_]*$/.test(mp.roles.table)) bad('.roles.table — имя таблицы ролей');
+      if (mp.roles?.column !== undefined && !/^[a-z][a-z0-9_]*$/.test(mp.roles.column)) bad('.roles.column — колонка кода роли');
+      if (mp.roles?.pos !== undefined && typeof mp.roles.pos !== 'boolean') bad('.roles.pos — true или false');
+      if (!Object.keys(mp.fields ?? {}).length) bad('.fields — поля-списки и коды ролей: { expertIds: Expert }');
+      const codes = Object.values(mp.fields ?? {});
+      for (const [fname, code] of Object.entries(mp.fields ?? {})) {
+        const f = a.fields[fname], el = f?.of;
+        if (!f) bad(`.fields.${fname} — у ${agg} нет такого поля`);
+        else if (f.type !== 'list' || !(el.type === 'string' || (String(el.type).startsWith('ref:') && ownKey(el.type.slice(4))?.kind !== 'number' && !(KEYS && !ownKey(el.type.slice(4))))))
+          bad(`.fields.${fname} — в членстве хранятся списки id-строк (string[] или @refs на агрегат со строковым id)`);
+        if (typeof code !== 'string' || !code) bad(`.fields.${fname} — код роли: строка`);
+        else if (codes.indexOf(code) !== codes.lastIndexOf(code)) bad(`.fields.${fname} — код роли «${code}» у двух полей`);
+      }
+      const parentColumn = `${snake(agg)}_id`, roleColumn = mp.roles?.column ?? 'role_code';
+      const label = ir.labels?.[agg] ?? agg;
+      tables.push({ name: mp.table, aggregate: agg, role: 'member', field: '#members', parentColumn, indexes: [],
+        members: { fields: mp.fields, memberColumn: mp.column, roleTable: mp.roles?.table, roleColumn, ...(mp.roles?.pos ? { pos: true as const } : {}) },
+        columns: [{ name: mp.column, path: [], nullable: false, kind: 'text', ...(st.comments ? { comment: 'кто член' } : {}) }],
+        ...(st.comments ? { comment: `${label}: члены (${Object.keys(mp.fields ?? {}).map(f => ir.labels?.[`${agg}.${f}`] ?? f).join(', ')})` } : {}) });
+      tables.push({ name: mp.roles?.table, aggregate: agg, role: 'memberRole', field: '#members.roles', parentColumn: `${mp.table}_id`, indexes: [],
+        columns: [{ name: roleColumn, path: [], nullable: false, kind: 'text', ...(st.comments ? { comment: `роль: ${codes.join(', ')}` } : {}) }],
+        ...(st.comments ? { comment: `${label}: роли членов` } : {}) });
     }
   }
   // @uniqueBy, @check, @indexBy -> объекты базы (имена — по шаблонам профиля)
@@ -323,6 +364,17 @@ export function buildRel(ir: any, profile: Profile): Rel {
     for (const n of new Set(taken.filter((n, i) => taken.indexOf(n) !== i))) problems.push(`${t.aggregate}: два индекса или ограничения с именем ${n} — уберите повтор (@indexBy, @uniqueBy, @unique, profile: indexes) или разведите имена шаблонами storage.naming`);
     if (extras.length) t.extras = extras;
   }
+  // роли членства: ссылка на справочник ролей (агрегат или таблица) и его коды
+  for (const t of tables.filter(x => x.role === 'memberRole')) {
+    const mp = over[t.aggregate].members!, ref = mp.roles?.ref;
+    if (!ref) continue;
+    const target = tables.find(x => x.role === 'root' && (x.aggregate === ref || x.name === ref));
+    if (!target) { problems.push(`профиль: storage.tables.${t.aggregate}.members.roles.ref «${ref}» — нет такого агрегата или таблицы`); continue; }
+    Object.assign(t.columns[0], { references: target.name, referencesColumn: target.pk ?? 'id' });
+    const values: string[] | undefined = ir.aggregates[target.aggregate].dictionary?.values?.map((v: any) => v.id);
+    for (const [f, code] of Object.entries(mp.fields ?? {})) if (values && !values.includes(code))
+      problems.push(`профиль: storage.tables.${t.aggregate}.members.fields.${f} — кода «${code}» нет в справочнике ${target.aggregate} (${values.join(', ')})`);
+  }
   // имя таблицы — без кавычек во всём SQL: зарезервированное слово (case, user, order — при именах в единственном числе) — задать явно
   for (const t of tables) if (isReserved(t.name)) problems.push(`таблица ${t.name} (${t.aggregate}) — зарезервированное слово Postgres: задайте имя — profile.yaml: storage.tables: { ${t.role === 'root' ? t.aggregate : `${t.aggregate}.${t.field}`}: { table: … } }`);
   const names = tables.map(t => t.name);
@@ -340,7 +392,6 @@ export function buildRel(ir: any, profile: Profile): Rel {
   const sql: Record<string, string> = {};
   if (existsSync('storage')) for (const f of readdirSync('storage').filter(f => f.endsWith('.sql')).sort()) {
     const text = readFileSync(`storage/${f}`, 'utf8').trim();
-    if (text.includes('`')) throw new Error(`storage/${f}: обратная кавычка не поддержана`);
     const made = [...text.replace(/--.*$/gm, '').matchAll(/\bCREATE\s+(?:UNLOGGED\s+)?TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+"?([a-z_][a-z0-9_]*)"?/gi)].map(m => m[1].toLowerCase());
     const clash = made.filter(t => tables.some(x => x.name === t) || ['outbox', 'notifications', 'notification', 'journal', 'schema_migrations'].includes(t));
     if (clash.length) throw new Error(`storage/${f}: таблица ${clash.join(', ')} — из модели или служебная: SQL-дополнения её не создают (только дополняют)`);

@@ -39,6 +39,8 @@ const goName = (col: string) => col.split('_').map(p => (p === 'id' ? 'ID' : p[0
 const plural = goPlural;
 const roots = rel.tables.filter(t => t.role === 'root');
 const listsOf = (agg: string) => rel.tables.filter(t => t.role === 'list' && t.aggregate === agg);
+// членство: поля-списки агрегата в паре таблиц «член + роли»
+const memberOf = (agg: string) => rel.tables.find(t => t.role === 'member' && t.aggregate === agg);
 // колонки, которые читает и пишет код (без заполняемых базой — @dbDefault)
 const mapped = (t: Table) => t.columns.filter(c => c.default === undefined);
 const rowType = (t: Table) => (t.role === 'root' ? `${t.aggregate}Row` : `${t.aggregate}${pascal(t.field!)}Row`);
@@ -71,7 +73,8 @@ for (const t of rel.tables) for (const c of t.columns)
 
 const hasDate = rel.tables.some(t => mapped(t).some(c => c.kind === 'date'));
 let rows = `package pg\n\nimport (\n${hasDate ? '\t"time"\n\n' : ''}\t"${MOD}/domain"\n)\n\n`;
-for (const t of rel.tables) {
+// строки Go — у корня и списков; членство читается и пишется отдельно (membersGo)
+for (const t of rel.tables.filter(x => x.role === 'root' || x.role === 'list')) {
   const fields = [
     ...(t.role === 'list' ? [`\t${goName(t.parentColumn!)} string`, `\tPos int32`] : []),
     ...mapped(t).map(c => `\t${goName(c.name)} ${rowGo(c)}`),
@@ -106,8 +109,46 @@ for (const t of roots) {
 function lowerFirst(s: string) { return s[0].toLowerCase() + s.slice(1); }
 
 // ---------- хранилище ----------
+const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
+// id агрегата по колонке-ссылке на его корень (m.project_id): как его видит домен
+const memberParentRd = (root: Table, alias: string) => { const col = `${alias}.${memberOf(root.aggregate)!.parentColumn}`;
+  return root.key === 'uuid' ? `(SELECT k.external_uuid::text FROM ${root.name} k WHERE k.id = ${col})` : root.key ? `${col}::text` : col; };
+// Членство (storage.tables.<Агрегат>.members): поля-списки агрегата — строки «член + роль».
+// Чтение — одним запросом, по ролям; запись — разницей: новые члены и роли добавляются, лишние роли снимаются,
+// член без ролей удаляется. Строка члена (и её id) живёт, пока у него есть хоть одна роль.
+function membersGo(root: Table, mt: Table): string {
+  const A = root.aggregate, R = `${lowerFirst(A)}Repo`, m = mt.members!, rt = m.roleTable, P = mt.parentColumn!;
+  const who = qid(m.memberColumn), role = qid(m.roleColumn), rp = qid(`${mt.name}_id`);
+  const fields = Object.entries(m.fields);
+  let o = `// loadMembers: ${fields.map(([f]) => f).join(', ')} — из ${mt.name} и ${rt}.\nfunc (r ${R}) loadMembers(ctx context.Context, id string, x *domain.${A}) error {\n`;
+  o += `\t${fields.map(([f]) => `x.${pascal(f)}`).join(', ')} = ${fields.map(() => '[]string{}').join(', ')}\n`;
+  o += `\trows, err := r.t.tx.Query(ctx, ${q(`SELECT m.${who}, r.${role} FROM ${mt.name} m JOIN ${rt} r ON r.${rp} = m.id WHERE m.${P} = ${parentArg(mt, 1)} ORDER BY ${m.pos ? 'r.pos, ' : ''}m.id`)}, id)\n`;
+  o += `\tif err != nil {\n\t\treturn err\n\t}\n\tdefer rows.Close()\n\tfor rows.Next() {\n\t\tvar who, role string\n\t\tif err := rows.Scan(&who, &role); err != nil {\n\t\t\treturn err\n\t\t}\n\t\tswitch role {\n`;
+  for (const [f, code] of fields) o += `\t\tcase ${q(code)}:\n\t\t\tx.${pascal(f)} = append(x.${pascal(f)}, who)\n`;
+  o += `\t\t}\n\t}\n\treturn rows.Err()\n}\n\n`;
+  // запись: пары «кто — роль» (повтор в списке не хранится)
+  const P1 = parentWr(mt, 1), pos = !!m.pos;
+  const touch = TOUCH;
+  const sql = [
+    `INSERT INTO ${mt.name} (${P}, ${who}) SELECT ${P1}, w FROM unnest($2::text[]) AS w ON CONFLICT (${P}, ${who}) DO NOTHING`,
+    `DELETE FROM ${rt} r USING ${mt.name} m WHERE r.${rp} = m.id AND m.${P} = ${P1} AND NOT EXISTS (SELECT 1 FROM unnest($2::text[], $3::text[]) AS w(who, role) WHERE w.who = m.${who} AND w.role = r.${role})`,
+    `INSERT INTO ${rt} (${rp}, ${role}${pos ? ', pos' : ''}) SELECT m.id, w.role${pos ? ', w.pos' : ''} FROM unnest($2::text[], $3::text[]${pos ? ', $4::int[]' : ''}) AS w(who, role${pos ? ', pos' : ''}) JOIN ${mt.name} m ON m.${P} = ${P1} AND m.${who} = w.who`
+      + ` ON CONFLICT (${rp}, ${role}) DO ${pos ? `UPDATE SET pos = EXCLUDED.pos${touch} WHERE ${rt}.pos <> EXCLUDED.pos` : 'NOTHING'}`,
+    `DELETE FROM ${mt.name} m WHERE m.${P} = ${P1} AND NOT EXISTS (SELECT 1 FROM ${rt} r WHERE r.${rp} = m.id)`,
+  ];
+  o += `// saveMembers: члены и их роли — по спискам ${fields.map(([f]) => f).join(', ')}.\nfunc (r ${R}) saveMembers(ctx context.Context, x *domain.${A}) error {\n`;
+  o += `\tvar who, roles []string\n${pos ? '\tvar pos []int32\n' : ''}\tseen := map[[2]string]bool{}\n`;
+  o += `\tadd := func(role string, ids []string) {\n\t\tfor ${pos ? 'i' : '_'}, id := range ids {\n\t\t\tif seen[[2]string{id, role}] {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tseen[[2]string{id, role}] = true\n`
+    + `\t\t\twho, roles = append(who, id), append(roles, role)\n${pos ? '\t\t\tpos = append(pos, int32(i))\n' : ''}\t\t}\n\t}\n`;
+  for (const [f, code] of fields) o += `\tadd(${q(code)}, x.${pascal(f)})\n`;
+  const args = ['x.ID, who', 'x.ID, who, roles', `x.ID, who, roles${pos ? ', pos' : ''}`, 'x.ID'];
+  sql.forEach((s, i) => { o += `\tif _, err := r.t.tx.Exec(ctx, ${q(s)}, ${args[i]}); err != nil {\n\t\treturn err\n\t}\n`; });
+  return o + `\treturn nil\n}\n\n`;
+}
 // storage.keys: bigint — в базе ключи числовые (у агрегата с @externalId id — external_uuid), в домене id — строка:
 // rd — выражение чтения колонки (ключ -> id домена), wr — значение для записи ($n -> ключ), keyWhere — строка по id домена.
+// текст SQL в Go: сырая строка, а обратная кавычка (в описании модели, в SQL-дополнении) — вставкой "`"
+const goRaw = (s: string) => '`' + s.replaceAll('`', '` + "`" + `') + '`';
 const KEYS = rel.keys === 'bigint';
 let fxNumbers = '';   // SeedNumber для тестов (@number)
 const NT = notesTable();   // таблица уведомлений: notifications или notification (naming.tables: singular)
@@ -199,7 +240,10 @@ for (const t of roots) {
     st += `\t${v}Rows, err := r.t.tx.Query(ctx, ${q(`SELECT ${selCols(l).join(', ')} FROM ${l.name} WHERE ${l.parentColumn} = ${parentArg(l, 1)} ORDER BY pos`)}, id)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
     st += `\t${v}, err := pgx.CollectRows(${v}Rows, func(row pgx.CollectableRow) (e ${rowType(l)}, err error) {\n\t\terr = row.Scan(${allGo(l).map(f => `&e.${f}`).join(', ')})\n\t\treturn\n\t})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
   }
-  st += `\treturn ${lowerFirst(A)}FromRows(x${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')}), nil\n}\n\n`;
+  const mt = memberOf(A);
+  st += mt ? `\tout := ${lowerFirst(A)}FromRows(x${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')})\n\tif err := r.loadMembers(ctx, id, out); err != nil {\n\t\treturn nil, err\n\t}\n\treturn out, nil\n}\n\n`
+    : `\treturn ${lowerFirst(A)}FromRows(x${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')}), nil\n}\n\n`;
+  if (mt) st += membersGo(t, mt);
   // представления: кандидаты по простой части @filter (src/sql-filter.ts), точный фильтр — в Service
   const views = Object.entries<any>(ir.aggregates[A].views ?? {});
   for (const [vn, v] of views) {
@@ -212,8 +256,10 @@ for (const t of roots) {
   const backs = [...new Set(Object.values<any>(ir.aggregates).flatMap((a: any) => Object.values<any>(a.hasMany ?? {}).filter(h => h.aggregate === A).map(h => h.field as string)))].sort();
   for (const f of backs) {
     const col = t.columns.find(c => c.path.length === 1 && c.path[0] === f && !c.json);
-    const lt = listsOf(A).find(l => l.field === f);
-    const sql = col ? `SELECT ${idRd(t)} FROM ${t.name} WHERE ${qid(col.name)} = ${rdArg(t, col, 1)} ORDER BY ${pkOf(t)}`
+    const lt = listsOf(A).find(l => l.field === f), code = mt?.members!.fields[f];
+    const sql = code !== undefined ? `SELECT DISTINCT ${memberParentRd(t, 'm')} FROM ${mt!.name} m JOIN ${mt!.members!.roleTable} r ON r.${qid(`${mt!.name}_id`)} = m.id`
+        + ` WHERE m.${qid(mt!.members!.memberColumn)} = $1 AND r.${qid(mt!.members!.roleColumn)} = ${lit(code)} ORDER BY 1`
+      : col ? `SELECT ${idRd(t)} FROM ${t.name} WHERE ${qid(col.name)} = ${rdArg(t, col, 1)} ORDER BY ${pkOf(t)}`
       : lt ? (KEYS ? `SELECT DISTINCT ${parentRd(lt)} FROM ${lt.name} WHERE value = ${rdArg(lt, lt.columns[0], 1)} ORDER BY 1`
         : `SELECT DISTINCT ${lt.parentColumn} FROM ${lt.name} WHERE value = $1 ORDER BY ${lt.parentColumn}`) : undefined;
     if (!sql) throw new Error(`${A}.${f}: @hasMany по полю в jsonb не поддержан — храните его колонкой или дочерней таблицей`);
@@ -229,12 +275,14 @@ for (const t of roots) {
   const set = nonId.map((c, i) => `${qid(c.name)} = ${wr(t, c, i + 2)}`).join(', ');
   st += `\ttag, err := r.t.tx.Exec(ctx, ${q(`UPDATE ${t.name} SET ${set}, ${V} = ${V} + 1${TOUCH} WHERE ${keyWhere(t, 1)} AND ${V} = $${nonId.length + 2}`)}, ${KEYS || t.pk ? 'x.ID' : 'row.ID'}, ${nonId.map(c => `row.${goName(c.name)}`).join(', ')}, x.Version)\n`;
   st += `\tif err != nil {\n\t\treturn pgErr(err)\n\t}\n\tif tag.RowsAffected() == 0 {\n\t\treturn specrt.ErrConflict\n\t}\n\tx.Version++\n`;
+  if (mt) st += `\tif err := r.saveMembers(ctx, x); err != nil {\n\t\treturn err\n\t}\n`;
   for (const l of lists) st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`DELETE FROM ${l.name} WHERE ${l.parentColumn} = ${parentWr(l, 1)}`)}, x.ID); err != nil {\n\t\treturn err\n\t}\n`;
   st += `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')})\n}\n\n`;
   // Create
   st += `func (r ${R}) Create(ctx context.Context, x *domain.${A}) error {\n\trow${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;
   st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`INSERT INTO ${t.name} (${mapped(t).map(c => qid(c.name)).join(', ')}, ${V}) ${overriding(t)}VALUES (${insVals(t)})`)}, ${mapped(t).map(c => `row.${goName(c.name)}`).join(', ')}, row.Version); err != nil {\n\t\treturn pgErr(err)\n\t}\n`;
-  st += `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')})\n}\n\n`;
+  st += mt ? `\tif err := insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')}); err != nil {\n\t\treturn err\n\t}\n\treturn r.saveMembers(ctx, x)\n}\n\n`
+    : `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')})\n}\n\n`;
   // дочерние строки
   st += `func insert${A}Lists(ctx context.Context, tx pgx.Tx${lists.map(l => `, ${goLocal(lowerFirst(pascal(l.field!)))} []${rowType(l)}`).join('')}) error {\n`;
   for (const l of lists) {
@@ -366,8 +414,7 @@ migs.forEach((f, i) => { if (Number(f.slice(0, 4)) !== i + 1) throw new Error(`m
 let mg = `package pg\n\n// Migrations — цепочка миграций из migrations/*.sql (применяет Migrate).\nvar Migrations = []Migration{\n`;
 for (const f of migs) {
   const body = readFileSync(`migrations/${f}`, 'utf8');
-  if (body.includes('`')) throw new Error(`migrations/${f}: обратная кавычка не поддержана`);
-  mg += `\t{Version: ${Number(f.slice(0, 4))}, Name: ${q(f.slice(5, -4))}, SQL: \`${body}\`},\n`;
+  mg += `\t{Version: ${Number(f.slice(0, 4))}, Name: ${q(f.slice(5, -4))}, SQL: ${goRaw(body)}},\n`;
 }
 mg += `}\n`;
 // таблицы миграций impl/ — не модель: тест «миграции = модель» их не сравнивает

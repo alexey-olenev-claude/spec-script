@@ -81,7 +81,7 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
   // данных нет (решение recreate: true): прежние таблицы удаляются, схема создаётся заново — для перехода, который не выразить ALTER
   if (d.recreate) {
     useRel(old);
-    const drop = [...old.tables.filter(t => t.role === 'list'), ...old.tables.filter(t => t.role === 'root')].map(t => t.name);
+    const drop = [...old.tables.filter(t => t.role !== 'root'), ...old.tables.filter(t => t.role === 'root')].map(t => t.name);
     const service = ['outbox', ...(old.notifications ? [old.notificationsTable ?? 'notifications'] : []), ...(old.journal ? ['journal'] : [])];
     return { sql: [`DROP TABLE IF EXISTS ${[...drop, ...service].join(', ')} CASCADE;`, schemaSQL(cur)], problems: [] };
   }
@@ -242,9 +242,28 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
       else B.removeCols.push(`ALTER TABLE ${t.name} DROP COLUMN ${qid(c.name)};`);
     }
   }
-  for (const [key, ot] of oldBy) if (!curBy.has(key)) {
+  // поле-список перешло в членство (storage.tables.<Агрегат>.members): строки переносятся, прежняя таблица удаляется
+  const movedTo = (ot: Table) => ot.role === 'list' ? cur.tables.find(t => t.role === 'member' && t.aggregate === ot.aggregate && t.members!.fields[ot.field!] !== undefined) : undefined;
+  for (const [key, ot] of oldBy) if (!curBy.has(key) && movedTo(ot)) {
+    const mt = movedTo(ot)!, m = mt.members!, val = qid(ot.columns[0].name), who = qid(m.memberColumn), rp = qid(`${mt.name}_id`);
+    B.data.push(`-- ${key} -> ${mt.name} / ${m.roleTable} (роль ${m.fields[ot.field!]})\n` +
+      `INSERT INTO ${mt.name} (${mt.parentColumn}, ${who}) SELECT ${ot.parentColumn}, ${val} FROM ${ot.name} ON CONFLICT (${mt.parentColumn}, ${who}) DO NOTHING;\n` +
+      `INSERT INTO ${m.roleTable} (${rp}, ${qid(m.roleColumn)}${m.pos ? ', pos' : ''}) SELECT m.id, '${m.fields[ot.field!].replace(/'/g, "''")}'${m.pos ? ', l.pos' : ''} FROM ${ot.name} l` +
+      ` JOIN ${mt.name} m ON m.${mt.parentColumn} = l.${ot.parentColumn} AND m.${who} = l.${val} ON CONFLICT DO NOTHING;`);
+    B.removeTables.unshift(`DROP TABLE ${ot.name};`);
+  }
+  // поле ушло из членства: его роли — по решению (в них данные)
+  for (const ot of o.tables.filter(t => t.role === 'member')) {
+    const nt = cur.tables.find(t => t.role === 'member' && t.aggregate === ot.aggregate);
+    for (const [f, code] of Object.entries(ot.members!.fields)) if (nt?.members!.fields[f] === undefined && nt) {
+      const k = `${ot.aggregate}.members.${f}`;
+      if (!allowDrop(k)) problems.push(`поле ${ot.aggregate}.${f} больше не хранится в членстве: роли «${code}» в ${ot.members!.roleTable} пропадут; если так и нужно → drop: [${k}]`);
+      else B.removeCols.push(`DELETE FROM ${nt.members!.roleTable} WHERE ${qid(nt.members!.roleColumn)} = '${code.replace(/'/g, "''")}';\nDELETE FROM ${nt.name} m WHERE NOT EXISTS (SELECT 1 FROM ${nt.members!.roleTable} r WHERE r.${qid(`${nt.name}_id`)} = m.id);`);
+    }
+  }
+  for (const [key, ot] of oldBy) if (!curBy.has(key) && !movedTo(ot)) {
     if (!allowDrop(key)) problems.push(`${ot.role === 'root' ? 'агрегат' : 'список'} ${key} удалён — таблица ${ot.name} пропадёт; если так и нужно → drop: [${key}] (если переименовано → rename: { ${key}: <новое имя> })`);
-    else B.removeTables[ot.role === 'list' ? 'unshift' : 'push'](`DROP TABLE ${ot.name};`);
+    else B.removeTables[ot.role !== 'root' ? 'unshift' : 'push'](`DROP TABLE ${ot.name};`);
   }
 
   // 4. добавить ограничения и индексы (после данных: новые CHECK проверяют уже исправленные значения)

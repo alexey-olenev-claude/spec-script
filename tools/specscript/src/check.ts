@@ -5,7 +5,7 @@ import { readdirSync } from 'node:fs';
 import {
   loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
   type Aggregate, type Dict, type Scenario, type QueryScenario, type ReadScenario,
-  NORMALIZE, createdIdOf, eachesOf, NoWorkCalendarError, setWorkCalendar,
+  NORMALIZE, createdIdOf, eachesOf, idKinds, idLooksLike, derivedId, NoWorkCalendarError, setWorkCalendar,
 } from './lib.ts';
 import { eventSource } from './events.ts';
 import { notifyRules, relOrMany, mentions, hasNotify } from './cel-go.ts';
@@ -18,6 +18,17 @@ const scenPaths = args.length ? args
 const ir = loadIR(irPath);
 const files = scenPaths.map(p => ({ path: p, ...loadScenarios(p) }));
 
+// @number: номера по порядку в пределах сценария — как в Go-тестах (хранилище пустое, последовательность с 1); год — текущий
+let NUMSEQ = new Map<string, number>();
+const numbered = (type: string, state: Dict) => {
+  for (const [f, fd] of Object.entries<any>(ir.aggregates[type].fields)) if (fd.number) {
+    const n = (NUMSEQ.get(`${type}.${f}`) ?? 0) + 1;
+    NUMSEQ.set(`${type}.${f}`, n);
+    state[f] = String(fd.number).replaceAll('{yyyy}', String(new Date().getFullYear())).replace(/\{seq(?::(\d+))?\}/g, (_m: string, w?: string) => (w ? String(n).padStart(Number(w), '0') : String(n)));
+  }
+  return state;
+};
+const KINDS = idKinds(ir);   // вид id агрегата: строка, число из базы (storage.keys: bigint), UUID (@externalId)
 let errors = 0;
 const fail = (id: string, msg: string) => { errors++; console.log(`  ✖ ${id}: ${msg}`); };
 // null в сценарии — «поля нет» (необязательное поле без значения)
@@ -120,6 +131,7 @@ function buildWorld(sc: Scenario): World | null {
     if (!agg.fields[agg.stateField].values!.includes(status)) { fail(sc.id, `given: у ${type} неизвестный статус «${status}»`); ok = false; continue; }
     if (!reachable(agg).has(status)) { fail(sc.id, `given: ${type}.${status} недостижим`); ok = false; }
     const s = instantiate(agg, status, data);
+    if (!idLooksLike(KINDS[type], String(s.id))) { fail(sc.id, `given: ${type}.id = «${s.id}» — ${KINDS[type] === 'number' ? 'id этого агрегата — число из базы (profile: storage.keys: bigint): в сценарии и образце — число' : 'id этого агрегата — UUID (@externalId): в сценарии и образце — UUID'}`); ok = false; }
     if (world[type]?.[s.id]) { fail(sc.id, `given: два ${type} с id ${s.id} — укажите id`); ok = false; continue; }
     (world[type] ??= {})[s.id] = s;
     for (const inv of violated(agg, s)) { fail(sc.id, `given: ${type} ${s.id} нарушает ${inv.id}`); ok = false; }
@@ -232,9 +244,9 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
     }
     c = base;
     for (const g of cmd.guards ?? []) if (!cel(g.expr, c)) return { error: g.error };
-    id = cmd.factory!.id ? String(celValue(cmd.factory!.id, c)) : `${type.toLowerCase()}-new`;
+    id = cmd.factory!.id ? String(celValue(cmd.factory!.id, c)) : derivedId(KINDS[type], type, '');
     if (world[type]?.[id]) return { error: 'AlreadyExists' };
-    state = { ...zeroState(agg), id };
+    state = numbered(type, { ...zeroState(agg), id });
   } else {
     state = world[type][id!];
     const d = decide(agg, state[agg.stateField], cmdName);
@@ -317,7 +329,7 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
     const cr = branch.creates;
     const target = ir.aggregates[cr.aggregate];
     const copied = Object.fromEntries((cr.copy ?? []).map(k => [k, state[k]]));
-    const nid = cr.id ? String(celValue(cr.id, cc)) : `${state.id}-r`;
+    const nid = cr.id ? String(celValue(cr.id, cc)) : derivedId(KINDS[cr.aggregate], cr.aggregate, state.id);
     // как в Go: нулевые значения, затем копия, ссылка, set (не образец)
     const s: Dict = { ...zeroState(target), ...structuredClone(copied), id: nid, [target.stateField]: cr.status, ...(cr.link ? { [cr.link]: state.id } : {}) };
     // необязательное поле из необязательного значения (self.executorId без значения) — поля нет, как nil в Go
@@ -331,7 +343,7 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
     if (!factory) for (const [k, v] of Object.entries(args)) if (target.fields[k]) s[k] = v;
     if (cr.backlink) me[cr.backlink] = s.id;
     if (next[cr.aggregate]?.[nid] || (cr.aggregate === type && nid === id)) return { error: 'AlreadyExists' };
-    made = { type: cr.aggregate, state: s };
+    made = { type: cr.aggregate, state: numbered(cr.aggregate, s) };
   }
   for (const e of branch.emits) events.push({ name: e, data: eventData(e, type, cmd, me, c.input) });
   if (made) for (const e of branch.creates?.emits ?? []) events.push({ name: e, data: eventData(e, made.type, cmd, made.state, c.input) });
@@ -576,6 +588,7 @@ for (const sc of file.scenarios) {
 }
 
 function checkScenario(sc: any, file: any) {
+  NUMSEQ = new Map();
   if (!file.sections[sc.section]) fail(sc.id, `нет раздела «${sc.section}»`);
   if ('error' in sc.then && !(ir as any).errors.includes(sc.then.error) && !BUILTIN_ERRORS.includes(sc.then.error))
     fail(sc.id, `then.error: нет ошибки ${sc.then.error} (ошибки модели — @error; встроенные: ${BUILTIN_ERRORS.join(', ')})`);

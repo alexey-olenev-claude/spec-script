@@ -20,6 +20,8 @@ export type Column = {
   references?: string;          // таблица для внешнего ключа
   json?: true;                  // значение поля целиком в jsonb
   default?: string;             // колонки нет в домене: значение задаёт база (DEFAULT)
+  // storage.keys: bigint — колонка хранит ключ, а в домене это id-строка: idOf — чей id (сама таблица или агрегат, на который ссылка)
+  idOf?: string;
 };
 export type Table = {
   name: string;
@@ -33,8 +35,9 @@ export type Table = {
   indexes: string[][];          // колонки
   unique?: { columns: string[]; error: string }[];  // @unique: уникальный индекс; нарушение — эта ошибка модели
   noDelete?: true;              // @noDelete: строки не удаляются (триггеры на DELETE и TRUNCATE)
+  key?: 'number' | 'uuid';      // storage.keys: bigint — id агрегата: само число (первичный ключ) или UUID в external_uuid рядом с числовым ключом
   // @uniqueBy, @check, @indexBy: объект базы с именем по шаблону; def — что сравнивать при миграции; error — ошибка модели при нарушении
-  extras?: { kind: 'unique' | 'check' | 'index'; name: string; def: string; create: string; drop: string; error?: string }[];
+  extras?: { kind: 'unique' | 'check' | 'index' | 'sequence'; name: string; def: string; create: string; drop: string; error?: string }[];
 };
 export type Naming = { tables?: 'plural' | 'singular'; primaryKey?: string; foreignKey?: string; unique?: string; check?: string; index?: string };
 export type Rel = { tables: Table[]; notifications?: true; notificationClass?: true; journal?: true;
@@ -43,6 +46,7 @@ export type Rel = { tables: Table[]; notifications?: true; notificationClass?: t
   versionColumn?: string;       // имя колонки версии (storage.versionColumn), по умолчанию version
   naming?: Naming;              // шаблоны имён (storage.naming) — только заданные
   onDelete?: 'restrict';        // внешние ключи с явным ON DELETE RESTRICT (storage.onDelete)
+  keys?: 'bigint';              // числовые ключи (storage.keys): первичный — bigint identity, внешние — bigint
   sql?: Record<string, string>; // дополнения на чистом SQL: storage/*.sql (файл -> текст) — то, что модель не выражает
 };   // journal — служебная таблица журнала действий (profile: journal)   // notificationClass — колонка class (@notify class)   // notifications — служебная таблица уведомлений (@notify в модели)
 
@@ -60,6 +64,8 @@ export type Profile = {
     versionColumn?: string;     // имя колонки версии строки (по умолчанию version)
     comments?: boolean;         // COMMENT ON TABLE / COLUMN из @label и описаний модели
     onDelete?: 'restrict';      // внешние ключи — с явным ON DELETE RESTRICT (по умолчанию — без ON DELETE)
+    keys?: 'bigint';            // числовые ключи: id bigint GENERATED ALWAYS AS IDENTITY, внешние ключи — bigint; id агрегата — это число
+                                // (у агрегата с @externalId — UUIDv7 в колонке external_uuid)
     naming?: Naming;            // имена по регламенту: tables: singular | plural; шаблоны primaryKey, foreignKey, unique, check, index ({table}, {column}, {columns})
     models?: string;            // явные таблицы (SpecScript.Storage), например tsp/storage.tsp
     tables?: Record<string, { table?: string; columns?: Record<string, string>; indexes?: string[][] }>;
@@ -107,6 +113,14 @@ export function buildRel(ir: any, profile: Profile): Rel {
     if (naming[k] !== undefined && !/^[a-z0-9_{}]+$/.test(naming[k]!)) problems.push(`профиль: storage.naming.${k} — шаблон имени: латиница, цифры, _ и {table}, {column}, {columns}`);
   if (st.schema !== undefined && !ident.test(st.schema)) problems.push('профиль: storage.schema — имя схемы БД (латиница, цифры, _)');
   if (st.versionColumn !== undefined && !ident.test(st.versionColumn)) problems.push('профиль: storage.versionColumn — имя колонки (латиница, цифры, _)');
+  if (st.keys !== undefined && st.keys !== 'bigint') problems.push('профиль: storage.keys — bigint (или не задавать)');
+  const KEYS = st.keys === 'bigint';
+  const keyOf = (agg: string): 'number' | 'uuid' => (ir.aggregates[agg]?.externalId ? 'uuid' : 'number');
+  if (KEYS && ir.storage?.tables.length) problems.push('профиль: storage.keys: bigint вместе с явными таблицами (storage.tsp) пока не поддержан');
+  if (KEYS) for (const [an, a] of Object.entries<any>(ir.aggregates)) for (const [cn, c] of Object.entries<any>(a.commands)) {
+    if (c.factory?.id) problems.push(`${an}.${cn}: @factory id — при storage.keys: bigint id задаёт база (или код — @externalId): уберите id`);
+    for (const b of c.branches ?? [{ creates: c.creates }]) if (b.creates?.id) problems.push(`${an}.${cn}: creates.id — при storage.keys: bigint id задаёт база (или код — @externalId): уберите id`);
+  }
   if (st.onDelete !== undefined && st.onDelete !== 'restrict') problems.push('профиль: storage.onDelete — restrict (или не задавать)');
   for (const k of ['audit', 'comments'] as const) if (st[k] !== undefined && typeof st[k] !== 'boolean') problems.push(`профиль: storage.${k} — true или false`);
   const tableOf = (agg: string) => ir.storage?.tables.find((t: StorageTable) => t.aggregate === agg)?.name ?? over[agg]?.table ?? (naming.tables === 'singular' ? snake(agg) : plural(snake(agg)));
@@ -134,7 +148,8 @@ export function buildRel(ir: any, profile: Profile): Rel {
       case 'plainDate': return { kind: 'date' };
       case 'enum': return { kind: 'text', check: f.values, enum: f.enum };
       default:
-        if (String(f.type).startsWith('ref:')) return { kind: 'text', references: tableOf(f.type.slice(4)) };
+        if (String(f.type).startsWith('ref:')) return KEYS ? { kind: 'bigint', references: tableOf(f.type.slice(4)), idOf: f.type.slice(4) } as any
+          : { kind: 'text', references: tableOf(f.type.slice(4)) };
         return undefined;
     }
   };
@@ -151,7 +166,10 @@ export function buildRel(ir: any, profile: Profile): Rel {
         out.push(...columns(ir.types[f.model], {}, where, path, f.model).map(c => ({ ...c, nullable: c.nullable || !!f.optional })));
         continue;
       }
-      const s = scalar(f);
+      // storage.keys: bigint — id агрегата: само число (первичный ключ) или UUID в external_uuid
+      const own = KEYS && fname === 'id' && !prefix.length && !!ir.aggregates[owner] && where === owner;
+      const s = own ? { kind: (keyOf(owner) === 'uuid' ? 'uuid' : 'bigint') as SqlKind, idOf: owner } : scalar(f);
+      if (own && keyOf(owner) === 'uuid') { out.push({ name: 'external_uuid', path, nullable: false, ...s, ...(st.comments ? { comment: 'внешний идентификатор (UUIDv7): его получают другие системы' } : {}) } as Column); continue; }
       if (!s) { problems.push(`${where}.${fname}: тип ${f.type} не поддержан в реляционной модели`); continue; }
       out.push({ name, path, nullable: !!f.optional, ...s, ...(st.comments ? { comment: about(`${owner}.${fname}`, fname) } : {}) });
     }
@@ -181,7 +199,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
     ];
     const unique = (a.unique ?? []).map((u: any) => ({ columns: [byField(u.field)], error: u.error }));
     if (st.comments && x) for (const c of cols) if (c.path.length && !c.comment) c.comment = about(`${agg}.${c.path.join('.')}`, c.path.join('.'));
-    tables.push({ name: x?.name ?? tableOf(agg), ...(st.comments ? { comment: about(agg, agg) } : {}), aggregate: agg, role: 'root', columns: cols, indexes, ...(unique.length ? { unique } : {}), ...(a.noDelete ? { noDelete: true as const } : {}) });
+    tables.push({ name: x?.name ?? tableOf(agg), ...(st.comments ? { comment: about(agg, agg) } : {}), aggregate: agg, role: 'root', ...(KEYS ? { key: keyOf(agg) } : {}), columns: cols, indexes, ...(unique.length ? { unique } : {}), ...(a.noDelete ? { noDelete: true as const } : {}) });
 
     for (const [fname, f] of Object.entries<any>(a.fields)) {
       if (f.type !== 'list' || cols.some(c => c.json && c.path[0] === fname)) continue;
@@ -231,6 +249,11 @@ export function buildRel(ir: any, profile: Profile): Rel {
       extras.push({ kind: 'index', name, def: `${cols.map((c: any) => c.name + (c.desc ? ' desc' : '')).join(',')}|${where ?? ''}`,
         create: `CREATE INDEX ${name} ON ${t.name} (${cols.map((c: any) => qid(c.name) + (c.desc ? ' DESC' : '')).join(', ')})${where ? ` WHERE ${where}` : ''};`, drop: `DROP INDEX IF EXISTS ${name};` });
     }
+    // @number: последовательность принадлежит колонке (удаляется с ней, сбрасывается при очистке таблицы)
+    for (const [f, fd] of Object.entries<any>(a.fields)) if (fd.number) {
+      const col = colOf(f), name = `${t.name}_${col}_seq`;
+      extras.push({ kind: 'sequence', name, def: 'sequence', create: `CREATE SEQUENCE ${name} OWNED BY ${t.name}.${qid(col)};`, drop: `DROP SEQUENCE IF EXISTS ${name};` });
+    }
     if (extras.length) t.extras = extras;
   }
   // имя таблицы — без кавычек во всём SQL: зарезервированное слово (case, user, order — при именах в единственном числе) — задать явно
@@ -256,5 +279,5 @@ export function buildRel(ir: any, profile: Profile): Rel {
     if (text) sql[f] = text;
   }
   return { tables, ...(st.schema ? { schema: st.schema } : {}), ...(st.audit ? { audit: true as const } : {}), ...(st.versionColumn ? { versionColumn: st.versionColumn } : {}),
-    ...(Object.keys(nm).length ? { naming: nm } : {}), ...(st.onDelete ? { onDelete: st.onDelete } : {}), ...(Object.keys(sql).length ? { sql } : {}), ...(notifications ? { notifications: true as const } : {}), ...(notifications && cls ? { notificationClass: true as const } : {}), ...(profile.journal ? { journal: true as const } : {}) };
+    ...(Object.keys(nm).length ? { naming: nm } : {}), ...(KEYS ? { keys: 'bigint' as const } : {}), ...(st.onDelete ? { onDelete: st.onDelete } : {}), ...(Object.keys(sql).length ? { sql } : {}), ...(notifications ? { notifications: true as const } : {}), ...(notifications && cls ? { notificationClass: true as const } : {}), ...(profile.journal ? { journal: true as const } : {}) };
 }

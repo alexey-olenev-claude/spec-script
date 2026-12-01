@@ -122,9 +122,18 @@ type IDs interface {
 }
 
 // DerivedIDs — детерминированные ID: source + "-r", для фабрики — "<агрегат в нижнем регистре>-new". Для тестов и сценариев.
-type DerivedIDs struct{}
+type DerivedIDs struct {
+	// Kinds — вид id агрегата (IDNumber, IDUUID); нет в списке — строка: "<агрегат>-new", "<источник>-r".
+	Kinds map[string]string
+}
 
-func (DerivedIDs) New(aggregate, source string) string {
+func (d DerivedIDs) New(aggregate, source string) string {
+	switch d.Kinds[aggregate] {
+	case IDNumber:
+		return DerivedNumber(aggregate, source)
+	case IDUUID:
+		return DerivedUUID(aggregate, source)
+	}
 	if source == "" {
 		return strings.ToLower(aggregate) + "-new"
 	}

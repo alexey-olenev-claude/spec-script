@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { Environment } from '@marcbachmann/cel-js';
 import { mentions } from './cel-go.ts';
+import { loadProfile } from './rel.ts';
+import { createHash } from 'node:crypto';
 
 export type Dict = Record<string, any>;
 
@@ -141,6 +143,30 @@ export const ownerOf = (ir: IR, cmdName: string): string | undefined =>
 export const viewOwnerOf = (ir: IR, view: string): string | undefined =>
   Object.entries(ir.aggregates).find(([, a]) => a.views?.[view])?.[0];
 
+// Вид id агрегата: text — строка (по умолчанию); number — число из базы (profile: storage.keys: bigint); uuid — UUIDv7 (@externalId).
+export type IdKind = 'text' | 'number' | 'uuid';
+export const idKind = (ir: IR, type: string, profile: any = loadProfile()): IdKind =>
+  (ir.aggregates[type] as any)?.externalId ? 'uuid' : profile?.storage?.keys === 'bigint' ? 'number' : 'text';
+export const idKinds = (ir: IR, profile: any = loadProfile()): Record<string, IdKind> =>
+  Object.fromEntries(Object.keys(ir.aggregates).map(t => [t, idKind(ir, t, profile)]));
+export const idLooksLike = (kind: IdKind, id: string) => kind === 'number' ? /^[1-9]\d{0,17}$/.test(id)
+  : kind === 'uuid' ? /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id) : true;
+// Предсказуемый id созданного — то же правило, что specrt.DerivedIDs в Go: source — агрегат, чья команда создаёт ('' — фабрика).
+export function derivedId(kind: IdKind, type: string, source: string): string {
+  if (kind === 'number') {
+    let h = 0x811c9dc5;
+    for (const b of Buffer.from(`${type}|${source}`, 'utf8')) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; }
+    return String(h + 1_000_000);
+  }
+  if (kind === 'uuid') {
+    const b = createHash('sha1').update(`${type}|${source}`, 'utf8').digest().subarray(0, 16);
+    b[6] = (b[6] & 0x0f) | 0x50; b[8] = (b[8] & 0x3f) | 0x80;
+    const x = b.toString('hex');
+    return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20, 32)}`;
+  }
+  return source ? `${source}-r` : `${type.toLowerCase()}-new`;
+}
+
 // id созданного агрегата в сценарии без id в then.created — как в Go-тестах: по правилам модели (DerivedIDs, creates.id).
 // self — агрегат команды из given (с вычисляемыми полями); связи в выражении id — не вычислить: id нужен в then.created.
 export function createdIdOf(ir: IR, sc: CommandScenario, type: string, crType: string): string {
@@ -150,10 +176,10 @@ export function createdIdOf(ir: IR, sc: CommandScenario, type: string, crType: s
   const list = sc.given[type] ?? [];
   const data = F ? undefined : (sc.when.on ? list.find(d => (d.id ?? instantiate(agg, d[agg.stateField], d).id) === sc.when.on) : list[0]);
   const self = data ? withDerived(agg, instantiate(agg, data[agg.stateField], data)) : undefined;
-  const mainId: string = F ? (cmd.factory.id ? String(celValue(cmd.factory.id, ctx)) : `${type.toLowerCase()}-new`) : self!.id;
+  const mainId: string = F ? (cmd.factory.id ? String(celValue(cmd.factory.id, ctx)) : derivedId(idKind(ir, type), type, '')) : self!.id;
   if (F && crType === type) return mainId;
   const def = branchesOf(cmd).map((b: any) => b.creates).find((x: any) => x?.aggregate === crType);
-  if (!def?.id) return `${mainId}-r`;
+  if (!def?.id) return derivedId(idKind(ir, crType), crType, mainId);
   try { return String(celValue(def.id, { ...ctx, self: F ? { id: mainId } : self })); }
   catch { throw new Error(`id созданного ${crType} не вычислить по given (${def.id}) — укажите id в then.created`); }
 }

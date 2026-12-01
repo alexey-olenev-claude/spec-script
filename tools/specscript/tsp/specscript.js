@@ -82,6 +82,8 @@ export const $decorators = {
 
     workCalendar: set('workCalendar'),
     noDelete: set('noDelete'),
+    externalId: set('externalId'),
+    number: (ctx, t, template) => ctx.program.stateMap(key('number')).set(t, template),
     uniqueBy: (ctx, t, fields, error, when) => push(ctx, 'uniqueBy', t, { fields, error, when }),
     check: (ctx, t, id, expr) => push(ctx, 'check', t, { id, expr }),
     indexBy: (ctx, t, fields, when) => push(ctx, 'indexBy', t, { fields, when }),

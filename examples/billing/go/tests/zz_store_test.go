@@ -25,6 +25,8 @@ type store interface {
 	Events() []specrt.Event
 }
 
+var testIDs = specrt.DerivedIDs{}
+
 func newStore(t *testing.T) store {
 	if url := os.Getenv("SPEC_PG_URL"); url != "" {
 		return pg.ForTest(t, url)

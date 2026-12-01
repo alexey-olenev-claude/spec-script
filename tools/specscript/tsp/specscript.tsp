@@ -95,6 +95,20 @@ extern dec unique(target: ModelProperty, error: Model);
 extern dec hasMany(target: Model, name: valueof string, aggregate: Model, field: valueof string);
 
 /**
+ * Номер для людей из последовательности: @number("КНО-{yyyy}-{seq:5}") на строковом поле — заполняется при создании агрегата,
+ * в транзакции команды. {seq} — очередное число (в Postgres — sequence базы), {seq:5} — с нулями до 5 знаков, {yyyy} — год.
+ * Номер не сбрасывается с новым годом. Уникальность — @unique на том же поле.
+ */
+extern dec number(target: ModelProperty, template: valueof string);
+
+/**
+ * Внешний идентификатор: id агрегата — UUIDv7 (генерируется в коде при создании), его получают другие системы.
+ * При storage.keys: bigint в базе рядом с числовым ключом — колонка external_uuid; у агрегата без @externalId id — само число.
+ * В сценарии id такого агрегата — UUID.
+ */
+extern dec externalId(target: Model);
+
+/**
  * Уникальность по нескольким полям и по условию: @uniqueBy(#["projectId", "incomingNo"], DuplicateIncoming, "self.status != 'Cancelled'") —
  * «одна действующая заявка на входящий номер в проекте». Условие — CEL по обязательным простым полям (переводится в SQL):
  * в Postgres — уникальный индекс (с WHERE — частичный), нарушение — эта ошибка модели; так же проверяют симулятор и хранилище в памяти.

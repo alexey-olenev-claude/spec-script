@@ -32,7 +32,7 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	st := newStore(t)
-	svc := domain.NewService(st, specrt.DerivedIDs{}, impl.Effects())
+	svc := domain.NewService(st, testIDs, impl.Effects())
 	return &harness{t: t, ctx: context.Background(), st: st, svc: svc, api: newAPI(svc)}
 }
 

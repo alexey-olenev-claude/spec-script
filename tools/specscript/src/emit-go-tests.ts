@@ -1,11 +1,46 @@
 // go/tests/zz_scenarios_test.go и zz_store_test.go — тесты из сценариев и хранилище для них.
 
 import { ir, RT, ALLOWED, ROUTES, NOTIFY, lower, q, bq, enumConst, files, aggs, JOURNAL } from './go-ctx.ts';
-import { loadScenarios, ownerOf, viewOwnerOf, errGo, createdIdOf } from './lib.ts';
+import { loadScenarios, ownerOf, viewOwnerOf, errGo, createdIdOf, idKinds } from './lib.ts';
 import { goName } from './cel-go.ts';
 import { loadProfile } from './rel.ts';
 import { httpRoutes, httpEnabled, routeOf, viewRouteOf, allowedPlan, SYSTEM } from './http.ts';
 import { readdirSync } from 'node:fs';
+
+// given сценария -> Go: агрегат из образца статуса, отличия, запись в хранилище. Запись — так, чтобы тот, на кого ссылаются,
+// уже был (при числовых ключах ссылка на агрегат с @externalId ищет его в базе); порядок given сохраняется, когда это и так верно.
+function givenGo(sc: { given: Record<string, any[]> }): { code: string; vars: Record<string, { v: string; id: string }[]> } {
+  const enumOf = (t: string) => ir.aggregates[t].fields[ir.aggregates[t].stateField].enum;
+  const statusOf = (t: string) => ir.aggregates[t].stateField;
+  const vars: Record<string, { v: string; id: string }[]> = {};
+  const items: { t: string; v: string; id: string; decl: string; data: any }[] = [];
+  for (const [t, list] of Object.entries(sc.given)) list.forEach((data, i) => {
+    const { [statusOf(t)]: st, ...rest } = data;
+    const v = goName(lower(t) + (i ? i + 1 : ''));
+    const id = data.id ?? ir.aggregates[t].examples?.[st]?.id ?? ir.aggregates[t].examples?.base?.id;
+    (vars[t] ??= []).push({ v, id });
+    items.push({ t, v, id, data: { ...(ir.aggregates[t].examples?.base ?? {}), ...(ir.aggregates[t].examples?.[st] ?? {}), ...data },
+      decl: `\t${v} := domain.Sample${t}(domain.${enumConst(enumOf(t), st)})\n` + (Object.keys(rest).length ? `\th.patch(${v}, ${bq(JSON.stringify(rest))})\n` : '') });
+  });
+  // кто на кого ссылается среди given
+  const deps = (x: typeof items[number]) => Object.values<any>(ir.aggregates[x.t].relations ?? {}).flatMap(r => {
+    const val = x.data[r.field];
+    return (r.many ? val ?? [] : val == null ? [] : [val]).map((rid: string) => items.find(y => y !== x && y.t === r.aggregate && y.id === rid)).filter(Boolean);
+  }) as typeof items;
+  const order: typeof items = [], done = new Set<typeof items[number]>();
+  const visit = (x: typeof items[number], path: Set<typeof items[number]>) => {
+    if (done.has(x) || path.has(x)) return;
+    path.add(x);
+    for (const d of deps(x)) visit(d, path);
+    done.add(x); order.push(x);
+  };
+  for (const x of items) visit(x, new Set());
+  const put = (x: typeof items[number]) => `\th.st.Put${x.t}(${x.v})\n`;
+  // порядок важен только при числовых ключах (ссылка ищет агрегат в базе); иначе — как в given
+  const asGiven = loadProfile().storage?.keys !== 'bigint' || order.every((x, i) => x === items[i]);
+  const code = asGiven ? items.map(x => x.decl + put(x)).join('') : items.map(x => x.decl).join('') + order.map(put).join('');
+  return { code, vars };
+}
 
 export function emitTests(): void {
   let s = `package tests\n\n`;
@@ -21,13 +56,7 @@ export function emitTests(): void {
       const statusOf = (t: string) => ir.aggregates[t].stateField;
       s += `// ${sc.title}${sc.why ? ' — ' + sc.why : ''}\nfunc ${testName(sc.id)}(t *testing.T) {\n\th := newHarness(t)\n`;
       if (sc.read) {
-        for (const [t, list] of Object.entries(sc.given)) list.forEach((data, i) => {
-          const { [statusOf(t)]: st, ...rest } = data;
-          const v = goName(lower(t) + (i ? i + 1 : ''));
-          s += `\t${v} := domain.Sample${t}(domain.${enumConst(enumOf(t), st)})\n`;
-          if (Object.keys(rest).length) s += `\th.patch(${v}, ${bq(JSON.stringify(rest))})\n`;
-          s += `\th.st.Put${t}(${v})\n`;
-        });
+        s += givenGo(sc).code;
         const rd = sc.read;
         const actorLit = rd.as !== undefined ? `domain.Actor{Role: domain.Role${rd.actor}, ID: ${q(rd.as)}}` : `domain.Actor${rd.actor}`;
         const path = http && rd.actor !== SYSTEM && !ir.aggregates[rd.type].read?.none ? routes.bases[rd.type] + '/' + encodeURIComponent(rd.id) : '';
@@ -38,13 +67,7 @@ export function emitTests(): void {
         continue;
       }
       if (sc.query) {
-        for (const [t, list] of Object.entries(sc.given)) list.forEach((data, i) => {
-          const { [statusOf(t)]: st, ...rest } = data;
-          const v = goName(lower(t) + (i ? i + 1 : ''));
-          s += `\t${v} := domain.Sample${t}(domain.${enumConst(enumOf(t), st)})\n`;
-          if (Object.keys(rest).length) s += `\th.patch(${v}, ${bq(JSON.stringify(rest))})\n`;
-          s += `\th.st.Put${t}(${v})\n`;
-        });
+        s += givenGo(sc).code;
         const qv = sc.query, T = viewOwnerOf(ir, qv.view)!;
         s += `\tvar in domain.${qv.view}Input\n`;
         if (Object.keys(qv.args).length) s += `\th.patch(&in, ${bq(JSON.stringify(qv.args))})\n`;
@@ -70,15 +93,8 @@ export function emitTests(): void {
       }
       const type = ownerOf(ir, sc.when.command)!;
       // несколько агрегатов одного вида: переменные invoice, invoice2, ...; id — из given или образца
-      const vars: Record<string, { v: string; id: string }[]> = {};
-      for (const [t, list] of Object.entries(sc.given)) list.forEach((data, i) => {
-        const { [statusOf(t)]: st, ...rest } = data;
-        const v = goName(lower(t) + (i ? i + 1 : ''));
-        (vars[t] ??= []).push({ v, id: data.id ?? ir.aggregates[t].examples?.[st]?.id ?? ir.aggregates[t].examples?.base?.id });
-        s += `\t${v} := domain.Sample${t}(domain.${enumConst(enumOf(t), st)})\n`;
-        if (Object.keys(rest).length) s += `\th.patch(${v}, ${bq(JSON.stringify(rest))})\n`;
-        s += `\th.st.Put${t}(${v})\n`;
-      });
+      const G = givenGo(sc), vars = G.vars;
+      s += G.code;
       const cmdIR = ir.aggregates[type].commands[sc.when.command], F = !!cmdIR.factory;
       // снятие (@unnotify) видно только на существующем уведомлении: перед командой — по одному с каждым ожидаемым ключом
       if (NOTIFY && !('error' in sc.then) && sc.then.withdrawn?.length) s += `\th.seedNotes(${sc.then.withdrawn.map(q).join(', ')})\n`;
@@ -154,6 +170,9 @@ func (h *harness) journaled(command, outcome, actorID, role string) {
 }
 
 `;
+  // id созданных в тестах — предсказуемые, по виду id агрегата (строка, число, UUID): так же считает симулятор
+  const kinds = Object.entries(idKinds(ir)).filter(([, k]) => k !== 'text');
+  st += `var testIDs = ${RT}.DerivedIDs{${kinds.length ? `Kinds: map[string]string{${kinds.map(([a, k]) => `${q(a)}: ${RT}.${k === 'number' ? 'IDNumber' : 'IDUUID'}`).join(', ')}}` : ''}}\n\n`;
   st += `func newStore(t *testing.T) store {\n`;
   if (pg) st += `\tif url := os.Getenv("SPEC_PG_URL"); url != "" {\n\t\treturn pg.ForTest(t, url)\n\t}\n`;
   st += `\treturn domain.NewMemStore()\n}\n`;

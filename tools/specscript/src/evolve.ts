@@ -62,6 +62,7 @@ function constraints(rel: Rel): { checks: Named; fks: Named; indexes: Named; uni
     }
     for (const ix of t.indexes) indexes.set(indexName(t.name, ix), { table: t.name, def: ix.join(',') });
     for (const u of t.unique ?? []) uniques.set(uniqueName(t.name, u.columns), { table: t.name, def: u.columns.join(',') });
+    if (t.key === 'uuid') uniques.set(uniqueName(t.name, ['external_uuid']), { table: t.name, def: 'external_uuid' });
   }
   return { checks, fks, indexes, uniques };
 }
@@ -87,6 +88,8 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
   // шаблоны имён и схема БД: ALTER их не меняет
   const same = (a: any, b: any) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
   if (!same(old.naming, cur.naming)) problems.push('шаблоны имён (profile: storage.naming) изменились: ограничения и индексы переименовать нечем — данных нет → recreate: true');
+  // тип ключей: меняются все первичные и внешние ключи — по колонкам не спрашиваем
+  if ((old.keys ?? '') !== (cur.keys ?? '')) return { sql: [], problems: ['тип ключей (profile: storage.keys) изменился: первичные и внешние ключи пересоздаются. Данных нет → recreate: true; данные есть — перенос вручную'] };
   if ((old.schema ?? '') !== (cur.schema ?? '')) problems.push(`схема БД (profile: storage.schema) изменилась: ${old.schema ?? 'public'} → ${cur.schema ?? 'public'} — таблицы остаются в прежней; данных нет → recreate: true`);
   useRel(cur);
   const o = renamed(old, d.rename ?? {});

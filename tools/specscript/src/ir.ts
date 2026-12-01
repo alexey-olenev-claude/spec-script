@@ -83,6 +83,13 @@ export function buildIR(program: Program, source = 'tsp') {
     for (const [pname, p] of m.properties) {
       fields[pname] = { ...fieldType(p.type), ...(p.optional ? { optional: true } : {}) };
       if (has('status', p)) stateField = pname;
+      // @number: номер из последовательности — при создании
+      if (get('number', p) !== undefined) {
+        const tplN = String(get('number', p));
+        if (fields[pname].type !== 'string' || p.optional) report(`${m.name}.${pname}: @number — обязательное строковое поле`, p);
+        else if (!/\{seq(:\d+)?\}/.test(tplN)) report(`${m.name}.${pname}: @number — в шаблоне нужен {seq} или {seq:N} (ещё можно {yyyy})`, p);
+        else fields[pname].number = tplN;
+      }
       const ref = get('ref', p);
       if (ref) {
         fields[pname].type = `ref:${ref.aggregate.name}`;
@@ -148,6 +155,7 @@ export function buildIR(program: Program, source = 'tsp') {
       ...(get('readGuard', m) ? { guards: get('readGuard', m) } : {}),
     };
     if (has('noDelete', m)) agg.noDelete = true;
+    if (has('externalId', m)) agg.externalId = true;
     // ограничения и индексы уровня базы: @uniqueBy, @check (он же инвариант модели), @indexBy
     const simple = (f: string, dec: string) => {
       const fd = fields[f];

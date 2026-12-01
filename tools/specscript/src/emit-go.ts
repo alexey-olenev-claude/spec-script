@@ -3,7 +3,7 @@
 //   go/tests/zz_*_test.go     — тесты из сценариев
 // Запуск: node src/emit-go.ts   (после npm run ir)
 
-import { MOD, ir, DRY, HEADER, RT, ALLOWED, ROUTES, NOTIFY, JOURNAL, RET, LOAD, guarded, loadersGo, lower, plural, q, bq, enumConst, cg, needsHook, boolExpr, goType, structFields, files, aggs, backFields } from './go-ctx.ts';
+import { MOD, ir, DRY, HEADER, RT, ALLOWED, ROUTES, NOTIFY, JOURNAL, NUMBERS, RET, LOAD, guarded, loadersGo, lower, plural, q, bq, enumConst, cg, needsHook, boolExpr, goType, structFields, files, aggs, backFields } from './go-ctx.ts';
 import { branchesOf, eachesOf, type Dict } from './lib.ts';
 import { pascal, goName, calScope, usesCalendar, relsOf, relOrMany, relScope, readScope, mentions, allOf, type Scope } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
@@ -93,7 +93,9 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
     `\t// After — уведомления получателя с курсором больше after, по возрастанию курсора, не больше limit.\n\tAfter(ctx context.Context, to string, after int64, limit int) ([]${RT}.Notification, error)\n}\n\n`;
   if (JOURNAL) s += `// Journal — журнал действий (profile: journal): запись — в транзакции команды; записи не меняются и не удаляются.\ntype Journal interface {\n` +
     `\tAdd(ctx context.Context, e ${RT}.JournalEntry) error\n\t// After — записи с номером больше after, по порядку, не больше limit.\n\tAfter(ctx context.Context, after int64, limit int) ([]${RT}.JournalEntry, error)\n}\n\n`;
-  s += `// Store — доступ к агрегатам внутри одной транзакции.\ntype Store interface {\n${aggs.map(([n]) => `\t${plural(n)}() ${n}Repo`).join('\n')}\n\tOutbox() Outbox\n${NOTIFY ? '\tNotifications() Notifications\n' : ''}${JOURNAL ? '\tJournal() Journal\n' : ''}}\n\n`;
+  if (NUMBERS.length) s += `// Numbers — номера из последовательностей (@number): очередной номер поля — в транзакции команды.\ntype Numbers interface {\n` +
+    `\t// Next — номер по шаблону для поля key ("Агрегат.поле").\n\tNext(ctx context.Context, key, template string) (string, error)\n}\n\n`;
+  s += `// Store — доступ к агрегатам внутри одной транзакции.\ntype Store interface {\n${aggs.map(([n]) => `\t${plural(n)}() ${n}Repo`).join('\n')}\n\tOutbox() Outbox\n${NOTIFY ? '\tNotifications() Notifications\n' : ''}${JOURNAL ? '\tJournal() Journal\n' : ''}${NUMBERS.length ? '\tNumbers() Numbers\n' : ''}}\n\n`;
   s += `// UnitOfWork выполняет fn в одной транзакции: ошибка откатывает всё.\ntype UnitOfWork interface {\n\tDo(ctx context.Context, fn func(Store) error) error\n}\n\n`;
 
   // эффекты — то, что пишет агент: команды с параметрами меняют данные, а как именно — модель не знает
@@ -130,6 +132,10 @@ if (JOURNAL) files['domain/zz_journal.go'] = `package domain\n\n` +
 
 // ---------- zz_notify.go: уведомления по событиям команды (emit-go-notify.ts) ----------
 if (NOTIFY) emitNotify();
+
+// @number: поля нового агрегата v — очередными номерами из последовательностей
+const numbersGo = (agg: string, v: string, t: string) => NUMBERS.filter(([a]) => a === agg).map(([a, f, tplN]) =>
+  `${t}num${pascal(f)}, err := st.Numbers().Next(ctx, ${q(`${a}.${f}`)}, ${q(tplN)}) // @number\n${t}if err != nil {\n${t}\treturn nil, err\n${t}}\n${t}${v}.${pascal(f)} = num${pascal(f)}\n`).join('');
 
 // @trim, @lowerAscii у параметров команды и представления: дальше (проверки, запрос, фильтр) in.<параметр> — нормализованный
 const normalizeParams = (params: Dict, t: string) => Object.entries<any>(params).filter(([, pd]) => pd.normalize).map(([pn, pd]) => {
@@ -272,6 +278,7 @@ for (const [name, a] of aggs) {
     if (F) {
       s += `\tx := &${name}{}\n`;
       s += c.factory.id ? `\tx.ID = ${cg.translate(c.factory.id, scope).code} // ${c.factory.id}\n` : `\tx.ID = s.ids.New(${q(name)}, "")\n`;
+      s += numbersGo(name, 'x', '\t');
       for (const [f, fd] of Object.entries<any>(a.fields)) if (fd.type === 'list') s += `\tx.${pascal(f)} = ${goType(fd)}{}\n`;
       s += `\tout.Created = append(out.Created, ${RT}.Ref{Aggregate: ${q(name)}, ID: x.ID})\n`;
     }
@@ -313,6 +320,7 @@ for (const [name, a] of aggs) {
         if (cr.when) { o += `${outer}if doCreate {\n`; indent += '\t'; }
         o += `${indent}n := &${T}{${pascal(tgt.stateField)}: ${enumConst(tgt.fields[tgt.stateField].enum, cr.status)}}\n`;
         o += cr.id ? `${indent}n.ID = ${cg.translate(cr.id, crScope, undefined, allOf(b.when, cr.when)).code} // ${cr.id}\n` : `${indent}n.ID = s.ids.New(${q(T)}, x.ID)\n`;
+        o += numbersGo(T, 'n', indent);
         // списки — пустые, а не nil: так же, как после чтения из хранилища (JSON [] и в памяти, и в Postgres, и по HTTP)
         for (const [f, fd] of Object.entries<any>(tgt.fields)) if (fd.type === 'list') o += `${indent}n.${pascal(f)} = ${goType(fd)}{}\n`;
         if (cr.link) o += `${indent}n.${pascal(cr.link)} = ${tgt.fields[cr.link].optional ? '&x.ID' : 'x.ID'}\n`;

@@ -153,7 +153,8 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
   const rows = Object.entries<any>(a.fields).filter(([f]) => f !== a.stateField)
     .map(([f, fd]) => {
       const u = (a.unique ?? []).find((x: any) => x.field === f);
-      return `| ${fieldL(name, f)} | ${code(f)} | ${typeText(fd)}${u ? `, **уникально** (иначе ${errLink(u.error)})` : ''} | ${cell(describe(`${name}.${f}`))} |`;
+      const extra = fd.number ? `, **номер** по шаблону \`${fd.number}\` — выдаётся при создании` : f === 'id' && a.externalId ? ', **внешний идентификатор** (UUID) — выдаётся при создании' : '';
+      return `| ${fieldL(name, f)} | ${code(f)} | ${typeText(fd)}${extra}${u ? `, **уникально** (иначе ${errLink(u.error)})` : ''} | ${cell(describe(`${name}.${f}`))} |`;
     });
   out.push(['| Поле | В коде | Тип | Описание |', '| --- | --- | --- | --- |', ...rows].join('\n'));
   if (a.derived) {

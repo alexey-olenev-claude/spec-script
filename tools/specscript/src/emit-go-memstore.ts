@@ -1,11 +1,11 @@
 // go/domain/zz_memstore.go — хранилище в памяти с транзакциями (тесты и прототип).
 
-import { ir, RT, NOTIFY, JOURNAL, plural, files, aggs, backFields, cg } from './go-ctx.ts';
+import { ir, RT, NOTIFY, JOURNAL, NUMBERS, plural, files, aggs, backFields, cg } from './go-ctx.ts';
 import { pascal } from './cel-go.ts';
 
 export function emitMemstore(): void {
   let s = `package domain\n\n`;
-  s += `type memData struct {\n${aggs.map(([n]) => `\t${plural(n)} map[string]*${n}`).join('\n')}\n\tEvents []${RT}.Event\n${NOTIFY ? `\tNotes  []${RT}.Notification\n\tNoteSeq int64\n` : ''}${JOURNAL ? `\tJournal []${RT}.JournalEntry\n` : ''}}\n\n`;
+  s += `type memData struct {\n${aggs.map(([n]) => `\t${plural(n)} map[string]*${n}`).join('\n')}\n\tEvents []${RT}.Event\n${NOTIFY ? `\tNotes  []${RT}.Notification\n\tNoteSeq int64\n` : ''}${JOURNAL ? `\tJournal []${RT}.JournalEntry\n` : ''}${NUMBERS.length ? '\tNumbers map[string]int64\n' : ''}}\n\n`;
   s += `// MemStore — UnitOfWork в памяти: транзакция работает с копией и применяется только без ошибок.\ntype MemStore struct{ d memData }\n\n`;
   s += `func NewMemStore() *MemStore {\n\treturn &MemStore{d: memData{${aggs.map(([n]) => `${plural(n)}: map[string]*${n}{}`).join(', ')}}}\n}\n\n`;
   s += `func (m *MemStore) Do(_ context.Context, fn func(Store) error) error {\n\ttx := *${RT}.Clone(&m.d)\n\tif err := fn(&memTx{&tx}); err != nil {\n\t\treturn err\n\t}\n\tm.d = tx\n\treturn nil\n}\n\n`;
@@ -20,6 +20,8 @@ export function emitMemstore(): void {
     `func (n memNotes) After(_ context.Context, to string, after int64, limit int) ([]${RT}.Notification, error) {\n\tvar out []${RT}.Notification\n\tfor _, x := range n.d.Notes {\n\t\tif x.To == to && x.Seq > after {\n\t\t\tout = append(out, x)\n\t\t}\n\t}\n` +
     `\tslices.SortFunc(out, func(a, b ${RT}.Notification) int { return cmp.Compare(a.Seq, b.Seq) })\n\tif len(out) > limit {\n\t\tout = out[:limit]\n\t}\n\treturn out, nil\n}\n\n` +
     `// Notifications — все уведомления в порядке записи (только зафиксированные транзакции).\nfunc (m *MemStore) Notifications() []${RT}.Notification { return m.d.Notes }\n\n`;
+  if (NUMBERS.length) s += `func (t *memTx) Numbers() Numbers { return memNumbers{t.d} }\n\ntype memNumbers struct{ d *memData }\n\n` +
+    `func (n memNumbers) Next(_ context.Context, key, template string) (string, error) {\n\tif n.d.Numbers == nil {\n\t\tn.d.Numbers = map[string]int64{}\n\t}\n\tn.d.Numbers[key]++\n\treturn ${RT}.FormatNumber(template, n.d.Numbers[key], time.Now()), nil\n}\n\n`;
   if (JOURNAL) s += `func (t *memTx) Journal() Journal { return memJournal{t.d} }\n\ntype memJournal struct{ d *memData }\n\n` +
     `func (j memJournal) Add(_ context.Context, e ${RT}.JournalEntry) error {\n\te.ID, e.At = int64(len(j.d.Journal)+1), time.Now().UTC()\n\tj.d.Journal = append(j.d.Journal, e)\n\treturn nil\n}\n\n` +
     `func (j memJournal) After(_ context.Context, after int64, limit int) ([]${RT}.JournalEntry, error) {\n\tvar out []${RT}.JournalEntry\n\tfor _, e := range j.d.Journal {\n\t\tif e.ID > after && (limit <= 0 || len(out) < limit) {\n\t\t\tout = append(out, e)\n\t\t}\n\t}\n\treturn out, nil\n}\n\n` +

@@ -45,19 +45,29 @@ export const colDDL = (t: string, c: Column, pk = false) =>
 
 export const rootOf = (rel: Rel, t: Table) => rel.tables.find(r => r.role === 'root' && r.aggregate === t.aggregate)!;
 
+// ключ строки по внешнему идентификатору: ссылки на агрегат с @externalId хранятся числом. Нет такого агрегата — ошибка
+// (как нарушение внешнего ключа), а не пустая ссылка.
+export const keyFnName = (t: string) => `${t}_key`;
+const keyFn = (t: string) => `CREATE OR REPLACE FUNCTION ${keyFnName(t)}(u uuid) RETURNS bigint LANGUAGE plpgsql STABLE AS $$\nDECLARE k bigint;\nBEGIN\n` +
+  `  IF u IS NULL THEN RETURN NULL; END IF;\n  SELECT id INTO k FROM ${t} WHERE external_uuid = u;\n` +
+  `  IF k IS NULL THEN RAISE EXCEPTION 'нет записи ${t} с external_uuid %', u USING ERRCODE = 'foreign_key_violation'; END IF;\n  RETURN k;\nEND\n$$;`;
+
+// числовой ключ (storage.keys: bigint): значение — из последовательности таблицы
+const IDENTITY = (t: string) => `id bigint GENERATED ALWAYS AS IDENTITY${pkInline(t)}`;
 export function createTable(rel: Rel, t: Table): string {
   const lines: string[] = [];
   if (t.role === 'root') {
-    for (const c of t.columns) lines.push(colDDL(t.name, c, c.name === 'id'));
+    if (t.key === 'uuid') lines.push(IDENTITY(t.name));   // id агрегата — external_uuid, первичный ключ — рядом
+    for (const c of t.columns) lines.push(t.key === 'number' && c.name === 'id' ? IDENTITY(t.name) : colDDL(t.name, c, !t.key && c.name === 'id'));
     lines.push(`${VERSION} bigint NOT NULL DEFAULT 0`);
     if (AUDIT) lines.push(...AUDIT_COLS);
   } else {
-    lines.push(`${t.parentColumn} text NOT NULL REFERENCES ${rootOf(rel, t).name}(id) ON DELETE CASCADE`, `pos integer NOT NULL`);
+    lines.push(`${t.parentColumn} ${rel.keys ? 'bigint' : 'text'} NOT NULL REFERENCES ${rootOf(rel, t).name}(id) ON DELETE CASCADE`, `pos integer NOT NULL`);
     for (const c of t.columns) lines.push(colDDL(t.name, c));
     if (AUDIT) lines.push(...AUDIT_COLS);
     lines.push(`${pkName(t.name) === `${t.name}_pkey` ? '' : `CONSTRAINT ${pkName(t.name)} `}PRIMARY KEY (${t.parentColumn}, pos)`);
   }
-  return `CREATE TABLE ${t.name} (\n${lines.map(l => '  ' + l).join(',\n')}\n);` + commentsSQL(t).map(c => '\n' + c).join('');
+  return `CREATE TABLE ${t.name} (\n${lines.map(l => '  ' + l).join(',\n')}\n);` + commentsSQL(t).map(c => '\n' + c).join('') + (t.key === 'uuid' ? '\n' + keyFn(t.name) : '');
 }
 
 // COMMENT ON TABLE / COLUMN (storage.comments): тексты — из @label и описаний модели, служебные колонки — стандартные
@@ -117,6 +127,7 @@ export function schemaSQL(rel: Rel): string {
   for (const t of rel.tables) {
     sql += createTable(rel, t) + '\n';
     for (const ix of t.indexes) sql += createIndex(t.name, ix) + '\n';
+    if (t.key === 'uuid') sql += createUnique(t.name, ['external_uuid']) + '\n';
     for (const u of t.unique ?? []) sql += createUnique(t.name, u.columns) + '\n';
     for (const x of t.extras ?? []) sql += x.create + '\n';
     for (const c of t.columns) if (c.references) fks.push(addFK(t.name, c));

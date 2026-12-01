@@ -5,7 +5,7 @@ import { readdirSync } from 'node:fs';
 import {
   loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
   type Aggregate, type Dict, type Scenario, type QueryScenario, type ReadScenario,
-  NORMALIZE, createdIdOf, eachesOf, idKinds, idLooksLike, derivedId, nextId, resolveScenarioIds, showIds, idPrefixes, formatNumber, givenNumberSeq, type ScenarioIds, NoWorkCalendarError, setWorkCalendar,
+  NORMALIZE, createdIdOf, eachesOf, idKinds, idLooksLike, derivedId, nextId, resolveScenarioIds, showIds, idPrefixes, idNumber, formatNumber, givenNumberSeq, type ScenarioIds, NoWorkCalendarError, setWorkCalendar,
 } from './lib.ts';
 import { eventSource } from './events.ts';
 import { notifyRules, relOrMany, mentions, hasNotify } from './cel-go.ts';
@@ -36,6 +36,12 @@ let errors = 0;
 const earlyRemarks: string[] = [];   // замечания, найденные при прогоне сценариев
 // id в сообщении — как они записаны в сценарии (kno_case_1); у числа — подписью в скобках
 const PREFIX = idPrefixes(ir);
+// id домена -> как его пишут в сценарии (kno_case_1): по виду агрегата
+const asWritten = (type: string | undefined, id: unknown): string => {
+  const n = type && PREFIX[type] ? idNumber(KINDS[type], String(id)) : undefined;
+  return n !== undefined ? `${PREFIX[type!]}_${n}` : String(id);
+};
+const refType = (f: any): string | undefined => [f?.type, f?.of?.type].find((x: any) => typeof x === 'string' && x.startsWith('ref:'))?.slice(4);
 // системный справочник назван по таблице (с 0.5.0): прежнее имя <Enum>Dict в сценарии — подсказка с новым
 const dictRenamed = (msg: string): string => {
   const name = /нет (?:агрегата|команды|представления) (\w+)/.exec(msg)?.[1];
@@ -182,7 +188,21 @@ function buildWorld(sc: Scenario): World | null {
     for (const x of Object.values(world[t] ?? {})) {
       if (x[u.field] === undefined || x[u.field] === null) continue;
       const k = JSON.stringify(x[u.field]);
-      if (seenV.has(k)) { fail(sc.id, `given: у ${t} ${seenV.get(k)} и ${x.id} одно значение ${u.field} = ${k} (оно уникально)`); ok = false; }
+      if (seenV.has(k)) { fail(sc.id, `given: у ${t} ${asWritten(t, seenV.get(k))} и ${asWritten(t, x.id)} одно значение ${u.field} = ${asWritten(refType(a.fields[u.field]), x[u.field])} (оно уникально)`); ok = false; }
+      seenV.set(k, x.id);
+    }
+  }
+  // @uniqueBy: набор полей не повторяется среди подходящих под условие (пустое значение ни с чем не совпадает) — как в базе
+  for (const [t, a] of Object.entries(ir.aggregates)) for (const u of (a as any).uniqueBy ?? []) {
+    const seenV = new Map<string, string>();
+    for (const x of Object.values(world[t] ?? {})) {
+      if (!u.fields.every((f: string) => x[f] !== undefined && x[f] !== null)) continue;
+      if (u.when && !cel(u.when, { self: withDerived(a, x) })) continue;
+      const k = JSON.stringify(u.fields.map((f: string) => x[f]));
+      if (seenV.has(k)) {
+        fail(sc.id, `given: у ${t} ${asWritten(t, seenV.get(k))} и ${asWritten(t, x.id)} одинаковые ${u.fields.join(' + ')} = ${u.fields.map((f: string) => asWritten(refType(a.fields[f]), x[f])).join(' + ')}${u.when ? ` (среди тех, где ${u.when})` : ''} — набор уникален (@uniqueBy, иначе ${u.error}): задайте разные значения`);
+        ok = false;
+      }
       seenV.set(k, x.id);
     }
   }
@@ -359,7 +379,8 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
   // упрощение: аргументы команды с именами полей записываются в состояние (настоящие эффекты — позже)
   if (!branch.creates || factory) for (const [k, v] of Object.entries(args)) if (agg.fields[k] && !(k in effects)) me[k] = v;
   let made: Created | undefined;
-  if (branch.creates && (!(branch.creates as any).when || celValue((branch.creates as any).when, c))) {
+  // creates.when — по состоянию до команды; у фабрики — по новому агрегату после set (cc)
+  if (branch.creates && (!(branch.creates as any).when || celValue((branch.creates as any).when, cc))) {
     const cr = branch.creates;
     const target = ir.aggregates[cr.aggregate];
     const copied = Object.fromEntries((cr.copy ?? []).map(k => [k, state[k]]));

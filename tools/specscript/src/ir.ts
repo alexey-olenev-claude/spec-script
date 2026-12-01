@@ -743,7 +743,8 @@ export function buildIR(program: Program, source = 'tsp') {
             else celCheck(e, csc, node, cg.goOf(cg.fromField(field)), cg.fromField(field), cw);
           }
           if (b.creates?.id) celCheck(b.creates.id, csc, node, 'string', undefined, cw);
-          if (b.creates?.when) { if (c.factory) report(`${aName}.${cName}: creates.when в фабрике не поддержан`, node); else celCheck(b.creates.when, sc, node, 'bool'); }
+          // у фабрики when видит новый агрегат после set (self), у обычной команды — состояние до команды
+          if (b.creates?.when) celCheck(b.creates.when, csc, node, 'bool', undefined, bw);
           if (b.creates?.link && !ir.aggregates[b.creates.aggregate]?.fields[b.creates.link]) report(`${aName}.${cName}: creates.link — у ${b.creates.aggregate} нет поля «${b.creates.link}»`, node);
           if (b.creates?.backlink && !a.fields[b.creates.backlink]) report(`${aName}.${cName}: creates.backlink — у ${aName} нет поля «${b.creates.backlink}»`, node);
           else if (b.creates?.backlink) {

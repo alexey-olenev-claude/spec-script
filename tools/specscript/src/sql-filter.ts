@@ -35,7 +35,9 @@ export function sqlFilter(expr: string | undefined, aggName: string, ir: any, ta
     if (!f || f.optional || f.type === 'list' || f.type === 'model') return;
     const c = table.columns.find(c => c.path.length === 1 && c.path[0] === n.args[1] && !c.json && c.default === undefined && !c.nullable);
     if (c?.flag) return { name: flagRd(c), kind: 'text', enum: c.enum };
-    if (c?.idOf) return rd ? { name: rd(c), kind: 'text' } : undefined;
+    // ключ (storage.keys: bigint): в домене id-строка, в базе — число. С параметром или строкой сравнивается через rd (если есть);
+    // с другим ключом того же агрегата — колонками как есть (self.childCaseId != self.parentCaseId)
+    if (c?.idOf) return rd ? { name: rd(c), kind: 'text' } : { name: qid(c.name), kind: `key:${c.idOf}` };
     return c && { name: qid(c.name), kind: c.kind, enum: c.enum };
   };
 

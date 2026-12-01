@@ -308,11 +308,15 @@ for (const [name, a] of aggs) {
       // условия вызовов (invokes.when) — тоже по состоянию ДО команды
       const whenOf = (inv: any) => `call${b.invokes.indexOf(inv) + 1}`;
       for (const inv of b.invokes ?? []) if (inv.when) o += `${indent}${whenOf(inv)} := ${boolExpr(inv.when, scope)} // ${inv.relation}.${inv.command}, если ${inv.when}\n`;
-      if (b.creates?.when) o += `${indent}doCreate := ${boolExpr(b.creates.when, scope)} // создать ${b.creates.aggregate}, если ${b.creates.when}\n${branchEmissions(name, b).some(em => em.created) ? `${indent}var createdEvents []${RT}.Event\n` : ''}`;
+      // creates.when: у обычной команды — по состоянию ДО команды; у фабрики — по новому агрегату после set (ниже)
+      const doCreate = b.creates?.when ? `${indent}doCreate := ${boolExpr(b.creates.when, F ? crScope : scope)} // создать ${b.creates.aggregate}, если ${b.creates.when}\n` : '';
+      if (b.creates?.when && !F) o += doCreate;
+      if (b.creates?.when && branchEmissions(name, b).some(em => em.created)) o += `${indent}var createdEvents []${RT}.Event\n`;
       // фабрика: новый агрегат получает поля до creates — creates видит его после set
       if (F) {
         for (const [f] of sets) o += `${indent}x.${pascal(f)} = ${a.fields[f].optional && !ptrSet.has(f) ? `${RT}.Ptr(set${pascal(f)})` : `set${pascal(f)}`}\n`;
         if (b.to) o += `${indent}x.${S} = ${enumConst(enumName, b.to)}\n`;
+        o += doCreate;
       }
       if (b.creates) {
         const cr = b.creates, T = cr.aggregate, tgt = ir.aggregates[T];

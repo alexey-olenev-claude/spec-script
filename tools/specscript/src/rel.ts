@@ -5,7 +5,7 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { snake, type SqlKind, type StorageTable } from './storage-ir.ts';
 import { hasNotify } from './cel-go.ts';
-import { isReserved, useRel, uniqueName, checkName, indexName, qid } from './ddl.ts';
+import { isReserved, useRel, uniqueName, checkName, indexName, qid, partialUniqueName } from './ddl.ts';
 import { sqlCondition } from './sql-filter.ts';
 
 export { snake, type SqlKind };
@@ -43,8 +43,8 @@ export type Table = {
   // @uniqueBy, @check, @indexBy: объект базы с именем по шаблону; def — что сравнивать при миграции; error — ошибка модели при нарушении
   extras?: { kind: 'unique' | 'check' | 'index' | 'sequence' | 'seed'; name: string; def: string; create: string; drop: string; error?: string }[];
 };
-export type Naming = { tables?: 'plural' | 'singular'; primaryKey?: string; foreignKey?: string; unique?: string; check?: string; index?: string };
-export type Rel = { tables: Table[]; notifications?: true; notificationClass?: true; journal?: true;
+export type Naming = { tables?: 'plural' | 'singular'; primaryKey?: string; foreignKey?: string; unique?: string; uniqueIndex?: string; check?: string; index?: string };
+export type Rel = { tables: Table[]; notificationsTable?: string; notifications?: true; notificationClass?: true; journal?: true;
   schema?: string;              // схема БД (storage.schema): объекты — в ней, подключение — с search_path
   audit?: true;                 // created_at, updated_at в каждой таблице (storage.audit)
   versionColumn?: string;       // имя колонки версии (storage.versionColumn), по умолчанию version
@@ -112,7 +112,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
   const st = profile.storage ?? {}, naming = st.naming ?? {};
   // настройки хранения: неизвестное — ошибка
   const ident = /^[a-z_][a-z0-9_]*$/;
-  for (const k of Object.keys(naming)) if (!['tables', 'primaryKey', 'foreignKey', 'unique', 'check', 'index'].includes(k)) problems.push(`профиль: storage.naming.${k} — нет такой настройки (есть tables, primaryKey, foreignKey, unique, check, index)`);
+  for (const k of Object.keys(naming)) if (!['tables', 'primaryKey', 'foreignKey', 'unique', 'uniqueIndex', 'check', 'index'].includes(k)) problems.push(`профиль: storage.naming.${k} — нет такой настройки (есть tables, primaryKey, foreignKey, unique, uniqueIndex, check, index)`);
   if (naming.tables && !['plural', 'singular'].includes(naming.tables)) problems.push('профиль: storage.naming.tables — plural или singular');
   for (const k of ['primaryKey', 'foreignKey', 'unique', 'check', 'index'] as const)
     if (naming[k] !== undefined && !/^[a-z0-9_{}]+$/.test(naming[k]!)) problems.push(`профиль: storage.naming.${k} — шаблон имени: латиница, цифры, _ и {table}, {column}, {columns}`);
@@ -123,13 +123,13 @@ export function buildRel(ir: any, profile: Profile): Rel {
   const keyOf = (agg: string): 'number' | 'uuid' => (ir.aggregates[agg]?.externalId ? 'uuid' : 'number');
   const isDict = (agg: string) => !!ir.aggregates[agg]?.dictionary;   // справочник: ключ — code (текст) при любых storage.keys
   // системные справочники: enum -> агрегат-справочник
-  const dictOfEnum: Record<string, string> = Object.fromEntries(Object.entries<any>(ir.aggregates).filter(([, a]) => a.dictionary?.enum).map(([n, a]) => [a.dictionary.enum, n]));
+  const dictOfEnum: Record<string, string> = Object.fromEntries(Object.entries<any>(ir.aggregates).filter(([, a]) => a.dictionary?.enum).flatMap(([n, a]) => (a.dictionary.enums ?? [a.dictionary.enum]).map((e: string) => [e, n])));
   for (const [an, a] of Object.entries<any>(ir.aggregates)) if (a.dictionary && a.externalId) problems.push(`${an}: @externalId у справочника не нужен — его ключ — код`);
   for (const [an, a] of Object.entries<any>(ir.aggregates)) if (a.dictionary && ir.storage?.tables.some((t: StorageTable) => t.aggregate === an)) problems.push(`${an}: справочник (@dictionary) с явной таблицей (storage.tsp) не поддержан`);
   if (KEYS && ir.storage?.tables.length) problems.push('профиль: storage.keys: bigint вместе с явными таблицами (storage.tsp) пока не поддержан');
   if (KEYS) for (const [an, a] of Object.entries<any>(ir.aggregates)) if (!a.dictionary) for (const [cn, c] of Object.entries<any>(a.commands)) {
-    if (c.factory?.id) problems.push(`${an}.${cn}: @factory id — при storage.keys: bigint id задаёт база (или код — @externalId): уберите id`);
-    for (const b of c.branches ?? [{ creates: c.creates }]) if (b.creates?.id) problems.push(`${an}.${cn}: creates.id — при storage.keys: bigint id задаёт база (или код — @externalId): уберите id`);
+    if (c.factory?.id) problems.push(`${an}.${cn}: @factory id — при storage.keys: bigint id задаёт база (или код — @externalId): уберите id (если вычисляемый id не давал создать второй такой же агрегат — замените его на @uniqueBy)`);
+    for (const b of c.branches ?? [{ creates: c.creates }]) if (b.creates?.id) problems.push(`${an}.${cn}: creates.id — при storage.keys: bigint id задаёт база (или код — @externalId): уберите id (если вычисляемый id не давал создать второй такой же агрегат — замените его на @uniqueBy)`);
   }
   if (st.refsForeignKeys !== undefined && typeof st.refsForeignKeys !== 'boolean') problems.push('профиль: storage.refsForeignKeys — true или false');
   if (st.onDelete !== undefined && st.onDelete !== 'restrict') problems.push('профиль: storage.onDelete — restrict (или не задавать)');
@@ -227,7 +227,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
         for (const [ef, e] of Object.entries<any>(ir.types[f.of.model]))
           if (e.type === 'list') problems.push(`${agg}.${fname}: у элемента ${f.of.model} список «${ef}» — вложенные списки в дочерней таблице не поддержаны: храните ${fname} в jsonb (@json в явной таблице)`);
         tables.push({ name, aggregate: agg, role: 'list', field: fname, elem: { model: f.of.model }, parentColumn,
-          columns: columns(ir.types[f.of.model], lo.columns ?? {}, `${agg}.${fname}`, [], f.of.model), indexes: [], ...(st.comments ? { comment: `${about(agg, agg)}: ${about(`${agg}.${fname}`, fname)}` } : {}) });
+          columns: columns(ir.types[f.of.model], lo.columns ?? {}, `${agg}.${fname}`, [], f.of.model), indexes: [], ...(st.comments ? { comment: `${ir.labels?.[agg] ?? agg}: ${ir.labels?.[`${agg}.${fname}`] ?? fname}` } : {}) });
       } else {
         const s0 = scalar(f.of);
         if (!s0) { problems.push(`${agg}.${fname}: список ${f.of.type} не поддержан`); continue; }
@@ -239,7 +239,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
         const back = Object.values<any>(ir.aggregates).some((x: any) => Object.values<any>(x.hasMany ?? {}).some(h => h.aggregate === agg && h.field === fname));
         tables.push({ name, aggregate: agg, role: 'list', field: fname, elem: { scalar: s.kind, enum: s.enum }, parentColumn,
           columns: [{ name: 'value', path: [], nullable: false, ...s, ...(st.comments ? { comment: about(`${agg}.${fname}`, fname) } : {}) }], indexes: back || s.references ? [['value']] : [],
-          ...(st.comments ? { comment: `${about(agg, agg)}: ${about(`${agg}.${fname}`, fname)}` } : {}) });
+          ...(st.comments ? { comment: `${ir.labels?.[agg] ?? agg}: ${ir.labels?.[`${agg}.${fname}`] ?? fname}` } : {}) });
       }
     }
   }
@@ -254,7 +254,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
     };
     const cond = (e: string | undefined, what: string) => { try { return e ? sqlCondition(e, t.aggregate, ir, t, what) : undefined; } catch (x: any) { problems.push(x.message); return undefined; } };
     for (const u of a.uniqueBy ?? []) {
-      const cols = u.fields.map(colOf), where = cond(u.when, '@uniqueBy'), name = uniqueName(t.name, cols) + (where ? '_partial' : '');
+      const cols = u.fields.map(colOf), where = cond(u.when, '@uniqueBy'), name = where ? partialUniqueName(t.name, cols) : uniqueName(t.name, cols);
       extras.push({ kind: 'unique', name, def: `${cols.join(',')}|${where ?? ''}`, error: u.error,
         create: `CREATE UNIQUE INDEX ${name} ON ${t.name} (${cols.map(qid).join(', ')})${where ? ` WHERE ${where}` : ''};`, drop: `DROP INDEX IF EXISTS ${name};` });
     }
@@ -265,6 +265,9 @@ export function buildRel(ir: any, profile: Profile): Rel {
     for (const x of a.indexes ?? []) {
       const cols = x.fields.map((f: any) => ({ name: colOf(f.field), desc: f.desc })), where = cond(x.when, '@indexBy');
       const name = indexName(t.name, cols.map((c: any) => c.name)) + (where ? '_partial' : '');
+      // такой индекс генератор уже строит сам (по ссылке или из профиля) — второй не нужен
+      const auto = t.indexes.find(ix => indexName(t.name, ix) === name);
+      if (auto && !where && !cols.some((c: any) => c.desc) && auto.join(',') === cols.map((c: any) => c.name).join(',')) continue;
       extras.push({ kind: 'index', name, def: `${cols.map((c: any) => c.name + (c.desc ? ' desc' : '')).join(',')}|${where ?? ''}`,
         create: `CREATE INDEX ${name} ON ${t.name} (${cols.map((c: any) => qid(c.name) + (c.desc ? ' DESC' : '')).join(', ')})${where ? ` WHERE ${where}` : ''};`, drop: `DROP INDEX IF EXISTS ${name};` });
     }
@@ -275,12 +278,17 @@ export function buildRel(ir: any, profile: Profile): Rel {
     }
     // системный справочник: строки значений enum — в схеме (и в миграции при новых значениях); название, порядок и прочее дальше ведёт приложение
     if (a.dictionary?.enum) {
-      const lit = (v: string) => `'${String(v).replace(/'/g, "''")}'`;
+      const lit = (v: any) => (typeof v === 'boolean' ? String(v).toUpperCase() : typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`);
+      const sys: string[] = a.dictionary.system ?? [];   // свои поля задаёт модель: при повторе строки обновляются
       const col = (f: string) => qid(colOf(f));
-      t.seed = `INSERT INTO ${t.name} (${col('id')}, ${col('title')}, ${col('sortOrder')}, ${col('status')}) VALUES\n` +
-        a.dictionary.values.map((v: any) => `  (${lit(v.id)}, ${lit(v.title)}, ${v.sortOrder}, TRUE)`).join(',\n') + `\nON CONFLICT (${col('id')}) DO NOTHING;`;
-      extras.push({ kind: 'seed', name: `${t.name}_seed`, def: a.dictionary.values.map((v: any) => v.id).join(','), create: t.seed, drop: `-- строки справочника ${t.name} остаются` });
+      t.seed = `INSERT INTO ${t.name} (${[col('id'), col('title'), col('sortOrder'), col('status'), ...sys.map(col)].join(', ')}) VALUES\n` +
+        a.dictionary.values.map((v: any) => `  (${[lit(v.id), lit(v.title), v.sortOrder, 'TRUE', ...sys.map(f => lit(v[f]))].join(', ')})`).join(',\n') +
+        `\nON CONFLICT (${col('id')}) DO ${sys.length ? `UPDATE SET ${sys.map(f => `${col(f)} = EXCLUDED.${col(f)}`).join(', ')}` : 'NOTHING'};`;
+      extras.push({ kind: 'seed', name: `${t.name}_seed`, def: a.dictionary.values.map((v: any) => [v.id, ...sys.map(f => v[f])].join(':')).join(','), create: t.seed, drop: `-- строки справочника ${t.name} остаются` });
     }
+    // два объекта базы с одним именем — ошибка здесь, а не «relation already exists» в миграции
+    const taken = [...t.indexes.map(ix => indexName(t.name, ix)), ...(t.unique ?? []).map(u => uniqueName(t.name, u.columns)), ...extras.filter(x => x.kind !== 'seed').map(x => x.name)];
+    for (const n of new Set(taken.filter((n, i) => taken.indexOf(n) !== i))) problems.push(`${t.aggregate}: два индекса или ограничения с именем ${n} — уберите повтор (@indexBy, @uniqueBy, @unique, profile: indexes) или разведите имена шаблонами storage.naming`);
     if (extras.length) t.extras = extras;
   }
   // имя таблицы — без кавычек во всём SQL: зарезервированное слово (case, user, order — при именах в единственном числе) — задать явно
@@ -289,7 +297,8 @@ export function buildRel(ir: any, profile: Profile): Rel {
   for (const n of names) if (names.indexOf(n) !== names.lastIndexOf(n)) problems.push(`две таблицы с именем ${n}`);
   if (problems.length) throw new Error(problems.join('\n'));
   const notifications = hasNotify(ir);
-  if (notifications && tables.some(t => t.name === 'notifications')) throw new Error('таблица notifications занята уведомлениями (@notify) — задайте агрегату другое имя таблицы (profile.yaml: storage.tables)');
+  const notesT = naming.tables === 'singular' ? 'notification' : 'notifications';
+  if (notifications && tables.some(t => t.name === notesT)) throw new Error('таблица ' + notesT + ' занята уведомлениями (@notify) — задайте агрегату другое имя таблицы (profile.yaml: storage.tables)');
   const cls = (ir.notify ?? []).some((n: any) => n.class);
   if (profile.journal !== undefined && typeof profile.journal !== 'boolean') throw new Error('profile.yaml: journal — true или false');
   if (profile.journal && tables.some(t => t.name === 'journal')) throw new Error('таблица journal занята журналом действий (profile: journal) — задайте агрегату другое имя таблицы');
@@ -301,10 +310,10 @@ export function buildRel(ir: any, profile: Profile): Rel {
     const text = readFileSync(`storage/${f}`, 'utf8').trim();
     if (text.includes('`')) throw new Error(`storage/${f}: обратная кавычка не поддержана`);
     const made = [...text.replace(/--.*$/gm, '').matchAll(/\bCREATE\s+(?:UNLOGGED\s+)?TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+"?([a-z_][a-z0-9_]*)"?/gi)].map(m => m[1].toLowerCase());
-    const clash = made.filter(t => tables.some(x => x.name === t) || ['outbox', 'notifications', 'journal', 'schema_migrations'].includes(t));
+    const clash = made.filter(t => tables.some(x => x.name === t) || ['outbox', 'notifications', 'notification', 'journal', 'schema_migrations'].includes(t));
     if (clash.length) throw new Error(`storage/${f}: таблица ${clash.join(', ')} — из модели или служебная: SQL-дополнения её не создают (только дополняют)`);
     if (text) sql[f] = text;
   }
   return { tables, ...(st.schema ? { schema: st.schema } : {}), ...(st.audit ? { audit: true as const } : {}), ...(st.versionColumn ? { versionColumn: st.versionColumn } : {}),
-    ...(Object.keys(nm).length ? { naming: nm } : {}), ...(KEYS ? { keys: 'bigint' as const } : {}), ...(st.onDelete ? { onDelete: st.onDelete } : {}), ...(Object.keys(sql).length ? { sql } : {}), ...(notifications ? { notifications: true as const } : {}), ...(notifications && cls ? { notificationClass: true as const } : {}), ...(profile.journal ? { journal: true as const } : {}) };
+    ...(Object.keys(nm).length ? { naming: nm } : {}), ...(KEYS ? { keys: 'bigint' as const } : {}), ...(st.onDelete ? { onDelete: st.onDelete } : {}), ...(Object.keys(sql).length ? { sql } : {}), ...(notifications && notesT !== 'notifications' ? { notificationsTable: notesT } : {}), ...(notifications ? { notifications: true as const } : {}), ...(notifications && cls ? { notificationClass: true as const } : {}), ...(profile.journal ? { journal: true as const } : {}) };
 }

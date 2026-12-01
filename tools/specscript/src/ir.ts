@@ -83,6 +83,7 @@ export function buildIR(program: Program, source = 'tsp') {
       validFrom: { type: 'plainDate', optional: true }, validTo: { type: 'plainDate', optional: true },
     };
   };
+  const dictErrors = new Set<string>();   // стандартные ошибки справочников
   const dictBy: any[] = [];   // участники, ведущие справочники (@by стандартных команд)
   const dicts: [string, Type][] = [];
   // ---------- агрегаты ----------
@@ -204,20 +205,53 @@ export function buildIR(program: Program, source = 'tsp') {
       (agg.hasMany ??= {})[h.name] = { aggregate: h.aggregate.name, field: h.field };
     }
   }
-  // системный справочник: коды — значения enum, названия — из @label; строки создаёт схема базы
-  for (const [t, d] of all('dictionary')) if (t.kind === 'Enum') {
-    const n = `${t.name}Dict`;
-    if (ir.aggregates[n]) { report(`@dictionary(${t.name}): имя агрегата ${n} занято`, t); continue; }
-    doc(n, t); doc(t.name, t);
-    for (const mem of t.members.values()) doc(`${t.name}.${mem.name}`, mem);
-    const values = [...t.members.values()].map((mem, i) => ({ id: mem.name, title: labels[`${t.name}.${mem.name}`] ?? mem.name, sortOrder: i + 1 }));
-    ir.enums[t.name] ??= values.map(v => v.id);
-    aggModels.set(n, t as any);
-    dictBy.push(d.by); dicts.push([n, t]);
-    ir.aggregates[n] = {
-      fields: dictFields(n), stateField: 'status', initial: 'Active', terminal: [], examples: { base: { ...values[0] } }, invariants: [], commands: {},
-      noDelete: true, dictionary: { table: d.table, enum: t.name, values },
-    };
+  // системный справочник: коды — значения enum, названия — из @label; строки создаёт схема базы.
+  // Несколько enum с одной таблицей — один справочник: строки — объединение кодов.
+  {
+    const byTable = new Map<string, [any, any][]>();
+    for (const [t, d] of all('dictionary')) if (t.kind === 'Enum') byTable.set(d.table, [...(byTable.get(d.table) ?? []), [t, d]]);
+    for (const [table, group] of byTable) {
+      const [t, d] = group[0];
+      const n = group.length === 1 ? `${t.name}Dict` : table.split('_').map((p: string) => p[0].toUpperCase() + p.slice(1)).join('');
+      if (ir.aggregates[n]) { report(`@dictionary(${t.name}): имя агрегата ${n} занято`, t); continue; }
+      for (const [t2, d2] of group) if (d2.by !== d.by) report(`@dictionary("${table}"): у ${t2.name} другой участник — справочник один, ведёт его один участник`, t2);
+      const fm = group.map(([, x]) => x.fields).find(Boolean);
+      for (const [t2, d2] of group) if (d2.fields && d2.fields !== fm) report(`@dictionary("${table}"): у ${t2.name} другая модель полей — поля справочника задаются одной моделью`, t2);
+      // свои поля: задаёт модель (@dictionaryValue у значений enum), приложение не меняет
+      const own: Record<string, any> = {};
+      for (const [pname, p] of fm?.properties ?? []) {
+        const ft = fieldType(p.type);
+        if (!['string', 'int', 'boolean'].includes(ft.type) || p.optional) report(`${fm.name}.${pname}: поле системного справочника — обязательное string, int или boolean`, p);
+        else { own[pname] = ft; doc(`${n}.${pname}`, p); }
+      }
+      doc(n, t);
+      const values: any[] = [];
+      for (const [t2] of group) {
+        doc(t2.name, t2);
+        ir.enums[t2.name] ??= [...t2.members.values()].map(name);
+        for (const mem of t2.members.values()) {
+          doc(`${t2.name}.${mem.name}`, mem);
+          const given = get('dictionaryValue', mem) ?? {};
+          for (const k of Object.keys(given)) if (!own[k]) report(`${t2.name}.${mem.name}: @dictionaryValue — нет поля «${k}» (поля справочника — модель fields в @dictionary)`, mem);
+          const attrs: any = {};
+          for (const [k, ft] of Object.entries<any>(own)) {
+            const v = given[k], ok = ft.type === 'string' ? typeof v === 'string' : ft.type === 'boolean' ? typeof v === 'boolean' : typeof v === 'number' && Number.isInteger(v);
+            if (v === undefined) report(`${t2.name}.${mem.name}: нет значения поля «${k}» — @dictionaryValue(#{ ${k}: … })`, mem);
+            else if (!ok) report(`${t2.name}.${mem.name}: @dictionaryValue.${k} — ожидалось ${ft.type}`, mem);
+            attrs[k] = v;
+          }
+          const same = values.find(v => v.id === mem.name);
+          if (same) { for (const k of Object.keys(own)) if (same[k] !== attrs[k]) report(`@dictionary("${table}"): код ${mem.name} есть в нескольких enum с разным значением «${k}»`, mem); continue; }
+          values.push({ id: mem.name, title: labels[`${t2.name}.${mem.name}`] ?? mem.name, sortOrder: values.length + 1, ...attrs });
+        }
+      }
+      aggModels.set(n, t as any);
+      dictBy.push(d.by); dicts.push([n, t]);
+      ir.aggregates[n] = {
+        fields: { ...dictFields(n), ...own }, stateField: 'status', initial: 'Active', terminal: [], examples: { base: { ...values[0] } }, invariants: [], commands: {},
+        noDelete: true, dictionary: { table, enum: t.name, ...(group.length > 1 ? { enums: group.map(([x]) => x.name) } : {}), ...(Object.keys(own).length ? { system: Object.keys(own) } : {}), values },
+      };
+    }
   }
   // @workCalendar: производственный календарь — один агрегат вида «год», поля holidays и workdays: plainDate[]
   for (const [t] of all('workCalendar')) {
@@ -483,10 +517,20 @@ export function buildIR(program: Program, source = 'tsp') {
     }
   }
 
+  for (const [t] of all('codePattern')) if (!get('dictionary', t)) report(`${(t as any).name}: @codePattern — только у справочника (@dictionary на модели)`, t);
+  for (const [t] of all('dictionaryValue')) if (!get('dictionary', (t as any).enum)) report(`${(t as any).enum.name}.${(t as any).name}: @dictionaryValue — только у значений enum с @dictionary`, t);
   // справочники: стандартные команды ведения и представление (standard: true — сценарии для них необязательны)
   for (const [n, t] of dicts) {
     const a = ir.aggregates[n], by = [get('dictionary', t).by.name];
-    const own = Object.fromEntries(Object.entries<any>(a.fields).filter(([f]) => !['id', 'status'].includes(f)));
+    // поля, которые ведёт приложение: все, кроме кода, статуса и полей, заданных моделью (системный справочник)
+    const own = Object.fromEntries(Object.entries<any>(a.fields).filter(([f]) => !['id', 'status', ...(a.dictionary.system ?? [])].includes(f)));
+    // встроенные проверки: период действия и формат кода (@codePattern)
+    const period = { expr: "!has(input.validFrom) || !has(input.validTo) || input.validFrom <= input.validTo", error: 'DictionaryPeriodInvalid' };
+    dictErrors.add('DictionaryPeriodInvalid');
+    docs.DictionaryPeriodInvalid ??= 'У значения справочника «действует по» раньше, чем «действует с».';
+    const pattern = t.kind === 'Model' ? get('codePattern', t) : undefined;
+    if (pattern !== undefined) { dictErrors.add('DictionaryCodeInvalid'); docs.DictionaryCodeInvalid ??= 'Код значения справочника не подходит под формат.'; }
+    const codeGuard = pattern !== undefined ? [{ expr: `input.code.matches('${String(pattern).replaceAll('\\', '\\\\').replaceAll("'", "\\'")}')`, error: 'DictionaryCodeInvalid', param: 'code' }] : [];
     const set = Object.fromEntries(Object.keys(own).map(f => [f, `input.${f}`]));
     const add = (cn: string, cmd: any) => {
       if (allCmdNames.has(cn) || viewNames.has(cn) || a.commands[cn]) { report(`${n}: имя ${cn} занято — оно нужно стандартной команде справочника`, t); return; }
@@ -495,9 +539,9 @@ export function buildIR(program: Program, source = 'tsp') {
         : cn.startsWith('Update') ? 'Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.'
         : 'Включить или отключить значение справочника (active: да — действует).';
     };
-    if (!a.dictionary.enum) add(`Create${n}`, { actors: by, from: [], factory: { id: 'input.code' },
+    if (!a.dictionary.enum) add(`Create${n}`, { actors: by, from: [], factory: { id: 'input.code' }, guards: [...codeGuard, period],
       params: { code: { type: 'string', normalize: ['trim'] }, ...structuredClone(own) }, branches: [{ to: 'Active', emits: [], set }] });
-    add(`Update${n}`, { actors: by, from: ['Active', 'Inactive'], keepStatus: true, params: structuredClone(own), branches: [{ emits: [], set }] });
+    add(`Update${n}`, { actors: by, from: ['Active', 'Inactive'], keepStatus: true, guards: [period], params: structuredClone(own), branches: [{ emits: [], set }] });
     add(`Set${n}Active`, { actors: by, from: ['Active', 'Inactive'], params: { active: { type: 'boolean' } },
       branches: [{ when: 'input.active', to: 'Active', emits: [] }, { when: '!input.active', to: 'Inactive', emits: [] }] });
     const vn = `${n}List`;
@@ -555,6 +599,7 @@ export function buildIR(program: Program, source = 'tsp') {
     }
   for (const ns of program.getGlobalNamespaceType().namespaces.values())
     for (const m of ns.models.values()) if (isErrorModel(program, m)) { ir.errors.push(m.name); doc(m.name, m); }
+  for (const e of dictErrors) if (!ir.errors.includes(e)) ir.errors.push(e);
   // enum ролей (@by): в Go это domain.Role — имя Actor занято структурой «кто выполняет»
   const byMembers = [...[...ops.values(), ...viewOps.values()].flatMap(op => get('by', op) ?? []), ...[...aggModels.values()].flatMap(m => get('readBy', m) ?? []), ...dictBy];
   const roleEnums = new Set(byMembers.map((a: any) => a.enum.name));

@@ -3,7 +3,7 @@
 
 import { readFileSync } from 'node:fs';
 import { agentParams, type Dict } from './lib.ts';
-import { createCelGo, pascal, withInputs, goEnum, hasNotify, loaderName, type Scope } from './cel-go.ts';
+import { createCelGo, pascal, withInputs, goEnum, hasNotify, loaderName, type Scope, goPlural } from './cel-go.ts';
 import { loadProfile, projectOf } from './rel.ts';
 import { httpRoutes, allowedEnabled } from './http.ts';
 
@@ -26,7 +26,7 @@ export const NOTIFY = hasNotify(ir);   // в модели есть уведом�
 // ---------- имена и типы ----------
 
 export const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
-export const plural = (s: string) => s + 's';
+export const plural = goPlural;
 export const q = (s: string) => JSON.stringify(s);               // строковый литерал Go = JSON-строка
 export const bq = (s: string) => '`' + s + '`';                  // raw-строка для JSON и CEL
 export const enumConst = (enumName: string, v: string) => `${goEnum(ir, enumName)}${v}`;

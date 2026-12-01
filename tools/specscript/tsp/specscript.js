@@ -83,8 +83,10 @@ export const $decorators = {
     workCalendar: set('workCalendar'),
     noDelete: set('noDelete'),
     externalId: set('externalId'),
-    dictionary: (ctx, t, table, by) => {
-      ctx.program.stateMap(key('dictionary')).set(t, { table, by });
+    dictionaryValue: (ctx, t, values) => ctx.program.stateMap(key('dictionaryValue')).set(t, values),
+    codePattern: (ctx, t, pattern) => ctx.program.stateMap(key('codePattern')).set(t, pattern),
+    dictionary: (ctx, t, table, by, fields) => {
+      ctx.program.stateMap(key('dictionary')).set(t, { table, by, fields });
       if (t.kind === 'Model') ctx.program.stateMap(key('aggregate')).set(t, true);   // справочник-модель — агрегат
     },
     number: (ctx, t, template) => ctx.program.stateMap(key('number')).set(t, template),

@@ -102,8 +102,20 @@ extern dec hasMany(target: Model, name: valueof string, aggregate: Model, field:
  * <Имя>List появляются сами; значения не удаляются.
  * На enum (системный справочник): коды — значения enum, названия — из @label; агрегат <Enum>Dict без команды создания;
  * строки создаёт схема базы, поля этого enum получают внешний ключ на справочник.
+ * Несколько enum с одной таблицей — один справочник (агрегат назван по таблице: dict_channel -> DictChannel), строки — объединение кодов.
+ * fields — модель со своими полями системного справочника (string, int, boolean); значения — @dictionaryValue у значений enum;
+ * их задаёт модель, приложение не меняет.
  */
-extern dec dictionary(target: Model | Enum, table: valueof string, by: EnumMember);
+extern dec dictionary(target: Model | Enum, table: valueof string, by: EnumMember, fields?: Model);
+
+/** Значения своих полей системного справочника (fields в @dictionary) для значения enum: @dictionaryValue(#{ isTerminal: true }). */
+extern dec dictionaryValue(target: EnumMember, values: valueof unknown);
+
+/**
+ * Формат кода значения справочника (на модели с @dictionary): @codePattern("^[A-Za-z][A-Za-z0-9_]*$").
+ * Create<Имя> с другим кодом — отказ DictionaryCodeInvalid.
+ */
+extern dec codePattern(target: Model, pattern: valueof string);
 
 /**
  * Номер для людей из последовательности: @number("КНО-{yyyy}-{seq:5}") на строковом поле — заполняется при создании агрегата,

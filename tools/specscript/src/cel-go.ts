@@ -555,3 +555,6 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
   const takeNeeds = (): string[] => { const out = [...needs].sort(); needs.clear(); return out; };
   return { translate, fromField, goOf, takeNeeds };
 }
+
+// Имя хранилища агрегата в Go: Invoices, DictCurrencies (согласная + y -> ies); остальное — просто s (как было: имена — часть кода impl/).
+export const goPlural = (s: string) => (/[^aeiouAEIOU]y$/.test(s) ? s.slice(0, -1) + 'ies' : s + 's');

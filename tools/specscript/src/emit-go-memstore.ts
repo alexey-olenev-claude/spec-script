@@ -9,7 +9,7 @@ export function emitMemstore(): void {
   s += `// MemStore — UnitOfWork в памяти: транзакция работает с копией и применяется только без ошибок.\ntype MemStore struct{ d memData }\n\n`;
   // системные справочники (@dictionary на enum): значения есть сразу — как строки, которые создаёт схема базы
   const seeds = aggs.filter(([, a]) => a.dictionary?.enum).flatMap(([n, a]) => a.dictionary.values.map((v: any) =>
-    `\tm.d.${plural(n)}[${JSON.stringify(v.id)}] = &${n}{ID: ${JSON.stringify(v.id)}, Status: ${n}StatusActive, Title: ${JSON.stringify(v.title)}, SortOrder: ${v.sortOrder}}\n`));
+    `\tm.d.${plural(n)}[${JSON.stringify(v.id)}] = &${n}{ID: ${JSON.stringify(v.id)}, Status: ${n}StatusActive, Title: ${JSON.stringify(v.title)}, SortOrder: ${v.sortOrder}${(a.dictionary.system ?? []).map((f: string) => `, ${pascal(f)}: ${JSON.stringify(v[f])}`).join('')}}\n`));
   s += seeds.length ? `func NewMemStore() *MemStore {\n\tm := &MemStore{d: memData{${aggs.map(([n]) => `${plural(n)}: map[string]*${n}{}`).join(', ')}}}\n${seeds.join('')}\treturn m\n}\n\n`
     : `func NewMemStore() *MemStore {\n\treturn &MemStore{d: memData{${aggs.map(([n]) => `${plural(n)}: map[string]*${n}{}`).join(', ')}}}\n}\n\n`;
   s += `func (m *MemStore) Do(_ context.Context, fn func(Store) error) error {\n\ttx := *${RT}.Clone(&m.d)\n\tif err := fn(&memTx{&tx}); err != nil {\n\t\treturn err\n\t}\n\tm.d = tx\n\treturn nil\n}\n\n`;

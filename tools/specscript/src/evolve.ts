@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { loadProfile, type Column, type Rel, type Table } from './rel.ts';
-import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff } from './ddl.ts';
+import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff, notificationsDDL, notificationClassDDL, notesTable, notesObjects } from './ddl.ts';
 
 export type Decisions = {
   rename?: Record<string, string>;                    // "Агрегат": "Новое" | "Агрегат.поле[.поле]": "новоеИмя"
@@ -82,12 +82,14 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
   if (d.recreate) {
     useRel(old);
     const drop = [...old.tables.filter(t => t.role === 'list'), ...old.tables.filter(t => t.role === 'root')].map(t => t.name);
-    const service = ['outbox', ...(old.notifications ? ['notifications'] : []), ...(old.journal ? ['journal'] : [])];
+    const service = ['outbox', ...(old.notifications ? [old.notificationsTable ?? 'notifications'] : []), ...(old.journal ? ['journal'] : [])];
     return { sql: [`DROP TABLE IF EXISTS ${[...drop, ...service].join(', ')} CASCADE;`, schemaSQL(cur)], problems: [] };
   }
   // шаблоны имён и схема БД: ALTER их не меняет
   const same = (a: any, b: any) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
-  if (!same(old.naming, cur.naming)) problems.push('шаблоны имён (profile: storage.naming) изменились: ограничения и индексы переименовать нечем — данных нет → recreate: true');
+  // naming.uniqueIndex — только у частичной уникальности (@uniqueBy с условием): она пересоздаётся под новым именем сама
+  const noUI = (n: any) => { const { uniqueIndex: _, ...rest } = n ?? {}; return rest; };
+  if (!same(noUI(old.naming), noUI(cur.naming))) problems.push('шаблоны имён (profile: storage.naming) изменились: ограничения и индексы переименовать нечем — данных нет → recreate: true');
   // тип ключей: меняются все первичные и внешние ключи — по колонкам не спрашиваем
   if ((old.keys ?? '') !== (cur.keys ?? '')) return { sql: [], problems: ['тип ключей (profile: storage.keys) изменился: первичные и внешние ключи пересоздаются. Данных нет → recreate: true; данные есть — перенос вручную'] };
   if ((old.schema ?? '') !== (cur.schema ?? '')) problems.push(`схема БД (profile: storage.schema) изменилась: ${old.schema ?? 'public'} → ${cur.schema ?? 'public'} — таблицы остаются в прежней; данных нет → recreate: true`);
@@ -105,14 +107,21 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
     if (allowDrop('journal')) B.removeTables.push('DROP TABLE journal;\nDROP FUNCTION specscript_journal_immutable();');
     else problems.push('журнал действий выключен (profile: journal): таблица journal с историей будет удалена → drop: [journal]');
   }
-  if (cur.notifications && !old.notifications) B.create.push(NOTIFICATIONS);
-  if (cur.notificationClass && !old.notificationClass) B.add.push(NOTIFICATION_CLASS);
+  if (cur.notifications && !old.notifications) B.create.push(notificationsDDL());
+  // naming.tables сменился: таблица уведомлений переименовывается вместе с ключом, индексами и последовательностями
+  const oldNT = old.notificationsTable ?? 'notifications';
+  if (cur.notifications && old.notifications && oldNT !== notesTable()) {
+    const a = notesObjects(oldNT), b = notesObjects(notesTable());
+    B.create.push([`ALTER TABLE ${oldNT} RENAME TO ${notesTable()};`, `ALTER TABLE ${notesTable()} RENAME CONSTRAINT ${a.pk} TO ${b.pk};`,
+      ...a.indexes.map((x, i) => `ALTER INDEX ${x} RENAME TO ${b.indexes[i]};`), ...a.sequences.map((x, i) => `ALTER SEQUENCE ${x} RENAME TO ${b.sequences[i]};`)].join('\n'));
+  }
+  if (cur.notificationClass && !old.notificationClass) B.add.push(notificationClassDDL());
   if (old.notificationClass && !cur.notificationClass && cur.notifications) {
-    if (allowDrop('notifications.class')) B.removeCols.push('ALTER TABLE notifications DROP COLUMN class;');
+    if (allowDrop('notifications.class')) B.removeCols.push(`ALTER TABLE ${notesTable()} DROP COLUMN class;`);
     else problems.push('в правилах @notify больше нет class: колонка notifications.class с данными будет удалена → drop: [notifications.class]');
   }
   if (old.notifications && !cur.notifications) {
-    if (allowDrop('notifications')) B.removeTables.push('DROP TABLE notifications;');
+    if (allowDrop('notifications')) B.removeTables.push(`DROP TABLE ${old.notificationsTable ?? 'notifications'};`);
     else problems.push('в модели больше нет уведомлений (@notify): таблица notifications с данными будет удалена → drop: [notifications]');
   }
 
@@ -405,7 +414,7 @@ export function current() {
 // Миграции таблиц impl/ (первая строка — IMPL_MARK): SQL пишет человек/агент, применяются в той же цепочке.
 // Модель их не видит; проверяется только, что они не трогают таблицы модели.
 export const IMPL_MARK = '-- impl:';
-const SERVICE_TABLES = ['outbox', 'schema_migrations', 'notifications', 'journal'];
+const SERVICE_TABLES = ['outbox', 'schema_migrations', 'notifications', 'notification', 'journal'];
 export function implTables(sql: string): string[] {
   const noComments = sql.replace(/--.*$/gm, '');
   const re = /\b(?:CREATE\s+(?:UNLOGGED\s+)?TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE(?:\s+IF\s+EXISTS)?|DROP\s+TABLE(?:\s+IF\s+EXISTS)?|(?:CREATE\s+(?:UNIQUE\s+)?INDEX[^;]*?\bON)|INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE(?:\s+TABLE)?)\s+(?:ONLY\s+)?"?([a-z_][a-z0-9_]*)"?/gi;

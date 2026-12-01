@@ -18,11 +18,16 @@ export const sqlType = (c: Column) => (c.kind === 'int' ? 'integer' : c.kind);
 // Шаблоны имён: {table}, {column}, {columns} (через _). По умолчанию — прежние имена инструментов.
 export const NAMING = { primaryKey: '{table}_pkey', foreignKey: '{table}_{column}_fk', unique: '{table}_{columns}_key',
   check: '{table}_{column}_check', index: '{table}_{columns}_idx' };
-let N = { ...NAMING }, VERSION = 'version', AUDIT = false, ON_DELETE = '';
+let N = { ...NAMING }, VERSION = 'version', AUDIT = false, ON_DELETE = '', NOTES = 'notifications';
 export function useRel(rel: Rel | undefined) {
   N = { ...NAMING, ...(rel?.naming ?? {}) }; VERSION = rel?.versionColumn ?? 'version'; AUDIT = !!rel?.audit;
   ON_DELETE = rel?.onDelete === 'restrict' ? ' ON DELETE RESTRICT' : '';
+  NOTES = rel?.notificationsTable ?? 'notifications';
 }
+// таблица уведомлений: notifications; при naming.tables: singular — notification (как outbox и journal)
+export const notesTable = () => NOTES;
+// объекты, которые Postgres назвал по таблице уведомлений: при переименовании таблицы переименовываются тоже
+export const notesObjects = (t: string) => ({ pk: `${t}_pkey`, indexes: [`${t}_recipient_seq_idx`, `${t}_key_idx`], sequences: [`${t}_id_seq`, `${t}_seq_seq`] });
 export const versionColumn = () => VERSION;
 export const onDelete = () => ON_DELETE;
 const tpl = (t: string, table: string, cols: string[]) => t.replaceAll('{table}', table).replaceAll('{columns}', cols.join('_')).replaceAll('{column}', cols[0] ?? '');
@@ -31,6 +36,8 @@ export const checkName = (t: string, c: string) => tpl(N.check, t, [c]);
 export const fkName = (t: string, c: string) => tpl(N.foreignKey, t, [c]);
 export const indexName = (t: string, cols: string[]) => tpl(N.index, t, cols);
 export const uniqueName = (t: string, cols: string[]) => tpl(N.unique, t, cols);
+// частичная уникальность (@uniqueBy с условием): свой шаблон naming.uniqueIndex, иначе — имя уникальности + _partial
+export const partialUniqueName = (t: string, cols: string[]) => (N.uniqueIndex ? tpl(N.uniqueIndex, t, cols) : uniqueName(t, cols) + '_partial');
 // служебные колонки (storage.audit): когда создана и когда изменена строка
 export const AUDIT_COLS = ['created_at timestamptz NOT NULL DEFAULT now()', 'updated_at timestamptz NOT NULL DEFAULT now()'];
 export const createUnique = (t: string, cols: string[]) => `CREATE UNIQUE INDEX ${uniqueName(t, cols)} ON ${t} (${cols.map(qid).join(', ')});`;
@@ -100,6 +107,8 @@ export const NOTIFICATIONS = `CREATE TABLE notifications (\n  id bigserial PRIMA
 
 // класс уведомления (@notify class): колонка добавляется, когда правило с классом появилось (та же команда — в схеме и в миграции)
 export const NOTIFICATION_CLASS = `ALTER TABLE notifications ADD COLUMN class text NOT NULL DEFAULT '';`;
+export const notificationsDDL = () => NOTIFICATIONS.replaceAll('notifications', NOTES);
+export const notificationClassDDL = () => NOTIFICATION_CLASS.replaceAll('notifications', NOTES);
 
 // Журнал действий (profile: journal): записи не меняются и не удаляются.
 export const JOURNAL = `CREATE TABLE journal (\n  id bigserial PRIMARY KEY,\n  at timestamptz NOT NULL DEFAULT now(),\n  actor_id text NOT NULL,\n  actor_role text NOT NULL,\n` +
@@ -141,5 +150,5 @@ export function schemaSQL(rel: Rel): string {
   if (nd.length) sql += `-- @noDelete: записи не удаляются\n${NO_DELETE_FN}\n${nd.map(t => noDeleteOn(t.name)).join('\n')}\n\n`;
   if (rel.journal) sql += JOURNAL + '\n\n';
   sql += extraSQL(rel);
-  return sql + OUTBOX + '\n' + (rel.notifications ? '\n' + NOTIFICATIONS + '\n' + (rel.notificationClass ? NOTIFICATION_CLASS + '\n' : '') : '');
+  return sql + OUTBOX + '\n' + (rel.notifications ? '\n' + notificationsDDL() + '\n' + (rel.notificationClass ? notificationClassDDL() + '\n' : '') : '');
 }

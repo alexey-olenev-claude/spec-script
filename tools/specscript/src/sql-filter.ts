@@ -17,7 +17,7 @@ export function sqlCondition(expr: string, aggName: string, ir: any, table: Tabl
   const conj = (n: any): any[] => (n.op === '&&' ? [...conj(n.args[0]), ...conj(n.args[1])] : [n]);
   const f = sqlFilter(expr, aggName, ir, table, { params: {} }, true);
   if (f.where.length !== conj(parse(expr).ast).length || f.args.length)
-    throw new Error(`${aggName}: ${what} «${expr}» — не переводится в SQL: в условии базы — обязательные простые поля, сравнения, in, &&, ||, !`);
+    throw new Error(`${aggName}: ${what} «${expr}» — не переводится в SQL: в условии базы — обязательные простые поля, сравнения, in, &&, ||, !, а для необязательного поля — has(self.поле)`);
   return f.where.join(' AND ');
 }
 
@@ -76,6 +76,13 @@ export function sqlFilter(expr: string | undefined, aggName: string, ir: any, ta
     const c = col(n);
     if (c) return c.kind === 'boolean' ? c.name : undefined;
     switch (n.op) {
+      // has(self.x) — только в условии базы (@uniqueBy, @check, @indexBy): необязательная колонка заполнена
+      case 'call': {
+        const x = n.args[1]?.[0];
+        if (!inline || n.args[0] !== 'has' || x?.op !== '.' || x.args[0].op !== 'id' || x.args[0].args !== 'self') return;
+        const c = table.columns.find(c => c.path.length === 1 && c.path[0] === x.args[1] && !c.json && c.default === undefined);
+        return c && a.fields[x.args[1]]?.optional ? `${qid(c.name)} IS NOT NULL` : undefined;
+      }
       case '!_': { const x = cond(n.args, args); return x && `NOT (${x})`; }
       case '&&': case '||': {
         const l = cond(n.args[0], args), r = l && cond(n.args[1], args);

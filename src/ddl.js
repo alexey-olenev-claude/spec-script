@@ -1,0 +1,145 @@
+// DDL из реляционной модели: полная схема (emit-pg) и отдельные операторы (миграции, evolve.ts).
+// Имена ограничений и индексов выводятся из таблицы и колонок — по ним миграции находят, что менять.
+
+                                                   
+
+// Зарезервированные слова Postgres (reserved, в том числе «can be function or type»): имя колонки — в кавычках.
+// Имя поля — бизнесовое («from», «order», «user» читаются естественно), поэтому не запрещается, а квотируется.
+const RESERVED = new Set(('all analyse analyze and any array as asc asymmetric authorization binary both case cast check collate collation column ' +
+  'concurrently constraint create cross current_catalog current_date current_role current_schema current_time current_timestamp current_user ' +
+  'default deferrable desc distinct do else end except false fetch for foreign freeze from full grant group having ilike in initially inner ' +
+  'intersect into is isnull join lateral leading left like limit localtime localtimestamp natural not notnull null offset on only or order ' +
+  'outer overlaps placing primary references returning right select session_user similar some symmetric system_user table tablesample then ' +
+  'to trailing true union unique user using variadic verbose when where window with').split(' '));
+export const qid = (n        ) => (RESERVED.has(n) ? `"${n}"` : n);
+export const isReserved = (n        ) => RESERVED.has(n);
+export const sqlType = (c        ) => (c.kind === 'int' ? 'integer' : c.kind);
+// Настройки хранения из профиля (storage.naming, versionColumn, audit) — в реляционной модели: useRel() перед работой с её именами.
+// Шаблоны имён: {table}, {column}, {columns} (через _). По умолчанию — прежние имена инструментов.
+export const NAMING = { primaryKey: '{table}_pkey', foreignKey: '{table}_{column}_fk', unique: '{table}_{columns}_key',
+  check: '{table}_{column}_check', index: '{table}_{columns}_idx' };
+let N = { ...NAMING }, VERSION = 'version', AUDIT = false, ON_DELETE = '';
+export function useRel(rel                 ) {
+  N = { ...NAMING, ...(rel?.naming ?? {}) }; VERSION = rel?.versionColumn ?? 'version'; AUDIT = !!rel?.audit;
+  ON_DELETE = rel?.onDelete === 'restrict' ? ' ON DELETE RESTRICT' : '';
+}
+export const versionColumn = () => VERSION;
+export const onDelete = () => ON_DELETE;
+const tpl = (t        , table        , cols          ) => t.replaceAll('{table}', table).replaceAll('{columns}', cols.join('_')).replaceAll('{column}', cols[0] ?? '');
+export const pkName = (t        ) => tpl(N.primaryKey, t, []);
+export const checkName = (t        , c        ) => tpl(N.check, t, [c]);
+export const fkName = (t        , c        ) => tpl(N.foreignKey, t, [c]);
+export const indexName = (t        , cols          ) => tpl(N.index, t, cols);
+export const uniqueName = (t        , cols          ) => tpl(N.unique, t, cols);
+// служебные колонки (storage.audit): когда создана и когда изменена строка
+export const AUDIT_COLS = ['created_at timestamptz NOT NULL DEFAULT now()', 'updated_at timestamptz NOT NULL DEFAULT now()'];
+export const createUnique = (t        , cols          ) => `CREATE UNIQUE INDEX ${uniqueName(t, cols)} ON ${t} (${cols.map(qid).join(', ')});`;
+export const checkExpr = (c        ) => `${qid(c.name)} IN (${c.check .map(v => `'${v}'`).join(', ')})`;
+
+// первичный ключ: имя по умолчанию Postgres даёт сам (<таблица>_pkey); другое — явным ограничением
+const pkInline = (t        ) => (pkName(t) === `${t}_pkey` ? ' PRIMARY KEY' : ` CONSTRAINT ${pkName(t)} PRIMARY KEY`);
+// справочник: статус в домене (Active | Inactive) — из колонки is_active
+export const flagRd = (c        , col = qid(c.name)) => `(CASE WHEN ${col} THEN '${c.flag [0]}' ELSE '${c.flag [1]}' END)`;
+export const colDDL = (t        , c        , pk = false) =>
+  `${qid(c.name)} ${sqlType(c)}${pk ? pkInline(t) : c.nullable ? '' : ' NOT NULL'}` +
+  (c.default !== undefined ? ` DEFAULT ${c.default}` : c.flag ? ' DEFAULT TRUE' : '') +
+  (c.check ? ` CONSTRAINT ${checkName(t, c.name)} CHECK (${checkExpr(c)})` : '');
+
+export const rootOf = (rel     , t       ) => rel.tables.find(r => r.role === 'root' && r.aggregate === t.aggregate) ;
+
+// ключ строки по внешнему идентификатору: ссылки на агрегат с @externalId хранятся числом. Нет такого агрегата — ошибка
+// (как нарушение внешнего ключа), а не пустая ссылка.
+export const keyFnName = (t        ) => `${t}_key`;
+const keyFn = (t        ) => `CREATE OR REPLACE FUNCTION ${keyFnName(t)}(u uuid) RETURNS bigint LANGUAGE plpgsql STABLE AS $$\nDECLARE k bigint;\nBEGIN\n` +
+  `  IF u IS NULL THEN RETURN NULL; END IF;\n  SELECT id INTO k FROM ${t} WHERE external_uuid = u;\n` +
+  `  IF k IS NULL THEN RAISE EXCEPTION 'нет записи ${t} с external_uuid %', u USING ERRCODE = 'foreign_key_violation'; END IF;\n  RETURN k;\nEND\n$$;`;
+
+// числовой ключ (storage.keys: bigint): значение — из последовательности таблицы
+const IDENTITY = (t        ) => `id bigint GENERATED ALWAYS AS IDENTITY${pkInline(t)}`;
+export function createTable(rel     , t       )         {
+  const lines           = [];
+  if (t.role === 'root') {
+    if (t.key === 'uuid') lines.push(IDENTITY(t.name));   // id агрегата — external_uuid, первичный ключ — рядом
+    for (const c of t.columns) lines.push(t.key === 'number' && c.name === 'id' ? IDENTITY(t.name) : colDDL(t.name, c, !t.key && c.name === (t.pk ?? 'id')));
+    lines.push(`${VERSION} bigint NOT NULL DEFAULT 0`);
+    if (AUDIT) lines.push(...AUDIT_COLS);
+  } else {
+    const root = rootOf(rel, t);
+    lines.push(`${t.parentColumn} ${root.key ? 'bigint' : 'text'} NOT NULL REFERENCES ${root.name}(${root.pk ?? 'id'}) ON DELETE CASCADE`, `pos integer NOT NULL`);
+    for (const c of t.columns) lines.push(colDDL(t.name, c));
+    if (AUDIT) lines.push(...AUDIT_COLS);
+    lines.push(`${pkName(t.name) === `${t.name}_pkey` ? '' : `CONSTRAINT ${pkName(t.name)} `}PRIMARY KEY (${t.parentColumn}, pos)`);
+  }
+  return `CREATE TABLE ${t.name} (\n${lines.map(l => '  ' + l).join(',\n')}\n);` + commentsSQL(t).map(c => '\n' + c).join('') + (t.key === 'uuid' ? '\n' + keyFn(t.name) : '');
+}
+
+// COMMENT ON TABLE / COLUMN (storage.comments): тексты — из @label и описаний модели, служебные колонки — стандартные
+const lit = (s        ) => `'${s.replace(/'/g, "''")}'`;
+export const commentOnTable = (t        , text        ) => `COMMENT ON TABLE ${t} IS ${lit(text)};`;
+export const commentOnColumn = (t        , c        , text        ) => `COMMENT ON COLUMN ${t}.${qid(c)} IS ${lit(text)};`;
+export function serviceComments(t       )                     {
+  if (!t.comment) return [];
+  return [...(t.role === 'root' ? [[VERSION, 'номер изменения строки (оптимистичная блокировка)']] : [[t.parentColumn , 'агрегат, которому принадлежит строка списка'], ['pos', 'порядок в списке']]),
+    ...(AUDIT ? [['created_at', 'когда строка создана'], ['updated_at', 'когда строка изменена']] : [])]                      ;
+}
+export function commentsSQL(t       )           {
+  if (!t.comment) return [];
+  return [commentOnTable(t.name, t.comment), ...t.columns.filter(c => c.comment).map(c => commentOnColumn(t.name, c.name, c.comment )),
+    ...serviceComments(t).map(([c, text]) => commentOnColumn(t.name, c, text))];
+}
+
+export const createIndex = (t        , cols          ) => `CREATE INDEX ${indexName(t, cols)} ON ${t} (${cols.map(qid).join(', ')});`;
+export const addFK = (t        , c        ) =>
+  `ALTER TABLE ${t} ADD CONSTRAINT ${fkName(t, c.name)} FOREIGN KEY (${qid(c.name)}) REFERENCES ${c.references}(${c.referencesColumn ?? 'id'})${ON_DELETE} DEFERRABLE INITIALLY DEFERRED;`;
+
+export const OUTBOX = `CREATE TABLE outbox (\n  id bigserial PRIMARY KEY,\n  name text NOT NULL,\n  aggregate text NOT NULL,\n  aggregate_id text NOT NULL,\n  data jsonb NOT NULL,\n  created_at timestamptz NOT NULL DEFAULT now()\n);`;
+
+// Уведомления (@notify): id — постоянный номер, seq — курсор (растёт при записи и при снятии).
+export const NOTIFICATIONS = `CREATE TABLE notifications (\n  id bigserial PRIMARY KEY,\n  seq bigserial NOT NULL,\n  recipient text NOT NULL,\n  event text NOT NULL,\n  text text NOT NULL,\n  link text NOT NULL,\n  key text NOT NULL,\n  withdrawn boolean NOT NULL DEFAULT false,\n  created_at timestamptz NOT NULL DEFAULT now()\n);\n` +
+  `CREATE INDEX notifications_recipient_seq_idx ON notifications (recipient, seq);\nCREATE INDEX notifications_key_idx ON notifications (key);`;
+
+// класс уведомления (@notify class): колонка добавляется, когда правило с классом появилось (та же команда — в схеме и в миграции)
+export const NOTIFICATION_CLASS = `ALTER TABLE notifications ADD COLUMN class text NOT NULL DEFAULT '';`;
+
+// Журнал действий (profile: journal): записи не меняются и не удаляются.
+export const JOURNAL = `CREATE TABLE journal (\n  id bigserial PRIMARY KEY,\n  at timestamptz NOT NULL DEFAULT now(),\n  actor_id text NOT NULL,\n  actor_role text NOT NULL,\n` +
+  `  command text NOT NULL,\n  aggregate text NOT NULL,\n  aggregate_id text NOT NULL,\n  outcome text NOT NULL,\n  changes jsonb NOT NULL,\n  events jsonb NOT NULL,\n  created jsonb NOT NULL\n);\n` +
+  `CREATE INDEX journal_aggregate_aggregate_id_idx ON journal (aggregate, aggregate_id);\nCREATE INDEX journal_actor_id_idx ON journal (actor_id);\n` +
+  `CREATE OR REPLACE FUNCTION specscript_journal_immutable() RETURNS trigger LANGUAGE plpgsql AS $$\n` +
+  `BEGIN\n  RAISE EXCEPTION 'журнал действий не меняется и не удаляется' USING ERRCODE = 'restrict_violation';\nEND\n$$;\n` +
+  `CREATE TRIGGER specscript_journal_rows BEFORE UPDATE OR DELETE ON journal FOR EACH ROW EXECUTE FUNCTION specscript_journal_immutable();\n` +
+  `CREATE TRIGGER specscript_journal_truncate BEFORE TRUNCATE ON journal FOR EACH STATEMENT EXECUTE FUNCTION specscript_journal_immutable();`;
+
+// @noDelete: строки таблицы агрегата не удаляются — ни DELETE, ни TRUNCATE (имена триггеров не зависят от имени таблицы)
+export const NO_DELETE_FN = `CREATE OR REPLACE FUNCTION specscript_no_delete() RETURNS trigger LANGUAGE plpgsql AS $$\n` +
+  `BEGIN\n  RAISE EXCEPTION 'записи таблицы % не удаляются (@noDelete)', TG_TABLE_NAME USING ERRCODE = 'restrict_violation';\nEND\n$$;`;
+export const noDeleteOn = (t        ) =>
+  `CREATE TRIGGER specscript_no_delete BEFORE DELETE ON ${t} FOR EACH ROW EXECUTE FUNCTION specscript_no_delete();\n` +
+  `CREATE TRIGGER specscript_no_truncate BEFORE TRUNCATE ON ${t} FOR EACH STATEMENT EXECUTE FUNCTION specscript_no_delete();`;
+export const noDeleteOff = (t        ) => `DROP TRIGGER specscript_no_delete ON ${t};\nDROP TRIGGER specscript_no_truncate ON ${t};`;
+
+// дополнения на чистом SQL (storage/*.sql) — после всех таблиц модели, по порядку имён файлов
+export const extraFile = (f        , text        ) => `-- storage/${f}\n${text}\n`;
+const extraSQL = (rel     ) => Object.entries(rel.sql ?? {}).map(([f, text]) => extraFile(f, text) + '\n').join('');
+
+// Полная схема: таблицы, индексы, затем внешние ключи (отложенные: агрегаты в транзакции сохраняются в любом порядке).
+export function schemaSQL(rel     )         {
+  useRel(rel);
+  let sql = '';
+  const fks           = [];
+  for (const t of rel.tables) {
+    sql += createTable(rel, t) + '\n';
+    for (const ix of t.indexes) sql += createIndex(t.name, ix) + '\n';
+    if (t.key === 'uuid') sql += createUnique(t.name, ['external_uuid']) + '\n';
+    for (const u of t.unique ?? []) sql += createUnique(t.name, u.columns) + '\n';
+    for (const x of t.extras ?? []) sql += x.create + '\n';
+    for (const c of t.columns) if (c.references) fks.push(addFK(t.name, c));
+    sql += '\n';
+  }
+  sql += `-- внешние ключи — после всех таблиц; отложенные: агрегаты в транзакции сохраняются в любом порядке\n${fks.join('\n')}\n\n`;
+  const nd = rel.tables.filter(t => t.noDelete);
+  if (nd.length) sql += `-- @noDelete: записи не удаляются\n${NO_DELETE_FN}\n${nd.map(t => noDeleteOn(t.name)).join('\n')}\n\n`;
+  if (rel.journal) sql += JOURNAL + '\n\n';
+  sql += extraSQL(rel);
+  return sql + OUTBOX + '\n' + (rel.notifications ? '\n' + NOTIFICATIONS + '\n' + (rel.notificationClass ? NOTIFICATION_CLASS + '\n' : '') : '');
+}

@@ -22,6 +22,8 @@ export type Column = {
   default?: string;             // колонки нет в домене: значение задаёт база (DEFAULT)
   // storage.keys: bigint — колонка хранит ключ, а в домене это id-строка: idOf — чей id (сама таблица или агрегат, на который ссылка)
   idOf?: string;
+  flag?: [string, string];      // справочник: статус (Active | Inactive) хранится как is_active boolean — [значение «да», значение «нет»]
+  referencesColumn?: string;    // внешний ключ не на id: справочник — на code
 };
 export type Table = {
   name: string;
@@ -35,9 +37,11 @@ export type Table = {
   indexes: string[][];          // колонки
   unique?: { columns: string[]; error: string }[];  // @unique: уникальный индекс; нарушение — эта ошибка модели
   noDelete?: true;              // @noDelete: строки не удаляются (триггеры на DELETE и TRUNCATE)
+  pk?: string;                  // первичный ключ — не id: справочник (@dictionary) — code
+  seed?: string;                // системный справочник: SQL со строками значений (повторяемый) — в схеме и после очистки в тестах
   key?: 'number' | 'uuid';      // storage.keys: bigint — id агрегата: само число (первичный ключ) или UUID в external_uuid рядом с числовым ключом
   // @uniqueBy, @check, @indexBy: объект базы с именем по шаблону; def — что сравнивать при миграции; error — ошибка модели при нарушении
-  extras?: { kind: 'unique' | 'check' | 'index' | 'sequence'; name: string; def: string; create: string; drop: string; error?: string }[];
+  extras?: { kind: 'unique' | 'check' | 'index' | 'sequence' | 'seed'; name: string; def: string; create: string; drop: string; error?: string }[];
 };
 export type Naming = { tables?: 'plural' | 'singular'; primaryKey?: string; foreignKey?: string; unique?: string; check?: string; index?: string };
 export type Rel = { tables: Table[]; notifications?: true; notificationClass?: true; journal?: true;
@@ -64,6 +68,7 @@ export type Profile = {
     versionColumn?: string;     // имя колонки версии строки (по умолчанию version)
     comments?: boolean;         // COMMENT ON TABLE / COLUMN из @label и описаний модели
     onDelete?: 'restrict';      // внешние ключи — с явным ON DELETE RESTRICT (по умолчанию — без ON DELETE)
+    refsForeignKeys?: boolean;  // списки ссылок (@refs) — с внешним ключом на агрегат (по умолчанию — без: ссылки проверяет модель)
     keys?: 'bigint';            // числовые ключи: id bigint GENERATED ALWAYS AS IDENTITY, внешние ключи — bigint; id агрегата — это число
                                 // (у агрегата с @externalId — UUIDv7 в колонке external_uuid)
     naming?: Naming;            // имена по регламенту: tables: singular | plural; шаблоны primaryKey, foreignKey, unique, check, index ({table}, {column}, {columns})
@@ -116,14 +121,20 @@ export function buildRel(ir: any, profile: Profile): Rel {
   if (st.keys !== undefined && st.keys !== 'bigint') problems.push('профиль: storage.keys — bigint (или не задавать)');
   const KEYS = st.keys === 'bigint';
   const keyOf = (agg: string): 'number' | 'uuid' => (ir.aggregates[agg]?.externalId ? 'uuid' : 'number');
+  const isDict = (agg: string) => !!ir.aggregates[agg]?.dictionary;   // справочник: ключ — code (текст) при любых storage.keys
+  // системные справочники: enum -> агрегат-справочник
+  const dictOfEnum: Record<string, string> = Object.fromEntries(Object.entries<any>(ir.aggregates).filter(([, a]) => a.dictionary?.enum).map(([n, a]) => [a.dictionary.enum, n]));
+  for (const [an, a] of Object.entries<any>(ir.aggregates)) if (a.dictionary && a.externalId) problems.push(`${an}: @externalId у справочника не нужен — его ключ — код`);
+  for (const [an, a] of Object.entries<any>(ir.aggregates)) if (a.dictionary && ir.storage?.tables.some((t: StorageTable) => t.aggregate === an)) problems.push(`${an}: справочник (@dictionary) с явной таблицей (storage.tsp) не поддержан`);
   if (KEYS && ir.storage?.tables.length) problems.push('профиль: storage.keys: bigint вместе с явными таблицами (storage.tsp) пока не поддержан');
-  if (KEYS) for (const [an, a] of Object.entries<any>(ir.aggregates)) for (const [cn, c] of Object.entries<any>(a.commands)) {
+  if (KEYS) for (const [an, a] of Object.entries<any>(ir.aggregates)) if (!a.dictionary) for (const [cn, c] of Object.entries<any>(a.commands)) {
     if (c.factory?.id) problems.push(`${an}.${cn}: @factory id — при storage.keys: bigint id задаёт база (или код — @externalId): уберите id`);
     for (const b of c.branches ?? [{ creates: c.creates }]) if (b.creates?.id) problems.push(`${an}.${cn}: creates.id — при storage.keys: bigint id задаёт база (или код — @externalId): уберите id`);
   }
+  if (st.refsForeignKeys !== undefined && typeof st.refsForeignKeys !== 'boolean') problems.push('профиль: storage.refsForeignKeys — true или false');
   if (st.onDelete !== undefined && st.onDelete !== 'restrict') problems.push('профиль: storage.onDelete — restrict (или не задавать)');
   for (const k of ['audit', 'comments'] as const) if (st[k] !== undefined && typeof st[k] !== 'boolean') problems.push(`профиль: storage.${k} — true или false`);
-  const tableOf = (agg: string) => ir.storage?.tables.find((t: StorageTable) => t.aggregate === agg)?.name ?? over[agg]?.table ?? (naming.tables === 'singular' ? snake(agg) : plural(snake(agg)));
+  const tableOf = (agg: string) => ir.storage?.tables.find((t: StorageTable) => t.aggregate === agg)?.name ?? over[agg]?.table ?? ir.aggregates[agg]?.dictionary?.table ?? (naming.tables === 'singular' ? snake(agg) : plural(snake(agg)));
   // комментарий объекта БД: название (@label) и описание из модели
   const about = (key: string, fallback: string) => {
     const l = ir.labels?.[key], d = ir.docs?.[key];
@@ -146,8 +157,10 @@ export function buildRel(ir: any, profile: Profile): Rel {
       case 'int': return { kind: 'bigint' };
       case 'boolean': return { kind: 'boolean' };
       case 'plainDate': return { kind: 'date' };
-      case 'enum': return { kind: 'text', check: f.values, enum: f.enum };
+      case 'enum': return { kind: 'text', check: f.values, enum: f.enum,
+        ...(dictOfEnum[f.enum] ? { references: tableOf(dictOfEnum[f.enum]), referencesColumn: 'code' } : {}) } as any;   // системный справочник: внешний ключ на code
       default:
+        if (String(f.type).startsWith('ref:') && isDict(f.type.slice(4))) return { kind: 'text', references: tableOf(f.type.slice(4)), referencesColumn: 'code' } as any;
         if (String(f.type).startsWith('ref:')) return KEYS ? { kind: 'bigint', references: tableOf(f.type.slice(4)), idOf: f.type.slice(4) } as any
           : { kind: 'text', references: tableOf(f.type.slice(4)) };
         return undefined;
@@ -167,6 +180,10 @@ export function buildRel(ir: any, profile: Profile): Rel {
         continue;
       }
       // storage.keys: bigint — id агрегата: само число (первичный ключ) или UUID в external_uuid
+      // справочник: id — колонка code, статус — is_active
+      const top = !prefix.length && where === owner && ir.aggregates[owner];
+      if (top?.dictionary && fname === 'id') { out.push({ name: names[fname] ?? 'code', path, nullable: false, kind: 'text', ...(st.comments ? { comment: about(`${owner}.id`, 'код значения') } : {}) }); continue; }
+      if (top?.dictionary && fname === top.stateField) { out.push({ name: names[fname] ?? 'is_active', path, nullable: false, kind: 'boolean', enum: f.enum, flag: ['Active', 'Inactive'], ...(st.comments ? { comment: about(`${owner}.${fname}`, 'действует') } : {}) }); continue; }
       const own = KEYS && fname === 'id' && !prefix.length && !!ir.aggregates[owner] && where === owner;
       const s = own ? { kind: (keyOf(owner) === 'uuid' ? 'uuid' : 'bigint') as SqlKind, idOf: owner } : scalar(f);
       if (own && keyOf(owner) === 'uuid') { out.push({ name: 'external_uuid', path, nullable: false, ...s, ...(st.comments ? { comment: 'внешний идентификатор (UUIDv7): его получают другие системы' } : {}) } as Column); continue; }
@@ -199,7 +216,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
     ];
     const unique = (a.unique ?? []).map((u: any) => ({ columns: [byField(u.field)], error: u.error }));
     if (st.comments && x) for (const c of cols) if (c.path.length && !c.comment) c.comment = about(`${agg}.${c.path.join('.')}`, c.path.join('.'));
-    tables.push({ name: x?.name ?? tableOf(agg), ...(st.comments ? { comment: about(agg, agg) } : {}), aggregate: agg, role: 'root', ...(KEYS ? { key: keyOf(agg) } : {}), columns: cols, indexes, ...(unique.length ? { unique } : {}), ...(a.noDelete ? { noDelete: true as const } : {}) });
+    tables.push({ name: x?.name ?? tableOf(agg), ...(st.comments ? { comment: about(agg, agg) } : {}), aggregate: agg, role: 'root', ...(a.dictionary ? { pk: cols.find(c => c.path.join('.') === 'id')!.name } : KEYS ? { key: keyOf(agg) } : {}), columns: cols, indexes, ...(unique.length ? { unique } : {}), ...(a.noDelete ? { noDelete: true as const } : {}) });
 
     for (const [fname, f] of Object.entries<any>(a.fields)) {
       if (f.type !== 'list' || cols.some(c => c.json && c.path[0] === fname)) continue;
@@ -214,12 +231,14 @@ export function buildRel(ir: any, profile: Profile): Rel {
       } else {
         const s0 = scalar(f.of);
         if (!s0) { problems.push(`${agg}.${fname}: список ${f.of.type} не поддержан`); continue; }
-        // @refs: без внешнего ключа — список перезаписывается целиком при каждом сохранении, ссылки проверяет модель
-        const { references: _, ...s } = s0;
+        // @refs: без внешнего ключа — список перезаписывается целиком при каждом сохранении, ссылки проверяет модель;
+        // storage.refsForeignKeys: true — с внешним ключом (и индексом по значению)
+        const { references: _, referencesColumn: _rc, ...s1 } = s0 as any;
+        const s = (st.refsForeignKeys && String(f.of.type).startsWith('ref:') ? s0 : s1) as typeof s0;
         // по значению ищет обратная связь (@hasMany) — индекс
         const back = Object.values<any>(ir.aggregates).some((x: any) => Object.values<any>(x.hasMany ?? {}).some(h => h.aggregate === agg && h.field === fname));
         tables.push({ name, aggregate: agg, role: 'list', field: fname, elem: { scalar: s.kind, enum: s.enum }, parentColumn,
-          columns: [{ name: 'value', path: [], nullable: false, ...s, ...(st.comments ? { comment: about(`${agg}.${fname}`, fname) } : {}) }], indexes: back ? [['value']] : [],
+          columns: [{ name: 'value', path: [], nullable: false, ...s, ...(st.comments ? { comment: about(`${agg}.${fname}`, fname) } : {}) }], indexes: back || s.references ? [['value']] : [],
           ...(st.comments ? { comment: `${about(agg, agg)}: ${about(`${agg}.${fname}`, fname)}` } : {}) });
       }
     }
@@ -253,6 +272,14 @@ export function buildRel(ir: any, profile: Profile): Rel {
     for (const [f, fd] of Object.entries<any>(a.fields)) if (fd.number) {
       const col = colOf(f), name = `${t.name}_${col}_seq`;
       extras.push({ kind: 'sequence', name, def: 'sequence', create: `CREATE SEQUENCE ${name} OWNED BY ${t.name}.${qid(col)};`, drop: `DROP SEQUENCE IF EXISTS ${name};` });
+    }
+    // системный справочник: строки значений enum — в схеме (и в миграции при новых значениях); название, порядок и прочее дальше ведёт приложение
+    if (a.dictionary?.enum) {
+      const lit = (v: string) => `'${String(v).replace(/'/g, "''")}'`;
+      const col = (f: string) => qid(colOf(f));
+      t.seed = `INSERT INTO ${t.name} (${col('id')}, ${col('title')}, ${col('sortOrder')}, ${col('status')}) VALUES\n` +
+        a.dictionary.values.map((v: any) => `  (${lit(v.id)}, ${lit(v.title)}, ${v.sortOrder}, TRUE)`).join(',\n') + `\nON CONFLICT (${col('id')}) DO NOTHING;`;
+      extras.push({ kind: 'seed', name: `${t.name}_seed`, def: a.dictionary.values.map((v: any) => v.id).join(','), create: t.seed, drop: `-- строки справочника ${t.name} остаются` });
     }
     if (extras.length) t.extras = extras;
   }

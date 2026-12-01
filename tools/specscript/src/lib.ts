@@ -146,7 +146,8 @@ export const viewOwnerOf = (ir: IR, view: string): string | undefined =>
 // Вид id агрегата: text — строка (по умолчанию); number — число из базы (profile: storage.keys: bigint); uuid — UUIDv7 (@externalId).
 export type IdKind = 'text' | 'number' | 'uuid';
 export const idKind = (ir: IR, type: string, profile: any = loadProfile()): IdKind =>
-  (ir.aggregates[type] as any)?.externalId ? 'uuid' : profile?.storage?.keys === 'bigint' ? 'number' : 'text';
+  (ir.aggregates[type] as any)?.dictionary ? 'text'   // справочник: id — код значения
+  : (ir.aggregates[type] as any)?.externalId ? 'uuid' : profile?.storage?.keys === 'bigint' ? 'number' : 'text';
 export const idKinds = (ir: IR, profile: any = loadProfile()): Record<string, IdKind> =>
   Object.fromEntries(Object.keys(ir.aggregates).map(t => [t, idKind(ir, t, profile)]));
 export const idLooksLike = (kind: IdKind, id: string) => kind === 'number' ? /^[1-9]\d{0,17}$/.test(id)

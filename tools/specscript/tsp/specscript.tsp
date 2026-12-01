@@ -95,6 +95,17 @@ extern dec unique(target: ModelProperty, error: Model);
 extern dec hasMany(target: Model, name: valueof string, aggregate: Model, field: valueof string);
 
 /**
+ * Справочник: @dictionary("dict_case_type", Actor.Admin) — таблица и кто ведёт.
+ * На модели: значения добавляет участник. Модель становится агрегатом (без @aggregate) со стандартными полями
+ * id (код значения, в базе — code), status (Active | Inactive, в базе — is_active), title, sortOrder, description?,
+ * validFrom?, validTo?; свои поля — полями модели. Команды Create<Имя>, Update<Имя>, Set<Имя>Active и представление
+ * <Имя>List появляются сами; значения не удаляются.
+ * На enum (системный справочник): коды — значения enum, названия — из @label; агрегат <Enum>Dict без команды создания;
+ * строки создаёт схема базы, поля этого enum получают внешний ключ на справочник.
+ */
+extern dec dictionary(target: Model | Enum, table: valueof string, by: EnumMember);
+
+/**
  * Номер для людей из последовательности: @number("КНО-{yyyy}-{seq:5}") на строковом поле — заполняется при создании агрегата,
  * в транзакции команды. {seq} — очередное число (в Postgres — sequence базы), {seq:5} — с нулями до 5 знаков, {yyyy} — год.
  * Номер не сбрасывается с новым годом. Уникальность — @unique на том же поле.

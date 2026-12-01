@@ -13,7 +13,7 @@ import { pascal, goEnum, goName as goLocal } from './cel-go.ts';
 import { writeTemplates } from './templates.ts';
 import { buildRel, loadProfile, projectOf, RUNTIME, type Column, type Table } from './rel.ts';
 const MOD = projectOf().module;
-import { schemaSQL, uniqueName, pkName, versionColumn, useRel, keyFnName, qid } from './ddl.ts';
+import { schemaSQL, uniqueName, pkName, versionColumn, useRel, keyFnName, flagRd, qid } from './ddl.ts';
 import { sqlFilter } from './sql-filter.ts';
 import { IMPL_MARK, implTables } from './evolve.ts';
 
@@ -47,7 +47,7 @@ const sql = `-- Сгенерировано из out/model.ir.json + profile.yaml
 // ---------- строки и маппинг ----------
 const rowGo = (c: Column) => {
   if (c.json) return '[]byte';
-  const base = c.kind === 'text' || c.idOf ? 'string' : c.kind === 'bigint' ? 'int64' : c.kind === 'boolean' ? 'bool' : c.kind === 'date' || c.kind === 'timestamptz' ? 'time.Time' : 'int32';
+  const base = c.kind === 'text' || c.idOf || c.flag ? 'string' : c.kind === 'bigint' ? 'int64' : c.kind === 'boolean' ? 'bool' : c.kind === 'date' || c.kind === 'timestamptz' ? 'time.Time' : 'int32';
   return c.nullable ? '*' + base : base;
 };
 const access = (v: string, c: Column) => [v, ...c.path.map(pascal)].join('.');
@@ -111,21 +111,24 @@ const rootOfAgg = (agg: string) => roots.find(t => t.aggregate === agg)!;
 const ownId = (t: Table, c: Column) => c.idOf === t.aggregate && t.role === 'root' && c.path.join('.') === 'id';
 const rd = (t: Table, c: Column): string => {
   const col = qid(c.name);
+  if (c.flag) return flagRd(c);
   if (!KEYS || !c.idOf) return col;
   const target = rootOfAgg(c.idOf);
   return ownId(t, c) || target.key !== 'uuid' ? `${col}::text` : `(SELECT k.external_uuid::text FROM ${target.name} k WHERE k.id = ${t.name}.${col})`;
 };
 const wr = (t: Table, c: Column, n: number): string => {
+  if (c.flag) return `($${n} = '${c.flag[0]}')`;
   if (!KEYS || !c.idOf) return `$${n}`;
   const target = rootOfAgg(c.idOf);
   if (ownId(t, c)) return `$${n}::${target.key === 'uuid' ? 'uuid' : 'bigint'}`;
   return target.key === 'uuid' ? `${keyFnName(target.name)}($${n}::uuid)` : `$${n}::bigint`;
 };
-const keyWhere = (t: Table, n: number) => !KEYS ? `id = $${n}` : t.key === 'uuid' ? `external_uuid = $${n}::uuid` : `id = $${n}::bigint`;
-const idRd = (t: Table) => !KEYS ? 'id' : t.key === 'uuid' ? 'external_uuid::text' : 'id::text';
+const pkOf = (t: Table) => qid(t.pk ?? 'id');
+const keyWhere = (t: Table, n: number) => !t.key ? `${pkOf(t)} = $${n}` : t.key === 'uuid' ? `external_uuid = $${n}::uuid` : `id = $${n}::bigint`;
+const idRd = (t: Table) => !t.key ? pkOf(t) : t.key === 'uuid' ? 'external_uuid::text' : 'id::text';
 // таблица списка: ссылка на родителя
-const parentRd = (l: Table) => { const r = rootOfAgg(l.aggregate); return !KEYS ? l.parentColumn! : r.key === 'uuid' ? `(SELECT k.external_uuid::text FROM ${r.name} k WHERE k.id = ${l.name}.${l.parentColumn})` : `${l.parentColumn}::text`; };
-const parentWr = (l: Table, n: number) => { const r = rootOfAgg(l.aggregate); return !KEYS ? `$${n}` : r.key === 'uuid' ? `${keyFnName(r.name)}($${n}::uuid)` : `$${n}::bigint`; };
+const parentRd = (l: Table) => { const r = rootOfAgg(l.aggregate); return !r.key ? l.parentColumn! : r.key === 'uuid' ? `(SELECT k.external_uuid::text FROM ${r.name} k WHERE k.id = ${l.name}.${l.parentColumn})` : `${l.parentColumn}::text`; };
+const parentWr = (l: Table, n: number) => { const r = rootOfAgg(l.aggregate); return !r.key ? `$${n}` : r.key === 'uuid' ? `${keyFnName(r.name)}($${n}::uuid)` : `$${n}::bigint`; };
 const selCols = (t: Table) => [
   ...(t.role === 'list' ? [parentRd(t), 'pos'] : []), ...mapped(t).map(c => rd(t, c)), ...(t.role === 'root' ? [V] : []),
 ];
@@ -184,8 +187,8 @@ for (const t of roots) {
   // представления: кандидаты по простой части @filter (src/sql-filter.ts), точный фильтр — в Service
   const views = Object.entries<any>(ir.aggregates[A].views ?? {});
   for (const [vn, v] of views) {
-    const f = sqlFilter(v.filter, A, ir, t, v);
-    const sql = `SELECT ${idRd(t)} FROM ${t.name}${f.where.length ? ' WHERE ' + f.where.join(' AND ') : ''} ORDER BY id`;
+    const f = sqlFilter(v.filter, A, ir, t, v, false, c => rd(t, c));
+    const sql = `SELECT ${idRd(t)} FROM ${t.name}${f.where.length ? ' WHERE ' + f.where.join(' AND ') : ''} ORDER BY ${pkOf(t)}`;
     st += `// ${vn}: ${f.where.length ? 'в SQL — ' + f.where.join(' AND ') : 'все строки'}; остальное условие — в Service.\n`;
     st += `func (r ${R}) ${vn}(ctx context.Context, in domain.${vn}Input) ([]*domain.${A}, error) {\n\treturn r.list(ctx, ${q(sql)}${f.args.map(x => ', ' + x).join('')})\n}\n\n`;
   }
@@ -194,7 +197,7 @@ for (const t of roots) {
   for (const f of backs) {
     const col = t.columns.find(c => c.path.length === 1 && c.path[0] === f && !c.json);
     const lt = listsOf(A).find(l => l.field === f);
-    const sql = col ? `SELECT ${idRd(t)} FROM ${t.name} WHERE ${qid(col.name)} = ${wr(t, col, 1)} ORDER BY id`
+    const sql = col ? `SELECT ${idRd(t)} FROM ${t.name} WHERE ${qid(col.name)} = ${wr(t, col, 1)} ORDER BY ${pkOf(t)}`
       : lt ? (KEYS ? `SELECT DISTINCT ${parentRd(lt)} FROM ${lt.name} WHERE value = ${wr(lt, lt.columns[0], 1)} ORDER BY 1`
         : `SELECT DISTINCT ${lt.parentColumn} FROM ${lt.name} WHERE value = $1 ORDER BY ${lt.parentColumn}`) : undefined;
     if (!sql) throw new Error(`${A}.${f}: @hasMany по полю в jsonb не поддержан — храните его колонкой или дочерней таблицей`);
@@ -208,7 +211,7 @@ for (const t of roots) {
   st += `// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.\nfunc (r ${R}) Save(ctx context.Context, x *domain.${A}) error {\n`;
   st += `\trow${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;
   const set = nonId.map((c, i) => `${qid(c.name)} = ${wr(t, c, i + 2)}`).join(', ');
-  st += `\ttag, err := r.t.tx.Exec(ctx, ${q(`UPDATE ${t.name} SET ${set}, ${V} = ${V} + 1${TOUCH} WHERE ${keyWhere(t, 1)} AND ${V} = $${nonId.length + 2}`)}, ${KEYS ? 'x.ID' : 'row.ID'}, ${nonId.map(c => `row.${goName(c.name)}`).join(', ')}, x.Version)\n`;
+  st += `\ttag, err := r.t.tx.Exec(ctx, ${q(`UPDATE ${t.name} SET ${set}, ${V} = ${V} + 1${TOUCH} WHERE ${keyWhere(t, 1)} AND ${V} = $${nonId.length + 2}`)}, ${KEYS || t.pk ? 'x.ID' : 'row.ID'}, ${nonId.map(c => `row.${goName(c.name)}`).join(', ')}, x.Version)\n`;
   st += `\tif err != nil {\n\t\treturn pgErr(err)\n\t}\n\tif tag.RowsAffected() == 0 {\n\t\treturn specrt.ErrConflict\n\t}\n\tx.Version++\n`;
   for (const l of lists) st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`DELETE FROM ${l.name} WHERE ${l.parentColumn} = ${parentWr(l, 1)}`)}, x.ID); err != nil {\n\t\treturn err\n\t}\n`;
   st += `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')})\n}\n\n`;
@@ -284,11 +287,13 @@ fx += `var (\n\tpools   = map[string]*pgxpool.Pool{}\n\tpoolsMu sync.Mutex\n)\n\
 fx += `// Fixtures — Store для тестов из сценариев: чистая база, прямая запись агрегатов, чтение outbox.\ntype Fixtures struct {\n\t*Store\n\tt testing.TB\n}\n\n`;
 fx += `// ForTest пересоздаёт схему при первом подключении к url и очищает таблицы перед каждым тестом.\nfunc ForTest(t testing.TB, url string) *Fixtures {\n\tt.Helper()\n\tctx := context.Background()\n\tpoolsMu.Lock()\n\tdefer poolsMu.Unlock()\n\tdb, ok := pools[url]\n\tif !ok {\n\t\tvar err error\n\t\tif db, err = ${rel.schema ? 'Open' : 'pgxpool.New'}(ctx, url); err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n\t\tif _, err := db.Exec(ctx, "DROP SCHEMA ${rel.schema ?? 'public'} CASCADE; CREATE SCHEMA ${rel.schema ?? 'public'};\\n"+Schema); err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n\t\tpools[url] = db\n\t}\n`;
 // session_replication_role = replica: триггеры @noDelete при очистке перед тестом не срабатывают
-fx += `\tif _, err := db.Exec(ctx, ${q(`BEGIN; SET LOCAL session_replication_role = replica; TRUNCATE ${[...rel.tables.map(t => t.name), 'outbox', ...(rel.notifications ? ['notifications'] : []), ...(rel.journal ? ['journal'] : [])].join(', ')} RESTART IDENTITY CASCADE; COMMIT`)}); err != nil {\n\t\tt.Fatal(err)\n\t}\n\treturn &Fixtures{Store: New(db), t: t}\n}\n\n`;
+fx += `\tif _, err := db.Exec(ctx, ${q(`BEGIN; SET LOCAL session_replication_role = replica; TRUNCATE ${[...rel.tables.map(t => t.name), 'outbox', ...(rel.notifications ? ['notifications'] : []), ...(rel.journal ? ['journal'] : [])].join(', ')} RESTART IDENTITY CASCADE; ${rel.tables.filter(t => t.seed).map(t => t.seed + ' ').join('')}COMMIT`)}); err != nil {\n\t\tt.Fatal(err)\n\t}\n\treturn &Fixtures{Store: New(db), t: t}\n}\n\n`;
 fx += `// put пишет агрегат напрямую: связанные агрегаты в сценарии могут отсутствовать, поэтому внешние ключи не проверяются.\nfunc (f *Fixtures) put(create func(context.Context, domain.Store) error) {\n\tf.t.Helper()\n\tctx := context.Background()\n\terr := f.Do(ctx, func(st domain.Store) error {\n\t\tif _, err := st.(*txStore).tx.Exec(ctx, "SET LOCAL session_replication_role = replica"); err != nil {\n\t\t\treturn err\n\t\t}\n\t\treturn create(ctx, st)\n\t})\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n}\n\n`;
 for (const t of roots) {
   const A = t.aggregate;
-  fx += `func (f *Fixtures) Put${A}(x *domain.${A}) {\n\tf.t.Helper()\n\tf.put(func(ctx context.Context, st domain.Store) error { return st.${plural(A)}().Create(ctx, x) })\n}\n\n`;
+  // системный справочник: строка значения уже есть — заменяется
+  const seeded = rootOfAgg(A).seed ? `\n\t\tif _, err := st.(*txStore).tx.Exec(ctx, ${q(`DELETE FROM ${rootOfAgg(A).name} WHERE ${pkOf(rootOfAgg(A))} = $1`)}, x.ID); err != nil {\n\t\t\treturn err\n\t\t}\n\t\t` : ' ';
+  fx += `func (f *Fixtures) Put${A}(x *domain.${A}) {\n\tf.t.Helper()\n\tf.put(func(ctx context.Context, st domain.Store) error {${seeded}return st.${plural(A)}().Create(ctx, x)${seeded === ' ' ? ' ' : '\n\t'}})\n}\n\n`;
   fx += `// ${A} читает агрегат; nil, если его нет.\nfunc (f *Fixtures) ${A}(id string) *domain.${A} {\n\tf.t.Helper()\n\tvar x *domain.${A}\n\terr := f.Do(context.Background(), func(st domain.Store) (err error) {\n\t\tx, err = st.${plural(A)}().Get(context.Background(), id)\n\t\treturn err\n\t})\n\tif errors.Is(err, specrt.ErrNotFound) {\n\t\treturn nil\n\t}\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n\treturn x\n}\n\n`;
 }
 fx += `// Events — события из outbox в порядке записи.\nfunc (f *Fixtures) Events() []specrt.Event {\n\tf.t.Helper()\n\trows, err := f.db.Query(context.Background(), "SELECT name, aggregate, aggregate_id, data FROM outbox ORDER BY id")\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n\tdefer rows.Close()\n\tvar out []specrt.Event\n\tfor rows.Next() {\n\t\tvar e specrt.Event\n\t\tvar data []byte\n\t\tif err := rows.Scan(&e.Name, &e.Aggregate, &e.ID, &data); err != nil {\n\t\t\tf.t.Fatal(err)\n\t\t}\n\t\te.Data = json.RawMessage(data)\n\t\tout = append(out, e)\n\t}\n\treturn out\n}\n`;

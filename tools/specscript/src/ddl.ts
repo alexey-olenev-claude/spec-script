@@ -38,9 +38,11 @@ export const checkExpr = (c: Column) => `${qid(c.name)} IN (${c.check!.map(v => 
 
 // первичный ключ: имя по умолчанию Postgres даёт сам (<таблица>_pkey); другое — явным ограничением
 const pkInline = (t: string) => (pkName(t) === `${t}_pkey` ? ' PRIMARY KEY' : ` CONSTRAINT ${pkName(t)} PRIMARY KEY`);
+// справочник: статус в домене (Active | Inactive) — из колонки is_active
+export const flagRd = (c: Column, col = qid(c.name)) => `(CASE WHEN ${col} THEN '${c.flag![0]}' ELSE '${c.flag![1]}' END)`;
 export const colDDL = (t: string, c: Column, pk = false) =>
   `${qid(c.name)} ${sqlType(c)}${pk ? pkInline(t) : c.nullable ? '' : ' NOT NULL'}` +
-  (c.default !== undefined ? ` DEFAULT ${c.default}` : '') +
+  (c.default !== undefined ? ` DEFAULT ${c.default}` : c.flag ? ' DEFAULT TRUE' : '') +
   (c.check ? ` CONSTRAINT ${checkName(t, c.name)} CHECK (${checkExpr(c)})` : '');
 
 export const rootOf = (rel: Rel, t: Table) => rel.tables.find(r => r.role === 'root' && r.aggregate === t.aggregate)!;
@@ -58,11 +60,12 @@ export function createTable(rel: Rel, t: Table): string {
   const lines: string[] = [];
   if (t.role === 'root') {
     if (t.key === 'uuid') lines.push(IDENTITY(t.name));   // id агрегата — external_uuid, первичный ключ — рядом
-    for (const c of t.columns) lines.push(t.key === 'number' && c.name === 'id' ? IDENTITY(t.name) : colDDL(t.name, c, !t.key && c.name === 'id'));
+    for (const c of t.columns) lines.push(t.key === 'number' && c.name === 'id' ? IDENTITY(t.name) : colDDL(t.name, c, !t.key && c.name === (t.pk ?? 'id')));
     lines.push(`${VERSION} bigint NOT NULL DEFAULT 0`);
     if (AUDIT) lines.push(...AUDIT_COLS);
   } else {
-    lines.push(`${t.parentColumn} ${rel.keys ? 'bigint' : 'text'} NOT NULL REFERENCES ${rootOf(rel, t).name}(id) ON DELETE CASCADE`, `pos integer NOT NULL`);
+    const root = rootOf(rel, t);
+    lines.push(`${t.parentColumn} ${root.key ? 'bigint' : 'text'} NOT NULL REFERENCES ${root.name}(${root.pk ?? 'id'}) ON DELETE CASCADE`, `pos integer NOT NULL`);
     for (const c of t.columns) lines.push(colDDL(t.name, c));
     if (AUDIT) lines.push(...AUDIT_COLS);
     lines.push(`${pkName(t.name) === `${t.name}_pkey` ? '' : `CONSTRAINT ${pkName(t.name)} `}PRIMARY KEY (${t.parentColumn}, pos)`);
@@ -87,7 +90,7 @@ export function commentsSQL(t: Table): string[] {
 
 export const createIndex = (t: string, cols: string[]) => `CREATE INDEX ${indexName(t, cols)} ON ${t} (${cols.map(qid).join(', ')});`;
 export const addFK = (t: string, c: Column) =>
-  `ALTER TABLE ${t} ADD CONSTRAINT ${fkName(t, c.name)} FOREIGN KEY (${qid(c.name)}) REFERENCES ${c.references}(id)${ON_DELETE} DEFERRABLE INITIALLY DEFERRED;`;
+  `ALTER TABLE ${t} ADD CONSTRAINT ${fkName(t, c.name)} FOREIGN KEY (${qid(c.name)}) REFERENCES ${c.references}(${c.referencesColumn ?? 'id'})${ON_DELETE} DEFERRABLE INITIALLY DEFERRED;`;
 
 export const OUTBOX = `CREATE TABLE outbox (\n  id bigserial PRIMARY KEY,\n  name text NOT NULL,\n  aggregate text NOT NULL,\n  aggregate_id text NOT NULL,\n  data jsonb NOT NULL,\n  created_at timestamptz NOT NULL DEFAULT now()\n);`;
 

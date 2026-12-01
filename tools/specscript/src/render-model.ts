@@ -143,6 +143,9 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
       : `**Кто видит по id:** ${roles}${rd?.guards ? `; условие: ${rd.guards.map((g: string) => celText(g, ctx)).join(' **и** ')}` : ''}` +
         `${rd ? '' : ' (правила чтения нет)'}.${rd?.guards ? ' Если условие не выполнено — агрегат как будто не существует (404).' : ''}`);
   }
+  if (a.dictionary) out.push(a.dictionary.enum
+    ? `**Системный справочник** (таблица \`${a.dictionary.table}\`): коды — значения ${a.dictionary.enum} (${a.dictionary.values.map((v: any) => `\`${v.id}\` — ${v.title}`).join(', ')}); добавить код из приложения нельзя, меняются название, порядок, описание, даты и «действует».`
+    : `**Справочник** (таблица \`${a.dictionary.table}\`): значения добавляет и ведёт участник; код значения — id, после создания не меняется.`);
   if (a.noDelete) out.push('**Записи не удаляются** (@noDelete): удаление запрещено и в базе.');
   for (const u of a.uniqueBy ?? []) out.push(`**Не повторяется:** ${u.fields.map((f: string) => `\`${fieldL(name, f)}\``).join(' + ')}${u.when ? ` — среди тех, где ${celText(u.when, ctx)}` : ''}; иначе — ${errLink(u.error)}.`);
   if (a.hasMany) out.push('**Связанные (только чтение):** ' + Object.entries<any>(a.hasMany).map(([hn, h]) =>

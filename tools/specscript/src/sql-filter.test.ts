@@ -35,3 +35,14 @@ test('|| и in со значениями — целиком или никак', 
 test('строковый литерал — параметром, а не в тексте SQL', () => {
   assert.deepEqual(f("self.title == \"o'k\""), { where: ['title = $1'], args: ['"o\'k"'] });
 });
+
+test('справочник: статус хранится как is_active; числовой ключ сравнивается как id-строка', () => {
+  const t: any = { ...table, columns: [
+    { ...col('is_active', 'boolean', { enum: 'S', flag: ['Open', 'Deleted'] }), path: ['status'] },
+    { ...col('child_id', 'bigint', { idOf: 'Child' }) },
+  ] };
+  assert.deepEqual(sqlFilter("self.status == 'Open' && self.childId == input.childId", 'Hw', ir, t, view, false, c => `${c.name}::text`),
+    { where: ["(CASE WHEN is_active THEN 'Open' ELSE 'Deleted' END) = 'Open'", 'child_id::text = $1'], args: ['in.ChildID'] });
+  // без способа прочитать ключ строкой сравнение остаётся в Go
+  assert.deepEqual(sqlFilter('self.childId == input.childId', 'Hw', ir, t, view), { where: [], args: [] });
+});

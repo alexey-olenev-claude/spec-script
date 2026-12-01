@@ -83,6 +83,10 @@ export const $decorators = {
     workCalendar: set('workCalendar'),
     noDelete: set('noDelete'),
     externalId: set('externalId'),
+    dictionary: (ctx, t, table, by) => {
+      ctx.program.stateMap(key('dictionary')).set(t, { table, by });
+      if (t.kind === 'Model') ctx.program.stateMap(key('aggregate')).set(t, true);   // справочник-модель — агрегат
+    },
     number: (ctx, t, template) => ctx.program.stateMap(key('number')).set(t, template),
     uniqueBy: (ctx, t, fields, error, when) => push(ctx, 'uniqueBy', t, { fields, error, when }),
     check: (ctx, t, id, expr) => push(ctx, 'check', t, { id, expr }),

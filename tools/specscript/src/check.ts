@@ -136,6 +136,9 @@ function buildWorld(sc: Scenario): World | null {
     (world[type] ??= {})[s.id] = s;
     for (const inv of violated(agg, s)) { fail(sc.id, `given: ${type} ${s.id} нарушает ${inv.id}`); ok = false; }
   }
+  // системные справочники (@dictionary на enum): значения есть всегда — как строки, которые создаёт схема базы
+  for (const [type, agg] of Object.entries<any>(ir.aggregates)) for (const v of agg.dictionary?.values ?? [])
+    if (!world[type]?.[v.id]) (world[type] ??= {})[v.id] = { ...zeroState(agg), ...v, [agg.stateField]: 'Active' };
   // связи: если агрегат нужного вида есть в given, ссылка должна указывать на него
   for (const [type, byId] of Object.entries(world)) for (const state of Object.values(byId))
     for (const [name, r] of Object.entries(relsOf(ir.aggregates[type])))
@@ -733,17 +736,18 @@ for (const [name, agg] of Object.entries(ir.aggregates)) {
     live.forEach(s => coveredCells.add(`${name}|${s}×${c}`));
   const open = states.flatMap(s => cmds.filter(c => decide(agg, s, c).kind === 'undecided').map(c => `${s} × ${c}`));
   const uncovered = states.flatMap(s => cmds
-    .filter(c => ['transition', 'forbidden'].includes(decide(agg, s, c).kind) && !coveredCells.has(`${name}|${s}×${c}`))
+    .filter(c => !(agg.commands[c] as any).standard && ['transition', 'forbidden'].includes(decide(agg, s, c).kind) && !coveredCells.has(`${name}|${s}×${c}`))
     .map(c => `${s} × ${c}`));
+  // стандартные команды справочника (@dictionary) проверены в инструментах: сценарии для них необязательны
   const uncoveredBranches = Object.entries(agg.commands).flatMap(([c, cmd]) =>
-    cmd.branches ? cmd.branches.map((b, i) => [`${name}.${c}#${i}`, `${c}: ветка → ${b.to ?? 'без смены статуса'}${b.when ? ` (${b.when})` : ' (иначе)'}`] as const)
+    cmd.branches && !(cmd as any).standard ? cmd.branches.map((b, i) => [`${name}.${c}#${i}`, `${c}: ветка → ${b.to ?? 'без смены статуса'}${b.when ? ` (${b.when})` : ' (иначе)'}`] as const)
       .filter(([k]) => !coveredBranches.has(k)).map(([, txt]) => txt) : []);
 
   if (factories.length) {
     console.log(`\nСоздание ${name} (фабрики — без статуса до команды):`);
     for (const [c, cmd] of factories)
       console.log(`  ${c}  → ${[...new Set(branchesOf(cmd).map(b => b.to))].join(' | ')}${coveredCells.has(`${name}|*×${c}`) ? ' *' : ''}`);
-    for (const [c] of factories) if (!coveredCells.has(`${name}|*×${c}`)) uncovered.push(`создание × ${c}`);
+    for (const [c, cmd] of factories) if (!(cmd as any).standard && !coveredCells.has(`${name}|*×${c}`)) uncovered.push(`создание × ${c}`);
   }
   console.log(`\nВопросы к вам (${open.length}):`);
   open.forEach(q => console.log(`  ? ${q}`));
@@ -755,7 +759,7 @@ for (const [name, agg] of Object.entries(ir.aggregates)) {
 const viewGaps: string[] = [];
 for (const [aName, agg] of Object.entries(ir.aggregates))
   for (const [vName, v] of Object.entries(agg.views ?? {})) {
-    if (!coveredViews.has(`${aName}.${vName}`)) viewGaps.push(`${vName}: нет сценария`);
+    if (!(v as any).standard && !coveredViews.has(`${aName}.${vName}`)) viewGaps.push(`${vName}: нет сценария`);
     for (const g of v.guards ?? []) if (!coveredViewErrors.has(`${aName}.${vName}:${g.error}`)) viewGaps.push(`${vName}: нет сценария отказа ${g.error}`);
   }
 // правило чтения: есть сценарий чтения и, если есть условие, — сценарий отказа

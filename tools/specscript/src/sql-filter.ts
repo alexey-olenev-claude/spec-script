@@ -6,8 +6,8 @@
 // Сравнение строк на < и > в SQL не переводится: порядок строк в Postgres зависит от collation, в Go — побайтный.
 
 import { parse } from '@marcbachmann/cel-js';
-import type { Table } from './rel.ts';
-import { qid } from './ddl.ts';
+import type { Table, Column } from './rel.ts';
+import { qid, flagRd } from './ddl.ts';
 
 export type SqlFilter = { where: string[]; args: string[] };   // args — выражения Go ($1, $2, … по порядку)
 
@@ -21,7 +21,8 @@ export function sqlCondition(expr: string, aggName: string, ir: any, table: Tabl
   return f.where.join(' AND ');
 }
 
-export function sqlFilter(expr: string | undefined, aggName: string, ir: any, table: Table, view: any, inline = false): SqlFilter {
+// rd — как прочитать колонку-ключ значением домена (storage.keys: bigint): тогда сравнение с id-строкой уходит в SQL
+export function sqlFilter(expr: string | undefined, aggName: string, ir: any, table: Table, view: any, inline = false, rd?: (c: Column) => string): SqlFilter {
   const out: SqlFilter = { where: [], args: [] };
   if (!expr) return out;
   const a = ir.aggregates[aggName];
@@ -33,6 +34,8 @@ export function sqlFilter(expr: string | undefined, aggName: string, ir: any, ta
     const f = a.fields[n.args[1]];
     if (!f || f.optional || f.type === 'list' || f.type === 'model') return;
     const c = table.columns.find(c => c.path.length === 1 && c.path[0] === n.args[1] && !c.json && c.default === undefined && !c.nullable);
+    if (c?.flag) return { name: flagRd(c), kind: 'text', enum: c.enum };
+    if (c?.idOf) return rd ? { name: rd(c), kind: 'text' } : undefined;
     return c && { name: qid(c.name), kind: c.kind, enum: c.enum };
   };
 

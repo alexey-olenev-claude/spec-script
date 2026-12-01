@@ -81,6 +81,13 @@ if (profile.storage?.kind === 'postgres') {
     'События команд записываются в той же транзакции, что и агрегат, и потом отправляются (outbox). ' +
     'Колонки: `id` bigserial, `name` — имя события, `aggregate`, `aggregate_id`, `data` jsonb, `created_at`. ' +
     'Ещё одна служебная — `schema_migrations` (применённые миграции). Таблицы `impl/` — в миграциях с `-- impl:`, модель их не описывает.', toTop);
+  if (rel.sql) {
+    toc.push(`- [SQL-дополнения](#t-sql) — ${Object.keys(rel.sql).map(f => code(`storage/${f}`)).join(', ')}`);
+    body.push(`<a id="t-sql"></a>\n\n## SQL-дополнения`,
+      'То, что модель не выражает (индексы по выражению, представления, триггеры, права ролей, начальные строки), — файлами на чистом SQL рядом с моделью. ' +
+      'Выполняются после создания таблиц модели, по порядку имён; изменение файла — миграция с его текстом.',
+      Object.entries<string>(rel.sql).map(([f, text]) => `- [${code(`storage/${f}`)}](../storage/${f}) — операторов: ${text.replace(/--.*$/gm, '').split(';').filter(x => x.trim()).length}`).join('\n'), toTop);
+  }
   if (rel.journal) {
     toc.push(`- [journal](#t-journal) — служебная: журнал действий`);
     body.push(`<a id="t-journal"></a>\n\n## ${code('journal')} — служебная`,

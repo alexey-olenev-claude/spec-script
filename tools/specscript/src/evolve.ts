@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { loadProfile, type Column, type Rel, type Table } from './rel.ts';
-import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUDIT_COLS, commentsSQL, useRel, pkName, NO_DELETE_FN, noDeleteOn, noDeleteOff } from './ddl.ts';
+import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff } from './ddl.ts';
 
 export type Decisions = {
   rename?: Record<string, string>;                    // "Агрегат": "Новое" | "Агрегат.поле[.поле]": "новоеИмя"
@@ -127,6 +127,14 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
     // комментарии: текст из модели изменился
     const oc = new Map(commentsSQL({ ...ot, name: t.name }).map(x => [x.split(' IS ')[0], x]));
     for (const x of commentsSQL(t)) if (oc.get(x.split(' IS ')[0]) !== x) B.add2.push(x);
+  }
+
+  // дополнения на чистом SQL (storage/*.sql): новый или изменённый файл — его текст целиком в миграции (файл повторяемый:
+  // CREATE OR REPLACE, IF NOT EXISTS, DROP … IF EXISTS перед CREATE); убранный файл — его объекты удаляет решение sql
+  for (const [f, text] of Object.entries(cur.sql ?? {})) if (old.sql?.[f] !== text) B.add2.push(extraFile(f, text).trimEnd());
+  for (const f of Object.keys(old.sql ?? {})) if (!cur.sql?.[f]) {
+    if (allowDrop(`storage/${f}`)) continue;
+    problems.push(`storage/${f} убран: его объекты в базе остаются — удалите их своими операторами (sql: ["DROP …"]) и подтвердите → drop: [storage/${f}]`);
   }
 
   // @noDelete: добавлен — триггеры (после создания таблиц); снят — только по решению: защиту данных просто так не убирают

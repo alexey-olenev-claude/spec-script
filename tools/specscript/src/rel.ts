@@ -1,7 +1,7 @@
 // Реляционная модель: выводится из доменной (IR) по правилам, профиль задаёт исключения.
 // Результат — отдельное представление (таблицы, колонки, ключи), из него генерируются SQL и маппинг.
 
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { snake, type SqlKind, type StorageTable } from './storage-ir.ts';
 import { hasNotify } from './cel-go.ts';
@@ -39,6 +39,7 @@ export type Rel = { tables: Table[]; notifications?: true; notificationClass?: t
   audit?: true;                 // created_at, updated_at в каждой таблице (storage.audit)
   versionColumn?: string;       // имя колонки версии (storage.versionColumn), по умолчанию version
   naming?: Naming;              // шаблоны имён (storage.naming) — только заданные
+  sql?: Record<string, string>; // дополнения на чистом SQL: storage/*.sql (файл -> текст) — то, что модель не выражает
 };   // journal — служебная таблица журнала действий (profile: journal)   // notificationClass — колонка class (@notify class)   // notifications — служебная таблица уведомлений (@notify в модели)
 
 export type Profile = {
@@ -210,6 +211,17 @@ export function buildRel(ir: any, profile: Profile): Rel {
   if (profile.journal !== undefined && typeof profile.journal !== 'boolean') throw new Error('profile.yaml: journal — true или false');
   if (profile.journal && tables.some(t => t.name === 'journal')) throw new Error('таблица journal занята журналом действий (profile: journal) — задайте агрегату другое имя таблицы');
   const nm = Object.fromEntries(Object.entries(naming).filter(([k]) => k !== 'tables')) as Naming;
+  // дополнения на чистом SQL (storage/*.sql): индексы по выражению, представления, триггеры, права, начальные строки —
+  // к таблицам модели; свои таблицы здесь не создаются (таблицы impl/ — миграциями impl/)
+  const sql: Record<string, string> = {};
+  if (existsSync('storage')) for (const f of readdirSync('storage').filter(f => f.endsWith('.sql')).sort()) {
+    const text = readFileSync(`storage/${f}`, 'utf8').trim();
+    if (text.includes('`')) throw new Error(`storage/${f}: обратная кавычка не поддержана`);
+    const made = [...text.replace(/--.*$/gm, '').matchAll(/\bCREATE\s+(?:UNLOGGED\s+)?TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+"?([a-z_][a-z0-9_]*)"?/gi)].map(m => m[1].toLowerCase());
+    const clash = made.filter(t => tables.some(x => x.name === t) || ['outbox', 'notifications', 'journal', 'schema_migrations'].includes(t));
+    if (clash.length) throw new Error(`storage/${f}: таблица ${clash.join(', ')} — из модели или служебная: SQL-дополнения её не создают (только дополняют)`);
+    if (text) sql[f] = text;
+  }
   return { tables, ...(st.schema ? { schema: st.schema } : {}), ...(st.audit ? { audit: true as const } : {}), ...(st.versionColumn ? { versionColumn: st.versionColumn } : {}),
-    ...(Object.keys(nm).length ? { naming: nm } : {}), ...(notifications ? { notifications: true as const } : {}), ...(notifications && cls ? { notificationClass: true as const } : {}), ...(profile.journal ? { journal: true as const } : {}) };
+    ...(Object.keys(nm).length ? { naming: nm } : {}), ...(Object.keys(sql).length ? { sql } : {}), ...(notifications ? { notifications: true as const } : {}), ...(notifications && cls ? { notificationClass: true as const } : {}), ...(profile.journal ? { journal: true as const } : {}) };
 }

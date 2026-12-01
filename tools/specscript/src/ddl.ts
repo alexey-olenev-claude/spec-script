@@ -103,6 +103,10 @@ export const noDeleteOn = (t: string) =>
   `CREATE TRIGGER specscript_no_truncate BEFORE TRUNCATE ON ${t} FOR EACH STATEMENT EXECUTE FUNCTION specscript_no_delete();`;
 export const noDeleteOff = (t: string) => `DROP TRIGGER specscript_no_delete ON ${t};\nDROP TRIGGER specscript_no_truncate ON ${t};`;
 
+// дополнения на чистом SQL (storage/*.sql) — после всех таблиц модели, по порядку имён файлов
+export const extraFile = (f: string, text: string) => `-- storage/${f}\n${text}\n`;
+const extraSQL = (rel: Rel) => Object.entries(rel.sql ?? {}).map(([f, text]) => extraFile(f, text) + '\n').join('');
+
 // Полная схема: таблицы, индексы, затем внешние ключи (отложенные: агрегаты в транзакции сохраняются в любом порядке).
 export function schemaSQL(rel: Rel): string {
   useRel(rel);
@@ -119,5 +123,6 @@ export function schemaSQL(rel: Rel): string {
   const nd = rel.tables.filter(t => t.noDelete);
   if (nd.length) sql += `-- @noDelete: записи не удаляются\n${NO_DELETE_FN}\n${nd.map(t => noDeleteOn(t.name)).join('\n')}\n\n`;
   if (rel.journal) sql += JOURNAL + '\n\n';
+  sql += extraSQL(rel);
   return sql + OUTBOX + '\n' + (rel.notifications ? '\n' + NOTIFICATIONS + '\n' + (rel.notificationClass ? NOTIFICATION_CLASS + '\n' : '') : '');
 }

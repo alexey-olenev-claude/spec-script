@@ -300,3 +300,13 @@ test('комментарии (storage.comments): новый текст — COMME
   has(planSchema(base, a, {}).sql, "COMMENT ON TABLE invoices IS 'Счёт';");
   assert.deepEqual(planSchema(a, b, {}).sql, ["COMMENT ON TABLE invoices IS 'Счёт клиенту';"]);
 });
+
+test('SQL-дополнения (storage/*.sql): новый и изменённый файл — текстом в миграцию, убранный — по решению', () => {
+  const a = change(r => { r.sql = { '10_views.sql': 'CREATE OR REPLACE VIEW v AS SELECT 1;' }; });
+  const b = change(r => { r.sql = { '10_views.sql': 'CREATE OR REPLACE VIEW v AS SELECT 2;' }; });
+  assert.deepEqual(planSchema(base, a, {}).sql, ['-- storage/10_views.sql\nCREATE OR REPLACE VIEW v AS SELECT 1;']);
+  assert.deepEqual(planSchema(a, b, {}).sql, ['-- storage/10_views.sql\nCREATE OR REPLACE VIEW v AS SELECT 2;']);
+  assert.deepEqual(planSchema(a, a, {}).sql, []);
+  problem(planSchema(a, base, {}).problems, 'drop: [storage/10_views.sql]');
+  assert.deepEqual(planSchema(a, base, { drop: ['storage/10_views.sql'], sql: ['DROP VIEW v;'] }), { sql: ['DROP VIEW v;'], problems: [] });
+});

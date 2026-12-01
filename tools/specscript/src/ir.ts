@@ -738,6 +738,10 @@ export function buildIR(program: Program, source = 'tsp') {
           if (b.creates?.when) { if (c.factory) report(`${aName}.${cName}: creates.when в фабрике не поддержан`, node); else celCheck(b.creates.when, sc, node, 'bool'); }
           if (b.creates?.link && !ir.aggregates[b.creates.aggregate]?.fields[b.creates.link]) report(`${aName}.${cName}: creates.link — у ${b.creates.aggregate} нет поля «${b.creates.link}»`, node);
           if (b.creates?.backlink && !a.fields[b.creates.backlink]) report(`${aName}.${cName}: creates.backlink — у ${aName} нет поля «${b.creates.backlink}»`, node);
+          else if (b.creates?.backlink) {
+            const bf = a.fields[b.creates.backlink], one = (f: any) => f?.type === 'string' || f?.type === `ref:${b.creates.aggregate}`;
+            if (!(one(bf) || (bf.type === 'list' && one(bf.of)))) report(`${aName}.${cName}: creates.backlink «${b.creates.backlink}» — поле с id созданного: string, @ref(${b.creates.aggregate}) или их список`, node);
+          }
         }
         if (c.factory?.id) celCheck(c.factory.id, sc, decNode(op, 'factory'), 'string');
         hint = (e: string) => e;

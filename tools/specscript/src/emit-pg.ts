@@ -127,8 +127,8 @@ const wr = (t: Table, c: Column, n: number): string => {
   return target.key === 'uuid' ? `${keyFnName(target.name)}($${n}::uuid)` : `$${n}::bigint`;
 };
 const pkOf = (t: Table) => qid(t.pk ?? 'id');
-const keyWhere = (t: Table, n: number) => !t.key ? `${pkOf(t)} = $${n}` : t.key === 'uuid' ? `external_uuid = $${n}::uuid` : `id = $${n}::bigint`;
-const idRd = (t: Table) => !t.key ? pkOf(t) : t.key === 'uuid' ? 'external_uuid::text' : 'id::text';
+const keyWhere = (t: Table, n: number) => !t.key ? `${pkOf(t)} = $${n}` : t.key === 'uuid' ? `external_uuid = $${n}::uuid` : `${pkOf(t)} = $${n}::bigint`;
+const idRd = (t: Table) => !t.key ? pkOf(t) : t.key === 'uuid' ? 'external_uuid::text' : `${pkOf(t)}::text`;
 // таблица списка: ссылка на родителя
 const parentRd = (l: Table) => { const r = rootOfAgg(l.aggregate); return !r.key ? l.parentColumn! : r.key === 'uuid' ? `(SELECT k.external_uuid::text FROM ${r.name} k WHERE k.id = ${l.name}.${l.parentColumn})` : `${l.parentColumn}::text`; };
 const parentWr = (l: Table, n: number) => { const r = rootOfAgg(l.aggregate); return !r.key ? `$${n}` : r.key === 'uuid' ? `${keyFnName(r.name)}($${n}::uuid)` : `$${n}::bigint`; };
@@ -140,7 +140,7 @@ const insVals = (t: Table) => {
   const cols = mapped(t).map((c, i) => wr(t, c, head.length + i + 1));
   return [...head, ...cols, ...(t.role === 'root' ? [`$${cols.length + 1}`] : [])].join(', ');
 };
-const overriding = (t: Table) => (KEYS && t.key === 'number' ? 'OVERRIDING SYSTEM VALUE ' : '');
+const overriding = (t: Table) => (KEYS && t.key === 'number' && !t.manualKey ? 'OVERRIDING SYSTEM VALUE ' : '');
 const allCols = (t: Table) => [
   ...(t.role === 'list' ? [t.parentColumn!, 'pos'] : []), ...mapped(t).map(c => qid(c.name)), ...(t.role === 'root' ? [V] : []),
 ];
@@ -158,7 +158,7 @@ if (rel.schema) st += `// SchemaName — схема БД (profile: storage.schem
   `\tcfg.ConnConfig.RuntimeParams["search_path"] = SchemaName\n\tdb, err := pgxpool.NewWithConfig(ctx, cfg)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n` +
   `\tif _, err := db.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+SchemaName); err != nil {\n\t\tdb.Close()\n\t\treturn nil, err\n\t}\n\treturn db, nil\n}\n\n`;
 if (KEYS) {
-  const num = roots.filter(t => t.key === 'number'), uu = roots.filter(t => t.key === 'uuid');
+  const num = roots.filter(t => t.key === 'number' && !t.manualKey), uu = roots.filter(t => t.key === 'uuid');
   st += `// IDs — id новых агрегатов (storage.keys: bigint): число — из последовательности таблицы (оно же первичный ключ),\n// UUIDv7 (@externalId) — в коде. Сбой базы прерывает команду (Store.Do вернёт ошибку).\ntype IDs struct{ db *pgxpool.Pool }\n\n` +
     `func NewIDs(db *pgxpool.Pool) IDs { return IDs{db} }\n\nfunc (i IDs) New(aggregate, source string) string {\n\tswitch aggregate {\n` +
     num.map(t => `\tcase ${q(t.aggregate)}:\n\t\treturn i.next(${q(t.name)})\n`).join('') +

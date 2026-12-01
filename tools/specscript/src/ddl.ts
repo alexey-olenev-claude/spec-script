@@ -67,7 +67,7 @@ export function createTable(rel: Rel, t: Table): string {
   const lines: string[] = [];
   if (t.role === 'root') {
     if (t.key === 'uuid') lines.push(IDENTITY(t.name));   // id агрегата — external_uuid, первичный ключ — рядом
-    for (const c of t.columns) lines.push(t.key === 'number' && c.name === 'id' ? IDENTITY(t.name) : colDDL(t.name, c, !t.key && c.name === (t.pk ?? 'id')));
+    for (const c of t.columns) lines.push(t.key === 'number' && !t.manualKey && c.name === 'id' ? IDENTITY(t.name) : colDDL(t.name, c, (!t.key || !!t.manualKey) && c.name === (t.pk ?? 'id')));
     lines.push(`${VERSION} bigint NOT NULL DEFAULT 0`);
     if (AUDIT) lines.push(...AUDIT_COLS);
   } else {

@@ -273,7 +273,8 @@ extern dec transactional(target: Operation);
 
 /**
  * Команда создаёт агрегат. opts: { link?, backlink?, copy?, set?, id?, emits? } — emits: события о созданном агрегате;
- * link — поле нового агрегата со ссылкой на этот; id — CEL: id нового (например "self.id" — тот же, что у этого агрегата).
+ * link — поле нового агрегата со ссылкой на этот; backlink — поле этого агрегата, куда записывается id нового
+ * (поле-список — дополняется); id — CEL: id нового (например "self.id" — тот же, что у этого агрегата).
  */
 extern dec creates(target: Operation, aggregate: Model, state: EnumMember, opts: valueof unknown);
 

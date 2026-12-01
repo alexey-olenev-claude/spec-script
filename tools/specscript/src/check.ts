@@ -348,7 +348,7 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
       if (v == null) delete s[k]; else s[k] = v;   // null — поля нет
     }
     if (!factory) for (const [k, v] of Object.entries(args)) if (target.fields[k]) s[k] = v;
-    if (cr.backlink) me[cr.backlink] = s.id;
+    if (cr.backlink) me[cr.backlink] = agg.fields[cr.backlink].type === 'list' ? [...(me[cr.backlink] as any[] ?? []), s.id] : s.id;
     if (next[cr.aggregate]?.[nid] || (cr.aggregate === type && nid === id)) return { error: 'AlreadyExists' };
     made = { type: cr.aggregate, state: numbered(cr.aggregate, s) };
   }
@@ -821,6 +821,19 @@ for (const [k, ids] of skipped) console.log(`  ${k}  — ${ids.join(', ')}`);
 console.log(`\nЭффекты агента без проверки (${warnings.length}):`);
 warnings.forEach(w => console.log(`  ! ${w}`));
 
+// числовые ключи: id агрегата в тексте уведомления — человеку покажется число или UUID, а не номер
+{
+  const idFields = (ev: string): string[] => Object.entries<any>((ir as any).events?.[ev] ?? {}).filter(([f, fd]) => {
+    const ref = typeof fd?.type === 'string' && fd.type.startsWith('ref:') ? fd.type.slice(4) : undefined;
+    const byName = Object.keys(ir.aggregates).find(a => f === a[0].toLowerCase() + a.slice(1) + 'Id');
+    const t = ref ?? byName;
+    return !!t && KINDS[t] !== undefined && KINDS[t] !== 'text';
+  }).map(([f]) => f);
+  const noteIds = ((ir as any).notify ?? []).flatMap((n: any) => idFields(n.event)
+    .filter(f => new RegExp(`(?<![.\\w])event\\.${f}\\b`).test(String(n.text ?? '')))
+    .map(f => `${n.event}: в тексте — event.${f}: получатель увидит ${KINDS[Object.keys(ir.aggregates).find(a => f === a[0].toLowerCase() + a.slice(1) + 'Id') ?? ''] === 'uuid' ? 'UUID' : 'ключ из базы'}, а не номер для людей`));
+  if (noteIds.length) { console.log(`\nУведомления — id агрегата в тексте (${noteIds.length}):`); noteIds.forEach((w: string) => console.log(`  ! ${w}`)); }
+}
 // общий справочник: один код в нескольких enum назван по-разному — в таблице одно название
 const dictConflicts = Object.values<any>(ir.aggregates).flatMap(a => a.dictionary?.conflicts ?? []);
 if (dictConflicts.length) { console.log(`\nСправочники — один код с разными названиями (${dictConflicts.length}):`); dictConflicts.forEach(w => console.log(`  ! ${w}`)); }

@@ -332,7 +332,8 @@ for (const [name, a] of aggs) {
           o += `${indent}n.${pascal(f)} = ${ptr ? `${RT}.Ptr(${t.code})` : t.code} // ${e}\n`;
         }
         if (needsHook(c)) o += `${indent}if err := s.fx.${name}.${cn}(x, n, in); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
-        if (cr.backlink) o += `${indent}x.${pascal(cr.backlink)} = &n.ID\n`;
+        // backlink: ссылка на созданного в поле этого агрегата; список — дополняется
+        if (cr.backlink) { const bf = a.fields[cr.backlink]; o += bf.type === 'list' ? `${indent}x.${pascal(cr.backlink)} = append(x.${pascal(cr.backlink)}, n.ID)\n` : `${indent}x.${pascal(cr.backlink)} = ${bf.optional ? '&n.ID' : 'n.ID'}\n`; }
         o += `${indent}if err := check${T}(n); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
         o += `${indent}created = append(created, func() error { return ${repo(T)}.Create(ctx, n) })\n`;
         o += `${indent}out.Created = append(out.Created, ${RT}.Ref{Aggregate: ${q(T)}, ID: n.ID})\n`;

@@ -39,6 +39,7 @@ export type Table = {
   noDelete?: true;              // @noDelete: строки не удаляются (триггеры на DELETE и TRUNCATE)
   pk?: string;                  // первичный ключ — не id: справочник (@dictionary) — code
   seed?: string;                // системный справочник: SQL со строками значений (повторяемый) — в схеме и после очистки в тестах
+  manualKey?: true;             // числовой ключ задаёт модель, не база: производственный календарь — год (колонка year, без identity)
   key?: 'number' | 'uuid';      // storage.keys: bigint — id агрегата: само число (первичный ключ) или UUID в external_uuid рядом с числовым ключом
   // @uniqueBy, @check, @indexBy: объект базы с именем по шаблону; def — что сравнивать при миграции; error — ошибка модели при нарушении
   extras?: { kind: 'unique' | 'check' | 'index' | 'sequence' | 'seed'; name: string; def: string; create: string; drop: string; error?: string }[];
@@ -142,7 +143,9 @@ export function buildRel(ir: any, profile: Profile): Rel {
   for (const [an, a] of Object.entries<any>(ir.aggregates)) if (a.dictionary && a.externalId) problems.push(`${an}: @externalId у справочника не нужен — его ключ — код`);
   for (const [an, a] of Object.entries<any>(ir.aggregates)) if (a.dictionary && ir.storage?.tables.some((t: StorageTable) => t.aggregate === an)) problems.push(`${an}: справочник (@dictionary) с явной таблицей (storage.tsp) не поддержан`);
   if (KEYS && ir.storage?.tables.length) problems.push('профиль: storage.keys: bigint вместе с явными таблицами (storage.tsp) пока не поддержан');
-  if (KEYS) for (const [an, a] of Object.entries<any>(ir.aggregates)) if (!a.dictionary) for (const [cn, c] of Object.entries<any>(a.commands)) {
+  // производственный календарь: его ключ — год (как код у справочника), задаёт его фабрика
+  const isCalendar = (agg: string) => ir.workCalendar === agg;
+  if (KEYS) for (const [an, a] of Object.entries<any>(ir.aggregates)) if (!a.dictionary && !isCalendar(an)) for (const [cn, c] of Object.entries<any>(a.commands)) {
     if (c.factory?.id) problems.push(`${an}.${cn}: @factory id — при storage.keys: bigint id задаёт база (или код — @externalId): уберите id (если вычисляемый id не давал создать второй такой же агрегат — замените его на @uniqueBy)`);
     for (const b of c.branches ?? [{ creates: c.creates }]) if (b.creates?.id) problems.push(`${an}.${cn}: creates.id — при storage.keys: bigint id задаёт база (или код — @externalId): уберите id (если вычисляемый id не давал создать второй такой же агрегат — замените его на @uniqueBy)`);
   }
@@ -199,6 +202,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
       const top = !prefix.length && where === owner && ir.aggregates[owner];
       if (top?.dictionary && fname === 'id') { out.push({ name: names[fname] ?? 'code', path, nullable: false, kind: 'text', ...(st.comments ? { comment: about(`${owner}.id`, 'код значения') } : {}) }); continue; }
       if (top?.dictionary && fname === top.stateField) { out.push({ name: names[fname] ?? 'is_active', path, nullable: false, kind: 'boolean', enum: f.enum, flag: ['Active', 'Inactive'], ...(st.comments ? { comment: about(`${owner}.${fname}`, 'действует') } : {}) }); continue; }
+      if (KEYS && top && isCalendar(owner) && fname === 'id') { out.push({ name: names[fname] ?? 'year', path, nullable: false, kind: 'bigint', idOf: owner, ...(st.comments ? { comment: about(`${owner}.id`, 'год') } : {}) }); continue; }
       const own = KEYS && fname === 'id' && !prefix.length && !!ir.aggregates[owner] && where === owner;
       const s = own ? { kind: (keyOf(owner) === 'uuid' ? 'uuid' : 'bigint') as SqlKind, idOf: owner } : scalar(f);
       if (own && keyOf(owner) === 'uuid') { out.push({ name: 'external_uuid', path, nullable: false, ...s, ...(st.comments ? { comment: 'внешний идентификатор (UUIDv7): его получают другие системы' } : {}) } as Column); continue; }
@@ -231,7 +235,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
     ];
     const unique = (a.unique ?? []).map((u: any) => ({ columns: [byField(u.field)], error: u.error }));
     if (st.comments && x) for (const c of cols) if (c.path.length && !c.comment) c.comment = about(`${agg}.${c.path.join('.')}`, c.path.join('.'));
-    tables.push({ name: x?.name ?? tableOf(agg), ...(st.comments ? { comment: about(agg, agg) } : {}), aggregate: agg, role: 'root', ...(a.dictionary ? { pk: cols.find(c => c.path.join('.') === 'id')!.name } : KEYS ? { key: keyOf(agg) } : {}), columns: cols, indexes, ...(unique.length ? { unique } : {}), ...(a.noDelete ? { noDelete: true as const } : {}) });
+    tables.push({ name: x?.name ?? tableOf(agg), ...(st.comments ? { comment: about(agg, agg) } : {}), aggregate: agg, role: 'root', ...(a.dictionary ? { pk: cols.find(c => c.path.join('.') === 'id')!.name } : KEYS && isCalendar(agg) ? { key: 'number' as const, manualKey: true as const, pk: cols.find(c => c.path.join('.') === 'id')!.name } : KEYS ? { key: keyOf(agg) } : {}), columns: cols, indexes, ...(unique.length ? { unique } : {}), ...(a.noDelete ? { noDelete: true as const } : {}) });
 
     for (const [fname, f] of Object.entries<any>(a.fields)) {
       if (f.type !== 'list' || cols.some(c => c.json && c.path[0] === fname)) continue;

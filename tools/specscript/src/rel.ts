@@ -67,7 +67,8 @@ export type Rel = { tables: Table[]; notificationsTable?: string; notifications?
 export type Profile = {
   project?: {
     name: string;                       // имя сервиса: заголовок OpenAPI
-    module: string;                     // путь Go-модуля проекта (go/go.mod)
+    module: string;                     // путь Go-модуля проекта (<goDir>/go.mod)
+    goDir?: string;                     // каталог Go-кода проекта (по умолчанию go): kno-service
     model?: string;                     // точка входа модели; по умолчанию tsp/main.tsp
     clients?: string[];                 // то же, что clients в корне профиля
   };
@@ -110,7 +111,10 @@ export function projectOf(p: Profile = loadProfile()) {
   const pr = p.project;
   if (!pr?.name || !pr?.module) throw new Error('profile.yaml: нужен project: { name, module } — имя сервиса и путь Go-модуля');
   const model = pr.model ?? 'tsp/main.tsp';
-  return { name: pr.name, module: pr.module, model, main: p.storage?.models ?? model };
+  const goDir = pr.goDir ?? 'go';
+  if (typeof goDir !== 'string' || !/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(goDir) || goDir.split('/').some(x => x === '..' || x === '.'))
+    throw new Error('profile.yaml: project.goDir — относительный путь каталога Go-кода внутри проекта, например kno-service');
+  return { name: pr.name, module: pr.module, model, main: p.storage?.models ?? model, goDir };
 }
 // общий Go-код инструментов (tools/specscript/runtime)
 export const RUNTIME = 'specdev/specscript';
@@ -400,3 +404,6 @@ export function buildRel(ir: any, profile: Profile): Rel {
   return { tables, ...(st.schema ? { schema: st.schema } : {}), ...(st.audit ? { audit: true as const } : {}), ...(st.versionColumn ? { versionColumn: st.versionColumn } : {}),
     ...(Object.keys(nm).length ? { naming: nm } : {}), ...(KEYS ? { keys: 'bigint' as const } : {}), ...(st.onDelete ? { onDelete: st.onDelete } : {}), ...(Object.keys(sql).length ? { sql } : {}), ...(notifications && notesT !== 'notifications' ? { notificationsTable: notesT } : {}), ...(notifications ? { notifications: true as const } : {}), ...(notifications && cls ? { notificationClass: true as const } : {}), ...(profile.journal ? { journal: true as const } : {}) };
 }
+
+// каталог Go-кода проекта (profile.yaml: project.goDir, по умолчанию go) и путь внутри него
+export const goPath = (sub = '', p?: Profile) => { const d = projectOf(p).goDir; return sub ? `${d}/${sub}` : d; };

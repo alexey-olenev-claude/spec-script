@@ -7,7 +7,9 @@ T="${SPEC_TOOLS:?запускайте через specscript verify}"
 [ -f profile.yaml ] || { echo "✖ нет profile.yaml: запускайте из корня проекта"; exit 1; }
 
 step() { printf '\n== %s\n' "$1"; }
-GEN=(out go/domain go/tests go/pg go/api go/kafka)
+# каталог Go-кода проекта (profile.yaml: project.goDir, по умолчанию go)
+GO="$(node --input-type=module -e "const m = await import('$T/src/rel.ts'); console.log(m.goPath())")"
+GEN=(out "$GO/domain" "$GO/tests" "$GO/pg" "$GO/api" "$GO/kafka")
 # только существующие каталоги: find по отсутствующему (нет go/kafka) — ошибка, и pipefail молча оборвал бы verify
 hash() { local d=(); for x in "${GEN[@]}"; do [ -d "$x" ] && d+=("$x"); done; find "${d[@]}" -type f \( -name 'zz_*' -o -path 'out/*' \) | sort | xargs cat | shasum; }
 gen() { for f in render.ts render-model.ts emit-go.ts emit-pg.ts emit-http.ts emit-events.ts render-tech.ts; do node "$T/src/$f"; done; }
@@ -25,10 +27,10 @@ step "Эволюция: модель совпадает со снимком по
 node "$T/src/evolve.ts" --check
 
 step "Go: vet + тесты из сценариев"
-(cd go && go vet ./... && go test -p 1 -count=1 ./...)
+(cd "$GO" && go vet ./... && go test -p 1 -count=1 ./...)
 
 step "Сценарии через HTTP (DTO, коды ответов, представления)"
-(cd go && SPEC_VIA=http go test -count=1 ./tests/)
+(cd "$GO" && SPEC_VIA=http go test -count=1 ./tests/)
 
 docker_ok() { command -v docker >/dev/null && docker info >/dev/null 2>&1; }
 
@@ -36,13 +38,13 @@ step "Postgres (Docker): сценарии напрямую и через HTTP, �
 if [ -n "${SPEC_PG_URL:-}" ] || docker_ok; then
   url="${SPEC_PG_URL:-$("$T/scripts/pg.sh")}"
   # -p 1: пакеты делят одну базу и очищают таблицы
-  (cd go && SPEC_PG_URL="$url" go test -p 1 -count=1 ./tests/ ./pg/ && SPEC_VIA=http SPEC_PG_URL="$url" go test -count=1 ./tests/)
+  (cd "$GO" && SPEC_PG_URL="$url" go test -p 1 -count=1 ./tests/ ./pg/ && SPEC_VIA=http SPEC_PG_URL="$url" go test -count=1 ./tests/)
 
   if [ -d go/kafka ]; then
     step "Kafka (Docker, Redpanda): сквозные тесты проекта (TestXxxEndToEnd)"
     if [ -n "${SPEC_KAFKA_BROKERS:-}" ] || docker_ok; then
       brokers="${SPEC_KAFKA_BROKERS:-$("$T/scripts/kafka.sh")}"
-      (cd go && SPEC_PG_URL="$url" SPEC_KAFKA_BROKERS="$brokers" go test -p 1 -count=1 -run EndToEnd -v ./... | grep -E '^(--- |ok|FAIL)' | grep -v 'no test files')
+      (cd "$GO" && SPEC_PG_URL="$url" SPEC_KAFKA_BROKERS="$brokers" go test -p 1 -count=1 -run EndToEnd -v ./... | grep -E '^(--- |ok|FAIL)' | grep -v 'no test files')
     else
       echo "пропущено: нет Docker и SPEC_KAFKA_BROKERS"
     fi

@@ -25,6 +25,9 @@ out/, go/*/zz_*           сгенерировано — не править
 package.json              devDependencies: "@specdev/specscript": версия инструментов — "github:…#npm-vX.Y.Z" (в разработке инструментов — "file:<tools/specscript>")
 ```
 
+Go-код — в каталоге `go/`; другой — `project.goDir: kno-service` в профиле (новый проект: `specscript init … --go-dir kno-service`).
+При переносе каталога путь `replace` в `go.mod` поправьте вручную: он относительный.
+
 ## Команды (из корня проекта, `npx specscript …` или `npm run …`)
 
 ```bash

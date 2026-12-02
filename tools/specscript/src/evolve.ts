@@ -11,7 +11,7 @@
 
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
-import { loadProfile, type Column, type Rel, type Table } from './rel.ts';
+import { loadProfile, type Column, type Rel, type Table, goPath } from './rel.ts';
 import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff, notificationsDDL, notificationClassDDL, notesTable, notesObjects } from './ddl.ts';
 
 export type Decisions = {
@@ -433,7 +433,7 @@ const readJSON = (p: string) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf
 export function current() {
   const rel = readJSON('out/model.rel.json');
   if (rel) delete rel._comment;
-  return { rel: rel as Rel | undefined, openapi: readJSON('go/api/zz_openapi.json'), events: readJSON('go/kafka/zz_asyncapi.json') };
+  return { rel: rel as Rel | undefined, openapi: readJSON(goPath('api/zz_openapi.json')), events: readJSON(goPath('kafka/zz_asyncapi.json')) };
 }
 
 // Миграции таблиц impl/ (первая строка — IMPL_MARK): SQL пишет человек/агент, применяются в той же цепочке.

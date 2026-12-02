@@ -7,7 +7,7 @@ import { MOD, ir, DRY, HEADER, RT, ALLOWED, ROUTES, NOTIFY, JOURNAL, NUMBERS, RE
 import { branchesOf, eachesOf, type Dict } from './lib.ts';
 import { pascal, goName, calScope, usesCalendar, relsOf, relOrMany, relScope, readScope, mentions, allOf, type Scope } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
-import { RUNTIME } from './rel.ts';
+import { RUNTIME, goPath } from './rel.ts';
 import { allowedPlan, SYSTEM } from './http.ts';
 import { writeTemplates } from './templates.ts';
 import { writeFileSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
@@ -558,7 +558,7 @@ emitTests();
 
 // ---------- запись + gofmt ----------
 if (DRY) { console.log('OK: генерация прошла без ошибок'); process.exit(0); }
-for (const dir of ['go/domain', 'go/tests']) {
+for (const dir of [goPath('domain'), goPath('tests')]) {
   mkdirSync(dir, { recursive: true });
   for (const f of readdirSync(dir)) if (f.startsWith('zz_')) rmSync(`${dir}/${f}`);
 }
@@ -576,11 +576,11 @@ function withImports(body: string): string {
   return body.replace(/^(package \w+\n\n)/, `$1import (\n${block}\n)\n\n`);
 }
 for (const [path, body] of Object.entries(files)) {
-  const full = `go/${path}`;
+  const full = goPath(path);
   mkdirSync(full.slice(0, full.lastIndexOf('/')), { recursive: true });
   writeFileSync(full, HEADER + withImports(body));
 }
 const tmpl = writeTemplates('tests', HEADER);
-execFileSync('gofmt', ['-w', ...Object.keys(files).map(p => `go/${p}`), ...tmpl]);
-const written = [...Object.keys(files).map(p => `go/${p}`), ...tmpl];
+execFileSync('gofmt', ['-w', ...Object.keys(files).map(p => goPath(p)), ...tmpl]);
+const written = [...Object.keys(files).map(p => goPath(p)), ...tmpl];
 console.log(`Записано файлов: ${written.length}\n` + written.map(p => `  ${p}`).join('\n'));

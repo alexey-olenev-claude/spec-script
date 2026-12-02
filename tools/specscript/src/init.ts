@@ -7,9 +7,13 @@ import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
-const [dir, name, module] = process.argv.slice(2);
+// --go-dir <каталог> — где Go-код проекта (по умолчанию go)
+const argv = process.argv.slice(2), gi = argv.indexOf('--go-dir');
+const GO = gi >= 0 ? argv.splice(gi, 2)[1] : 'go';
+const [dir, name, module] = argv;
+if (!GO || !/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(GO)) { console.log('✖ --go-dir — относительный путь, например kno-service'); process.exit(1); }
 if (!dir || !name || !module || !/^[a-z][a-z0-9-]*$/.test(name)) {
-  console.log('specscript init <каталог> <имя> <go-модуль>\n  имя — латиница, цифры, -: billing, room-booking\n  go-модуль — например specdev/room-booking');
+  console.log('specscript init <каталог> <имя> <go-модуль> [--go-dir <каталог>]\n  имя — латиница, цифры, -: billing, room-booking\n  go-модуль — например specdev/room-booking');
   process.exit(1);
 }
 const root = resolve(dir);
@@ -33,7 +37,7 @@ project:
   name: ${name}
   module: ${module}
   model: tsp/main.tsp
-
+${GO === 'go' ? '' : `  goDir: ${GO}                 # каталог Go-кода\n`}
 storage:
   kind: postgres
   tables: {}
@@ -59,7 +63,7 @@ enum Actor { System }
 `,
   'spec/.gitkeep': '',
   'migrations/.gitkeep': '',
-  'go/impl/effects.go': `// Package impl — код, который модель не описывает: эффекты команд (порты *Effects из domain/zz_ports.go),
+  [`${GO}/impl/effects.go`]: `// Package impl — код, который модель не описывает: эффекты команд (порты *Effects из domain/zz_ports.go),
 // внешние системы, алгоритмы. Пишется руками (агентом).
 package impl
 
@@ -69,7 +73,7 @@ import "${module}/domain"
 func Effects() domain.Effects { return domain.Effects{} }
 `,
   // зависимости — те же версии, что у runtime: генерируемый код использует pgx и franz-go
-  'go/go.mod': `module ${module}
+  [`${GO}/go.mod`]: `module ${module}
 
 go 1.27
 
@@ -77,7 +81,7 @@ require specdev/specscript v0.0.0
 
 ${runtimeRequires()}
 
-replace specdev/specscript => ${RELEASE ? '../node_modules/@specdev/specscript/runtime' : rel(join(TOOLS, 'runtime'), join(root, 'go'))}
+replace specdev/specscript => ${RELEASE ? rel(join(root, 'node_modules/@specdev/specscript/runtime'), join(root, GO)) : rel(join(TOOLS, 'runtime'), join(root, GO))}
 `,
   'package.json': JSON.stringify({
     name, private: true, type: 'module',
@@ -86,9 +90,9 @@ replace specdev/specscript => ${RELEASE ? '../node_modules/@specdev/specscript/r
   }, null, 2) + '\n',
   '.gitignore': 'node_modules/\n',
   // правила проекта — одни для агентов: AGENTS.md читает OpenCode, CLAUDE.md (Claude Code) подключает его
-  'AGENTS.md': readFileSync(join(TOOLS, 'templates', 'project', 'AGENTS.md.tmpl'), 'utf8').replaceAll('{{name}}', name),
+  'AGENTS.md': readFileSync(join(TOOLS, 'templates', 'project', 'AGENTS.md.tmpl'), 'utf8').replaceAll('{{name}}', name).replaceAll('`go/', '`' + GO + '/'),
   'CLAUDE.md': '@AGENTS.md\n',
-  'go/go.sum': readFileSync(join(TOOLS, 'runtime', 'go.sum'), 'utf8'),
+  [`${GO}/go.sum`]: readFileSync(join(TOOLS, 'runtime', 'go.sum'), 'utf8'),
 };
 
 // каталог может быть непустым (материалы, документы) — но существующие файлы не перезаписываются

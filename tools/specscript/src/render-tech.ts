@@ -6,7 +6,7 @@
 
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { loadIR, loadScenarios } from './lib.ts';
-import { buildRel, loadProfile, type Column, type Table } from './rel.ts';
+import { buildRel, loadProfile, type Column, type Table, goPath } from './rel.ts';
 import { httpEnabled, httpRoutes } from './http.ts';
 import { checkName, fkName, indexName, sqlType, uniqueName } from './ddl.ts';
 import { readdirSync } from 'node:fs';
@@ -121,7 +121,7 @@ if (profile.storage?.kind === 'postgres') {
       '`text`, `link`, `key` — ключ для снятия, `withdrawn` — снято, `created_at`. Индексы: (`recipient`, `seq`) — «мои после курсора», (`key`) — снятие.', toTop);
   }
   writeFileSync('out/schema.md', [HEAD('модели (tsp/) и profile.yaml'), '# Реляционная схема (PostgreSQL)',
-    'Как модель хранится в базе: таблица на агрегат и таблица на каждое поле-список. Та же схема — в `go/pg/zz_schema.sql`; ' +
+    'Как модель хранится в базе: таблица на агрегат и таблица на каждое поле-список. Та же схема — в `' + goPath('pg/zz_schema.sql') + '`; ' +
     (rel.schema ? `все таблицы — в схеме БД \`${rel.schema}\` (подключение — \`pg.Open\`); ` : '') +
     'изменения схемы — миграции `migrations/` (`specscript evolve`). Описание полей и правил — [model.md](model.md).',
     '<a id="содержание"></a>\n\n## Содержание', toc.join('\n'), '**Связи:**', er.join('\n'), ...body].join('\n\n') + '\n');
@@ -129,7 +129,7 @@ if (profile.storage?.kind === 'postgres') {
 } else if (existsSync('out/schema.md')) rmSync('out/schema.md');
 
 // ---------- api.md ----------
-const OPENAPI = 'go/api/zz_openapi.json';
+const OPENAPI = goPath('api/zz_openapi.json');
 if (httpEnabled(profile) && existsSync(OPENAPI)) {
   const o = JSON.parse(readFileSync(OPENAPI, 'utf8'));
   const routes = httpRoutes(ir);

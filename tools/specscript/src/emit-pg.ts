@@ -399,8 +399,10 @@ fx += `var (\n\tpools   = map[string]*pgxpool.Pool{}\n\tpoolsMu sync.Mutex\n)\n\
 // В памяти и в симуляторе такой сценарий проходит; заготовка значения делает Postgres таким же.
 const uuidRefs = (A: string) => Object.values<any>(ir.aggregates[A].relations ?? {}).filter(r => r.field && rootOfAgg(r.aggregate)
   && (!!keyOf(rootOfAgg(r.aggregate)).surrogate || !!ir.aggregates[r.aggregate].dictionary));
-const STUBS = roots.some(t => uuidRefs(t.aggregate).length > 0);
-const stubTargets = new Set(roots.flatMap(t => uuidRefs(t.aggregate).map(r => r.aggregate as string)));
+// storage.autoTargets — заготовки и по упоминанию id в сценарии (участник, параметры, образцы): Ensure<Агрегат>
+const AUTO: string[] = (loadProfile().storage as any)?.autoTargets ?? [];
+const stubTargets = new Set([...roots.flatMap(t => uuidRefs(t.aggregate).map(r => r.aggregate as string)), ...AUTO]);
+const STUBS = stubTargets.size > 0;
 fx += `// Fixtures — Store для тестов из сценариев: чистая база, прямая запись агрегатов, чтение outbox.\ntype Fixtures struct {\n\t*Store\n\tt testing.TB\n${STUBS ? '\tstubs map[string]bool // заготовки: записи, на которые given сослался раньше, чем они появились (или которых в нём нет)\n' : ''}}\n\n`;
 fx += `// ForTest пересоздаёт схему при первом подключении к url и очищает таблицы перед каждым тестом.\nfunc ForTest(t testing.TB, url string) *Fixtures {\n\tt.Helper()\n\tctx := context.Background()\n\tpoolsMu.Lock()\n\tdefer poolsMu.Unlock()\n\tdb, ok := pools[url]\n\tif !ok {\n\t\tvar err error\n\t\tif db, err = ${rel.schema ? 'Open' : 'pgxpool.New'}(ctx, url); err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n\t\tif _, err := db.Exec(ctx, "DROP SCHEMA ${rel.schema ?? 'public'} CASCADE; CREATE SCHEMA ${rel.schema ?? 'public'};\\n"+Schema); err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n\t\tpools[url] = db\n\t}\n`;
 // session_replication_role = replica: триггеры @noDelete и внешние ключи при очистке перед тестом не срабатывают
@@ -430,7 +432,9 @@ for (const t of roots) {
     fx += `// stub${A}: заготовка записи ${A} с этим id — по образцу начального статуса.\nfunc (f *Fixtures) stub${A}(id string) {\n\tif id == "" || f.stubs[${q(A + '|')}+id] || f.${A}(id) != nil {\n\t\treturn\n\t}\n` +
       `\tx := domain.Sample${A}(${initial})\n\tx.ID = id\n` + uniq.map(f => a.fields[f].optional ? `\tx.${pascal(f)} = nil\n` : `\tx.${pascal(f)} += " " + id\n`).join('') +
       `\tf.stubs[${q(A + '|')}+id] = true // до вставки: ссылки образцов друг на друга не зациклят\n${refs.length ? `\tf.refs${A}(x)\n` : ''}` +
-      `\tf.put(func(ctx context.Context, st domain.Store) error { return st.${plural(A)}().Create(ctx, x) })\n}\n\n`;
+      `\tf.put(func(ctx context.Context, st domain.Store) error { return st.${plural(A)}().Create(ctx, x) })\n}\n\n` +
+      `// Ensure${A}: заготовки ${A} для id, которые сценарий упоминает (участник, параметры команды, образцы) — команда может записать ссылку.\n` +
+      `func (f *Fixtures) Ensure${A}(ids ...string) {\n\tf.t.Helper()\n\tfor _, id := range ids {\n\t\tf.stub${A}(id)\n\t}\n}\n\n`;
   }
   fx += `// ${A} читает агрегат; nil, если его нет.\nfunc (f *Fixtures) ${A}(id string) *domain.${A} {\n\tf.t.Helper()\n\tvar x *domain.${A}\n\terr := f.Do(context.Background(), func(st domain.Store) (err error) {\n\t\tx, err = st.${plural(A)}().Get(context.Background(), id)\n\t\treturn err\n\t})\n\tif errors.Is(err, specrt.ErrNotFound) {\n\t\treturn nil\n\t}\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n\treturn x\n}\n\n`;
 }
@@ -466,6 +470,7 @@ for (const t of roots) for (const u of ir.aggregates[t.aggregate].unique ?? []) 
   if (a.fields[f].optional) continue;   // у образца значения может не быть
   const initial = `domain.${goEnum(ir, a.fields[a.stateField].enum)}${a.initial}`;
   ut += `func TestUnique_${A}_${f}(t *testing.T) {\n\turl := os.Getenv("SPEC_PG_URL")\n\tif url == "" {\n\t\tt.Skip("нет SPEC_PG_URL")\n\t}\n\tf := ForTest(t, url)\n\tctx := context.Background()\n\terrs := make(chan error, 2)\n` +
+    (STUBS && uuidRefs(A).length ? `\tf.refs${A}(domain.Sample${A}(${initial})) // ссылки образца — заготовками\n` : '') +
     `\tfor _, id := range []string{${keyOf(t).sql === 'bigint' ? '"901", "902"' : keyOf(t).sql === 'uuid' ? '"00000000-0000-7000-8000-000000000901", "00000000-0000-7000-8000-000000000902"' : '"u-1", "u-2"'}} {\n\t\tgo func() {\n\t\t\tx := domain.Sample${A}(${initial}) // одно значение ${f} у обоих\n\t\t\tx.ID = id\n` +
     `\t\t\terrs <- f.Do(ctx, func(st domain.Store) error {\n\t\t\t\tif _, err := st.(*txStore).tx.Exec(ctx, "SET LOCAL session_replication_role = replica"); err != nil {\n\t\t\t\t\treturn err\n\t\t\t\t}\n\t\t\t\treturn st.${plural(A)}().Create(ctx, x)\n\t\t\t})\n\t\t}()\n\t}\n` +
     `\tok, taken := 0, 0\n\tfor range 2 {\n\t\tswitch err := <-errs; {\n\t\tcase err == nil:\n\t\t\tok++\n\t\tcase errors.Is(err, domain.Err${u.error}):\n\t\t\ttaken++\n\t\tdefault:\n\t\t\tt.Fatal(err)\n\t\t}\n\t}\n` +

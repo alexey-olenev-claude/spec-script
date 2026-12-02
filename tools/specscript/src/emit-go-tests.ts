@@ -1,7 +1,8 @@
 // go/tests/zz_scenarios_test.go и zz_store_test.go — тесты из сценариев и хранилище для них.
 
+import { idWalker, plain, paramField } from './scenario-ids.ts';
 import { ir, RT, ALLOWED, ROUTES, NOTIFY, NUMBERS, USES_NOW, lower, q, bq, enumConst, files, aggs, JOURNAL, goType } from './go-ctx.ts';
-import { loadScenarios, ownerOf, viewOwnerOf, errGo, createdIdOf, idKinds, idNumber, resolveScenarioIds, givenNumberSeq, DEFAULT_AT } from './lib.ts';
+import { loadScenarios, ownerOf, viewOwnerOf, errGo, createdIdOf, idKinds, idNumber, resolveScenarioIds, givenNumberSeq, DEFAULT_AT, idNotation, resolveIdText, branchesOf } from './lib.ts';
 import { goName, pascal } from './cel-go.ts';
 import { loadProfile } from './rel.ts';
 import { httpRoutes, httpEnabled, routeOf, viewRouteOf, allowedPlan, SYSTEM } from './http.ts';
@@ -51,6 +52,55 @@ function givenGo(sc: { given: Record<string, any[]> }): { code: string; vars: Re
 }
 
 const KINDS = idKinds(ir);
+// Заготовки для Postgres-тестов (L-44): команда может записать ссылку на агрегат, которого нет в given, — участника,
+// исполнителя из параметра, значение из образца. Кому: агрегаты со строковым суррогатным ключом (сотрудник), справочники
+// и storage.autoTargets (у них — и участник as:). Не тем, кого команда создаёт сама: иначе её id уже был бы занят.
+// Стенд Postgres заводит их заготовкой (Fixtures.Ensure<Агрегат>); в памяти — ничего не нужно.
+const PROFILE = loadProfile();
+const AUTO_T: string[] = (PROFILE.storage as any)?.autoTargets ?? [];
+const ENSURE = PROFILE.storage?.kind !== 'postgres' ? [] : Object.keys(ir.aggregates).filter(t => {
+  const a: any = ir.aggregates[t];
+  return AUTO_T.includes(t) || (a.key?.surrogate && a.key.kind === 'text') || (a.dictionary && !a.dictionary.enum);
+});
+const NOTATION = idNotation(ir, PROFILE);
+// id каждого вида из образцов всех агрегатов: фабрика и команды копируют их в новые записи
+const SAMPLE_IDS: Record<string, Set<string>> = {};
+{
+  const walk = idWalker(ir, plain, (_n, v, type) => { if (type && ENSURE.includes(type)) (SAMPLE_IDS[type] ??= new Set()).add(String(v)); });
+  for (const [t, a] of Object.entries<any>(ir.aggregates)) for (const ex of Object.values<any>(a.examples ?? {})) walk.sample(ex, t, t);
+}
+function ensureGo(sc: any, raw: unknown, owner: string): string {
+  if (!ENSURE.length) return '';
+  const ids: Record<string, Set<string>> = {};
+  const cmd = (ir.aggregates as any)[owner]?.commands?.[sc.when?.command];
+  const creates = new Set<string>([...(cmd?.factory ? [owner] : []), ...branchesOf(cmd ?? {}).map((b: any) => b.creates?.aggregate).filter(Boolean)]);
+  // то, что команда создаёт сама, — не заготовка (иначе AlreadyExists): id из then.created или предсказуемый
+  const made = new Set<string>();
+  if (!('error' in sc.then)) for (const cr of sc.then.created ?? []) {
+    try { made.add(`${cr.type}|${cr.data.id ?? createdIdOf(ir, sc, owner, cr.type)}`); } catch { /* id не вычислить — тогда он есть в then.created */ }
+  }
+  const add = (t: string, v: unknown) => {
+    if (v === undefined || v === null || v === '' || creates.has(t)) return;
+    const id = String(resolveIdText(NOTATION, String(v)));
+    if (!made.has(`${t}|${id}`)) (ids[t] ??= new Set()).add(id);
+  };
+  // откуда: then (что команда записала), параметры без @ref, которые она пишет в поле-ссылку (параметр с @ref домен проверяет сам:
+  // сценарий отказа «нет такого» должен остаться отказом), образцы, участник (autoTargets). given заводит Put.
+  const visit = (_n: unknown, v: unknown, type?: string) => { if (type && ENSURE.includes(type)) add(type, v); };
+  const r: any = raw;
+  if (r?.then) idWalker(ir, plain, visit).scenario({ id: r.id, then: r.then });
+  const [cn, args] = Object.entries<any>(r?.when ?? {}).find(([k]) => /^[A-Z]/.test(k)) ?? [];
+  if (cn && cmd) for (const [p, v] of Object.entries<any>(args ?? {})) {
+    const declared = String(cmd.params?.[p]?.type ?? '').startsWith('ref:') || String(cmd.params?.[p]?.of?.type ?? '').startsWith('ref:')
+      || Object.values<any>(cmd.relations ?? {}).some(x => x.param === p);
+    const f = declared ? undefined : paramField(ir, owner, cmd, p), t = [f?.type, f?.of?.type].find((x: any) => typeof x === 'string' && x.startsWith('ref:'))?.slice(4);
+    if (t && ENSURE.includes(t)) for (const x of [v].flat()) add(t, x);
+  }
+  for (const t of ENSURE) for (const v of SAMPLE_IDS[t] ?? []) add(t, v);
+  const who = (sc.when ?? sc.query)?.as;
+  for (const t of AUTO_T) if (who !== undefined) add(t, who);
+  return Object.entries(ids).filter(([, xs]) => xs.size).map(([t, xs]) => `\th.ensure(${q(t)}, ${[...xs].sort().map(q).join(', ')})\n`).join('');
+}
 const RULES = Object.entries<any>((ir as any).rules ?? {});   // внешние правила (@externalRule)
 
 export function emitTests(): void {
@@ -109,6 +159,7 @@ export function emitTests(): void {
       // несколько агрегатов одного вида: переменные invoice, invoice2, ...; id — из given или образца
       const G = givenGo(sc), vars = G.vars;
       s += G.code;
+      s += ensureGo(sc, file.rawScenarios?.[file.scenarios.indexOf(sc)], type);
       // числовые ключи: созданные получают номера по порядку после id из given (как в симуляторе)
       if (Object.values(KINDS).some(k => k !== 'text')) {
         const last = Object.entries(vars).filter(([t]) => KINDS[t] !== 'text')
@@ -199,6 +250,8 @@ func (h *harness) journaled(command, outcome, actorID, role string) {
   if (RULES.length) st += `// testRules — заглушка внешних правил: результат из сценария (given.rules), по умолчанию выполнено.\ntype testRules map[string]bool\n\n` +
     `func (r testRules) ok(name string) (bool, string, error) {\n\tif v, set := r[name]; set && !v {\n\t\treturn false, "заглушка сценария: " + name + " не выполнено", nil\n\t}\n\treturn true, "", nil\n}\n\n` +
     RULES.map(([rn, r]) => `func (r testRules) ${pascal(rn)}(context.Context${Object.values<any>(r.params).map(pd => `, ${goType(pd).replace(/(?<![\w.])([A-Z]\w*)/g, 'domain.$1')}`).join('')}) (bool, string, error) {\n\treturn r.ok(${q(rn)})\n}\n\n`).join('');
+  if (ENSURE.length) st += `// ensure — заготовки агрегата для id сценария (Postgres: Fixtures.Ensure<Агрегат>; в памяти не нужны).\nfunc (h *harness) ensure(aggregate string, ids ...string) {\n\th.t.Helper()\n\tswitch aggregate {\n` +
+    ENSURE.map(t => `\tcase ${q(t)}:\n\t\tif e, ok := h.st.(interface{ Ensure${t}(...string) }); ok {\n\t\t\te.Ensure${t}(ids...)\n\t\t}\n`).join('') + `\t}\n}\n\n`;
   st += `func newStore(t *testing.T) store {\n`;
   if (pg) st += `\tif url := os.Getenv("SPEC_PG_URL"); url != "" {\n\t\treturn pg.ForTest(t, url)\n\t}\n`;
   st += `\treturn domain.NewMemStore()\n}\n`;

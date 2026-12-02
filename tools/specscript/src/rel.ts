@@ -109,6 +109,7 @@ export type Profile = {
     comments?: boolean;         // COMMENT ON TABLE / COLUMN из @label и описаний модели
     onDelete?: 'restrict';      // внешние ключи — с явным ON DELETE RESTRICT (по умолчанию — без ON DELETE)
     refsForeignKeys?: boolean;  // списки ссылок (@refs) — с внешним ключом на агрегат (по умолчанию — без: ссылки проверяет модель)
+    autoTargets?: string[];     // Postgres-тесты сценариев заводят эти агрегаты заготовкой по любому упоминанию id, и участника (as): [Staff]
     idPrefix?: Record<string, string>;   // префикс id агрегата в сценариях и образцах: { KnoCase: case } -> case_1 (по умолчанию — kno_case_1)
     keys?: 'bigint';            // числовые ключи: id bigint GENERATED ALWAYS AS IDENTITY, внешние ключи — bigint; id агрегата — это число
                                 // (у агрегата с @externalId — UUIDv7 в колонке external_uuid)
@@ -213,6 +214,8 @@ export function buildRel(ir: any, profile: Profile): Rel {
     for (const b of c.branches ?? [{ creates: c.creates }]) if (b.creates?.id && !ownKey(b.creates.aggregate)) problems.push(`${an}.${cn}: creates.id — при storage.keys: bigint id задаёт база (или код — @externalId): уберите id (если вычисляемый id не давал создать второй такой же агрегат — замените его на @uniqueBy)`);
   }
   if (st.refsForeignKeys !== undefined && typeof st.refsForeignKeys !== 'boolean') problems.push('профиль: storage.refsForeignKeys — true или false');
+  for (const a of st.autoTargets ?? []) if (!ir.aggregates[a]) problems.push(`профиль: storage.autoTargets — нет агрегата ${a}`);
+  if (st.autoTargets !== undefined && !Array.isArray(st.autoTargets)) problems.push('профиль: storage.autoTargets — список агрегатов: [Staff]');
   if (st.onDelete !== undefined && st.onDelete !== 'restrict') problems.push('профиль: storage.onDelete — restrict (или не задавать)');
   for (const k of ['audit', 'comments'] as const) if (st[k] !== undefined && typeof st[k] !== 'boolean') problems.push(`профиль: storage.${k} — true или false`);
   const tableOf = (agg: string) => ir.storage?.tables.find((t: StorageTable) => t.aggregate === agg)?.name ?? over[agg]?.table ?? ir.aggregates[agg]?.dictionary?.table ?? (naming.tables === 'singular' ? snake(agg) : plural(snake(agg)));

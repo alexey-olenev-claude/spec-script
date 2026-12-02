@@ -354,7 +354,7 @@ test('ключ агрегата: снимок прежних версий чит
   assert.deepEqual(upgradeRel(legacy), upgradeRel(now));
   assert.deepEqual(planSchema(legacy, now, {}).problems, []);
   const uuidKey = change(r => { r.tables[0].id = { sql: 'uuid', column: 'id', issued: 'code' }; r.keys = 'bigint'; r.tables[0].columns.find(c => c.name === 'id')!.kind = 'uuid'; });
-  problem(planSchema(now, uuidKey, {}).problems, 'ключ Invoice изменился');
+  problem(planSchema(now, uuidKey, {}).problems, 'ключ изменился: Invoice (uuid + суррогат → uuid');
   assert.ok(planSchema(now, uuidKey, { recreate: true }).sql.some(s => s.includes('id uuid PRIMARY KEY')));
 });
 

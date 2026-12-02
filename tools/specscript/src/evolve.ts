@@ -92,13 +92,18 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
   const noUI = (n: any) => { const { uniqueIndex: _, ...rest } = n ?? {}; return rest; };
   if (!same(noUI(old.naming), noUI(cur.naming))) problems.push('шаблоны имён (profile: storage.naming) изменились: ограничения и индексы переименовать нечем — данных нет → recreate: true');
   // ключ отдельного агрегата сменил вид (@key): меняются его первичный ключ и все ссылки на него
-  for (const t of cur.tables.filter(x => x.role === 'root')) {
+  // все агрегаты со сменой ключа — одним вопросом (ссылки на них меняют тип вместе с ключом)
+  const keyChanges = cur.tables.filter(x => x.role === 'root').flatMap(t => {
     const ot = old.tables.find(x => x.role === 'root' && x.aggregate === t.aggregate);
-    if (ot && (old.keys ?? '') === (cur.keys ?? '') && JSON.stringify(keyOf(ot)) !== JSON.stringify(keyOf(t)))
-      return { sql: [], problems: [`ключ ${t.aggregate} изменился (${keyOf(ot).sql}${keyOf(ot).surrogate ? ' + суррогат' : ''} → ${keyOf(t).sql}${keyOf(t).surrogate ? ' + суррогат' : ''}): первичный ключ и ссылки на него пересоздаются. Данных нет → recreate: true; данные есть — перенос вручную`] };
-  }
+    if (!ot || JSON.stringify(keyOf(ot)) === JSON.stringify(keyOf(t))) return [];
+    const show = (k: ReturnType<typeof keyOf>) => `${k.sql}${k.surrogate ? ' + суррогат' : ''}`;
+    const refs = cur.tables.flatMap(x => x.columns.filter(c => c.references === t.name).map(c => `${x.name}.${c.name}`));
+    return [`${t.aggregate} (${show(keyOf(ot))} → ${show(keyOf(t))}${refs.length ? `; ссылки: ${refs.join(', ')}` : ''})`];
+  });
+  if (keyChanges.length && (old.keys ?? '') === (cur.keys ?? ''))
+    return { sql: [], problems: [`ключ изменился: ${keyChanges.join('; ')} — первичные ключи и ссылки пересоздаются. Данных нет → recreate: true; данные есть — перенос вручную`] };
   // тип ключей: меняются все первичные и внешние ключи — по колонкам не спрашиваем
-  if ((old.keys ?? '') !== (cur.keys ?? '')) return { sql: [], problems: ['тип ключей (profile: storage.keys) изменился: первичные и внешние ключи пересоздаются. Данных нет → recreate: true; данные есть — перенос вручную'] };
+  if ((old.keys ?? '') !== (cur.keys ?? '')) return { sql: [], problems: [`тип ключей (profile: storage.keys) изменился${keyChanges.length ? `, и ключ агрегатов: ${keyChanges.join('; ')}` : ''}: первичные и внешние ключи пересоздаются. Данных нет → recreate: true; данные есть — перенос вручную`] };
   if ((old.schema ?? '') !== (cur.schema ?? '')) problems.push(`схема БД (profile: storage.schema) изменилась: ${old.schema ?? 'public'} → ${cur.schema ?? 'public'} — таблицы остаются в прежней; данных нет → recreate: true`);
   useRel(cur);
   const o = renamed(old, d.rename ?? {});
@@ -564,7 +569,7 @@ if (import.meta.main) {
 
   if (p.same) { console.log('изменений нет'); process.exit(0); }
   if (p.sql.length) console.log(`Схема (${p.first ? 'первая миграция — вся схема' : 'SQL миграции'}):\n${p.sql.map(s => '  ' + s.replace(/\n/g, '\n  ')).join('\n')}`);
-  else console.log('Схема: без изменений');
+  else console.log(p.problems.length ? 'Схема: план не построен — сначала решения ниже' : 'Схема: без изменений');
   // устанавливаемые клиенты (profile.yaml: clients — всё, кроме web) обновляются не сразу: старые версии живут дольше сайта
   const prof = loadProfile(), cl = prof.clients ?? prof.project?.clients;   // clients — в корне профиля или в project
   if (cl !== undefined && (!Array.isArray(cl) || cl.some(x => typeof x !== 'string'))) { console.log('✖ profile.yaml: clients — список имён клиентов, например [web, android]'); process.exit(1); }

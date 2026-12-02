@@ -179,7 +179,10 @@ export function emitTests(): void {
         (sc as any)._allowed = `\th.allowedAgrees(${q(sc.when.command)}, allowed, err, ${deny})\n`;
       }
       // через HTTP (SPEC_VIA=http) — если команда доступна снаружи; иначе напрямую
-      if (route) s += `\terr := h.call(${actorLit}, ${F ? q(route.path) : pathExpr(route.path, tv!.v)}, ${bq(JSON.stringify(sc.when.args))}, func() error {\n\t\t_, err := ${direct}\n\t\treturn err\n\t})\n`;
+      if (route) s += `\terr := h.call(${actorLit}, ${F ? q(route.path) : pathExpr(route.path, tv!.v)}, ${bq(JSON.stringify(sc.when.args))}, func() error {\n` +
+        `\t\t_, err := ${direct}\n` +
+        `\t\treturn err\n` +
+        `\t})\n`;
       else s += `\t_, err := ${direct}\n`;
       s += (sc as any)._allowed ?? '';
       // журнал действий: успешная команда и отказ по правилу модели — последней записью (встроенные ошибки могут не дойти до сервиса)
@@ -243,9 +246,19 @@ func (h *harness) journaled(command, outcome, actorID, role string) {
     : `var testIDs = ${RT}.DerivedIDs{}\n\n`;
   // внешние правила (@externalRule): в тестах из сценариев — заглушка given.rules (нет — выполнено)
   if (RULES.length) st += `// testRules — заглушка внешних правил: результат из сценария (given.rules), по умолчанию выполнено.\ntype testRules map[string]bool\n\n` +
-    `func (r testRules) ok(name string) (bool, string, error) {\n\tif v, set := r[name]; set && !v {\n\t\treturn false, "заглушка сценария: " + name + " не выполнено", nil\n\t}\n\treturn true, "", nil\n}\n\n` +
-    RULES.map(([rn, r]) => `func (r testRules) ${pascal(rn)}(context.Context${Object.values<any>(r.params).map(pd => `, ${goType(pd).replace(/(?<![\w.])([A-Z]\w*)/g, 'domain.$1')}`).join('')}) (bool, string, error) {\n\treturn r.ok(${q(rn)})\n}\n\n`).join('');
-  if (ENSURE.length) st += `// ensure — заготовки агрегата для id сценария (Postgres: Fixtures.Ensure<Агрегат>; в памяти не нужны).\nfunc (h *harness) ensure(aggregate string, ids ...string) {\n\th.t.Helper()\n\tswitch aggregate {\n` +
+    `func (r testRules) ok(name string) (bool, string, error) {\n` +
+      `\tif v, set := r[name]; set && !v {\n` +
+      `\t\treturn false, "заглушка сценария: " + name + " не выполнено", nil\n` +
+      `\t}\n` +
+      `\treturn true, "", nil\n` +
+      `}\n\n` +
+    RULES.map(([rn, r]) => `func (r testRules) ${pascal(rn)}(context.Context${Object.values<any>(r.params).map(pd => `, ${goType(pd).replace(/(?<![\w.])([A-Z]\w*)/g, 'domain.$1')}`).join('')}) (bool, string, error) {\n` +
+      `\treturn r.ok(${q(rn)})\n` +
+      `}\n\n`).join('');
+  if (ENSURE.length) st += `// ensure — заготовки агрегата для id сценария (Postgres: Fixtures.Ensure<Агрегат>; в памяти не нужны).\n` +
+    `func (h *harness) ensure(aggregate string, ids ...string) {\n` +
+    `\th.t.Helper()\n` +
+    `\tswitch aggregate {\n` +
     ENSURE.map(t => `\tcase ${q(t)}:\n\t\tif e, ok := h.st.(interface{ Ensure${t}(...string) }); ok {\n\t\t\te.Ensure${t}(ids...)\n\t\t}\n`).join('') + `\t}\n}\n\n`;
   st += `func newStore(t *testing.T) store {\n`;
   if (pg) st += `\tif url := os.Getenv("SPEC_PG_URL"); url != "" {\n\t\treturn pg.ForTest(t, url)\n\t}\n`;

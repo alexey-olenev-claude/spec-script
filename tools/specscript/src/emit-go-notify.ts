@@ -17,8 +17,24 @@ export function emitNotify(): void {
     for (const rn of R.rels) {
       const r = ir.eventRelations[e][rn], src = `ev.${pascal(r.field)}`;
       s += r.optional
-        ? `\t\t\tvar ${goName(rn)} *${r.aggregate}\n\t\t\tif ${src} != nil {\n\t\t\t\tr, err := st.${plural(r.aggregate)}().Peek(ctx, *${src})\n\t\t\t\tif errors.Is(err, ${RT}.ErrNotFound) {\n\t\t\t\t\tcontinue\n\t\t\t\t}\n\t\t\t\tif err != nil {\n\t\t\t\t\treturn err\n\t\t\t\t}\n\t\t\t\t${goName(rn)} = r\n\t\t\t}\n`
-        : `\t\t\t${goName(rn)}, err := st.${plural(r.aggregate)}().Peek(ctx, ${src})\n\t\t\tif errors.Is(err, ${RT}.ErrNotFound) {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tif err != nil {\n\t\t\t\treturn err\n\t\t\t}\n`;
+        ? `\t\t\tvar ${goName(rn)} *${r.aggregate}\n` +
+          `\t\t\tif ${src} != nil {\n` +
+          `\t\t\t\tr, err := st.${plural(r.aggregate)}().Peek(ctx, *${src})\n` +
+          `\t\t\t\tif errors.Is(err, ${RT}.ErrNotFound) {\n` +
+          `\t\t\t\t\tcontinue\n` +
+          `\t\t\t\t}\n` +
+          `\t\t\t\tif err != nil {\n` +
+          `\t\t\t\t\treturn err\n` +
+          `\t\t\t\t}\n` +
+          `\t\t\t\t${goName(rn)} = r\n` +
+          `\t\t\t}\n`
+        : `\t\t\t${goName(rn)}, err := st.${plural(r.aggregate)}().Peek(ctx, ${src})\n` +
+          `\t\t\tif errors.Is(err, ${RT}.ErrNotFound) {\n` +
+          `\t\t\t\tcontinue\n` +
+          `\t\t\t}\n` +
+          `\t\t\tif err != nil {\n` +
+          `\t\t\t\treturn err\n` +
+          `\t\t\t}\n`;
     }
     const str = (x: string | undefined, when?: string) => (x ? cg.translate(x, sc, undefined, when).code : '""');
     for (const w of R.withdraws) {
@@ -41,6 +57,15 @@ export function emitNotify(): void {
     `// limit — не больше ${RT}.NotificationsMax (0 — ${RT}.NotificationsDefault). Снятые (@unnotify) приходят снова — с Withdrawn и новым курсором.\n` +
     `func (s *Service) Notifications(ctx context.Context, actor Actor, after int64, limit int) ([]${RT}.Notification, error) {\n` +
     `\tif actor.ID == "" {\n\t\treturn nil, ${RT}.ErrActorNotAllowed\n\t}\n\tres := []${RT}.Notification{}\n` +
-    `\terr := s.uow.Do(ctx, func(st Store) error {\n\t\txs, err := st.Notifications().After(ctx, actor.ID, after, ${RT}.NotificationsPage(limit))\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t\tres = append(res, xs...)\n\t\treturn nil\n\t})\n\treturn res, err\n}\n`;
+    `\terr := s.uow.Do(ctx, func(st Store) error {\n` +
+      `\t\txs, err := st.Notifications().After(ctx, actor.ID, after, ${RT}.NotificationsPage(limit))\n` +
+      `\t\tif err != nil {\n` +
+      `\t\t\treturn err\n` +
+      `\t\t}\n` +
+      `\t\tres = append(res, xs...)\n` +
+      `\t\treturn nil\n` +
+      `\t})\n` +
+      `\treturn res, err\n` +
+      `}\n`;
   files['domain/zz_notify.go'] = s;
 }

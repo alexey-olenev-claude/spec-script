@@ -131,10 +131,27 @@ export const createIndex = (t: string, cols: string[]) => `CREATE INDEX ${indexN
 export const addFK = (t: string, c: Column) =>
   `ALTER TABLE ${t} ADD CONSTRAINT ${fkName(t, c.name)} FOREIGN KEY (${qid(c.name)}) REFERENCES ${c.references}(${c.referencesColumn ?? 'id'})${ON_DELETE} DEFERRABLE INITIALLY DEFERRED;`;
 
-export const OUTBOX = `CREATE TABLE outbox (\n  id bigserial PRIMARY KEY,\n  name text NOT NULL,\n  aggregate text NOT NULL,\n  aggregate_id text NOT NULL,\n  data jsonb NOT NULL,\n  created_at timestamptz NOT NULL DEFAULT now()\n);`;
+export const OUTBOX = `CREATE TABLE outbox (\n` +
+  `  id bigserial PRIMARY KEY,\n` +
+  `  name text NOT NULL,\n` +
+  `  aggregate text NOT NULL,\n` +
+  `  aggregate_id text NOT NULL,\n` +
+  `  data jsonb NOT NULL,\n` +
+  `  created_at timestamptz NOT NULL DEFAULT now()\n` +
+  `);`;
 
 // Уведомления (@notify): id — постоянный номер, seq — курсор (растёт при записи и при снятии).
-export const NOTIFICATIONS = `CREATE TABLE notifications (\n  id bigserial PRIMARY KEY,\n  seq bigserial NOT NULL,\n  recipient text NOT NULL,\n  event text NOT NULL,\n  text text NOT NULL,\n  link text NOT NULL,\n  key text NOT NULL,\n  withdrawn boolean NOT NULL DEFAULT false,\n  created_at timestamptz NOT NULL DEFAULT now()\n);\n` +
+export const NOTIFICATIONS = `CREATE TABLE notifications (\n` +
+  `  id bigserial PRIMARY KEY,\n` +
+  `  seq bigserial NOT NULL,\n` +
+  `  recipient text NOT NULL,\n` +
+  `  event text NOT NULL,\n` +
+  `  text text NOT NULL,\n` +
+  `  link text NOT NULL,\n` +
+  `  key text NOT NULL,\n` +
+  `  withdrawn boolean NOT NULL DEFAULT false,\n` +
+  `  created_at timestamptz NOT NULL DEFAULT now()\n` +
+  `);\n` +
   `CREATE INDEX notifications_recipient_seq_idx ON notifications (recipient, seq);\nCREATE INDEX notifications_key_idx ON notifications (key);`;
 
 // класс уведомления (@notify class): колонка добавляется, когда правило с классом появилось (та же команда — в схеме и в миграции)

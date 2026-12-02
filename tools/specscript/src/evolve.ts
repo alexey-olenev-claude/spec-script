@@ -574,9 +574,13 @@ if (import.meta.main) {
   const prof = loadProfile(), cl = prof.clients ?? prof.project?.clients;   // clients — в корне профиля или в project
   if (cl !== undefined && (!Array.isArray(cl) || cl.some(x => typeof x !== 'string'))) { console.log('✖ profile.yaml: clients — список имён клиентов, например [web, android]'); process.exit(1); }
   const installed = (cl ?? []).filter(x => x !== 'web');
-  if (p.api.breaking.length) console.log(`API — несовместимо${installed.length ? ` (старые версии приложения перестанут работать, пока не обновятся: ${installed.join(', ')})` : ''}:\n${p.api.breaking.map(b => '  ✖ ' + b).join('\n')}`);
+  if (p.api.breaking.length) console.log(`API — несовместимо${installed.length ? ` (старые версии приложения перестанут работать, пока не обновятся: ${installed.join(', ')})` : ''}:\n` +
+    `${p.api.breaking.map(b => '  ✖ ' + b).join('\n')}`);
   if (p.api.compatible.length) console.log(`API — совместимо:\n${p.api.compatible.map(b => '  + ' + b).join('\n')}`);
-  if (p.notes?.length) console.log(`\n⚠ recreate удалит таблицы через CASCADE и вместе с ними снимет внешние ключи таблиц impl/ — модель их не вернёт:\n${p.notes.map(x => '  ! ' + x).join('\n')}\n  После этой миграции добавьте их заново: specscript evolve --impl <имя>`);
+  if (p.notes?.length) console.log(`\n` +
+    `⚠ recreate удалит таблицы через CASCADE и вместе с ними снимет внешние ключи таблиц impl/ — модель их не вернёт:\n` +
+    `${p.notes.map(x => '  ! ' + x).join('\n')}\n` +
+    `  После этой миграции добавьте их заново: specscript evolve --impl <имя>`);
   if (p.problems.length) {
     console.log(`\nНужны решения (${NEXT}):\n${p.problems.map(x => '  ? ' + x).join('\n')}`);
     process.exit(1);
@@ -590,7 +594,8 @@ if (import.meta.main) {
   const num = String(n).padStart(4, '0');
   if (p.sql.length) {
     const why = existsSync(NEXT) ? readFileSync(NEXT, 'utf8').trim().split('\n').map(l => '-- ' + l).join('\n') + '\n\n' : '';
-    writeFileSync(`${DIR}/${num}_${name}.sql`, `-- Миграция ${num}: ${name}. Сгенерирована specscript evolve; после записи — исходник, можно править руками.\n${why ? '-- Решения (migrations/next.yaml):\n' + why : '\n'}${p.sql.join('\n')}\n`);
+    writeFileSync(`${DIR}/${num}_${name}.sql`, `-- Миграция ${num}: ${name}. Сгенерирована specscript evolve; после записи — исходник, можно править руками.\n` +
+      `${why ? '-- Решения (migrations/next.yaml):\n' + why : '\n'}${p.sql.join('\n')}\n`);
     console.log(`Записано: ${DIR}/${num}_${name}.sql`);
   }
   const cur = current();

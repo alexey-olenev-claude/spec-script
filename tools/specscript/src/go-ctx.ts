@@ -77,7 +77,14 @@ export const loadersGo = (t: string, needs: string[]) => needs.map(n => {
   const [agg, rel] = n.split('.'), a = ir.aggregates[agg], hm = a.hasMany?.[rel], r = a.relations?.[rel], fn = loaderName(agg, rel);
   if (hm) return `${t}${fn} := ${RT}.ListLoader(func(id string) ([]${hm.aggregate}, error) { return st.${plural(hm.aggregate)}().By${pascal(hm.field)}(ctx, id) }) // @hasMany ${agg}.${rel}\n`;
   if (r.many) return `${t}${fn} := ${RT}.ListLoader(func(ids []string) ([]${r.aggregate}, error) {\n${t}\tout := make([]${r.aggregate}, 0, len(ids))\n${t}\tfor _, id := range ids {\n` +
-    `${t}\t\tx, err := st.${plural(r.aggregate)}().Peek(ctx, id)\n${t}\t\tif err != nil {\n${t}\t\t\treturn nil, err\n${t}\t\t}\n${t}\t\tout = append(out, *x)\n${t}\t}\n${t}\treturn out, nil\n${t}}) // @refs ${agg}.${rel}\n`;
+    `${t}\t\tx, err := st.${plural(r.aggregate)}().Peek(ctx, id)\n` +
+      `${t}\t\tif err != nil {\n` +
+      `${t}\t\t\treturn nil, err\n` +
+      `${t}\t\t}\n` +
+      `${t}\t\tout = append(out, *x)\n` +
+      `${t}\t}\n` +
+      `${t}\treturn out, nil\n` +
+      `${t}}) // @refs ${agg}.${rel}\n`;
   return `${t}${fn} := ${RT}.Loader(func(id string) (*${r.aggregate}, error) { return st.${plural(r.aggregate)}().Peek(ctx, id) }) // @ref ${agg}.${rel}\n`;
 }).join('');
 

@@ -51,7 +51,8 @@ const rowCols = (t: Table) => (t.role === 'root' ? [...mapped(t), ...partsOf(t.a
 const rowType = (t: Table) => (t.role === 'root' ? `${t.aggregate}Row` : `${t.aggregate}${pascal(t.field!)}Row`);
 
 // ---------- SQL ----------
-const sql = `-- Сгенерировано из out/model.ir.json + profile.yaml. Не редактировать.\n-- Полная схема для новой базы; существующая обновляется миграциями (migrations/, specscript evolve).\n\n` + schemaSQL(rel);
+const sql = `-- Сгенерировано из out/model.ir.json + profile.yaml. Не редактировать.\n` +
+  `-- Полная схема для новой базы; существующая обновляется миграциями (migrations/, specscript evolve).\n\n` + schemaSQL(rel);
 
 // ---------- строки и маппинг ----------
 const rowGo = (c: Column) => {
@@ -78,9 +79,9 @@ function fromRow(c: Column, r: string): string {
 for (const t of rel.tables) for (const c of t.columns)
   if (c.path.length > 1 && c.nullable && !ir.aggregates[t.aggregate]) throw new Error(`${t.name}.${c.name}: необязательная вложенная структура пока не поддержана`);
 
-const hasDate = rel.tables.some(t => mapped(t).some(c => c.kind === 'date' || c.kind === 'timestamptz'));   // time.Time в строках
+const usesTime = rel.tables.some(t => mapped(t).some(c => c.kind === 'date' || c.kind === 'timestamptz'));   // time.Time в строках: даты и моменты
 // specrt — перевод моментов (utcDateTime); неиспользуемый импорт убирает pruneImports
-let rows = `package pg\n\nimport (\n${hasDate ? '\t"time"\n\n' : ''}\t"${MOD}/domain"\n\t"${RUNTIME}/specrt"\n)\n\n`;
+let rows = `package pg\n\nimport (\n${usesTime ? '\t"time"\n\n' : ''}\t"${MOD}/domain"\n\t"${RUNTIME}/specrt"\n)\n\n`;
 // строки Go — у корня и списков; членство читается и пишется отдельно (membersGo)
 for (const t of rel.tables.filter(x => x.role === 'root' || x.role === 'list')) {
   const fields = [
@@ -133,7 +134,16 @@ function membersGo(root: Table, mt: Table): string {
   let o = `// loadMembers: ${fields.map(([f]) => f).join(', ')} — из ${mt.name} и ${rt}.\nfunc (r ${R}) loadMembers(ctx context.Context, id string, x *domain.${A}) error {\n`;
   o += `\t${fields.map(([f]) => `x.${pascal(f)}`).join(', ')} = ${fields.map(() => '[]string{}').join(', ')}\n`;
   o += `\trows, err := r.t.tx.Query(ctx, ${q(`SELECT ${whoOut(`m.${who}`)}, r.${role} FROM ${mt.name} m JOIN ${rt} r ON r.${rp} = m.id WHERE m.${P} = ${parentArg(mt, 1)} ORDER BY ${m.pos ? 'r.pos, ' : ''}m.id`)}, id)\n`;
-  o += `\tif err != nil {\n\t\treturn err\n\t}\n\tdefer rows.Close()\n\tfor rows.Next() {\n\t\tvar who, role string\n\t\tif err := rows.Scan(&who, &role); err != nil {\n\t\t\treturn err\n\t\t}\n\t\tswitch role {\n`;
+  o += `\tif err != nil {\n` +
+    `\t\treturn err\n` +
+    `\t}\n` +
+    `\tdefer rows.Close()\n` +
+    `\tfor rows.Next() {\n` +
+    `\t\tvar who, role string\n` +
+    `\t\tif err := rows.Scan(&who, &role); err != nil {\n` +
+    `\t\t\treturn err\n` +
+    `\t\t}\n` +
+    `\t\tswitch role {\n`;
   for (const [f, code] of fields) o += `\t\tcase ${q(code)}:\n\t\t\tx.${pascal(f)} = append(x.${pascal(f)}, who)\n`;
   o += `\t\t}\n\t}\n\treturn rows.Err()\n}\n\n`;
   // запись: пары «кто — роль» (повтор в списке не хранится)
@@ -148,7 +158,12 @@ function membersGo(root: Table, mt: Table): string {
   ];
   o += `// saveMembers: члены и их роли — по спискам ${fields.map(([f]) => f).join(', ')}.\nfunc (r ${R}) saveMembers(ctx context.Context, x *domain.${A}) error {\n`;
   o += `\tvar who, roles []string\n${pos ? '\tvar pos []int32\n' : ''}\tseen := map[[2]string]bool{}\n`;
-  o += `\tadd := func(role string, ids []string) {\n\t\tfor ${pos ? 'i' : '_'}, id := range ids {\n\t\t\tif seen[[2]string{id, role}] {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tseen[[2]string{id, role}] = true\n`
+  o += `\tadd := func(role string, ids []string) {\n` +
+    `\t\tfor ${pos ? 'i' : '_'}, id := range ids {\n` +
+    `\t\t\tif seen[[2]string{id, role}] {\n` +
+    `\t\t\t\tcontinue\n` +
+    `\t\t\t}\n` +
+    `\t\t\tseen[[2]string{id, role}] = true\n`
     + `\t\t\twho, roles = append(who, id), append(roles, role)\n${pos ? '\t\t\tpos = append(pos, int32(i))\n' : ''}\t\t}\n\t}\n`;
   for (const [f, code] of fields) o += `\tadd(${q(code)}, x.${pascal(f)})\n`;
   const args = ['x.ID, who', 'x.ID, who, roles', `x.ID, who, roles${pos ? ', pos' : ''}`, 'x.ID'];
@@ -220,9 +235,28 @@ const allGo = (t: Table) => [
 ];
 const params = (n: number, from = 1) => Array.from({ length: n }, (_, i) => `$${i + from}`).join(', ');
 
-let st = `package pg\n\nimport (\n\t"context"\n\t"encoding/json"\n\t"errors"\n\t"strconv"\n\t"time"\n\n\t"github.com/jackc/pgx/v5"\n\t"github.com/jackc/pgx/v5/pgconn"\n\t"github.com/jackc/pgx/v5/pgxpool"\n\n\t"${MOD}/domain"\n\t"${RUNTIME}/specrt"\n)\n\n`;
-st += `// Имена служебных таблиц — для SQL в impl/: имя зависит от профиля (storage.naming), в тексте запроса его не пишут.\nconst (\n\tOutboxTable = "outbox"\n${rel.notifications ? `\tNotificationTable = ${q(NT)}\n` : ''}${rel.journal ? '\tJournalTable = "journal"\n' : ''})\n\n`;
-st += `// Store — UnitOfWork на Postgres: одна команда — одна транзакция, события — в outbox той же транзакции.\ntype Store struct{ db *pgxpool.Pool }\n\nfunc New(db *pgxpool.Pool) *Store { return &Store{db: db} }\n\n// DB — пул соединений (для Relay и миграций).\nfunc (s *Store) DB() *pgxpool.Pool { return s.db }\n\n`;
+let st = `package pg\n\n` +
+  `import (\n` +
+  `\t"context"\n` +
+  `\t"encoding/json"\n` +
+  `\t"errors"\n` +
+  `\t"strconv"\n` +
+  `\t"time"\n\n` +
+  `\t"github.com/jackc/pgx/v5"\n` +
+  `\t"github.com/jackc/pgx/v5/pgconn"\n` +
+  `\t"github.com/jackc/pgx/v5/pgxpool"\n\n` +
+  `\t"${MOD}/domain"\n` +
+  `\t"${RUNTIME}/specrt"\n` +
+  `)\n\n`;
+st += `// Имена служебных таблиц — для SQL в impl/: имя зависит от профиля (storage.naming), в тексте запроса его не пишут.\n` +
+  `const (\n` +
+  `\tOutboxTable = "outbox"\n` +
+  `${rel.notifications ? `\tNotificationTable = ${q(NT)}\n` : ''}${rel.journal ? '\tJournalTable = "journal"\n' : ''})\n\n`;
+st += `// Store — UnitOfWork на Postgres: одна команда — одна транзакция, события — в outbox той же транзакции.\n` +
+  `type Store struct{ db *pgxpool.Pool }\n\n` +
+  `func New(db *pgxpool.Pool) *Store { return &Store{db: db} }\n\n` +
+  `// DB — пул соединений (для Relay и миграций).\n` +
+  `func (s *Store) DB() *pgxpool.Pool { return s.db }\n\n`;
 if (rel.schema) st += `// SchemaName — схема БД (profile: storage.schema): все таблицы, и служебные, — в ней.\nconst SchemaName = ${q(rel.schema)}\n\n` +
   `// Open — пул соединений со схемой в пути поиска (search_path); схема создаётся, если её нет. Так подключаются сервис, миграции и тесты.\n` +
   `func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {\n\tcfg, err := pgxpool.ParseConfig(url)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n` +
@@ -230,19 +264,39 @@ if (rel.schema) st += `// SchemaName — схема БД (profile: storage.schem
   `\tif _, err := db.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+SchemaName); err != nil {\n\t\tdb.Close()\n\t\treturn nil, err\n\t}\n\treturn db, nil\n}\n\n`;
 if (KEYS) {
   const num = roots.filter(t => keyOf(t).issued === 'db'), uu = roots.filter(t => keyOf(t).issued === 'code');
-  st += `// IDs — id новых агрегатов (storage.keys: bigint): число — из последовательности таблицы (оно же первичный ключ),\n// UUIDv7 (@externalId) — в коде. Сбой базы прерывает команду (Store.Do вернёт ошибку).\ntype IDs struct{ db *pgxpool.Pool }\n\n` +
+  st += `// IDs — id новых агрегатов (storage.keys: bigint): число — из последовательности таблицы (оно же первичный ключ),\n` +
+    `// UUIDv7 (@externalId) — в коде. Сбой базы прерывает команду (Store.Do вернёт ошибку).\n` +
+    `type IDs struct{ db *pgxpool.Pool }\n\n` +
     `func NewIDs(db *pgxpool.Pool) IDs { return IDs{db} }\n\nfunc (i IDs) New(aggregate, source string) string {\n\tswitch aggregate {\n` +
     num.map(t => `\tcase ${q(t.aggregate)}:\n\t\treturn i.next(${q(t.name)})\n`).join('') +
     (uu.length ? `\tcase ${uu.map(t => q(t.aggregate)).join(', ')}:\n\t\treturn specrt.UUIDv7()\n` : '') +
     `\t}\n\tpanic("pg.IDs: нет агрегата " + aggregate)\n}\n\n` +
-    `func (i IDs) next(table string) string {\n\tvar id int64\n\tspecrt.Must(0, i.db.QueryRow(context.Background(), "SELECT nextval(pg_get_serial_sequence($1, 'id'))", table).Scan(&id))\n\treturn strconv.FormatInt(id, 10)\n}\n\n` +
+    `func (i IDs) next(table string) string {\n` +
+      `\tvar id int64\n` +
+      `\tspecrt.Must(0, i.db.QueryRow(context.Background(), "SELECT nextval(pg_get_serial_sequence($1, 'id'))", table).Scan(&id))\n` +
+      `\treturn strconv.FormatInt(id, 10)\n` +
+      `}\n\n` +
     '';
 }
-if (HAS_KEYS) st += `// badKey — id не того вида, что ключ (не число, не UUID): строки с таким id нет.\nfunc badKey(err error) bool {\n\tvar pe *pgconn.PgError\n\treturn errors.As(err, &pe) && pe.Code == "22P02"\n}\n\n`;
+if (HAS_KEYS) st += `// badKey — id не того вида, что ключ (не число, не UUID): строки с таким id нет.\n` +
+  `func badKey(err error) bool {\n` +
+  `\tvar pe *pgconn.PgError\n` +
+  `\treturn errors.As(err, &pe) && pe.Code == "22P02"\n` +
+  `}\n\n`;
 st += `// Do — транзакция; взаимная блокировка или конфликт сериализации — повтор целиком (specrt.RetryAttempts раз).\n` +
   `func (s *Store) Do(ctx context.Context, fn func(domain.Store) error) error {\n\tfor attempt := 1; ; attempt++ {\n\t\terr := s.do(ctx, fn)\n` +
   `\t\tif attempt >= specrt.RetryAttempts || !specrt.Retryable(err) {\n\t\t\treturn err\n\t\t}\n\t\tif err := specrt.RetryPause(ctx); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n}\n\n`;
-st += `func (s *Store) do(ctx context.Context, fn func(domain.Store) error) ${KEYS ? '(err error)' : 'error'} {\n${KEYS ? '\tdefer specrt.Recover(&err) // сбой выдачи id\n' : ''}\ttx, err := s.db.Begin(ctx)\n\tif err != nil {\n\t\treturn err\n\t}\n\tdefer tx.Rollback(ctx)\n\tif err := fn(&txStore{tx: tx}); err != nil {\n\t\treturn err\n\t}\n\treturn tx.Commit(ctx)\n}\n\n`;
+st += `func (s *Store) do(ctx context.Context, fn func(domain.Store) error) ${KEYS ? '(err error)' : 'error'} {\n` +
+  `${KEYS ? '\tdefer specrt.Recover(&err) // сбой выдачи id\n' : ''}\ttx, err := s.db.Begin(ctx)\n` +
+  `\tif err != nil {\n` +
+  `\t\treturn err\n` +
+  `\t}\n` +
+  `\tdefer tx.Rollback(ctx)\n` +
+  `\tif err := fn(&txStore{tx: tx}); err != nil {\n` +
+  `\t\treturn err\n` +
+  `\t}\n` +
+  `\treturn tx.Commit(ctx)\n` +
+  `}\n\n`;
 st += `// txStore — репозитории внутри транзакции.\ntype txStore struct{ tx pgx.Tx }\n\n`;
 st += `func (t *txStore) Outbox() domain.Outbox { return outbox{t.tx} }\n\n`;
 for (const t of roots) {
@@ -250,7 +304,10 @@ for (const t of roots) {
   const nonId = mapped(t).filter(c => c.path.join('.') !== 'id' || c.default !== undefined);
   st += `func (t *txStore) ${plural(A)}() domain.${A}Repo { return ${R}{t} }\n\ntype ${R} struct{ t *txStore }\n\n`;
   // Get — для команды: строка блокируется до конца транзакции; load без блокировки — для представлений
-  st += `// Peek — без блокировки: чтение (API, представления, связанные агрегаты для правил).\nfunc (r ${R}) Peek(ctx context.Context, id string) (*domain.${A}, error) {\n\treturn r.load(ctx, id, false)\n}\n\n`;
+  st += `// Peek — без блокировки: чтение (API, представления, связанные агрегаты для правил).\n` +
+    `func (r ${R}) Peek(ctx context.Context, id string) (*domain.${A}, error) {\n` +
+    `\treturn r.load(ctx, id, false)\n` +
+    `}\n\n`;
   st += `func (r ${R}) Get(ctx context.Context, id string) (*domain.${A}, error) {\n\treturn r.load(ctx, id, true)\n}\n\n`;
   st += `func (r ${R}) load(ctx context.Context, id string, lock bool) (*domain.${A}, error) {\n\tvar x ${A}Row\n`;
   st += `\tquery := ${q(`SELECT ${[...selCols(t), ...partRefs(t).map(c => qid(c.name))].join(', ')} FROM ${t.name} WHERE ${keyWhere(t, 1)}`)}\n\tif lock {\n\t\tquery += " FOR UPDATE"\n\t}\n`;
@@ -259,14 +316,30 @@ for (const t of roots) {
   st += `\tif errors.Is(err, pgx.ErrNoRows)${HAS_KEYS ? ' || badKey(err)' : ''} {\n\t\treturn nil, specrt.ErrNotFound\n\t}\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
   // части: строка по ссылке корня (одна; блокировка — у корня)
   for (const p of partsOf(A)) { const ref = partRefs(t).find(c => c.partRef === p.name)!;
-    st += `\tif err := r.t.tx.QueryRow(ctx, ${q(`SELECT ${mapped(p).map(c => rd(p, c)).join(', ')} FROM ${p.name} WHERE id = $1`)}, x.${goName(ref.name)}).Scan(${mapped(p).map(c => `&x.${goName(c.name)}`).join(', ')}); err != nil {\n\t\treturn nil, err\n\t}\n`; }
+    st += `\tif err := r.t.tx.QueryRow(ctx, ${q(`SELECT ${mapped(p).map(c => rd(p, c)).join(', ')} FROM ${p.name} WHERE id = $1`)}, x.${goName(ref.name)}).Scan(${mapped(p).map(c => `&x.${goName(c.name)}`).join(', ')}); err != nil {\n` +
+      `\t\treturn nil, err\n` +
+      `\t}\n`; }
   for (const l of lists) {
     const v = goLocal(lowerFirst(pascal(l.field!)));
-    st += `\t${v}Rows, err := r.t.tx.Query(ctx, ${q(`SELECT ${selCols(l).join(', ')} FROM ${l.name} WHERE ${l.parentColumn} = ${parentArg(l, 1)} ORDER BY pos`)}, id)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
-    st += `\t${v}, err := pgx.CollectRows(${v}Rows, func(row pgx.CollectableRow) (e ${rowType(l)}, err error) {\n\t\terr = row.Scan(${allGo(l).map(f => `&e.${f}`).join(', ')})\n\t\treturn\n\t})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
+    st += `\t${v}Rows, err := r.t.tx.Query(ctx, ${q(`SELECT ${selCols(l).join(', ')} FROM ${l.name} WHERE ${l.parentColumn} = ${parentArg(l, 1)} ORDER BY pos`)}, id)\n` +
+      `\tif err != nil {\n` +
+      `\t\treturn nil, err\n` +
+      `\t}\n`;
+    st += `\t${v}, err := pgx.CollectRows(${v}Rows, func(row pgx.CollectableRow) (e ${rowType(l)}, err error) {\n` +
+      `\t\terr = row.Scan(${allGo(l).map(f => `&e.${f}`).join(', ')})\n` +
+      `\t\treturn\n` +
+      `\t})\n` +
+      `\tif err != nil {\n` +
+      `\t\treturn nil, err\n` +
+      `\t}\n`;
   }
   const mt = memberOf(A);
-  st += mt ? `\tout := ${lowerFirst(A)}FromRows(x${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')})\n\tif err := r.loadMembers(ctx, id, out); err != nil {\n\t\treturn nil, err\n\t}\n\treturn out, nil\n}\n\n`
+  st += mt ? `\tout := ${lowerFirst(A)}FromRows(x${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')})\n` +
+    `\tif err := r.loadMembers(ctx, id, out); err != nil {\n` +
+    `\t\treturn nil, err\n` +
+    `\t}\n` +
+    `\treturn out, nil\n` +
+    `}\n\n`
     : `\treturn ${lowerFirst(A)}FromRows(x${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')}), nil\n}\n\n`;
   if (mt) st += membersGo(t, mt);
   // представления: кандидаты по простой части @filter (src/sql-filter.ts), точный фильтр — в Service
@@ -290,12 +363,35 @@ for (const t of roots) {
       : lt ? (KEYS || HAS_KEYS ? `SELECT DISTINCT ${parentRd(lt)} FROM ${lt.name} WHERE value = ${rdArg(lt, lt.columns[0], 1)} ORDER BY 1`
         : `SELECT DISTINCT ${lt.parentColumn} FROM ${lt.name} WHERE value = $1 ORDER BY ${lt.parentColumn}`) : undefined;
     if (!sql) throw new Error(`${A}.${f}: @hasMany по полю в jsonb не поддержан — храните его колонкой или дочерней таблицей`);
-    st += `func (r ${R}) By${pascal(f)}(ctx context.Context, id string) ([]domain.${A}, error) {\n\txs, err := r.list(ctx, ${q(sql)}, id)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tout := make([]domain.${A}, 0, len(xs))\n\tfor _, x := range xs {\n\t\tout = append(out, *x)\n\t}\n\treturn out, nil\n}\n\n`;
+    st += `func (r ${R}) By${pascal(f)}(ctx context.Context, id string) ([]domain.${A}, error) {\n` +
+      `\txs, err := r.list(ctx, ${q(sql)}, id)\n` +
+      `\tif err != nil {\n` +
+      `\t\treturn nil, err\n` +
+      `\t}\n` +
+      `\tout := make([]domain.${A}, 0, len(xs))\n` +
+      `\tfor _, x := range xs {\n` +
+      `\t\tout = append(out, *x)\n` +
+      `\t}\n` +
+      `\treturn out, nil\n` +
+      `}\n\n`;
   }
   if (views.length || backs.length)
-    st += `func (r ${R}) list(ctx context.Context, query string, args ...any) ([]*domain.${A}, error) {\n\trows, err := r.t.tx.Query(ctx, query, args...)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n` +
+    st += `func (r ${R}) list(ctx context.Context, query string, args ...any) ([]*domain.${A}, error) {\n` +
+      `\trows, err := r.t.tx.Query(ctx, query, args...)\n` +
+      `\tif err != nil {\n` +
+      `\t\treturn nil, err\n` +
+      `\t}\n` +
       `\tids, err := pgx.CollectRows(rows, pgx.RowTo[string])\n\tif err != nil {\n\t\treturn nil, err\n\t}\n` +
-      `\tout := make([]*domain.${A}, 0, len(ids))\n\tfor _, id := range ids {\n\t\tx, err := r.load(ctx, id, false)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\tout = append(out, x)\n\t}\n\treturn out, nil\n}\n\n`;
+      `\tout := make([]*domain.${A}, 0, len(ids))\n` +
+        `\tfor _, id := range ids {\n` +
+        `\t\tx, err := r.load(ctx, id, false)\n` +
+        `\t\tif err != nil {\n` +
+        `\t\t\treturn nil, err\n` +
+        `\t\t}\n` +
+        `\t\tout = append(out, x)\n` +
+        `\t}\n` +
+        `\treturn out, nil\n` +
+        `}\n\n`;
   // Save
   st += `// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.\nfunc (r ${R}) Save(ctx context.Context, x *domain.${A}) error {\n`;
   st += `\trow${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;
@@ -303,23 +399,37 @@ for (const t of roots) {
   st += `\ttag, err := r.t.tx.Exec(ctx, ${q(`UPDATE ${t.name} SET ${set}, ${V} = ${V} + 1${TOUCH} WHERE ${keyWhere(t, 1)} AND ${V} = $${nonId.length + 2}`)}, ${KEYS || t.id ? 'x.ID' : 'row.ID'}, ${nonId.map(c => `row.${goName(c.name)}`).join(', ')}, x.Version)\n`;
   st += `\tif err != nil {\n\t\treturn pgErr(err)\n\t}\n\tif tag.RowsAffected() == 0 {\n\t\treturn specrt.ErrConflict\n\t}\n\tx.Version++\n`;
   for (const p of partsOf(A)) { const ref = partRefs(t).find(c => c.partRef === p.name)!, pc = mapped(p);
-    st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`UPDATE ${p.name} SET ${pc.map((c, i) => `${qid(c.name)} = ${wr(p, c, i + 2)}`).join(', ')}${TOUCH} WHERE id = (SELECT ${qid(ref.name)} FROM ${t.name} WHERE ${keyWhere(t, 1)})`)}, x.ID, ${pc.map(c => `row.${goName(c.name)}`).join(', ')}); err != nil {\n\t\treturn pgErr(err)\n\t}\n`; }
+    st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`UPDATE ${p.name} SET ${pc.map((c, i) => `${qid(c.name)} = ${wr(p, c, i + 2)}`).join(', ')}${TOUCH} WHERE id = (SELECT ${qid(ref.name)} FROM ${t.name} WHERE ${keyWhere(t, 1)})`)}, x.ID, ${pc.map(c => `row.${goName(c.name)}`).join(', ')}); err != nil {\n` +
+      `\t\treturn pgErr(err)\n` +
+      `\t}\n`; }
   if (mt) st += `\tif err := r.saveMembers(ctx, x); err != nil {\n\t\treturn err\n\t}\n`;
   for (const l of lists) st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`DELETE FROM ${l.name} WHERE ${l.parentColumn} = ${parentWr(l, 1)}`)}, x.ID); err != nil {\n\t\treturn err\n\t}\n`;
   st += `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')})\n}\n\n`;
   // Create
   st += `func (r ${R}) Create(ctx context.Context, x *domain.${A}) error {\n\trow${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;
   for (const p of partsOf(A)) { const ref = partRefs(t).find(c => c.partRef === p.name)!, pc = mapped(p);
-    st += `\tif err := r.t.tx.QueryRow(ctx, ${q(`INSERT INTO ${p.name} (${pc.map(c => qid(c.name)).join(', ')}) VALUES (${insVals(p)}) RETURNING id`)}, ${pc.map(c => `row.${goName(c.name)}`).join(', ')}).Scan(&row.${goName(ref.name)}); err != nil {\n\t\treturn pgErr(err)\n\t}\n`; }
+    st += `\tif err := r.t.tx.QueryRow(ctx, ${q(`INSERT INTO ${p.name} (${pc.map(c => qid(c.name)).join(', ')}) VALUES (${insVals(p)}) RETURNING id`)}, ${pc.map(c => `row.${goName(c.name)}`).join(', ')}).Scan(&row.${goName(ref.name)}); err != nil {\n` +
+      `\t\treturn pgErr(err)\n` +
+      `\t}\n`; }
   const refs = partRefs(t), nIns = mapped(t).length + 1;
-  st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`INSERT INTO ${t.name} (${[...mapped(t).map(c => qid(c.name)), V, ...refs.map(c => qid(c.name))].join(', ')}) ${overriding(t)}VALUES (${[insVals(t), ...refs.map((_, i) => `$${nIns + i + 1}`)].join(', ')})`)}, ${[...mapped(t).map(c => `row.${goName(c.name)}`), 'row.Version', ...refs.map(c => `row.${goName(c.name)}`)].join(', ')}); err != nil {\n\t\treturn pgErr(err)\n\t}\n`;
-  st += mt ? `\tif err := insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')}); err != nil {\n\t\treturn err\n\t}\n\treturn r.saveMembers(ctx, x)\n}\n\n`
+  st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`INSERT INTO ${t.name} (${[...mapped(t).map(c => qid(c.name)), V, ...refs.map(c => qid(c.name))].join(', ')}) ${overriding(t)}VALUES (${[insVals(t), ...refs.map((_, i) => `$${nIns + i + 1}`)].join(', ')})`)}, ${[...mapped(t).map(c => `row.${goName(c.name)}`), 'row.Version', ...refs.map(c => `row.${goName(c.name)}`)].join(', ')}); err != nil {\n` +
+    `\t\treturn pgErr(err)\n` +
+    `\t}\n`;
+  st += mt ? `\tif err := insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')}); err != nil {\n` +
+    `\t\treturn err\n` +
+    `\t}\n` +
+    `\treturn r.saveMembers(ctx, x)\n` +
+    `}\n\n`
     : `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')})\n}\n\n`;
   // дочерние строки
   st += `func insert${A}Lists(ctx context.Context, tx pgx.Tx${lists.map(l => `, ${goLocal(lowerFirst(pascal(l.field!)))} []${rowType(l)}`).join('')}) error {\n`;
   for (const l of lists) {
     const v = goLocal(lowerFirst(pascal(l.field!)));
-    st += `\tfor _, e := range ${v} {\n\t\tif _, err := tx.Exec(ctx, ${q(`INSERT INTO ${l.name} (${allCols(l).join(', ')}) VALUES (${insVals(l)})`)}, ${allGo(l).map(f => `e.${f}`).join(', ')}); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n`;
+    st += `\tfor _, e := range ${v} {\n` +
+      `\t\tif _, err := tx.Exec(ctx, ${q(`INSERT INTO ${l.name} (${allCols(l).join(', ')}) VALUES (${insVals(l)})`)}, ${allGo(l).map(f => `e.${f}`).join(', ')}); err != nil {\n` +
+      `\t\t\treturn err\n` +
+      `\t\t}\n` +
+      `\t}\n`;
   }
   st += `\treturn nil\n}\n\n`;
 }
@@ -332,11 +442,25 @@ for (const t of roots) {
     ...(t.extras ?? []).filter(x => x.kind === 'unique').map(x => `\tcase ${q(x.name)}:\n\t\treturn domain.Err${x.error}`)]);
   // суррогатный ключ: ссылка на агрегат, которого нет (функция <таблица>_key) — NotFound, как в домене
   const SURR = roots.some(t => keyOf(t).surrogate);
-  st += `// pgErr: нарушение уникального индекса (23505) — доменная ошибка: id занят или @unique.${SURR ? '\n// Ссылка на агрегат, которого нет (<таблица>_key: «нет записи …») — NotFound.' : ''}\nfunc pgErr(err error) error {\n\tvar pe *pgconn.PgError\n` +
+  st += `// pgErr: нарушение уникального индекса (23505) — доменная ошибка: id занят или @unique.${SURR ? '\n// Ссылка на агрегат, которого нет (<таблица>_key: «нет записи …») — NotFound.' : ''}\n` +
+    `func pgErr(err error) error {\n` +
+    `\tvar pe *pgconn.PgError\n` +
     (SURR ? `\tif errors.As(err, &pe) && pe.Code == "23503" && len(pe.Message) > len("нет записи ") && pe.Message[:len("нет записи ")] == "нет записи " {\n\t\treturn specrt.ErrNotFound\n\t}\n` : '') +
     `\tif !errors.As(err, &pe) || pe.Code != "23505" {\n\t\treturn err\n\t}\n\tswitch pe.ConstraintName {\n${cases.join('\n')}\n\t}\n\treturn err\n}\n\n`;
 }
-st += `type outbox struct{ tx pgx.Tx }\n\nfunc (o outbox) Add(ctx context.Context, events []specrt.Event) error {\n\tfor _, e := range events {\n\t\tdata, err := json.Marshal(e.Data)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t\tif _, err := o.tx.Exec(ctx, "INSERT INTO outbox (name, aggregate, aggregate_id, data) VALUES ($1, $2, $3, $4)", e.Name, e.Aggregate, e.ID, data); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn nil\n}\n\n`;
+st += `type outbox struct{ tx pgx.Tx }\n\n` +
+  `func (o outbox) Add(ctx context.Context, events []specrt.Event) error {\n` +
+  `\tfor _, e := range events {\n` +
+  `\t\tdata, err := json.Marshal(e.Data)\n` +
+  `\t\tif err != nil {\n` +
+  `\t\t\treturn err\n` +
+  `\t\t}\n` +
+  `\t\tif _, err := o.tx.Exec(ctx, "INSERT INTO outbox (name, aggregate, aggregate_id, data) VALUES ($1, $2, $3, $4)", e.Name, e.Aggregate, e.ID, data); err != nil {\n` +
+  `\t\t\treturn err\n` +
+  `\t\t}\n` +
+  `\t}\n` +
+  `\treturn nil\n` +
+  `}\n\n`;
 if (rel.notifications) {
   const CL = !!rel.notificationClass;   // колонка class (@notify class)
   const COLS = `id, seq, recipient, event, text, link, key, ${CL ? 'class, ' : ''}withdrawn, created_at`;
@@ -344,13 +468,39 @@ if (rel.notifications) {
   // иначе клиент с курсором N пропустил бы уведомление с меньшим seq, зафиксированное позже
   const LOCK = `\tif _, err := n.tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('${NT}'))"); err != nil {\n\t\treturn err\n\t}\n`;
   st += `func (t *txStore) Notifications() domain.Notifications { return notes{t.tx} }\n\ntype notes struct{ tx pgx.Tx }\n\n`;
-  st += `// Add: курсор (seq) растёт в порядке фиксации — записи уведомлений идут по одной транзакции.\nfunc (n notes) Add(ctx context.Context, list []specrt.Notification) error {\n\tif len(list) == 0 {\n\t\treturn nil\n\t}\n${LOCK}` +
-    `\tfor _, x := range list {\n\t\tif _, err := n.tx.Exec(ctx, ${q(`INSERT INTO ${NT} (recipient, event, text, link, key${CL ? ', class' : ''}) VALUES ($1, $2, $3, $4, $5${CL ? ', $6' : ''})`)}, x.To, x.Event, x.Text, x.Link, x.Key${CL ? ', x.Class' : ''}); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn nil\n}\n\n`;
-  st += `// Withdraw: снятое уведомление получает новый курсор — получатель узнаёт о снятии тем же запросом «после курсора».\nfunc (n notes) Withdraw(ctx context.Context, keys []string) error {\n\tif len(keys) == 0 {\n\t\treturn nil\n\t}\n${LOCK}` +
-    `\t_, err := n.tx.Exec(ctx, "UPDATE ${NT} SET withdrawn = true, seq = nextval(pg_get_serial_sequence('${NT}', 'seq')) WHERE key = ANY($1) AND key <> '' AND NOT withdrawn", keys)\n\treturn err\n}\n\n`;
+  st += `// Add: курсор (seq) растёт в порядке фиксации — записи уведомлений идут по одной транзакции.\n` +
+    `func (n notes) Add(ctx context.Context, list []specrt.Notification) error {\n` +
+    `\tif len(list) == 0 {\n` +
+    `\t\treturn nil\n` +
+    `\t}\n` +
+    `${LOCK}` +
+    `\tfor _, x := range list {\n` +
+      `\t\tif _, err := n.tx.Exec(ctx, ${q(`INSERT INTO ${NT} (recipient, event, text, link, key${CL ? ', class' : ''}) VALUES ($1, $2, $3, $4, $5${CL ? ', $6' : ''})`)}, x.To, x.Event, x.Text, x.Link, x.Key${CL ? ', x.Class' : ''}); err != nil {\n` +
+      `\t\t\treturn err\n` +
+      `\t\t}\n` +
+      `\t}\n` +
+      `\treturn nil\n` +
+      `}\n\n`;
+  st += `// Withdraw: снятое уведомление получает новый курсор — получатель узнаёт о снятии тем же запросом «после курсора».\n` +
+    `func (n notes) Withdraw(ctx context.Context, keys []string) error {\n` +
+    `\tif len(keys) == 0 {\n` +
+    `\t\treturn nil\n` +
+    `\t}\n` +
+    `${LOCK}` +
+    `\t_, err := n.tx.Exec(ctx, "UPDATE ${NT} SET withdrawn = true, seq = nextval(pg_get_serial_sequence('${NT}', 'seq')) WHERE key = ANY($1) AND key <> '' AND NOT withdrawn", keys)\n` +
+      `\treturn err\n` +
+      `}\n\n`;
   st += `func (n notes) After(ctx context.Context, to string, after int64, limit int) ([]specrt.Notification, error) {\n` +
-    `\trows, err := n.tx.Query(ctx, ${q(`SELECT ${COLS} FROM ${NT} WHERE recipient = $1 AND seq > $2 ORDER BY seq LIMIT $3`)}, to, after, limit)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\treturn pgx.CollectRows(rows, scanNote)\n}\n\n`;
-  st += `func scanNote(row pgx.CollectableRow) (x specrt.Notification, err error) {\n\terr = row.Scan(&x.ID, &x.Seq, &x.To, &x.Event, &x.Text, &x.Link, &x.Key, ${CL ? '&x.Class, ' : ''}&x.Withdrawn, &x.At)\n\treturn\n}\n\n`;
+    `\trows, err := n.tx.Query(ctx, ${q(`SELECT ${COLS} FROM ${NT} WHERE recipient = $1 AND seq > $2 ORDER BY seq LIMIT $3`)}, to, after, limit)\n` +
+      `\tif err != nil {\n` +
+      `\t\treturn nil, err\n` +
+      `\t}\n` +
+      `\treturn pgx.CollectRows(rows, scanNote)\n` +
+      `}\n\n`;
+  st += `func scanNote(row pgx.CollectableRow) (x specrt.Notification, err error) {\n` +
+    `\terr = row.Scan(&x.ID, &x.Seq, &x.To, &x.Event, &x.Text, &x.Link, &x.Key, ${CL ? '&x.Class, ' : ''}&x.Withdrawn, &x.At)\n` +
+    `\treturn\n` +
+    `}\n\n`;
 }
 {
   // @number: «Агрегат.поле» -> последовательность
@@ -358,11 +508,20 @@ if (rel.notifications) {
     .map(([f]) => { const h = [t, ...partsOf(t.aggregate)].find(x => x.columns.some(c => c.path.join('.') === f))!;   // поле может быть в части
       return [`${t.aggregate}.${f}`, h.extras!.find(x => x.kind === 'sequence' && x.name === sqlName(`${h.name}_${h.columns.find(c => c.path.join('.') === f)!.name}_seq`))!.name]; }));
   if (seqs.length) fxNumbers = `// SeedNumber: последний выданный номер поля (номера из given уже заняты).\nfunc (f *Fixtures) SeedNumber(key string, n int64) {\n\tf.t.Helper()\n` +
-    `\tseq := map[string]string{${seqs.map(([k, v]) => `${q(k)}: ${q(v)}`).join(', ')}}[key]\n\tif _, err := f.db.Exec(context.Background(), "SELECT setval($1::regclass, $2)", seq, n); err != nil {\n\t\tf.t.Fatal(err)\n\t}\n}\n\n`;
+    `\tseq := map[string]string{${seqs.map(([k, v]) => `${q(k)}: ${q(v)}`).join(', ')}}[key]\n` +
+      `\tif _, err := f.db.Exec(context.Background(), "SELECT setval($1::regclass, $2)", seq, n); err != nil {\n` +
+      `\t\tf.t.Fatal(err)\n` +
+      `\t}\n` +
+      `}\n\n`;
   if (seqs.length) st += `func (t *txStore) Numbers() domain.Numbers { return numbers{t.tx} }\n\ntype numbers struct{ tx pgx.Tx }\n\n` +
     `// Next: очередной номер из последовательности поля (@number) — в транзакции команды; откат номер не возвращает (пропуск в нумерации).\n` +
     `func (n numbers) Next(ctx context.Context, key, template string) (string, error) {\n\tseq := map[string]string{${seqs.map(([k, v]) => `${q(k)}: ${q(v)}`).join(', ')}}[key]\n` +
-    `\tvar v int64\n\tif err := n.tx.QueryRow(ctx, "SELECT nextval($1::regclass)", seq).Scan(&v); err != nil {\n\t\treturn "", err\n\t}\n\treturn specrt.FormatNumber(template, v, time.Now()), nil\n}\n\n`;
+    `\tvar v int64\n` +
+      `\tif err := n.tx.QueryRow(ctx, "SELECT nextval($1::regclass)", seq).Scan(&v); err != nil {\n` +
+      `\t\treturn "", err\n` +
+      `\t}\n` +
+      `\treturn specrt.FormatNumber(template, v, time.Now()), nil\n` +
+      `}\n\n`;
 }
 if (rel.journal) {
   const JC = 'id, at, actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created';
@@ -371,23 +530,86 @@ if (rel.journal) {
     `\t_, err := j.tx.Exec(ctx, "INSERT INTO journal (actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",\n` +
     `\t\te.ActorID, e.ActorRole, e.Command, e.Aggregate, e.AggregateID, e.Outcome, toJSON(orEmpty(e.Changes)), toJSON(orEmptyList(e.Events)), toJSON(orEmptyList(e.Created)))\n\treturn err\n}\n\n`;
   st += `func (j journal) After(ctx context.Context, after int64, limit int) ([]specrt.JournalEntry, error) {\n\tif limit <= 0 {\n\t\tlimit = 1000\n\t}\n` +
-    `\trows, err := j.tx.Query(ctx, ${q(`SELECT ${JC} FROM journal WHERE id > $1 ORDER BY id LIMIT $2`)}, after, limit)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\treturn pgx.CollectRows(rows, scanJournal)\n}\n\n`;
+    `\trows, err := j.tx.Query(ctx, ${q(`SELECT ${JC} FROM journal WHERE id > $1 ORDER BY id LIMIT $2`)}, after, limit)\n` +
+      `\tif err != nil {\n` +
+      `\t\treturn nil, err\n` +
+      `\t}\n` +
+      `\treturn pgx.CollectRows(rows, scanJournal)\n` +
+      `}\n\n`;
   st += `func scanJournal(row pgx.CollectableRow) (e specrt.JournalEntry, err error) {\n\tvar changes, events, created []byte\n` +
     `\tif err = row.Scan(&e.ID, &e.At, &e.ActorID, &e.ActorRole, &e.Command, &e.Aggregate, &e.AggregateID, &e.Outcome, &changes, &events, &created); err != nil {\n\t\treturn\n\t}\n` +
     `\tfromJSON(changes, &e.Changes)\n\tfromJSON(events, &e.Events)\n\tfromJSON(created, &e.Created)\n\treturn\n}\n\n` +
-    `func orEmpty[K comparable, V any](m map[K]V) map[K]V {\n\tif m == nil {\n\t\treturn map[K]V{}\n\t}\n\treturn m\n}\n\nfunc orEmptyList[T any](xs []T) []T {\n\tif xs == nil {\n\t\treturn []T{}\n\t}\n\treturn xs\n}\n\n`;
+    `func orEmpty[K comparable, V any](m map[K]V) map[K]V {\n` +
+      `\tif m == nil {\n` +
+      `\t\treturn map[K]V{}\n` +
+      `\t}\n` +
+      `\treturn m\n` +
+      `}\n\n` +
+      `func orEmptyList[T any](xs []T) []T {\n` +
+      `\tif xs == nil {\n` +
+      `\t\treturn []T{}\n` +
+      `\t}\n` +
+      `\treturn xs\n` +
+      `}\n\n`;
 }
 st += `// ---------- значения ----------\n\nconst dateLayout = "2006-01-02"\n\n`;
 if (rel.tables.some(t => mapped(t).some(c => c.kind === 'timestamptz')))   // моменты (utcDateTime): строка домена <-> timestamptz
   st += `func momentPtr(s *string) *time.Time {\n\tif s == nil {\n\t\treturn nil\n\t}\n\tt := specrt.MomentTime(*s)\n\treturn &t\n}\n\n` +
     `func momentStrPtr(t *time.Time) *string {\n\tif t == nil {\n\t\treturn nil\n\t}\n\ts := specrt.Moment(*t)\n\treturn &s\n}\n\n`;
-st += `func date(s string) time.Time {\n\tt, _ := time.Parse(dateLayout, s)\n\treturn t\n}\n\nfunc datePtr(s *string) *time.Time {\n\tif s == nil {\n\t\treturn nil\n\t}\n\tt := date(*s)\n\treturn &t\n}\n\n`;
+st += `func date(s string) time.Time {\n` +
+  `\tt, _ := time.Parse(dateLayout, s)\n` +
+  `\treturn t\n` +
+  `}\n\n` +
+  `func datePtr(s *string) *time.Time {\n` +
+  `\tif s == nil {\n` +
+  `\t\treturn nil\n` +
+  `\t}\n` +
+  `\tt := date(*s)\n` +
+  `\treturn &t\n` +
+  `}\n\n`;
 st += `func dateStr(t time.Time) string { return t.Format(dateLayout) }\n\nfunc dateStrPtr(t *time.Time) *string {\n\tif t == nil {\n\t\treturn nil\n\t}\n\ts := dateStr(*t)\n\treturn &s\n}\n\n`;
-st += `// jsonb: значение поля целиком. Ошибка разбора — испорченные данные в базе, а не ошибка пользователя.\nfunc toJSON(v any) []byte {\n\tb, err := json.Marshal(v)\n\tif err != nil {\n\t\tpanic(err)\n\t}\n\treturn b\n}\n\nfunc fromJSON(b []byte, v any) {\n\tif err := json.Unmarshal(b, v); err != nil {\n\t\tpanic(\"jsonb: \" + err.Error())\n\t}\n}\n\n`;
-st += `func textPtr[E ~string](e *E) *string {\n\tif e == nil {\n\t\treturn nil\n\t}\n\ts := string(*e)\n\treturn &s\n}\n\nfunc enumPtr[E ~string](s *string) *E {\n\tif s == nil {\n\t\treturn nil\n\t}\n\te := E(*s)\n\treturn &e\n}\n\n`;
+st += `// jsonb: значение поля целиком. Ошибка разбора — испорченные данные в базе, а не ошибка пользователя.\n` +
+  `func toJSON(v any) []byte {\n` +
+  `\tb, err := json.Marshal(v)\n` +
+  `\tif err != nil {\n` +
+  `\t\tpanic(err)\n` +
+  `\t}\n` +
+  `\treturn b\n` +
+  `}\n\n` +
+  `func fromJSON(b []byte, v any) {\n` +
+  `\tif err := json.Unmarshal(b, v); err != nil {\n` +
+  `\t\tpanic(\"jsonb: \" + err.Error())\n` +
+  `\t}\n` +
+  `}\n\n`;
+st += `func textPtr[E ~string](e *E) *string {\n` +
+  `\tif e == nil {\n` +
+  `\t\treturn nil\n` +
+  `\t}\n` +
+  `\ts := string(*e)\n` +
+  `\treturn &s\n` +
+  `}\n\n` +
+  `func enumPtr[E ~string](s *string) *E {\n` +
+  `\tif s == nil {\n` +
+  `\t\treturn nil\n` +
+  `\t}\n` +
+  `\te := E(*s)\n` +
+  `\treturn &e\n` +
+  `}\n\n`;
 
 // ---------- фикстуры для тестов ----------
-let fx = `package pg\n\nimport (\n\t"context"\n\t_ "embed"\n\t"encoding/json"\n\t"errors"\n\t"sync"\n\t"testing"\n\n\t"github.com/jackc/pgx/v5"\n\t"github.com/jackc/pgx/v5/pgxpool"\n\n\t"${MOD}/domain"\n\t"${RUNTIME}/specrt"\n)\n\n`;
+let fx = `package pg\n\n` +
+  `import (\n` +
+  `\t"context"\n` +
+  `\t_ "embed"\n` +
+  `\t"encoding/json"\n` +
+  `\t"errors"\n` +
+  `\t"sync"\n` +
+  `\t"testing"\n\n` +
+  `\t"github.com/jackc/pgx/v5"\n` +
+  `\t"github.com/jackc/pgx/v5/pgxpool"\n\n` +
+  `\t"${MOD}/domain"\n` +
+  `\t"${RUNTIME}/specrt"\n` +
+  `)\n\n`;
 fx += `//go:embed zz_schema.sql\nvar Schema string\n\n`;
 fx += `var (\n\tpools   = map[string]*pgxpool.Pool{}\n\tpoolsMu sync.Mutex\n)\n\n`;
 // Заготовки нужны двум видам ссылок из given.
@@ -401,18 +623,59 @@ fx += `var (\n\tpools   = map[string]*pgxpool.Pool{}\n\tpoolsMu sync.Mutex\n)\n\
 // кому заготовки — stubPlan (rel.ts): одно правило со стендом тестов и check
 const { refs: stubRefs, targets: stubTargets } = stubPlan(ir, rel);
 const STUBS = stubTargets.size > 0;
-fx += `// Fixtures — Store для тестов из сценариев: чистая база, прямая запись агрегатов, чтение outbox.\ntype Fixtures struct {\n\t*Store\n\tt testing.TB\n${STUBS ? '\tstubs map[string]bool // заготовки: записи, на которые given сослался раньше, чем они появились (или которых в нём нет)\n' : ''}}\n\n`;
-fx += `// ForTest пересоздаёт схему при первом подключении к url и очищает таблицы перед каждым тестом.\nfunc ForTest(t testing.TB, url string) *Fixtures {\n\tt.Helper()\n\tctx := context.Background()\n\tpoolsMu.Lock()\n\tdefer poolsMu.Unlock()\n\tdb, ok := pools[url]\n\tif !ok {\n\t\tvar err error\n\t\tif db, err = ${rel.schema ? 'Open' : 'pgxpool.New'}(ctx, url); err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n\t\tif _, err := db.Exec(ctx, "DROP SCHEMA ${rel.schema ?? 'public'} CASCADE; CREATE SCHEMA ${rel.schema ?? 'public'};\\n"+Schema); err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n\t\tpools[url] = db\n\t}\n`;
+fx += `// Fixtures — Store для тестов из сценариев: чистая база, прямая запись агрегатов, чтение outbox.\n` +
+  `type Fixtures struct {\n` +
+  `\t*Store\n` +
+  `\tt testing.TB\n` +
+  `${STUBS ? '\tstubs map[string]bool // заготовки: записи, на которые given сослался раньше, чем они появились (или которых в нём нет)\n' : ''}}\n\n`;
+fx += `// ForTest пересоздаёт схему при первом подключении к url и очищает таблицы перед каждым тестом.\n` +
+  `func ForTest(t testing.TB, url string) *Fixtures {\n` +
+  `\tt.Helper()\n` +
+  `\tctx := context.Background()\n` +
+  `\tpoolsMu.Lock()\n` +
+  `\tdefer poolsMu.Unlock()\n` +
+  `\tdb, ok := pools[url]\n` +
+  `\tif !ok {\n` +
+  `\t\tvar err error\n` +
+  `\t\tif db, err = ${rel.schema ? 'Open' : 'pgxpool.New'}(ctx, url); err != nil {\n` +
+  `\t\t\tt.Fatal(err)\n` +
+  `\t\t}\n` +
+  `\t\tif _, err := db.Exec(ctx, "DROP SCHEMA ${rel.schema ?? 'public'} CASCADE; CREATE SCHEMA ${rel.schema ?? 'public'};\\n"+Schema); err != nil {\n` +
+  `\t\t\tt.Fatal(err)\n` +
+  `\t\t}\n` +
+  `\t\tpools[url] = db\n` +
+  `\t}\n`;
 // session_replication_role = replica: триггеры @noDelete и внешние ключи при очистке перед тестом не срабатывают
 // очистка перед тестом: DELETE и сброс последовательностей, а не TRUNCATE — тот на каждый вызов создаёт новые файлы таблиц,
 // прежние живут до контрольной точки: на сотнях сценариев в Postgres кончается место (inode)
 const CLEAN = [...rel.tables.map(t => t.name), 'outbox', ...(rel.notifications ? [NT] : []), ...(rel.journal ? ['journal'] : [])];
-fx += `\tif _, err := db.Exec(ctx, ${q(`BEGIN; SET LOCAL session_replication_role = replica; ${CLEAN.map(t => `DELETE FROM ${t}; `).join('')}SELECT setval(s.oid, 1, false) FROM pg_class s JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i') JOIN pg_class t ON t.oid = d.refobjid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE s.relkind = 'S' AND n.nspname = current_schema() AND t.relname IN (${CLEAN.map(t => `'${t}'`).join(', ')}); ${rel.tables.filter(t => t.seed).map(t => t.seed + ' ').join('')}COMMIT`)}); err != nil {\n\t\tt.Fatal(err)\n\t}\n\treturn &Fixtures{Store: New(db), t: t${STUBS ? ', stubs: map[string]bool{}' : ''}}\n}\n\n`;
-fx += `// put пишет агрегат напрямую: связанные агрегаты в сценарии могут отсутствовать, поэтому внешние ключи не проверяются.\nfunc (f *Fixtures) put(create func(context.Context, domain.Store) error) {\n\tf.t.Helper()\n\tctx := context.Background()\n\terr := f.Do(ctx, func(st domain.Store) error {\n\t\tif _, err := st.(*txStore).tx.Exec(ctx, "SET LOCAL session_replication_role = replica"); err != nil {\n\t\t\treturn err\n\t\t}\n\t\treturn create(ctx, st)\n\t})\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n}\n\n`;
+fx += `\tif _, err := db.Exec(ctx, ${q(`BEGIN; SET LOCAL session_replication_role = replica; ${CLEAN.map(t => `DELETE FROM ${t}; `).join('')}SELECT setval(s.oid, 1, false) FROM pg_class s JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i') JOIN pg_class t ON t.oid = d.refobjid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE s.relkind = 'S' AND n.nspname = current_schema() AND t.relname IN (${CLEAN.map(t => `'${t}'`).join(', ')}); ${rel.tables.filter(t => t.seed).map(t => t.seed + ' ').join('')}COMMIT`)}); err != nil {\n` +
+  `\t\tt.Fatal(err)\n` +
+  `\t}\n` +
+  `\treturn &Fixtures{Store: New(db), t: t${STUBS ? ', stubs: map[string]bool{}' : ''}}\n` +
+  `}\n\n`;
+fx += `// put пишет агрегат напрямую: связанные агрегаты в сценарии могут отсутствовать, поэтому внешние ключи не проверяются.\n` +
+  `func (f *Fixtures) put(create func(context.Context, domain.Store) error) {\n` +
+  `\tf.t.Helper()\n` +
+  `\tctx := context.Background()\n` +
+  `\terr := f.Do(ctx, func(st domain.Store) error {\n` +
+  `\t\tif _, err := st.(*txStore).tx.Exec(ctx, "SET LOCAL session_replication_role = replica"); err != nil {\n` +
+  `\t\t\treturn err\n` +
+  `\t\t}\n` +
+  `\t\treturn create(ctx, st)\n` +
+  `\t})\n` +
+  `\tif err != nil {\n` +
+  `\t\tf.t.Fatal(err)\n` +
+  `\t}\n` +
+  `}\n\n`;
 for (const t of roots) {
   const A = t.aggregate;
   // системный справочник: строка значения уже есть — заменяется
-  const seeded = rootOfAgg(A).seed ? `\n\t\tif _, err := st.(*txStore).tx.Exec(ctx, ${q(`DELETE FROM ${rootOfAgg(A).name} WHERE ${pkOf(rootOfAgg(A))} = $1`)}, x.ID); err != nil {\n\t\t\treturn err\n\t\t}\n\t\t` : ' ';
+  const seeded = rootOfAgg(A).seed ? `\n` +
+    `\t\tif _, err := st.(*txStore).tx.Exec(ctx, ${q(`DELETE FROM ${rootOfAgg(A).name} WHERE ${pkOf(rootOfAgg(A))} = $1`)}, x.ID); err != nil {\n` +
+    `\t\t\treturn err\n` +
+    `\t\t}\n` +
+    `\t\t` : ' ';
   const refs = STUBS ? stubRefs(A) : [];
   const refsCall = refs.length ? `\tf.refs${A}(x)\n` : '';
   const replace = stubTargets.has(A) ? `\tif f.stubs[${q(A + '|')}+x.ID] { // была заготовкой: строка остаётся, значения — настоящие\n\t\tdelete(f.stubs, ${q(A + '|')}+x.ID)\n` +
@@ -420,28 +683,84 @@ for (const t of roots) {
     `\t\t\tif err := tx.QueryRow(ctx, ${q(`SELECT ${V} FROM ${t.name} WHERE ${keyWhere(t, 1)}`)}, x.ID).Scan(&x.Version); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n` +
     `\t\t\tif err := st.${plural(A)}().Save(ctx, x); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n\t\t\tx.Version = v\n` +
     `\t\t\t_, err := tx.Exec(ctx, ${q(`UPDATE ${t.name} SET ${V} = $2 WHERE ${keyWhere(t, 1)}`)}, x.ID, v)\n\t\t\treturn err\n\t\t})\n\t\treturn\n\t}\n` : '';
-  fx += `func (f *Fixtures) Put${A}(x *domain.${A}) {\n\tf.t.Helper()\n${refsCall}${replace}\tf.put(func(ctx context.Context, st domain.Store) error {${seeded}return st.${plural(A)}().Create(ctx, x)${seeded === ' ' ? ' ' : '\n\t'}})\n}\n\n`;
+  fx += `func (f *Fixtures) Put${A}(x *domain.${A}) {\n` +
+    `\tf.t.Helper()\n` +
+    `${refsCall}${replace}\tf.put(func(ctx context.Context, st domain.Store) error {${seeded}return st.${plural(A)}().Create(ctx, x)${seeded === ' ' ? ' ' : '\n\t'}})\n` +
+    `}\n\n`;
   if (refs.length) fx += `// refs${A}: заготовки для ссылок на агрегаты с @externalId и на значения справочников, которых ещё нет.\nfunc (f *Fixtures) refs${A}(x *domain.${A}) {\n` +
-    refs.map(r => { const F = pascal(r.field), T = r.aggregate; return r.many ? `\tfor _, id := range x.${F} {\n\t\tf.stub${T}(id)\n\t}\n` : ir.aggregates[A].fields[r.field].optional ? `\tif x.${F} != nil {\n\t\tf.stub${T}(*x.${F})\n\t}\n` : `\tf.stub${T}(x.${F})\n`; }).join('') + `}\n\n`;
+    refs.map(r => { const F = pascal(r.field), T = r.aggregate; return r.many ? `\tfor _, id := range x.${F} {\n` +
+      `\t\tf.stub${T}(id)\n` +
+      `\t}\n` : ir.aggregates[A].fields[r.field].optional ? `\tif x.${F} != nil {\n` +
+      `\t\tf.stub${T}(*x.${F})\n` +
+      `\t}\n` : `\tf.stub${T}(x.${F})\n`; }).join('') + `}\n\n`;
   if (stubTargets.has(A)) {
     const a = ir.aggregates[A], initial = `domain.${goEnum(ir, a.fields[a.stateField].enum)}${a.initial}`;
     // значения образца, которые не должны повторяться (@unique, @uniqueBy): у заготовки — свои
     const uniq = [...new Set<string>([...(a.unique ?? []).map((u: any) => u.field), ...(a.uniqueBy ?? []).flatMap((u: any) => u.fields)])].filter(f => a.fields[f]?.type === 'string');
-    fx += `// stub${A}: заготовка записи ${A} с этим id — по образцу начального статуса.\nfunc (f *Fixtures) stub${A}(id string) {\n\tif id == "" || f.stubs[${q(A + '|')}+id] || f.${A}(id) != nil {\n\t\treturn\n\t}\n` +
+    fx += `// stub${A}: заготовка записи ${A} с этим id — по образцу начального статуса.\n` +
+      `func (f *Fixtures) stub${A}(id string) {\n` +
+      `\tif id == "" || f.stubs[${q(A + '|')}+id] || f.${A}(id) != nil {\n` +
+      `\t\treturn\n` +
+      `\t}\n` +
       `\tx := domain.Sample${A}(${initial})\n\tx.ID = id\n` + uniq.map(f => a.fields[f].optional ? `\tx.${pascal(f)} = nil\n` : `\tx.${pascal(f)} += " " + id\n`).join('') +
       `\tf.stubs[${q(A + '|')}+id] = true // до вставки: ссылки образцов друг на друга не зациклят\n${refs.length ? `\tf.refs${A}(x)\n` : ''}` +
       `\tf.put(func(ctx context.Context, st domain.Store) error { return st.${plural(A)}().Create(ctx, x) })\n}\n\n` +
       `// Ensure${A}: заготовки ${A} для id, которые сценарий упоминает (участник, параметры команды, образцы) — команда может записать ссылку.\n` +
       `func (f *Fixtures) Ensure${A}(ids ...string) {\n\tf.t.Helper()\n\tfor _, id := range ids {\n\t\tf.stub${A}(id)\n\t}\n}\n\n`;
   }
-  fx += `// ${A} читает агрегат; nil, если его нет.\nfunc (f *Fixtures) ${A}(id string) *domain.${A} {\n\tf.t.Helper()\n\tvar x *domain.${A}\n\terr := f.Do(context.Background(), func(st domain.Store) (err error) {\n\t\tx, err = st.${plural(A)}().Get(context.Background(), id)\n\t\treturn err\n\t})\n\tif errors.Is(err, specrt.ErrNotFound) {\n\t\treturn nil\n\t}\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n\treturn x\n}\n\n`;
+  fx += `// ${A} читает агрегат; nil, если его нет.\n` +
+    `func (f *Fixtures) ${A}(id string) *domain.${A} {\n` +
+    `\tf.t.Helper()\n` +
+    `\tvar x *domain.${A}\n` +
+    `\terr := f.Do(context.Background(), func(st domain.Store) (err error) {\n` +
+    `\t\tx, err = st.${plural(A)}().Get(context.Background(), id)\n` +
+    `\t\treturn err\n` +
+    `\t})\n` +
+    `\tif errors.Is(err, specrt.ErrNotFound) {\n` +
+    `\t\treturn nil\n` +
+    `\t}\n` +
+    `\tif err != nil {\n` +
+    `\t\tf.t.Fatal(err)\n` +
+    `\t}\n` +
+    `\treturn x\n` +
+    `}\n\n`;
 }
-fx += `// Events — события из outbox в порядке записи.\nfunc (f *Fixtures) Events() []specrt.Event {\n\tf.t.Helper()\n\trows, err := f.db.Query(context.Background(), "SELECT name, aggregate, aggregate_id, data FROM outbox ORDER BY id")\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n\tdefer rows.Close()\n\tvar out []specrt.Event\n\tfor rows.Next() {\n\t\tvar e specrt.Event\n\t\tvar data []byte\n\t\tif err := rows.Scan(&e.Name, &e.Aggregate, &e.ID, &data); err != nil {\n\t\t\tf.t.Fatal(err)\n\t\t}\n\t\te.Data = json.RawMessage(data)\n\t\tout = append(out, e)\n\t}\n\treturn out\n}\n`;
+fx += `// Events — события из outbox в порядке записи.\n` +
+  `func (f *Fixtures) Events() []specrt.Event {\n` +
+  `\tf.t.Helper()\n` +
+  `\trows, err := f.db.Query(context.Background(), "SELECT name, aggregate, aggregate_id, data FROM outbox ORDER BY id")\n` +
+  `\tif err != nil {\n` +
+  `\t\tf.t.Fatal(err)\n` +
+  `\t}\n` +
+  `\tdefer rows.Close()\n` +
+  `\tvar out []specrt.Event\n` +
+  `\tfor rows.Next() {\n` +
+  `\t\tvar e specrt.Event\n` +
+  `\t\tvar data []byte\n` +
+  `\t\tif err := rows.Scan(&e.Name, &e.Aggregate, &e.ID, &data); err != nil {\n` +
+  `\t\t\tf.t.Fatal(err)\n` +
+  `\t\t}\n` +
+  `\t\te.Data = json.RawMessage(data)\n` +
+  `\t\tout = append(out, e)\n` +
+  `\t}\n` +
+  `\treturn out\n` +
+  `}\n`;
 
 if (rel.journal) fx += `\n// Journal — журнал действий в порядке записи.\nfunc (f *Fixtures) Journal() []specrt.JournalEntry {\n\tf.t.Helper()\n\tvar out []specrt.JournalEntry\n` +
-  `\terr := f.Do(context.Background(), func(st domain.Store) (err error) {\n\t\tout, err = st.Journal().After(context.Background(), 0, 0)\n\t\treturn err\n\t})\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n\treturn out\n}\n`;
+  `\terr := f.Do(context.Background(), func(st domain.Store) (err error) {\n` +
+    `\t\tout, err = st.Journal().After(context.Background(), 0, 0)\n` +
+    `\t\treturn err\n` +
+    `\t})\n` +
+    `\tif err != nil {\n` +
+    `\t\tf.t.Fatal(err)\n` +
+    `\t}\n` +
+    `\treturn out\n` +
+    `}\n`;
 if (rel.notifications) fx += `\n// Notifications — все уведомления в порядке записи.\nfunc (f *Fixtures) Notifications() []specrt.Notification {\n\tf.t.Helper()\n` +
-  `\trows, err := f.db.Query(context.Background(), ${q(`SELECT ${rel.notificationClass ? 'id, seq, recipient, event, text, link, key, class, withdrawn, created_at' : 'id, seq, recipient, event, text, link, key, withdrawn, created_at'} FROM ${NT} ORDER BY id`)})\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n` +
+  `\trows, err := f.db.Query(context.Background(), ${q(`SELECT ${rel.notificationClass ? 'id, seq, recipient, event, text, link, key, class, withdrawn, created_at' : 'id, seq, recipient, event, text, link, key, withdrawn, created_at'} FROM ${NT} ORDER BY id`)})\n` +
+    `\tif err != nil {\n` +
+    `\t\tf.t.Fatal(err)\n` +
+    `\t}\n` +
   `\tout, err := pgx.CollectRows(rows, scanNote)\n\tif err != nil {\n\t\tf.t.Fatal(err)\n\t}\n\treturn out\n}\n`;
 
 fx += fxNumbers;
@@ -467,11 +786,38 @@ for (const t of roots) for (const u of ir.aggregates[t.aggregate].unique ?? []) 
   const A = t.aggregate, a = ir.aggregates[A], f = u.field;
   if (a.fields[f].optional) continue;   // у образца значения может не быть
   const initial = `domain.${goEnum(ir, a.fields[a.stateField].enum)}${a.initial}`;
-  ut += `func TestUnique_${A}_${f}(t *testing.T) {\n\turl := os.Getenv("SPEC_PG_URL")\n\tif url == "" {\n\t\tt.Skip("нет SPEC_PG_URL")\n\t}\n\tf := ForTest(t, url)\n\tctx := context.Background()\n\terrs := make(chan error, 2)\n` +
+  ut += `func TestUnique_${A}_${f}(t *testing.T) {\n` +
+    `\turl := os.Getenv("SPEC_PG_URL")\n` +
+    `\tif url == "" {\n` +
+    `\t\tt.Skip("нет SPEC_PG_URL")\n` +
+    `\t}\n` +
+    `\tf := ForTest(t, url)\n` +
+    `\tctx := context.Background()\n` +
+    `\terrs := make(chan error, 2)\n` +
     (STUBS && stubRefs(A).length ? `\tf.refs${A}(domain.Sample${A}(${initial})) // ссылки образца — заготовками\n` : '') +
-    `\tfor _, id := range []string{${keyOf(t).sql === 'bigint' ? '"901", "902"' : keyOf(t).sql === 'uuid' ? '"00000000-0000-7000-8000-000000000901", "00000000-0000-7000-8000-000000000902"' : '"u-1", "u-2"'}} {\n\t\tgo func() {\n\t\t\tx := domain.Sample${A}(${initial}) // одно значение ${f} у обоих\n\t\t\tx.ID = id\n` +
-    `\t\t\terrs <- f.Do(ctx, func(st domain.Store) error {\n\t\t\t\tif _, err := st.(*txStore).tx.Exec(ctx, "SET LOCAL session_replication_role = replica"); err != nil {\n\t\t\t\t\treturn err\n\t\t\t\t}\n\t\t\t\treturn st.${plural(A)}().Create(ctx, x)\n\t\t\t})\n\t\t}()\n\t}\n` +
-    `\tok, taken := 0, 0\n\tfor range 2 {\n\t\tswitch err := <-errs; {\n\t\tcase err == nil:\n\t\t\tok++\n\t\tcase errors.Is(err, domain.Err${u.error}):\n\t\t\ttaken++\n\t\tdefault:\n\t\t\tt.Fatal(err)\n\t\t}\n\t}\n` +
+    `\tfor _, id := range []string{${keyOf(t).sql === 'bigint' ? '"901", "902"' : keyOf(t).sql === 'uuid' ? '"00000000-0000-7000-8000-000000000901", "00000000-0000-7000-8000-000000000902"' : '"u-1", "u-2"'}} {\n` +
+      `\t\tgo func() {\n` +
+      `\t\t\tx := domain.Sample${A}(${initial}) // одно значение ${f} у обоих\n` +
+      `\t\t\tx.ID = id\n` +
+    `\t\t\terrs <- f.Do(ctx, func(st domain.Store) error {\n` +
+      `\t\t\t\tif _, err := st.(*txStore).tx.Exec(ctx, "SET LOCAL session_replication_role = replica"); err != nil {\n` +
+      `\t\t\t\t\treturn err\n` +
+      `\t\t\t\t}\n` +
+      `\t\t\t\treturn st.${plural(A)}().Create(ctx, x)\n` +
+      `\t\t\t})\n` +
+      `\t\t}()\n` +
+      `\t}\n` +
+    `\tok, taken := 0, 0\n` +
+      `\tfor range 2 {\n` +
+      `\t\tswitch err := <-errs; {\n` +
+      `\t\tcase err == nil:\n` +
+      `\t\t\tok++\n` +
+      `\t\tcase errors.Is(err, domain.Err${u.error}):\n` +
+      `\t\t\ttaken++\n` +
+      `\t\tdefault:\n` +
+      `\t\t\tt.Fatal(err)\n` +
+      `\t\t}\n` +
+      `\t}\n` +
     `\tif ok != 1 || taken != 1 {\n\t\tt.Fatalf("успешно %d, ${u.error} %d — ожидалось 1 и 1", ok, taken)\n\t}\n}\n\n`;
 }
 const goFiles: Record<string, string> = { 'zz_rows.go': rows, 'zz_store.go': st, 'zz_testing.go': fx, 'zz_migrations.go': mg };
@@ -486,10 +832,27 @@ const goFiles: Record<string, string> = { 'zz_rows.go': rows, 'zz_store.go': st,
     const uniq = [...new Set<string>([...(a.unique ?? []).map((u: any) => u.field), ...(a.uniqueBy ?? []).flatMap((u: any) => u.fields)])].filter(f => a.fields[f]?.type === 'string' && !a.fields[f].optional);
     goFiles['zz_retry_test.go'] = `package pg\n\nimport (\n\t"context"\n\t"os"\n\t"sync"\n\t"testing"\n\n\t"${MOD}/domain"\n)\n\n` +
       `// Две команды меняют два агрегата в разном порядке (FOR UPDATE): Postgres находит взаимную блокировку и обрывает одну\n` +
-      `// транзакцию — Store.Do повторяет её, обе команды проходят.\nfunc TestRetry_Deadlock(t *testing.T) {\n\turl := os.Getenv("SPEC_PG_URL")\n\tif url == "" {\n\t\tt.Skip("нет SPEC_PG_URL")\n\t}\n\tf := ForTest(t, url)\n\tctx := context.Background()\n` +
-      `\tids := []string{${ids.join(', ')}}\n\tfor _, id := range ids {\n\t\tx := domain.Sample${A}(${initial})\n\t\tx.ID = id\n${uniq.map(f => `\t\tx.${pascal(f)} += " " + id\n`).join('')}\t\tf.Put${A}(x)\n\t}\n` +
+      `// транзакцию — Store.Do повторяет её, обе команды проходят.\n` +
+        `func TestRetry_Deadlock(t *testing.T) {\n` +
+        `\turl := os.Getenv("SPEC_PG_URL")\n` +
+        `\tif url == "" {\n` +
+        `\t\tt.Skip("нет SPEC_PG_URL")\n` +
+        `\t}\n` +
+        `\tf := ForTest(t, url)\n` +
+        `\tctx := context.Background()\n` +
+      `\tids := []string{${ids.join(', ')}}\n` +
+        `\tfor _, id := range ids {\n` +
+        `\t\tx := domain.Sample${A}(${initial})\n` +
+        `\t\tx.ID = id\n` +
+        `${uniq.map(f => `\t\tx.${pascal(f)} += " " + id\n`).join('')}\t\tf.Put${A}(x)\n` +
+        `\t}\n` +
       `\tvar wg sync.WaitGroup\n\terrs := make(chan error, 2)\n\tfor _, order := range [][2]string{{ids[0], ids[1]}, {ids[1], ids[0]}} {\n\t\twg.Add(1)\n\t\tgo func() {\n\t\t\tdefer wg.Done()\n` +
-      `\t\t\terrs <- f.Do(ctx, func(st domain.Store) error {\n\t\t\t\tfor _, id := range order {\n\t\t\t\t\tx, err := st.${plural(A)}().Get(ctx, id)\n\t\t\t\t\tif err != nil {\n\t\t\t\t\t\treturn err\n\t\t\t\t\t}\n` +
+      `\t\t\terrs <- f.Do(ctx, func(st domain.Store) error {\n` +
+        `\t\t\t\tfor _, id := range order {\n` +
+        `\t\t\t\t\tx, err := st.${plural(A)}().Get(ctx, id)\n` +
+        `\t\t\t\t\tif err != nil {\n` +
+        `\t\t\t\t\t\treturn err\n` +
+        `\t\t\t\t\t}\n` +
       `\t\t\t\t\tif _, err := st.(*txStore).tx.Exec(ctx, "SELECT pg_sleep(0.2)"); err != nil { // вторая успевает взять свой\n\t\t\t\t\t\treturn err\n\t\t\t\t\t}\n` +
       `\t\t\t\t\tif err := st.${plural(A)}().Save(ctx, x); err != nil {\n\t\t\t\t\t\treturn err\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t\treturn nil\n\t\t\t})\n\t\t}()\n\t}\n` +
       `\twg.Wait()\n\tclose(errs)\n\tfor err := range errs {\n\t\tif err != nil {\n\t\t\tt.Fatalf("взаимная блокировка не снята повтором: %v", err)\n\t\t}\n\t}\n}\n`;

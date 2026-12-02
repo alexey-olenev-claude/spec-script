@@ -5,31 +5,86 @@ import { pascal } from './cel-go.ts';
 
 export function emitMemstore(): void {
   let s = `package domain\n\n`;
-  s += `type memData struct {\n${aggs.map(([n]) => `\t${plural(n)} map[string]*${n}`).join('\n')}\n\tEvents []${RT}.Event\n${NOTIFY ? `\tNotes  []${RT}.Notification\n\tNoteSeq int64\n` : ''}${JOURNAL ? `\tJournal []${RT}.JournalEntry\n` : ''}${NUMBERS.length ? '\tNumbers map[string]int64\n' : ''}}\n\n`;
+  s += `type memData struct {\n` +
+    `${aggs.map(([n]) => `\t${plural(n)} map[string]*${n}`).join('\n')}\n` +
+    `\tEvents []${RT}.Event\n` +
+    `${NOTIFY ? `\tNotes  []${RT}.Notification\n\tNoteSeq int64\n` : ''}${JOURNAL ? `\tJournal []${RT}.JournalEntry\n` : ''}${NUMBERS.length ? '\tNumbers map[string]int64\n' : ''}}\n\n`;
   s += `// MemStore — UnitOfWork в памяти: транзакция работает с копией и применяется только без ошибок.\ntype MemStore struct{ d memData }\n\n`;
   // системные справочники (@dictionary на enum): значения есть сразу — как строки, которые создаёт схема базы
   const seeds = aggs.filter(([, a]) => a.dictionary?.enum).flatMap(([n, a]) => a.dictionary.values.map((v: any) =>
     `\tm.d.${plural(n)}[${JSON.stringify(v.id)}] = &${n}{ID: ${JSON.stringify(v.id)}, Status: ${n}StatusActive, Title: ${JSON.stringify(v.title)}, SortOrder: ${v.sortOrder}${(a.dictionary.system ?? []).map((f: string) => `, ${pascal(f)}: ${JSON.stringify(v[f])}`).join('')}}\n`));
   s += seeds.length ? `func NewMemStore() *MemStore {\n\tm := &MemStore{d: memData{${aggs.map(([n]) => `${plural(n)}: map[string]*${n}{}`).join(', ')}}}\n${seeds.join('')}\treturn m\n}\n\n`
     : `func NewMemStore() *MemStore {\n\treturn &MemStore{d: memData{${aggs.map(([n]) => `${plural(n)}: map[string]*${n}{}`).join(', ')}}}\n}\n\n`;
-  s += `func (m *MemStore) Do(_ context.Context, fn func(Store) error) error {\n\ttx := *${RT}.Clone(&m.d)\n\tif err := fn(&memTx{&tx}); err != nil {\n\t\treturn err\n\t}\n\tm.d = tx\n\treturn nil\n}\n\n`;
+  s += `func (m *MemStore) Do(_ context.Context, fn func(Store) error) error {\n` +
+    `\ttx := *${RT}.Clone(&m.d)\n` +
+    `\tif err := fn(&memTx{&tx}); err != nil {\n` +
+    `\t\treturn err\n` +
+    `\t}\n` +
+    `\tm.d = tx\n` +
+    `\treturn nil\n` +
+    `}\n\n`;
   s += `type memTx struct{ d *memData }\n\n`;
   s += `func (t *memTx) Outbox() Outbox { return memOutbox{t.d} }\n\n`;
   s += `type memOutbox struct{ d *memData }\n\n`;
   s += `func (o memOutbox) Add(_ context.Context, events []${RT}.Event) error {\n\to.d.Events = append(o.d.Events, events...)\n\treturn nil\n}\n\n`;
   s += `// Events — события из outbox (только зафиксированные транзакции).\nfunc (m *MemStore) Events() []${RT}.Event { return m.d.Events }\n\n`;
   if (NOTIFY) s += `func (t *memTx) Notifications() Notifications { return memNotes{t.d} }\n\ntype memNotes struct{ d *memData }\n\n` +
-    `func (n memNotes) Add(_ context.Context, notes []${RT}.Notification) error {\n\tfor _, x := range notes {\n\t\tn.d.NoteSeq++\n\t\tx.ID, x.Seq, x.At = int64(len(n.d.Notes)+1), n.d.NoteSeq, time.Now().UTC()\n\t\tn.d.Notes = append(n.d.Notes, x)\n\t}\n\treturn nil\n}\n\n` +
-    `func (n memNotes) Withdraw(_ context.Context, keys []string) error {\n\tfor i := range n.d.Notes {\n\t\tif x := &n.d.Notes[i]; x.Key != "" && !x.Withdrawn && slices.Contains(keys, x.Key) {\n\t\t\tn.d.NoteSeq++\n\t\t\tx.Withdrawn, x.Seq = true, n.d.NoteSeq\n\t\t}\n\t}\n\treturn nil\n}\n\n` +
-    `func (n memNotes) After(_ context.Context, to string, after int64, limit int) ([]${RT}.Notification, error) {\n\tvar out []${RT}.Notification\n\tfor _, x := range n.d.Notes {\n\t\tif x.To == to && x.Seq > after {\n\t\t\tout = append(out, x)\n\t\t}\n\t}\n` +
+    `func (n memNotes) Add(_ context.Context, notes []${RT}.Notification) error {\n` +
+      `\tfor _, x := range notes {\n` +
+      `\t\tn.d.NoteSeq++\n` +
+      `\t\tx.ID, x.Seq, x.At = int64(len(n.d.Notes)+1), n.d.NoteSeq, time.Now().UTC()\n` +
+      `\t\tn.d.Notes = append(n.d.Notes, x)\n` +
+      `\t}\n` +
+      `\treturn nil\n` +
+      `}\n\n` +
+    `func (n memNotes) Withdraw(_ context.Context, keys []string) error {\n` +
+      `\tfor i := range n.d.Notes {\n` +
+      `\t\tif x := &n.d.Notes[i]; x.Key != "" && !x.Withdrawn && slices.Contains(keys, x.Key) {\n` +
+      `\t\t\tn.d.NoteSeq++\n` +
+      `\t\t\tx.Withdrawn, x.Seq = true, n.d.NoteSeq\n` +
+      `\t\t}\n` +
+      `\t}\n` +
+      `\treturn nil\n` +
+      `}\n\n` +
+    `func (n memNotes) After(_ context.Context, to string, after int64, limit int) ([]${RT}.Notification, error) {\n` +
+      `\tvar out []${RT}.Notification\n` +
+      `\tfor _, x := range n.d.Notes {\n` +
+      `\t\tif x.To == to && x.Seq > after {\n` +
+      `\t\t\tout = append(out, x)\n` +
+      `\t\t}\n` +
+      `\t}\n` +
     `\tslices.SortFunc(out, func(a, b ${RT}.Notification) int { return cmp.Compare(a.Seq, b.Seq) })\n\tif len(out) > limit {\n\t\tout = out[:limit]\n\t}\n\treturn out, nil\n}\n\n` +
     `// Notifications — все уведомления в порядке записи (только зафиксированные транзакции).\nfunc (m *MemStore) Notifications() []${RT}.Notification { return m.d.Notes }\n\n`;
   if (NUMBERS.length) s += `func (t *memTx) Numbers() Numbers { return memNumbers{t.d} }\n\ntype memNumbers struct{ d *memData }\n\n` +
-    `func (n memNumbers) Next(_ context.Context, key, template string) (string, error) {\n\tif n.d.Numbers == nil {\n\t\tn.d.Numbers = map[string]int64{}\n\t}\n\tn.d.Numbers[key]++\n\treturn ${RT}.FormatNumber(template, n.d.Numbers[key], time.Now()), nil\n}\n\n`;
-  if (NUMBERS.length) s += `// SeedNumber: последний выданный номер поля (для тестов: номера из given уже заняты).\nfunc (m *MemStore) SeedNumber(key string, n int64) {\n\tif m.d.Numbers == nil {\n\t\tm.d.Numbers = map[string]int64{}\n\t}\n\tm.d.Numbers[key] = n\n}\n\n`;
+    `func (n memNumbers) Next(_ context.Context, key, template string) (string, error) {\n` +
+      `\tif n.d.Numbers == nil {\n` +
+      `\t\tn.d.Numbers = map[string]int64{}\n` +
+      `\t}\n` +
+      `\tn.d.Numbers[key]++\n` +
+      `\treturn ${RT}.FormatNumber(template, n.d.Numbers[key], time.Now()), nil\n` +
+      `}\n\n`;
+  if (NUMBERS.length) s += `// SeedNumber: последний выданный номер поля (для тестов: номера из given уже заняты).\n` +
+    `func (m *MemStore) SeedNumber(key string, n int64) {\n` +
+    `\tif m.d.Numbers == nil {\n` +
+    `\t\tm.d.Numbers = map[string]int64{}\n` +
+    `\t}\n` +
+    `\tm.d.Numbers[key] = n\n` +
+    `}\n\n`;
   if (JOURNAL) s += `func (t *memTx) Journal() Journal { return memJournal{t.d} }\n\ntype memJournal struct{ d *memData }\n\n` +
-    `func (j memJournal) Add(_ context.Context, e ${RT}.JournalEntry) error {\n\te.ID, e.At = int64(len(j.d.Journal)+1), time.Now().UTC()\n\tj.d.Journal = append(j.d.Journal, e)\n\treturn nil\n}\n\n` +
-    `func (j memJournal) After(_ context.Context, after int64, limit int) ([]${RT}.JournalEntry, error) {\n\tvar out []${RT}.JournalEntry\n\tfor _, e := range j.d.Journal {\n\t\tif e.ID > after && (limit <= 0 || len(out) < limit) {\n\t\t\tout = append(out, e)\n\t\t}\n\t}\n\treturn out, nil\n}\n\n` +
+    `func (j memJournal) Add(_ context.Context, e ${RT}.JournalEntry) error {\n` +
+      `\te.ID, e.At = int64(len(j.d.Journal)+1), time.Now().UTC()\n` +
+      `\tj.d.Journal = append(j.d.Journal, e)\n` +
+      `\treturn nil\n` +
+      `}\n\n` +
+    `func (j memJournal) After(_ context.Context, after int64, limit int) ([]${RT}.JournalEntry, error) {\n` +
+      `\tvar out []${RT}.JournalEntry\n` +
+      `\tfor _, e := range j.d.Journal {\n` +
+      `\t\tif e.ID > after && (limit <= 0 || len(out) < limit) {\n` +
+      `\t\t\tout = append(out, e)\n` +
+      `\t\t}\n` +
+      `\t}\n` +
+      `\treturn out, nil\n` +
+      `}\n\n` +
     `// Journal — журнал действий в порядке записи (только зафиксированные транзакции).\nfunc (m *MemStore) Journal() []${RT}.JournalEntry { return m.d.Journal }\n\n`;
   for (const [n] of aggs) {
     s += `func (t *memTx) ${plural(n)}() ${n}Repo { return mem${n}Repo{t.d.${plural(n)}} }\n\n`;
@@ -38,8 +93,26 @@ export function emitMemstore(): void {
     s += `func (r mem${n}Repo) Get(_ context.Context, id string) (*${n}, error) {\n\tx, ok := r.m[id]\n\tif !ok {\n\t\treturn nil, ${RT}.ErrNotFound\n\t}\n\treturn ${RT}.Clone(x), nil\n}\n\n`;
     const uq = ir.aggregates[n].unique ?? [], ub = ir.aggregates[n].uniqueBy ?? [];
     const uqCheck = uq.length || ub.length ? `\tif err := r.unique(x); err != nil {\n\t\treturn err\n\t}\n` : '';
-    s += `// Save записывает, только если версия не менялась с чтения, и увеличивает её.\nfunc (r mem${n}Repo) Save(_ context.Context, x *${n}) error {\n\tcur, ok := r.m[x.ID]\n\tif !ok {\n\t\treturn ${RT}.ErrNotFound\n\t}\n\tif cur.Version != x.Version {\n\t\treturn ${RT}.ErrConflict\n\t}\n${uqCheck}\tx.Version++\n\tr.m[x.ID] = ${RT}.Clone(x)\n\treturn nil\n}\n\n`;
-    s += `func (r mem${n}Repo) Create(_ context.Context, x *${n}) error {\n\tif _, ok := r.m[x.ID]; ok {\n\t\treturn ${RT}.ErrAlreadyExists\n\t}\n${uqCheck}\tr.m[x.ID] = ${RT}.Clone(x)\n\treturn nil\n}\n\n`;
+    s += `// Save записывает, только если версия не менялась с чтения, и увеличивает её.\n` +
+      `func (r mem${n}Repo) Save(_ context.Context, x *${n}) error {\n` +
+      `\tcur, ok := r.m[x.ID]\n` +
+      `\tif !ok {\n` +
+      `\t\treturn ${RT}.ErrNotFound\n` +
+      `\t}\n` +
+      `\tif cur.Version != x.Version {\n` +
+      `\t\treturn ${RT}.ErrConflict\n` +
+      `\t}\n` +
+      `${uqCheck}\tx.Version++\n` +
+      `\tr.m[x.ID] = ${RT}.Clone(x)\n` +
+      `\treturn nil\n` +
+      `}\n\n`;
+    s += `func (r mem${n}Repo) Create(_ context.Context, x *${n}) error {\n` +
+      `\tif _, ok := r.m[x.ID]; ok {\n` +
+      `\t\treturn ${RT}.ErrAlreadyExists\n` +
+      `\t}\n` +
+      `${uqCheck}\tr.m[x.ID] = ${RT}.Clone(x)\n` +
+      `\treturn nil\n` +
+      `}\n\n`;
     if (uq.length || ub.length) {
       // @unique, @uniqueBy — как уникальный индекс в Postgres: среди остальных агрегатов вида значение не повторяется
       s += `func (r mem${n}Repo) unique(x *${n}) error {\n\tfor id, o := range r.m {\n\t\tif id == x.ID {\n\t\t\tcontinue\n\t\t}\n`;
@@ -62,10 +135,24 @@ export function emitMemstore(): void {
       s += `// ${vn}: в памяти — все (фильтр и порядок — в Service).\nfunc (r mem${n}Repo) ${vn}(_ context.Context, _ ${vn}Input) ([]*${n}, error) {\n\treturn r.all(), nil\n}\n\n`;
     for (const f of backFields(n)) {
       const list = ir.aggregates[n].fields[f].type === 'list';
-      s += `func (r mem${n}Repo) By${pascal(f)}(_ context.Context, id string) ([]${n}, error) {\n\tout := []${n}{}\n\tfor _, x := range r.all() {\n\t\tif ${list ? `slices.Contains(x.${pascal(f)}, id)` : `x.${pascal(f)} == id`} {\n\t\t\tout = append(out, *x)\n\t\t}\n\t}\n\treturn out, nil\n}\n\n`;
+      s += `func (r mem${n}Repo) By${pascal(f)}(_ context.Context, id string) ([]${n}, error) {\n` +
+        `\tout := []${n}{}\n` +
+        `\tfor _, x := range r.all() {\n` +
+        `\t\tif ${list ? `slices.Contains(x.${pascal(f)}, id)` : `x.${pascal(f)} == id`} {\n` +
+        `\t\t\tout = append(out, *x)\n` +
+        `\t\t}\n` +
+        `\t}\n` +
+        `\treturn out, nil\n` +
+        `}\n\n`;
     }
     if (ir.aggregates[n].views || backFields(n).length)
-      s += `func (r mem${n}Repo) all() []*${n} {\n\tout := make([]*${n}, 0, len(r.m))\n\tfor _, id := range slices.Sorted(maps.Keys(r.m)) {\n\t\tout = append(out, ${RT}.Clone(r.m[id]))\n\t}\n\treturn out\n}\n\n`;
+      s += `func (r mem${n}Repo) all() []*${n} {\n` +
+        `\tout := make([]*${n}, 0, len(r.m))\n` +
+        `\tfor _, id := range slices.Sorted(maps.Keys(r.m)) {\n` +
+        `\t\tout = append(out, ${RT}.Clone(r.m[id]))\n` +
+        `\t}\n` +
+        `\treturn out\n` +
+        `}\n\n`;
     s += `// Put${n} кладёт агрегат напрямую (для тестов). ${n} читает его обратно.\nfunc (m *MemStore) Put${n}(x *${n}) { m.d.${plural(n)}[x.ID] = ${RT}.Clone(x) }\n\n`;
     s += `func (m *MemStore) ${n}(id string) *${n} { return m.d.${plural(n)}[id] }\n\n`;
   }

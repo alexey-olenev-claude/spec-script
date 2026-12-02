@@ -85,7 +85,11 @@ let dto = `package api\n\n`;
 
 for (const [name, fields] of Object.entries<any>(ir.types)) {
   dto += `type ${view(name)} struct {\n${Object.entries<any>(fields).map(([n, f]) => `\t${pascal(n)} ${viewType(f)} ${tag(n)}`).join('\n')}\n}\n\n`;
-  dto += `func ${viewFn(name)}(x domain.${name}) ${view(name)} {\n\treturn ${view(name)}{\n${Object.entries<any>(fields).map(([n, f]) => `\t\t${pascal(n)}: ${toView(f, `x.${pascal(n)}`)},`).join('\n')}\n\t}\n}\n\n`;
+  dto += `func ${viewFn(name)}(x domain.${name}) ${view(name)} {\n` +
+    `\treturn ${view(name)}{\n` +
+    `${Object.entries<any>(fields).map(([n, f]) => `\t\t${pascal(n)}: ${toView(f, `x.${pascal(n)}`)},`).join('\n')}\n` +
+    `\t}\n` +
+    `}\n\n`;
 }
 
 for (const [name, a] of Object.entries<any>(ir.aggregates)) {
@@ -178,7 +182,10 @@ for (const r of routes.views) {
     dto += `\t${tmp}, err := q.${getter}(${q(n)})\n\tif err != nil {\n\t\treturn in, err\n\t}\n`;
     if (f.optional && f.type === 'enum') dto += `\tif ${tmp} != nil {\n\t\tv := domain.${goEnum(ir, f.enum)}(*${tmp})\n\t\tin.${P} = &v\n\t}\n`;
     else if (f.optional) dto += `\tin.${P} = ${tmp}\n`;
-    else dto += `\tif ${tmp} == nil {\n\t\treturn in, &specrt.InputError{Field: ${q(n)}, Detail: "обязательный параметр"}\n\t}\n\tin.${P} = ${f.type === 'enum' ? `domain.${goEnum(ir, f.enum)}(*${tmp})` : `*${tmp}`}\n`;
+    else dto += `\tif ${tmp} == nil {\n` +
+      `\t\treturn in, &specrt.InputError{Field: ${q(n)}, Detail: "обязательный параметр"}\n` +
+      `\t}\n` +
+      `\tin.${P} = ${f.type === 'enum' ? `domain.${goEnum(ir, f.enum)}(*${tmp})` : `*${tmp}`}\n`;
     if (f.type === 'utcDateTime') dto += f.optional
       ? `\tif in.${P} != nil {\n\t\tm, err := specrt.ParseMoment(${q(n)}, *in.${P})\n\t\tif err != nil {\n\t\t\treturn in, err\n\t\t}\n\t\tin.${P} = &m\n\t}\n`
       : `\tif in.${P}, err = specrt.ParseMoment(${q(n)}, in.${P}); err != nil {\n\t\treturn in, err\n\t}\n`;
@@ -191,10 +198,25 @@ for (const r of routes.views) {
 
 if (NOTIFY) {
   if (Object.values(routes.bases).includes(NOTES_PATH)) throw new Error(`HTTP: маршрут ${NOTES_PATH} занят уведомлениями (@notify) — агрегат с таким именем не поддержан`);
-  dto += `// NotificationView — уведомление участнику (@notify).\ntype NotificationView struct {\n\tID int64 ${tag('id')} // постоянный номер уведомления\n\tSeq int64 ${tag('seq')} // курсор: растёт при записи и при снятии\n` +
-    `\tEvent string ${tag('event')}\n\tText string ${tag('text')}\n\tLink string ${tag('link')}\n\tKey string ${tag('key')}\n${NOTE_CLASS ? `\tClass string ${tag('class')} // класс уведомления (@notify class)\n` : ''}\tWithdrawn bool ${tag('withdrawn')} // снято (@unnotify): убрать у получателя\n\tAt string ${tag('at')}\n}\n\n` +
-    `// NotificationList — ответ GET ${NOTES_PATH}: уведомления по возрастанию курсора; Cursor — значение after для следующего запроса.\ntype NotificationList struct {\n\tItems []NotificationView ${tag('items')}\n\tCursor int64 ${tag('cursor')}\n}\n\n` +
-    `func notificationView(x specrt.Notification) NotificationView {\n\treturn NotificationView{ID: x.ID, Seq: x.Seq, Event: x.Event, Text: x.Text, Link: x.Link, Key: x.Key, ${NOTE_CLASS ? 'Class: x.Class, ' : ''}Withdrawn: x.Withdrawn, At: x.At.UTC().Format("2006-01-02T15:04:05Z07:00")}\n}\n\n`;
+  dto += `// NotificationView — уведомление участнику (@notify).\n` +
+    `type NotificationView struct {\n` +
+    `\tID int64 ${tag('id')} // постоянный номер уведомления\n` +
+    `\tSeq int64 ${tag('seq')} // курсор: растёт при записи и при снятии\n` +
+    `\tEvent string ${tag('event')}\n` +
+      `\tText string ${tag('text')}\n` +
+      `\tLink string ${tag('link')}\n` +
+      `\tKey string ${tag('key')}\n` +
+      `${NOTE_CLASS ? `\tClass string ${tag('class')} // класс уведомления (@notify class)\n` : ''}\tWithdrawn bool ${tag('withdrawn')} // снято (@unnotify): убрать у получателя\n` +
+      `\tAt string ${tag('at')}\n` +
+      `}\n\n` +
+    `// NotificationList — ответ GET ${NOTES_PATH}: уведомления по возрастанию курсора; Cursor — значение after для следующего запроса.\n` +
+      `type NotificationList struct {\n` +
+      `\tItems []NotificationView ${tag('items')}\n` +
+      `\tCursor int64 ${tag('cursor')}\n` +
+      `}\n\n` +
+    `func notificationView(x specrt.Notification) NotificationView {\n` +
+      `\treturn NotificationView{ID: x.ID, Seq: x.Seq, Event: x.Event, Text: x.Text, Link: x.Link, Key: x.Key, ${NOTE_CLASS ? 'Class: x.Class, ' : ''}Withdrawn: x.Withdrawn, At: x.At.UTC().Format("2006-01-02T15:04:05Z07:00")}\n` +
+      `}\n\n`;
 }
 
 // ---------- маршруты ----------
@@ -239,7 +261,12 @@ func (c config) who(r *http.Request, allowed ...domain.Role) (domain.Actor, erro
 }
 
 `;
-h += `// New — HTTP API сервиса отдельным обработчиком (маршруты — как в Routes).\nfunc New(svc *domain.Service, opts ...Option) http.Handler {\n\tmux := http.NewServeMux()\n\tRoutes(mux, svc, opts...)\n\treturn mux\n}\n\n`;
+h += `// New — HTTP API сервиса отдельным обработчиком (маршруты — как в Routes).\n` +
+  `func New(svc *domain.Service, opts ...Option) http.Handler {\n` +
+  `\tmux := http.NewServeMux()\n` +
+  `\tRoutes(mux, svc, opts...)\n` +
+  `\treturn mux\n` +
+  `}\n\n`;
 h += `// Routes регистрирует маршруты API в mux проекта — точные шаблоны (метод + путь), рядом с маршрутами impl/ и экранами:\n//\n//\tGET  /openapi.json\n` +
   Object.entries(routes.bases).filter(([a]) => !ir.aggregates[a].read?.none).map(([, b]) => `//\tGET  ${b}/{id}`).join('\n') + '\n' +
   routes.views.map(r => `//\tGET  ${r.path}`).join('\n') + (routes.views.length ? '\n' : '') +
@@ -268,10 +295,15 @@ if (NOTIFY) h += `// listNotifications: GET ${NOTES_PATH}?after=<курсор>&l
 const W = ALLOWED ? 'r, svc, actor, ' : '';
 for (const agg of Object.keys(routes.bases)) {
   h += ALLOWED
-    ? `// write${agg} — представление с версией в ETag и командами, доступными участнику (allowed).\nfunc write${agg}(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.${agg}) {\n` +
+    ? `// write${agg} — представление с версией в ETag и командами, доступными участнику (allowed).\n` +
+      `func write${agg}(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.${agg}) {\n` +
       `\tal, err := svc.Allowed${agg}(r.Context(), actor, x)\n\tif err != nil {\n\t\tspecrt.WriteError(w, err)\n\t\treturn\n\t}\n` +
       `\tv := ${viewFn(agg)}(x)\n\tv.Allowed = al[0]\n\tw.Header().Set("ETag", specrt.ETag(x.Version))\n\tspecrt.WriteJSON(w, code, v)\n}\n\n`
-    : `// write${agg} — представление с версией в ETag.\nfunc write${agg}(w http.ResponseWriter, code int, x *domain.${agg}) {\n\tw.Header().Set("ETag", specrt.ETag(x.Version))\n\tspecrt.WriteJSON(w, code, ${viewFn(agg)}(x))\n}\n\n`;
+    : `// write${agg} — представление с версией в ETag.\n` +
+      `func write${agg}(w http.ResponseWriter, code int, x *domain.${agg}) {\n` +
+      `\tw.Header().Set("ETag", specrt.ETag(x.Version))\n` +
+      `\tspecrt.WriteJSON(w, code, ${viewFn(agg)}(x))\n` +
+      `}\n\n`;
   if (readable(agg))
     h += `// get${agg}: GET ${routes.bases[agg]}/{id} -> Read${agg}: правило чтения модели; чужой — 404, роль не та — 403.\n` +
       `func get${agg}(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +

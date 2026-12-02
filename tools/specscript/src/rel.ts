@@ -359,7 +359,11 @@ export function buildRel(ir: any, profile: Profile): Rel {
     const unique = (a.unique ?? []).filter((u: any) => !inPart(u.field)).map((u: any) => ({ columns: [byField(u.field)], error: u.error }));
     for (const u of (a.unique ?? []).filter((u: any) => inPart(u.field))) { const p = inPart(u.field)!; (p.unique ??= []).push({ columns: [p.columns.find(c => c.path[0] === u.field)!.name], error: u.error }); }
     if (st.comments && x) for (const c of cols) if (c.path.length && !c.comment) c.comment = about(`${agg}.${c.path.join('.')}`, c.path.join('.'));
-    tables.push({ name: x?.name ?? tableOf(agg), ...(st.comments ? { comment: o.comment ?? about(agg, agg) } : {}), aggregate: agg, role: 'root', ...(plainKey(agg) ? {} : { id: keySpec(agg) }), columns: cols, indexes, ...(unique.length ? { unique } : {}), ...(a.noDelete ? { noDelete: true as const } : {}) });
+    tables.push({
+      name: x?.name ?? tableOf(agg), ...(st.comments ? { comment: o.comment ?? about(agg, agg) } : {}), aggregate: agg, role: 'root',
+      ...(plainKey(agg) ? {} : { id: keySpec(agg) }), columns: cols, indexes,
+      ...(unique.length ? { unique } : {}), ...(a.noDelete ? { noDelete: true as const } : {}),
+    });
 
     tables.push(...partTables);
     // членство: поля-списки — в паре таблиц «член + роли», а не по таблице на поле
@@ -519,8 +523,20 @@ export function buildRel(ir: any, profile: Profile): Rel {
     if (clash.length) throw new Error(`storage/${f}: таблица ${clash.join(', ')} — из модели или служебная: SQL-дополнения её не создают (только дополняют)`);
     if (text) sql[f] = text;
   }
-  return { tables, ...(st.schema ? { schema: st.schema } : {}), ...(st.audit ? { audit: true as const } : {}), ...(st.versionColumn ? { versionColumn: st.versionColumn } : {}),
-    ...(Object.keys(nm).length ? { naming: nm } : {}), ...(KEYS ? { keys: 'bigint' as const } : {}), ...(st.onDelete ? { onDelete: st.onDelete } : {}), ...(Object.keys(sql).length ? { sql } : {}), ...(notifications && notesT !== 'notifications' ? { notificationsTable: notesT } : {}), ...(notifications ? { notifications: true as const } : {}), ...(notifications && cls ? { notificationClass: true as const } : {}), ...(profile.journal ? { journal: true as const } : {}) };
+  return {
+    tables,
+    ...(st.schema ? { schema: st.schema } : {}),
+    ...(st.audit ? { audit: true as const } : {}),
+    ...(st.versionColumn ? { versionColumn: st.versionColumn } : {}),
+    ...(Object.keys(nm).length ? { naming: nm } : {}),
+    ...(KEYS ? { keys: 'bigint' as const } : {}),
+    ...(st.onDelete ? { onDelete: st.onDelete } : {}),
+    ...(Object.keys(sql).length ? { sql } : {}),
+    ...(notifications && notesT !== 'notifications' ? { notificationsTable: notesT } : {}),
+    ...(notifications ? { notifications: true as const } : {}),
+    ...(notifications && cls ? { notificationClass: true as const } : {}),
+    ...(profile.journal ? { journal: true as const } : {}),
+  };
 }
 
 // каталог Go-кода проекта (profile.yaml: project.goDir, по умолчанию go) и путь внутри него

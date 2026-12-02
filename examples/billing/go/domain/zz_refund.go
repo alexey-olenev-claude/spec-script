@@ -94,7 +94,7 @@ func (s *Service) ReadRefund(ctx context.Context, actor Actor, id string) (*Refu
 	var x *Refund
 	err := s.uow.Do(ctx, func(st Store) error {
 		var err error
-		if x, err = st.Refunds().Get(ctx, id); err != nil {
+		if x, err = st.Refunds().Peek(ctx, id); err != nil {
 			return err
 		}
 		return nil

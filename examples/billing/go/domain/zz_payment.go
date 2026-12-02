@@ -145,7 +145,7 @@ func (s *Service) ReadPayment(ctx context.Context, actor Actor, id string) (*Pay
 	var x *Payment
 	err := s.uow.Do(ctx, func(st Store) error {
 		var err error
-		if x, err = st.Payments().Get(ctx, id); err != nil {
+		if x, err = st.Payments().Peek(ctx, id); err != nil {
 			return err
 		}
 		return nil

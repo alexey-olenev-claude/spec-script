@@ -49,6 +49,8 @@ func (t *memTx) Invoices() InvoiceRepo { return memInvoiceRepo{t.d.Invoices} }
 
 type memInvoiceRepo struct{ m map[string]*Invoice }
 
+func (r memInvoiceRepo) Peek(ctx context.Context, id string) (*Invoice, error) { return r.Get(ctx, id) }
+
 func (r memInvoiceRepo) Get(_ context.Context, id string) (*Invoice, error) {
 	x, ok := r.m[id]
 	if !ok {
@@ -88,6 +90,8 @@ func (t *memTx) Payments() PaymentRepo { return memPaymentRepo{t.d.Payments} }
 
 type memPaymentRepo struct{ m map[string]*Payment }
 
+func (r memPaymentRepo) Peek(ctx context.Context, id string) (*Payment, error) { return r.Get(ctx, id) }
+
 func (r memPaymentRepo) Get(_ context.Context, id string) (*Payment, error) {
 	x, ok := r.m[id]
 	if !ok {
@@ -126,6 +130,8 @@ func (m *MemStore) Payment(id string) *Payment { return m.d.Payments[id] }
 func (t *memTx) Refunds() RefundRepo { return memRefundRepo{t.d.Refunds} }
 
 type memRefundRepo struct{ m map[string]*Refund }
+
+func (r memRefundRepo) Peek(ctx context.Context, id string) (*Refund, error) { return r.Get(ctx, id) }
 
 func (r memRefundRepo) Get(_ context.Context, id string) (*Refund, error) {
 	x, ok := r.m[id]

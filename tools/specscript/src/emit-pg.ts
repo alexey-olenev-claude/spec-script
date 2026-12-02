@@ -233,7 +233,10 @@ if (KEYS) {
     '';
 }
 if (HAS_KEYS) st += `// badKey — id не того вида, что ключ (не число, не UUID): строки с таким id нет.\nfunc badKey(err error) bool {\n\tvar pe *pgconn.PgError\n\treturn errors.As(err, &pe) && pe.Code == "22P02"\n}\n\n`;
-st += `func (s *Store) Do(ctx context.Context, fn func(domain.Store) error) ${KEYS ? '(err error)' : 'error'} {\n${KEYS ? '\tdefer specrt.Recover(&err) // сбой выдачи id\n' : ''}\ttx, err := s.db.Begin(ctx)\n\tif err != nil {\n\t\treturn err\n\t}\n\tdefer tx.Rollback(ctx)\n\tif err := fn(&txStore{tx: tx}); err != nil {\n\t\treturn err\n\t}\n\treturn tx.Commit(ctx)\n}\n\n`;
+st += `// Do — транзакция; взаимная блокировка или конфликт сериализации — повтор целиком (specrt.RetryAttempts раз).\n` +
+  `func (s *Store) Do(ctx context.Context, fn func(domain.Store) error) error {\n\tfor attempt := 1; ; attempt++ {\n\t\terr := s.do(ctx, fn)\n` +
+  `\t\tif attempt >= specrt.RetryAttempts || !specrt.Retryable(err) {\n\t\t\treturn err\n\t\t}\n\t\tif err := specrt.RetryPause(ctx); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n}\n\n`;
+st += `func (s *Store) do(ctx context.Context, fn func(domain.Store) error) ${KEYS ? '(err error)' : 'error'} {\n${KEYS ? '\tdefer specrt.Recover(&err) // сбой выдачи id\n' : ''}\ttx, err := s.db.Begin(ctx)\n\tif err != nil {\n\t\treturn err\n\t}\n\tdefer tx.Rollback(ctx)\n\tif err := fn(&txStore{tx: tx}); err != nil {\n\t\treturn err\n\t}\n\treturn tx.Commit(ctx)\n}\n\n`;
 st += `// txStore — репозитории внутри транзакции.\ntype txStore struct{ tx pgx.Tx }\n\n`;
 st += `func (t *txStore) Outbox() domain.Outbox { return outbox{t.tx} }\n\n`;
 for (const t of roots) {
@@ -241,7 +244,7 @@ for (const t of roots) {
   const nonId = mapped(t).filter(c => c.path.join('.') !== 'id' || c.default !== undefined);
   st += `func (t *txStore) ${plural(A)}() domain.${A}Repo { return ${R}{t} }\n\ntype ${R} struct{ t *txStore }\n\n`;
   // Get — для команды: строка блокируется до конца транзакции; load без блокировки — для представлений
-  if (ir.workCalendar === A) st += `// Peek — без блокировки: производственный календарь читают все команды с рабочими днями.\nfunc (r ${R}) Peek(ctx context.Context, id string) (*domain.${A}, error) {\n\treturn r.load(ctx, id, false)\n}\n\n`;
+  st += `// Peek — без блокировки: чтение (API, представления, связанные агрегаты для правил).\nfunc (r ${R}) Peek(ctx context.Context, id string) (*domain.${A}, error) {\n\treturn r.load(ctx, id, false)\n}\n\n`;
   st += `func (r ${R}) Get(ctx context.Context, id string) (*domain.${A}, error) {\n\treturn r.load(ctx, id, true)\n}\n\n`;
   st += `func (r ${R}) load(ctx context.Context, id string, lock bool) (*domain.${A}, error) {\n\tvar x ${A}Row\n`;
   st += `\tquery := ${q(`SELECT ${selCols(t).join(', ')} FROM ${t.name} WHERE ${keyWhere(t, 1)}`)}\n\tif lock {\n\t\tquery += " FOR UPDATE"\n\t}\n`;
@@ -453,6 +456,26 @@ for (const t of roots) for (const u of ir.aggregates[t.aggregate].unique ?? []) 
     `\tif ok != 1 || taken != 1 {\n\t\tt.Fatalf("успешно %d, ${u.error} %d — ожидалось 1 и 1", ok, taken)\n\t}\n}\n\n`;
 }
 const goFiles: Record<string, string> = { 'zz_rows.go': rows, 'zz_store.go': st, 'zz_testing.go': fx, 'zz_migrations.go': mg };
+{
+  // агрегат для проверки: первый корень, у которого образец создаётся без связей с другими (на первом — достаточно)
+  const strOK = (a: any) => (a.unique ?? []).every((u: any) => a.fields[u.field]?.type === 'string' && !a.fields[u.field].optional)
+    && (a.uniqueBy ?? []).every((u: any) => u.fields.some((f: string) => a.fields[f]?.type === 'string' && !a.fields[f].optional));
+  const t = roots.find(r => !ir.aggregates[r.aggregate].dictionary?.enum && strOK(ir.aggregates[r.aggregate]));
+  if (t) {
+    const A = t.aggregate, a = ir.aggregates[A], initial = `domain.${goEnum(ir, a.fields[a.stateField].enum)}${a.initial}`;
+    const ids = keyOf(t).sql === 'bigint' ? ['"903"', '"904"'] : keyOf(t).sql === 'uuid' ? ['"00000000-0000-7000-8000-000000000903"', '"00000000-0000-7000-8000-000000000904"'] : ['"r-1"', '"r-2"'];
+    const uniq = [...new Set<string>([...(a.unique ?? []).map((u: any) => u.field), ...(a.uniqueBy ?? []).flatMap((u: any) => u.fields)])].filter(f => a.fields[f]?.type === 'string' && !a.fields[f].optional);
+    goFiles['zz_retry_test.go'] = `package pg\n\nimport (\n\t"context"\n\t"os"\n\t"sync"\n\t"testing"\n\n\t"${MOD}/domain"\n)\n\n` +
+      `// Две команды меняют два агрегата в разном порядке (FOR UPDATE): Postgres находит взаимную блокировку и обрывает одну\n` +
+      `// транзакцию — Store.Do повторяет её, обе команды проходят.\nfunc TestRetry_Deadlock(t *testing.T) {\n\turl := os.Getenv("SPEC_PG_URL")\n\tif url == "" {\n\t\tt.Skip("нет SPEC_PG_URL")\n\t}\n\tf := ForTest(t, url)\n\tctx := context.Background()\n` +
+      `\tids := []string{${ids.join(', ')}}\n\tfor _, id := range ids {\n\t\tx := domain.Sample${A}(${initial})\n\t\tx.ID = id\n${uniq.map(f => `\t\tx.${pascal(f)} += " " + id\n`).join('')}\t\tf.Put${A}(x)\n\t}\n` +
+      `\tvar wg sync.WaitGroup\n\terrs := make(chan error, 2)\n\tfor _, order := range [][2]string{{ids[0], ids[1]}, {ids[1], ids[0]}} {\n\t\twg.Add(1)\n\t\tgo func() {\n\t\t\tdefer wg.Done()\n` +
+      `\t\t\terrs <- f.Do(ctx, func(st domain.Store) error {\n\t\t\t\tfor _, id := range order {\n\t\t\t\t\tx, err := st.${plural(A)}().Get(ctx, id)\n\t\t\t\t\tif err != nil {\n\t\t\t\t\t\treturn err\n\t\t\t\t\t}\n` +
+      `\t\t\t\t\tif _, err := st.(*txStore).tx.Exec(ctx, "SELECT pg_sleep(0.2)"); err != nil { // вторая успевает взять свой\n\t\t\t\t\t\treturn err\n\t\t\t\t\t}\n` +
+      `\t\t\t\t\tif err := st.${plural(A)}().Save(ctx, x); err != nil {\n\t\t\t\t\t\treturn err\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t\treturn nil\n\t\t\t})\n\t\t}()\n\t}\n` +
+      `\twg.Wait()\n\tclose(errs)\n\tfor err := range errs {\n\t\tif err != nil {\n\t\t\tt.Fatalf("взаимная блокировка не снята повтором: %v", err)\n\t\t}\n\t}\n}\n`;
+  }
+}
 if (ut) goFiles['zz_unique_test.go'] = `package pg\n\nimport (\n\t"context"\n\t"errors"\n\t"os"\n\t"testing"\n\n\t"${MOD}/domain"\n)\n\n` + ut;
 // импорты без использования (модель без агрегатов, без дат) убираются: Go их не допускает
 function pruneImports(src: string): string {

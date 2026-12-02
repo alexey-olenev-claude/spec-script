@@ -79,7 +79,7 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
 {
   let s = `package domain\n\n`;
   for (const [name, a] of aggs) {
-    s += `type ${name}Repo interface {\n\tGet(ctx context.Context, id string) (*${name}, error)\n${ir.workCalendar === name ? `\t// Peek — как Get, но без блокировки (производственный календарь читают все команды с рабочими днями).\n\tPeek(ctx context.Context, id string) (*${name}, error)\n` : ''}\tSave(ctx context.Context, x *${name}) error\n\tCreate(ctx context.Context, x *${name}) error\n`;
+    s += `type ${name}Repo interface {\n\t// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)\n\tGet(ctx context.Context, id string) (*${name}, error)\n\t// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)\n\tPeek(ctx context.Context, id string) (*${name}, error)\n\tSave(ctx context.Context, x *${name}) error\n\tCreate(ctx context.Context, x *${name}) error\n`;
     for (const f of backFields(name))
       s += `\t// By${pascal(f)} — агрегаты, у которых ${f} ${a.fields[f].type === 'list' ? 'содержит' : '='} id (@hasMany; только чтение).\n\tBy${pascal(f)}(ctx context.Context, id string) ([]${name}, error)\n`;
     for (const vn of Object.keys(a.views ?? {}))
@@ -122,7 +122,7 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
     `// now — время команды: момент строкой домена (UTC, до секунды).\nfunc (s *Service) now() string {\n\tif s.clock != nil {\n\t\treturn ${RT}.Moment(s.clock())\n\t}\n\treturn ${RT}.Moment(time.Now())\n}\n\n`;
   s += `func NewService(uow UnitOfWork, ids ${RT}.IDs, fx Effects) *Service {\n\treturn &Service{uow: uow, ids: ids, fx: fx}\n}\n`;
   for (const [n] of aggs)
-    s += `\n// Get${n} читает агрегат (для API).\nfunc (s *Service) Get${n}(ctx context.Context, id string) (*${n}, error) {\n\tvar x *${n}\n\terr := s.uow.Do(ctx, func(st Store) error {\n\t\tvar err error\n\t\tx, err = st.${plural(n)}().Get(ctx, id)\n\t\treturn err\n\t})\n\treturn x, err\n}\n`;
+    s += `\n// Get${n} читает агрегат (для API).\nfunc (s *Service) Get${n}(ctx context.Context, id string) (*${n}, error) {\n\tvar x *${n}\n\terr := s.uow.Do(ctx, func(st Store) error {\n\t\tvar err error\n\t\tx, err = st.${plural(n)}().Peek(ctx, id)\n\t\treturn err\n\t})\n\treturn x, err\n}\n`;
   files['domain/zz_ports.go'] = s;
 }
 
@@ -208,7 +208,7 @@ for (const [name, a] of aggs) {
     if (F) s += `func (s *Service) ${cn}(ctx context.Context, actor Actor, in ${cn}Input) (${RT}.Outcome, error) {\n` +
       `\tvar res ${RT}.Outcome\n\terr := s.uow.Do(ctx, func(st Store) error {\n` +
       `\t\tout, err := s.${goName(lower(cn))}(ctx, st, actor, in)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
-      (JOURNAL ? `\t\tx, err := ${repo(name)}.Get(ctx, out.Created[0].ID)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` + jAdd('nil') : '') +
+      (JOURNAL ? `\t\tx, err := ${repo(name)}.Peek(ctx, out.Created[0].ID)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` + jAdd('nil') : '') +
       `\t\tres = *out\n${NOTIFY_CALL}\t\treturn st.Outbox().Add(ctx, out.Events)\n\t})\n${jRefused('""')}\treturn res, err\n}\n\n`;
     else s += `func (s *Service) ${cn}(ctx context.Context, actor Actor, id string, in ${cn}Input, opts ...${RT}.CallOpt) (${RT}.Outcome, error) {\n` +
       `\tvar res ${RT}.Outcome\n` +
@@ -267,13 +267,15 @@ for (const [name, a] of aggs) {
     for (const [rn, r] of Object.entries(F ? c.relations ?? {} : relsOf(a, c)) as [string, any][]) {
       if (!rscope[rn] || !mentions(exprs, rn)) continue;
       scope[rn] = rscope[rn];
+      // блокировка (Get) — у связанного, которого команда меняет (invokes); для правил — чтение без блокировки (Peek)
+      const lockOf = (rel: string) => (branchesOf(c).some((b: any) => (b.invokes ?? []).some((i: any) => i.relation === rel)) ? 'Get' : 'Peek');
       const src = r.param ? `in.${pascal(r.param)}` : `x.${pascal(r.field!)}`;
       if (r.many) // @refs: список агрегатов (значения — для чтения в CEL)
-        s += `\t${goName(rn)} := make([]${r.aggregate}, 0, len(${src}))\n\tfor _, rid := range ${src} {\n\t\tr, err := ${repo(r.aggregate)}.Get(ctx, rid)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\t${goName(rn)} = append(${goName(rn)}, *r)\n\t}\n`;
+        s += `\t${goName(rn)} := make([]${r.aggregate}, 0, len(${src}))\n\tfor _, rid := range ${src} {\n\t\tr, err := ${repo(r.aggregate)}.${lockOf(rn)}(ctx, rid)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\t${goName(rn)} = append(${goName(rn)}, *r)\n\t}\n`;
       else if (r.optional) // необязательный @ref: без параметра — nil (в CEL — только под has())
-        s += `\tvar ${goName(rn)} *${r.aggregate}\n\tif ${src} != nil {\n\t\tr, err := ${repo(r.aggregate)}.Get(ctx, *${src})\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\t${goName(rn)} = r\n\t}\n`;
+        s += `\tvar ${goName(rn)} *${r.aggregate}\n\tif ${src} != nil {\n\t\tr, err := ${repo(r.aggregate)}.${lockOf(rn)}(ctx, *${src})\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\t${goName(rn)} = r\n\t}\n`;
       else
-        s += `\t${goName(rn)}, err := ${repo(r.aggregate)}.Get(ctx, ${src})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
+        s += `\t${goName(rn)}, err := ${repo(r.aggregate)}.${lockOf(rn)}(ctx, ${src})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
     }
     // @hasMany: агрегаты, которые ссылаются на этот (только чтение, по состоянию до команды, в той же транзакции)
     // переменная — имя связи само по себе, не поле (self.wishes, input.wishes — не она)
@@ -427,7 +429,7 @@ for (const [name, a] of aggs) {
     for (const [rn, r] of Object.entries<any>(relsOf(a))) {
       if (!irs[rn] || !mentions(exprs, rn)) continue;
       scope[rn] = irs[rn];
-      pre += `${t}${rn}Of := ${RT}.Cached(func(id string) (*${r.aggregate}, error) { return ${repo(r.aggregate)}.Get(ctx, id) })\n`;
+      pre += `${t}${rn}Of := ${RT}.Cached(func(id string) (*${r.aggregate}, error) { return ${repo(r.aggregate)}.Peek(ctx, id) })\n`;
       if (r.many)
         per += `${t}${goName(rn)} := make([]${r.aggregate}, 0, len(x.${pascal(r.field)}))\n${t}for _, rid := range x.${pascal(r.field)} {\n${t}\tr, err := ${rn}Of(rid)\n${t}\tif err != nil {\n${t}\t\treturn err\n${t}\t}\n${t}\t${goName(rn)} = append(${goName(rn)}, *r)\n${t}}\n`;
       else if (r.optional) // необязательный @ref: без значения — nil (в CEL — только под has())
@@ -455,7 +457,7 @@ for (const [name, a] of aggs) {
       s += `\tif !${RT}.OneOf(actor.Role, ${roles.map(x => `Role${x}`).join(', ')}) {\n\t\treturn nil, ${RT}.ErrActorNotAllowed\n\t}\n`;
       cg.takeNeeds();
       const readStart = s.length;
-      s += `\tvar x *${name}\n\terr := s.uow.Do(ctx, func(st Store) ${RET} {\n${LOAD}\t\tvar err error\n\t\tif x, err = ${repo(name)}.Get(ctx, id); err != nil {\n\t\t\treturn err\n\t\t}\n`;
+      s += `\tvar x *${name}\n\terr := s.uow.Do(ctx, func(st Store) ${RET} {\n${LOAD}\t\tvar err error\n\t\tif x, err = ${repo(name)}.Peek(ctx, id); err != nil {\n\t\t\treturn err\n\t\t}\n`;
       if (rd.guards) {
         const L = readLoads(rd.guards.join(' '), '\t\t');
         const sc: Scope = { ...L.scope, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
@@ -511,7 +513,7 @@ for (const [name, a] of aggs) {
     const calUse = usesCalendar(JSON.stringify(v));
     cg.takeNeeds();
     const viewStart = s.length;
-    s += `func (s *Service) ${vn}(ctx context.Context, actor Actor, in ${vn}Input) ([]${R}, error) {\n${usesNow(v) ? '\tnow := s.now() // время запроса\n' : ''}\tvar res []${R}\n\terr := s.uow.Do(ctx, func(st Store) ${RET} {\n${LOAD}`;
+    s += `func (s *Service) ${vn}(ctx context.Context, actor Actor, in ${vn}Input) ([]${R}, error) {\n${usesNow(v) ? '\tnow := s.now() // время запроса\n' : ''}\tvar res []${R}\n\terr := s.uow.Do(ctx, func(st Store) ${RET} {\n${LOAD}${P ? '\t\tres = nil // повтор транзакции — заново\n' : ''}`;
     s += `\t\tif !${RT}.OneOf(actor.Role, ${v.actors.map((x: string) => `Role${x}`).join(', ')}) {\n\t\t\treturn ${RT}.ErrActorNotAllowed\n\t\t}\n`;
     s += normalizeParams(v.params, '\t\t');
     for (const [pn, pd] of Object.entries<any>(v.params)) {
@@ -529,9 +531,9 @@ for (const [name, a] of aggs) {
       gscope[rn] = prs[rn];
       const src = `in.${pascal(r.param)}`;
       if (r.many)
-        s += `\t\t${goName(rn)} := make([]${r.aggregate}, 0, len(${src}))\n\t\tfor _, rid := range ${src} {\n\t\t\tr, err := ${repo(r.aggregate)}.Get(ctx, rid)\n\t\t\tif err != nil {\n\t\t\t\treturn err\n\t\t\t}\n\t\t\t${goName(rn)} = append(${goName(rn)}, *r)\n\t\t}\n`;
+        s += `\t\t${goName(rn)} := make([]${r.aggregate}, 0, len(${src}))\n\t\tfor _, rid := range ${src} {\n\t\t\tr, err := ${repo(r.aggregate)}.Peek(ctx, rid)\n\t\t\tif err != nil {\n\t\t\t\treturn err\n\t\t\t}\n\t\t\t${goName(rn)} = append(${goName(rn)}, *r)\n\t\t}\n`;
       else
-        s += `\t\t${goName(rn)}, err := ${repo(r.aggregate)}.Get(ctx, ${src})\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n`;
+        s += `\t\t${goName(rn)}, err := ${repo(r.aggregate)}.Peek(ctx, ${src})\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n`;
     }
     for (const g of v.guards ?? []) s += `\t\t// ${g.expr}\n\t\tif !(${boolExpr(g.expr, gscope)}) {\n\t\t\treturn Err${g.error}\n\t\t}\n`;
     s += `\t\txs, err := ${repo(name)}.${vn}(ctx, in)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n`;

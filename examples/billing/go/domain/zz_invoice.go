@@ -1111,7 +1111,7 @@ func (s *Service) ReadInvoice(ctx context.Context, actor Actor, id string) (*Inv
 	var x *Invoice
 	err := s.uow.Do(ctx, func(st Store) error {
 		var err error
-		if x, err = st.Invoices().Get(ctx, id); err != nil {
+		if x, err = st.Invoices().Peek(ctx, id); err != nil {
 			return err
 		}
 		return nil

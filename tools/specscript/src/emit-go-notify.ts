@@ -17,8 +17,8 @@ export function emitNotify(): void {
     for (const rn of R.rels) {
       const r = ir.eventRelations[e][rn], src = `ev.${pascal(r.field)}`;
       s += r.optional
-        ? `\t\t\tvar ${goName(rn)} *${r.aggregate}\n\t\t\tif ${src} != nil {\n\t\t\t\tr, err := st.${plural(r.aggregate)}().Get(ctx, *${src})\n\t\t\t\tif errors.Is(err, ${RT}.ErrNotFound) {\n\t\t\t\t\tcontinue\n\t\t\t\t}\n\t\t\t\tif err != nil {\n\t\t\t\t\treturn err\n\t\t\t\t}\n\t\t\t\t${goName(rn)} = r\n\t\t\t}\n`
-        : `\t\t\t${goName(rn)}, err := st.${plural(r.aggregate)}().Get(ctx, ${src})\n\t\t\tif errors.Is(err, ${RT}.ErrNotFound) {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tif err != nil {\n\t\t\t\treturn err\n\t\t\t}\n`;
+        ? `\t\t\tvar ${goName(rn)} *${r.aggregate}\n\t\t\tif ${src} != nil {\n\t\t\t\tr, err := st.${plural(r.aggregate)}().Peek(ctx, *${src})\n\t\t\t\tif errors.Is(err, ${RT}.ErrNotFound) {\n\t\t\t\t\tcontinue\n\t\t\t\t}\n\t\t\t\tif err != nil {\n\t\t\t\t\treturn err\n\t\t\t\t}\n\t\t\t\t${goName(rn)} = r\n\t\t\t}\n`
+        : `\t\t\t${goName(rn)}, err := st.${plural(r.aggregate)}().Peek(ctx, ${src})\n\t\t\tif errors.Is(err, ${RT}.ErrNotFound) {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tif err != nil {\n\t\t\t\treturn err\n\t\t\t}\n`;
     }
     const str = (x: string | undefined, when?: string) => (x ? cg.translate(x, sc, undefined, when).code : '""');
     for (const w of R.withdraws) {

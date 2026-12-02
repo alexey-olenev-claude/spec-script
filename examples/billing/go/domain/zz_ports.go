@@ -9,19 +9,28 @@ import (
 )
 
 type InvoiceRepo interface {
+	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
 	Get(ctx context.Context, id string) (*Invoice, error)
+	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
+	Peek(ctx context.Context, id string) (*Invoice, error)
 	Save(ctx context.Context, x *Invoice) error
 	Create(ctx context.Context, x *Invoice) error
 }
 
 type PaymentRepo interface {
+	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
 	Get(ctx context.Context, id string) (*Payment, error)
+	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
+	Peek(ctx context.Context, id string) (*Payment, error)
 	Save(ctx context.Context, x *Payment) error
 	Create(ctx context.Context, x *Payment) error
 }
 
 type RefundRepo interface {
+	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
 	Get(ctx context.Context, id string) (*Refund, error)
+	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
+	Peek(ctx context.Context, id string) (*Refund, error)
 	Save(ctx context.Context, x *Refund) error
 	Create(ctx context.Context, x *Refund) error
 }
@@ -68,7 +77,7 @@ func (s *Service) GetInvoice(ctx context.Context, id string) (*Invoice, error) {
 	var x *Invoice
 	err := s.uow.Do(ctx, func(st Store) error {
 		var err error
-		x, err = st.Invoices().Get(ctx, id)
+		x, err = st.Invoices().Peek(ctx, id)
 		return err
 	})
 	return x, err
@@ -79,7 +88,7 @@ func (s *Service) GetPayment(ctx context.Context, id string) (*Payment, error) {
 	var x *Payment
 	err := s.uow.Do(ctx, func(st Store) error {
 		var err error
-		x, err = st.Payments().Get(ctx, id)
+		x, err = st.Payments().Peek(ctx, id)
 		return err
 	})
 	return x, err
@@ -90,7 +99,7 @@ func (s *Service) GetRefund(ctx context.Context, id string) (*Refund, error) {
 	var x *Refund
 	err := s.uow.Do(ctx, func(st Store) error {
 		var err error
-		x, err = st.Refunds().Get(ctx, id)
+		x, err = st.Refunds().Peek(ctx, id)
 		return err
 	})
 	return x, err

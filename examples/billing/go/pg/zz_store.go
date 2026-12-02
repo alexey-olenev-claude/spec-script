@@ -29,7 +29,20 @@ func New(db *pgxpool.Pool) *Store { return &Store{db: db} }
 // DB — пул соединений (для Relay и миграций).
 func (s *Store) DB() *pgxpool.Pool { return s.db }
 
+// Do — транзакция; взаимная блокировка или конфликт сериализации — повтор целиком (specrt.RetryAttempts раз).
 func (s *Store) Do(ctx context.Context, fn func(domain.Store) error) error {
+	for attempt := 1; ; attempt++ {
+		err := s.do(ctx, fn)
+		if attempt >= specrt.RetryAttempts || !specrt.Retryable(err) {
+			return err
+		}
+		if err := specrt.RetryPause(ctx); err != nil {
+			return err
+		}
+	}
+}
+
+func (s *Store) do(ctx context.Context, fn func(domain.Store) error) error {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -49,6 +62,11 @@ func (t *txStore) Outbox() domain.Outbox { return outbox{t.tx} }
 func (t *txStore) Invoices() domain.InvoiceRepo { return invoiceRepo{t} }
 
 type invoiceRepo struct{ t *txStore }
+
+// Peek — без блокировки: чтение (API, представления, связанные агрегаты для правил).
+func (r invoiceRepo) Peek(ctx context.Context, id string) (*domain.Invoice, error) {
+	return r.load(ctx, id, false)
+}
 
 func (r invoiceRepo) Get(ctx context.Context, id string) (*domain.Invoice, error) {
 	return r.load(ctx, id, true)
@@ -100,6 +118,11 @@ func (t *txStore) Payments() domain.PaymentRepo { return paymentRepo{t} }
 
 type paymentRepo struct{ t *txStore }
 
+// Peek — без блокировки: чтение (API, представления, связанные агрегаты для правил).
+func (r paymentRepo) Peek(ctx context.Context, id string) (*domain.Payment, error) {
+	return r.load(ctx, id, false)
+}
+
 func (r paymentRepo) Get(ctx context.Context, id string) (*domain.Payment, error) {
 	return r.load(ctx, id, true)
 }
@@ -149,6 +172,11 @@ func insertPaymentLists(ctx context.Context, tx pgx.Tx) error {
 func (t *txStore) Refunds() domain.RefundRepo { return refundRepo{t} }
 
 type refundRepo struct{ t *txStore }
+
+// Peek — без блокировки: чтение (API, представления, связанные агрегаты для правил).
+func (r refundRepo) Peek(ctx context.Context, id string) (*domain.Refund, error) {
+	return r.load(ctx, id, false)
+}
 
 func (r refundRepo) Get(ctx context.Context, id string) (*domain.Refund, error) {
 	return r.load(ctx, id, true)

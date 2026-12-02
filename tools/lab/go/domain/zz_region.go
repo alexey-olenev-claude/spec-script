@@ -107,3 +107,14 @@ func (s *Service) ReadRegion(ctx context.Context, actor Actor, id string) (*Regi
 	}
 	return x, nil
 }
+
+// AllowedRegion — для каждого x: команды Region, которые участник может вызвать сейчас (кнопки интерфейса; профиль: allowed).
+// Проверяется то же, что в команде: роль (@by), статус, @guard без параметров команды.
+// Проверки ввода (input.*) — только при вызове.
+func (s *Service) AllowedRegion(ctx context.Context, actor Actor, xs ...*Region) ([][]string, error) {
+	res := make([][]string, len(xs))
+	for i := range xs {
+		res[i] = []string{}
+	}
+	return res, nil
+}

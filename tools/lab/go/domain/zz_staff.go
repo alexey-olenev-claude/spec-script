@@ -107,3 +107,14 @@ func (s *Service) ReadStaff(ctx context.Context, actor Actor, id string) (*Staff
 	}
 	return x, nil
 }
+
+// AllowedStaff — для каждого x: команды Staff, которые участник может вызвать сейчас (кнопки интерфейса; профиль: allowed).
+// Проверяется то же, что в команде: роль (@by), статус, @guard без параметров команды.
+// Проверки ввода (input.*) — только при вызове.
+func (s *Service) AllowedStaff(ctx context.Context, actor Actor, xs ...*Staff) ([][]string, error) {
+	res := make([][]string, len(xs))
+	for i := range xs {
+		res[i] = []string{}
+	}
+	return res, nil
+}

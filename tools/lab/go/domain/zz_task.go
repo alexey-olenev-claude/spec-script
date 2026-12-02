@@ -5,6 +5,7 @@ package domain
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 
 	"specdev/specscript/specrt"
@@ -180,6 +181,38 @@ func (s *Service) ReadTask(ctx context.Context, actor Actor, id string) (*Task, 
 		return nil, err
 	}
 	return x, nil
+}
+
+// AllowedTask — для каждого x: команды Task, которые участник может вызвать сейчас (кнопки интерфейса; профиль: allowed).
+// Проверяется то же, что в команде: роль (@by), статус, @guard без параметров команды.
+// Проверки ввода (input.*) — только при вызове.
+func (s *Service) AllowedTask(ctx context.Context, actor Actor, xs ...*Task) ([][]string, error) {
+	res := make([][]string, len(xs))
+	err := s.uow.Do(ctx, func(st Store) error {
+		kaseOf := specrt.Cached(func(id string) (*Case, error) { return st.Cases().Peek(ctx, id) })
+		for i, x := range xs {
+			ok := []string{}
+			// Finish: kase.status == 'Open'
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, TaskStatusNew) {
+				yes, err := func() (bool, error) {
+					kase, err := kaseOf(x.CaseID)
+					if err != nil {
+						return false, err
+					}
+					return (kase.Status == CaseStatusOpen), nil
+				}()
+				if err != nil && !errors.Is(err, specrt.ErrNotFound) {
+					return err
+				}
+				if yes {
+					ok = append(ok, "Finish")
+				}
+			}
+			res[i] = ok
+		}
+		return nil
+	})
+	return res, err
 }
 
 type TasksOfCaseInput struct {

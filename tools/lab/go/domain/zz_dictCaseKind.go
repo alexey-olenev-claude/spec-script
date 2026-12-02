@@ -202,6 +202,27 @@ func (s *Service) ReadDictCaseKind(ctx context.Context, actor Actor, id string) 
 	return x, nil
 }
 
+// AllowedDictCaseKind — для каждого x: команды DictCaseKind, которые участник может вызвать сейчас (кнопки интерфейса; профиль: allowed).
+// Проверяется то же, что в команде: роль (@by), статус, @guard без параметров команды.
+// Проверки ввода (input.*) — только при вызове.
+func (s *Service) AllowedDictCaseKind(ctx context.Context, actor Actor, xs ...*DictCaseKind) ([][]string, error) {
+	res := make([][]string, len(xs))
+	err := s.uow.Do(ctx, func(st Store) error {
+		for i, x := range xs {
+			ok := []string{}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, DictCaseKindStatusActive, DictCaseKindStatusInactive) {
+				ok = append(ok, "UpdateDictCaseKind")
+			}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, DictCaseKindStatusActive, DictCaseKindStatusInactive) {
+				ok = append(ok, "SetDictCaseKindActive")
+			}
+			res[i] = ok
+		}
+		return nil
+	})
+	return res, err
+}
+
 type DictCaseKindListInput struct {
 }
 

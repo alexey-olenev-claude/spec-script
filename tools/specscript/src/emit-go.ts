@@ -150,16 +150,17 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
       `}\n\n`;
   s += `type Effects struct {\n${fxAggs.map(n => `\t${n} ${n}Effects`).join('\n')}${RULES.length ? '\n\tRules Rules // внешние правила (@externalRule)' : ''}\n}\n\n`;
   if (RULES.length) s += `// SetRules — внешние правила (тесты из сценариев: заглушка given.rules).\nfunc (s *Service) SetRules(r Rules) { s.fx.Rules = r }\n\n`;
-  s += `type Service struct {\n\tuow UnitOfWork\n\tids ${RT}.IDs\n\tfx  Effects\n${USES_NOW ? '\tclock func() time.Time // время команды (now); nil — системные часы\n' : ''}}\n\n`;
+  s += `type Service struct {\n\tuow UnitOfWork\n\tids ${RT}.IDs\n\tfx  Effects\n\tclock func() time.Time // часы сервиса: время команды и запроса (now); nil — системные\n}\n\n`;
   if (USES_TIME) s += `// TimeZone — пояс проекта (profile.yaml: project.timezone): date(момент), endOfDay(дата).\nconst TimeZone = ${q(projectOf().timezone)}\n\n`;
-  if (USES_NOW) s += `// SetClock — часы сервиса (тесты из сценариев: when.at).\nfunc (s *Service) SetClock(f func() time.Time) { s.clock = f }\n\n` +
-    `// now — время команды: момент строкой домена (UTC, до секунды).\n` +
-      `func (s *Service) now() string {\n` +
-      `\tif s.clock != nil {\n` +
-      `\t\treturn ${RT}.Moment(s.clock())\n` +
-      `\t}\n` +
-      `\treturn ${RT}.Moment(time.Now())\n` +
-      `}\n\n`;
+  s += `// SetClock — часы сервиса (тесты из сценариев: when.at; демо-стенд).\nfunc (s *Service) SetClock(f func() time.Time) { s.clock = f }\n\n` +
+    `// Now — время сервиса: те же часы, что у now в модели. Для impl/ (отметки времени в эффектах).\n` +
+    `func (s *Service) Now() time.Time {\n` +
+    `\tif s.clock != nil {\n` +
+    `\t\treturn s.clock()\n` +
+    `\t}\n` +
+    `\treturn time.Now()\n` +
+    `}\n\n`;
+  if (USES_NOW) s += `// now — время команды: момент строкой домена (UTC, до секунды).\nfunc (s *Service) now() string { return ${RT}.Moment(s.Now()) }\n\n`;
   s += `func NewService(uow UnitOfWork, ids ${RT}.IDs, fx Effects) *Service {\n\treturn &Service{uow: uow, ids: ids, fx: fx}\n}\n`;
   for (const [n] of aggs)
     s += `\n` +
@@ -583,9 +584,11 @@ for (const [name, a] of aggs) {
     if (!plan.length) s += `\tfor i := range xs {\n\t\tres[i] = []string{}\n\t}\n\treturn res, nil\n}\n\n`;
     else {
       const L = readLoads(plan.flatMap(p => p.guards.map(g => g.expr)).join(' '), '\t\t\t');
-      const sc: Scope = { ...L.scope, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } } };
+      // now — время запроса чтения (часы сервиса), как в @filter представлений
+      const sc: Scope = { ...L.scope, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } }, ...NOW_SCOPE };
       cg.takeNeeds();
       const allowedStart = s.length, allNeeds: string[] = [];
+      if (usesNow(plan.map(p => p.guards.map(g => g.expr)))) s += `\tnow := s.now() // время запроса\n`;
       s += `\terr := s.uow.Do(ctx, func(st Store) error {\n${LOAD}` + L.pre.replace(/^\t/gm, '') + `\t\tfor i, x := range xs {\n\t\t\tok := []string{}\n`;
       // связи — только для команды, которой подходят роль и статус (как в самой команде; связанный читается один раз)
       for (const p of plan) {

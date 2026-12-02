@@ -56,6 +56,7 @@ model Case {
   @ref(Case, "previous") previousId?: string;
   @ref(Board, "board") boardId?: string;
   @label("закрыта") closedAt?: utcDateTime;
+  @label("в архиве") archivedAt?: utcDateTime;
   @label("настраиваемые поля") extra: Record<unknown>;
   @label("срок ответа") deadlineAt?: utcDateTime;
   @ref(Staff, "owner") ownerId?: string;
@@ -83,6 +84,7 @@ model Task {
   note: string;
   @ref(CaseType, "caseType") caseTypeCode?: string;
   @label("срок") dueOn: utcDateTime;
+  @label("версия") versionNo?: int32;
 }
 
 @aggregate
@@ -96,6 +98,7 @@ model Unit {
 }
 
 @error model CaseNotOpen {}
+@error model TooEarlyToArchive {}
 @error model LinkExists {}
 /** Настраиваемые поля не соответствуют профилю своей версии. */
 @error model ExtraInvalid {}
@@ -210,6 +213,14 @@ interface CaseCommands {
   @guard("!has(self.previousId) || previous.status == 'Closed'", CaseNotOpen)
   @branch(#{ to: CaseStatus.Closed, emits: #["CaseClosed"], set: #{ closedAt: "now" }, invokesEach: #{ command: "tasks.Cancel", when: "item.status == 'New'" } })
   Close(): void;
+
+  // L-47: now в проверке без параметров — считается и для allowed
+  @by(Actor.Clerk)
+  @from(CaseStatus.Closed)
+  @keepStatus
+  @guard("has(self.closedAt) && addDays(date(self.closedAt), 30) <= date(now)", TooEarlyToArchive)
+  @effect("archivedAt", "now")
+  Archive(): void;
 
   @by(Actor.Clerk)
   @from(CaseStatus.Open)

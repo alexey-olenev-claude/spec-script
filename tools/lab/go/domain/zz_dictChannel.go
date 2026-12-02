@@ -202,6 +202,27 @@ func (s *Service) ReadDictChannel(ctx context.Context, actor Actor, id string) (
 	return x, nil
 }
 
+// AllowedDictChannel — для каждого x: команды DictChannel, которые участник может вызвать сейчас (кнопки интерфейса; профиль: allowed).
+// Проверяется то же, что в команде: роль (@by), статус, @guard без параметров команды.
+// Проверки ввода (input.*) — только при вызове.
+func (s *Service) AllowedDictChannel(ctx context.Context, actor Actor, xs ...*DictChannel) ([][]string, error) {
+	res := make([][]string, len(xs))
+	err := s.uow.Do(ctx, func(st Store) error {
+		for i, x := range xs {
+			ok := []string{}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, DictChannelStatusActive, DictChannelStatusInactive) {
+				ok = append(ok, "UpdateDictChannel")
+			}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, DictChannelStatusActive, DictChannelStatusInactive) {
+				ok = append(ok, "SetDictChannelActive")
+			}
+			res[i] = ok
+		}
+		return nil
+	})
+	return res, err
+}
+
 type DictChannelListInput struct {
 }
 

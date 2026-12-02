@@ -353,6 +353,15 @@
           "nullable": false,
           "kind": "timestamptz",
           "comment": "срок"
+        },
+        {
+          "name": "version",
+          "path": [
+            "versionNo"
+          ],
+          "nullable": true,
+          "kind": "bigint",
+          "comment": "версия"
         }
       ],
       "indexes": [
@@ -459,6 +468,15 @@
           "nullable": true,
           "kind": "timestamptz",
           "comment": "закрыта"
+        },
+        {
+          "name": "archived_at",
+          "path": [
+            "archivedAt"
+          ],
+          "nullable": true,
+          "kind": "timestamptz",
+          "comment": "в архиве"
         },
         {
           "name": "extra",

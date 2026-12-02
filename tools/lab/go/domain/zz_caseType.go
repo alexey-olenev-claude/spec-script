@@ -294,6 +294,27 @@ func (s *Service) ReadCaseType(ctx context.Context, actor Actor, id string) (*Ca
 	return x, nil
 }
 
+// AllowedCaseType — для каждого x: команды CaseType, которые участник может вызвать сейчас (кнопки интерфейса; профиль: allowed).
+// Проверяется то же, что в команде: роль (@by), статус, @guard без параметров команды.
+// Проверки ввода (input.*) — только при вызове.
+func (s *Service) AllowedCaseType(ctx context.Context, actor Actor, xs ...*CaseType) ([][]string, error) {
+	res := make([][]string, len(xs))
+	err := s.uow.Do(ctx, func(st Store) error {
+		for i, x := range xs {
+			ok := []string{}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseTypeStatusActive, CaseTypeStatusInactive) {
+				ok = append(ok, "UpdateCaseType")
+			}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseTypeStatusActive, CaseTypeStatusInactive) {
+				ok = append(ok, "SetCaseTypeActive")
+			}
+			res[i] = ok
+		}
+		return nil
+	})
+	return res, err
+}
+
 type CaseTypeListInput struct {
 }
 

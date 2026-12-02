@@ -206,22 +206,25 @@ type Service struct {
 	uow   UnitOfWork
 	ids   specrt.IDs
 	fx    Effects
-	clock func() time.Time // время команды (now); nil — системные часы
+	clock func() time.Time // часы сервиса: время команды и запроса (now); nil — системные
 }
 
 // TimeZone — пояс проекта (profile.yaml: project.timezone): date(момент), endOfDay(дата).
 const TimeZone = "Europe/Moscow"
 
-// SetClock — часы сервиса (тесты из сценариев: when.at).
+// SetClock — часы сервиса (тесты из сценариев: when.at; демо-стенд).
 func (s *Service) SetClock(f func() time.Time) { s.clock = f }
 
-// now — время команды: момент строкой домена (UTC, до секунды).
-func (s *Service) now() string {
+// Now — время сервиса: те же часы, что у now в модели. Для impl/ (отметки времени в эффектах).
+func (s *Service) Now() time.Time {
 	if s.clock != nil {
-		return specrt.Moment(s.clock())
+		return s.clock()
 	}
-	return specrt.Moment(time.Now())
+	return time.Now()
 }
+
+// now — время команды: момент строкой домена (UTC, до секунды).
+func (s *Service) now() string { return specrt.Moment(s.Now()) }
 
 func NewService(uow UnitOfWork, ids specrt.IDs, fx Effects) *Service {
 	return &Service{uow: uow, ids: ids, fx: fx}

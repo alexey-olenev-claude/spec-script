@@ -1,6 +1,6 @@
 {
   "_comment": "Состояние модели после последней миграции. Пишет specscript evolve --write.",
-  "migration": 1,
+  "migration": 2,
   "rel": {
     "tables": [
       {
@@ -355,6 +355,15 @@
             "nullable": false,
             "kind": "timestamptz",
             "comment": "срок"
+          },
+          {
+            "name": "version",
+            "path": [
+              "versionNo"
+            ],
+            "nullable": true,
+            "kind": "bigint",
+            "comment": "версия"
           }
         ],
         "indexes": [
@@ -461,6 +470,15 @@
             "nullable": true,
             "kind": "timestamptz",
             "comment": "закрыта"
+          },
+          {
+            "name": "archived_at",
+            "path": [
+              "archivedAt"
+            ],
+            "nullable": true,
+            "kind": "timestamptz",
+            "comment": "в архиве"
           },
           {
             "name": "extra",
@@ -4774,6 +4792,167 @@
           }
         }
       },
+      "/cases/{id}/archive": {
+        "post": {
+          "operationId": "archive",
+          "summary": "Archive: Closed → статус не меняется",
+          "description": "Кто может: Clerk.",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            },
+            {
+              "name": "If-Match",
+              "in": "header",
+              "required": false,
+              "description": "ETag из GET: выполнить, только если агрегат не менялся",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "required": false,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveRequest"
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Case после команды",
+              "headers": {
+                "ETag": {
+                  "description": "версия агрегата",
+                  "schema": {
+                    "type": "string"
+                  }
+                }
+              },
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/CaseView"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "запрос не соответствует DTO или значение вне типа",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "команда не разрешена участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "изменён одновременно другим запросом",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "412": {
+              "description": "If-Match не совпал с версией",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "отказ по правилу модели",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Error"
+                      },
+                      {
+                        "properties": {
+                          "error": {
+                            "enum": [
+                              "CaseNotOpen",
+                              "DuplicateCase",
+                              "TooEarlyToArchive"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "/cases/{id}/set-deadline": {
         "post": {
           "operationId": "setDeadline",
@@ -6517,7 +6696,8 @@
             "description",
             "validFrom",
             "validTo",
-            "region"
+            "region",
+            "allowed"
           ],
           "properties": {
             "id": {
@@ -6562,6 +6742,19 @@
                 "string",
                 "null"
               ]
+            },
+            "allowed": {
+              "type": "array",
+              "readOnly": true,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "UpdateCaseType",
+                  "SetCaseTypeActive"
+                ]
+              },
+              "description": "команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)"
             }
           }
         },
@@ -6571,7 +6764,8 @@
           "required": [
             "id",
             "status",
-            "name"
+            "name",
+            "allowed"
           ],
           "properties": {
             "id": {
@@ -6585,6 +6779,16 @@
             },
             "name": {
               "type": "string"
+            },
+            "allowed": {
+              "type": "array",
+              "readOnly": true,
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "description": "команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)"
             }
           }
         },
@@ -6594,7 +6798,8 @@
           "required": [
             "id",
             "status",
-            "name"
+            "name",
+            "allowed"
           ],
           "properties": {
             "id": {
@@ -6608,6 +6813,16 @@
             },
             "name": {
               "type": "string"
+            },
+            "allowed": {
+              "type": "array",
+              "readOnly": true,
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "description": "команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)"
             }
           }
         },
@@ -6619,7 +6834,8 @@
             "status",
             "name",
             "expertIds",
-            "headIds"
+            "headIds",
+            "allowed"
           ],
           "properties": {
             "id": {
@@ -6647,6 +6863,18 @@
                 "type": "string",
                 "description": "ID: Staff"
               }
+            },
+            "allowed": {
+              "type": "array",
+              "readOnly": true,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "AddExpert"
+                ]
+              },
+              "description": "команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)"
             }
           }
         },
@@ -6659,7 +6887,9 @@
             "caseId",
             "note",
             "caseTypeCode",
-            "dueOn"
+            "dueOn",
+            "versionNo",
+            "allowed"
           ],
           "properties": {
             "id": {
@@ -6690,6 +6920,25 @@
             "dueOn": {
               "type": "string",
               "format": "date-time"
+            },
+            "versionNo": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "allowed": {
+              "type": "array",
+              "readOnly": true,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "Finish"
+                ]
+              },
+              "description": "команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)"
             }
           }
         },
@@ -6707,6 +6956,7 @@
             "previousId",
             "boardId",
             "closedAt",
+            "archivedAt",
             "extra",
             "deadlineAt",
             "ownerId",
@@ -6714,7 +6964,8 @@
             "lastTaskId",
             "kind",
             "inChannel",
-            "outChannel"
+            "outChannel",
+            "allowed"
           ],
           "properties": {
             "id": {
@@ -6768,6 +7019,13 @@
               "description": "ID: Board"
             },
             "closedAt": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "archivedAt": {
               "type": [
                 "string",
                 "null"
@@ -6829,6 +7087,25 @@
                 "Mail",
                 "Sms"
               ]
+            },
+            "allowed": {
+              "type": "array",
+              "readOnly": true,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "AddTask",
+                  "Remark",
+                  "Close",
+                  "Archive",
+                  "SetDeadline",
+                  "UpdateExtra",
+                  "TakeCase",
+                  "GiveCase"
+                ]
+              },
+              "description": "команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)"
             }
           }
         },
@@ -6839,7 +7116,8 @@
             "id",
             "status",
             "childCaseId",
-            "parentCaseId"
+            "parentCaseId",
+            "allowed"
           ],
           "properties": {
             "id": {
@@ -6858,6 +7136,16 @@
             "parentCaseId": {
               "type": "string",
               "description": "ID: Case"
+            },
+            "allowed": {
+              "type": "array",
+              "readOnly": true,
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "description": "команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)"
             }
           }
         },
@@ -6867,7 +7155,8 @@
           "required": [
             "id",
             "status",
-            "name"
+            "name",
+            "allowed"
           ],
           "properties": {
             "id": {
@@ -6881,6 +7170,16 @@
             },
             "name": {
               "type": "string"
+            },
+            "allowed": {
+              "type": "array",
+              "readOnly": true,
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "description": "команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)"
             }
           }
         },
@@ -6892,7 +7191,8 @@
             "status",
             "note",
             "regionId",
-            "previousId"
+            "previousId",
+            "allowed"
           ],
           "properties": {
             "id": {
@@ -6920,6 +7220,18 @@
                 "null"
               ],
               "description": "ID: Period"
+            },
+            "allowed": {
+              "type": "array",
+              "readOnly": true,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "RenamePeriod"
+                ]
+              },
+              "description": "команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)"
             }
           }
         },
@@ -6935,7 +7247,8 @@
             "validFrom",
             "validTo",
             "isExternal",
-            "level"
+            "level",
+            "allowed"
           ],
           "properties": {
             "id": {
@@ -6981,6 +7294,19 @@
             "level": {
               "type": "integer",
               "format": "int64"
+            },
+            "allowed": {
+              "type": "array",
+              "readOnly": true,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "UpdateDictCaseKind",
+                  "SetDictCaseKindActive"
+                ]
+              },
+              "description": "команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)"
             }
           }
         },
@@ -6994,7 +7320,8 @@
             "sortOrder",
             "description",
             "validFrom",
-            "validTo"
+            "validTo",
+            "allowed"
           ],
           "properties": {
             "id": {
@@ -7033,6 +7360,19 @@
                 "null"
               ],
               "format": "date"
+            },
+            "allowed": {
+              "type": "array",
+              "readOnly": true,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "UpdateDictChannel",
+                  "SetDictChannelActive"
+                ]
+              },
+              "description": "команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)"
             }
           }
         },
@@ -7301,6 +7641,12 @@
           }
         },
         "CloseRequest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {}
+        },
+        "ArchiveRequest": {
           "type": "object",
           "additionalProperties": false,
           "required": [],

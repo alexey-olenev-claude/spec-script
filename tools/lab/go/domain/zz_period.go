@@ -5,6 +5,7 @@ package domain
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 
@@ -195,6 +196,42 @@ func (s *Service) ReadPeriod(ctx context.Context, actor Actor, id string) (*Peri
 		return nil, err
 	}
 	return x, nil
+}
+
+// AllowedPeriod — для каждого x: команды Period, которые участник может вызвать сейчас (кнопки интерфейса; профиль: allowed).
+// Проверяется то же, что в команде: роль (@by), статус, @guard без параметров команды.
+// Проверки ввода (input.*) — только при вызове.
+func (s *Service) AllowedPeriod(ctx context.Context, actor Actor, xs ...*Period) ([][]string, error) {
+	res := make([][]string, len(xs))
+	err := s.uow.Do(ctx, func(st Store) error {
+		previousOf := specrt.Cached(func(id string) (*Period, error) { return st.Periods().Peek(ctx, id) })
+		for i, x := range xs {
+			ok := []string{}
+			// RenamePeriod: !has(self.previousId) || previous.note != ''
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, UnitStatusActive) {
+				yes, err := func() (bool, error) {
+					var previous *Period
+					if x.PreviousID != nil {
+						r, err := previousOf(*x.PreviousID)
+						if err != nil {
+							return false, err
+						}
+						previous = r
+					}
+					return ((x.PreviousID == nil) || (previous.Note != "")), nil
+				}()
+				if err != nil && !errors.Is(err, specrt.ErrNotFound) {
+					return err
+				}
+				if yes {
+					ok = append(ok, "RenamePeriod")
+				}
+			}
+			res[i] = ok
+		}
+		return nil
+	})
+	return res, err
 }
 
 type PeriodsOfRegionInput struct {

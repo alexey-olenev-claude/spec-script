@@ -485,6 +485,10 @@
         },
         "dueOn": {
           "type": "utcDateTime"
+        },
+        "versionNo": {
+          "type": "int",
+          "optional": true
         }
       },
       "stateField": "status",
@@ -632,6 +636,10 @@
           "optional": true
         },
         "closedAt": {
+          "type": "utcDateTime",
+          "optional": true
+        },
+        "archivedAt": {
           "type": "utcDateTime",
           "optional": true
         },
@@ -937,6 +945,25 @@
               }
             }
           ]
+        },
+        "Archive": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Closed"
+          ],
+          "keepStatus": true,
+          "guards": [
+            {
+              "expr": "has(self.closedAt) && addDays(date(self.closedAt), 30) <= date(now)",
+              "error": "TooEarlyToArchive"
+            }
+          ],
+          "set": {
+            "archivedAt": "now"
+          },
+          "params": {}
         },
         "SetDeadline": {
           "actors": [
@@ -1779,6 +1806,7 @@
   "errors": [
     "CaseNotOpen",
     "DuplicateCase",
+    "TooEarlyToArchive",
     "LinkExists",
     "ExtraInvalid",
     "DictionaryPeriodInvalid",
@@ -1858,10 +1886,12 @@
     "CaseTypeStatus.Active": "действует",
     "CaseTypeStatus.Inactive": "не действует",
     "Task.dueOn": "срок",
+    "Task.versionNo": "версия",
     "Case": "Заявка",
     "Case.title": "название",
     "Case.number": "номер",
     "Case.closedAt": "закрыта",
+    "Case.archivedAt": "в архиве",
     "Case.extra": "настраиваемые поля",
     "Case.deadlineAt": "срок ответа",
     "CaseKind.Complaint": "Жалоба",

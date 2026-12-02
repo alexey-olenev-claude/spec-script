@@ -155,6 +155,7 @@ type Task struct {
 	Note         string     `json:"note"`
 	CaseTypeCode *string    `json:"caseTypeCode,omitempty"`
 	DueOn        string     `json:"dueOn"`
+	VersionNo    *int64     `json:"versionNo,omitempty"`
 	Version      int64      `json:"version"`
 }
 
@@ -170,6 +171,7 @@ type Case struct {
 	PreviousID   *string        `json:"previousId,omitempty"`
 	BoardID      *string        `json:"boardId,omitempty"`
 	ClosedAt     *string        `json:"closedAt,omitempty"`
+	ArchivedAt   *string        `json:"archivedAt,omitempty"`
 	Extra        map[string]any `json:"extra"`
 	DeadlineAt   *string        `json:"deadlineAt,omitempty"`
 	OwnerID      *string        `json:"ownerId,omitempty"`

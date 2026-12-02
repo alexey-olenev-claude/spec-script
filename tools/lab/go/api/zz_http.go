@@ -95,6 +95,7 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	POST /cases/{id}/add-task
 //	POST /cases/{id}/remark
 //	POST /cases/{id}/close
+//	POST /cases/{id}/archive
 //	POST /cases/{id}/set-deadline
 //	POST /cases/{id}/update-extra
 //	POST /cases/{id}/take
@@ -150,6 +151,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("POST /cases/{id}/add-task", cmdAddTask(svc, c))
 	mux.HandleFunc("POST /cases/{id}/remark", cmdRemark(svc, c))
 	mux.HandleFunc("POST /cases/{id}/close", cmdClose(svc, c))
+	mux.HandleFunc("POST /cases/{id}/archive", cmdArchive(svc, c))
 	mux.HandleFunc("POST /cases/{id}/set-deadline", cmdSetDeadline(svc, c))
 	mux.HandleFunc("POST /cases/{id}/update-extra", cmdUpdateExtra(svc, c))
 	mux.HandleFunc("POST /cases/{id}/take", cmdTakeCase(svc, c))
@@ -204,10 +206,17 @@ func listNotifications(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
-// writeCaseType — представление с версией в ETag.
-func writeCaseType(w http.ResponseWriter, code int, x *domain.CaseType) {
+// writeCaseType — представление с версией в ETag и командами, доступными участнику (allowed).
+func writeCaseType(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.CaseType) {
+	al, err := svc.AllowedCaseType(r.Context(), actor, x)
+	if err != nil {
+		specrt.WriteError(w, err)
+		return
+	}
+	v := caseTypeView(x)
+	v.Allowed = al[0]
 	w.Header().Set("ETag", specrt.ETag(x.Version))
-	specrt.WriteJSON(w, code, caseTypeView(x))
+	specrt.WriteJSON(w, code, v)
 }
 
 // getCaseType: GET /case-types/{id} -> ReadCaseType: правило чтения модели; чужой — 404, роль не та — 403.
@@ -223,14 +232,21 @@ func getCaseType(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeCaseType(w, http.StatusOK, x)
+		writeCaseType(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
-// writeUnit — представление с версией в ETag.
-func writeUnit(w http.ResponseWriter, code int, x *domain.Unit) {
+// writeUnit — представление с версией в ETag и командами, доступными участнику (allowed).
+func writeUnit(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.Unit) {
+	al, err := svc.AllowedUnit(r.Context(), actor, x)
+	if err != nil {
+		specrt.WriteError(w, err)
+		return
+	}
+	v := unitView(x)
+	v.Allowed = al[0]
 	w.Header().Set("ETag", specrt.ETag(x.Version))
-	specrt.WriteJSON(w, code, unitView(x))
+	specrt.WriteJSON(w, code, v)
 }
 
 // getUnit: GET /units/{id} -> ReadUnit: правило чтения модели; чужой — 404, роль не та — 403.
@@ -246,14 +262,21 @@ func getUnit(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeUnit(w, http.StatusOK, x)
+		writeUnit(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
-// writeStaff — представление с версией в ETag.
-func writeStaff(w http.ResponseWriter, code int, x *domain.Staff) {
+// writeStaff — представление с версией в ETag и командами, доступными участнику (allowed).
+func writeStaff(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.Staff) {
+	al, err := svc.AllowedStaff(r.Context(), actor, x)
+	if err != nil {
+		specrt.WriteError(w, err)
+		return
+	}
+	v := staffView(x)
+	v.Allowed = al[0]
 	w.Header().Set("ETag", specrt.ETag(x.Version))
-	specrt.WriteJSON(w, code, staffView(x))
+	specrt.WriteJSON(w, code, v)
 }
 
 // getStaff: GET /staffs/{id} -> ReadStaff: правило чтения модели; чужой — 404, роль не та — 403.
@@ -269,14 +292,21 @@ func getStaff(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeStaff(w, http.StatusOK, x)
+		writeStaff(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
-// writeBoard — представление с версией в ETag.
-func writeBoard(w http.ResponseWriter, code int, x *domain.Board) {
+// writeBoard — представление с версией в ETag и командами, доступными участнику (allowed).
+func writeBoard(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.Board) {
+	al, err := svc.AllowedBoard(r.Context(), actor, x)
+	if err != nil {
+		specrt.WriteError(w, err)
+		return
+	}
+	v := boardView(x)
+	v.Allowed = al[0]
 	w.Header().Set("ETag", specrt.ETag(x.Version))
-	specrt.WriteJSON(w, code, boardView(x))
+	specrt.WriteJSON(w, code, v)
 }
 
 // getBoard: GET /boards/{id} -> ReadBoard: правило чтения модели; чужой — 404, роль не та — 403.
@@ -292,14 +322,21 @@ func getBoard(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeBoard(w, http.StatusOK, x)
+		writeBoard(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
-// writeTask — представление с версией в ETag.
-func writeTask(w http.ResponseWriter, code int, x *domain.Task) {
+// writeTask — представление с версией в ETag и командами, доступными участнику (allowed).
+func writeTask(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.Task) {
+	al, err := svc.AllowedTask(r.Context(), actor, x)
+	if err != nil {
+		specrt.WriteError(w, err)
+		return
+	}
+	v := taskView(x)
+	v.Allowed = al[0]
 	w.Header().Set("ETag", specrt.ETag(x.Version))
-	specrt.WriteJSON(w, code, taskView(x))
+	specrt.WriteJSON(w, code, v)
 }
 
 // getTask: GET /tasks/{id} -> ReadTask: правило чтения модели; чужой — 404, роль не та — 403.
@@ -315,14 +352,21 @@ func getTask(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeTask(w, http.StatusOK, x)
+		writeTask(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
-// writeCase — представление с версией в ETag.
-func writeCase(w http.ResponseWriter, code int, x *domain.Case) {
+// writeCase — представление с версией в ETag и командами, доступными участнику (allowed).
+func writeCase(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.Case) {
+	al, err := svc.AllowedCase(r.Context(), actor, x)
+	if err != nil {
+		specrt.WriteError(w, err)
+		return
+	}
+	v := caseView(x)
+	v.Allowed = al[0]
 	w.Header().Set("ETag", specrt.ETag(x.Version))
-	specrt.WriteJSON(w, code, caseView(x))
+	specrt.WriteJSON(w, code, v)
 }
 
 // getCase: GET /cases/{id} -> ReadCase: правило чтения модели; чужой — 404, роль не та — 403.
@@ -338,14 +382,21 @@ func getCase(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeCase(w, http.StatusOK, x)
+		writeCase(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
-// writeLink — представление с версией в ETag.
-func writeLink(w http.ResponseWriter, code int, x *domain.Link) {
+// writeLink — представление с версией в ETag и командами, доступными участнику (allowed).
+func writeLink(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.Link) {
+	al, err := svc.AllowedLink(r.Context(), actor, x)
+	if err != nil {
+		specrt.WriteError(w, err)
+		return
+	}
+	v := linkView(x)
+	v.Allowed = al[0]
 	w.Header().Set("ETag", specrt.ETag(x.Version))
-	specrt.WriteJSON(w, code, linkView(x))
+	specrt.WriteJSON(w, code, v)
 }
 
 // getLink: GET /links/{id} -> ReadLink: правило чтения модели; чужой — 404, роль не та — 403.
@@ -361,14 +412,21 @@ func getLink(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeLink(w, http.StatusOK, x)
+		writeLink(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
-// writeRegion — представление с версией в ETag.
-func writeRegion(w http.ResponseWriter, code int, x *domain.Region) {
+// writeRegion — представление с версией в ETag и командами, доступными участнику (allowed).
+func writeRegion(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.Region) {
+	al, err := svc.AllowedRegion(r.Context(), actor, x)
+	if err != nil {
+		specrt.WriteError(w, err)
+		return
+	}
+	v := regionView(x)
+	v.Allowed = al[0]
 	w.Header().Set("ETag", specrt.ETag(x.Version))
-	specrt.WriteJSON(w, code, regionView(x))
+	specrt.WriteJSON(w, code, v)
 }
 
 // getRegion: GET /regions/{id} -> ReadRegion: правило чтения модели; чужой — 404, роль не та — 403.
@@ -384,14 +442,21 @@ func getRegion(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeRegion(w, http.StatusOK, x)
+		writeRegion(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
-// writePeriod — представление с версией в ETag.
-func writePeriod(w http.ResponseWriter, code int, x *domain.Period) {
+// writePeriod — представление с версией в ETag и командами, доступными участнику (allowed).
+func writePeriod(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.Period) {
+	al, err := svc.AllowedPeriod(r.Context(), actor, x)
+	if err != nil {
+		specrt.WriteError(w, err)
+		return
+	}
+	v := periodView(x)
+	v.Allowed = al[0]
 	w.Header().Set("ETag", specrt.ETag(x.Version))
-	specrt.WriteJSON(w, code, periodView(x))
+	specrt.WriteJSON(w, code, v)
 }
 
 // getPeriod: GET /periods/{id} -> ReadPeriod: правило чтения модели; чужой — 404, роль не та — 403.
@@ -407,14 +472,21 @@ func getPeriod(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writePeriod(w, http.StatusOK, x)
+		writePeriod(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
-// writeDictCaseKind — представление с версией в ETag.
-func writeDictCaseKind(w http.ResponseWriter, code int, x *domain.DictCaseKind) {
+// writeDictCaseKind — представление с версией в ETag и командами, доступными участнику (allowed).
+func writeDictCaseKind(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.DictCaseKind) {
+	al, err := svc.AllowedDictCaseKind(r.Context(), actor, x)
+	if err != nil {
+		specrt.WriteError(w, err)
+		return
+	}
+	v := dictCaseKindView(x)
+	v.Allowed = al[0]
 	w.Header().Set("ETag", specrt.ETag(x.Version))
-	specrt.WriteJSON(w, code, dictCaseKindView(x))
+	specrt.WriteJSON(w, code, v)
 }
 
 // getDictCaseKind: GET /dict-case-kinds/{id} -> ReadDictCaseKind: правило чтения модели; чужой — 404, роль не та — 403.
@@ -430,14 +502,21 @@ func getDictCaseKind(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeDictCaseKind(w, http.StatusOK, x)
+		writeDictCaseKind(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
-// writeDictChannel — представление с версией в ETag.
-func writeDictChannel(w http.ResponseWriter, code int, x *domain.DictChannel) {
+// writeDictChannel — представление с версией в ETag и командами, доступными участнику (allowed).
+func writeDictChannel(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.DictChannel) {
+	al, err := svc.AllowedDictChannel(r.Context(), actor, x)
+	if err != nil {
+		specrt.WriteError(w, err)
+		return
+	}
+	v := dictChannelView(x)
+	v.Allowed = al[0]
 	w.Header().Set("ETag", specrt.ETag(x.Version))
-	specrt.WriteJSON(w, code, dictChannelView(x))
+	specrt.WriteJSON(w, code, v)
 }
 
 // getDictChannel: GET /dict-channels/{id} -> ReadDictChannel: правило чтения модели; чужой — 404, роль не та — 403.
@@ -453,7 +532,7 @@ func getDictChannel(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeDictChannel(w, http.StatusOK, x)
+		writeDictChannel(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -475,7 +554,16 @@ func viewCaseTypeList(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		specrt.WriteJSON(w, http.StatusOK, CaseTypeList{Items: specrt.Map(xs, caseTypeView)})
+		items := specrt.Map(xs, caseTypeView)
+		al, err := svc.AllowedCaseType(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, CaseTypeList{Items: items})
 	}
 }
 
@@ -497,7 +585,16 @@ func viewBoardsOfExpert(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		specrt.WriteJSON(w, http.StatusOK, BoardList{Items: specrt.Map(xs, boardView)})
+		items := specrt.Map(xs, boardView)
+		al, err := svc.AllowedBoard(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, BoardList{Items: items})
 	}
 }
 
@@ -519,7 +616,16 @@ func viewTasksOfCase(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		specrt.WriteJSON(w, http.StatusOK, TaskList{Items: specrt.Map(xs, taskView)})
+		items := specrt.Map(xs, taskView)
+		al, err := svc.AllowedTask(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, TaskList{Items: items})
 	}
 }
 
@@ -563,7 +669,16 @@ func viewOverdue(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		specrt.WriteJSON(w, http.StatusOK, CaseList{Items: specrt.Map(xs, caseView)})
+		items := specrt.Map(xs, caseView)
+		al, err := svc.AllowedCase(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, CaseList{Items: items})
 	}
 }
 
@@ -585,7 +700,16 @@ func viewHighPriority(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		specrt.WriteJSON(w, http.StatusOK, CaseList{Items: specrt.Map(xs, caseView)})
+		items := specrt.Map(xs, caseView)
+		al, err := svc.AllowedCase(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, CaseList{Items: items})
 	}
 }
 
@@ -607,7 +731,16 @@ func viewClosedSince(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		specrt.WriteJSON(w, http.StatusOK, CaseList{Items: specrt.Map(xs, caseView)})
+		items := specrt.Map(xs, caseView)
+		al, err := svc.AllowedCase(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, CaseList{Items: items})
 	}
 }
 
@@ -629,7 +762,16 @@ func viewCasesOfUnit(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		specrt.WriteJSON(w, http.StatusOK, CaseList{Items: specrt.Map(xs, caseView)})
+		items := specrt.Map(xs, caseView)
+		al, err := svc.AllowedCase(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, CaseList{Items: items})
 	}
 }
 
@@ -651,7 +793,16 @@ func viewPeriodsOfRegion(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		specrt.WriteJSON(w, http.StatusOK, PeriodList{Items: specrt.Map(xs, periodView)})
+		items := specrt.Map(xs, periodView)
+		al, err := svc.AllowedPeriod(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, PeriodList{Items: items})
 	}
 }
 
@@ -673,7 +824,16 @@ func viewDictCaseKindList(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		specrt.WriteJSON(w, http.StatusOK, DictCaseKindList{Items: specrt.Map(xs, dictCaseKindView)})
+		items := specrt.Map(xs, dictCaseKindView)
+		al, err := svc.AllowedDictCaseKind(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, DictCaseKindList{Items: items})
 	}
 }
 
@@ -695,7 +855,16 @@ func viewDictChannelList(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		specrt.WriteJSON(w, http.StatusOK, DictChannelList{Items: specrt.Map(xs, dictChannelView)})
+		items := specrt.Map(xs, dictChannelView)
+		al, err := svc.AllowedDictChannel(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, DictChannelList{Items: items})
 	}
 }
 
@@ -729,7 +898,7 @@ func cmdCreateCaseType(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Location", "/case-types/"+id)
-		writeCaseType(w, http.StatusCreated, x)
+		writeCaseType(w, r, svc, actor, http.StatusCreated, x)
 	}
 }
 
@@ -763,7 +932,7 @@ func cmdCreateUnit(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Location", "/units/"+id)
-		writeUnit(w, http.StatusCreated, x)
+		writeUnit(w, r, svc, actor, http.StatusCreated, x)
 	}
 }
 
@@ -797,7 +966,7 @@ func cmdCreateStaff(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Location", "/staffs/"+id)
-		writeStaff(w, http.StatusCreated, x)
+		writeStaff(w, r, svc, actor, http.StatusCreated, x)
 	}
 }
 
@@ -831,7 +1000,7 @@ func cmdCreateBoard(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Location", "/boards/"+id)
-		writeBoard(w, http.StatusCreated, x)
+		writeBoard(w, r, svc, actor, http.StatusCreated, x)
 	}
 }
 
@@ -865,7 +1034,7 @@ func cmdOpen(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Location", "/cases/"+id)
-		writeCase(w, http.StatusCreated, x)
+		writeCase(w, r, svc, actor, http.StatusCreated, x)
 	}
 }
 
@@ -899,7 +1068,7 @@ func cmdCreateRegion(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Location", "/regions/"+id)
-		writeRegion(w, http.StatusCreated, x)
+		writeRegion(w, r, svc, actor, http.StatusCreated, x)
 	}
 }
 
@@ -933,7 +1102,7 @@ func cmdOpenPeriod(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Location", "/periods/"+id)
-		writePeriod(w, http.StatusCreated, x)
+		writePeriod(w, r, svc, actor, http.StatusCreated, x)
 	}
 }
 
@@ -971,7 +1140,7 @@ func cmdUpdateCaseType(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeCaseType(w, http.StatusOK, x)
+		writeCaseType(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -1009,7 +1178,7 @@ func cmdSetCaseTypeActive(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeCaseType(w, http.StatusOK, x)
+		writeCaseType(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -1047,7 +1216,7 @@ func cmdAddExpert(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeBoard(w, http.StatusOK, x)
+		writeBoard(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -1085,7 +1254,7 @@ func cmdFinish(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeTask(w, http.StatusOK, x)
+		writeTask(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -1126,7 +1295,7 @@ func cmdAddTask(svc *domain.Service, c config) http.HandlerFunc {
 				return
 			}
 			w.Header().Set("Location", "/tasks/"+cid)
-			writeTask(w, http.StatusCreated, n)
+			writeTask(w, r, svc, actor, http.StatusCreated, n)
 			return
 		}
 		x, err := svc.GetCase(r.Context(), id)
@@ -1134,7 +1303,7 @@ func cmdAddTask(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeCase(w, http.StatusOK, x)
+		writeCase(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -1175,7 +1344,7 @@ func cmdRemark(svc *domain.Service, c config) http.HandlerFunc {
 				return
 			}
 			w.Header().Set("Location", "/tasks/"+cid)
-			writeTask(w, http.StatusCreated, n)
+			writeTask(w, r, svc, actor, http.StatusCreated, n)
 			return
 		}
 		x, err := svc.GetCase(r.Context(), id)
@@ -1183,7 +1352,7 @@ func cmdRemark(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeCase(w, http.StatusOK, x)
+		writeCase(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -1221,7 +1390,45 @@ func cmdClose(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeCase(w, http.StatusOK, x)
+		writeCase(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// cmdArchive: POST /cases/{id}/archive -> Archive.
+func cmdArchive(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req ArchiveRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		_, err = svc.Archive(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetCase(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeCase(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -1259,7 +1466,7 @@ func cmdSetDeadline(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeCase(w, http.StatusOK, x)
+		writeCase(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -1297,7 +1504,7 @@ func cmdUpdateExtra(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeCase(w, http.StatusOK, x)
+		writeCase(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -1335,7 +1542,7 @@ func cmdTakeCase(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeCase(w, http.StatusOK, x)
+		writeCase(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -1373,7 +1580,7 @@ func cmdGiveCase(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeCase(w, http.StatusOK, x)
+		writeCase(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -1411,7 +1618,7 @@ func cmdRenamePeriod(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writePeriod(w, http.StatusOK, x)
+		writePeriod(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -1449,7 +1656,7 @@ func cmdUpdateDictCaseKind(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeDictCaseKind(w, http.StatusOK, x)
+		writeDictCaseKind(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -1487,7 +1694,7 @@ func cmdSetDictCaseKindActive(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeDictCaseKind(w, http.StatusOK, x)
+		writeDictCaseKind(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -1525,7 +1732,7 @@ func cmdUpdateDictChannel(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeDictChannel(w, http.StatusOK, x)
+		writeDictChannel(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -1563,6 +1770,6 @@ func cmdSetDictChannelActive(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeDictChannel(w, http.StatusOK, x)
+		writeDictChannel(w, r, svc, actor, http.StatusOK, x)
 	}
 }

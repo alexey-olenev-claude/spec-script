@@ -93,6 +93,7 @@ erDiagram
     text note
     text case_type_code FK
     timestamptz due_on
+    bigint version
   }
   kno_case {
     uuid external_uuid
@@ -103,6 +104,7 @@ erDiagram
     bigint previous_id FK
     uuid board_id FK
     timestamptz closed_at
+    timestamptz archived_at
     jsonb extra
     timestamptz deadline_at
     bigint owner_id FK
@@ -266,6 +268,7 @@ erDiagram
 | `note` | text | нет | note `note` |  |
 | `case_type_code` | text | да | caseTypeCode `caseTypeCode` | ссылка → [dict_case_type](#t-dict_case_type) — `task_case_type_code_fkey` |
 | `due_on` | timestamptz | нет | срок `dueOn` |  |
+| `version` | bigint | да | версия `versionNo` |  |
 | `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
 
 **Индексы:**
@@ -290,6 +293,7 @@ erDiagram
 | `previous_id` | bigint | да | previousId `previousId` | ссылка → [kno_case](#t-kno_case) — `kno_case_previous_id_fkey` |
 | `board_id` | uuid | да | boardId `boardId` | ссылка → [board](#t-board) — `kno_case_board_id_fkey` |
 | `closed_at` | timestamptz | да | закрыта `closedAt` |  |
+| `archived_at` | timestamptz | да | в архиве `archivedAt` |  |
 | `extra` | jsonb | нет | настраиваемые поля `extra` |  |
 | `deadline_at` | timestamptz | да | срок ответа `deadlineAt` |  |
 | `owner_id` | bigint | да | ownerId `ownerId` | ссылка → [staff](#t-staff) — `kno_case_owner_id_fkey` |

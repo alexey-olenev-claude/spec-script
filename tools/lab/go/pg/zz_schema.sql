@@ -121,6 +121,7 @@ CREATE TABLE task (
   note text NOT NULL,
   case_type_code text,
   due_on timestamptz NOT NULL,
+  version bigint,
   row_version bigint NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
@@ -132,6 +133,7 @@ COMMENT ON COLUMN task.case_id IS 'caseId';
 COMMENT ON COLUMN task.note IS 'note';
 COMMENT ON COLUMN task.case_type_code IS 'caseTypeCode';
 COMMENT ON COLUMN task.due_on IS 'срок';
+COMMENT ON COLUMN task.version IS 'версия';
 COMMENT ON COLUMN task.row_version IS 'номер изменения строки (оптимистичная блокировка)';
 COMMENT ON COLUMN task.created_at IS 'когда строка создана';
 COMMENT ON COLUMN task.updated_at IS 'когда строка изменена';
@@ -148,6 +150,7 @@ CREATE TABLE kno_case (
   previous_id bigint,
   board_id uuid,
   closed_at timestamptz,
+  archived_at timestamptz,
   extra jsonb NOT NULL,
   deadline_at timestamptz,
   owner_id bigint,
@@ -169,6 +172,7 @@ COMMENT ON COLUMN kno_case.unit_id IS 'unitId';
 COMMENT ON COLUMN kno_case.previous_id IS 'previousId';
 COMMENT ON COLUMN kno_case.board_id IS 'boardId';
 COMMENT ON COLUMN kno_case.closed_at IS 'закрыта';
+COMMENT ON COLUMN kno_case.archived_at IS 'в архиве';
 COMMENT ON COLUMN kno_case.extra IS 'настраиваемые поля';
 COMMENT ON COLUMN kno_case.deadline_at IS 'срок ответа';
 COMMENT ON COLUMN kno_case.owner_id IS 'ownerId';

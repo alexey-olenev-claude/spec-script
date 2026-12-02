@@ -135,7 +135,7 @@ func (r caseTypeRepo) load(ctx context.Context, id string, lock bool) (*domain.C
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.Code, &x.IsActive, &x.Title, &x.SortOrder, &x.Description, &x.ValidFrom, &x.ValidTo, &x.Region, &x.Version)
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.Code, &x.IsActive, &x.Title, &x.SortOrder, &x.Description, &x.ValidFrom, &x.ValidTo, &x.Region, &x.RowVersion)
 	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
 		return nil, specrt.ErrNotFound
 	}
@@ -186,7 +186,7 @@ func (r caseTypeRepo) Save(ctx context.Context, x *domain.CaseType) error {
 
 func (r caseTypeRepo) Create(ctx context.Context, x *domain.CaseType) error {
 	row := caseTypeToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO dict_case_type (code, is_active, title, sort_order, description, valid_from, valid_to, region, row_version) VALUES ($1, ($2 = 'Active'), $3, $4, $5, $6, $7, $8, $9)", row.Code, row.IsActive, row.Title, row.SortOrder, row.Description, row.ValidFrom, row.ValidTo, row.Region, row.Version); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO dict_case_type (code, is_active, title, sort_order, description, valid_from, valid_to, region, row_version) VALUES ($1, ($2 = 'Active'), $3, $4, $5, $6, $7, $8, $9)", row.Code, row.IsActive, row.Title, row.SortOrder, row.Description, row.ValidFrom, row.ValidTo, row.Region, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
 	return insertCaseTypeLists(ctx, r.t.tx)
@@ -215,7 +215,7 @@ func (r unitRepo) load(ctx context.Context, id string, lock bool) (*domain.Unit,
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.Name, &x.Version)
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.Name, &x.RowVersion)
 	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
 		return nil, specrt.ErrNotFound
 	}
@@ -241,7 +241,7 @@ func (r unitRepo) Save(ctx context.Context, x *domain.Unit) error {
 
 func (r unitRepo) Create(ctx context.Context, x *domain.Unit) error {
 	row := unitToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO unit (id, status, name, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, $3, $4)", row.ID, row.Status, row.Name, row.Version); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO unit (id, status, name, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, $3, $4)", row.ID, row.Status, row.Name, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
 	return insertUnitLists(ctx, r.t.tx)
@@ -270,7 +270,7 @@ func (r staffRepo) load(ctx context.Context, id string, lock bool) (*domain.Staf
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.EmployeeID, &x.Status, &x.Name, &x.Version)
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.EmployeeID, &x.Status, &x.Name, &x.RowVersion)
 	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
 		return nil, specrt.ErrNotFound
 	}
@@ -296,7 +296,7 @@ func (r staffRepo) Save(ctx context.Context, x *domain.Staff) error {
 
 func (r staffRepo) Create(ctx context.Context, x *domain.Staff) error {
 	row := staffToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO staff (employee_id, status, name, row_version) VALUES ($1, $2, $3, $4)", row.EmployeeID, row.Status, row.Name, row.Version); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO staff (employee_id, status, name, row_version) VALUES ($1, $2, $3, $4)", row.EmployeeID, row.Status, row.Name, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
 	return insertStaffLists(ctx, r.t.tx)
@@ -325,7 +325,7 @@ func (r boardRepo) load(ctx context.Context, id string, lock bool) (*domain.Boar
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.Name, &x.Version)
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.Name, &x.RowVersion)
 	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
 		return nil, specrt.ErrNotFound
 	}
@@ -436,7 +436,7 @@ func (r boardRepo) Save(ctx context.Context, x *domain.Board) error {
 
 func (r boardRepo) Create(ctx context.Context, x *domain.Board) error {
 	row := boardToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO board (id, status, name, row_version) VALUES ($1::uuid, $2, $3, $4)", row.ID, row.Status, row.Name, row.Version); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO board (id, status, name, row_version) VALUES ($1::uuid, $2, $3, $4)", row.ID, row.Status, row.Name, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
 	if err := insertBoardLists(ctx, r.t.tx); err != nil {
@@ -464,11 +464,11 @@ func (r taskRepo) Get(ctx context.Context, id string) (*domain.Task, error) {
 
 func (r taskRepo) load(ctx context.Context, id string, lock bool) (*domain.Task, error) {
 	var x TaskRow
-	query := "SELECT id::text, status, (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = task.case_id), note, case_type_code, due_on, row_version FROM task WHERE id = $1::bigint"
+	query := "SELECT id::text, status, (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = task.case_id), note, case_type_code, due_on, version, row_version FROM task WHERE id = $1::bigint"
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.CaseID, &x.Note, &x.CaseTypeCode, &x.DueOn, &x.Version)
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.CaseID, &x.Note, &x.CaseTypeCode, &x.DueOn, &x.Version, &x.RowVersion)
 	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
 		return nil, specrt.ErrNotFound
 	}
@@ -523,7 +523,7 @@ func (r taskRepo) list(ctx context.Context, query string, args ...any) ([]*domai
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r taskRepo) Save(ctx context.Context, x *domain.Task) error {
 	row := taskToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE task SET status = $2, case_id = kno_case_key($3::uuid), note = $4, case_type_code = $5, due_on = $6, row_version = row_version + 1, updated_at = now() WHERE id = $1::bigint AND row_version = $7", x.ID, row.Status, row.CaseID, row.Note, row.CaseTypeCode, row.DueOn, x.Version)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE task SET status = $2, case_id = kno_case_key($3::uuid), note = $4, case_type_code = $5, due_on = $6, version = $7, row_version = row_version + 1, updated_at = now() WHERE id = $1::bigint AND row_version = $8", x.ID, row.Status, row.CaseID, row.Note, row.CaseTypeCode, row.DueOn, row.Version, x.Version)
 	if err != nil {
 		return pgErr(err)
 	}
@@ -536,7 +536,7 @@ func (r taskRepo) Save(ctx context.Context, x *domain.Task) error {
 
 func (r taskRepo) Create(ctx context.Context, x *domain.Task) error {
 	row := taskToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO task (id, status, case_id, note, case_type_code, due_on, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, kno_case_key($3::uuid), $4, $5, $6, $7)", row.ID, row.Status, row.CaseID, row.Note, row.CaseTypeCode, row.DueOn, row.Version); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO task (id, status, case_id, note, case_type_code, due_on, version, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, kno_case_key($3::uuid), $4, $5, $6, $7, $8)", row.ID, row.Status, row.CaseID, row.Note, row.CaseTypeCode, row.DueOn, row.Version, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
 	return insertTaskLists(ctx, r.t.tx)
@@ -561,11 +561,11 @@ func (r caseRepo) Get(ctx context.Context, id string) (*domain.Case, error) {
 
 func (r caseRepo) load(ctx context.Context, id string, lock bool) (*domain.Case, error) {
 	var x CaseRow
-	query := "SELECT external_uuid::text, status, title, number, unit_id::text, (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = kno_case.previous_id), board_id::text, closed_at, extra, deadline_at, (SELECT k.employee_id FROM staff k WHERE k.id = kno_case.owner_id), case_type_code, last_task_id::text, kind, in_channel, out_channel, row_version FROM kno_case WHERE external_uuid = $1::uuid"
+	query := "SELECT external_uuid::text, status, title, number, unit_id::text, (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = kno_case.previous_id), board_id::text, closed_at, archived_at, extra, deadline_at, (SELECT k.employee_id FROM staff k WHERE k.id = kno_case.owner_id), case_type_code, last_task_id::text, kind, in_channel, out_channel, row_version FROM kno_case WHERE external_uuid = $1::uuid"
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ExternalUuid, &x.Status, &x.Title, &x.Number, &x.UnitID, &x.PreviousID, &x.BoardID, &x.ClosedAt, &x.Extra, &x.DeadlineAt, &x.OwnerID, &x.CaseTypeCode, &x.LastTaskID, &x.Kind, &x.InChannel, &x.OutChannel, &x.Version)
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ExternalUuid, &x.Status, &x.Title, &x.Number, &x.UnitID, &x.PreviousID, &x.BoardID, &x.ClosedAt, &x.ArchivedAt, &x.Extra, &x.DeadlineAt, &x.OwnerID, &x.CaseTypeCode, &x.LastTaskID, &x.Kind, &x.InChannel, &x.OutChannel, &x.RowVersion)
 	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
 		return nil, specrt.ErrNotFound
 	}
@@ -640,7 +640,7 @@ func (r caseRepo) list(ctx context.Context, query string, args ...any) ([]*domai
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r caseRepo) Save(ctx context.Context, x *domain.Case) error {
 	row, tags, unitIds := caseToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE kno_case SET status = $2, title = $3, number = $4, unit_id = $5::bigint, previous_id = kno_case_key($6::uuid), board_id = $7::uuid, closed_at = $8, extra = $9, deadline_at = $10, owner_id = staff_key($11), case_type_code = $12, last_task_id = $13::bigint, kind = $14, in_channel = $15, out_channel = $16, row_version = row_version + 1, updated_at = now() WHERE external_uuid = $1::uuid AND row_version = $17", x.ID, row.Status, row.Title, row.Number, row.UnitID, row.PreviousID, row.BoardID, row.ClosedAt, row.Extra, row.DeadlineAt, row.OwnerID, row.CaseTypeCode, row.LastTaskID, row.Kind, row.InChannel, row.OutChannel, x.Version)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE kno_case SET status = $2, title = $3, number = $4, unit_id = $5::bigint, previous_id = kno_case_key($6::uuid), board_id = $7::uuid, closed_at = $8, archived_at = $9, extra = $10, deadline_at = $11, owner_id = staff_key($12), case_type_code = $13, last_task_id = $14::bigint, kind = $15, in_channel = $16, out_channel = $17, row_version = row_version + 1, updated_at = now() WHERE external_uuid = $1::uuid AND row_version = $18", x.ID, row.Status, row.Title, row.Number, row.UnitID, row.PreviousID, row.BoardID, row.ClosedAt, row.ArchivedAt, row.Extra, row.DeadlineAt, row.OwnerID, row.CaseTypeCode, row.LastTaskID, row.Kind, row.InChannel, row.OutChannel, x.Version)
 	if err != nil {
 		return pgErr(err)
 	}
@@ -659,7 +659,7 @@ func (r caseRepo) Save(ctx context.Context, x *domain.Case) error {
 
 func (r caseRepo) Create(ctx context.Context, x *domain.Case) error {
 	row, tags, unitIds := caseToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO kno_case (external_uuid, status, title, number, unit_id, previous_id, board_id, closed_at, extra, deadline_at, owner_id, case_type_code, last_task_id, kind, in_channel, out_channel, row_version) VALUES ($1::uuid, $2, $3, $4, $5::bigint, kno_case_key($6::uuid), $7::uuid, $8, $9, $10, staff_key($11), $12, $13::bigint, $14, $15, $16, $17)", row.ExternalUuid, row.Status, row.Title, row.Number, row.UnitID, row.PreviousID, row.BoardID, row.ClosedAt, row.Extra, row.DeadlineAt, row.OwnerID, row.CaseTypeCode, row.LastTaskID, row.Kind, row.InChannel, row.OutChannel, row.Version); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO kno_case (external_uuid, status, title, number, unit_id, previous_id, board_id, closed_at, archived_at, extra, deadline_at, owner_id, case_type_code, last_task_id, kind, in_channel, out_channel, row_version) VALUES ($1::uuid, $2, $3, $4, $5::bigint, kno_case_key($6::uuid), $7::uuid, $8, $9, $10, $11, staff_key($12), $13, $14::bigint, $15, $16, $17, $18)", row.ExternalUuid, row.Status, row.Title, row.Number, row.UnitID, row.PreviousID, row.BoardID, row.ClosedAt, row.ArchivedAt, row.Extra, row.DeadlineAt, row.OwnerID, row.CaseTypeCode, row.LastTaskID, row.Kind, row.InChannel, row.OutChannel, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
 	return insertCaseLists(ctx, r.t.tx, tags, unitIds)
@@ -698,7 +698,7 @@ func (r linkRepo) load(ctx context.Context, id string, lock bool) (*domain.Link,
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.ChildCaseID, &x.ParentCaseID, &x.Version)
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.ChildCaseID, &x.ParentCaseID, &x.RowVersion)
 	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
 		return nil, specrt.ErrNotFound
 	}
@@ -724,7 +724,7 @@ func (r linkRepo) Save(ctx context.Context, x *domain.Link) error {
 
 func (r linkRepo) Create(ctx context.Context, x *domain.Link) error {
 	row := linkToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO link (id, status, child_case_id, parent_case_id, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, kno_case_key($3::uuid), kno_case_key($4::uuid), $5)", row.ID, row.Status, row.ChildCaseID, row.ParentCaseID, row.Version); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO link (id, status, child_case_id, parent_case_id, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, kno_case_key($3::uuid), kno_case_key($4::uuid), $5)", row.ID, row.Status, row.ChildCaseID, row.ParentCaseID, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
 	return insertLinkLists(ctx, r.t.tx)
@@ -753,7 +753,7 @@ func (r regionRepo) load(ctx context.Context, id string, lock bool) (*domain.Reg
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.Code, &x.Status, &x.Name, &x.Version)
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.Code, &x.Status, &x.Name, &x.RowVersion)
 	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
 		return nil, specrt.ErrNotFound
 	}
@@ -779,7 +779,7 @@ func (r regionRepo) Save(ctx context.Context, x *domain.Region) error {
 
 func (r regionRepo) Create(ctx context.Context, x *domain.Region) error {
 	row := regionToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO region (code, status, name, row_version) VALUES ($1, $2, $3, $4)", row.Code, row.Status, row.Name, row.Version); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO region (code, status, name, row_version) VALUES ($1, $2, $3, $4)", row.Code, row.Status, row.Name, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
 	return insertRegionLists(ctx, r.t.tx)
@@ -808,7 +808,7 @@ func (r periodRepo) load(ctx context.Context, id string, lock bool) (*domain.Per
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.Year, &x.Status, &x.Note, &x.RegionID, &x.PreviousID, &x.Version)
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.Year, &x.Status, &x.Note, &x.RegionID, &x.PreviousID, &x.RowVersion)
 	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
 		return nil, specrt.ErrNotFound
 	}
@@ -859,7 +859,7 @@ func (r periodRepo) Save(ctx context.Context, x *domain.Period) error {
 
 func (r periodRepo) Create(ctx context.Context, x *domain.Period) error {
 	row := periodToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO period (year, status, note, region_id, previous_id, row_version) VALUES ($1::bigint, $2, $3, $4, $5::bigint, $6)", row.Year, row.Status, row.Note, row.RegionID, row.PreviousID, row.Version); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO period (year, status, note, region_id, previous_id, row_version) VALUES ($1::bigint, $2, $3, $4, $5::bigint, $6)", row.Year, row.Status, row.Note, row.RegionID, row.PreviousID, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
 	return insertPeriodLists(ctx, r.t.tx)
@@ -888,7 +888,7 @@ func (r dictCaseKindRepo) load(ctx context.Context, id string, lock bool) (*doma
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.Code, &x.IsActive, &x.Title, &x.SortOrder, &x.Description, &x.ValidFrom, &x.ValidTo, &x.IsExternal, &x.Level, &x.Version)
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.Code, &x.IsActive, &x.Title, &x.SortOrder, &x.Description, &x.ValidFrom, &x.ValidTo, &x.IsExternal, &x.Level, &x.RowVersion)
 	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
 		return nil, specrt.ErrNotFound
 	}
@@ -939,7 +939,7 @@ func (r dictCaseKindRepo) Save(ctx context.Context, x *domain.DictCaseKind) erro
 
 func (r dictCaseKindRepo) Create(ctx context.Context, x *domain.DictCaseKind) error {
 	row := dictCaseKindToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO dict_case_kind (code, is_active, title, sort_order, description, valid_from, valid_to, is_external, level, row_version) VALUES ($1, ($2 = 'Active'), $3, $4, $5, $6, $7, $8, $9, $10)", row.Code, row.IsActive, row.Title, row.SortOrder, row.Description, row.ValidFrom, row.ValidTo, row.IsExternal, row.Level, row.Version); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO dict_case_kind (code, is_active, title, sort_order, description, valid_from, valid_to, is_external, level, row_version) VALUES ($1, ($2 = 'Active'), $3, $4, $5, $6, $7, $8, $9, $10)", row.Code, row.IsActive, row.Title, row.SortOrder, row.Description, row.ValidFrom, row.ValidTo, row.IsExternal, row.Level, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
 	return insertDictCaseKindLists(ctx, r.t.tx)
@@ -968,7 +968,7 @@ func (r dictChannelRepo) load(ctx context.Context, id string, lock bool) (*domai
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.Code, &x.IsActive, &x.Title, &x.SortOrder, &x.Description, &x.ValidFrom, &x.ValidTo, &x.Version)
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.Code, &x.IsActive, &x.Title, &x.SortOrder, &x.Description, &x.ValidFrom, &x.ValidTo, &x.RowVersion)
 	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
 		return nil, specrt.ErrNotFound
 	}
@@ -1019,7 +1019,7 @@ func (r dictChannelRepo) Save(ctx context.Context, x *domain.DictChannel) error 
 
 func (r dictChannelRepo) Create(ctx context.Context, x *domain.DictChannel) error {
 	row := dictChannelToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO dict_channel (code, is_active, title, sort_order, description, valid_from, valid_to, row_version) VALUES ($1, ($2 = 'Active'), $3, $4, $5, $6, $7, $8)", row.Code, row.IsActive, row.Title, row.SortOrder, row.Description, row.ValidFrom, row.ValidTo, row.Version); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO dict_channel (code, is_active, title, sort_order, description, valid_from, valid_to, row_version) VALUES ($1, ($2 = 'Active'), $3, $4, $5, $6, $7, $8)", row.Code, row.IsActive, row.Title, row.SortOrder, row.Description, row.ValidFrom, row.ValidTo, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
 	return insertDictChannelLists(ctx, r.t.tx)

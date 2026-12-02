@@ -629,3 +629,27 @@ scenarios:
     then:
       Case: { status: Open }
       events: []
+
+  - id: l47/archive
+    section: main
+    title: Закрытую больше 30 дней назад заявку можно перенести в архив
+    given:
+      Case: { status: Closed, closedAt: 2026-10-01T09:00:00Z }
+    when:
+      Archive: {}
+      by: Clerk
+      at: 2026-11-05T09:00:00Z
+    then:
+      Case: { status: Closed, archivedAt: 2026-11-05T09:00:00Z }
+      events: []
+
+  - id: l47/too-early
+    section: main
+    title: Раньше 30 дней после закрытия — в архив нельзя
+    given:
+      Case: { status: Closed, closedAt: 2026-10-20T09:00:00Z }
+    when:
+      Archive: {}
+      by: Clerk
+      at: 2026-11-05T09:00:00Z
+    then: { error: TooEarlyToArchive }

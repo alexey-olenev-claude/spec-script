@@ -29,6 +29,8 @@ type CaseTypeView struct {
 	ValidFrom   *string `json:"validFrom"`
 	ValidTo     *string `json:"validTo"`
 	Region      *string `json:"region"`
+
+	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedCaseType); заполняет обработчик
 }
 
 func caseTypeView(x *domain.CaseType) CaseTypeView {
@@ -49,6 +51,8 @@ type UnitView struct {
 	ID     string `json:"id"`
 	Status string `json:"status"`
 	Name   string `json:"name"`
+
+	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedUnit); заполняет обработчик
 }
 
 func unitView(x *domain.Unit) UnitView {
@@ -64,6 +68,8 @@ type StaffView struct {
 	ID     string `json:"id"`
 	Status string `json:"status"`
 	Name   string `json:"name"`
+
+	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedStaff); заполняет обработчик
 }
 
 func staffView(x *domain.Staff) StaffView {
@@ -81,6 +87,8 @@ type BoardView struct {
 	Name      string   `json:"name"`
 	ExpertIds []string `json:"expertIds"`
 	HeadIds   []string `json:"headIds"`
+
+	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedBoard); заполняет обработчик
 }
 
 func boardView(x *domain.Board) BoardView {
@@ -101,6 +109,9 @@ type TaskView struct {
 	Note         string  `json:"note"`
 	CaseTypeCode *string `json:"caseTypeCode"`
 	DueOn        string  `json:"dueOn"`
+	VersionNo    *int64  `json:"versionNo"`
+
+	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedTask); заполняет обработчик
 }
 
 func taskView(x *domain.Task) TaskView {
@@ -111,6 +122,7 @@ func taskView(x *domain.Task) TaskView {
 		Note:         x.Note,
 		CaseTypeCode: x.CaseTypeCode,
 		DueOn:        x.DueOn,
+		VersionNo:    x.VersionNo,
 	}
 }
 
@@ -126,6 +138,7 @@ type CaseView struct {
 	PreviousID   *string        `json:"previousId"`
 	BoardID      *string        `json:"boardId"`
 	ClosedAt     *string        `json:"closedAt"`
+	ArchivedAt   *string        `json:"archivedAt"`
 	Extra        map[string]any `json:"extra"`
 	DeadlineAt   *string        `json:"deadlineAt"`
 	OwnerID      *string        `json:"ownerId"`
@@ -134,6 +147,8 @@ type CaseView struct {
 	Kind         string         `json:"kind"`
 	InChannel    string         `json:"inChannel"`
 	OutChannel   *string        `json:"outChannel"`
+
+	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedCase); заполняет обработчик
 }
 
 func caseView(x *domain.Case) CaseView {
@@ -148,6 +163,7 @@ func caseView(x *domain.Case) CaseView {
 		PreviousID:   x.PreviousID,
 		BoardID:      x.BoardID,
 		ClosedAt:     x.ClosedAt,
+		ArchivedAt:   x.ArchivedAt,
 		Extra:        x.Extra,
 		DeadlineAt:   x.DeadlineAt,
 		OwnerID:      x.OwnerID,
@@ -171,6 +187,8 @@ type LinkView struct {
 	Status       string `json:"status"`
 	ChildCaseID  string `json:"childCaseId"`
 	ParentCaseID string `json:"parentCaseId"`
+
+	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedLink); заполняет обработчик
 }
 
 func linkView(x *domain.Link) LinkView {
@@ -187,6 +205,8 @@ type RegionView struct {
 	ID     string `json:"id"`
 	Status string `json:"status"`
 	Name   string `json:"name"`
+
+	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedRegion); заполняет обработчик
 }
 
 func regionView(x *domain.Region) RegionView {
@@ -204,6 +224,8 @@ type PeriodView struct {
 	Note       string  `json:"note"`
 	RegionID   *string `json:"regionId"`
 	PreviousID *string `json:"previousId"`
+
+	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedPeriod); заполняет обработчик
 }
 
 func periodView(x *domain.Period) PeriodView {
@@ -227,6 +249,8 @@ type DictCaseKindView struct {
 	ValidTo     *string `json:"validTo"`
 	IsExternal  bool    `json:"isExternal"`
 	Level       int64   `json:"level"`
+
+	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedDictCaseKind); заполняет обработчик
 }
 
 func dictCaseKindView(x *domain.DictCaseKind) DictCaseKindView {
@@ -252,6 +276,8 @@ type DictChannelView struct {
 	Description *string `json:"description"`
 	ValidFrom   *string `json:"validFrom"`
 	ValidTo     *string `json:"validTo"`
+
+	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedDictChannel); заполняет обработчик
 }
 
 func dictChannelView(x *domain.DictChannel) DictChannelView {
@@ -521,6 +547,14 @@ type CloseRequest struct {
 }
 
 func (r CloseRequest) input() (in domain.CloseInput, err error) {
+	return in, nil
+}
+
+// ArchiveRequest — тело POST /cases/{id}/archive.
+type ArchiveRequest struct {
+}
+
+func (r ArchiveRequest) input() (in domain.ArchiveInput, err error) {
 	return in, nil
 }
 

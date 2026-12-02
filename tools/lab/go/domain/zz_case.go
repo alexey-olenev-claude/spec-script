@@ -5,6 +5,7 @@ package domain
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 
 	"specdev/specscript/specrt"
@@ -416,6 +417,75 @@ func (s *Service) close_(ctx context.Context, st Store, actor Actor, x *Case, in
 	return out, nil
 }
 
+type ArchiveInput struct {
+}
+
+// Archive: Closed → статус не меняется.
+func (s *Service) Archive(ctx context.Context, actor Actor, id string, in ArchiveInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
+		x, err := st.Cases().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.archive(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Archive", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.refused(ctx, actor, "Archive", "Case", id, err)
+	}
+	return res, err
+}
+
+func (s *Service) archive(ctx context.Context, st Store, actor Actor, x *Case, in ArchiveInput) (*specrt.Outcome, error) {
+	now := s.now() // время команды
+	if !specrt.OneOf(actor.Role, RoleClerk) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case CaseStatusClosed:
+	default:
+		return nil, specrt.ErrNotDecided
+	}
+
+	// has(self.closedAt) && addDays(date(self.closedAt), 30) <= date(now)
+	if !((x.ClosedAt != nil) && (specrt.AddDays(specrt.DateOf((*x.ClosedAt), TimeZone), 30) <= specrt.DateOf(now, TimeZone))) {
+		return nil, ErrTooEarlyToArchive
+	}
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	var setArchivedAt string = now // archivedAt = now
+	x.ArchivedAt = specrt.Ptr(setArchivedAt)
+
+	if err := checkCase(x); err != nil {
+		return nil, err
+	}
+	if err := st.Cases().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 type SetDeadlineInput struct {
 	Days int64 `json:"days"`
 }
@@ -703,6 +773,67 @@ func (s *Service) ReadCase(ctx context.Context, actor Actor, id string) (*Case, 
 		return nil, err
 	}
 	return x, nil
+}
+
+// AllowedCase — для каждого x: команды Case, которые участник может вызвать сейчас (кнопки интерфейса; профиль: allowed).
+// Проверяется то же, что в команде: роль (@by), статус, @guard без параметров команды.
+// Проверки ввода (input.*) — только при вызове. Так же — проверки состояния с параметрами (команда из списка может отказать):
+//
+//	UpdateExtra: extraValid(self.status, input.extra) (ExtraInvalid)
+func (s *Service) AllowedCase(ctx context.Context, actor Actor, xs ...*Case) ([][]string, error) {
+	res := make([][]string, len(xs))
+	now := s.now() // время запроса
+	err := s.uow.Do(ctx, func(st Store) error {
+		previousOf := specrt.Cached(func(id string) (*Case, error) { return st.Cases().Peek(ctx, id) })
+		for i, x := range xs {
+			ok := []string{}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
+				ok = append(ok, "AddTask")
+			}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
+				ok = append(ok, "Remark")
+			}
+			// Close: !has(self.previousId) || previous.status == 'Closed'
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
+				yes, err := func() (bool, error) {
+					var previous *Case
+					if x.PreviousID != nil {
+						r, err := previousOf(*x.PreviousID)
+						if err != nil {
+							return false, err
+						}
+						previous = r
+					}
+					return ((x.PreviousID == nil) || (previous.Status == CaseStatusClosed)), nil
+				}()
+				if err != nil && !errors.Is(err, specrt.ErrNotFound) {
+					return err
+				}
+				if yes {
+					ok = append(ok, "Close")
+				}
+			}
+			// Archive: has(self.closedAt) && addDays(date(self.closedAt), 30) <= date(now)
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusClosed) && ((x.ClosedAt != nil) && (specrt.AddDays(specrt.DateOf((*x.ClosedAt), TimeZone), 30) <= specrt.DateOf(now, TimeZone))) {
+				ok = append(ok, "Archive")
+			}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
+				ok = append(ok, "SetDeadline")
+			}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
+				ok = append(ok, "UpdateExtra")
+			}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
+				ok = append(ok, "TakeCase")
+			}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
+				ok = append(ok, "GiveCase")
+			}
+			res[i] = ok
+		}
+		return nil
+	})
+	return res, err
 }
 
 type OverdueInput struct {

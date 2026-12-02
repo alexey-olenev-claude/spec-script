@@ -19,15 +19,15 @@ type CaseTypeRow struct {
 	ValidFrom   *time.Time
 	ValidTo     *time.Time
 	Region      *string
-	Version     int64
+	RowVersion  int64
 }
 
 // UnitRow — строка таблицы unit.
 type UnitRow struct {
-	ID      string
-	Status  string
-	Name    string
-	Version int64
+	ID         string
+	Status     string
+	Name       string
+	RowVersion int64
 }
 
 // StaffRow — строка таблицы staff.
@@ -35,15 +35,15 @@ type StaffRow struct {
 	EmployeeID string
 	Status     string
 	Name       string
-	Version    int64
+	RowVersion int64
 }
 
 // BoardRow — строка таблицы board.
 type BoardRow struct {
-	ID      string
-	Status  string
-	Name    string
-	Version int64
+	ID         string
+	Status     string
+	Name       string
+	RowVersion int64
 }
 
 // TaskRow — строка таблицы task.
@@ -54,7 +54,8 @@ type TaskRow struct {
 	Note         string
 	CaseTypeCode *string
 	DueOn        time.Time
-	Version      int64
+	Version      *int64
+	RowVersion   int64
 }
 
 // CaseRow — строка таблицы kno_case.
@@ -67,6 +68,7 @@ type CaseRow struct {
 	PreviousID   *string
 	BoardID      *string
 	ClosedAt     *time.Time
+	ArchivedAt   *time.Time
 	Extra        []byte
 	DeadlineAt   *time.Time
 	OwnerID      *string
@@ -75,7 +77,7 @@ type CaseRow struct {
 	Kind         string
 	InChannel    string
 	OutChannel   *string
-	Version      int64
+	RowVersion   int64
 }
 
 // CaseTagsRow — строка таблицы case_tags.
@@ -98,15 +100,15 @@ type LinkRow struct {
 	Status       string
 	ChildCaseID  string
 	ParentCaseID string
-	Version      int64
+	RowVersion   int64
 }
 
 // RegionRow — строка таблицы region.
 type RegionRow struct {
-	Code    string
-	Status  string
-	Name    string
-	Version int64
+	Code       string
+	Status     string
+	Name       string
+	RowVersion int64
 }
 
 // PeriodRow — строка таблицы period.
@@ -116,7 +118,7 @@ type PeriodRow struct {
 	Note       string
 	RegionID   *string
 	PreviousID *string
-	Version    int64
+	RowVersion int64
 }
 
 // DictCaseKindRow — строка таблицы dict_case_kind.
@@ -130,7 +132,7 @@ type DictCaseKindRow struct {
 	ValidTo     *time.Time
 	IsExternal  bool
 	Level       int64
-	Version     int64
+	RowVersion  int64
 }
 
 // DictChannelRow — строка таблицы dict_channel.
@@ -142,11 +144,11 @@ type DictChannelRow struct {
 	Description *string
 	ValidFrom   *time.Time
 	ValidTo     *time.Time
-	Version     int64
+	RowVersion  int64
 }
 
 func caseTypeToRows(x *domain.CaseType) (r CaseTypeRow) {
-	r = CaseTypeRow{Code: x.ID, IsActive: string(x.Status), Title: x.Title, SortOrder: x.SortOrder, Description: x.Description, ValidFrom: datePtr(x.ValidFrom), ValidTo: datePtr(x.ValidTo), Region: x.Region, Version: x.Version}
+	r = CaseTypeRow{Code: x.ID, IsActive: string(x.Status), Title: x.Title, SortOrder: x.SortOrder, Description: x.Description, ValidFrom: datePtr(x.ValidFrom), ValidTo: datePtr(x.ValidTo), Region: x.Region, RowVersion: x.Version}
 	return
 }
 
@@ -160,12 +162,12 @@ func caseTypeFromRows(r CaseTypeRow) *domain.CaseType {
 	x.ValidFrom = dateStrPtr(r.ValidFrom)
 	x.ValidTo = dateStrPtr(r.ValidTo)
 	x.Region = r.Region
-	x.Version = r.Version
+	x.Version = r.RowVersion
 	return x
 }
 
 func unitToRows(x *domain.Unit) (r UnitRow) {
-	r = UnitRow{ID: x.ID, Status: string(x.Status), Name: x.Name, Version: x.Version}
+	r = UnitRow{ID: x.ID, Status: string(x.Status), Name: x.Name, RowVersion: x.Version}
 	return
 }
 
@@ -174,12 +176,12 @@ func unitFromRows(r UnitRow) *domain.Unit {
 	x.ID = r.ID
 	x.Status = domain.UnitStatus(r.Status)
 	x.Name = r.Name
-	x.Version = r.Version
+	x.Version = r.RowVersion
 	return x
 }
 
 func staffToRows(x *domain.Staff) (r StaffRow) {
-	r = StaffRow{EmployeeID: x.ID, Status: string(x.Status), Name: x.Name, Version: x.Version}
+	r = StaffRow{EmployeeID: x.ID, Status: string(x.Status), Name: x.Name, RowVersion: x.Version}
 	return
 }
 
@@ -188,12 +190,12 @@ func staffFromRows(r StaffRow) *domain.Staff {
 	x.ID = r.EmployeeID
 	x.Status = domain.StaffStatus(r.Status)
 	x.Name = r.Name
-	x.Version = r.Version
+	x.Version = r.RowVersion
 	return x
 }
 
 func boardToRows(x *domain.Board) (r BoardRow) {
-	r = BoardRow{ID: x.ID, Status: string(x.Status), Name: x.Name, Version: x.Version}
+	r = BoardRow{ID: x.ID, Status: string(x.Status), Name: x.Name, RowVersion: x.Version}
 	return
 }
 
@@ -202,12 +204,12 @@ func boardFromRows(r BoardRow) *domain.Board {
 	x.ID = r.ID
 	x.Status = domain.BoardStatus(r.Status)
 	x.Name = r.Name
-	x.Version = r.Version
+	x.Version = r.RowVersion
 	return x
 }
 
 func taskToRows(x *domain.Task) (r TaskRow) {
-	r = TaskRow{ID: x.ID, Status: string(x.Status), CaseID: x.CaseID, Note: x.Note, CaseTypeCode: x.CaseTypeCode, DueOn: specrt.MomentTime(x.DueOn), Version: x.Version}
+	r = TaskRow{ID: x.ID, Status: string(x.Status), CaseID: x.CaseID, Note: x.Note, CaseTypeCode: x.CaseTypeCode, DueOn: specrt.MomentTime(x.DueOn), Version: x.VersionNo, RowVersion: x.Version}
 	return
 }
 
@@ -219,12 +221,13 @@ func taskFromRows(r TaskRow) *domain.Task {
 	x.Note = r.Note
 	x.CaseTypeCode = r.CaseTypeCode
 	x.DueOn = specrt.Moment(r.DueOn)
-	x.Version = r.Version
+	x.VersionNo = r.Version
+	x.Version = r.RowVersion
 	return x
 }
 
 func caseToRows(x *domain.Case) (r CaseRow, tags []CaseTagsRow, unitIds []CaseUnitIdsRow) {
-	r = CaseRow{ExternalUuid: x.ID, Status: string(x.Status), Title: x.Title, Number: x.Number, UnitID: x.UnitID, PreviousID: x.PreviousID, BoardID: x.BoardID, ClosedAt: momentPtr(x.ClosedAt), Extra: toJSON(x.Extra), DeadlineAt: momentPtr(x.DeadlineAt), OwnerID: x.OwnerID, CaseTypeCode: x.CaseTypeCode, LastTaskID: x.LastTaskID, Kind: string(x.Kind), InChannel: string(x.InChannel), OutChannel: textPtr(x.OutChannel), Version: x.Version}
+	r = CaseRow{ExternalUuid: x.ID, Status: string(x.Status), Title: x.Title, Number: x.Number, UnitID: x.UnitID, PreviousID: x.PreviousID, BoardID: x.BoardID, ClosedAt: momentPtr(x.ClosedAt), ArchivedAt: momentPtr(x.ArchivedAt), Extra: toJSON(x.Extra), DeadlineAt: momentPtr(x.DeadlineAt), OwnerID: x.OwnerID, CaseTypeCode: x.CaseTypeCode, LastTaskID: x.LastTaskID, Kind: string(x.Kind), InChannel: string(x.InChannel), OutChannel: textPtr(x.OutChannel), RowVersion: x.Version}
 	for i, e := range x.Tags {
 		tags = append(tags, CaseTagsRow{CaseID: x.ID, Pos: int32(i), Value: e})
 	}
@@ -244,6 +247,7 @@ func caseFromRows(r CaseRow, tags []CaseTagsRow, unitIds []CaseUnitIdsRow) *doma
 	x.PreviousID = r.PreviousID
 	x.BoardID = r.BoardID
 	x.ClosedAt = momentStrPtr(r.ClosedAt)
+	x.ArchivedAt = momentStrPtr(r.ArchivedAt)
 	fromJSON(r.Extra, &x.Extra)
 	x.DeadlineAt = momentStrPtr(r.DeadlineAt)
 	x.OwnerID = r.OwnerID
@@ -252,7 +256,7 @@ func caseFromRows(r CaseRow, tags []CaseTagsRow, unitIds []CaseUnitIdsRow) *doma
 	x.Kind = domain.CaseKind(r.Kind)
 	x.InChannel = domain.InChannel(r.InChannel)
 	x.OutChannel = enumPtr[domain.OutChannel](r.OutChannel)
-	x.Version = r.Version
+	x.Version = r.RowVersion
 	x.Tags = make([]string, 0, len(tags))
 	for _, e := range tags {
 		x.Tags = append(x.Tags, e.Value)
@@ -265,7 +269,7 @@ func caseFromRows(r CaseRow, tags []CaseTagsRow, unitIds []CaseUnitIdsRow) *doma
 }
 
 func linkToRows(x *domain.Link) (r LinkRow) {
-	r = LinkRow{ID: x.ID, Status: string(x.Status), ChildCaseID: x.ChildCaseID, ParentCaseID: x.ParentCaseID, Version: x.Version}
+	r = LinkRow{ID: x.ID, Status: string(x.Status), ChildCaseID: x.ChildCaseID, ParentCaseID: x.ParentCaseID, RowVersion: x.Version}
 	return
 }
 
@@ -275,12 +279,12 @@ func linkFromRows(r LinkRow) *domain.Link {
 	x.Status = domain.LinkStatus(r.Status)
 	x.ChildCaseID = r.ChildCaseID
 	x.ParentCaseID = r.ParentCaseID
-	x.Version = r.Version
+	x.Version = r.RowVersion
 	return x
 }
 
 func regionToRows(x *domain.Region) (r RegionRow) {
-	r = RegionRow{Code: x.ID, Status: string(x.Status), Name: x.Name, Version: x.Version}
+	r = RegionRow{Code: x.ID, Status: string(x.Status), Name: x.Name, RowVersion: x.Version}
 	return
 }
 
@@ -289,12 +293,12 @@ func regionFromRows(r RegionRow) *domain.Region {
 	x.ID = r.Code
 	x.Status = domain.UnitStatus(r.Status)
 	x.Name = r.Name
-	x.Version = r.Version
+	x.Version = r.RowVersion
 	return x
 }
 
 func periodToRows(x *domain.Period) (r PeriodRow) {
-	r = PeriodRow{Year: x.ID, Status: string(x.Status), Note: x.Note, RegionID: x.RegionID, PreviousID: x.PreviousID, Version: x.Version}
+	r = PeriodRow{Year: x.ID, Status: string(x.Status), Note: x.Note, RegionID: x.RegionID, PreviousID: x.PreviousID, RowVersion: x.Version}
 	return
 }
 
@@ -305,12 +309,12 @@ func periodFromRows(r PeriodRow) *domain.Period {
 	x.Note = r.Note
 	x.RegionID = r.RegionID
 	x.PreviousID = r.PreviousID
-	x.Version = r.Version
+	x.Version = r.RowVersion
 	return x
 }
 
 func dictCaseKindToRows(x *domain.DictCaseKind) (r DictCaseKindRow) {
-	r = DictCaseKindRow{Code: x.ID, IsActive: string(x.Status), Title: x.Title, SortOrder: x.SortOrder, Description: x.Description, ValidFrom: datePtr(x.ValidFrom), ValidTo: datePtr(x.ValidTo), IsExternal: x.IsExternal, Level: x.Level, Version: x.Version}
+	r = DictCaseKindRow{Code: x.ID, IsActive: string(x.Status), Title: x.Title, SortOrder: x.SortOrder, Description: x.Description, ValidFrom: datePtr(x.ValidFrom), ValidTo: datePtr(x.ValidTo), IsExternal: x.IsExternal, Level: x.Level, RowVersion: x.Version}
 	return
 }
 
@@ -325,12 +329,12 @@ func dictCaseKindFromRows(r DictCaseKindRow) *domain.DictCaseKind {
 	x.ValidTo = dateStrPtr(r.ValidTo)
 	x.IsExternal = r.IsExternal
 	x.Level = r.Level
-	x.Version = r.Version
+	x.Version = r.RowVersion
 	return x
 }
 
 func dictChannelToRows(x *domain.DictChannel) (r DictChannelRow) {
-	r = DictChannelRow{Code: x.ID, IsActive: string(x.Status), Title: x.Title, SortOrder: x.SortOrder, Description: x.Description, ValidFrom: datePtr(x.ValidFrom), ValidTo: datePtr(x.ValidTo), Version: x.Version}
+	r = DictChannelRow{Code: x.ID, IsActive: string(x.Status), Title: x.Title, SortOrder: x.SortOrder, Description: x.Description, ValidFrom: datePtr(x.ValidFrom), ValidTo: datePtr(x.ValidTo), RowVersion: x.Version}
 	return
 }
 
@@ -343,6 +347,6 @@ func dictChannelFromRows(r DictChannelRow) *domain.DictChannel {
 	x.Description = r.Description
 	x.ValidFrom = dateStrPtr(r.ValidFrom)
 	x.ValidTo = dateStrPtr(r.ValidTo)
-	x.Version = r.Version
+	x.Version = r.RowVersion
 	return x
 }

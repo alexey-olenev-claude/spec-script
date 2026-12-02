@@ -106,3 +106,14 @@ func (s *Service) ReadUnit(ctx context.Context, actor Actor, id string) (*Unit, 
 	}
 	return x, nil
 }
+
+// AllowedUnit — для каждого x: команды Unit, которые участник может вызвать сейчас (кнопки интерфейса; профиль: allowed).
+// Проверяется то же, что в команде: роль (@by), статус, @guard без параметров команды.
+// Проверки ввода (input.*) — только при вызове.
+func (s *Service) AllowedUnit(ctx context.Context, actor Actor, xs ...*Unit) ([][]string, error) {
+	res := make([][]string, len(xs))
+	for i := range xs {
+		res[i] = []string{}
+	}
+	return res, nil
+}

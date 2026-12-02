@@ -27,6 +27,7 @@ storage:
         roles: { table: board_role }
         fields: { expertIds: Expert, headIds: Head }
     Case: { table: kno_case }
+    Task: { columns: { versionNo: version } }   # L-48: колонка модели version рядом с row_version
 
 events:
   delivery: outbox
@@ -34,4 +35,5 @@ events:
 
 api:
   kind: http
+  allowed: true
 journal: true

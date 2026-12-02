@@ -36,6 +36,7 @@ writeFileSync('out/model.rel.json', JSON.stringify({ _comment: 'Сгенерир
 
 const q = (s: string) => JSON.stringify(s);
 const goName = (col: string) => col.split('_').map(p => (p === 'id' ? 'ID' : p[0].toUpperCase() + p.slice(1))).join('');
+const VG = goName(V);   // поле версии строки в Go: Version, RowVersion (storage.versionColumn) — колонка модели version ему не мешает
 const plural = goPlural;
 const roots = rel.tables.filter(t => t.role === 'root');
 const listsOf = (agg: string) => rel.tables.filter(t => t.role === 'list' && t.aggregate === agg);
@@ -87,7 +88,7 @@ for (const t of rel.tables.filter(x => x.role === 'root' || x.role === 'list')) 
   const fields = [
     ...(t.role === 'list' ? [`\t${goName(t.parentColumn!)} string`, `\tPos int32`] : []),
     ...rowCols(t).map(c => `\t${goName(c.name)} ${rowGo(c)}`),
-    ...(t.role === 'root' ? [`\tVersion int64`, ...partRefs(t).map(c => `\t${goName(c.name)} int64 // строка части ${c.partRef}`)] : []),
+    ...(t.role === 'root' ? [`\t${VG} int64`, ...partRefs(t).map(c => `\t${goName(c.name)} int64 // строка части ${c.partRef}`)] : []),
   ];
   rows += `// ${rowType(t)} — строка таблицы ${t.name}.\ntype ${rowType(t)} struct {\n${fields.join('\n')}\n}\n\n`;
 }
@@ -95,7 +96,7 @@ for (const t of roots) {
   const A = t.aggregate, lists = listsOf(A);
   // домен -> строки
   rows += `func ${lowerFirst(A)}ToRows(x *domain.${A}) (r ${A}Row${lists.map(l => `, ${goLocal(lowerFirst(pascal(l.field!)))} []${rowType(l)}`).join('')}) {\n`;
-  rows += `\tr = ${A}Row{${rowCols(t).map(c => `${goName(c.name)}: ${toRow(c, 'x')}`).join(', ')}, Version: x.Version}\n`;
+  rows += `\tr = ${A}Row{${rowCols(t).map(c => `${goName(c.name)}: ${toRow(c, 'x')}`).join(', ')}, ${VG}: x.Version}\n`;
   for (const l of lists) {
     const v = goLocal(lowerFirst(pascal(l.field!)));
     rows += `\tfor i, e := range x.${pascal(l.field!)} {\n\t\t${v} = append(${v}, ${rowType(l)}{${goName(l.parentColumn!)}: x.ID, Pos: int32(i), ` +
@@ -106,7 +107,7 @@ for (const t of roots) {
   rows += `func ${lowerFirst(A)}FromRows(r ${A}Row${lists.map(l => `, ${goLocal(lowerFirst(pascal(l.field!)))} []${rowType(l)}`).join('')}) *domain.${A} {\n\tx := &domain.${A}{}\n`;
   for (const c of rowCols(t))
     rows += c.json ? `\tfromJSON(r.${goName(c.name)}, &${access('x', c)})\n` : `\t${access('x', c)} = ${fromRow(c, 'r')}\n`;
-  rows += `\tx.Version = r.Version\n`;
+  rows += `\tx.Version = r.${VG}\n`;
   for (const l of lists) {
     const v = goLocal(lowerFirst(pascal(l.field!))), F = pascal(l.field!);
     const elem = l.elem!.model ? `domain.${l.elem!.model}{${l.columns.map(c => `${c.path.map(pascal).join('.')}: ${fromRow(c, 'e')}`).join(', ')}}` : fromRow(l.columns[0], 'e');
@@ -231,7 +232,7 @@ const allCols = (t: Table) => [
   ...(t.role === 'list' ? [t.parentColumn!, 'pos'] : []), ...mapped(t).map(c => qid(c.name)), ...(t.role === 'root' ? [V] : []),
 ];
 const allGo = (t: Table) => [
-  ...(t.role === 'list' ? [goName(t.parentColumn!), 'Pos'] : []), ...mapped(t).map(c => goName(c.name)), ...(t.role === 'root' ? ['Version'] : []),
+  ...(t.role === 'list' ? [goName(t.parentColumn!), 'Pos'] : []), ...mapped(t).map(c => goName(c.name)), ...(t.role === 'root' ? [VG] : []),
 ];
 const params = (n: number, from = 1) => Array.from({ length: n }, (_, i) => `$${i + from}`).join(', ');
 
@@ -412,7 +413,7 @@ for (const t of roots) {
       `\t\treturn pgErr(err)\n` +
       `\t}\n`; }
   const refs = partRefs(t), nIns = mapped(t).length + 1;
-  st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`INSERT INTO ${t.name} (${[...mapped(t).map(c => qid(c.name)), V, ...refs.map(c => qid(c.name))].join(', ')}) ${overriding(t)}VALUES (${[insVals(t), ...refs.map((_, i) => `$${nIns + i + 1}`)].join(', ')})`)}, ${[...mapped(t).map(c => `row.${goName(c.name)}`), 'row.Version', ...refs.map(c => `row.${goName(c.name)}`)].join(', ')}); err != nil {\n` +
+  st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`INSERT INTO ${t.name} (${[...mapped(t).map(c => qid(c.name)), V, ...refs.map(c => qid(c.name))].join(', ')}) ${overriding(t)}VALUES (${[insVals(t), ...refs.map((_, i) => `$${nIns + i + 1}`)].join(', ')})`)}, ${[...mapped(t).map(c => `row.${goName(c.name)}`), `row.${VG}`, ...refs.map(c => `row.${goName(c.name)}`)].join(', ')}); err != nil {\n` +
     `\t\treturn pgErr(err)\n` +
     `\t}\n`;
   st += mt ? `\tif err := insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')}); err != nil {\n` +

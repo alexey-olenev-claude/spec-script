@@ -48,3 +48,14 @@ func (s *Service) ReadLink(ctx context.Context, actor Actor, id string) (*Link, 
 	}
 	return x, nil
 }
+
+// AllowedLink — для каждого x: команды Link, которые участник может вызвать сейчас (кнопки интерфейса; профиль: allowed).
+// Проверяется то же, что в команде: роль (@by), статус, @guard без параметров команды.
+// Проверки ввода (input.*) — только при вызове.
+func (s *Service) AllowedLink(ctx context.Context, actor Actor, xs ...*Link) ([][]string, error) {
+	res := make([][]string, len(xs))
+	for i := range xs {
+		res[i] = []string{}
+	}
+	return res, nil
+}

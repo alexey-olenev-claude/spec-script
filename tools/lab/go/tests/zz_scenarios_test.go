@@ -49,10 +49,12 @@ func TestScenario_add_task_ok(t *testing.T) {
 	testIDs.Start(map[string]int64{"Case": 1})
 	var in domain.AddTaskInput
 	h.patch(&in, `{"note":"позвонить","dueOn":"2026-11-20"}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
 	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/add-task", `{"note":"позвонить","dueOn":"2026-11-20"}`, func() error {
 		_, err := h.svc.AddTask(h.ctx, domain.ActorClerk, case_.ID, in)
 		return err
 	})
+	h.allowedAgrees("AddTask", allowed, err, false)
 	h.journaled("AddTask", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.Task("1"), `{"id":"1","status":"New","caseId":"00000000-0000-7000-8000-000000000001","note":"позвонить"}`)
@@ -82,10 +84,12 @@ func TestScenario_close_ok(t *testing.T) {
 	h.ensure("Staff", "exp-1")
 	testIDs.Start(map[string]int64{"Case": 1, "Task": 12})
 	var in domain.CloseInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
 	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/close", `{}`, func() error {
 		_, err := h.svc.Close(h.ctx, domain.ActorClerk, case_.ID, in)
 		return err
 	})
+	h.allowedAgrees("Close", allowed, err, false)
 	h.journaled("Close", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.Case(case_.ID), `{"status":"Closed"}`)
@@ -115,10 +119,12 @@ func TestScenario_close_previous_open(t *testing.T) {
 	h.ensure("Staff", "exp-1")
 	testIDs.Start(map[string]int64{"Case": 2})
 	var in domain.CloseInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
 	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/close", `{}`, func() error {
 		_, err := h.svc.Close(h.ctx, domain.ActorClerk, case_.ID, in)
 		return err
 	})
+	h.allowedAgrees("Close", allowed, err, false)
 	h.journaled("Close", "CaseNotOpen", "", "Clerk")
 	h.isErr(err, domain.ErrCaseNotOpen)
 }
@@ -138,10 +144,12 @@ func TestScenario_finish_ok(t *testing.T) {
 	h.ensure("Staff", "exp-1")
 	testIDs.Start(map[string]int64{"Case": 1, "Task": 11})
 	var in domain.FinishInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedTask(h.ctx, domain.ActorClerk, task) })
 	err := h.call(domain.ActorClerk, "/tasks/"+task.ID+"/finish", `{}`, func() error {
 		_, err := h.svc.Finish(h.ctx, domain.ActorClerk, task.ID, in)
 		return err
 	})
+	h.allowedAgrees("Finish", allowed, err, false)
 	h.journaled("Finish", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.Task(task.ID), `{"status":"Done"}`)
@@ -164,10 +172,12 @@ func TestScenario_finish_closed(t *testing.T) {
 	h.ensure("Staff", "exp-1")
 	testIDs.Start(map[string]int64{"Case": 1, "Task": 11})
 	var in domain.FinishInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedTask(h.ctx, domain.ActorClerk, task) })
 	err := h.call(domain.ActorClerk, "/tasks/"+task.ID+"/finish", `{}`, func() error {
 		_, err := h.svc.Finish(h.ctx, domain.ActorClerk, task.ID, in)
 		return err
 	})
+	h.allowedAgrees("Finish", allowed, err, false)
 	h.journaled("Finish", "CaseNotOpen", "", "Clerk")
 	h.isErr(err, domain.ErrCaseNotOpen)
 }
@@ -268,10 +278,12 @@ func TestScenario_given_bad_id(t *testing.T) {
 	h.ensure("Staff", "exp-1")
 	testIDs.Start(map[string]int64{"Task": 13, "Case": 1})
 	var in domain.FinishInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedTask(h.ctx, domain.ActorClerk, task) })
 	err := h.call(domain.ActorClerk, "/tasks/"+task.ID+"/finish", `{}`, func() error {
 		_, err := h.svc.Finish(h.ctx, domain.ActorClerk, task.ID, in)
 		return err
 	})
+	h.allowedAgrees("Finish", allowed, err, false)
 	h.journaled("Finish", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.Task(task.ID), `{"status":"Done"}`)
@@ -332,10 +344,12 @@ func TestScenario_dict_update(t *testing.T) {
 	testIDs.Start(nil)
 	var in domain.UpdateCaseTypeInput
 	h.patch(&in, `{"title":"Жалоба клиента","sortOrder":5,"validFrom":"2026-01-01"}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCaseType(h.ctx, domain.ActorClerk, caseType) })
 	err := h.call(domain.ActorClerk, "/case-types/"+caseType.ID+"/update", `{"title":"Жалоба клиента","sortOrder":5,"validFrom":"2026-01-01"}`, func() error {
 		_, err := h.svc.UpdateCaseType(h.ctx, domain.ActorClerk, caseType.ID, in)
 		return err
 	})
+	h.allowedAgrees("UpdateCaseType", allowed, err, false)
 	h.journaled("UpdateCaseType", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.CaseType(caseType.ID), `{"status":"Inactive","title":"Жалоба клиента","sortOrder":5,"validFrom":"2026-01-01","region":null}`)
@@ -356,10 +370,12 @@ func TestScenario_dict_deactivate(t *testing.T) {
 	testIDs.Start(nil)
 	var in domain.SetCaseTypeActiveInput
 	h.patch(&in, `{"active":false}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCaseType(h.ctx, domain.ActorClerk, caseType) })
 	err := h.call(domain.ActorClerk, "/case-types/"+caseType.ID+"/set-case-type-active", `{"active":false}`, func() error {
 		_, err := h.svc.SetCaseTypeActive(h.ctx, domain.ActorClerk, caseType.ID, in)
 		return err
 	})
+	h.allowedAgrees("SetCaseTypeActive", allowed, err, false)
 	h.journaled("SetCaseTypeActive", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.CaseType(caseType.ID), `{"status":"Inactive"}`)
@@ -417,10 +433,12 @@ func TestScenario_sysdict_update(t *testing.T) {
 	testIDs.Start(nil)
 	var in domain.UpdateDictCaseKindInput
 	h.patch(&in, `{"title":"Претензия","sortOrder":9}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedDictCaseKind(h.ctx, domain.ActorClerk, dictCaseKind) })
 	err := h.call(domain.ActorClerk, "/dict-case-kinds/"+dictCaseKind.ID+"/update", `{"title":"Претензия","sortOrder":9}`, func() error {
 		_, err := h.svc.UpdateDictCaseKind(h.ctx, domain.ActorClerk, dictCaseKind.ID, in)
 		return err
 	})
+	h.allowedAgrees("UpdateDictCaseKind", allowed, err, false)
 	h.journaled("UpdateDictCaseKind", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.DictCaseKind("Complaint"), `{"id":"Complaint","status":"Active","title":"Претензия","sortOrder":9,"isExternal":true,"level":2}`)
@@ -441,10 +459,12 @@ func TestScenario_sysdict_deactivate(t *testing.T) {
 	testIDs.Start(nil)
 	var in domain.SetDictCaseKindActiveInput
 	h.patch(&in, `{"active":true}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedDictCaseKind(h.ctx, domain.ActorClerk, dictCaseKind) })
 	err := h.call(domain.ActorClerk, "/dict-case-kinds/"+dictCaseKind.ID+"/set-dict-case-kind-active", `{"active":true}`, func() error {
 		_, err := h.svc.SetDictCaseKindActive(h.ctx, domain.ActorClerk, dictCaseKind.ID, in)
 		return err
 	})
+	h.allowedAgrees("SetDictCaseKindActive", allowed, err, false)
 	h.journaled("SetDictCaseKindActive", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.DictCaseKind("Request"), `{"id":"Request","status":"Active"}`)
@@ -482,10 +502,12 @@ func TestScenario_dict_bad_period(t *testing.T) {
 	testIDs.Start(nil)
 	var in domain.UpdateCaseTypeInput
 	h.patch(&in, `{"title":"Жалоба","sortOrder":2,"validFrom":"2026-05-01","validTo":"2026-01-01"}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCaseType(h.ctx, domain.ActorClerk, caseType) })
 	err := h.call(domain.ActorClerk, "/case-types/"+caseType.ID+"/update", `{"title":"Жалоба","sortOrder":2,"validFrom":"2026-05-01","validTo":"2026-01-01"}`, func() error {
 		_, err := h.svc.UpdateCaseType(h.ctx, domain.ActorClerk, caseType.ID, in)
 		return err
 	})
+	h.allowedAgrees("UpdateCaseType", allowed, err, false)
 	h.journaled("UpdateCaseType", "DictionaryPeriodInvalid", "", "Clerk")
 	h.isErr(err, domain.ErrDictionaryPeriodInvalid)
 }
@@ -587,10 +609,12 @@ func TestScenario_own_period_rename(t *testing.T) {
 	testIDs.Start(map[string]int64{"Period": 2026})
 	var in domain.RenamePeriodInput
 	h.patch(&in, `{"note":"новый"}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedPeriod(h.ctx, domain.ActorClerk, period) })
 	err := h.call(domain.ActorClerk, "/periods/"+period.ID+"/rename", `{"note":"новый"}`, func() error {
 		_, err := h.svc.RenamePeriod(h.ctx, domain.ActorClerk, period.ID, in)
 		return err
 	})
+	h.allowedAgrees("RenamePeriod", allowed, err, false)
 	h.journaled("RenamePeriod", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.Period("2026"), `{"id":"2026","note":"новый"}`)
@@ -637,10 +661,12 @@ func TestScenario_l34_cycle(t *testing.T) {
 	h.ensure("Staff", "exp-1")
 	testIDs.Start(map[string]int64{"Task": 11, "Case": 1})
 	var in domain.FinishInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedTask(h.ctx, domain.ActorClerk, task) })
 	err := h.call(domain.ActorClerk, "/tasks/"+task.ID+"/finish", `{}`, func() error {
 		_, err := h.svc.Finish(h.ctx, domain.ActorClerk, task.ID, in)
 		return err
 	})
+	h.allowedAgrees("Finish", allowed, err, false)
 	h.journaled("Finish", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.Task(task.ID), `{"status":"Done","caseId":"00000000-0000-7000-8000-000000000001"}`)
@@ -694,10 +720,12 @@ func TestScenario_l34_dangling_then_given(t *testing.T) {
 	h.ensure("Staff", "exp-1")
 	testIDs.Start(map[string]int64{"Task": 12, "Case": 3})
 	var in domain.FinishInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedTask(h.ctx, domain.ActorClerk, task2) })
 	err := h.call(domain.ActorClerk, "/tasks/"+task2.ID+"/finish", `{}`, func() error {
 		_, err := h.svc.Finish(h.ctx, domain.ActorClerk, task2.ID, in)
 		return err
 	})
+	h.allowedAgrees("Finish", allowed, err, false)
 	h.journaled("Finish", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.Task("12"), `{"id":"12","status":"Done"}`)
@@ -779,10 +807,12 @@ func TestScenario_l35_dict_copy(t *testing.T) {
 	testIDs.Start(map[string]int64{"Case": 1})
 	var in domain.AddTaskInput
 	h.patch(&in, `{"note":"позвонить","dueOn":"2026-11-20"}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
 	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/add-task", `{"note":"позвонить","dueOn":"2026-11-20"}`, func() error {
 		_, err := h.svc.AddTask(h.ctx, domain.ActorClerk, case_.ID, in)
 		return err
 	})
+	h.allowedAgrees("AddTask", allowed, err, false)
 	h.journaled("AddTask", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.Task("1"), `{"status":"New","caseId":"00000000-0000-7000-8000-000000000001","caseTypeCode":"complaint"}`)
@@ -904,10 +934,12 @@ func TestScenario_key_board_add_expert(t *testing.T) {
 	testIDs.Start(map[string]int64{"Board": 1})
 	var in domain.AddExpertInput
 	h.patch(&in, `{"staffId":"exp-2"}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedBoard(h.ctx, domain.ActorClerk, board) })
 	err := h.call(domain.ActorClerk, "/boards/"+board.ID+"/add-expert", `{"staffId":"exp-2"}`, func() error {
 		_, err := h.svc.AddExpert(h.ctx, domain.ActorClerk, board.ID, in)
 		return err
 	})
+	h.allowedAgrees("AddExpert", allowed, err, false)
 	h.journaled("AddExpert", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.Board(board.ID), `{"expertIds":["exp-1","exp-2"]}`)
@@ -951,10 +983,12 @@ func TestScenario_key_case_refs(t *testing.T) {
 	h.ensure("CaseType", "code-1")
 	testIDs.Start(map[string]int64{"Case": 1, "Task": 11})
 	var in domain.FinishInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedTask(h.ctx, domain.ActorClerk, task) })
 	err := h.call(domain.ActorClerk, "/tasks/"+task.ID+"/finish", `{}`, func() error {
 		_, err := h.svc.Finish(h.ctx, domain.ActorClerk, task.ID, in)
 		return err
 	})
+	h.allowedAgrees("Finish", allowed, err, false)
 	h.journaled("Finish", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.Task(task.ID), `{"status":"Done"}`)
@@ -977,10 +1011,12 @@ func TestScenario_time_close_at(t *testing.T) {
 	h.ensure("Staff", "exp-1")
 	testIDs.Start(map[string]int64{"Case": 1})
 	var in domain.CloseInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
 	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/close", `{}`, func() error {
 		_, err := h.svc.Close(h.ctx, domain.ActorClerk, case_.ID, in)
 		return err
 	})
+	h.allowedAgrees("Close", allowed, err, false)
 	h.journaled("Close", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.Case(case_.ID), `{"status":"Closed","closedAt":"2026-11-03T07:00:00Z"}`)
@@ -1002,10 +1038,12 @@ func TestScenario_time_deadline(t *testing.T) {
 	testIDs.Start(map[string]int64{"Case": 1})
 	var in domain.SetDeadlineInput
 	h.patch(&in, `{"days":15}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
 	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/set-deadline", `{"days":15}`, func() error {
 		_, err := h.svc.SetDeadline(h.ctx, domain.ActorClerk, case_.ID, in)
 		return err
 	})
+	h.allowedAgrees("SetDeadline", allowed, err, false)
 	h.journaled("SetDeadline", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.Case(case_.ID), `{"deadlineAt":"2026-11-23T20:59:59Z"}`)
@@ -1079,10 +1117,12 @@ func TestScenario_extra_update(t *testing.T) {
 	testIDs.Start(map[string]int64{"Case": 1})
 	var in domain.UpdateExtraInput
 	h.patch(&in, `{"extra":{"channel":null,"pages":3}}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
 	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/update-extra", `{"extra":{"channel":null,"pages":3}}`, func() error {
 		_, err := h.svc.UpdateExtra(h.ctx, domain.ActorClerk, case_.ID, in)
 		return err
 	})
+	h.allowedAgrees("UpdateExtra", allowed, err, false)
 	h.journaled("UpdateExtra", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.Case(case_.ID), `{"extra":{"region":"msk","pages":3}}`)
@@ -1104,10 +1144,12 @@ func TestScenario_extra_invalid(t *testing.T) {
 	testIDs.Start(map[string]int64{"Case": 1})
 	var in domain.UpdateExtraInput
 	h.patch(&in, `{"extra":{"pages":"x"}}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
 	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/update-extra", `{"extra":{"pages":"x"}}`, func() error {
 		_, err := h.svc.UpdateExtra(h.ctx, domain.ActorClerk, case_.ID, in)
 		return err
 	})
+	h.allowedAgrees("UpdateExtra", allowed, err, false)
 	h.journaled("UpdateExtra", "ExtraInvalid", "", "Clerk")
 	h.isErr(err, domain.ErrExtraInvalid)
 }
@@ -1152,10 +1194,14 @@ func TestScenario_l44_take(t *testing.T) {
 	h.ensure("Staff", "emp-5", "exp-1")
 	testIDs.Start(map[string]int64{"Case": 1})
 	var in domain.TakeCaseInput
+	allowed := h.allowedOf(func() ([][]string, error) {
+		return h.svc.AllowedCase(h.ctx, domain.Actor{Role: domain.RoleClerk, ID: "emp-5"}, case_)
+	})
 	err := h.call(domain.Actor{Role: domain.RoleClerk, ID: "emp-5"}, "/cases/"+case_.ID+"/take", `{}`, func() error {
 		_, err := h.svc.TakeCase(h.ctx, domain.Actor{Role: domain.RoleClerk, ID: "emp-5"}, case_.ID, in)
 		return err
 	})
+	h.allowedAgrees("TakeCase", allowed, err, false)
 	h.journaled("TakeCase", "ok", "emp-5", "Clerk")
 	h.ok(err)
 	h.expect(h.st.Case(case_.ID), `{"status":"Open"}`)
@@ -1177,10 +1223,12 @@ func TestScenario_l44_give(t *testing.T) {
 	testIDs.Start(map[string]int64{"Case": 1})
 	var in domain.GiveCaseInput
 	h.patch(&in, `{"ownerId":"exp-8"}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
 	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/give", `{"ownerId":"exp-8"}`, func() error {
 		_, err := h.svc.GiveCase(h.ctx, domain.ActorClerk, case_.ID, in)
 		return err
 	})
+	h.allowedAgrees("GiveCase", allowed, err, false)
 	h.journaled("GiveCase", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.Case(case_.ID), `{"ownerId":"exp-8"}`)
@@ -1202,10 +1250,12 @@ func TestScenario_l46_create_set(t *testing.T) {
 	testIDs.Start(map[string]int64{"Case": 1})
 	var in domain.AddTaskInput
 	h.patch(&in, `{"note":"сверить","dueOn":"2026-11-12"}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
 	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/add-task", `{"note":"сверить","dueOn":"2026-11-12"}`, func() error {
 		_, err := h.svc.AddTask(h.ctx, domain.ActorClerk, case_.ID, in)
 		return err
 	})
+	h.allowedAgrees("AddTask", allowed, err, false)
 	h.journaled("AddTask", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.Case(case_.ID), `{"status":"Open"}`)
@@ -1251,10 +1301,12 @@ func TestScenario_l46_remark_urgent(t *testing.T) {
 	testIDs.Start(map[string]int64{"Case": 1})
 	var in domain.RemarkInput
 	h.patch(&in, `{"urgent":true,"remark":"позвонить"}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
 	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/remark", `{"urgent":true,"remark":"позвонить"}`, func() error {
 		_, err := h.svc.Remark(h.ctx, domain.ActorClerk, case_.ID, in)
 		return err
 	})
+	h.allowedAgrees("Remark", allowed, err, false)
 	h.journaled("Remark", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.Case(case_.ID), `{"status":"Open"}`)
@@ -1279,13 +1331,66 @@ func TestScenario_l46_remark_plain(t *testing.T) {
 	testIDs.Start(map[string]int64{"Case": 1})
 	var in domain.RemarkInput
 	h.patch(&in, `{"urgent":false,"remark":"позвонить"}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
 	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/remark", `{"urgent":false,"remark":"позвонить"}`, func() error {
 		_, err := h.svc.Remark(h.ctx, domain.ActorClerk, case_.ID, in)
 		return err
 	})
+	h.allowedAgrees("Remark", allowed, err, false)
 	h.journaled("Remark", "ok", "", "Clerk")
 	h.ok(err)
 	h.expect(h.st.Case(case_.ID), `{"status":"Open"}`)
 	h.view(h.st.Case(case_.ID), `{"status":"Open"}`)
 	h.events()
+}
+
+// Закрытую больше 30 дней назад заявку можно перенести в архив
+func TestScenario_l47_archive(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-11-05T09:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusClosed)
+	h.patch(case_, `{"closedAt":"2026-10-01T09:00:00Z"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1})
+	var in domain.ArchiveInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/archive", `{}`, func() error {
+		_, err := h.svc.Archive(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("Archive", allowed, err, false)
+	h.journaled("Archive", "ok", "", "Clerk")
+	h.ok(err)
+	h.expect(h.st.Case(case_.ID), `{"status":"Closed","archivedAt":"2026-11-05T09:00:00Z"}`)
+	h.view(h.st.Case(case_.ID), `{"status":"Closed","archivedAt":"2026-11-05T09:00:00Z"}`)
+	h.events()
+}
+
+// Раньше 30 дней после закрытия — в архив нельзя
+func TestScenario_l47_too_early(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-11-05T09:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusClosed)
+	h.patch(case_, `{"closedAt":"2026-10-20T09:00:00Z"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1})
+	var in domain.ArchiveInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/archive", `{}`, func() error {
+		_, err := h.svc.Archive(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("Archive", allowed, err, false)
+	h.journaled("Archive", "TooEarlyToArchive", "", "Clerk")
+	h.isErr(err, domain.ErrTooEarlyToArchive)
 }

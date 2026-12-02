@@ -4,6 +4,7 @@ package domain
 
 import (
 	"context"
+	"time"
 
 	"specdev/specscript/specrt"
 )
@@ -63,9 +64,21 @@ type Effects struct {
 }
 
 type Service struct {
-	uow UnitOfWork
-	ids specrt.IDs
-	fx  Effects
+	uow   UnitOfWork
+	ids   specrt.IDs
+	fx    Effects
+	clock func() time.Time // часы сервиса: время команды и запроса (now); nil — системные
+}
+
+// SetClock — часы сервиса (тесты из сценариев: when.at; демо-стенд).
+func (s *Service) SetClock(f func() time.Time) { s.clock = f }
+
+// Now — время сервиса: те же часы, что у now в модели. Для impl/ (отметки времени в эффектах).
+func (s *Service) Now() time.Time {
+	if s.clock != nil {
+		return s.clock()
+	}
+	return time.Now()
 }
 
 func NewService(uow UnitOfWork, ids specrt.IDs, fx Effects) *Service {

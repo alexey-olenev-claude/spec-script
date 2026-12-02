@@ -42,7 +42,7 @@
    - [6.1. Поля](#case-fields)
    - [6.2. Статусы](#case-states)
    - [6.3. Что можно в каждом статусе](#case-matrix)
-   - [6.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [Remark](#remark) · [Close](#close) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [TakeCase](#takecase) · [GiveCase](#givecase)
+   - [6.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [Remark](#remark) · [Close](#close) · [Archive](#archive) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [TakeCase](#takecase) · [GiveCase](#givecase)
    - [6.5. Представления](#case-views): [Overdue](#overdue) · [HighPriority](#highpriority) · [ClosedSince](#closedsince) · [CasesOfUnit](#casesofunit)
 - [7. Link](#link) — Связь «повтор»: новая заявка — повтор прежней.
    - [7.1. Поля](#link-fields)
@@ -419,6 +419,7 @@ stateDiagram-v2
 | note | `note` | строка |  |
 | caseTypeCode | `caseTypeCode` | ссылка: casetype, необязательное |  |
 | срок | `dueOn` | момент (дата и время) |  |
+| версия | `versionNo` | целое, необязательное |  |
 
 <a id="task-states"></a>
 
@@ -532,6 +533,7 @@ stateDiagram-v2
 | previousId | `previousId` | ссылка: заявка, необязательное |  |
 | boardId | `boardId` | ссылка: board, необязательное |  |
 | закрыта | `closedAt` | момент (дата и время), необязательное |  |
+| в архиве | `archivedAt` | момент (дата и время), необязательное |  |
 | настраиваемые поля | `extra` | набор значений (json) |  |
 | срок ответа | `deadlineAt` | момент (дата и время), необязательное |  |
 | ownerId | `ownerId` | ссылка: staff, необязательное |  |
@@ -554,16 +556,16 @@ stateDiagram-v2
   Closed --> [*]
 ```
 
-Не меняют статус: [AddTask](#addtask), [SetDeadline](#setdeadline), [UpdateExtra](#updateextra), [TakeCase](#takecase), [GiveCase](#givecase).
+Не меняют статус: [AddTask](#addtask), [Archive](#archive), [SetDeadline](#setdeadline), [UpdateExtra](#updateextra), [TakeCase](#takecase), [GiveCase](#givecase).
 
 <a id="case-matrix"></a>
 
 ### 6.3. Что можно в каждом статусе
 
-| Статус | [AddTask](#addtask) | [Remark](#remark) | [Close](#close) | [SetDeadline](#setdeadline) | [UpdateExtra](#updateextra) | [TakeCase](#takecase) | [GiveCase](#givecase) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Open | ✓ | ✓ | → Closed | ✓ | ✓ | ✓ | ✓ |
-| Closed | **?** | **?** | **?** | **?** | **?** | **?** | **?** |
+| Статус | [AddTask](#addtask) | [Remark](#remark) | [Close](#close) | [Archive](#archive) | [SetDeadline](#setdeadline) | [UpdateExtra](#updateextra) | [TakeCase](#takecase) | [GiveCase](#givecase) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Open | ✓ | ✓ | → Closed | **?** | ✓ | ✓ | ✓ | ✓ |
+| Closed | **?** | **?** | **?** | ✓ | **?** | **?** | **?** | **?** |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
@@ -622,6 +624,18 @@ stateDiagram-v2
 - **Примеры:** [Закрыть — новые подзадачи отменяются; момент закрытия — время команды](scenarios.md#sc-close-ok) · [Момент закрытия — время команды (в поясе сценария)](scenarios.md#sc-time-close-at)
 - **Отказы:** [Предыдущая заявка открыта — отказ](scenarios.md#sc-close-previous-open) (CaseNotOpen)
 
+<a id="archive"></a>
+
+#### Archive
+
+- **Кто:** Clerk.
+- **Когда:** «Closed» — статус не меняется.
+- **Проверки:**
+   1. `закрыта` указан **и** date(`закрыта`) + 30 дн. ≤ date(now) — иначе [TooEarlyToArchive](#tooearlytoarchive)
+- **Меняет:** `в архиве` ← now.
+- **Примеры:** [Закрытую больше 30 дней назад заявку можно перенести в архив](scenarios.md#sc-l47-archive)
+- **Отказы:** [Раньше 30 дней после закрытия — в архив нельзя](scenarios.md#sc-l47-too-early) (TooEarlyToArchive)
+
 <a id="setdeadline"></a>
 
 #### SetDeadline
@@ -640,7 +654,7 @@ stateDiagram-v2
 - **Параметры:** *extra* (набор значений (json)).
 - **Когда:** «Open» — статус не меняется.
 - **Проверки:**
-   1. extraValid(`status`, *extra*) — иначе [ExtraInvalid](#extrainvalid)
+   1. extraValid(`status`, *extra*) — иначе [ExtraInvalid](#extrainvalid) *(только при вызове: кнопка может показаться, а команда — отказать)*
 - **Меняет:** `настраиваемые поля` ← merge(`настраиваемые поля`, *extra*).
 - **Примеры:** [Настраиваемые поля — слияние, null удаляет ключ](scenarios.md#sc-extra-update)
 - **Отказы:** [Профиль полей не выполнен — отказ (заглушка внешнего правила)](scenarios.md#sc-extra-invalid) (ExtraInvalid)
@@ -1177,6 +1191,7 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | <a id="casenotopen"></a>CaseNotOpen | `CaseNotOpen` | *пример:* [Предыдущая заявка открыта — отказ](scenarios.md#sc-close-previous-open) | [Finish](#finish), [Close](#close), [RenamePeriod](#renameperiod) |
 | <a id="duplicatecase"></a>DuplicateCase | `DuplicateCase` | *пример:* [Такая заявка подразделения уже есть — отказ (длинное имя индекса)](scenarios.md#sc-l34-duplicate) |  |
+| <a id="tooearlytoarchive"></a>TooEarlyToArchive | `TooEarlyToArchive` | *пример:* [Раньше 30 дней после закрытия — в архив нельзя](scenarios.md#sc-l47-too-early) | [Archive](#archive) |
 | <a id="linkexists"></a>LinkExists | `LinkExists` |  |  |
 | <a id="extrainvalid"></a>ExtraInvalid | `ExtraInvalid` | Настраиваемые поля не соответствуют профилю своей версии. | [UpdateExtra](#updateextra) |
 | <a id="dictionaryperiodinvalid"></a>DictionaryPeriodInvalid | `DictionaryPeriodInvalid` | У значения справочника «действует по» раньше, чем «действует с». | [CreateCaseType](#createcasetype), [UpdateCaseType](#updatecasetype), [UpdateDictCaseKind](#updatedictcasekind), [UpdateDictChannel](#updatedictchannel) |

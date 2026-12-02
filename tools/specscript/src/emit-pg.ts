@@ -42,7 +42,12 @@ const listsOf = (agg: string) => rel.tables.filter(t => t.role === 'list' && t.a
 // членство: поля-списки агрегата в паре таблиц «член + роли»
 const memberOf = (agg: string) => rel.tables.find(t => t.role === 'member' && t.aggregate === agg);
 // колонки, которые читает и пишет код (без заполняемых базой — @dbDefault)
-const mapped = (t: Table) => t.columns.filter(c => c.default === undefined);
+const mapped = (t: Table) => t.columns.filter(c => c.default === undefined && !c.partRef);
+// части агрегата (storage.tables.<Агрегат>.part) и ссылки корня на их строки
+const partsOf = (agg: string) => rel.tables.filter(t => t.role === 'part' && t.aggregate === agg);
+const partRefs = (t: Table) => t.columns.filter(c => c.partRef);
+// поля строки корня в Go: свои колонки и колонки частей (домен <-> строки — одним ToRows / FromRows)
+const rowCols = (t: Table) => (t.role === 'root' ? [...mapped(t), ...partsOf(t.aggregate).flatMap(mapped)] : mapped(t));
 const rowType = (t: Table) => (t.role === 'root' ? `${t.aggregate}Row` : `${t.aggregate}${pascal(t.field!)}Row`);
 
 // ---------- SQL ----------
@@ -79,8 +84,8 @@ let rows = `package pg\n\nimport (\n${hasDate ? '\t"time"\n\n' : ''}\t"${MOD}/do
 for (const t of rel.tables.filter(x => x.role === 'root' || x.role === 'list')) {
   const fields = [
     ...(t.role === 'list' ? [`\t${goName(t.parentColumn!)} string`, `\tPos int32`] : []),
-    ...mapped(t).map(c => `\t${goName(c.name)} ${rowGo(c)}`),
-    ...(t.role === 'root' ? [`\tVersion int64`] : []),
+    ...rowCols(t).map(c => `\t${goName(c.name)} ${rowGo(c)}`),
+    ...(t.role === 'root' ? [`\tVersion int64`, ...partRefs(t).map(c => `\t${goName(c.name)} int64 // строка части ${c.partRef}`)] : []),
   ];
   rows += `// ${rowType(t)} — строка таблицы ${t.name}.\ntype ${rowType(t)} struct {\n${fields.join('\n')}\n}\n\n`;
 }
@@ -88,7 +93,7 @@ for (const t of roots) {
   const A = t.aggregate, lists = listsOf(A);
   // домен -> строки
   rows += `func ${lowerFirst(A)}ToRows(x *domain.${A}) (r ${A}Row${lists.map(l => `, ${goLocal(lowerFirst(pascal(l.field!)))} []${rowType(l)}`).join('')}) {\n`;
-  rows += `\tr = ${A}Row{${mapped(t).map(c => `${goName(c.name)}: ${toRow(c, 'x')}`).join(', ')}, Version: x.Version}\n`;
+  rows += `\tr = ${A}Row{${rowCols(t).map(c => `${goName(c.name)}: ${toRow(c, 'x')}`).join(', ')}, Version: x.Version}\n`;
   for (const l of lists) {
     const v = goLocal(lowerFirst(pascal(l.field!)));
     rows += `\tfor i, e := range x.${pascal(l.field!)} {\n\t\t${v} = append(${v}, ${rowType(l)}{${goName(l.parentColumn!)}: x.ID, Pos: int32(i), ` +
@@ -97,7 +102,7 @@ for (const t of roots) {
   rows += `\treturn\n}\n\n`;
   // строки -> домен
   rows += `func ${lowerFirst(A)}FromRows(r ${A}Row${lists.map(l => `, ${goLocal(lowerFirst(pascal(l.field!)))} []${rowType(l)}`).join('')}) *domain.${A} {\n\tx := &domain.${A}{}\n`;
-  for (const c of mapped(t))
+  for (const c of rowCols(t))
     rows += c.json ? `\tfromJSON(r.${goName(c.name)}, &${access('x', c)})\n` : `\t${access('x', c)} = ${fromRow(c, 'r')}\n`;
   rows += `\tx.Version = r.Version\n`;
   for (const l of lists) {
@@ -247,10 +252,13 @@ for (const t of roots) {
   st += `// Peek — без блокировки: чтение (API, представления, связанные агрегаты для правил).\nfunc (r ${R}) Peek(ctx context.Context, id string) (*domain.${A}, error) {\n\treturn r.load(ctx, id, false)\n}\n\n`;
   st += `func (r ${R}) Get(ctx context.Context, id string) (*domain.${A}, error) {\n\treturn r.load(ctx, id, true)\n}\n\n`;
   st += `func (r ${R}) load(ctx context.Context, id string, lock bool) (*domain.${A}, error) {\n\tvar x ${A}Row\n`;
-  st += `\tquery := ${q(`SELECT ${selCols(t).join(', ')} FROM ${t.name} WHERE ${keyWhere(t, 1)}`)}\n\tif lock {\n\t\tquery += " FOR UPDATE"\n\t}\n`;
-  st += `\terr := r.t.tx.QueryRow(ctx, query, id).Scan(${allGo(t).map(f => `&x.${f}`).join(', ')})\n`;
+  st += `\tquery := ${q(`SELECT ${[...selCols(t), ...partRefs(t).map(c => qid(c.name))].join(', ')} FROM ${t.name} WHERE ${keyWhere(t, 1)}`)}\n\tif lock {\n\t\tquery += " FOR UPDATE"\n\t}\n`;
+  st += `\terr := r.t.tx.QueryRow(ctx, query, id).Scan(${[...allGo(t), ...partRefs(t).map(c => goName(c.name))].map(f => `&x.${f}`).join(', ')})\n`;
   // id не того вида (не число, не UUID) — такого агрегата нет
   st += `\tif errors.Is(err, pgx.ErrNoRows)${HAS_KEYS ? ' || badKey(err)' : ''} {\n\t\treturn nil, specrt.ErrNotFound\n\t}\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
+  // части: строка по ссылке корня (одна; блокировка — у корня)
+  for (const p of partsOf(A)) { const ref = partRefs(t).find(c => c.partRef === p.name)!;
+    st += `\tif err := r.t.tx.QueryRow(ctx, ${q(`SELECT ${mapped(p).map(c => rd(p, c)).join(', ')} FROM ${p.name} WHERE id = $1`)}, x.${goName(ref.name)}).Scan(${mapped(p).map(c => `&x.${goName(c.name)}`).join(', ')}); err != nil {\n\t\treturn nil, err\n\t}\n`; }
   for (const l of lists) {
     const v = goLocal(lowerFirst(pascal(l.field!)));
     st += `\t${v}Rows, err := r.t.tx.Query(ctx, ${q(`SELECT ${selCols(l).join(', ')} FROM ${l.name} WHERE ${l.parentColumn} = ${parentArg(l, 1)} ORDER BY pos`)}, id)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
@@ -273,7 +281,9 @@ for (const t of roots) {
   for (const f of backs) {
     const col = t.columns.find(c => c.path.length === 1 && c.path[0] === f && !c.json);
     const lt = listsOf(A).find(l => l.field === f), code = mt?.members!.fields[f];
-    const sql = code !== undefined ? `SELECT DISTINCT ${memberParentRd(t, 'm')} FROM ${mt!.name} m JOIN ${mt!.members!.roleTable} r ON r.${qid(`${mt!.name}_id`)} = m.id`
+    const pt = partsOf(A).find(p => p.columns.some(c => c.path.length === 1 && c.path[0] === f)), pcol = pt?.columns.find(c => c.path[0] === f);
+    const sql = pt ? `SELECT ${t.name}.${idRd(t)} FROM ${t.name} JOIN ${pt.name} ON ${pt.name}.id = ${t.name}.${qid(partRefs(t).find(c => c.partRef === pt.name)!.name)} WHERE ${pt.name}.${qid(pcol!.name)} = ${rdArg(pt, pcol!, 1)} ORDER BY ${t.name}.${pkOf(t)}`
+      : code !== undefined ? `SELECT DISTINCT ${memberParentRd(t, 'm')} FROM ${mt!.name} m JOIN ${mt!.members!.roleTable} r ON r.${qid(`${mt!.name}_id`)} = m.id`
         + ` WHERE m.${qid(mt!.members!.memberColumn)} = $1 AND r.${qid(mt!.members!.roleColumn)} = ${lit(code)} ORDER BY 1`
       : col ? `SELECT ${idRd(t)} FROM ${t.name} WHERE ${qid(col.name)} = ${rdArg(t, col, 1)} ORDER BY ${pkOf(t)}`
       : lt ? (KEYS || HAS_KEYS ? `SELECT DISTINCT ${parentRd(lt)} FROM ${lt.name} WHERE value = ${rdArg(lt, lt.columns[0], 1)} ORDER BY 1`
@@ -291,12 +301,17 @@ for (const t of roots) {
   const set = nonId.map((c, i) => `${qid(c.name)} = ${wr(t, c, i + 2)}`).join(', ');
   st += `\ttag, err := r.t.tx.Exec(ctx, ${q(`UPDATE ${t.name} SET ${set}, ${V} = ${V} + 1${TOUCH} WHERE ${keyWhere(t, 1)} AND ${V} = $${nonId.length + 2}`)}, ${KEYS || t.id ? 'x.ID' : 'row.ID'}, ${nonId.map(c => `row.${goName(c.name)}`).join(', ')}, x.Version)\n`;
   st += `\tif err != nil {\n\t\treturn pgErr(err)\n\t}\n\tif tag.RowsAffected() == 0 {\n\t\treturn specrt.ErrConflict\n\t}\n\tx.Version++\n`;
+  for (const p of partsOf(A)) { const ref = partRefs(t).find(c => c.partRef === p.name)!, pc = mapped(p);
+    st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`UPDATE ${p.name} SET ${pc.map((c, i) => `${qid(c.name)} = ${wr(p, c, i + 2)}`).join(', ')}${TOUCH} WHERE id = (SELECT ${qid(ref.name)} FROM ${t.name} WHERE ${keyWhere(t, 1)})`)}, x.ID, ${pc.map(c => `row.${goName(c.name)}`).join(', ')}); err != nil {\n\t\treturn pgErr(err)\n\t}\n`; }
   if (mt) st += `\tif err := r.saveMembers(ctx, x); err != nil {\n\t\treturn err\n\t}\n`;
   for (const l of lists) st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`DELETE FROM ${l.name} WHERE ${l.parentColumn} = ${parentWr(l, 1)}`)}, x.ID); err != nil {\n\t\treturn err\n\t}\n`;
   st += `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')})\n}\n\n`;
   // Create
   st += `func (r ${R}) Create(ctx context.Context, x *domain.${A}) error {\n\trow${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;
-  st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`INSERT INTO ${t.name} (${mapped(t).map(c => qid(c.name)).join(', ')}, ${V}) ${overriding(t)}VALUES (${insVals(t)})`)}, ${mapped(t).map(c => `row.${goName(c.name)}`).join(', ')}, row.Version); err != nil {\n\t\treturn pgErr(err)\n\t}\n`;
+  for (const p of partsOf(A)) { const ref = partRefs(t).find(c => c.partRef === p.name)!, pc = mapped(p);
+    st += `\tif err := r.t.tx.QueryRow(ctx, ${q(`INSERT INTO ${p.name} (${pc.map(c => qid(c.name)).join(', ')}) VALUES (${insVals(p)}) RETURNING id`)}, ${pc.map(c => `row.${goName(c.name)}`).join(', ')}).Scan(&row.${goName(ref.name)}); err != nil {\n\t\treturn pgErr(err)\n\t}\n`; }
+  const refs = partRefs(t), nIns = mapped(t).length + 1;
+  st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`INSERT INTO ${t.name} (${[...mapped(t).map(c => qid(c.name)), V, ...refs.map(c => qid(c.name))].join(', ')}) ${overriding(t)}VALUES (${[insVals(t), ...refs.map((_, i) => `$${nIns + i + 1}`)].join(', ')})`)}, ${[...mapped(t).map(c => `row.${goName(c.name)}`), 'row.Version', ...refs.map(c => `row.${goName(c.name)}`)].join(', ')}); err != nil {\n\t\treturn pgErr(err)\n\t}\n`;
   st += mt ? `\tif err := insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')}); err != nil {\n\t\treturn err\n\t}\n\treturn r.saveMembers(ctx, x)\n}\n\n`
     : `\treturn insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')})\n}\n\n`;
   // дочерние строки
@@ -309,7 +324,7 @@ for (const t of roots) {
 }
 // нарушение уникальности — ошибка модели (одновременные записи: вторая получает её), а не 500
 {
-  const cases = roots.flatMap(t => [
+  const cases = [...roots, ...rel.tables.filter(t => t.role === 'part')].flatMap(t => [
     `\tcase ${q(pkName(t.name))}:\n\t\treturn specrt.ErrAlreadyExists`,
     ...(keyOf(t).surrogate ? [`\tcase ${q(uniqueName(t.name, [keyOf(t).column]))}:\n\t\treturn specrt.ErrAlreadyExists`] : []),
     ...(t.unique ?? []).map(u => `\tcase ${q(uniqueName(t.name, u.columns))}:\n\t\treturn domain.Err${u.error}`),
@@ -339,7 +354,8 @@ if (rel.notifications) {
 {
   // @number: «Агрегат.поле» -> последовательность
   const seqs = roots.flatMap(t => Object.entries<any>(ir.aggregates[t.aggregate].fields).filter(([, f]) => f.number)
-    .map(([f]) => [`${t.aggregate}.${f}`, t.extras!.find(x => x.kind === 'sequence' && x.name === sqlName(`${t.name}_${t.columns.find(c => c.path.join('.') === f)!.name}_seq`))!.name]));
+    .map(([f]) => { const h = [t, ...partsOf(t.aggregate)].find(x => x.columns.some(c => c.path.join('.') === f))!;   // поле может быть в части
+      return [`${t.aggregate}.${f}`, h.extras!.find(x => x.kind === 'sequence' && x.name === sqlName(`${h.name}_${h.columns.find(c => c.path.join('.') === f)!.name}_seq`))!.name]; }));
   if (seqs.length) fxNumbers = `// SeedNumber: последний выданный номер поля (номера из given уже заняты).\nfunc (f *Fixtures) SeedNumber(key string, n int64) {\n\tf.t.Helper()\n` +
     `\tseq := map[string]string{${seqs.map(([k, v]) => `${q(k)}: ${q(v)}`).join(', ')}}[key]\n\tif _, err := f.db.Exec(context.Background(), "SELECT setval($1::regclass, $2)", seq, n); err != nil {\n\t\tf.t.Fatal(err)\n\t}\n}\n\n`;
   if (seqs.length) st += `func (t *txStore) Numbers() domain.Numbers { return numbers{t.tx} }\n\ntype numbers struct{ tx pgx.Tx }\n\n` +

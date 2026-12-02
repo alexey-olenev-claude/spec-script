@@ -11,8 +11,8 @@
 
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
-import { loadProfile, upgradeRel, keyOf, type Column, type Rel, type Table, goPath } from './rel.ts';
-import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff, notificationsDDL, notificationClassDDL, notesTable, notesObjects } from './ddl.ts';
+import { loadProfile, upgradeRel, keyOf, pkColumn, type Column, type Rel, type Table, goPath } from './rel.ts';
+import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff, notificationsDDL, notificationClassDDL, notesTable, notesObjects, sqlName } from './ddl.ts';
 
 export type Decisions = {
   rename?: Record<string, string>;                    // "Агрегат": "Новое" | "Агрегат.поле[.поле]": "новоеИмя"
@@ -176,8 +176,22 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
   {
     const all = (r: Rel) => new Map(r.tables.flatMap(t => (t.extras ?? []).map(x => [x.name, x] as const)));
     const ox = all(o), nx = all(cur);
-    for (const [n, x] of ox) if (nx.get(n)?.def !== x.def && curBy.has(tableKey(o.tables.find(t => t.extras?.includes(x))!))) B.drop.push(x.drop);
-    for (const [n, x] of nx) if (ox.get(n)?.def !== x.def) B.add2.push(x.create);
+    // @number поля, перешедшего в часть: последовательность переносится вместе с колонкой — счёт номеров продолжается
+    const seqMoves = new Map<string, string>();
+    for (const p of cur.tables.filter(t => t.role === 'part' && !oldBy.has(tableKey(t)))) {
+      const oroot = oldBy.get(tableKey(cur.tables.find(t => t.role === 'root' && t.aggregate === p.aggregate)!));
+      for (const c of oroot ? p.columns : []) {
+        const oc = oroot!.columns.find(x => x.path.length && x.path.join('.') === c.path.join('.'));
+        const os = oc && sqlName(`${oroot!.name}_${oc.name}_seq`), ns = sqlName(`${p.name}_${c.name}_seq`);
+        if (os && ox.get(os)?.kind === 'sequence' && nx.get(ns)?.kind === 'sequence') {
+          seqMoves.set(os, ns);
+          B.data.push(`ALTER SEQUENCE ${os} RENAME TO ${ns};\nALTER SEQUENCE ${ns} OWNED BY ${p.name}.${qid(c.name)};`);
+        }
+      }
+    }
+    const seqNew = new Set(seqMoves.values());
+    for (const [n, x] of ox) if (!seqMoves.has(n) && nx.get(n)?.def !== x.def && curBy.has(tableKey(o.tables.find(t => t.extras?.includes(x))!))) B.drop.push(x.drop);
+    for (const [n, x] of nx) if (!seqNew.has(n) && ox.get(n)?.def !== x.def) B.add2.push(x.create);
   }
 
   // 1. снять ограничения и индексы, которых в новой модели нет или они другие (по старым SQL-именам)
@@ -193,6 +207,27 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
     for (const [n, v] of oc[kind]) if (nc[kind].get(n)?.def !== v.def || nc[kind].get(n)?.table !== renamedTable(v.table)) B.drop.push(`DROP INDEX IF EXISTS ${n};`);
 
   // 2. таблицы
+  // поля корня перешли в новую часть (storage.tables.<Агрегат>.part): строка части на каждую строку корня, ссылка, прежние колонки — удаляются
+  const moved = new Set<string>();   // «ключ таблицы.поле» — уже обработано переносом
+  for (const p of cur.tables.filter(t => t.role === 'part' && !oldBy.has(tableKey(t)))) {
+    const root = cur.tables.find(t => t.role === 'root' && t.aggregate === p.aggregate)!, oroot = oldBy.get(tableKey(root));
+    if (!oroot) continue;                        // новый агрегат — таблицы создаются как есть
+    const ref = root.columns.find(c => c.partRef === p.name)!, rk = tableKey(root);
+    const pairs = p.columns.map(c => [c, oroot.columns.find(o => o.path.length && o.path.join('.') === c.path.join('.'))] as const);
+    const bad = pairs.filter(([c, o]) => (o && o.kind !== c.kind) || (!o && !c.nullable && c.default === undefined));
+    if (bad.length) { problems.push(`${p.aggregate}: часть ${p.name} — поля ${bad.map(([c]) => c.path.join('.')).join(', ')} нельзя перенести из таблицы агрегата как есть (новое обязательное или другой тип): данных нет → recreate: true, иначе — вручную (sql:)`); continue; }
+    const from = pairs.filter(([, o]) => o) as [Column, Column][];
+    moved.add(`${rk}.${colKey(ref)}`);
+    for (const [c] of from) moved.add(`${rk}.${colKey(c)}`);
+    const pk = qid(pkColumn(root));
+    B.add.push(`ALTER TABLE ${root.name} ADD COLUMN ${qid(ref.name)} bigint;`);
+    B.data.push(`-- ${p.aggregate}: ${from.map(([c]) => c.path.join('.')).join(', ')} -> часть ${p.name}\n` +
+      `DO $$ DECLARE r record; k bigint; BEGIN\n  FOR r IN SELECT ${pk} AS key_${from.map(([, o], i) => `, ${qid(o.name)} AS v${i}`).join('')} FROM ${root.name} LOOP\n` +
+      `    INSERT INTO ${p.name} (${from.map(([c]) => qid(c.name)).join(', ')}) VALUES (${from.map((_, i) => `r.v${i}`).join(', ')}) RETURNING id INTO k;\n` +
+      `    UPDATE ${root.name} SET ${qid(ref.name)} = k WHERE ${pk} = r.key_;\n  END LOOP;\nEND $$;`);
+    B.alter.push(`ALTER TABLE ${root.name} ALTER COLUMN ${qid(ref.name)} SET NOT NULL;`);
+    for (const [, o] of from) B.removeCols.push(`ALTER TABLE ${root.name} DROP COLUMN ${qid(o.name)};`);
+  }
   for (const [key, t] of curBy) {
     const ot = oldBy.get(key);
     if (!ot) { B.create.push(createTable(cur, t)); continue; }
@@ -208,6 +243,7 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
     const oldCols = new Map(ot.columns.map(c => [colKey(c), c]));
     for (const c of t.columns) {
       const k = `${key}.${colKey(c)}`, oc2 = oldCols.get(colKey(c));
+      if (moved.has(k)) continue;   // перенос в часть (выше)
       if (!oc2) {
         if (c.default !== undefined || c.nullable) B.add.push(`ALTER TABLE ${t.name} ADD COLUMN ${qid(c.name)} ${sqlType(c)}${c.default !== undefined ? ` NOT NULL DEFAULT ${c.default}` : ''};`);
         else {
@@ -245,6 +281,7 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
     }
     for (const [ck, c] of oldCols) {
       const k = `${key}.${ck}`;
+      if (moved.has(k)) continue;   // перенесено в часть
       if (!allowDrop(k)) problems.push(`поле ${k} удалено — данные колонки ${ot.name}.${c.name} пропадут; если так и нужно → drop: [${k}] (если переименовано → rename)`);
       else B.removeCols.push(`ALTER TABLE ${t.name} DROP COLUMN ${qid(c.name)};`);
     }

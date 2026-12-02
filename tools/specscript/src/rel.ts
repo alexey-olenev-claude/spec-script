@@ -24,6 +24,7 @@ export type Column = {
   idOf?: string;
   flag?: [string, string];      // справочник: статус (Active | Inactive) хранится как is_active boolean — [значение «да», значение «нет»]
   referencesColumn?: string;    // внешний ключ не на id: справочник — на code
+  partRef?: string;             // колонка корня со ссылкой на строку части (таблица части); в домене её нет
 };
 // Ключ агрегата в базе. sql — тип колонки с id домена; column — эта колонка; surrogate — первичный ключ отдельный
 // (id bigint identity), а колонка домена уникальна рядом; issued — кто выдаёт id: IDs проекта, база (identity),
@@ -58,7 +59,8 @@ export type Table = {
   aggregate: string;
   // member — членство (несколько полей-списков в одной паре таблиц, storage.tables.<Агрегат>.members): строка — член агрегата;
   // memberRole — роли члена: какой список его содержит
-  role: 'root' | 'list' | 'member' | 'memberRole';
+  // part — часть полей агрегата во второй таблице «один к одному» (storage.tables.<Агрегат>.part): корень ссылается на её строку
+  role: 'root' | 'list' | 'member' | 'memberRole' | 'part';
   field?: string;               // для list: поле-список агрегата; для member / memberRole — #members, #members.roles
   elem?: { model?: string; scalar?: SqlKind; enum?: string };  // элемент списка
   parentColumn?: string;        // для list: колонка со ссылкой на корень
@@ -112,7 +114,8 @@ export type Profile = {
                                 // (у агрегата с @externalId — UUIDv7 в колонке external_uuid)
     naming?: Naming;            // имена по регламенту: tables: singular | plural; шаблоны primaryKey, foreignKey, unique, check, index ({table}, {column}, {columns})
     models?: string;            // явные таблицы (SpecScript.Storage), например tsp/storage.tsp
-    tables?: Record<string, { table?: string; columns?: Record<string, string>; indexes?: string[][]; members?: MembersProfile }>;
+    tables?: Record<string, { table?: string; columns?: Record<string, string>; indexes?: string[][]; members?: MembersProfile;
+      part?: Record<string, { ref: string; fields: Record<string, string> }> }>;   // часть: таблица -> ссылка корня и поля { поле: колонка }
   };
   events?: {
     delivery?: 'outbox';
@@ -298,16 +301,45 @@ export function buildRel(ir: any, profile: Profile): Rel {
     const x: StorageTable | undefined = ir.storage?.tables.find((t: StorageTable) => t.aggregate === agg);
     if (x && (o.table || o.columns)) problems.push(`профиль: ${agg} описан явно (${x.model}) — имена таблицы и колонок задаются там`);
     const cols = x ? explicitCols(x, a) : columns(a.fields, o.columns ?? {}, agg);
+    // части: поля — во второй таблице «один к одному»; корень хранит ссылку на её строку (уникальную)
+    const partTables: Table[] = [];
+    for (const [pname, pp] of Object.entries<any>(o.part ?? {})) {
+      const where = `профиль: storage.tables.${agg}.part.${pname}`, bad = (m: string) => problems.push(where + m);
+      if (x) { bad(` — агрегат описан явно (${x.model}): часть с явной таблицей не поддержана`); continue; }
+      if (!/^[a-z][a-z0-9_]*$/.test(pname)) bad(' — имя таблицы части: латиница в нижнем регистре, цифры и _');
+      if (typeof pp?.ref !== 'string' || !/^[a-z][a-z0-9_]*$/.test(pp.ref)) { bad('.ref — колонка корня со ссылкой на строку части, например incoming_doc_id'); continue; }
+      if (cols.some(c => c.name === pp.ref)) bad(`.ref «${pp.ref}» — такая колонка у агрегата уже есть`);
+      const pcols: Column[] = [];
+      for (const [f, cn] of Object.entries<any>(pp.fields ?? {})) {
+        const fd = a.fields[f], name = typeof cn === 'string' && cn ? cn : snake(f);
+        if (!fd) { bad(`.fields.${f} — у ${agg} нет такого поля`); continue; }
+        if (f === 'id' || f === a.stateField) { bad(`.fields.${f} — id и статус остаются в таблице агрегата`); continue; }
+        if (['list', 'model', 'json'].includes(fd.type)) { bad(`.fields.${f} — в части только простые поля: строка, число, дата, момент, перечисление, ссылка`); continue; }
+        if (!/^[a-z][a-z0-9_]*$/.test(name)) { bad(`.fields.${f} — имя колонки: латиница в нижнем регистре, цифры и _`); continue; }
+        const i = cols.findIndex(c => c.path.length === 1 && c.path[0] === f);
+        if (i < 0) { bad(`.fields.${f} — поле уже в другой части`); continue; }
+        if (pcols.some(c => c.name === name)) bad(`.fields.${f} — колонка «${name}» у части уже есть`);
+        pcols.push({ ...cols.splice(i, 1)[0], name });
+      }
+      if (!pcols.length) { bad('.fields — поля части: { поле: колонка }'); continue; }
+      partTables.push({ name: pname, aggregate: agg, role: 'part', field: `#part.${pname}`, parentColumn: pp.ref, columns: pcols,
+        indexes: pcols.filter(c => c.references).map(c => [c.name]), ...(st.comments ? { comment: `${ir.labels?.[agg] ?? agg}: ${pname}` } : {}) });
+      cols.push({ name: pp.ref, path: [], nullable: false, kind: 'bigint', references: pname, partRef: pname, ...(st.comments ? { comment: `строка части ${pname}` } : {}) });
+    }
     const byField = (f: string) => cols.find(c => c.path.join('.') === f)?.name ?? (problems.push(`профиль: ${agg}.indexes — нет поля ${f}`), f);
     const indexes = [
-      ...cols.filter(c => c.references).map(c => [c.name]),
+      ...cols.filter(c => c.references && !c.partRef).map(c => [c.name]),   // ссылка на часть — уникальный индекс (ниже)
       ...(x?.indexes ?? []),
       ...(o.indexes ?? []).map(ix => ix.map(byField)),
     ];
-    const unique = (a.unique ?? []).map((u: any) => ({ columns: [byField(u.field)], error: u.error }));
+    // @unique поля из части — на таблице части
+    const inPart = (f: string) => partTables.find(p => p.columns.some(c => c.path[0] === f));
+    const unique = (a.unique ?? []).filter((u: any) => !inPart(u.field)).map((u: any) => ({ columns: [byField(u.field)], error: u.error }));
+    for (const u of (a.unique ?? []).filter((u: any) => inPart(u.field))) { const p = inPart(u.field)!; (p.unique ??= []).push({ columns: [p.columns.find(c => c.path[0] === u.field)!.name], error: u.error }); }
     if (st.comments && x) for (const c of cols) if (c.path.length && !c.comment) c.comment = about(`${agg}.${c.path.join('.')}`, c.path.join('.'));
     tables.push({ name: x?.name ?? tableOf(agg), ...(st.comments ? { comment: about(agg, agg) } : {}), aggregate: agg, role: 'root', ...(plainKey(agg) ? {} : { id: keySpec(agg) }), columns: cols, indexes, ...(unique.length ? { unique } : {}), ...(a.noDelete ? { noDelete: true as const } : {}) });
 
+    tables.push(...partTables);
     // членство: поля-списки — в паре таблиц «член + роли», а не по таблице на поле
     const mp: MembersProfile | undefined = o.members, memberFields = new Set(Object.keys(mp?.fields ?? {}));
     for (const [fname, f] of Object.entries<any>(a.fields)) {
@@ -372,8 +404,19 @@ export function buildRel(ir: any, profile: Profile): Rel {
   }
   // @uniqueBy, @check, @indexBy -> объекты базы (имена — по шаблонам профиля)
   useRel({ tables: [], ...(Object.keys(Object.fromEntries(Object.entries(naming).filter(([k]) => k !== 'tables'))).length ? { naming: Object.fromEntries(Object.entries(naming).filter(([k]) => k !== 'tables')) } : {}) } as Rel);
-  for (const t of tables.filter(x => x.role === 'root')) {
+  for (const root of tables.filter(x => x.role === 'root')) for (const t of [root, ...tables.filter(x => x.role === 'part' && x.aggregate === root.aggregate)]) {
     const a = ir.aggregates[t.aggregate], extras: NonNullable<Table['extras']> = [];
+    // ограничение или индекс — в таблице, где все его поля: корень или часть; в разных таблицах — ошибка
+    const homes = [root, ...tables.filter(x => x.role === 'part' && x.aggregate === root.aggregate)];
+    const here = (fs: string[], what: string) => {
+      const h = homes.find(x => fs.every(f => x.columns.some(c => c.path.length === 1 && c.path[0] === f && !c.json)));
+      if (!h && t === root && homes.length > 1) problems.push(`${t.aggregate}: ${what} по ${fs.join(', ')} — поля в разных таблицах (агрегат и его часть, storage.tables.${t.aggregate}.part): ограничение базы — на одной таблице`);
+      return h ? h === t : t === root;
+    };
+    const fieldsOf = (e: string) => Object.keys(a.fields).filter(f => new RegExp(`(?<![\\w.])self\\.${f}\\b`).test(e));
+    // ссылка корня на строку части — уникальная (один к одному)
+    if (t === root) for (const c of t.columns.filter(c => c.partRef)) { const name = uniqueName(t.name, [c.name]);
+      extras.push({ kind: 'index', name, def: `unique:${c.name}`, create: `CREATE UNIQUE INDEX ${name} ON ${t.name} (${qid(c.name)});`, drop: `DROP INDEX IF EXISTS ${name};` }); }
     const colOf = (f: string) => {
       const c = t.columns.find(c => c.path.length === 1 && c.path[0] === f && !c.json);
       if (!c) problems.push(`${t.aggregate}: поле «${f}» хранится не колонкой таблицы ${t.name} — в ограничении или индексе базы его нет`);
@@ -381,15 +424,18 @@ export function buildRel(ir: any, profile: Profile): Rel {
     };
     const cond = (e: string | undefined, what: string) => { try { return e ? sqlCondition(e, t.aggregate, ir, t, what) : undefined; } catch (x: any) { problems.push(x.message); return undefined; } };
     for (const u of a.uniqueBy ?? []) {
+      if (!here(u.fields, '@uniqueBy')) continue;
       const cols = u.fields.map(colOf), where = cond(u.when, '@uniqueBy'), name = where ? partialUniqueName(t.name, cols) : uniqueName(t.name, cols);
       extras.push({ kind: 'unique', name, def: `${cols.join(',')}|${where ?? ''}`, error: u.error,
         create: `CREATE UNIQUE INDEX ${name} ON ${t.name} (${cols.map(qid).join(', ')})${where ? ` WHERE ${where}` : ''};`, drop: `DROP INDEX IF EXISTS ${name};` });
     }
     for (const c of a.checks ?? []) {
+      if (!here(fieldsOf(c.expr), '@check')) continue;
       const sql = cond(c.expr, '@check'), name = checkName(t.name, snake(c.id).replace(/[^a-z0-9_]+/g, '_'));
       if (sql) extras.push({ kind: 'check', name, def: sql, create: `ALTER TABLE ${t.name} ADD CONSTRAINT ${name} CHECK (${sql});`, drop: `ALTER TABLE ${t.name} DROP CONSTRAINT ${name};` });
     }
     for (const x of a.indexes ?? []) {
+      if (!here(x.fields.map((f: any) => f.field), '@indexBy')) continue;
       const cols = x.fields.map((f: any) => ({ name: colOf(f.field), desc: f.desc })), where = cond(x.when, '@indexBy');
       const name = where ? partialIndexName(t.name, cols.map((c: any) => c.name)) : indexName(t.name, cols.map((c: any) => c.name));
       // такой индекс генератор уже строит сам (по ссылке или из профиля) — второй не нужен
@@ -399,12 +445,12 @@ export function buildRel(ir: any, profile: Profile): Rel {
         create: `CREATE INDEX ${name} ON ${t.name} (${cols.map((c: any) => qid(c.name) + (c.desc ? ' DESC' : '')).join(', ')})${where ? ` WHERE ${where}` : ''};`, drop: `DROP INDEX IF EXISTS ${name};` });
     }
     // @number: последовательность принадлежит колонке (удаляется с ней, сбрасывается при очистке таблицы)
-    for (const [f, fd] of Object.entries<any>(a.fields)) if (fd.number) {
+    for (const [f, fd] of Object.entries<any>(a.fields)) if (fd.number && here([f], '@number')) {
       const col = colOf(f), name = sqlName(`${t.name}_${col}_seq`);
       extras.push({ kind: 'sequence', name, def: 'sequence', create: `CREATE SEQUENCE ${name} OWNED BY ${t.name}.${qid(col)};`, drop: `DROP SEQUENCE IF EXISTS ${name};` });
     }
     // системный справочник: строки значений enum — в схеме (и в миграции при новых значениях); название, порядок и прочее дальше ведёт приложение
-    if (a.dictionary?.enum) {
+    if (a.dictionary?.enum && t === root) {
       const lit = (v: any) => (typeof v === 'boolean' ? String(v).toUpperCase() : typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`);
       const sys: string[] = a.dictionary.system ?? [];   // свои поля задаёт модель: при повторе строки обновляются
       const col = (f: string) => qid(colOf(f));

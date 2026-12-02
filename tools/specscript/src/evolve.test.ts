@@ -357,3 +357,22 @@ test('ключ агрегата: снимок прежних версий чит
   problem(planSchema(now, uuidKey, {}).problems, 'ключ Invoice изменился');
   assert.ok(planSchema(now, uuidKey, { recreate: true }).sql.some(s => s.includes('id uuid PRIMARY KEY')));
 });
+
+test('поля агрегата -> часть: строка части на каждую строку, ссылка, прежние колонки удаляются', () => {
+  const inv = (r: Rel) => r.tables.find(t => t.name === 'invoices')!;
+  const after = change(r => {
+    const t = inv(r), moved = t.columns.filter(c => ['email', 'due_date'].includes(c.name));
+    t.columns = t.columns.filter(c => !moved.includes(c));
+    t.columns.push({ name: 'doc_id', path: [], nullable: false, kind: 'bigint', references: 'invoice_doc', partRef: 'invoice_doc' });
+    r.tables.push({ name: 'invoice_doc', aggregate: 'Invoice', role: 'part', field: '#part.invoice_doc', parentColumn: 'doc_id', indexes: [],
+      columns: moved.map(c => ({ ...c, name: c.name === 'email' ? 'doc_email' : c.name })) });
+  });
+  assert.ok(inv(base).columns.some(c => c.name === 'email') && inv(base).columns.some(c => c.name === 'due_date'), 'в образце есть email и due_date');
+  const p = planSchema(base, after, {});
+  assert.deepEqual(p.problems, []);
+  const sql = p.sql.join('\n');
+  for (const s of ['CREATE TABLE invoice_doc', 'ALTER TABLE invoices ADD COLUMN doc_id bigint;', 'INSERT INTO invoice_doc (due_date, doc_email) VALUES (r.v0, r.v1) RETURNING id INTO k;',
+    'ALTER TABLE invoices ALTER COLUMN doc_id SET NOT NULL;', 'ALTER TABLE invoices DROP COLUMN email;'])
+    assert.ok(sql.includes(s), `нет «${s}» в\n${sql}`);
+  assert.ok(sql.indexOf('DO $$') < sql.indexOf('DROP COLUMN email'), 'перенос — до удаления колонок');
+});

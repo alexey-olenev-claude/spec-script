@@ -78,6 +78,11 @@ export function createTable(rel: Rel, t: Table): string {
     for (const c of t.columns) lines.push(!k.surrogate && c.name === k.column && k.issued === 'db' ? IDENTITY(t.name) : colDDL(t.name, c, !k.surrogate && c.name === k.column));
     lines.push(`${VERSION} bigint NOT NULL DEFAULT 0`);
     if (AUDIT) lines.push(...AUDIT_COLS);
+  } else if (t.role === 'part') {
+    // часть агрегата: своя строка, на неё ссылается корень
+    lines.push(IDENTITY(t.name));
+    for (const c of t.columns) lines.push(colDDL(t.name, c));
+    if (AUDIT) lines.push(...AUDIT_COLS);
   } else if (t.role === 'member') {
     // член агрегата: своя строка (на неё ссылаются роли), пара «агрегат + кто» не повторяется
     const root = rootOf(rel, t), who = t.columns[0].name;
@@ -110,6 +115,7 @@ export const commentOnColumn = (t: string, c: string, text: string) => `COMMENT 
 export function serviceComments(t: Table): [string, string][] {
   if (!t.comment) return [];
   return [...(t.role === 'root' ? [[VERSION, 'номер изменения строки (оптимистичная блокировка)']]
+    : t.role === 'part' ? [['id', 'номер строки части']]
     : t.role === 'member' ? [['id', 'номер члена'], [t.parentColumn!, 'агрегат, членом которого является']]
     : t.role === 'memberRole' ? [[t.parentColumn!, 'член']]
     : [[t.parentColumn!, 'агрегат, которому принадлежит строка списка'], ['pos', 'порядок в списке']]),

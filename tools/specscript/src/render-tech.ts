@@ -28,6 +28,7 @@ if (profile.storage?.kind === 'postgres') {
   const aggL = (t: Table) => L(t.aggregate, t.aggregate);
   // поле модели, которое хранит колонка: у корня — поле агрегата, у списка — поле элемента
   const fieldOf = (t: Table, c: Column) => {
+    if (c.partRef) return `строка части ${c.partRef}`;
     if (c.default !== undefined && !c.path.length) return '—';
     const owner = t.role === 'list' ? t.elem?.model : t.aggregate;
     if (t.role === 'list' && !t.elem?.model) return `${L(`${t.aggregate}.${t.field}`, t.field)} (значение)`;
@@ -62,10 +63,18 @@ if (profile.storage?.kind === 'postgres') {
     const n = `${i + 1}`;
     const mf = (x: Table) => Object.entries(rel.tables.find(r => r.role === 'member' && r.aggregate === x.aggregate)!.members!.fields);
     const what = t.role === 'root' ? `${aggL(t)} — ${code(t.aggregate)}`
+      : t.role === 'part' ? `${aggL(t)}: часть (поля ${t.columns.map(c => code(c.path.join('.'))).join(', ')})`
       : t.role === 'member' ? `${aggL(t)}: члены — списки ${mf(t).map(([f]) => `«${L(`${t.aggregate}.${f}`, f)}»`).join(', ')}`
       : t.role === 'memberRole' ? `${aggL(t)}: роли членов` : `${aggL(t)}: список «${L(`${t.aggregate}.${t.field}`, t.field!)}» — ${code(`${t.aggregate}.${t.field}`)}`;
     toc.push(`- [${n}. ${t.name}](#t-${t.name}) — ${what}`);
     body.push(`<a id="t-${t.name}"></a>\n\n## ${n}. ${code(t.name)} — ${what}`);
+    if (t.role === 'part') {
+      const ref = rel.tables.find(r => r.role === 'root' && r.aggregate === t.aggregate)!.columns.find(c => c.partRef === t.name)!;
+      body.push(`Строка — часть агрегата «${aggL(t)}» один к одному: на неё ссылается [${rootName(t)}](#t-${rootName(t)}).${code(ref.name)}.`);
+      body.push(['| Колонка | Тип | Пусто | Поле модели | Ограничения |', '| --- | --- | --- | --- | --- |', '| `id` | bigint | нет | — | **первичный ключ** |',
+        ...t.columns.map(c => `| ${code(c.name)} | ${typeOf(c)} | ${c.nullable ? 'да' : 'нет'} | ${cell(fieldOf(t, c))} | ${cell(rules(t, c))} |`)].join('\n'));
+      return;
+    }
     if (t.role === 'member' || t.role === 'memberRole') {
       const fields = mf(t), m = rel.tables.find(r => r.role === 'member' && r.aggregate === t.aggregate)!;
       body.push(t.role === 'member'

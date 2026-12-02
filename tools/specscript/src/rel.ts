@@ -79,8 +79,8 @@ export type Table = {
 // Несколько полей-списков агрегата — в одной паре связующих таблиц (членство и роли), модель и сценарии не меняются:
 // members: { table: project_member, column: employee_id, roles: { table: member_role, column: role_code, ref: dict_role, pos: true },
 //            fields: { expertIds: Expert, headIds: Head } }
-export type MembersProfile = { table: string; column: string; fields: Record<string, string>;
-  roles: { table: string; column?: string; ref?: string; pos?: boolean } };
+export type MembersProfile = { table: string; column: string; fields: Record<string, string>; comment?: string;
+  roles: { table: string; column?: string; ref?: string; pos?: boolean; comment?: string } };
 export type Naming = { tables?: 'plural' | 'singular'; primaryKey?: string; foreignKey?: string; unique?: string; uniqueIndex?: string; check?: string; index?: string };
 export type Rel = { tables: Table[]; notificationsTable?: string; notifications?: true; notificationClass?: true; journal?: true;
   schema?: string;              // схема БД (storage.schema): объекты — в ней, подключение — с search_path
@@ -115,8 +115,9 @@ export type Profile = {
                                 // (у агрегата с @externalId — UUIDv7 в колонке external_uuid)
     naming?: Naming;            // имена по регламенту: tables: singular | plural; шаблоны primaryKey, foreignKey, unique, check, index ({table}, {column}, {columns})
     models?: string;            // явные таблицы (SpecScript.Storage), например tsp/storage.tsp
-    tables?: Record<string, { table?: string; columns?: Record<string, string>; indexes?: string[][]; members?: MembersProfile;
-      part?: Record<string, { ref: string; fields: Record<string, string> }> }>;   // часть: таблица -> ссылка корня и поля { поле: колонка }
+    // comment — свой текст COMMENT ON TABLE (storage.comments) вместо названия и описания из модели: у агрегата, списка, части, членства
+    tables?: Record<string, { table?: string; comment?: string; columns?: Record<string, string>; indexes?: string[][]; members?: MembersProfile;
+      part?: Record<string, { ref: string; fields: Record<string, string>; comment?: string; refComment?: string }> }>;   // часть: таблица -> ссылка корня и поля { поле: колонка }
   };
   events?: {
     delivery?: 'outbox';
@@ -227,6 +228,10 @@ export function buildRel(ir: any, profile: Profile): Rel {
 
   // неизвестные ключи профиля — ошибка, а не тихое игнорирование
   for (const k of Object.keys(over)) {
+    // свои комментарии таблиц — строки
+    const texts: [string, unknown][] = [['comment', over[k].comment], ['members.comment', over[k].members?.comment], ['members.roles.comment', over[k].members?.roles?.comment],
+      ...Object.entries(over[k].part ?? {}).flatMap(([pn, pp]) => [[`part.${pn}.comment`, pp?.comment], [`part.${pn}.refComment`, pp?.refComment]] as [string, unknown][])];
+    for (const [where, v] of texts) if (v !== undefined && (typeof v !== 'string' || !v.trim())) problems.push(`профиль: storage.tables.${k}.${where} — текст комментария (строка)`);
     const [agg, f] = k.split('.');
     const a = ir.aggregates[agg];
     if (!a) problems.push(`профиль: нет агрегата ${agg}`);
@@ -326,8 +331,8 @@ export function buildRel(ir: any, profile: Profile): Rel {
       }
       if (!pcols.length) { bad('.fields — поля части: { поле: колонка }'); continue; }
       partTables.push({ name: pname, aggregate: agg, role: 'part', field: `#part.${pname}`, parentColumn: pp.ref, columns: pcols,
-        indexes: pcols.filter(c => c.references).map(c => [c.name]), ...(st.comments ? { comment: `${ir.labels?.[agg] ?? agg}: ${pname}` } : {}) });
-      cols.push({ name: pp.ref, path: [], nullable: false, kind: 'bigint', references: pname, partRef: pname, ...(st.comments ? { comment: `строка части ${pname}` } : {}) });
+        indexes: pcols.filter(c => c.references).map(c => [c.name]), ...(st.comments ? { comment: pp.comment ?? `${ir.labels?.[agg] ?? agg}: ${pname}` } : {}) });
+      cols.push({ name: pp.ref, path: [], nullable: false, kind: 'bigint', references: pname, partRef: pname, ...(st.comments ? { comment: pp.refComment ?? `строка части ${pname}` } : {}) });
     }
     const byField = (f: string) => cols.find(c => c.path.join('.') === f)?.name ?? (problems.push(`профиль: ${agg}.indexes — нет поля ${f}`), f);
     const indexes = [
@@ -340,7 +345,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
     const unique = (a.unique ?? []).filter((u: any) => !inPart(u.field)).map((u: any) => ({ columns: [byField(u.field)], error: u.error }));
     for (const u of (a.unique ?? []).filter((u: any) => inPart(u.field))) { const p = inPart(u.field)!; (p.unique ??= []).push({ columns: [p.columns.find(c => c.path[0] === u.field)!.name], error: u.error }); }
     if (st.comments && x) for (const c of cols) if (c.path.length && !c.comment) c.comment = about(`${agg}.${c.path.join('.')}`, c.path.join('.'));
-    tables.push({ name: x?.name ?? tableOf(agg), ...(st.comments ? { comment: about(agg, agg) } : {}), aggregate: agg, role: 'root', ...(plainKey(agg) ? {} : { id: keySpec(agg) }), columns: cols, indexes, ...(unique.length ? { unique } : {}), ...(a.noDelete ? { noDelete: true as const } : {}) });
+    tables.push({ name: x?.name ?? tableOf(agg), ...(st.comments ? { comment: o.comment ?? about(agg, agg) } : {}), aggregate: agg, role: 'root', ...(plainKey(agg) ? {} : { id: keySpec(agg) }), columns: cols, indexes, ...(unique.length ? { unique } : {}), ...(a.noDelete ? { noDelete: true as const } : {}) });
 
     tables.push(...partTables);
     // членство: поля-списки — в паре таблиц «член + роли», а не по таблице на поле
@@ -354,7 +359,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
         for (const [ef, e] of Object.entries<any>(ir.types[f.of.model]))
           if (e.type === 'list') problems.push(`${agg}.${fname}: у элемента ${f.of.model} список «${ef}» — вложенные списки в дочерней таблице не поддержаны: храните ${fname} в jsonb (@json в явной таблице)`);
         tables.push({ name, aggregate: agg, role: 'list', field: fname, elem: { model: f.of.model }, parentColumn,
-          columns: columns(ir.types[f.of.model], lo.columns ?? {}, `${agg}.${fname}`, [], f.of.model), indexes: [], ...(st.comments ? { comment: `${ir.labels?.[agg] ?? agg}: ${ir.labels?.[`${agg}.${fname}`] ?? fname}` } : {}) });
+          columns: columns(ir.types[f.of.model], lo.columns ?? {}, `${agg}.${fname}`, [], f.of.model), indexes: [], ...(st.comments ? { comment: lo.comment ?? `${ir.labels?.[agg] ?? agg}: ${ir.labels?.[`${agg}.${fname}`] ?? fname}` } : {}) });
       } else {
         const s0 = scalar(f.of);
         if (!s0) { problems.push(`${agg}.${fname}: список ${f.of.type} не поддержан`); continue; }
@@ -366,7 +371,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
         const back = Object.values<any>(ir.aggregates).some((x: any) => Object.values<any>(x.hasMany ?? {}).some(h => h.aggregate === agg && h.field === fname));
         tables.push({ name, aggregate: agg, role: 'list', field: fname, elem: { scalar: s.kind, enum: s.enum }, parentColumn,
           columns: [{ name: 'value', path: [], nullable: false, ...s, ...(st.comments ? { comment: about(`${agg}.${fname}`, fname) } : {}) }], indexes: back || s.references ? [['value']] : [],
-          ...(st.comments ? { comment: `${ir.labels?.[agg] ?? agg}: ${ir.labels?.[`${agg}.${fname}`] ?? fname}` } : {}) });
+          ...(st.comments ? { comment: lo.comment ?? `${ir.labels?.[agg] ?? agg}: ${ir.labels?.[`${agg}.${fname}`] ?? fname}` } : {}) });
       }
     }
     if (mp) {
@@ -399,10 +404,10 @@ export function buildRel(ir: any, profile: Profile): Rel {
         // кто член: строка или ссылка на агрегат (с суррогатным ключом — его id строки, внешний ключ)
         columns: [{ name: mp.column, path: [], nullable: false, kind: 'text', ...(st.comments ? { comment: 'кто член' } : {}),
           ...(memberTarget && keySpec(memberTarget).surrogate ? { kind: 'bigint' as SqlKind, idOf: memberTarget, references: tableOf(memberTarget) } : {}) }],
-        ...(st.comments ? { comment: `${label}: члены (${Object.keys(mp.fields ?? {}).map(f => ir.labels?.[`${agg}.${f}`] ?? f).join(', ')})` } : {}) });
+        ...(st.comments ? { comment: mp.comment ?? `${label}: члены (${Object.keys(mp.fields ?? {}).map(f => ir.labels?.[`${agg}.${f}`] ?? f).join(', ')})` } : {}) });
       tables.push({ name: mp.roles?.table, aggregate: agg, role: 'memberRole', field: '#members.roles', parentColumn: `${mp.table}_id`, indexes: [],
         columns: [{ name: roleColumn, path: [], nullable: false, kind: 'text', ...(st.comments ? { comment: `роль: ${codes.join(', ')}` } : {}) }],
-        ...(st.comments ? { comment: `${label}: роли членов` } : {}) });
+        ...(st.comments ? { comment: mp.roles?.comment ?? `${label}: роли членов` } : {}) });
     }
   }
   // @uniqueBy, @check, @indexBy -> объекты базы (имена — по шаблонам профиля)

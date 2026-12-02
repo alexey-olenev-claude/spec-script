@@ -711,7 +711,7 @@ storage:
   schema: kno                 # все таблицы (и outbox, notifications, journal, schema_migrations) — в этой схеме
   audit: true                 # created_at и updated_at в каждой таблице; updated_at меняет хранилище в той же транзакции
   versionColumn: row_version  # колонка версии строки (по умолчанию version)
-  comments: true              # COMMENT ON TABLE / COLUMN из @label и описаний модели
+  comments: true              # COMMENT ON TABLE / COLUMN из @label и описаний модели; свой текст таблицы — comment в storage.tables
   onDelete: restrict          # внешние ключи — с явным ON DELETE RESTRICT
   refsForeignKeys: true       # списки ссылок (@refs) — с внешним ключом и индексом (по умолчанию — без: ссылки проверяет модель)
   keys: bigint                # числовые ключи — см. «Ключи»; id в сценариях — kno_case_1
@@ -734,6 +734,9 @@ storage:
   (`case`, `user`, `order` — при единственном числе) — ошибка: задайте имя в `storage.tables`.
 - **Комментарии** — «название. описание» из `@label` и `/** … */`; у списков — «агрегат: поле»; у служебных колонок — стандартные.
   Изменили текст в модели — `specscript evolve` даёт `COMMENT ON` в миграции; тест миграций сравнивает и комментарии.
+- **Свои комментарии таблиц** (при `comments: true`) — `comment` в профиле: у агрегата (`storage.tables.KnoCase.comment`), списка
+  (`storage.tables.KnoCase.tags.comment`), части (`part.<таблица>.comment`, у ссылки — `refComment`), членства (`members.comment`,
+  `members.roles.comment`). Без них — название и описание из модели. Смена текста — `COMMENT ON` в миграции.
 - **Миграции.** Включение `audit` — `ADD COLUMN`; смена `versionColumn` — `RENAME COLUMN`. Смену схемы и шаблонов имён `ALTER`
   не выразить: пока данных нет — решение `recreate: true` в `migrations/next.yaml` (прежние таблицы удаляются, схема создаётся заново).
   `recreate` удаляет таблицы через `CASCADE` — вместе с внешними ключами таблиц `impl/` на них: `evolve` перечисляет такие
@@ -886,6 +889,8 @@ storage:
         incoming_doc:                        # таблица части: id bigint identity + колонки полей
           ref: incoming_doc_id               # kno_case.incoming_doc_id bigint NOT NULL UNIQUE REFERENCES incoming_doc (id)
           fields: { authority: regulator_code, cbIncomingNumber: doc_number, cbDocumentDate: doc_at }
+          comment: "Входящий документ органа: …"   # COMMENT ON TABLE части (storage.comments)
+          refComment: "Основной входящий документ заявки."   # комментарий колонки-ссылки
 ```
 
 - Только профиль: модель, правила и сценарии не меняются, меняется хранилище Postgres. Частей у агрегата может быть несколько;

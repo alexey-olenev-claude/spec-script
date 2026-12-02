@@ -1,0 +1,1274 @@
+<!-- Сгенерировано из модели (tsp/) и сценариев (spec/) командой node src/render-model.ts. Не редактировать. -->
+
+# Модель системы
+
+Как читать: поля — `так`, параметры команды — *так*, значения — «так». Рядом с названием — имя в коде. Проверки команды — условия, которые должны выполняться; если нет — команда отклоняется с указанной ошибкой. Инварианты — то, что верно всегда. Примеры к каждой команде — сценарии.
+
+**Журнал действий.** Каждая команда записывает в журнал: кто и в какой роли её выполнил, над каким объектом, с каким итогом, какие поля изменились (было → стало), какие события произошли и что создано. Запись делается вместе с изменениями — без записи команда не выполняется. Отказ по правилу тоже записывается. Записи журнала не меняются и не удаляются.
+
+<a id="содержание"></a>
+
+## Содержание
+
+- [1. CaseType](#casetype) — Типы заявок — ведёт сотрудник.
+   - [1.1. Поля](#casetype-fields)
+   - [1.2. Статусы](#casetype-states)
+   - [1.3. Что можно в каждом статусе](#casetype-matrix)
+   - [1.4. Команды](#casetype-commands): [CreateCaseType](#createcasetype) · [UpdateCaseType](#updatecasetype) · [SetCaseTypeActive](#setcasetypeactive)
+   - [1.5. Представления](#casetype-views): [CaseTypeList](#casetypelist)
+- [2. Unit](#unit)
+   - [2.1. Поля](#unit-fields)
+   - [2.2. Статусы](#unit-states)
+   - [2.3. Что можно в каждом статусе](#unit-matrix)
+   - [2.4. Команды](#unit-commands): [CreateUnit](#createunit)
+- [3. Staff](#staff) — Сотрудник: в домене — табельный номер, в базе — суррогатный ключ.
+   - [3.1. Поля](#staff-fields)
+   - [3.2. Статусы](#staff-states)
+   - [3.3. Что можно в каждом статусе](#staff-matrix)
+   - [3.4. Команды](#staff-commands): [CreateStaff](#createstaff)
+- [4. Board](#board) — Совет: ключ — UUID первичным ключом.
+   - [4.1. Поля](#board-fields)
+   - [4.2. Статусы](#board-states)
+   - [4.3. Что можно в каждом статусе](#board-matrix)
+   - [4.4. Команды](#board-commands): [CreateBoard](#createboard) · [AddExpert](#addexpert)
+   - [4.5. Представления](#board-views): [BoardsOfExpert](#boardsofexpert)
+- [5. Task](#task)
+   - [5.1. Поля](#task-fields)
+   - [5.2. Статусы](#task-states)
+   - [5.3. Что можно в каждом статусе](#task-matrix)
+   - [5.4. Команды](#task-commands): [Finish](#finish) · [Cancel](#cancel)
+   - [5.5. Представления](#task-views): [TasksOfCase](#tasksofcase) · [TaskDues](#taskdues)
+- [6. Заявка](#case) — Заявка: её id получают другие системы.
+   - [6.1. Поля](#case-fields)
+   - [6.2. Статусы](#case-states)
+   - [6.3. Что можно в каждом статусе](#case-matrix)
+   - [6.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [Remark](#remark) · [Close](#close) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [TakeCase](#takecase) · [GiveCase](#givecase)
+   - [6.5. Представления](#case-views): [Overdue](#overdue) · [HighPriority](#highpriority) · [ClosedSince](#closedsince) · [CasesOfUnit](#casesofunit)
+- [7. Link](#link) — Связь «повтор»: новая заявка — повтор прежней.
+   - [7.1. Поля](#link-fields)
+   - [7.2. Статусы](#link-states)
+   - [7.3. Что можно в каждом статусе](#link-matrix)
+   - [7.4. Команды](#link-commands): 
+   - [7.5. Инварианты](#link-invariants)
+- [8. Region](#region) — Регион: ключ — код, его задаёт сотрудник.
+   - [8.1. Поля](#region-fields)
+   - [8.2. Статусы](#region-states)
+   - [8.3. Что можно в каждом статусе](#region-matrix)
+   - [8.4. Команды](#region-commands): [CreateRegion](#createregion)
+- [9. Period](#period) — Отчётный период: ключ — год (колонка `year`).
+   - [9.1. Поля](#period-fields)
+   - [9.2. Статусы](#period-states)
+   - [9.3. Что можно в каждом статусе](#period-matrix)
+   - [9.4. Команды](#period-commands): [OpenPeriod](#openperiod) · [RenamePeriod](#renameperiod)
+   - [9.5. Представления](#period-views): [PeriodsOfRegion](#periodsofregion)
+- [10. DictCaseKind](#dictcasekind) — Виды заявок — системный справочник.
+   - [10.1. Поля](#dictcasekind-fields)
+   - [10.2. Статусы](#dictcasekind-states)
+   - [10.3. Что можно в каждом статусе](#dictcasekind-matrix)
+   - [10.4. Команды](#dictcasekind-commands): [UpdateDictCaseKind](#updatedictcasekind) · [SetDictCaseKindActive](#setdictcasekindactive)
+   - [10.5. Представления](#dictcasekind-views): [DictCaseKindList](#dictcasekindlist)
+- [11. Канал](#dictchannel) — Каналы связи с заявителем.
+   - [11.1. Поля](#dictchannel-fields)
+   - [11.2. Статусы](#dictchannel-states)
+   - [11.3. Что можно в каждом статусе](#dictchannel-matrix)
+   - [11.4. Команды](#dictchannel-commands): [UpdateDictChannel](#updatedictchannel) · [SetDictChannelActive](#setdictchannelactive)
+   - [11.5. Представления](#dictchannel-views): [DictChannelList](#dictchannellist)
+- [12. События](#события): [CaseOpened](#caseopened) · [TaskAdded](#taskadded) · [TaskCancelled](#taskcancelled) · [CaseClosed](#caseclosed)
+- [13. Уведомления](#уведомления)
+- [14. Ошибки](#ошибки)
+- [15. Перечисления](#перечисления): [CaseTypeStatus](#casetypestatus) · [UnitStatus](#unitstatus) · [StaffStatus](#staffstatus) · [BoardStatus](#boardstatus) · [TaskStatus](#taskstatus) · [CaseStatus](#casestatus) · [CaseKind](#casekind) · [InChannel](#inchannel) · [OutChannel](#outchannel) · [LinkStatus](#linkstatus) · [DictCaseKindStatus](#dictcasekindstatus) · [DictChannelStatus](#dictchannelstatus)
+
+<a id="casetype"></a>
+
+## 1. CaseType
+
+Типы заявок — ведёт сотрудник.
+
+Статус — `действует`: начальный «действует».
+
+**Кто видит по id:** Clerk (правила чтения нет).
+
+**Справочник** (таблица `dict_case_type`): значения добавляет и ведёт участник; код значения — id, после создания не меняется.
+
+**Записи не удаляются** (@noDelete): удаление запрещено и в базе.
+
+<a id="casetype-fields"></a>
+
+### 1.1. Поля
+
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| код | `id` | строка |  |
+| название | `title` | строка |  |
+| порядок | `sortOrder` | целое |  |
+| описание | `description` | строка, необязательное |  |
+| действует с | `validFrom` | дата, необязательное |  |
+| действует по | `validTo` | дата, необязательное |  |
+| регион | `region` | строка, необязательное |  |
+
+<a id="casetype-states"></a>
+
+### 1.2. Статусы
+
+```mermaid
+stateDiagram-v2
+  state "действует" as Active
+  state "не действует" as Inactive
+  [*] --> Active
+  Active --> Active: SetCaseTypeActive
+  Active --> Inactive: SetCaseTypeActive
+  Inactive --> Active: SetCaseTypeActive
+  Inactive --> Inactive: SetCaseTypeActive
+```
+
+Не меняют статус: [UpdateCaseType](#updatecasetype).
+
+<a id="casetype-matrix"></a>
+
+### 1.3. Что можно в каждом статусе
+
+| Статус | [UpdateCaseType](#updatecasetype) | [SetCaseTypeActive](#setcasetypeactive) |
+| --- | --- | --- |
+| действует | ✓ | → действует / не действует |
+| не действует | ✓ | → действует / не действует |
+
+✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
+
+**Создание** (статуса до команды нет): [CreateCaseType](#createcasetype) → «действует».
+
+<a id="casetype-commands"></a>
+
+### 1.4. Команды
+
+<a id="createcasetype"></a>
+
+#### CreateCaseType
+
+Добавить значение справочника: код задаётся один раз и не меняется.
+
+- **Кто:** Clerk.
+- **Параметры:** *code* (строка; без пробелов по краям), *title* (строка), *sortOrder* (целое), *description* (строка, необязательное), *validFrom* (дата, необязательное), *validTo* (дата, необязательное), *region* (строка, необязательное).
+- **Создаёт:** «CaseType»; id — *code*.
+- **Проверки:**
+   1. (*validFrom* не указан **или** *validTo* не указан) **или** *validFrom* ≤ *validTo* — иначе [DictionaryPeriodInvalid](#dictionaryperiodinvalid)
+- **Меняет:** `название` ← *title*; `порядок` ← *sortOrder*; `описание` ← *description*; `действует с` ← *validFrom*; `действует по` ← *validTo*; `регион` ← *region*.
+- **Примеры:** [Добавить значение справочника — код задаёт сотрудник](scenarios.md#sc-dict-create)
+- **Отказы:** [Такой код уже есть — отказ](scenarios.md#sc-dict-create-dup) (AlreadyExists) · [Код не по формату — отказ](scenarios.md#sc-dict-bad-code) (DictionaryCodeInvalid)
+
+<a id="updatecasetype"></a>
+
+#### UpdateCaseType
+
+Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.
+
+- **Кто:** Clerk.
+- **Параметры:** *title* (строка), *sortOrder* (целое), *description* (строка, необязательное), *validFrom* (дата, необязательное), *validTo* (дата, необязательное), *region* (строка, необязательное).
+- **Когда:** «действует», «не действует» — статус не меняется.
+- **Проверки:**
+   1. (*validFrom* не указан **или** *validTo* не указан) **или** *validFrom* ≤ *validTo* — иначе [DictionaryPeriodInvalid](#dictionaryperiodinvalid)
+- **Меняет:** `название` ← *title*; `порядок` ← *sortOrder*; `описание` ← *description*; `действует с` ← *validFrom*; `действует по` ← *validTo*; `регион` ← *region*.
+- **Примеры:** [Изменить значение (и неактивное тоже)](scenarios.md#sc-dict-update)
+- **Отказы:** [«Действует по» раньше «действует с» — отказ](scenarios.md#sc-dict-bad-period) (DictionaryPeriodInvalid)
+
+<a id="setcasetypeactive"></a>
+
+#### SetCaseTypeActive
+
+Включить или отключить значение справочника (active: да — действует).
+
+- **Кто:** Clerk.
+- **Параметры:** *active* (да/нет).
+- **Когда:** «действует», «не действует».
+- **Варианты** (первый подходящий):
+   1. если *active* → «действует»
+   2. если не *active* → «не действует»
+- **Примеры:** [Сделать неактивным](scenarios.md#sc-dict-deactivate)
+
+<a id="casetype-views"></a>
+
+### 1.5. Представления
+
+Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
+
+<a id="casetypelist"></a>
+
+#### CaseTypeList
+
+Все значения справочника — по порядку, затем по коду.
+
+- **Кто:** Clerk, система.
+- **Показывает:** casetype, где да.
+- **Порядок:** `порядок`, `код`, `код`.
+- **Примеры:** [Список значений — по порядку, затем по коду](scenarios.md#sc-dict-list)
+
+[↑ к содержанию](#содержание)
+
+<a id="unit"></a>
+
+## 2. Unit
+
+Статус — `status`: начальный «Active».
+
+**Кто видит по id:** Clerk (правила чтения нет).
+
+<a id="unit-fields"></a>
+
+### 2.1. Поля
+
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| id | `id` | строка |  |
+| name | `name` | строка |  |
+
+<a id="unit-states"></a>
+
+### 2.2. Статусы
+
+```mermaid
+stateDiagram-v2
+  state "Active" as Active
+  [*] --> Active
+```
+
+<a id="unit-matrix"></a>
+
+### 2.3. Что можно в каждом статусе
+
+| Статус |  |
+| --- |
+| Active |  |
+
+✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
+
+**Создание** (статуса до команды нет): [CreateUnit](#createunit) → «Active».
+
+<a id="unit-commands"></a>
+
+### 2.4. Команды
+
+<a id="createunit"></a>
+
+#### CreateUnit
+
+- **Кто:** Clerk.
+- **Параметры:** *name* (строка).
+- **Создаёт:** «Unit»; id — новый.
+- **Меняет:** `name` ← *name*.
+- **Примеры:** [Создать подразделение](scenarios.md#sc-unit-create)
+
+[↑ к содержанию](#содержание)
+
+<a id="staff"></a>
+
+## 3. Staff
+
+Сотрудник: в домене — табельный номер, в базе — суррогатный ключ.
+
+Статус — `status`: начальный «Active».
+
+**Кто видит по id:** Clerk (правила чтения нет).
+
+<a id="staff-fields"></a>
+
+### 3.1. Поля
+
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| id | `id` | строка |  |
+| name | `name` | строка |  |
+
+<a id="staff-states"></a>
+
+### 3.2. Статусы
+
+```mermaid
+stateDiagram-v2
+  state "Active" as Active
+  [*] --> Active
+```
+
+<a id="staff-matrix"></a>
+
+### 3.3. Что можно в каждом статусе
+
+| Статус |  |
+| --- |
+| Active |  |
+
+✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
+
+**Создание** (статуса до команды нет): [CreateStaff](#createstaff) → «Active».
+
+<a id="staff-commands"></a>
+
+### 3.4. Команды
+
+<a id="createstaff"></a>
+
+#### CreateStaff
+
+- **Кто:** Clerk.
+- **Параметры:** *code* (строка), *name* (строка).
+- **Создаёт:** «Staff»; id — *code*.
+- **Меняет:** `name` ← *name*.
+- **Примеры:** [Сотрудник — ключ задаёт фабрика (табельный номер)](scenarios.md#sc-key-staff-create)
+
+[↑ к содержанию](#содержание)
+
+<a id="board"></a>
+
+## 4. Board
+
+Совет: ключ — UUID первичным ключом.
+
+Статус — `status`: начальный «Open».
+
+**Кто видит по id:** Clerk (правила чтения нет).
+
+<a id="board-fields"></a>
+
+### 4.1. Поля
+
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| id | `id` | строка |  |
+| name | `name` | строка |  |
+| expertIds | `expertIds` | список: ссылка: staff |  |
+| headIds | `headIds` | список: ссылка: staff |  |
+
+<a id="board-states"></a>
+
+### 4.2. Статусы
+
+```mermaid
+stateDiagram-v2
+  state "Open" as Open
+  [*] --> Open
+```
+
+<a id="board-matrix"></a>
+
+### 4.3. Что можно в каждом статусе
+
+| Статус | [AddExpert](#addexpert) |
+| --- | --- |
+| Open | ✓ |
+
+✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
+
+**Создание** (статуса до команды нет): [CreateBoard](#createboard) → «Open».
+
+<a id="board-commands"></a>
+
+### 4.4. Команды
+
+<a id="createboard"></a>
+
+#### CreateBoard
+
+- **Кто:** Clerk.
+- **Параметры:** *name* (строка).
+- **Создаёт:** «Board»; id — новый.
+- **Меняет:** `name` ← *name*; `expertIds` ← пусто; `headIds` ← пусто.
+- **Примеры:** [Совет — UUID выдаёт код](scenarios.md#sc-key-board-create)
+
+<a id="addexpert"></a>
+
+#### AddExpert
+
+- **Кто:** Clerk.
+- **Параметры:** *staffId* (ссылка: staff).
+- **Когда:** «Open» — статус не меняется.
+- **Меняет:** `expertIds` ← `expertIds` + {*staffId*}.
+- **Примеры:** [Эксперт совета — ссылка на сотрудника в членстве; сотрудника из образца нет в given](scenarios.md#sc-key-board-add-expert)
+
+<a id="board-views"></a>
+
+### 4.5. Представления
+
+Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
+
+<a id="boardsofexpert"></a>
+
+#### BoardsOfExpert
+
+- **Кто:** Clerk.
+- **Параметры:** *staffId* (строка).
+- **Показывает:** board, где *staffId* ∈ `expertIds`.
+- **Порядок:** `id`.
+- **Примеры:** [Советы эксперта](scenarios.md#sc-key-boards-of-expert)
+
+[↑ к содержанию](#содержание)
+
+<a id="task"></a>
+
+## 5. Task
+
+Статус — `status`: начальный «New», конечные «Done», «Cancelled».
+
+**Кто видит по id:** Clerk (правила чтения нет).
+
+<a id="task-fields"></a>
+
+### 5.1. Поля
+
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| id | `id` | строка |  |
+| caseId | `caseId` | ссылка: заявка |  |
+| note | `note` | строка |  |
+| caseTypeCode | `caseTypeCode` | ссылка: casetype, необязательное |  |
+| срок | `dueOn` | момент (дата и время) |  |
+
+<a id="task-states"></a>
+
+### 5.2. Статусы
+
+```mermaid
+stateDiagram-v2
+  state "New" as New
+  state "Done" as Done
+  state "Cancelled" as Cancelled
+  [*] --> New
+  New --> Done: Finish
+  New --> Cancelled: Cancel
+  Done --> [*]
+  Cancelled --> [*]
+```
+
+<a id="task-matrix"></a>
+
+### 5.3. Что можно в каждом статусе
+
+| Статус | [Finish](#finish) | [Cancel](#cancel) |
+| --- | --- | --- |
+| New | → Done | → Cancelled |
+| Done | **?** | **?** |
+| Cancelled | **?** | **?** |
+
+✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
+
+<a id="task-commands"></a>
+
+### 5.4. Команды
+
+<a id="finish"></a>
+
+#### Finish
+
+- **Кто:** Clerk.
+- **Когда:** «New» → «Done».
+- **Проверки:**
+   1. `kase.status` = «Open» — иначе [CaseNotOpen](#casenotopen)
+- **Примеры:** [Завершить подзадачу открытой заявки](scenarios.md#sc-finish-ok) · [(проверка инструмента) нечисловой id отклоняется](scenarios.md#sc-given-bad-id) · [Заявка ссылается на подзадачу, подзадача — на заявку](scenarios.md#sc-l34-cycle) · [Две подзадачи одной заявки, сама заявка — после них](scenarios.md#sc-l34-dangling-then-given) · [Заявка ссылается на совет (UUID) и на сотрудника (суррогатный ключ)](scenarios.md#sc-key-case-refs)
+- **Отказы:** [Заявка закрыта — отказ](scenarios.md#sc-finish-closed) (CaseNotOpen)
+
+<a id="cancel"></a>
+
+#### Cancel
+
+- **Кто:** система (только из других команд).
+- **Когда:** «New» → «Cancelled».
+- **События:** [TaskCancelled](#taskcancelled).
+- **Примеры:** [Подзадача ссылается на заявку, которой нет в given](scenarios.md#sc-l34-dangling)
+
+<a id="task-views"></a>
+
+### 5.5. Представления
+
+Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
+
+<a id="tasksofcase"></a>
+
+#### TasksOfCase
+
+- **Кто:** Clerk.
+- **Параметры:** *caseId* (строка).
+- **Показывает:** task, где `caseId` = *caseId*.
+- **Порядок:** `note`, `id`.
+- **Примеры:** [Подзадачи заявки](scenarios.md#sc-tasks-of-case)
+
+<a id="taskdues"></a>
+
+#### TaskDues
+
+- **Кто:** Clerk.
+- **Параметры:** *caseId* (строка).
+- **Показывает:** по одному на каждый «Task», где `caseId` = *caseId*.
+- **Состав** (TaskDue):
+   - note `note` ← `note`
+   - dueOn `dueOn` ← `срок`
+- **Порядок:** `note`, `id`.
+- **Примеры:** [Момент в элементах проекции — в любом поясе](scenarios.md#sc-l46-items-moment)
+
+[↑ к содержанию](#содержание)
+
+<a id="case"></a>
+
+## 6. Заявка · `Case`
+
+Заявка: её id получают другие системы.
+
+Статус — `status`: начальный «Open», конечные «Closed».
+
+**Кто видит по id:** Clerk (правила чтения нет).
+
+**Не повторяется:** `название` + `inChannel` + `kind` + `unitId` — среди тех, где `unitId` указан; иначе — [DuplicateCase](#duplicatecase).
+
+**Связанные (только чтение):** `tasks` — task, у которых `caseId` = id.
+
+<a id="case-fields"></a>
+
+### 6.1. Поля
+
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| id | `id` | строка, **внешний идентификатор** (UUID) — выдаётся при создании |  |
+| название | `title` | строка |  |
+| номер | `number` | строка, **номер** по шаблону `КНО-{yyyy}-{seq:5}` — выдаётся при создании, **уникально** (иначе [CaseNotOpen](#casenotopen)) |  |
+| unitId | `unitId` | ссылка: unit, необязательное |  |
+| tags | `tags` | список: строка |  |
+| unitIds | `unitIds` | список: ссылка: unit |  |
+| previousId | `previousId` | ссылка: заявка, необязательное |  |
+| boardId | `boardId` | ссылка: board, необязательное |  |
+| закрыта | `closedAt` | момент (дата и время), необязательное |  |
+| настраиваемые поля | `extra` | набор значений (json) |  |
+| срок ответа | `deadlineAt` | момент (дата и время), необязательное |  |
+| ownerId | `ownerId` | ссылка: staff, необязательное |  |
+| caseTypeCode | `caseTypeCode` | ссылка: casetype, необязательное |  |
+| lastTaskId | `lastTaskId` | ссылка: task, необязательное |  |
+| kind | `kind` | [CaseKind](#casekind) |  |
+| inChannel | `inChannel` | [InChannel](#inchannel) |  |
+| outChannel | `outChannel` | [OutChannel](#outchannel), необязательное |  |
+
+<a id="case-states"></a>
+
+### 6.2. Статусы
+
+```mermaid
+stateDiagram-v2
+  state "Open" as Open
+  state "Closed" as Closed
+  [*] --> Open
+  Open --> Closed: Close
+  Closed --> [*]
+```
+
+Не меняют статус: [AddTask](#addtask), [SetDeadline](#setdeadline), [UpdateExtra](#updateextra), [TakeCase](#takecase), [GiveCase](#givecase).
+
+<a id="case-matrix"></a>
+
+### 6.3. Что можно в каждом статусе
+
+| Статус | [AddTask](#addtask) | [Remark](#remark) | [Close](#close) | [SetDeadline](#setdeadline) | [UpdateExtra](#updateextra) | [TakeCase](#takecase) | [GiveCase](#givecase) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Open | ✓ | ✓ | → Closed | ✓ | ✓ | ✓ | ✓ |
+| Closed | **?** | **?** | **?** | **?** | **?** | **?** | **?** |
+
+✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
+
+**Создание** (статуса до команды нет): [Open](#open) → «Open».
+
+<a id="case-commands"></a>
+
+### 6.4. Команды
+
+<a id="open"></a>
+
+#### Open
+
+- **Кто:** Clerk.
+- **Параметры:** *title* (строка), *unitId* (ссылка: unit, необязательное), *unitIds* (список: строка), *tags* (список: строка), *previousId* (строка, необязательное), *caseTypeCode* (ссылка: casetype, необязательное), *kind* ([CaseKind](#casekind)), *inChannel* ([InChannel](#inchannel)), *outChannel* ([OutChannel](#outchannel), необязательное).
+- **Создаёт:** «Заявка»; id — новый.
+- **Меняет:** `название` ← *title*; `unitId` ← *unitId*; `unitIds` ← *unitIds*; `tags` ← *tags*; `previousId` ← *previousId*; `caseTypeCode` ← *caseTypeCode*; `kind` ← *kind*; `inChannel` ← *inChannel*; `outChannel` ← *outChannel*; создаёт: link в статусе «Active» (`childCaseId` ← `id`, `parentCaseId` ← `previousId`) — если `previousId` указан.
+- **События:** [CaseOpened](#caseopened).
+- **Примеры:** [Открыть заявку — id выдаёт код (UUID)](scenarios.md#sc-open-ok) · [Номера заявок из given заняты — новая получает следующий](scenarios.md#sc-l34-number-next) · [Повтор — фабрика создаёт связь, если указано предыдущее обращение](scenarios.md#sc-l36-repeat) · [Без предыдущего обращения связи нет](scenarios.md#sc-l36-no-repeat)
+- **Отказы:** [Такая заявка подразделения уже есть — отказ (длинное имя индекса)](scenarios.md#sc-l34-duplicate) (DuplicateCase)
+
+<a id="addtask"></a>
+
+#### AddTask
+
+- **Кто:** Clerk.
+- **Параметры:** *note* (строка), *dueOn* (дата).
+- **Когда:** «Open» — статус не меняется.
+- **Меняет:** создаёт: task в статусе «New» (ссылка `caseId`; `note` ← *note*, `caseTypeCode` ← `caseTypeCode`, `срок` ← endOfDay(*dueOn*)).
+- **События:** [TaskAdded](#taskadded) (о созданном).
+- **Примеры:** [Подзадача — id выдаёт база (число), ссылка на заявку — по её UUID](scenarios.md#sc-add-task-ok) · [Подзадача получает тип заявки — значения справочника в given нет](scenarios.md#sc-l35-dict-copy) · [Срок подзадачи — конец дня по Москве, а не дата из параметра](scenarios.md#sc-l46-create-set)
+
+<a id="remark"></a>
+
+#### Remark
+
+- **Кто:** Clerk.
+- **Параметры:** *urgent* (да/нет), *remark* (строка).
+- **Когда:** «Open».
+- **Варианты** (первый подходящий):
+   1. если *urgent* → статус не меняется: создаёт: task в статусе «New» (ссылка `caseId`; `note` ← «срочно», `срок` ← endOfDay(date(now)))
+   2. иначе → статус не меняется
+- **Пишет код агента** (impl): что команда делает с *remark* — модель не описывает.
+- **Примеры:** [Срочное замечание создаёт подзадачу](scenarios.md#sc-l46-remark-urgent) · [Обычное замечание — без подзадачи](scenarios.md#sc-l46-remark-plain)
+
+<a id="close"></a>
+
+#### Close
+
+- **Кто:** Clerk.
+- **Когда:** «Open» → «Closed».
+- **Проверки:**
+   1. `previousId` не указан **или** `previous.status` = «Closed» — иначе [CaseNotOpen](#casenotopen)
+- **Меняет:** `закрыта` ← now; для каждого из `tasks`, где `task.status` = «New»: [Cancel](#cancel).
+- **События:** [CaseClosed](#caseclosed).
+- **Примеры:** [Закрыть — новые подзадачи отменяются; момент закрытия — время команды](scenarios.md#sc-close-ok) · [Момент закрытия — время команды (в поясе сценария)](scenarios.md#sc-time-close-at)
+- **Отказы:** [Предыдущая заявка открыта — отказ](scenarios.md#sc-close-previous-open) (CaseNotOpen)
+
+<a id="setdeadline"></a>
+
+#### SetDeadline
+
+- **Кто:** Clerk.
+- **Параметры:** *days* (целое).
+- **Когда:** «Open» — статус не меняется.
+- **Меняет:** `срок ответа` ← endOfDay(date(now) + *days* дн.).
+- **Примеры:** [Срок — конец дня через 15 дней по Москве](scenarios.md#sc-time-deadline)
+
+<a id="updateextra"></a>
+
+#### UpdateExtra
+
+- **Кто:** Clerk.
+- **Параметры:** *extra* (набор значений (json)).
+- **Когда:** «Open» — статус не меняется.
+- **Проверки:**
+   1. extraValid(`status`, *extra*) — иначе [ExtraInvalid](#extrainvalid)
+- **Меняет:** `настраиваемые поля` ← merge(`настраиваемые поля`, *extra*).
+- **Примеры:** [Настраиваемые поля — слияние, null удаляет ключ](scenarios.md#sc-extra-update)
+- **Отказы:** [Профиль полей не выполнен — отказ (заглушка внешнего правила)](scenarios.md#sc-extra-invalid) (ExtraInvalid)
+
+<a id="takecase"></a>
+
+#### TakeCase
+
+- **Кто:** Clerk.
+- **Когда:** «Open» — статус не меняется.
+- **Меняет:** `ownerId` ← **тот, кто выполняет**.
+- **Примеры:** [Участник берёт заявку себе — сотрудника нет в given](scenarios.md#sc-l44-take)
+
+<a id="givecase"></a>
+
+#### GiveCase
+
+- **Кто:** Clerk.
+- **Параметры:** *ownerId* (строка).
+- **Когда:** «Open» — статус не меняется.
+- **Меняет:** `ownerId` ← *ownerId*.
+- **Примеры:** [Отдать заявку сотруднику из параметра — его нет в given](scenarios.md#sc-l44-give)
+
+<a id="case-views"></a>
+
+### 6.5. Представления
+
+Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
+
+<a id="overdue"></a>
+
+#### Overdue
+
+- **Кто:** Clerk.
+- **Показывает:** заявка, где `срок ответа` указан **и** `срок ответа` < now.
+- **Порядок:** `id`.
+- **Примеры:** [Просроченные — срок раньше времени запроса](scenarios.md#sc-time-overdue)
+
+<a id="highpriority"></a>
+
+#### HighPriority
+
+- **Кто:** Clerk.
+- **Показывает:** заявка, где `настраиваемые поля`.`priority` указан **и** `настраиваемые поля`.`priority` = «high».
+- **Порядок:** `id`.
+- **Примеры:** [Отбор по «системному» ключу настраиваемых полей](scenarios.md#sc-extra-high-priority)
+
+<a id="closedsince"></a>
+
+#### ClosedSince
+
+- **Кто:** Clerk.
+- **Параметры:** *since* (момент (дата и время)).
+- **Показывает:** заявка, где `закрыта` указан **и** `закрыта` ≥ *since*.
+- **Порядок:** `id`.
+- **Примеры:** [Закрытые с момента — параметр-момент с поясом](scenarios.md#sc-time-closed-since)
+
+<a id="casesofunit"></a>
+
+#### CasesOfUnit
+
+- **Кто:** Clerk.
+- **Параметры:** *unitId* (строка).
+- **Показывает:** заявка, где `unitId` указан **и** `unitId` = *unitId* **и** `unit.name` ≠ пусто.
+- **Порядок:** `id`.
+- **Примеры:** [Заявки подразделения](scenarios.md#sc-cases-of-unit)
+
+[↑ к содержанию](#содержание)
+
+<a id="link"></a>
+
+## 7. Link
+
+Связь «повтор»: новая заявка — повтор прежней.
+
+Статус — `status`: начальный «Active».
+
+**Кто видит по id:** Clerk (правила чтения нет).
+
+**Не повторяется:** `childCaseId` + `parentCaseId`; иначе — [LinkExists](#linkexists).
+
+<a id="link-fields"></a>
+
+### 7.1. Поля
+
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| id | `id` | строка |  |
+| childCaseId | `childCaseId` | ссылка: заявка |  |
+| parentCaseId | `parentCaseId` | ссылка: заявка |  |
+
+<a id="link-states"></a>
+
+### 7.2. Статусы
+
+```mermaid
+stateDiagram-v2
+  state "Active" as Active
+  [*] --> Active
+```
+
+<a id="link-matrix"></a>
+
+### 7.3. Что можно в каждом статусе
+
+| Статус |  |
+| --- |
+| Active |  |
+
+✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
+
+<a id="link-commands"></a>
+
+### 7.4. Команды
+
+<a id="link-invariants"></a>
+
+### 7.5. Инварианты
+
+| Всегда верно | В коде |
+| --- | --- |
+| `childCaseId` ≠ `parentCaseId` | `notSelf` |
+
+[↑ к содержанию](#содержание)
+
+<a id="region"></a>
+
+## 8. Region
+
+Регион: ключ — код, его задаёт сотрудник.
+
+Статус — `status`: начальный «Active».
+
+**Кто видит по id:** Clerk (правила чтения нет).
+
+<a id="region-fields"></a>
+
+### 8.1. Поля
+
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| id | `id` | строка |  |
+| name | `name` | строка |  |
+
+<a id="region-states"></a>
+
+### 8.2. Статусы
+
+```mermaid
+stateDiagram-v2
+  state "Active" as Active
+  [*] --> Active
+```
+
+<a id="region-matrix"></a>
+
+### 8.3. Что можно в каждом статусе
+
+| Статус |  |
+| --- |
+| Active |  |
+
+✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
+
+**Создание** (статуса до команды нет): [CreateRegion](#createregion) → «Active».
+
+<a id="region-commands"></a>
+
+### 8.4. Команды
+
+<a id="createregion"></a>
+
+#### CreateRegion
+
+- **Кто:** Clerk.
+- **Параметры:** *code* (строка), *name* (строка).
+- **Создаёт:** «Region»; id — *code*.
+- **Меняет:** `name` ← *name*.
+- **Примеры:** [Свой ключ-строка — код задаёт сотрудник](scenarios.md#sc-own-region)
+
+[↑ к содержанию](#содержание)
+
+<a id="period"></a>
+
+## 9. Period
+
+Отчётный период: ключ — год (колонка `year`).
+
+Статус — `status`: начальный «Active».
+
+**Кто видит по id:** Clerk (правила чтения нет).
+
+<a id="period-fields"></a>
+
+### 9.1. Поля
+
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| id | `id` | строка |  |
+| note | `note` | строка |  |
+| regionId | `regionId` | ссылка: region, необязательное |  |
+| previousId | `previousId` | ссылка: period, необязательное |  |
+
+<a id="period-states"></a>
+
+### 9.2. Статусы
+
+```mermaid
+stateDiagram-v2
+  state "Active" as Active
+  [*] --> Active
+```
+
+<a id="period-matrix"></a>
+
+### 9.3. Что можно в каждом статусе
+
+| Статус | [RenamePeriod](#renameperiod) |
+| --- | --- |
+| Active | ✓ |
+
+✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
+
+**Создание** (статуса до команды нет): [OpenPeriod](#openperiod) → «Active».
+
+<a id="period-commands"></a>
+
+### 9.4. Команды
+
+<a id="openperiod"></a>
+
+#### OpenPeriod
+
+- **Кто:** Clerk.
+- **Параметры:** *year* (целое), *note* (строка), *regionId* (ссылка: region, необязательное), *previousId* (ссылка: period, необязательное).
+- **Создаёт:** «Period»; id — *year*.
+- **Меняет:** `note` ← *note*; `regionId` ← *regionId*; `previousId` ← *previousId*.
+- **Примеры:** [Свой ключ-число — год; ссылки на регион и прошлый период](scenarios.md#sc-own-period)
+- **Отказы:** [Период этого года уже есть — отказ](scenarios.md#sc-own-period-dup) (AlreadyExists)
+
+<a id="renameperiod"></a>
+
+#### RenamePeriod
+
+- **Кто:** Clerk.
+- **Параметры:** *note* (строка).
+- **Когда:** «Active» — статус не меняется.
+- **Проверки:**
+   1. `previousId` не указан **или** `previous.note` ≠ пусто — иначе [CaseNotOpen](#casenotopen)
+- **Меняет:** `note` ← *note*.
+- **Примеры:** [Команда по своему ключу и связь на агрегат того же вида](scenarios.md#sc-own-period-rename)
+
+<a id="period-views"></a>
+
+### 9.5. Представления
+
+Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
+
+<a id="periodsofregion"></a>
+
+#### PeriodsOfRegion
+
+- **Кто:** Clerk.
+- **Параметры:** *regionId* (строка).
+- **Показывает:** period, где `regionId` указан **и** `regionId` = *regionId*.
+- **Порядок:** `id`.
+- **Примеры:** [Периоды региона](scenarios.md#sc-own-periods-of-region)
+
+[↑ к содержанию](#содержание)
+
+<a id="dictcasekind"></a>
+
+## 10. DictCaseKind
+
+Виды заявок — системный справочник.
+
+Статус — `действует`: начальный «действует».
+
+**Кто видит по id:** Clerk (правила чтения нет).
+
+**Системный справочник** (таблица `dict_case_kind`): коды — значения CaseKind (`Complaint` — Жалоба, `Request` — Запрос); добавить код из приложения нельзя, меняются название, порядок, описание, даты и «действует».
+
+**Записи не удаляются** (@noDelete): удаление запрещено и в базе.
+
+<a id="dictcasekind-fields"></a>
+
+### 10.1. Поля
+
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| код | `id` | строка |  |
+| название | `title` | строка |  |
+| порядок | `sortOrder` | целое |  |
+| описание | `description` | строка, необязательное |  |
+| действует с | `validFrom` | дата, необязательное |  |
+| действует по | `validTo` | дата, необязательное |  |
+| внешний контроль | `isExternal` | да/нет |  |
+| level | `level` | целое |  |
+
+<a id="dictcasekind-states"></a>
+
+### 10.2. Статусы
+
+```mermaid
+stateDiagram-v2
+  state "действует" as Active
+  state "не действует" as Inactive
+  [*] --> Active
+  Active --> Active: SetDictCaseKindActive
+  Active --> Inactive: SetDictCaseKindActive
+  Inactive --> Active: SetDictCaseKindActive
+  Inactive --> Inactive: SetDictCaseKindActive
+```
+
+Не меняют статус: [UpdateDictCaseKind](#updatedictcasekind).
+
+<a id="dictcasekind-matrix"></a>
+
+### 10.3. Что можно в каждом статусе
+
+| Статус | [UpdateDictCaseKind](#updatedictcasekind) | [SetDictCaseKindActive](#setdictcasekindactive) |
+| --- | --- | --- |
+| действует | ✓ | → действует / не действует |
+| не действует | ✓ | → действует / не действует |
+
+✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
+
+<a id="dictcasekind-commands"></a>
+
+### 10.4. Команды
+
+<a id="updatedictcasekind"></a>
+
+#### UpdateDictCaseKind
+
+Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.
+
+- **Кто:** Clerk.
+- **Параметры:** *title* (строка), *sortOrder* (целое), *description* (строка, необязательное), *validFrom* (дата, необязательное), *validTo* (дата, необязательное).
+- **Когда:** «действует», «не действует» — статус не меняется.
+- **Проверки:**
+   1. (*validFrom* не указан **или** *validTo* не указан) **или** *validFrom* ≤ *validTo* — иначе [DictionaryPeriodInvalid](#dictionaryperiodinvalid)
+- **Меняет:** `название` ← *title*; `порядок` ← *sortOrder*; `описание` ← *description*; `действует с` ← *validFrom*; `действует по` ← *validTo*.
+- **Примеры:** [У системного значения меняется название и порядок](scenarios.md#sc-sysdict-update)
+
+<a id="setdictcasekindactive"></a>
+
+#### SetDictCaseKindActive
+
+Включить или отключить значение справочника (active: да — действует).
+
+- **Кто:** Clerk.
+- **Параметры:** *active* (да/нет).
+- **Когда:** «действует», «не действует».
+- **Варианты** (первый подходящий):
+   1. если *active* → «действует»
+   2. если не *active* → «не действует»
+- **Примеры:** [Системное значение отключается и включается](scenarios.md#sc-sysdict-deactivate)
+
+<a id="dictcasekind-views"></a>
+
+### 10.5. Представления
+
+Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
+
+<a id="dictcasekindlist"></a>
+
+#### DictCaseKindList
+
+Все значения справочника — по порядку, затем по коду.
+
+- **Кто:** Clerk, система.
+- **Показывает:** dictcasekind, где да.
+- **Порядок:** `порядок`, `код`, `код`.
+- **Примеры:** [Системный справочник — значения есть сразу](scenarios.md#sc-sysdict-list)
+
+[↑ к содержанию](#содержание)
+
+<a id="dictchannel"></a>
+
+## 11. Канал · `DictChannel`
+
+Каналы связи с заявителем.
+
+Статус — `действует`: начальный «действует».
+
+**Кто видит по id:** Clerk (правила чтения нет).
+
+**Системный справочник** (таблица `dict_channel`): коды — значения InChannel, OutChannel (`Mail` — Почта, `Portal` — Портал, `Sms` — СМС); добавить код из приложения нельзя, меняются название, порядок, описание, даты и «действует».
+
+**Записи не удаляются** (@noDelete): удаление запрещено и в базе.
+
+<a id="dictchannel-fields"></a>
+
+### 11.1. Поля
+
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| код | `id` | строка |  |
+| название | `title` | строка |  |
+| порядок | `sortOrder` | целое |  |
+| описание | `description` | строка, необязательное |  |
+| действует с | `validFrom` | дата, необязательное |  |
+| действует по | `validTo` | дата, необязательное |  |
+
+<a id="dictchannel-states"></a>
+
+### 11.2. Статусы
+
+```mermaid
+stateDiagram-v2
+  state "действует" as Active
+  state "не действует" as Inactive
+  [*] --> Active
+  Active --> Active: SetDictChannelActive
+  Active --> Inactive: SetDictChannelActive
+  Inactive --> Active: SetDictChannelActive
+  Inactive --> Inactive: SetDictChannelActive
+```
+
+Не меняют статус: [UpdateDictChannel](#updatedictchannel).
+
+<a id="dictchannel-matrix"></a>
+
+### 11.3. Что можно в каждом статусе
+
+| Статус | [UpdateDictChannel](#updatedictchannel) | [SetDictChannelActive](#setdictchannelactive) |
+| --- | --- | --- |
+| действует | ✓ | → действует / не действует |
+| не действует | ✓ | → действует / не действует |
+
+✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
+
+<a id="dictchannel-commands"></a>
+
+### 11.4. Команды
+
+<a id="updatedictchannel"></a>
+
+#### UpdateDictChannel
+
+Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.
+
+- **Кто:** Clerk.
+- **Параметры:** *title* (строка), *sortOrder* (целое), *description* (строка, необязательное), *validFrom* (дата, необязательное), *validTo* (дата, необязательное).
+- **Когда:** «действует», «не действует» — статус не меняется.
+- **Проверки:**
+   1. (*validFrom* не указан **или** *validTo* не указан) **или** *validFrom* ≤ *validTo* — иначе [DictionaryPeriodInvalid](#dictionaryperiodinvalid)
+- **Меняет:** `название` ← *title*; `порядок` ← *sortOrder*; `описание` ← *description*; `действует с` ← *validFrom*; `действует по` ← *validTo*.
+- **Примеров нет.**
+
+<a id="setdictchannelactive"></a>
+
+#### SetDictChannelActive
+
+Включить или отключить значение справочника (active: да — действует).
+
+- **Кто:** Clerk.
+- **Параметры:** *active* (да/нет).
+- **Когда:** «действует», «не действует».
+- **Варианты** (первый подходящий):
+   1. если *active* → «действует»
+   2. если не *active* → «не действует»
+- **Примеров нет.**
+
+<a id="dictchannel-views"></a>
+
+### 11.5. Представления
+
+Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
+
+<a id="dictchannellist"></a>
+
+#### DictChannelList
+
+Все значения справочника — по порядку, затем по коду.
+
+- **Кто:** Clerk, система.
+- **Показывает:** канал, где да.
+- **Порядок:** `порядок`, `код`, `код`.
+- **Примеры:** [Общий справочник каналов — объединение кодов двух перечислений](scenarios.md#sc-channel-list)
+
+[↑ к содержанию](#содержание)
+
+<a id="события"></a>
+
+## 12. События
+
+<a id="caseopened"></a>
+
+### CaseOpened
+
+- **Поля:** заявка — `caseId` (строка), название — `title` (строка).
+- **Публикуют:** [Open](#open).
+
+<a id="taskadded"></a>
+
+### TaskAdded
+
+- **Поля:** task — `taskId` (строка), заявка — `caseId` (строка), note — `note` (строка).
+- **Публикуют:** [AddTask](#addtask).
+
+<a id="taskcancelled"></a>
+
+### TaskCancelled
+
+- **Поля:** task — `taskId` (строка).
+- **Публикуют:** [Cancel](#cancel).
+
+<a id="caseclosed"></a>
+
+### CaseClosed
+
+- **Поля:** заявка — `caseId` (строка).
+- **Публикуют:** [Close](#close).
+
+<a id="уведомления"></a>
+
+## 13. Уведомления
+
+Кому и о чём сообщить, когда произошло событие. Уведомление записывается вместе с изменениями команды (та же транзакция); значения — по состоянию после команды. Участник получает свои уведомления запросом `GET /notifications?after=<курсор>`.
+
+| Событие | Когда | Кому | Текст | Куда ведёт | Ключ |
+| --- | --- | --- | --- | --- | --- |
+| [TaskAdded](#taskadded) | всегда | `заявка` | «Подзадача: {note}» | — | — |
+
+[↑ к содержанию](#содержание)
+
+<a id="ошибки"></a>
+
+## 14. Ошибки
+
+| Ошибка | В коде | Описание | Где |
+| --- | --- | --- | --- |
+| <a id="casenotopen"></a>CaseNotOpen | `CaseNotOpen` | *пример:* [Предыдущая заявка открыта — отказ](scenarios.md#sc-close-previous-open) | [Finish](#finish), [Close](#close), [RenamePeriod](#renameperiod) |
+| <a id="duplicatecase"></a>DuplicateCase | `DuplicateCase` | *пример:* [Такая заявка подразделения уже есть — отказ (длинное имя индекса)](scenarios.md#sc-l34-duplicate) |  |
+| <a id="linkexists"></a>LinkExists | `LinkExists` |  |  |
+| <a id="extrainvalid"></a>ExtraInvalid | `ExtraInvalid` | Настраиваемые поля не соответствуют профилю своей версии. | [UpdateExtra](#updateextra) |
+| <a id="dictionaryperiodinvalid"></a>DictionaryPeriodInvalid | `DictionaryPeriodInvalid` | У значения справочника «действует по» раньше, чем «действует с». | [CreateCaseType](#createcasetype), [UpdateCaseType](#updatecasetype), [UpdateDictCaseKind](#updatedictcasekind), [UpdateDictChannel](#updatedictchannel) |
+| <a id="dictionarycodeinvalid"></a>DictionaryCodeInvalid | `DictionaryCodeInvalid` | Код значения справочника не подходит под формат. | [CreateCaseType](#createcasetype) |
+
+<a id="перечисления"></a>
+
+## 15. Перечисления
+
+<a id="casetypestatus"></a>
+
+### CaseTypeStatus
+
+- «действует» — `Active`
+- «не действует» — `Inactive`
+
+<a id="unitstatus"></a>
+
+### UnitStatus
+
+- «Active» — `Active`
+
+<a id="staffstatus"></a>
+
+### StaffStatus
+
+- «Active» — `Active`
+
+<a id="boardstatus"></a>
+
+### BoardStatus
+
+- «Open» — `Open`
+
+<a id="taskstatus"></a>
+
+### TaskStatus
+
+- «New» — `New`
+- «Done» — `Done`
+- «Cancelled» — `Cancelled`
+
+<a id="casestatus"></a>
+
+### CaseStatus
+
+- «Open» — `Open`
+- «Closed» — `Closed`
+
+<a id="casekind"></a>
+
+### CaseKind
+
+Виды заявок — системный справочник.
+
+- «Жалоба» — `Complaint`
+- «Запрос» — `Request`
+
+<a id="inchannel"></a>
+
+### InChannel
+
+Канал поступления.
+
+- «Почта» — `Mail`
+- «Портал» — `Portal`
+
+<a id="outchannel"></a>
+
+### OutChannel
+
+- «Электронная почта» — `Mail`
+- «СМС» — `Sms`
+
+<a id="linkstatus"></a>
+
+### LinkStatus
+
+- «Active» — `Active`
+
+<a id="dictcasekindstatus"></a>
+
+### DictCaseKindStatus
+
+- «действует» — `Active`
+- «не действует» — `Inactive`
+
+<a id="dictchannelstatus"></a>
+
+### DictChannelStatus
+
+- «действует» — `Active`
+- «не действует» — `Inactive`
+
+[↑ к содержанию](#содержание)

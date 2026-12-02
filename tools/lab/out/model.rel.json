@@ -1,0 +1,1090 @@
+{
+  "_comment": "Сгенерировано из out/model.ir.json + profile.yaml. Не редактировать.",
+  "tables": [
+    {
+      "name": "dict_case_type",
+      "comment": "Типы заявок — ведёт сотрудник.",
+      "aggregate": "CaseType",
+      "role": "root",
+      "id": {
+        "sql": "text",
+        "column": "code",
+        "issued": "model"
+      },
+      "columns": [
+        {
+          "name": "code",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "код"
+        },
+        {
+          "name": "is_active",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "boolean",
+          "enum": "CaseTypeStatus",
+          "flag": [
+            "Active",
+            "Inactive"
+          ],
+          "comment": "действует"
+        },
+        {
+          "name": "title",
+          "path": [
+            "title"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "название"
+        },
+        {
+          "name": "sort_order",
+          "path": [
+            "sortOrder"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "comment": "порядок"
+        },
+        {
+          "name": "description",
+          "path": [
+            "description"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "описание"
+        },
+        {
+          "name": "valid_from",
+          "path": [
+            "validFrom"
+          ],
+          "nullable": true,
+          "kind": "date",
+          "comment": "действует с"
+        },
+        {
+          "name": "valid_to",
+          "path": [
+            "validTo"
+          ],
+          "nullable": true,
+          "kind": "date",
+          "comment": "действует по"
+        },
+        {
+          "name": "region",
+          "path": [
+            "region"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "регион"
+        }
+      ],
+      "indexes": [],
+      "noDelete": true
+    },
+    {
+      "name": "unit",
+      "comment": "Unit",
+      "aggregate": "Unit",
+      "role": "root",
+      "id": {
+        "sql": "bigint",
+        "column": "id",
+        "issued": "db"
+      },
+      "columns": [
+        {
+          "name": "id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "idOf": "Unit",
+          "comment": "id"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Active"
+          ],
+          "enum": "UnitStatus",
+          "comment": "status"
+        },
+        {
+          "name": "name",
+          "path": [
+            "name"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "name"
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "staff",
+      "comment": "Сотрудник: в домене — табельный номер, в базе — суррогатный ключ.",
+      "aggregate": "Staff",
+      "role": "root",
+      "id": {
+        "sql": "text",
+        "column": "employee_id",
+        "surrogate": true,
+        "issued": "model"
+      },
+      "columns": [
+        {
+          "name": "employee_id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "employee_id"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Active"
+          ],
+          "enum": "StaffStatus",
+          "comment": "status"
+        },
+        {
+          "name": "name",
+          "path": [
+            "name"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "name"
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "board",
+      "comment": "Совет: ключ — UUID первичным ключом.",
+      "aggregate": "Board",
+      "role": "root",
+      "id": {
+        "sql": "uuid",
+        "column": "id",
+        "issued": "code"
+      },
+      "columns": [
+        {
+          "name": "id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "uuid",
+          "idOf": "Board",
+          "comment": "id"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Open"
+          ],
+          "enum": "BoardStatus",
+          "comment": "status"
+        },
+        {
+          "name": "name",
+          "path": [
+            "name"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "name"
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "board_member",
+      "aggregate": "Board",
+      "role": "member",
+      "field": "#members",
+      "parentColumn": "board_id",
+      "indexes": [],
+      "members": {
+        "fields": {
+          "expertIds": "Expert",
+          "headIds": "Head"
+        },
+        "memberColumn": "staff_id",
+        "roleTable": "board_role",
+        "roleColumn": "role_code"
+      },
+      "columns": [
+        {
+          "name": "staff_id",
+          "path": [],
+          "nullable": false,
+          "kind": "bigint",
+          "comment": "кто член",
+          "idOf": "Staff",
+          "references": "staff"
+        }
+      ],
+      "comment": "Board: члены (expertIds, headIds)"
+    },
+    {
+      "name": "board_role",
+      "aggregate": "Board",
+      "role": "memberRole",
+      "field": "#members.roles",
+      "parentColumn": "board_member_id",
+      "indexes": [],
+      "columns": [
+        {
+          "name": "role_code",
+          "path": [],
+          "nullable": false,
+          "kind": "text",
+          "comment": "роль: Expert, Head"
+        }
+      ],
+      "comment": "Board: роли членов"
+    },
+    {
+      "name": "task",
+      "comment": "Task",
+      "aggregate": "Task",
+      "role": "root",
+      "id": {
+        "sql": "bigint",
+        "column": "id",
+        "issued": "db"
+      },
+      "columns": [
+        {
+          "name": "id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "idOf": "Task",
+          "comment": "id"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "New",
+            "Done",
+            "Cancelled"
+          ],
+          "enum": "TaskStatus",
+          "comment": "status"
+        },
+        {
+          "name": "case_id",
+          "path": [
+            "caseId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "kno_case",
+          "idOf": "Case",
+          "comment": "caseId"
+        },
+        {
+          "name": "note",
+          "path": [
+            "note"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "note"
+        },
+        {
+          "name": "case_type_code",
+          "path": [
+            "caseTypeCode"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "references": "dict_case_type",
+          "referencesColumn": "code",
+          "comment": "caseTypeCode"
+        },
+        {
+          "name": "due_on",
+          "path": [
+            "dueOn"
+          ],
+          "nullable": false,
+          "kind": "timestamptz",
+          "comment": "срок"
+        }
+      ],
+      "indexes": [
+        [
+          "case_id"
+        ],
+        [
+          "case_type_code"
+        ]
+      ]
+    },
+    {
+      "name": "kno_case",
+      "comment": "Заявка. Заявка: её id получают другие системы.",
+      "aggregate": "Case",
+      "role": "root",
+      "id": {
+        "sql": "uuid",
+        "column": "external_uuid",
+        "surrogate": true,
+        "issued": "code"
+      },
+      "columns": [
+        {
+          "name": "external_uuid",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "uuid",
+          "idOf": "Case",
+          "comment": "внешний идентификатор (UUIDv7): его получают другие системы"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Open",
+            "Closed"
+          ],
+          "enum": "CaseStatus",
+          "comment": "status"
+        },
+        {
+          "name": "title",
+          "path": [
+            "title"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "название"
+        },
+        {
+          "name": "number",
+          "path": [
+            "number"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "номер"
+        },
+        {
+          "name": "unit_id",
+          "path": [
+            "unitId"
+          ],
+          "nullable": true,
+          "kind": "bigint",
+          "references": "unit",
+          "idOf": "Unit",
+          "comment": "unitId"
+        },
+        {
+          "name": "previous_id",
+          "path": [
+            "previousId"
+          ],
+          "nullable": true,
+          "kind": "bigint",
+          "references": "kno_case",
+          "idOf": "Case",
+          "comment": "previousId"
+        },
+        {
+          "name": "board_id",
+          "path": [
+            "boardId"
+          ],
+          "nullable": true,
+          "kind": "uuid",
+          "references": "board",
+          "idOf": "Board",
+          "comment": "boardId"
+        },
+        {
+          "name": "closed_at",
+          "path": [
+            "closedAt"
+          ],
+          "nullable": true,
+          "kind": "timestamptz",
+          "comment": "закрыта"
+        },
+        {
+          "name": "extra",
+          "path": [
+            "extra"
+          ],
+          "nullable": false,
+          "kind": "jsonb",
+          "json": true,
+          "comment": "настраиваемые поля"
+        },
+        {
+          "name": "deadline_at",
+          "path": [
+            "deadlineAt"
+          ],
+          "nullable": true,
+          "kind": "timestamptz",
+          "comment": "срок ответа"
+        },
+        {
+          "name": "owner_id",
+          "path": [
+            "ownerId"
+          ],
+          "nullable": true,
+          "kind": "bigint",
+          "references": "staff",
+          "idOf": "Staff",
+          "comment": "ownerId"
+        },
+        {
+          "name": "case_type_code",
+          "path": [
+            "caseTypeCode"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "references": "dict_case_type",
+          "referencesColumn": "code",
+          "comment": "caseTypeCode"
+        },
+        {
+          "name": "last_task_id",
+          "path": [
+            "lastTaskId"
+          ],
+          "nullable": true,
+          "kind": "bigint",
+          "references": "task",
+          "idOf": "Task",
+          "comment": "lastTaskId"
+        },
+        {
+          "name": "kind",
+          "path": [
+            "kind"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Complaint",
+            "Request"
+          ],
+          "enum": "CaseKind",
+          "references": "dict_case_kind",
+          "referencesColumn": "code",
+          "comment": "kind"
+        },
+        {
+          "name": "in_channel",
+          "path": [
+            "inChannel"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Mail",
+            "Portal"
+          ],
+          "enum": "InChannel",
+          "references": "dict_channel",
+          "referencesColumn": "code",
+          "comment": "inChannel"
+        },
+        {
+          "name": "out_channel",
+          "path": [
+            "outChannel"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "check": [
+            "Mail",
+            "Sms"
+          ],
+          "enum": "OutChannel",
+          "references": "dict_channel",
+          "referencesColumn": "code",
+          "comment": "outChannel"
+        }
+      ],
+      "indexes": [
+        [
+          "unit_id"
+        ],
+        [
+          "previous_id"
+        ],
+        [
+          "board_id"
+        ],
+        [
+          "owner_id"
+        ],
+        [
+          "case_type_code"
+        ],
+        [
+          "last_task_id"
+        ],
+        [
+          "kind"
+        ],
+        [
+          "in_channel"
+        ],
+        [
+          "out_channel"
+        ]
+      ],
+      "unique": [
+        {
+          "columns": [
+            "number"
+          ],
+          "error": "CaseNotOpen"
+        }
+      ],
+      "extras": [
+        {
+          "kind": "unique",
+          "name": "unique_partial_index_of_the_table_kno_case_on_title_in_3273b405",
+          "def": "title,in_channel,kind,unit_id|unit_id IS NOT NULL",
+          "error": "DuplicateCase",
+          "create": "CREATE UNIQUE INDEX unique_partial_index_of_the_table_kno_case_on_title_in_3273b405 ON kno_case (title, in_channel, kind, unit_id) WHERE unit_id IS NOT NULL;",
+          "drop": "DROP INDEX IF EXISTS unique_partial_index_of_the_table_kno_case_on_title_in_3273b405;"
+        },
+        {
+          "kind": "sequence",
+          "name": "kno_case_number_seq",
+          "def": "sequence",
+          "create": "CREATE SEQUENCE kno_case_number_seq OWNED BY kno_case.number;",
+          "drop": "DROP SEQUENCE IF EXISTS kno_case_number_seq;"
+        }
+      ]
+    },
+    {
+      "name": "case_tags",
+      "aggregate": "Case",
+      "role": "list",
+      "field": "tags",
+      "elem": {
+        "scalar": "text"
+      },
+      "parentColumn": "case_id",
+      "columns": [
+        {
+          "name": "value",
+          "path": [],
+          "nullable": false,
+          "kind": "text",
+          "comment": "tags"
+        }
+      ],
+      "indexes": [],
+      "comment": "Заявка: tags"
+    },
+    {
+      "name": "case_unit_ids",
+      "aggregate": "Case",
+      "role": "list",
+      "field": "unitIds",
+      "elem": {
+        "scalar": "bigint"
+      },
+      "parentColumn": "case_id",
+      "columns": [
+        {
+          "name": "value",
+          "path": [],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "unit",
+          "idOf": "Unit",
+          "comment": "unitIds"
+        }
+      ],
+      "indexes": [
+        [
+          "value"
+        ]
+      ],
+      "comment": "Заявка: unitIds"
+    },
+    {
+      "name": "link",
+      "comment": "Связь «повтор»: новая заявка — повтор прежней.",
+      "aggregate": "Link",
+      "role": "root",
+      "id": {
+        "sql": "bigint",
+        "column": "id",
+        "issued": "db"
+      },
+      "columns": [
+        {
+          "name": "id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "idOf": "Link",
+          "comment": "id"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Active"
+          ],
+          "enum": "LinkStatus",
+          "comment": "status"
+        },
+        {
+          "name": "child_case_id",
+          "path": [
+            "childCaseId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "kno_case",
+          "idOf": "Case",
+          "comment": "childCaseId"
+        },
+        {
+          "name": "parent_case_id",
+          "path": [
+            "parentCaseId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "kno_case",
+          "idOf": "Case",
+          "comment": "parentCaseId"
+        }
+      ],
+      "indexes": [
+        [
+          "child_case_id"
+        ],
+        [
+          "parent_case_id"
+        ]
+      ],
+      "extras": [
+        {
+          "kind": "unique",
+          "name": "uidx_link_child_case_id_parent_case_id",
+          "def": "child_case_id,parent_case_id|",
+          "error": "LinkExists",
+          "create": "CREATE UNIQUE INDEX uidx_link_child_case_id_parent_case_id ON link (child_case_id, parent_case_id);",
+          "drop": "DROP INDEX IF EXISTS uidx_link_child_case_id_parent_case_id;"
+        },
+        {
+          "kind": "check",
+          "name": "link_not_self_check",
+          "def": "child_case_id <> parent_case_id",
+          "create": "ALTER TABLE link ADD CONSTRAINT link_not_self_check CHECK (child_case_id <> parent_case_id);",
+          "drop": "ALTER TABLE link DROP CONSTRAINT link_not_self_check;"
+        }
+      ]
+    },
+    {
+      "name": "region",
+      "comment": "Регион: ключ — код, его задаёт сотрудник.",
+      "aggregate": "Region",
+      "role": "root",
+      "id": {
+        "sql": "text",
+        "column": "code",
+        "issued": "model"
+      },
+      "columns": [
+        {
+          "name": "code",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "code"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Active"
+          ],
+          "enum": "UnitStatus",
+          "comment": "status"
+        },
+        {
+          "name": "name",
+          "path": [
+            "name"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "name"
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "period",
+      "comment": "Отчётный период: ключ — год (колонка `year`).",
+      "aggregate": "Period",
+      "role": "root",
+      "id": {
+        "sql": "bigint",
+        "column": "year",
+        "issued": "model"
+      },
+      "columns": [
+        {
+          "name": "year",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "idOf": "Period",
+          "comment": "year"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Active"
+          ],
+          "enum": "UnitStatus",
+          "comment": "status"
+        },
+        {
+          "name": "note",
+          "path": [
+            "note"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "note"
+        },
+        {
+          "name": "region_id",
+          "path": [
+            "regionId"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "references": "region",
+          "referencesColumn": "code",
+          "comment": "regionId"
+        },
+        {
+          "name": "previous_id",
+          "path": [
+            "previousId"
+          ],
+          "nullable": true,
+          "kind": "bigint",
+          "references": "period",
+          "referencesColumn": "year",
+          "idOf": "Period",
+          "comment": "previousId"
+        }
+      ],
+      "indexes": [
+        [
+          "region_id"
+        ],
+        [
+          "previous_id"
+        ]
+      ]
+    },
+    {
+      "name": "dict_case_kind",
+      "comment": "Виды заявок — системный справочник.",
+      "aggregate": "DictCaseKind",
+      "role": "root",
+      "id": {
+        "sql": "text",
+        "column": "code",
+        "issued": "model"
+      },
+      "columns": [
+        {
+          "name": "code",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "код"
+        },
+        {
+          "name": "is_active",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "boolean",
+          "enum": "DictCaseKindStatus",
+          "flag": [
+            "Active",
+            "Inactive"
+          ],
+          "comment": "действует"
+        },
+        {
+          "name": "title",
+          "path": [
+            "title"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "название"
+        },
+        {
+          "name": "sort_order",
+          "path": [
+            "sortOrder"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "comment": "порядок"
+        },
+        {
+          "name": "description",
+          "path": [
+            "description"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "описание"
+        },
+        {
+          "name": "valid_from",
+          "path": [
+            "validFrom"
+          ],
+          "nullable": true,
+          "kind": "date",
+          "comment": "действует с"
+        },
+        {
+          "name": "valid_to",
+          "path": [
+            "validTo"
+          ],
+          "nullable": true,
+          "kind": "date",
+          "comment": "действует по"
+        },
+        {
+          "name": "is_external",
+          "path": [
+            "isExternal"
+          ],
+          "nullable": false,
+          "kind": "boolean",
+          "comment": "внешний контроль"
+        },
+        {
+          "name": "level",
+          "path": [
+            "level"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "comment": "level"
+        }
+      ],
+      "indexes": [],
+      "noDelete": true,
+      "seed": "INSERT INTO dict_case_kind (code, title, sort_order, is_active, is_external, level) VALUES\n  ('Complaint', 'Жалоба', 1, TRUE, TRUE, 2),\n  ('Request', 'Запрос', 2, TRUE, FALSE, 1)\nON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external, level = EXCLUDED.level;",
+      "extras": [
+        {
+          "kind": "seed",
+          "name": "dict_case_kind_seed",
+          "def": "Complaint:true:2,Request:false:1",
+          "create": "INSERT INTO dict_case_kind (code, title, sort_order, is_active, is_external, level) VALUES\n  ('Complaint', 'Жалоба', 1, TRUE, TRUE, 2),\n  ('Request', 'Запрос', 2, TRUE, FALSE, 1)\nON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external, level = EXCLUDED.level;",
+          "drop": "-- строки справочника dict_case_kind остаются"
+        }
+      ]
+    },
+    {
+      "name": "dict_channel",
+      "comment": "Канал. Каналы связи с заявителем.",
+      "aggregate": "DictChannel",
+      "role": "root",
+      "id": {
+        "sql": "text",
+        "column": "code",
+        "issued": "model"
+      },
+      "columns": [
+        {
+          "name": "code",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "код"
+        },
+        {
+          "name": "is_active",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "boolean",
+          "enum": "DictChannelStatus",
+          "flag": [
+            "Active",
+            "Inactive"
+          ],
+          "comment": "действует"
+        },
+        {
+          "name": "title",
+          "path": [
+            "title"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "название"
+        },
+        {
+          "name": "sort_order",
+          "path": [
+            "sortOrder"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "comment": "порядок"
+        },
+        {
+          "name": "description",
+          "path": [
+            "description"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "описание"
+        },
+        {
+          "name": "valid_from",
+          "path": [
+            "validFrom"
+          ],
+          "nullable": true,
+          "kind": "date",
+          "comment": "действует с"
+        },
+        {
+          "name": "valid_to",
+          "path": [
+            "validTo"
+          ],
+          "nullable": true,
+          "kind": "date",
+          "comment": "действует по"
+        }
+      ],
+      "indexes": [],
+      "noDelete": true,
+      "seed": "INSERT INTO dict_channel (code, title, sort_order, is_active) VALUES\n  ('Mail', 'Почта', 1, TRUE),\n  ('Portal', 'Портал', 2, TRUE),\n  ('Sms', 'СМС', 3, TRUE)\nON CONFLICT (code) DO NOTHING;",
+      "extras": [
+        {
+          "kind": "seed",
+          "name": "dict_channel_seed",
+          "def": "Mail,Portal,Sms",
+          "create": "INSERT INTO dict_channel (code, title, sort_order, is_active) VALUES\n  ('Mail', 'Почта', 1, TRUE),\n  ('Portal', 'Портал', 2, TRUE),\n  ('Sms', 'СМС', 3, TRUE)\nON CONFLICT (code) DO NOTHING;",
+          "drop": "-- строки справочника dict_channel остаются"
+        }
+      ]
+    }
+  ],
+  "schema": "lab",
+  "audit": true,
+  "versionColumn": "row_version",
+  "naming": {
+    "foreignKey": "{table}_{column}_fkey",
+    "unique": "uidx_{table}_{columns}",
+    "uniqueIndex": "unique_partial_index_of_the_table_{table}_on_{columns}",
+    "index": "idx_{table}_{columns}"
+  },
+  "keys": "bigint",
+  "onDelete": "restrict",
+  "notificationsTable": "notification",
+  "notifications": true,
+  "journal": true
+}

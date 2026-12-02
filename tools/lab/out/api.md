@@ -1,0 +1,1200 @@
+<!-- Сгенерировано из go/api/zz_openapi.json и модели командой specscript render / gen. Не редактировать. -->
+
+# HTTP API
+
+Участник — по умолчанию заголовки X-Actor и X-Actor-Id (api.WithActor — свой способ). Машиночитаемый контракт — `go/api/zz_openapi.json` (и `GET /openapi.json` у сервиса). Ошибка — JSON `{ "error": код, "field"?, "detail"? }`; коды отказов по правилам модели — в ответе 422. Команды возвращают агрегат после команды и его версию в `ETag`; `If-Match` — выполнить, только если версия не менялась.
+
+<a id="codes"></a>**Коды ответов:**
+
+| Код | Когда |
+| --- | --- |
+| 400 | параметр не соответствует типу или неизвестен; запрос не соответствует DTO или значение вне типа |
+| 401 | нет участника |
+| 403 | роль не читает этот агрегат; представление не разрешено участнику; команда не разрешена участнику; участник без идентификатора |
+| 404 | не найден или не виден участнику; не найден связанный агрегат; не найден |
+| 409 | агрегат с таким id уже есть; изменён одновременно другим запросом |
+| 412 | If-Match не совпал с версией |
+| 422 | отказ по правилу модели |
+
+<a id="содержание"></a>
+
+## Содержание
+
+- [1. CaseType](#api-casetype) — [GET /case-types/{id}](#op-getcasetype) · [GET /case-types/views/case-type-list](#op-casetypelist) · [POST /case-types](#op-createcasetype) · [POST /case-types/{id}/update](#op-updatecasetype) · [POST /case-types/{id}/set-case-type-active](#op-setcasetypeactive)
+- [2. Unit](#api-unit) — [GET /units/{id}](#op-getunit) · [POST /units](#op-createunit)
+- [3. Staff](#api-staff) — [GET /staffs/{id}](#op-getstaff) · [POST /staffs](#op-createstaff)
+- [4. Board](#api-board) — [GET /boards/{id}](#op-getboard) · [GET /boards/views/boards-of-expert](#op-boardsofexpert) · [POST /boards](#op-createboard) · [POST /boards/{id}/add-expert](#op-addexpert)
+- [5. Task](#api-task) — [GET /tasks/{id}](#op-gettask) · [GET /tasks/views/tasks-of-case](#op-tasksofcase) · [GET /tasks/views/task-dues](#op-taskdues) · [POST /tasks/{id}/finish](#op-finish)
+- [6. Заявка](#api-case) — [GET /cases/{id}](#op-getcase) · [GET /cases/views/overdue](#op-overdue) · [GET /cases/views/high-priority](#op-highpriority) · [GET /cases/views/closed-since](#op-closedsince) · [GET /cases/views/cases-of-unit](#op-casesofunit) · [POST /cases](#op-open) · [POST /cases/{id}/add-task](#op-addtask) · [POST /cases/{id}/remark](#op-remark) · [POST /cases/{id}/close](#op-close) · [POST /cases/{id}/set-deadline](#op-setdeadline) · [POST /cases/{id}/update-extra](#op-updateextra) · [POST /cases/{id}/take](#op-takecase) · [POST /cases/{id}/give](#op-givecase)
+- [7. Link](#api-link) — [GET /links/{id}](#op-getlink)
+- [8. Region](#api-region) — [GET /regions/{id}](#op-getregion) · [POST /regions](#op-createregion)
+- [9. Period](#api-period) — [GET /periods/{id}](#op-getperiod) · [GET /periods/views/periods-of-region](#op-periodsofregion) · [POST /periods](#op-openperiod) · [POST /periods/{id}/rename](#op-renameperiod)
+- [10. DictCaseKind](#api-dictcasekind) — [GET /dict-case-kinds/{id}](#op-getdictcasekind) · [GET /dict-case-kinds/views/dict-case-kind-list](#op-dictcasekindlist) · [POST /dict-case-kinds/{id}/update](#op-updatedictcasekind) · [POST /dict-case-kinds/{id}/set-dict-case-kind-active](#op-setdictcasekindactive)
+- [11. Канал](#api-dictchannel) — [GET /dict-channels/{id}](#op-getdictchannel) · [GET /dict-channels/views/dict-channel-list](#op-dictchannellist) · [POST /dict-channels/{id}/update](#op-updatedictchannel) · [POST /dict-channels/{id}/set-dict-channel-active](#op-setdictchannelactive)
+- [12. Прочее](#api-other) — [GET /notifications](#op-listnotifications)
+- [13. Схемы](#api-schemas) — [TaskDueView](#s-taskdueview) · [CaseTypeView](#s-casetypeview) · [UnitView](#s-unitview) · [StaffView](#s-staffview) · [BoardView](#s-boardview) · [TaskView](#s-taskview) · [CaseView](#s-caseview) · [LinkView](#s-linkview) · [RegionView](#s-regionview) · [PeriodView](#s-periodview) · [DictCaseKindView](#s-dictcasekindview) · [DictChannelView](#s-dictchannelview) · [CreateCaseTypeRequest](#s-createcasetyperequest) · [UpdateCaseTypeRequest](#s-updatecasetyperequest) · [SetCaseTypeActiveRequest](#s-setcasetypeactiverequest) · [CreateUnitRequest](#s-createunitrequest) · [CreateStaffRequest](#s-createstaffrequest) · [CreateBoardRequest](#s-createboardrequest) · [AddExpertRequest](#s-addexpertrequest) · [FinishRequest](#s-finishrequest) · [OpenRequest](#s-openrequest) · [AddTaskRequest](#s-addtaskrequest) · [RemarkRequest](#s-remarkrequest) · [CloseRequest](#s-closerequest) · [SetDeadlineRequest](#s-setdeadlinerequest) · [UpdateExtraRequest](#s-updateextrarequest) · [TakeCaseRequest](#s-takecaserequest) · [GiveCaseRequest](#s-givecaserequest) · [CreateRegionRequest](#s-createregionrequest) · [OpenPeriodRequest](#s-openperiodrequest) · [RenamePeriodRequest](#s-renameperiodrequest) · [UpdateDictCaseKindRequest](#s-updatedictcasekindrequest) · [SetDictCaseKindActiveRequest](#s-setdictcasekindactiverequest) · [UpdateDictChannelRequest](#s-updatedictchannelrequest) · [SetDictChannelActiveRequest](#s-setdictchannelactiverequest) · [Error](#s-error) · [CaseTypeList](#s-casetypelist) · [BoardList](#s-boardlist) · [TaskList](#s-tasklist) · [TaskDueList](#s-taskduelist) · [CaseList](#s-caselist) · [PeriodList](#s-periodlist) · [DictCaseKindList](#s-dictcasekindlist) · [DictChannelList](#s-dictchannellist) · [NotificationView](#s-notificationview) · [NotificationList](#s-notificationlist)
+
+<a id="api-casetype"></a>
+
+## 1. `CaseType`
+
+| Метод | Путь | Что | Кто |
+| --- | --- | --- | --- |
+| GET | [`/case-types/{id}`](#op-getcasetype) | CaseType по id | Clerk |
+| GET | [`/case-types/views/case-type-list`](#op-casetypelist) | CaseTypeList | Clerk |
+| POST | [`/case-types`](#op-createcasetype) | CreateCaseType | Clerk |
+| POST | [`/case-types/{id}/update`](#op-updatecasetype) | UpdateCaseType | Clerk |
+| POST | [`/case-types/{id}/set-case-type-active`](#op-setcasetypeactive) | SetCaseTypeActive | Clerk |
+
+<a id="op-getcasetype"></a>
+
+### 1.1. GET `/case-types/{id}` — CaseType по id
+
+- **В модели:** [CaseType по id](model.md#casetype).
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** CaseType — [CaseTypeView](#s-casetypeview); заголовки `ETag`.
+- **Ошибки:** [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-casetypelist"></a>
+
+### 1.2. GET `/case-types/views/case-type-list` — CaseTypeList
+
+- **В модели:** [CaseTypeList](model.md#casetypelist) — `CaseTypeList: true`.
+- **Кто:** Clerk.
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** CaseType по порядку — [CaseTypeList](#s-casetypelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-createcasetype"></a>
+
+### 1.3. POST `/case-types` — CreateCaseType
+
+- **В модели:** [CreateCaseType](model.md#createcasetype) — `CreateCaseType: создаёт CaseType → Active`.
+- **Кто:** Clerk.
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Тело:** [CreateCaseTypeRequest](#s-createcasetyperequest) (можно пустое).
+- **Ответ 201:** создан CaseType — [CaseTypeView](#s-casetypeview); заголовки `ETag`, `Location`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [DictionaryCodeInvalid](model.md#dictionarycodeinvalid) `DictionaryCodeInvalid`, [DictionaryPeriodInvalid](model.md#dictionaryperiodinvalid) `DictionaryPeriodInvalid`.
+
+<a id="op-updatecasetype"></a>
+
+### 1.4. POST `/case-types/{id}/update` — UpdateCaseType
+
+- **В модели:** [UpdateCaseType](model.md#updatecasetype) — `UpdateCaseType: Active, Inactive → статус не меняется`.
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
+- **Тело:** [UpdateCaseTypeRequest](#s-updatecasetyperequest) (можно пустое).
+- **Ответ 200:** CaseType после команды — [CaseTypeView](#s-casetypeview); заголовки `ETag`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [DictionaryPeriodInvalid](model.md#dictionaryperiodinvalid) `DictionaryPeriodInvalid`.
+
+<a id="op-setcasetypeactive"></a>
+
+### 1.5. POST `/case-types/{id}/set-case-type-active` — SetCaseTypeActive
+
+- **В модели:** [SetCaseTypeActive](model.md#setcasetypeactive) — `SetCaseTypeActive: Active, Inactive → Active | Inactive`.
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
+- **Тело:** [SetCaseTypeActiveRequest](#s-setcasetypeactiverequest) (можно пустое).
+- **Ответ 200:** CaseType после команды — [CaseTypeView](#s-casetypeview); заголовки `ETag`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes).
+
+[↑ к содержанию](#содержание)
+
+<a id="api-unit"></a>
+
+## 2. `Unit`
+
+| Метод | Путь | Что | Кто |
+| --- | --- | --- | --- |
+| GET | [`/units/{id}`](#op-getunit) | Unit по id | Clerk |
+| POST | [`/units`](#op-createunit) | CreateUnit | Clerk |
+
+<a id="op-getunit"></a>
+
+### 2.1. GET `/units/{id}` — Unit по id
+
+- **В модели:** [Unit по id](model.md#unit).
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Unit — [UnitView](#s-unitview); заголовки `ETag`.
+- **Ошибки:** [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-createunit"></a>
+
+### 2.2. POST `/units` — CreateUnit
+
+- **В модели:** [CreateUnit](model.md#createunit) — `CreateUnit: создаёт Unit → Active`.
+- **Кто:** Clerk.
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Тело:** [CreateUnitRequest](#s-createunitrequest) (можно пустое).
+- **Ответ 201:** создан Unit — [UnitView](#s-unitview); заголовки `ETag`, `Location`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes).
+
+[↑ к содержанию](#содержание)
+
+<a id="api-staff"></a>
+
+## 3. `Staff`
+
+| Метод | Путь | Что | Кто |
+| --- | --- | --- | --- |
+| GET | [`/staffs/{id}`](#op-getstaff) | Staff по id | Clerk |
+| POST | [`/staffs`](#op-createstaff) | CreateStaff | Clerk |
+
+<a id="op-getstaff"></a>
+
+### 3.1. GET `/staffs/{id}` — Staff по id
+
+- **В модели:** [Staff по id](model.md#staff).
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Staff — [StaffView](#s-staffview); заголовки `ETag`.
+- **Ошибки:** [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-createstaff"></a>
+
+### 3.2. POST `/staffs` — CreateStaff
+
+- **В модели:** [CreateStaff](model.md#createstaff) — `CreateStaff: создаёт Staff → Active`.
+- **Кто:** Clerk.
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Тело:** [CreateStaffRequest](#s-createstaffrequest) (можно пустое).
+- **Ответ 201:** создан Staff — [StaffView](#s-staffview); заголовки `ETag`, `Location`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes).
+
+[↑ к содержанию](#содержание)
+
+<a id="api-board"></a>
+
+## 4. `Board`
+
+| Метод | Путь | Что | Кто |
+| --- | --- | --- | --- |
+| GET | [`/boards/{id}`](#op-getboard) | Board по id | Clerk |
+| GET | [`/boards/views/boards-of-expert`](#op-boardsofexpert) | BoardsOfExpert | Clerk |
+| POST | [`/boards`](#op-createboard) | CreateBoard | Clerk |
+| POST | [`/boards/{id}/add-expert`](#op-addexpert) | AddExpert | Clerk |
+
+<a id="op-getboard"></a>
+
+### 4.1. GET `/boards/{id}` — Board по id
+
+- **В модели:** [Board по id](model.md#board).
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Board — [BoardView](#s-boardview); заголовки `ETag`.
+- **Ошибки:** [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-boardsofexpert"></a>
+
+### 4.2. GET `/boards/views/boards-of-expert` — BoardsOfExpert
+
+- **В модели:** [BoardsOfExpert](model.md#boardsofexpert) — `BoardsOfExpert: input.staffId in self.expertIds`.
+- **Кто:** Clerk.
+- **Параметры:** `staffId` (в запросе, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Board по порядку — [BoardList](#s-boardlist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-createboard"></a>
+
+### 4.3. POST `/boards` — CreateBoard
+
+- **В модели:** [CreateBoard](model.md#createboard) — `CreateBoard: создаёт Board → Open`.
+- **Кто:** Clerk.
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Тело:** [CreateBoardRequest](#s-createboardrequest) (можно пустое).
+- **Ответ 201:** создан Board — [BoardView](#s-boardview); заголовки `ETag`, `Location`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes).
+
+<a id="op-addexpert"></a>
+
+### 4.4. POST `/boards/{id}/add-expert` — AddExpert
+
+- **В модели:** [AddExpert](model.md#addexpert) — `AddExpert: Open → `.
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
+- **Тело:** [AddExpertRequest](#s-addexpertrequest) (можно пустое).
+- **Ответ 200:** Board после команды — [BoardView](#s-boardview); заголовки `ETag`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes).
+
+[↑ к содержанию](#содержание)
+
+<a id="api-task"></a>
+
+## 5. `Task`
+
+| Метод | Путь | Что | Кто |
+| --- | --- | --- | --- |
+| GET | [`/tasks/{id}`](#op-gettask) | Task по id | Clerk |
+| GET | [`/tasks/views/tasks-of-case`](#op-tasksofcase) | TasksOfCase | Clerk |
+| GET | [`/tasks/views/task-dues`](#op-taskdues) | TaskDues | Clerk |
+| POST | [`/tasks/{id}/finish`](#op-finish) | Finish | Clerk |
+
+<a id="op-gettask"></a>
+
+### 5.1. GET `/tasks/{id}` — Task по id
+
+- **В модели:** [Task по id](model.md#task).
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Task — [TaskView](#s-taskview); заголовки `ETag`.
+- **Ошибки:** [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-tasksofcase"></a>
+
+### 5.2. GET `/tasks/views/tasks-of-case` — TasksOfCase
+
+- **В модели:** [TasksOfCase](model.md#tasksofcase) — `TasksOfCase: self.caseId == input.caseId`.
+- **Кто:** Clerk.
+- **Параметры:** `caseId` (в запросе, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Task по порядку — [TaskList](#s-tasklist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-taskdues"></a>
+
+### 5.3. GET `/tasks/views/task-dues` — TaskDues
+
+- **В модели:** [TaskDues](model.md#taskdues) — `TaskDues: self.caseId == input.caseId`.
+- **Кто:** Clerk.
+- **Параметры:** `caseId` (в запросе, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** TaskDue по порядку — [TaskDueList](#s-taskduelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-finish"></a>
+
+### 5.4. POST `/tasks/{id}/finish` — Finish
+
+- **В модели:** [Finish](model.md#finish) — `Finish: New → Done`.
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
+- **Тело:** [FinishRequest](#s-finishrequest) (можно пустое).
+- **Ответ 200:** Task после команды — [TaskView](#s-taskview); заголовки `ETag`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`.
+
+[↑ к содержанию](#содержание)
+
+<a id="api-case"></a>
+
+## 6. Заявка · `Case`
+
+| Метод | Путь | Что | Кто |
+| --- | --- | --- | --- |
+| GET | [`/cases/{id}`](#op-getcase) | Заявка по id | Clerk |
+| GET | [`/cases/views/overdue`](#op-overdue) | Overdue | Clerk |
+| GET | [`/cases/views/high-priority`](#op-highpriority) | HighPriority | Clerk |
+| GET | [`/cases/views/closed-since`](#op-closedsince) | ClosedSince | Clerk |
+| GET | [`/cases/views/cases-of-unit`](#op-casesofunit) | CasesOfUnit | Clerk |
+| POST | [`/cases`](#op-open) | Open | Clerk |
+| POST | [`/cases/{id}/add-task`](#op-addtask) | AddTask | Clerk |
+| POST | [`/cases/{id}/remark`](#op-remark) | Remark | Clerk |
+| POST | [`/cases/{id}/close`](#op-close) | Close | Clerk |
+| POST | [`/cases/{id}/set-deadline`](#op-setdeadline) | SetDeadline | Clerk |
+| POST | [`/cases/{id}/update-extra`](#op-updateextra) | UpdateExtra | Clerk |
+| POST | [`/cases/{id}/take`](#op-takecase) | TakeCase | Clerk |
+| POST | [`/cases/{id}/give`](#op-givecase) | GiveCase | Clerk |
+
+<a id="op-getcase"></a>
+
+### 6.1. GET `/cases/{id}` — Заявка по id
+
+- **В модели:** [Заявка по id](model.md#case).
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Case — [CaseView](#s-caseview); заголовки `ETag`.
+- **Ошибки:** [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-overdue"></a>
+
+### 6.2. GET `/cases/views/overdue` — Overdue
+
+- **В модели:** [Overdue](model.md#overdue) — `Overdue: has(self.deadlineAt) && self.deadlineAt < now`.
+- **Кто:** Clerk.
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Case по порядку — [CaseList](#s-caselist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-highpriority"></a>
+
+### 6.3. GET `/cases/views/high-priority` — HighPriority
+
+- **В модели:** [HighPriority](model.md#highpriority) — `HighPriority: has(self.extra.priority) && self.extra.priority == 'high'`.
+- **Кто:** Clerk.
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Case по порядку — [CaseList](#s-caselist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-closedsince"></a>
+
+### 6.4. GET `/cases/views/closed-since` — ClosedSince
+
+- **В модели:** [ClosedSince](model.md#closedsince) — `ClosedSince: has(self.closedAt) && self.closedAt >= input.since`.
+- **Кто:** Clerk.
+- **Параметры:** `since` (в запросе, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Case по порядку — [CaseList](#s-caselist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-casesofunit"></a>
+
+### 6.5. GET `/cases/views/cases-of-unit` — CasesOfUnit
+
+- **В модели:** [CasesOfUnit](model.md#casesofunit) — `CasesOfUnit: has(self.unitId) && self.unitId == input.unitId && unit.name != ''`.
+- **Кто:** Clerk.
+- **Параметры:** `unitId` (в запросе, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Case по порядку — [CaseList](#s-caselist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-open"></a>
+
+### 6.6. POST `/cases` — Open
+
+- **В модели:** [Open](model.md#open) — `Open: создаёт Case → Open`.
+- **Кто:** Clerk.
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Тело:** [OpenRequest](#s-openrequest) (можно пустое).
+- **Ответ 201:** создан Case — [CaseView](#s-caseview); заголовки `ETag`, `Location`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [LinkExists](model.md#linkexists) `LinkExists`.
+
+<a id="op-addtask"></a>
+
+### 6.7. POST `/cases/{id}/add-task` — AddTask
+
+- **В модели:** [AddTask](model.md#addtask) — `AddTask: Open → статус не меняется`.
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
+- **Тело:** [AddTaskRequest](#s-addtaskrequest) (можно пустое).
+- **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
+- **Ответ 201:** создан Task — [TaskView](#s-taskview); заголовки `ETag`, `Location`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`.
+
+<a id="op-remark"></a>
+
+### 6.8. POST `/cases/{id}/remark` — Remark
+
+- **В модели:** [Remark](model.md#remark) — `Remark: Open → `.
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
+- **Тело:** [RemarkRequest](#s-remarkrequest) (можно пустое).
+- **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
+- **Ответ 201:** создан Task — [TaskView](#s-taskview); заголовки `ETag`, `Location`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`.
+
+<a id="op-close"></a>
+
+### 6.9. POST `/cases/{id}/close` — Close
+
+- **В модели:** [Close](model.md#close) — `Close: Open → Closed`.
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
+- **Тело:** [CloseRequest](#s-closerequest) (можно пустое).
+- **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`.
+
+<a id="op-setdeadline"></a>
+
+### 6.10. POST `/cases/{id}/set-deadline` — SetDeadline
+
+- **В модели:** [SetDeadline](model.md#setdeadline) — `SetDeadline: Open → статус не меняется`.
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
+- **Тело:** [SetDeadlineRequest](#s-setdeadlinerequest) (можно пустое).
+- **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`.
+
+<a id="op-updateextra"></a>
+
+### 6.11. POST `/cases/{id}/update-extra` — UpdateExtra
+
+- **В модели:** [UpdateExtra](model.md#updateextra) — `UpdateExtra: Open → статус не меняется`.
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
+- **Тело:** [UpdateExtraRequest](#s-updateextrarequest) (можно пустое).
+- **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [ExtraInvalid](model.md#extrainvalid) `ExtraInvalid`.
+
+<a id="op-takecase"></a>
+
+### 6.12. POST `/cases/{id}/take` — TakeCase
+
+- **В модели:** [TakeCase](model.md#takecase) — `TakeCase: Open → статус не меняется`.
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
+- **Тело:** [TakeCaseRequest](#s-takecaserequest) (можно пустое).
+- **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`.
+
+<a id="op-givecase"></a>
+
+### 6.13. POST `/cases/{id}/give` — GiveCase
+
+- **В модели:** [GiveCase](model.md#givecase) — `GiveCase: Open → статус не меняется`.
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
+- **Тело:** [GiveCaseRequest](#s-givecaserequest) (можно пустое).
+- **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`.
+
+[↑ к содержанию](#содержание)
+
+<a id="api-link"></a>
+
+## 7. `Link`
+
+| Метод | Путь | Что | Кто |
+| --- | --- | --- | --- |
+| GET | [`/links/{id}`](#op-getlink) | Link по id | Clerk |
+
+<a id="op-getlink"></a>
+
+### 7.1. GET `/links/{id}` — Link по id
+
+- **В модели:** [Link по id](model.md#link).
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Link — [LinkView](#s-linkview); заголовки `ETag`.
+- **Ошибки:** [401](#codes) · [403](#codes) · [404](#codes).
+
+[↑ к содержанию](#содержание)
+
+<a id="api-region"></a>
+
+## 8. `Region`
+
+| Метод | Путь | Что | Кто |
+| --- | --- | --- | --- |
+| GET | [`/regions/{id}`](#op-getregion) | Region по id | Clerk |
+| POST | [`/regions`](#op-createregion) | CreateRegion | Clerk |
+
+<a id="op-getregion"></a>
+
+### 8.1. GET `/regions/{id}` — Region по id
+
+- **В модели:** [Region по id](model.md#region).
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Region — [RegionView](#s-regionview); заголовки `ETag`.
+- **Ошибки:** [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-createregion"></a>
+
+### 8.2. POST `/regions` — CreateRegion
+
+- **В модели:** [CreateRegion](model.md#createregion) — `CreateRegion: создаёт Region → Active`.
+- **Кто:** Clerk.
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Тело:** [CreateRegionRequest](#s-createregionrequest) (можно пустое).
+- **Ответ 201:** создан Region — [RegionView](#s-regionview); заголовки `ETag`, `Location`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes).
+
+[↑ к содержанию](#содержание)
+
+<a id="api-period"></a>
+
+## 9. `Period`
+
+| Метод | Путь | Что | Кто |
+| --- | --- | --- | --- |
+| GET | [`/periods/{id}`](#op-getperiod) | Period по id | Clerk |
+| GET | [`/periods/views/periods-of-region`](#op-periodsofregion) | PeriodsOfRegion | Clerk |
+| POST | [`/periods`](#op-openperiod) | OpenPeriod | Clerk |
+| POST | [`/periods/{id}/rename`](#op-renameperiod) | RenamePeriod | Clerk |
+
+<a id="op-getperiod"></a>
+
+### 9.1. GET `/periods/{id}` — Period по id
+
+- **В модели:** [Period по id](model.md#period).
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Period — [PeriodView](#s-periodview); заголовки `ETag`.
+- **Ошибки:** [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-periodsofregion"></a>
+
+### 9.2. GET `/periods/views/periods-of-region` — PeriodsOfRegion
+
+- **В модели:** [PeriodsOfRegion](model.md#periodsofregion) — `PeriodsOfRegion: has(self.regionId) && self.regionId == input.regionId`.
+- **Кто:** Clerk.
+- **Параметры:** `regionId` (в запросе, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Period по порядку — [PeriodList](#s-periodlist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-openperiod"></a>
+
+### 9.3. POST `/periods` — OpenPeriod
+
+- **В модели:** [OpenPeriod](model.md#openperiod) — `OpenPeriod: создаёт Period → Active`.
+- **Кто:** Clerk.
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Тело:** [OpenPeriodRequest](#s-openperiodrequest) (можно пустое).
+- **Ответ 201:** создан Period — [PeriodView](#s-periodview); заголовки `ETag`, `Location`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes).
+
+<a id="op-renameperiod"></a>
+
+### 9.4. POST `/periods/{id}/rename` — RenamePeriod
+
+- **В модели:** [RenamePeriod](model.md#renameperiod) — `RenamePeriod: Active → `.
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
+- **Тело:** [RenamePeriodRequest](#s-renameperiodrequest) (можно пустое).
+- **Ответ 200:** Period после команды — [PeriodView](#s-periodview); заголовки `ETag`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`.
+
+[↑ к содержанию](#содержание)
+
+<a id="api-dictcasekind"></a>
+
+## 10. `DictCaseKind`
+
+| Метод | Путь | Что | Кто |
+| --- | --- | --- | --- |
+| GET | [`/dict-case-kinds/{id}`](#op-getdictcasekind) | DictCaseKind по id | Clerk |
+| GET | [`/dict-case-kinds/views/dict-case-kind-list`](#op-dictcasekindlist) | DictCaseKindList | Clerk |
+| POST | [`/dict-case-kinds/{id}/update`](#op-updatedictcasekind) | UpdateDictCaseKind | Clerk |
+| POST | [`/dict-case-kinds/{id}/set-dict-case-kind-active`](#op-setdictcasekindactive) | SetDictCaseKindActive | Clerk |
+
+<a id="op-getdictcasekind"></a>
+
+### 10.1. GET `/dict-case-kinds/{id}` — DictCaseKind по id
+
+- **В модели:** [DictCaseKind по id](model.md#dictcasekind).
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** DictCaseKind — [DictCaseKindView](#s-dictcasekindview); заголовки `ETag`.
+- **Ошибки:** [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-dictcasekindlist"></a>
+
+### 10.2. GET `/dict-case-kinds/views/dict-case-kind-list` — DictCaseKindList
+
+- **В модели:** [DictCaseKindList](model.md#dictcasekindlist) — `DictCaseKindList: true`.
+- **Кто:** Clerk.
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** DictCaseKind по порядку — [DictCaseKindList](#s-dictcasekindlist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-updatedictcasekind"></a>
+
+### 10.3. POST `/dict-case-kinds/{id}/update` — UpdateDictCaseKind
+
+- **В модели:** [UpdateDictCaseKind](model.md#updatedictcasekind) — `UpdateDictCaseKind: Active, Inactive → статус не меняется`.
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
+- **Тело:** [UpdateDictCaseKindRequest](#s-updatedictcasekindrequest) (можно пустое).
+- **Ответ 200:** DictCaseKind после команды — [DictCaseKindView](#s-dictcasekindview); заголовки `ETag`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [DictionaryPeriodInvalid](model.md#dictionaryperiodinvalid) `DictionaryPeriodInvalid`.
+
+<a id="op-setdictcasekindactive"></a>
+
+### 10.4. POST `/dict-case-kinds/{id}/set-dict-case-kind-active` — SetDictCaseKindActive
+
+- **В модели:** [SetDictCaseKindActive](model.md#setdictcasekindactive) — `SetDictCaseKindActive: Active, Inactive → Active | Inactive`.
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
+- **Тело:** [SetDictCaseKindActiveRequest](#s-setdictcasekindactiverequest) (можно пустое).
+- **Ответ 200:** DictCaseKind после команды — [DictCaseKindView](#s-dictcasekindview); заголовки `ETag`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes).
+
+[↑ к содержанию](#содержание)
+
+<a id="api-dictchannel"></a>
+
+## 11. Канал · `DictChannel`
+
+| Метод | Путь | Что | Кто |
+| --- | --- | --- | --- |
+| GET | [`/dict-channels/{id}`](#op-getdictchannel) | Канал по id | Clerk |
+| GET | [`/dict-channels/views/dict-channel-list`](#op-dictchannellist) | DictChannelList | Clerk |
+| POST | [`/dict-channels/{id}/update`](#op-updatedictchannel) | UpdateDictChannel | Clerk |
+| POST | [`/dict-channels/{id}/set-dict-channel-active`](#op-setdictchannelactive) | SetDictChannelActive | Clerk |
+
+<a id="op-getdictchannel"></a>
+
+### 11.1. GET `/dict-channels/{id}` — Канал по id
+
+- **В модели:** [Канал по id](model.md#dictchannel).
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** DictChannel — [DictChannelView](#s-dictchannelview); заголовки `ETag`.
+- **Ошибки:** [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-dictchannellist"></a>
+
+### 11.2. GET `/dict-channels/views/dict-channel-list` — DictChannelList
+
+- **В модели:** [DictChannelList](model.md#dictchannellist) — `DictChannelList: true`.
+- **Кто:** Clerk.
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** DictChannel по порядку — [DictChannelList](#s-dictchannellist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-updatedictchannel"></a>
+
+### 11.3. POST `/dict-channels/{id}/update` — UpdateDictChannel
+
+- **В модели:** [UpdateDictChannel](model.md#updatedictchannel) — `UpdateDictChannel: Active, Inactive → статус не меняется`.
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
+- **Тело:** [UpdateDictChannelRequest](#s-updatedictchannelrequest) (можно пустое).
+- **Ответ 200:** DictChannel после команды — [DictChannelView](#s-dictchannelview); заголовки `ETag`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [DictionaryPeriodInvalid](model.md#dictionaryperiodinvalid) `DictionaryPeriodInvalid`.
+
+<a id="op-setdictchannelactive"></a>
+
+### 11.4. POST `/dict-channels/{id}/set-dict-channel-active` — SetDictChannelActive
+
+- **В модели:** [SetDictChannelActive](model.md#setdictchannelactive) — `SetDictChannelActive: Active, Inactive → Active | Inactive`.
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
+- **Тело:** [SetDictChannelActiveRequest](#s-setdictchannelactiverequest) (можно пустое).
+- **Ответ 200:** DictChannel после команды — [DictChannelView](#s-dictchannelview); заголовки `ETag`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes).
+
+[↑ к содержанию](#содержание)
+
+<a id="api-other"></a>
+
+## 12. Прочее
+
+| Метод | Путь | Что | Кто |
+| --- | --- | --- | --- |
+| GET | [`/notifications`](#op-listnotifications) | Уведомления участника | Clerk |
+
+<a id="op-listnotifications"></a>
+
+### 12.1. GET `/notifications` — Уведомления участника
+
+- **В модели:** [Уведомления участника](model.md#уведомления) — `Уведомления участника запроса после курсора`.
+- **Кто:** Clerk.
+- **Параметры:** `after` (в запросе, целое, необязательный); `limit` (в запросе, целое, необязательный).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** уведомления по возрастанию курсора — [NotificationList](#s-notificationlist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes).
+
+[↑ к содержанию](#содержание)
+
+<a id="api-schemas"></a>
+
+## 13. Схемы
+
+Тела запросов и ответов (JSON). Поля — как в модели; «только чтение» — вычисляемые.
+
+<a id="s-taskdueview"></a>
+
+### 13.1. `TaskDueView`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `note` | строка | да |  |
+| `dueOn` | строка | да |  |
+
+<a id="s-casetypeview"></a>
+
+### 13.2. `CaseTypeView`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `id` | строка | да |  |
+| `status` | строка (`Active`, `Inactive`) | да |  |
+| `title` | строка | да |  |
+| `sortOrder` | целое | да |  |
+| `description` | строка, может быть null | да |  |
+| `validFrom` | дата, может быть null | да |  |
+| `validTo` | дата, может быть null | да |  |
+| `region` | строка, может быть null | да |  |
+
+<a id="s-unitview"></a>
+
+### 13.3. `UnitView`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `id` | строка | да |  |
+| `status` | строка (`Active`) | да |  |
+| `name` | строка | да |  |
+
+<a id="s-staffview"></a>
+
+### 13.4. `StaffView`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `id` | строка | да |  |
+| `status` | строка (`Active`) | да |  |
+| `name` | строка | да |  |
+
+<a id="s-boardview"></a>
+
+### 13.5. `BoardView`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `id` | строка | да |  |
+| `status` | строка (`Open`) | да |  |
+| `name` | строка | да |  |
+| `expertIds` | список: строка | да |  |
+| `headIds` | список: строка | да |  |
+
+<a id="s-taskview"></a>
+
+### 13.6. `TaskView`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `id` | строка | да |  |
+| `status` | строка (`New`, `Done`, `Cancelled`) | да |  |
+| `caseId` | строка | да | ID: Case |
+| `note` | строка | да |  |
+| `caseTypeCode` | строка, может быть null | да | ID: CaseType |
+| `dueOn` | строка | да |  |
+
+<a id="s-caseview"></a>
+
+### 13.7. `CaseView`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `id` | строка | да |  |
+| `status` | строка (`Open`, `Closed`) | да |  |
+| `title` | строка | да |  |
+| `number` | строка | да |  |
+| `unitId` | строка, может быть null | да | ID: Unit |
+| `tags` | список: строка | да |  |
+| `unitIds` | список: строка | да |  |
+| `previousId` | строка, может быть null | да | ID: Case |
+| `boardId` | строка, может быть null | да | ID: Board |
+| `closedAt` | строка, может быть null | да |  |
+| `extra` | объект | да |  |
+| `deadlineAt` | строка, может быть null | да |  |
+| `ownerId` | строка, может быть null | да | ID: Staff |
+| `caseTypeCode` | строка, может быть null | да | ID: CaseType |
+| `lastTaskId` | строка, может быть null | да | ID: Task |
+| `kind` | строка (`Complaint`, `Request`) | да |  |
+| `inChannel` | строка (`Mail`, `Portal`) | да |  |
+| `outChannel` | строка (`Mail`, `Sms`), может быть null | да |  |
+
+<a id="s-linkview"></a>
+
+### 13.8. `LinkView`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `id` | строка | да |  |
+| `status` | строка (`Active`) | да |  |
+| `childCaseId` | строка | да | ID: Case |
+| `parentCaseId` | строка | да | ID: Case |
+
+<a id="s-regionview"></a>
+
+### 13.9. `RegionView`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `id` | строка | да |  |
+| `status` | строка (`Active`) | да |  |
+| `name` | строка | да |  |
+
+<a id="s-periodview"></a>
+
+### 13.10. `PeriodView`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `id` | строка | да |  |
+| `status` | строка (`Active`) | да |  |
+| `note` | строка | да |  |
+| `regionId` | строка, может быть null | да | ID: Region |
+| `previousId` | строка, может быть null | да | ID: Period |
+
+<a id="s-dictcasekindview"></a>
+
+### 13.11. `DictCaseKindView`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `id` | строка | да |  |
+| `status` | строка (`Active`, `Inactive`) | да |  |
+| `title` | строка | да |  |
+| `sortOrder` | целое | да |  |
+| `description` | строка, может быть null | да |  |
+| `validFrom` | дата, может быть null | да |  |
+| `validTo` | дата, может быть null | да |  |
+| `isExternal` | да/нет | да |  |
+| `level` | целое | да |  |
+
+<a id="s-dictchannelview"></a>
+
+### 13.12. `DictChannelView`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `id` | строка | да |  |
+| `status` | строка (`Active`, `Inactive`) | да |  |
+| `title` | строка | да |  |
+| `sortOrder` | целое | да |  |
+| `description` | строка, может быть null | да |  |
+| `validFrom` | дата, может быть null | да |  |
+| `validTo` | дата, может быть null | да |  |
+
+<a id="s-createcasetyperequest"></a>
+
+### 13.13. `CreateCaseTypeRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `code` | строка | да | сервер нормализует: убирает пробелы по краям |
+| `title` | строка | да |  |
+| `sortOrder` | целое | да |  |
+| `description` | строка, может быть null | нет |  |
+| `validFrom` | дата, может быть null | нет |  |
+| `validTo` | дата, может быть null | нет |  |
+| `region` | строка, может быть null | нет |  |
+
+<a id="s-updatecasetyperequest"></a>
+
+### 13.14. `UpdateCaseTypeRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `title` | строка | да |  |
+| `sortOrder` | целое | да |  |
+| `description` | строка, может быть null | нет |  |
+| `validFrom` | дата, может быть null | нет |  |
+| `validTo` | дата, может быть null | нет |  |
+| `region` | строка, может быть null | нет |  |
+
+<a id="s-setcasetypeactiverequest"></a>
+
+### 13.15. `SetCaseTypeActiveRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `active` | да/нет | нет |  |
+
+<a id="s-createunitrequest"></a>
+
+### 13.16. `CreateUnitRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `name` | строка | да |  |
+
+<a id="s-createstaffrequest"></a>
+
+### 13.17. `CreateStaffRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `code` | строка | да |  |
+| `name` | строка | да |  |
+
+<a id="s-createboardrequest"></a>
+
+### 13.18. `CreateBoardRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `name` | строка | да |  |
+
+<a id="s-addexpertrequest"></a>
+
+### 13.19. `AddExpertRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `staffId` | строка | да | ID: Staff |
+
+<a id="s-finishrequest"></a>
+
+### 13.20. `FinishRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+
+<a id="s-openrequest"></a>
+
+### 13.21. `OpenRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `title` | строка | да |  |
+| `unitId` | строка, может быть null | нет | ID: Unit |
+| `unitIds` | список: строка | да |  |
+| `tags` | список: строка | да |  |
+| `previousId` | строка, может быть null | нет |  |
+| `caseTypeCode` | строка, может быть null | нет | ID: CaseType |
+| `kind` | строка (`Complaint`, `Request`) | да |  |
+| `inChannel` | строка (`Mail`, `Portal`) | да |  |
+| `outChannel` | строка (`Mail`, `Sms`), может быть null | нет |  |
+
+<a id="s-addtaskrequest"></a>
+
+### 13.22. `AddTaskRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `note` | строка | да |  |
+| `dueOn` | дата | да |  |
+
+<a id="s-remarkrequest"></a>
+
+### 13.23. `RemarkRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `urgent` | да/нет | нет |  |
+| `remark` | строка | да |  |
+
+<a id="s-closerequest"></a>
+
+### 13.24. `CloseRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+
+<a id="s-setdeadlinerequest"></a>
+
+### 13.25. `SetDeadlineRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `days` | целое | да |  |
+
+<a id="s-updateextrarequest"></a>
+
+### 13.26. `UpdateExtraRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `extra` | объект | да |  |
+
+<a id="s-takecaserequest"></a>
+
+### 13.27. `TakeCaseRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+
+<a id="s-givecaserequest"></a>
+
+### 13.28. `GiveCaseRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `ownerId` | строка | да |  |
+
+<a id="s-createregionrequest"></a>
+
+### 13.29. `CreateRegionRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `code` | строка | да |  |
+| `name` | строка | да |  |
+
+<a id="s-openperiodrequest"></a>
+
+### 13.30. `OpenPeriodRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `year` | целое | да |  |
+| `note` | строка | да |  |
+| `regionId` | строка, может быть null | нет | ID: Region |
+| `previousId` | строка, может быть null | нет | ID: Period |
+
+<a id="s-renameperiodrequest"></a>
+
+### 13.31. `RenamePeriodRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `note` | строка | да |  |
+
+<a id="s-updatedictcasekindrequest"></a>
+
+### 13.32. `UpdateDictCaseKindRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `title` | строка | да |  |
+| `sortOrder` | целое | да |  |
+| `description` | строка, может быть null | нет |  |
+| `validFrom` | дата, может быть null | нет |  |
+| `validTo` | дата, может быть null | нет |  |
+
+<a id="s-setdictcasekindactiverequest"></a>
+
+### 13.33. `SetDictCaseKindActiveRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `active` | да/нет | нет |  |
+
+<a id="s-updatedictchannelrequest"></a>
+
+### 13.34. `UpdateDictChannelRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `title` | строка | да |  |
+| `sortOrder` | целое | да |  |
+| `description` | строка, может быть null | нет |  |
+| `validFrom` | дата, может быть null | нет |  |
+| `validTo` | дата, может быть null | нет |  |
+
+<a id="s-setdictchannelactiverequest"></a>
+
+### 13.35. `SetDictChannelActiveRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `active` | да/нет | нет |  |
+
+<a id="s-error"></a>
+
+### 13.36. `Error`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `error` | строка | да | код ошибки |
+| `field` | строка | нет |  |
+| `detail` | строка | нет |  |
+
+<a id="s-casetypelist"></a>
+
+### 13.37. `CaseTypeList`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `items` | список: [CaseTypeView](#s-casetypeview) | да |  |
+
+<a id="s-boardlist"></a>
+
+### 13.38. `BoardList`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `items` | список: [BoardView](#s-boardview) | да |  |
+
+<a id="s-tasklist"></a>
+
+### 13.39. `TaskList`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `items` | список: [TaskView](#s-taskview) | да |  |
+
+<a id="s-taskduelist"></a>
+
+### 13.40. `TaskDueList`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `items` | список: [TaskDueView](#s-taskdueview) | да |  |
+
+<a id="s-caselist"></a>
+
+### 13.41. `CaseList`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `items` | список: [CaseView](#s-caseview) | да |  |
+
+<a id="s-periodlist"></a>
+
+### 13.42. `PeriodList`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `items` | список: [PeriodView](#s-periodview) | да |  |
+
+<a id="s-dictcasekindlist"></a>
+
+### 13.43. `DictCaseKindList`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `items` | список: [DictCaseKindView](#s-dictcasekindview) | да |  |
+
+<a id="s-dictchannellist"></a>
+
+### 13.44. `DictChannelList`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `items` | список: [DictChannelView](#s-dictchannelview) | да |  |
+
+<a id="s-notificationview"></a>
+
+### 13.45. `NotificationView`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `id` | целое | да | постоянный номер уведомления |
+| `seq` | целое | да | курсор: растёт при записи и при снятии |
+| `event` | строка | да | событие модели |
+| `text` | строка | да | текст |
+| `link` | строка | да | куда ведёт (может быть пустым) |
+| `key` | строка | да | ключ для снятия (может быть пустым) |
+| `withdrawn` | да/нет | да | снято: убрать у получателя |
+| `at` | строка | да |  |
+
+<a id="s-notificationlist"></a>
+
+### 13.46. `NotificationList`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `items` | список: [NotificationView](#s-notificationview) | да |  |
+| `cursor` | целое | да | значение after для следующего запроса |
+
+[↑ к содержанию](#содержание)

@@ -1,6 +1,7 @@
 // Проверка модели и сценариев + матрица «состояние × команда».
 // Запуск: node src/check.ts [scenarios.yaml] [model.ir.json]
 
+import { loadProfile, buildRel, stubPlan } from './rel.ts';
 import { readdirSync } from 'node:fs';
 import {
   loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
@@ -31,7 +32,9 @@ const numbered = (type: string, state: Dict) => {
   }
   return state;
 };
-const KINDS = idKinds(ir);   // вид id агрегата: строка, число из базы (storage.keys: bigint), UUID (@externalId)
+const KINDS = idKinds(ir);
+// цели заготовок Postgres-тестов — то же правило, что у стенда (rel.ts: stubPlan)
+const STUB_TARGETS = loadProfile().storage?.kind === 'postgres' ? stubPlan(ir, buildRel(ir, loadProfile())).targets : new Set<string>();   // вид id агрегата: строка, число из базы (storage.keys: bigint), UUID (@externalId)
 let errors = 0;
 const earlyRemarks: string[] = [];   // замечания, найденные при прогоне сценариев
 // id в сообщении — как они записаны в сценарии (kno_case_1); у числа — подписью в скобках
@@ -547,7 +550,7 @@ function checkQuery(sc: QueryScenario) {
   // ссылка из given на агрегат с @externalId или на значение справочника, которых в given нет: в Postgres создаётся запись-заготовка,
   // и представление по этому агрегату её увидит (в памяти и в симуляторе её нет)
   for (const [t, byId] of Object.entries(world)) for (const state of Object.values(byId)) for (const r of Object.values<any>((ir.aggregates[t] as any).relations ?? {}))
-    if (r.aggregate === type && (KINDS[type] === 'uuid' || (ir.aggregates[type] as any).dictionary)) for (const rid of [state[r.field]].flat().filter(Boolean))
+    if (r.aggregate === type && STUB_TARGETS.has(type)) for (const rid of [state[r.field]].flat().filter(Boolean))
       if (!world[type]?.[rid as string]) earlyRemarks.push(`${sc.id}: given ${t}.${r.field} ссылается на ${type}, которого нет в given, а представление — по ${type}: в Postgres в списке появится запись-заготовка — добавьте ${type} в given`);
   const out = denied ? { error: 'ActorNotAllowed' } : runQuery(world, type, sc.query.view, sc.query.args, { id: sc.query.as ?? '', role: sc.query.actor });
   coveredViews.add(`${type}.${sc.query.view}`);
@@ -603,10 +606,12 @@ const coveredCells = new Set<string>();    // "Type|Status×Command"
 const coveredBranches = new Set<string>(); // "Type.Command#i"
 // Поля, которые в сценарии меняются, но модель их не меняет: это делает код агента, проверяют Go-тесты.
 // Поле, которое по сценарию не меняется, симулятор проверяет и у команды с кодом агента.
-const skipped = new Map<string, string[]>(); // "Команда: поле" -> сценарии
+// поля, которые пишет код агента: симулятор их не знает, проверяют Go-тесты. Агрегат.Команда -> поле -> сценарии
+const skipped = new Map<string, Map<string, string[]>>();
 const skip = (cmd: string, field: string, id: string) => {
-  const k = `${cmd}: ${field}`;
-  skipped.set(k, [...(skipped.get(k) ?? []), id]);
+  const m = skipped.get(cmd) ?? new Map<string, string[]>();
+  m.set(field, [...(m.get(field) ?? []), id]);
+  skipped.set(cmd, m);
 };
 
 // Поля, которые команда меняет формально (модель знает как) — остальные меняет агент.
@@ -625,7 +630,6 @@ function formalFields(cmd: any, agg: Aggregate, args: Dict) {
   if (cmd.factory) own.forEach(f => created.add(f));   // фабрика: её агрегат — созданный
   return { own, created };
 }
-const hasAgentEffects = (cmd: any) => agentParams(cmd).length > 0;
 
 // id сценария — один на проект: по нему тест Go и якорь в out/scenarios.md
 {
@@ -697,7 +701,7 @@ function checkScenario(sc: any, file: any) {
     else {
       out.branches.forEach(b => coveredBranches.add(b));
       out.cells.forEach(c => coveredCells.add(c));
-      const agentFx = hasAgentEffects(cmd);
+      const agentFx = agentParams(cmd).length > 0;
       const formal = formalFields(cmd, agg, sc.when.args);
       for (const [t, list] of Object.entries<Dict[]>(sc.then.states)) list.forEach((data, i) => {
         // агрегат в then — по id, иначе по порядку в given
@@ -707,7 +711,7 @@ function checkScenario(sc: any, file: any) {
         const name = Object.keys(world[t]).length > 1 ? `${t} ${tid}` : t;
         for (const [k, v] of Object.entries(data))
           if (same(got[k], v)) continue;
-          else if (agentFx && t === type && tid === targetId && !formal.own.has(k)) skip(sc.when.command, k, sc.id);
+          else if (agentFx && t === type && tid === targetId && !formal.own.has(k)) skip(`${type}.${sc.when.command}`, k, sc.id);
           else
             fail(sc.id, `then: ${name}.${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(got[k])}`);
       });
@@ -724,7 +728,7 @@ function checkScenario(sc: any, file: any) {
         if (!m) { fail(sc.id, `в then.created есть ${x.type}, но команда его не создаёт`); continue; }
         for (const [k, v] of Object.entries(x.data))
           if (same(m.state[k], v)) continue;
-          else if (agentFx && !formal.created.has(k)) skip(sc.when.command, `created.${k}`, sc.id);
+          else if (agentFx && !formal.created.has(k)) skip(`${type}.${sc.when.command}`, `created.${k}`, sc.id);
           else
             fail(sc.id, `then.created: ${x.type}.${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(m.state[k])}`);
       }
@@ -856,33 +860,40 @@ if (hasNotify(ir)) {
 // Компилятор не заметит, если агент забудет параметр, — заметить может только сценарий.
 // Правила: (а) хотя бы один успешный сценарий проверяет что-то кроме статуса;
 //          (б) параметр с именем поля агрегата проверяется хотя бы одним сценарием.
-const warnings: string[] = [];
+const agentCmds: { name: string; params: string[]; warnings: string[] }[] = [];
 for (const [aName, agg] of Object.entries(ir.aggregates))
   for (const [cName, cmd] of Object.entries(agg.commands)) {
     const params = agentParams(cmd);
     if (!params.length) continue;
+    const warnings: string[] = [];
+    agentCmds.push({ name: `${aName}.${cName}`, params, warnings });
     const ok = files.flatMap(f => f.scenarios).filter(sc => sc.when?.command === cName && !('error' in sc.then));
     const asserted = new Set(ok.flatMap(sc => {
       const t = sc.then as any;
       return [...(t.states?.[aName] ?? []).flatMap((d: Dict) => Object.keys(d)), ...(t.created ?? []).flatMap((x: any) => Object.keys(x.data))];
     }).filter(f => f !== agg.stateField));
     if (!asserted.size)
-      warnings.push(`${aName}.${cName}: ни один сценарий не проверяет, что команда меняет (кроме статуса) — параметры: ${params.join(', ')}`);
+      warnings.push('ни один сценарий не проверяет, что команда меняет (кроме статуса)');
     for (const p of params) {
       const isField = agg.fields[p] || (cmd.creates && ir.aggregates[cmd.creates.aggregate]?.fields[p])
         || branchesOf(cmd).some(b => b.creates && ir.aggregates[b.creates.aggregate]?.fields[p]);
-      if (isField && !asserted.has(p)) warnings.push(`${aName}.${cName}: параметр «${p}» совпадает с полем, но ни один сценарий не проверяет его запись`);
+      if (isField && !asserted.has(p)) warnings.push(`параметр «${p}» совпадает с полем, но ни один сценарий не проверяет его запись`);
       if (!isField && asserted.size) {
         // параметр не совпадает с полем — проверим, что хотя бы сценарий передаёт его
         const passed = ok.some(sc => p in sc.when!.args);
-        if (!passed) warnings.push(`${aName}.${cName}: параметр «${p}» не передаётся ни в одном успешном сценарии`);
+        if (!passed) warnings.push(`параметр «${p}» не передаётся ни в одном успешном сценарии`);
       }
     }
   }
-console.log(`\nПоля, которые меняет код агента (проверяют Go-тесты, симулятор пропускает) (${skipped.size}):`);
-for (const [k, ids] of skipped) console.log(`  ${k}  — ${ids.join(', ')}`);
-console.log(`\nЭффекты агента без проверки (${warnings.length}):`);
-warnings.forEach(w => console.log(`  ! ${w}`));
+// один раздел: команда, её порт в impl/, поля, которые проверяют только Go-тесты, и «!» — чего не хватает в сценариях (вопрос человеку)
+const unchecked = agentCmds.reduce((n, c) => n + c.warnings.length, 0);
+console.log(`\nЭффекты агента — код в impl/ (${agentCmds.length}, без проверки: ${unchecked}):`);
+for (const c of agentCmds) {
+  const [an, cn] = c.name.split('.');
+  console.log(`  ${c.name}(${c.params.join(', ')}) → порт ${an}Effects.${cn}`);
+  for (const [f, ids] of skipped.get(c.name) ?? []) console.log(`    ${f} — проверяют Go-тесты (симулятор пропускает): ${ids.join(', ')}`);
+  c.warnings.forEach(w => console.log(`    ! ${w}`));
+}
 
 // ---------- замечания: не ошибки сценариев, но стоит посмотреть ----------
 const remarks: string[] = [...earlyRemarks];
@@ -908,11 +919,6 @@ const remarks: string[] = [...earlyRemarks];
 // общий справочник: один код в нескольких enum назван по-разному — в таблице одно название
 const dictConflicts = Object.values<any>(ir.aggregates).flatMap(a => a.dictionary?.conflicts ?? []);
 dictConflicts.forEach(w => remarks.push(`справочник ${w}`));
-// параметр, который модель не использует, — эффект агента: в Go команда получает порт ${A}Effects.${C} для impl/
-for (const [an, a] of Object.entries(ir.aggregates)) for (const [cn, c] of Object.entries(a.commands)) {
-  const ps = agentParams(c);
-  if (ps.length) remarks.push(`${an}.${cn}: модель не использует ${ps.join(', ')} — это эффект агента: в Go порт ${an}Effects.${cn} (impl/); не нужен — уберите параметр`);
-}
 // набор значений (json): правила читают его ключи — это поля, которые модель знает по имени (в конфигурации — «системные»)
 for (const [an, a] of Object.entries<any>(ir.aggregates)) for (const [f, fd] of Object.entries<any>(a.fields)) if (fd.type === 'json') {
   const keys = [...new Set([...JSON.stringify(a).matchAll(new RegExp(`self\\.${f}\\.(\\w+)`, 'g'))].map(m => m[1]))];

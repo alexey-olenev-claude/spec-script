@@ -1,0 +1,631 @@
+title: Заявки с числовыми ключами
+sections:
+  main: { title: Основное }
+scenarios:
+  - id: open/ok
+    section: main
+    title: Открыть заявку — id выдаёт код (UUID)
+    given:
+      Unit: { status: Active }
+    when:
+      Open: { title: Новая, unitId: unit_5, unitIds: [unit_5], tags: [срочно, банк], kind: Complaint, inChannel: Portal, outChannel: Sms }
+      by: Clerk
+    then:
+      created:
+        Case: { status: Open, number: КНО-2026-00001, title: Новая, unitId: unit_5, unitIds: [unit_5], tags: [срочно, банк] }
+      events: [CaseOpened]
+
+  - id: add-task/ok
+    section: main
+    title: Подзадача — id выдаёт база (число), ссылка на заявку — по её UUID
+    given:
+      Case: { status: Open }
+    when:
+      AddTask: { note: позвонить, dueOn: 2026-11-20 }
+      by: Clerk
+    then:
+      created:
+        Task: { id: task_1, status: New, caseId: case_1, note: позвонить }
+      events: [{ TaskAdded: { caseId: case_1, note: позвонить } }]
+      notified: [{ to: case_1, text: "Подзадача: позвонить" }]
+
+  - id: close/ok
+    section: main
+    title: Закрыть — новые подзадачи отменяются; момент закрытия — время команды
+    given:
+      Case: { status: Open }
+      Task: [{ id: task_11, status: New }, { id: task_12, status: Done }]
+    when:
+      Close: {}
+      by: Clerk
+    then:
+      Case: { status: Closed }
+      Task: [{ id: task_11, status: Cancelled }, { id: task_12, status: Done }]
+      events: [TaskCancelled, CaseClosed]
+
+  - id: close/previous-open
+    section: main
+    title: Предыдущая заявка открыта — отказ
+    given:
+      Case: [{ status: Open, previousId: case_2 }, { id: case_2, status: Open }]
+    when:
+      Close: {}
+      by: Clerk
+      on: case_1
+    then: { error: CaseNotOpen }
+
+  - id: finish/ok
+    section: main
+    title: Завершить подзадачу открытой заявки
+    given:
+      Case: { status: Open }
+      Task: { status: New }
+    when:
+      Finish: {}
+      by: Clerk
+    then:
+      Task: { status: Done }
+      events: []
+
+  - id: finish/closed
+    section: main
+    title: Заявка закрыта — отказ
+    given:
+      Case: { status: Closed }
+      Task: { status: New }
+    when:
+      Finish: {}
+      by: Clerk
+    then: { error: CaseNotOpen }
+
+  - id: unit/create
+    section: main
+    title: Создать подразделение
+    given: {}
+    when:
+      CreateUnit: { name: Новый }
+      by: Clerk
+    then:
+      created:
+        Unit: { status: Active, name: Новый }
+      events: []
+
+  - id: tasks/of-case
+    section: main
+    title: Подзадачи заявки
+    given:
+      Case: [{ status: Open }, { id: case_2, status: Open }]
+      Task: [{ id: task_11, status: New, note: б }, { id: task_12, status: New, note: а }, { id: task_13, status: New, caseId: case_2 }]
+    query:
+      TasksOfCase: { caseId: case_1 }
+      by: Clerk
+    then: { ids: [task_12, task_11] }
+
+  - id: cases/of-unit
+    section: main
+    title: Заявки подразделения
+    given:
+      Unit: { status: Active }
+      Case: [{ status: Open, unitId: unit_5, unitIds: [unit_5] }, { id: case_2, status: Open }]
+    query:
+      CasesOfUnit: { unitId: "5" }
+      by: Clerk
+    then: { ids: [case_1] }
+
+  - id: given/bad-id
+    section: main
+    title: (проверка инструмента) нечисловой id отклоняется
+    given:
+      Task: { id: task_13, status: New }
+      Case: { status: Open }
+    when:
+      Finish: {}
+      by: Clerk
+      on: task_13
+    then:
+      Task: { status: Done }
+      events: []
+
+  - id: dict/create
+    section: main
+    title: Добавить значение справочника — код задаёт сотрудник
+    given: {}
+    when:
+      CreateCaseType: { code: " complaint ", title: Жалоба, sortOrder: 2, region: Москва }
+      by: Clerk
+    then:
+      created:
+        CaseType: { id: complaint, status: Active, title: Жалоба, sortOrder: 2, region: Москва }
+      events: []
+
+  - id: dict/create-dup
+    section: main
+    title: Такой код уже есть — отказ
+    given:
+      CaseType: { id: complaint, status: Active }
+    when:
+      CreateCaseType: { code: complaint, title: Жалоба, sortOrder: 2 }
+      by: Clerk
+    then: { error: AlreadyExists }
+
+  - id: dict/update
+    section: main
+    title: Изменить значение (и неактивное тоже)
+    given:
+      CaseType: { id: complaint, status: Inactive, region: Москва }
+    when:
+      UpdateCaseType: { title: Жалоба клиента, sortOrder: 5, validFrom: 2026-01-01 }
+      by: Clerk
+    then:
+      CaseType: { status: Inactive, title: Жалоба клиента, sortOrder: 5, validFrom: 2026-01-01, region: null }
+      events: []
+
+  - id: dict/deactivate
+    section: main
+    title: Сделать неактивным
+    given:
+      CaseType: { id: complaint, status: Active }
+    when:
+      SetCaseTypeActive: { active: false }
+      by: Clerk
+    then:
+      CaseType: { status: Inactive }
+      events: []
+
+  - id: dict/list
+    section: main
+    title: Список значений — по порядку, затем по коду
+    given:
+      CaseType: [{ id: b, status: Active, sortOrder: 2 }, { id: a, status: Inactive, sortOrder: 2 }, { id: c, status: Active, sortOrder: 1 }]
+    query:
+      CaseTypeList: {}
+      by: System
+    then: { ids: [c, a, b] }
+
+  - id: sysdict/list
+    section: main
+    title: Системный справочник — значения есть сразу
+    given: {}
+    query:
+      DictCaseKindList: {}
+      by: Clerk
+    then: { ids: [Complaint, Request] }
+
+  - id: sysdict/update
+    section: main
+    title: У системного значения меняется название и порядок
+    given:
+      DictCaseKind: { id: Complaint, status: Active, title: Жалоба, sortOrder: 1, isExternal: true, level: 2 }
+    when:
+      UpdateDictCaseKind: { title: Претензия, sortOrder: 9 }
+      by: Clerk
+      on: Complaint
+    then:
+      DictCaseKind: { id: Complaint, status: Active, title: Претензия, sortOrder: 9, isExternal: true, level: 2 }
+      events: []
+
+  - id: sysdict/deactivate
+    section: main
+    title: Системное значение отключается и включается
+    given:
+      DictCaseKind: { id: Request, status: Inactive, title: Запрос, sortOrder: 2 }
+    when:
+      SetDictCaseKindActive: { active: true }
+      by: Clerk
+      on: Request
+    then:
+      DictCaseKind: { id: Request, status: Active }
+      events: []
+
+  - id: dict/bad-code
+    section: main
+    title: Код не по формату — отказ
+    given: {}
+    when:
+      CreateCaseType: { code: "Жалоба 1", title: Жалоба, sortOrder: 2 }
+      by: Clerk
+    then: { error: DictionaryCodeInvalid }
+
+  - id: dict/bad-period
+    section: main
+    title: «Действует по» раньше «действует с» — отказ
+    given:
+      CaseType: { id: complaint, status: Active }
+    when:
+      UpdateCaseType: { title: Жалоба, sortOrder: 2, validFrom: 2026-05-01, validTo: 2026-01-01 }
+      by: Clerk
+    then: { error: DictionaryPeriodInvalid }
+
+  - id: channel/list
+    section: main
+    title: Общий справочник каналов — объединение кодов двух перечислений
+    given: {}
+    query:
+      DictChannelList: {}
+      by: Clerk
+    then: { ids: [Mail, Portal, Sms] }
+
+  - id: own/region
+    section: main
+    title: Свой ключ-строка — код задаёт сотрудник
+    given: {}
+    when:
+      CreateRegion: { code: spb, name: Петербург }
+      by: Clerk
+    then:
+      created:
+        Region: { id: spb, status: Active, name: Петербург }
+      events: []
+
+  - id: own/period
+    section: main
+    title: Свой ключ-число — год; ссылки на регион и прошлый период
+    given:
+      Region: { status: Active }
+      Period: { status: Active }
+    when:
+      OpenPeriod: { year: 2027, note: следующий, regionId: msk, previousId: period_2026 }
+      by: Clerk
+    then:
+      created:
+        Period: { id: period_2027, status: Active, note: следующий, regionId: msk, previousId: period_2026 }
+      events: []
+
+  - id: own/period-dup
+    section: main
+    title: Период этого года уже есть — отказ
+    given:
+      Period: { status: Active }
+    when:
+      OpenPeriod: { year: 2026, note: ещё раз }
+      by: Clerk
+    then: { error: AlreadyExists }
+
+  - id: own/period-rename
+    section: main
+    title: Команда по своему ключу и связь на агрегат того же вида
+    given:
+      Period: [{ status: Active, previousId: period_2025 }, { id: period_2025, status: Active, regionId: null }]
+    when:
+      RenamePeriod: { note: новый }
+      by: Clerk
+      on: period_2026
+    then:
+      Period: [{ id: period_2026, note: новый }]
+      events: []
+
+  - id: own/periods-of-region
+    section: main
+    title: Периоды региона
+    given:
+      Region: { status: Active }
+      Period: [{ status: Active }, { id: period_2025, status: Active, regionId: null }]
+    query:
+      PeriodsOfRegion: { regionId: msk }
+      by: Clerk
+    then: { ids: [period_2026] }
+
+  - id: l34/cycle
+    section: main
+    title: Заявка ссылается на подзадачу, подзадача — на заявку
+    given:
+      Task: { id: task_11, status: New, caseId: case_1 }
+      Case: { status: Open, lastTaskId: task_11 }
+    when:
+      Finish: {}
+      by: Clerk
+    then:
+      Task: { status: Done, caseId: case_1 }
+      Case: { status: Open, lastTaskId: task_11 }
+      events: []
+
+  - id: l34/dangling
+    section: main
+    title: Подзадача ссылается на заявку, которой нет в given
+    given:
+      Task: { id: task_11, status: New, caseId: case_9 }
+    when:
+      Cancel: {}
+      by: System
+    then:
+      Task: { status: Cancelled, caseId: case_9 }
+      events: [TaskCancelled]
+
+  - id: l34/dangling-then-given
+    section: main
+    title: Две подзадачи одной заявки, сама заявка — после них
+    given:
+      Task: [{ id: task_11, status: New, caseId: case_2 }, { id: task_12, status: New, caseId: case_2 }]
+      Case: [{ id: case_2, status: Open, title: Вторая }, { id: case_3, status: Closed }]
+    when:
+      Finish: {}
+      by: Clerk
+      on: task_12
+    then:
+      Task: [{ id: task_12, status: Done }]
+      Case: [{ id: case_2, status: Open, title: Вторая, number: КНО-2026-00002 }]
+      events: []
+
+  - id: l34/number-next
+    section: main
+    title: Номера заявок из given заняты — новая получает следующий
+    given:
+      Unit: { status: Active }
+      Case: [{ status: Open }, { id: case_2, status: Open }]
+    when:
+      Open: { title: Третья, unitIds: [], tags: [], kind: Request, inChannel: Mail }
+      by: Clerk
+    then:
+      created:
+        Case: { id: case_3, status: Open, title: Третья }
+      events: [CaseOpened]
+
+  - id: l34/duplicate
+    section: main
+    title: Такая заявка подразделения уже есть — отказ (длинное имя индекса)
+    given:
+      Unit: { status: Active }
+      Case: { status: Open, title: Дубль, unitId: unit_5 }
+    when:
+      Open: { title: Дубль, unitId: unit_5, unitIds: [], tags: [], kind: Request, inChannel: Mail }
+      by: Clerk
+    then: { error: DuplicateCase }
+
+  - id: l35/dict-copy
+    section: main
+    title: Подзадача получает тип заявки — значения справочника в given нет
+    given:
+      Case: { status: Open, caseTypeCode: complaint }
+    when:
+      AddTask: { note: позвонить, dueOn: 2026-11-20 }
+      by: Clerk
+    then:
+      created:
+        Task: { status: New, caseId: case_1, caseTypeCode: complaint }
+      events: [TaskAdded]
+
+  - id: l36/repeat
+    section: main
+    title: Повтор — фабрика создаёт связь, если указано предыдущее обращение
+    given:
+      Unit: { status: Active }
+      Case: { id: case_5, status: Closed }
+    when:
+      Open: { title: Повтор, unitIds: [], tags: [], kind: Request, inChannel: Mail, previousId: case_5 }
+      by: Clerk
+    then:
+      created:
+        Case: { id: case_6, status: Open, previousId: case_5 }
+        Link: { id: link_1, status: Active, childCaseId: case_6, parentCaseId: case_5 }
+      events: [CaseOpened]
+
+  - id: l36/no-repeat
+    section: main
+    title: Без предыдущего обращения связи нет
+    given:
+      Unit: { status: Active }
+    when:
+      Open: { title: Первая, unitIds: [], tags: [], kind: Request, inChannel: Mail }
+      by: Clerk
+    then:
+      created:
+        Case: { id: case_1, status: Open }
+      events: [CaseOpened]
+
+  - id: key/staff-create
+    section: main
+    title: Сотрудник — ключ задаёт фабрика (табельный номер)
+    given: {}
+    when:
+      CreateStaff: { code: exp-7, name: Петров }
+      by: Clerk
+    then:
+      created:
+        Staff: { id: exp-7, status: Active, name: Петров }
+      events: []
+
+  - id: key/board-create
+    section: main
+    title: Совет — UUID выдаёт код
+    given: {}
+    when:
+      CreateBoard: { name: Новый }
+      by: Clerk
+    then:
+      created:
+        Board: { id: board_1, status: Open, name: Новый, expertIds: [] }
+      events: []
+
+  - id: key/board-add-expert
+    section: main
+    title: Эксперт совета — ссылка на сотрудника в членстве; сотрудника из образца нет в given
+    given:
+      Staff: { id: exp-2, status: Active, name: Сидоров }
+      Board: { status: Open }
+    when:
+      AddExpert: { staffId: exp-2 }
+      by: Clerk
+    then:
+      Board: { expertIds: [exp-1, exp-2] }
+      events: []
+
+  - id: key/boards-of-expert
+    section: main
+    title: Советы эксперта
+    given:
+      Board: [{ status: Open }, { id: board_2, status: Open, expertIds: [exp-3] }]
+    query:
+      BoardsOfExpert: { staffId: exp-3 }
+      by: Clerk
+    then: { ids: [board_2] }
+
+  - id: key/case-refs
+    section: main
+    title: Заявка ссылается на совет (UUID) и на сотрудника (суррогатный ключ)
+    given:
+      Case: { status: Open, boardId: board_1, ownerId: exp-1 }
+      Task: { status: New }
+    when:
+      Finish: {}
+      by: Clerk
+    then:
+      Task: { status: Done }
+      Case: { boardId: board_1, ownerId: exp-1 }
+      events: []
+
+  - id: time/close-at
+    section: main
+    title: Момент закрытия — время команды (в поясе сценария)
+    given:
+      Case: { status: Open }
+    when:
+      Close: {}
+      by: Clerk
+      at: 2026-11-03T10:00:00+03:00
+    then:
+      Case: { status: Closed, closedAt: 2026-11-03T07:00:00Z }
+      events: [CaseClosed]
+
+  - id: time/deadline
+    section: main
+    title: Срок — конец дня через 15 дней по Москве
+    given:
+      Case: { status: Open }
+    when:
+      SetDeadline: { days: 15 }
+      by: Clerk
+      at: 2026-11-08T23:30:00+03:00
+    then:
+      Case: { deadlineAt: 2026-11-23T23:59:59+03:00 }
+      events: []
+
+  - id: time/overdue
+    section: main
+    title: Просроченные — срок раньше времени запроса
+    given:
+      Case: [{ status: Open, deadlineAt: 2026-11-23T20:59:59Z }, { id: case_2, status: Open, deadlineAt: 2026-11-30T20:59:59Z }, { id: case_3, status: Open }]
+    query:
+      Overdue: {}
+      by: Clerk
+      at: 2026-11-24T10:00:00+03:00
+    then: { ids: [case_1] }
+
+  - id: time/closed-since
+    section: main
+    title: Закрытые с момента — параметр-момент с поясом
+    given:
+      Case: [{ status: Closed, closedAt: 2026-11-03T07:00:00Z }, { id: case_2, status: Closed, closedAt: 2026-10-01T07:00:00Z }]
+    query:
+      ClosedSince: { since: 2026-11-01T00:00:00+03:00 }
+      by: Clerk
+    then: { ids: [case_1] }
+
+  - id: extra/update
+    section: main
+    title: Настраиваемые поля — слияние, null удаляет ключ
+    given:
+      Case: { status: Open, extra: { region: msk, channel: mail } }
+    when:
+      UpdateExtra: { extra: { channel: null, pages: 3 } }
+      by: Clerk
+    then:
+      Case: { extra: { region: msk, pages: 3 } }
+      events: []
+
+  - id: extra/invalid
+    section: main
+    title: Профиль полей не выполнен — отказ (заглушка внешнего правила)
+    given:
+      Case: { status: Open }
+      rules: { extraValid: false }
+    when:
+      UpdateExtra: { extra: { pages: x } }
+      by: Clerk
+    then: { error: ExtraInvalid }
+
+  - id: extra/high-priority
+    section: main
+    title: Отбор по «системному» ключу настраиваемых полей
+    given:
+      Case: [{ status: Open, extra: { priority: high } }, { id: case_2, status: Open, extra: { priority: low } }, { id: case_3, status: Open }]
+    query:
+      HighPriority: {}
+      by: Clerk
+    then: { ids: [case_1] }
+
+  - id: l44/take
+    section: main
+    title: Участник берёт заявку себе — сотрудника нет в given
+    given:
+      Case: { status: Open }
+    when:
+      TakeCase: {}
+      by: Clerk
+      as: emp-5
+    then:
+      Case: { status: Open }
+      events: []
+
+  - id: l44/give
+    section: main
+    title: Отдать заявку сотруднику из параметра — его нет в given
+    given:
+      Case: { status: Open }
+    when:
+      GiveCase: { ownerId: exp-8 }
+      by: Clerk
+    then:
+      Case: { ownerId: exp-8 }
+      events: []
+
+  - id: l46/create-set
+    section: main
+    title: Срок подзадачи — конец дня по Москве, а не дата из параметра
+    given:
+      Case: { status: Open }
+    when:
+      AddTask: { note: сверить, dueOn: 2026-11-12 }
+      by: Clerk
+    then:
+      Case: { status: Open }
+      created:
+        Task: { note: сверить, dueOn: 2026-11-12T20:59:59Z }
+      events: [TaskAdded]
+
+  - id: l46/items-moment
+    section: main
+    title: Момент в элементах проекции — в любом поясе
+    given:
+      Case: { status: Open }
+      Task: { status: New, note: проверить, dueOn: 2026-11-12T20:59:59Z }
+    query:
+      TaskDues: { caseId: case_1 }
+      by: Clerk
+    then:
+      items: [ { note: проверить, dueOn: 2026-11-12T23:59:59+03:00 } ]
+
+  - id: l46/remark-urgent
+    section: main
+    title: Срочное замечание создаёт подзадачу
+    given:
+      Case: { status: Open }
+    when:
+      Remark: { urgent: true, remark: позвонить }
+      by: Clerk
+    then:
+      Case: { status: Open }
+      created:
+        Task: { status: New, note: срочно }
+      events: []
+
+  - id: l46/remark-plain
+    section: main
+    title: Обычное замечание — без подзадачи
+    given:
+      Case: { status: Open }
+    when:
+      Remark: { urgent: false, remark: позвонить }
+      by: Clerk
+    then:
+      Case: { status: Open }
+      events: []

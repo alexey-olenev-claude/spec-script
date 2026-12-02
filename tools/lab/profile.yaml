@@ -1,0 +1,37 @@
+project:
+  name: lab
+  module: specdev/lab
+  model: tsp/main.tsp
+  timezone: Europe/Moscow
+
+storage:
+  kind: postgres
+  schema: lab
+  keys: bigint
+  audit: true
+  versionColumn: row_version
+  comments: true
+  onDelete: restrict
+  refsForeignKeys: true
+  naming:
+    tables: singular
+    foreignKey: "{table}_{column}_fkey"
+    unique: "uidx_{table}_{columns}"
+    uniqueIndex: "unique_partial_index_of_the_table_{table}_on_{columns}"
+    index: "idx_{table}_{columns}"
+  tables:
+    Board:
+      members:
+        table: board_member
+        column: staff_id
+        roles: { table: board_role }
+        fields: { expertIds: Expert, headIds: Head }
+    Case: { table: kno_case }
+
+events:
+  delivery: outbox
+  source: lab
+
+api:
+  kind: http
+journal: true

@@ -200,6 +200,13 @@ extern dec noDelete(target: Model);
 extern dec workCalendar(target: Model);
 
 /**
+ * Участник команд — запись этого агрегата: actor.id (в сценарии — as:) — id сотрудника. Один на модель.
+ * Модель знает, что `@effect("ownerId", "actor.id")` пишет ссылку на него: actor.id можно писать только в ссылку
+ * на этот агрегат (check). Postgres-тесты сценариев заводят участника заготовкой — его может не быть в given.
+ */
+extern dec participant(target: Model);
+
+/**
  * Кто читает агрегат по id (Service.Read<Агрегат>, HTTP GET /<агрегаты>/{id}). Роль не из списка — ActorNotAllowed (403).
  * Без @readBy и @noRead — читает любой внешний участник (как раньше).
  */

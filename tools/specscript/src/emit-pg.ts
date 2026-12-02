@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, existsSync
 import { execFileSync } from 'node:child_process';
 import { pascal, goEnum, goName as goLocal } from './cel-go.ts';
 import { writeTemplates } from './templates.ts';
-import { buildRel, loadProfile, projectOf, RUNTIME, keyOf, pkColumn, type Column, type Table, type KeySpec, goPath } from './rel.ts';
+import { buildRel, loadProfile, projectOf, RUNTIME, keyOf, stubPlan, pkColumn, type Column, type Table, type KeySpec, goPath } from './rel.ts';
 const MOD = projectOf().module;
 import { goPlural } from './cel-go.ts';
 import { schemaSQL, uniqueName, pkName, versionColumn, useRel, keyFnName, flagRd, notesTable, sqlName, qid } from './ddl.ts';
@@ -398,11 +398,8 @@ fx += `var (\n\tpools   = map[string]*pgxpool.Pool{}\n\tpoolsMu sync.Mutex\n)\n\
 // 2. Ссылка на значение справочника: given загружается без проверки внешних ключей, но команда может скопировать код
 // в другую строку (дубль получает классификацию основной заявки) — и её фиксация упрётся во внешний ключ, если значения нет.
 // В памяти и в симуляторе такой сценарий проходит; заготовка значения делает Postgres таким же.
-const uuidRefs = (A: string) => Object.values<any>(ir.aggregates[A].relations ?? {}).filter(r => r.field && rootOfAgg(r.aggregate)
-  && (!!keyOf(rootOfAgg(r.aggregate)).surrogate || !!ir.aggregates[r.aggregate].dictionary));
-// storage.autoTargets — заготовки и по упоминанию id в сценарии (участник, параметры, образцы): Ensure<Агрегат>
-const AUTO: string[] = (loadProfile().storage as any)?.autoTargets ?? [];
-const stubTargets = new Set([...roots.flatMap(t => uuidRefs(t.aggregate).map(r => r.aggregate as string)), ...AUTO]);
+// кому заготовки — stubPlan (rel.ts): одно правило со стендом тестов и check
+const { refs: stubRefs, targets: stubTargets } = stubPlan(ir, rel);
 const STUBS = stubTargets.size > 0;
 fx += `// Fixtures — Store для тестов из сценариев: чистая база, прямая запись агрегатов, чтение outbox.\ntype Fixtures struct {\n\t*Store\n\tt testing.TB\n${STUBS ? '\tstubs map[string]bool // заготовки: записи, на которые given сослался раньше, чем они появились (или которых в нём нет)\n' : ''}}\n\n`;
 fx += `// ForTest пересоздаёт схему при первом подключении к url и очищает таблицы перед каждым тестом.\nfunc ForTest(t testing.TB, url string) *Fixtures {\n\tt.Helper()\n\tctx := context.Background()\n\tpoolsMu.Lock()\n\tdefer poolsMu.Unlock()\n\tdb, ok := pools[url]\n\tif !ok {\n\t\tvar err error\n\t\tif db, err = ${rel.schema ? 'Open' : 'pgxpool.New'}(ctx, url); err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n\t\tif _, err := db.Exec(ctx, "DROP SCHEMA ${rel.schema ?? 'public'} CASCADE; CREATE SCHEMA ${rel.schema ?? 'public'};\\n"+Schema); err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n\t\tpools[url] = db\n\t}\n`;
@@ -416,7 +413,7 @@ for (const t of roots) {
   const A = t.aggregate;
   // системный справочник: строка значения уже есть — заменяется
   const seeded = rootOfAgg(A).seed ? `\n\t\tif _, err := st.(*txStore).tx.Exec(ctx, ${q(`DELETE FROM ${rootOfAgg(A).name} WHERE ${pkOf(rootOfAgg(A))} = $1`)}, x.ID); err != nil {\n\t\t\treturn err\n\t\t}\n\t\t` : ' ';
-  const refs = STUBS ? uuidRefs(A) : [];
+  const refs = STUBS ? stubRefs(A) : [];
   const refsCall = refs.length ? `\tf.refs${A}(x)\n` : '';
   const replace = stubTargets.has(A) ? `\tif f.stubs[${q(A + '|')}+x.ID] { // была заготовкой: строка остаётся, значения — настоящие\n\t\tdelete(f.stubs, ${q(A + '|')}+x.ID)\n` +
     `\t\tf.put(func(ctx context.Context, st domain.Store) error {\n\t\t\ttx, v := st.(*txStore).tx, x.Version\n` +
@@ -471,7 +468,7 @@ for (const t of roots) for (const u of ir.aggregates[t.aggregate].unique ?? []) 
   if (a.fields[f].optional) continue;   // у образца значения может не быть
   const initial = `domain.${goEnum(ir, a.fields[a.stateField].enum)}${a.initial}`;
   ut += `func TestUnique_${A}_${f}(t *testing.T) {\n\turl := os.Getenv("SPEC_PG_URL")\n\tif url == "" {\n\t\tt.Skip("нет SPEC_PG_URL")\n\t}\n\tf := ForTest(t, url)\n\tctx := context.Background()\n\terrs := make(chan error, 2)\n` +
-    (STUBS && uuidRefs(A).length ? `\tf.refs${A}(domain.Sample${A}(${initial})) // ссылки образца — заготовками\n` : '') +
+    (STUBS && stubRefs(A).length ? `\tf.refs${A}(domain.Sample${A}(${initial})) // ссылки образца — заготовками\n` : '') +
     `\tfor _, id := range []string{${keyOf(t).sql === 'bigint' ? '"901", "902"' : keyOf(t).sql === 'uuid' ? '"00000000-0000-7000-8000-000000000901", "00000000-0000-7000-8000-000000000902"' : '"u-1", "u-2"'}} {\n\t\tgo func() {\n\t\t\tx := domain.Sample${A}(${initial}) // одно значение ${f} у обоих\n\t\t\tx.ID = id\n` +
     `\t\t\terrs <- f.Do(ctx, func(st domain.Store) error {\n\t\t\t\tif _, err := st.(*txStore).tx.Exec(ctx, "SET LOCAL session_replication_role = replica"); err != nil {\n\t\t\t\t\treturn err\n\t\t\t\t}\n\t\t\t\treturn st.${plural(A)}().Create(ctx, x)\n\t\t\t})\n\t\t}()\n\t}\n` +
     `\tok, taken := 0, 0\n\tfor range 2 {\n\t\tswitch err := <-errs; {\n\t\tcase err == nil:\n\t\t\tok++\n\t\tcase errors.Is(err, domain.Err${u.error}):\n\t\t\ttaken++\n\t\tdefault:\n\t\t\tt.Fatal(err)\n\t\t}\n\t}\n` +

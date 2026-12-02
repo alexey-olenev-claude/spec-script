@@ -1,0 +1,487 @@
+<!-- Сгенерировано из модели (tsp/) и profile.yaml командой specscript render / gen. Не редактировать. -->
+
+# Реляционная схема (PostgreSQL)
+
+Как модель хранится в базе: таблица на агрегат и таблица на каждое поле-список. Та же схема — в `go/pg/zz_schema.sql`; все таблицы — в схеме БД `lab` (подключение — `pg.Open`); изменения схемы — миграции `migrations/` (`specscript evolve`). Описание полей и правил — [model.md](model.md).
+
+<a id="содержание"></a>
+
+## Содержание
+
+- [1. dict_case_type](#t-dict_case_type) — CaseType — `CaseType`
+- [2. unit](#t-unit) — Unit — `Unit`
+- [3. staff](#t-staff) — Staff — `Staff`
+- [4. board](#t-board) — Board — `Board`
+- [5. board_member](#t-board_member) — Board: члены — списки «expertIds», «headIds»
+- [6. board_role](#t-board_role) — Board: роли членов
+- [7. task](#t-task) — Task — `Task`
+- [8. kno_case](#t-kno_case) — Заявка — `Case`
+- [9. case_tags](#t-case_tags) — Заявка: список «tags» — `Case.tags`
+- [10. case_unit_ids](#t-case_unit_ids) — Заявка: список «unitIds» — `Case.unitIds`
+- [11. link](#t-link) — Link — `Link`
+- [12. region](#t-region) — Region — `Region`
+- [13. period](#t-period) — Period — `Period`
+- [14. dict_case_kind](#t-dict_case_kind) — DictCaseKind — `DictCaseKind`
+- [15. dict_channel](#t-dict_channel) — Канал — `DictChannel`
+- [16. outbox](#t-outbox) — служебная: события до отправки
+- [journal](#t-journal) — служебная: журнал действий
+- [17. notifications](#t-notifications) — служебная: уведомления участникам
+
+**Связи:**
+
+```mermaid
+erDiagram
+  board ||--o{ board_member : "члены"
+  staff ||--o{ board_member : "staff_id"
+  board_member ||--o{ board_role : "роли"
+  kno_case ||--o{ task : "case_id"
+  dict_case_type |o--o{ task : "case_type_code"
+  unit |o--o{ kno_case : "unit_id"
+  kno_case |o--o{ kno_case : "previous_id"
+  board |o--o{ kno_case : "board_id"
+  staff |o--o{ kno_case : "owner_id"
+  dict_case_type |o--o{ kno_case : "case_type_code"
+  task |o--o{ kno_case : "last_task_id"
+  dict_case_kind ||--o{ kno_case : "kind"
+  dict_channel ||--o{ kno_case : "in_channel"
+  dict_channel |o--o{ kno_case : "out_channel"
+  kno_case ||--o{ case_tags : "tags"
+  kno_case ||--o{ case_unit_ids : "unitIds"
+  unit ||--o{ case_unit_ids : "value"
+  kno_case ||--o{ link : "child_case_id"
+  kno_case ||--o{ link : "parent_case_id"
+  region |o--o{ period : "region_id"
+  period |o--o{ period : "previous_id"
+  dict_case_type {
+    text code
+    boolean is_active
+    text title
+    bigint sort_order
+    text description
+    date valid_from
+    date valid_to
+    text region
+  }
+  unit {
+    bigint id PK
+    text status
+    text name
+  }
+  staff {
+    text employee_id
+    text status
+    text name
+  }
+  board {
+    uuid id PK
+    text status
+    text name
+  }
+  board_member {
+    bigint id PK
+    text board_id FK
+    bigint staff_id FK
+  }
+  board_role {
+    bigint board_member_id FK
+    text role_code
+  }
+  task {
+    bigint id PK
+    text status
+    bigint case_id FK
+    text note
+    text case_type_code FK
+    timestamptz due_on
+  }
+  kno_case {
+    uuid external_uuid
+    text status
+    text title
+    text number
+    bigint unit_id FK
+    bigint previous_id FK
+    uuid board_id FK
+    timestamptz closed_at
+    jsonb extra
+    timestamptz deadline_at
+    bigint owner_id FK
+    text case_type_code FK
+    bigint last_task_id FK
+    text kind FK
+    text in_channel FK
+    text out_channel FK
+  }
+  case_tags {
+    text case_id FK
+    integer pos
+    text value
+  }
+  case_unit_ids {
+    text case_id FK
+    integer pos
+    bigint value FK
+  }
+  link {
+    bigint id PK
+    text status
+    bigint child_case_id FK
+    bigint parent_case_id FK
+  }
+  region {
+    text code
+    text status
+    text name
+  }
+  period {
+    bigint year
+    text status
+    text note
+    text region_id FK
+    bigint previous_id FK
+  }
+  dict_case_kind {
+    text code
+    boolean is_active
+    text title
+    bigint sort_order
+    text description
+    date valid_from
+    date valid_to
+    boolean is_external
+    bigint level
+  }
+  dict_channel {
+    text code
+    boolean is_active
+    text title
+    bigint sort_order
+    text description
+    date valid_from
+    date valid_to
+  }
+```
+
+<a id="t-dict_case_type"></a>
+
+## 1. `dict_case_type` — CaseType — `CaseType`
+
+Строка — один агрегат «CaseType» ([в модели](model.md#casetype)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `code` | text | нет | код `id` |  |
+| `is_active` | boolean | нет | действует `status` |  |
+| `title` | text | нет | название `title` |  |
+| `sort_order` | bigint | нет | порядок `sortOrder` |  |
+| `description` | text | да | описание `description` |  |
+| `valid_from` | date | да | действует с `validFrom` |  |
+| `valid_to` | date | да | действует по `validTo` |  |
+| `region` | text | да | регион `region` |  |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+**Строки не удаляются** (`@noDelete`): триггеры `specscript_no_delete` и `specscript_no_truncate` запрещают DELETE и TRUNCATE.
+
+[↑ к содержанию](#содержание)
+
+<a id="t-unit"></a>
+
+## 2. `unit` — Unit — `Unit`
+
+Строка — один агрегат «Unit» ([в модели](model.md#unit)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `id` | bigint | нет | id `id` | **первичный ключ** |
+| `status` | text | нет | status `status` | одно из: «Active» `Active` — `unit_status_check` |
+| `name` | text | нет | name `name` |  |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+[↑ к содержанию](#содержание)
+
+<a id="t-staff"></a>
+
+## 3. `staff` — Staff — `Staff`
+
+Строка — один агрегат «Staff» ([в модели](model.md#staff)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `employee_id` | text | нет | id `id` |  |
+| `status` | text | нет | status `status` | одно из: «Active» `Active` — `staff_status_check` |
+| `name` | text | нет | name `name` |  |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+[↑ к содержанию](#содержание)
+
+<a id="t-board"></a>
+
+## 4. `board` — Board — `Board`
+
+Строка — один агрегат «Board» ([в модели](model.md#board)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `id` | uuid | нет | id `id` | **первичный ключ** |
+| `status` | text | нет | status `status` | одно из: «Open» `Open` — `board_status_check` |
+| `name` | text | нет | name `name` |  |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+[↑ к содержанию](#содержание)
+
+<a id="t-board_member"></a>
+
+## 5. `board_member` — Board: члены — списки «expertIds», «headIds»
+
+Строка — член агрегата ([board](#t-board)): пара «агрегат + `staff_id`» не повторяется. Член без ролей удаляется.
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `id` | bigint | нет | — | **первичный ключ** |
+| `board_id` | ссылка | нет | — | ссылка → [board](#t-board), удаление каскадом |
+| `staff_id` | bigint | нет | элемент списков | ссылка → [staff](#t-staff) — `board_member_staff_id_fkey` |
+
+<a id="t-board_role"></a>
+
+## 6. `board_role` — Board: роли членов
+
+Строка — роль члена ([board_member](#t-board_member)); роль у члена — один раз. Список модели — члены с этой ролью: `Expert` — «expertIds», `Head` — «headIds».
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `board_member_id` | bigint | нет | — | ссылка → [board_member](#t-board_member), удаление каскадом |
+| `role_code` | text | нет | какой список |  |
+
+<a id="t-task"></a>
+
+## 7. `task` — Task — `Task`
+
+Строка — один агрегат «Task» ([в модели](model.md#task)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `id` | bigint | нет | id `id` | **первичный ключ** |
+| `status` | text | нет | status `status` | одно из: «New» `New`, «Done» `Done`, «Cancelled» `Cancelled` — `task_status_check` |
+| `case_id` | bigint | нет | caseId `caseId` | ссылка → [kno_case](#t-kno_case) — `task_case_id_fkey` |
+| `note` | text | нет | note `note` |  |
+| `case_type_code` | text | да | caseTypeCode `caseTypeCode` | ссылка → [dict_case_type](#t-dict_case_type) — `task_case_type_code_fkey` |
+| `due_on` | timestamptz | нет | срок `dueOn` |  |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+**Индексы:**
+- `idx_task_case_id` — поиск по `case_id`
+- `idx_task_case_type_code` — поиск по `case_type_code`
+
+[↑ к содержанию](#содержание)
+
+<a id="t-kno_case"></a>
+
+## 8. `kno_case` — Заявка — `Case`
+
+Строка — один агрегат «Заявка» ([в модели](model.md#case)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `external_uuid` | uuid | нет | id `id` |  |
+| `status` | text | нет | status `status` | одно из: «Open» `Open`, «Closed» `Closed` — `kno_case_status_check` |
+| `title` | text | нет | название `title` |  |
+| `number` | text | нет | номер `number` | **уникально** (иначе CaseNotOpen) |
+| `unit_id` | bigint | да | unitId `unitId` | ссылка → [unit](#t-unit) — `kno_case_unit_id_fkey` |
+| `previous_id` | bigint | да | previousId `previousId` | ссылка → [kno_case](#t-kno_case) — `kno_case_previous_id_fkey` |
+| `board_id` | uuid | да | boardId `boardId` | ссылка → [board](#t-board) — `kno_case_board_id_fkey` |
+| `closed_at` | timestamptz | да | закрыта `closedAt` |  |
+| `extra` | jsonb | нет | настраиваемые поля `extra` |  |
+| `deadline_at` | timestamptz | да | срок ответа `deadlineAt` |  |
+| `owner_id` | bigint | да | ownerId `ownerId` | ссылка → [staff](#t-staff) — `kno_case_owner_id_fkey` |
+| `case_type_code` | text | да | caseTypeCode `caseTypeCode` | ссылка → [dict_case_type](#t-dict_case_type) — `kno_case_case_type_code_fkey` |
+| `last_task_id` | bigint | да | lastTaskId `lastTaskId` | ссылка → [task](#t-task) — `kno_case_last_task_id_fkey` |
+| `kind` | text | нет | kind `kind` | одно из: «Жалоба» `Complaint`, «Запрос» `Request` — `kno_case_kind_check`; ссылка → [dict_case_kind](#t-dict_case_kind) — `kno_case_kind_fkey` |
+| `in_channel` | text | нет | inChannel `inChannel` | одно из: «Почта» `Mail`, «Портал» `Portal` — `kno_case_in_channel_check`; ссылка → [dict_channel](#t-dict_channel) — `kno_case_in_channel_fkey` |
+| `out_channel` | text | да | outChannel `outChannel` | одно из: «Электронная почта» `Mail`, «СМС» `Sms` — `kno_case_out_channel_check`; ссылка → [dict_channel](#t-dict_channel) — `kno_case_out_channel_fkey` |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+**Индексы и ограничения:**
+- `idx_kno_case_unit_id` — поиск по `unit_id`
+- `idx_kno_case_previous_id` — поиск по `previous_id`
+- `idx_kno_case_board_id` — поиск по `board_id`
+- `idx_kno_case_owner_id` — поиск по `owner_id`
+- `idx_kno_case_case_type_code` — поиск по `case_type_code`
+- `idx_kno_case_last_task_id` — поиск по `last_task_id`
+- `idx_kno_case_kind` — поиск по `kind`
+- `idx_kno_case_in_channel` — поиск по `in_channel`
+- `idx_kno_case_out_channel` — поиск по `out_channel`
+- `uidx_kno_case_number` — **уникально** `number`; нарушение — ошибка «CaseNotOpen»
+- `unique_partial_index_of_the_table_kno_case_on_title_in_3273b405` — **уникально** (нарушение — ошибка «DuplicateCase»): `(title, in_channel, kind, unit_id) WHERE unit_id IS NOT NULL`
+- `kno_case_number_seq` — поиск: `CREATE SEQUENCE kno_case_number_seq OWNED BY kno_case.number`
+
+[↑ к содержанию](#содержание)
+
+<a id="t-case_tags"></a>
+
+## 9. `case_tags` — Заявка: список «tags» — `Case.tags`
+
+Строка — элемент списка, по порядку `pos`; удаляется вместе с агрегатом ([kno_case](#t-kno_case)).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `value` | text | нет | tags (значение) |  |
+| `case_id` | text | нет | — | ссылка → [kno_case](#t-kno_case), удаление каскадом; первичный ключ вместе с `pos` |
+| `pos` | integer | нет | — | порядок в списке |
+
+[↑ к содержанию](#содержание)
+
+<a id="t-case_unit_ids"></a>
+
+## 10. `case_unit_ids` — Заявка: список «unitIds» — `Case.unitIds`
+
+Строка — элемент списка, по порядку `pos`; удаляется вместе с агрегатом ([kno_case](#t-kno_case)).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `value` | bigint | нет | unitIds (значение) | ссылка → [unit](#t-unit) — `case_unit_ids_value_fkey` |
+| `case_id` | text | нет | — | ссылка → [kno_case](#t-kno_case), удаление каскадом; первичный ключ вместе с `pos` |
+| `pos` | integer | нет | — | порядок в списке |
+
+**Индексы:**
+- `idx_case_unit_ids_value` — поиск по `value`
+
+[↑ к содержанию](#содержание)
+
+<a id="t-link"></a>
+
+## 11. `link` — Link — `Link`
+
+Строка — один агрегат «Link» ([в модели](model.md#link)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `id` | bigint | нет | id `id` | **первичный ключ** |
+| `status` | text | нет | status `status` | одно из: «Active» `Active` — `link_status_check` |
+| `child_case_id` | bigint | нет | childCaseId `childCaseId` | ссылка → [kno_case](#t-kno_case) — `link_child_case_id_fkey` |
+| `parent_case_id` | bigint | нет | parentCaseId `parentCaseId` | ссылка → [kno_case](#t-kno_case) — `link_parent_case_id_fkey` |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+**Индексы и ограничения:**
+- `idx_link_child_case_id` — поиск по `child_case_id`
+- `idx_link_parent_case_id` — поиск по `parent_case_id`
+- `uidx_link_child_case_id_parent_case_id` — **уникально** (нарушение — ошибка «LinkExists»): `(child_case_id, parent_case_id)`
+- `link_not_self_check` — проверка: `CHECK (child_case_id <> parent_case_id)`
+
+[↑ к содержанию](#содержание)
+
+<a id="t-region"></a>
+
+## 12. `region` — Region — `Region`
+
+Строка — один агрегат «Region» ([в модели](model.md#region)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `code` | text | нет | id `id` |  |
+| `status` | text | нет | status `status` | одно из: «Active» `Active` — `region_status_check` |
+| `name` | text | нет | name `name` |  |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+[↑ к содержанию](#содержание)
+
+<a id="t-period"></a>
+
+## 13. `period` — Period — `Period`
+
+Строка — один агрегат «Period» ([в модели](model.md#period)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `year` | bigint | нет | id `id` |  |
+| `status` | text | нет | status `status` | одно из: «Active» `Active` — `period_status_check` |
+| `note` | text | нет | note `note` |  |
+| `region_id` | text | да | regionId `regionId` | ссылка → [region](#t-region) — `period_region_id_fkey` |
+| `previous_id` | bigint | да | previousId `previousId` | ссылка → [period](#t-period) — `period_previous_id_fkey` |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+**Индексы:**
+- `idx_period_region_id` — поиск по `region_id`
+- `idx_period_previous_id` — поиск по `previous_id`
+
+[↑ к содержанию](#содержание)
+
+<a id="t-dict_case_kind"></a>
+
+## 14. `dict_case_kind` — DictCaseKind — `DictCaseKind`
+
+Строка — один агрегат «DictCaseKind» ([в модели](model.md#dictcasekind)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `code` | text | нет | код `id` |  |
+| `is_active` | boolean | нет | действует `status` |  |
+| `title` | text | нет | название `title` |  |
+| `sort_order` | bigint | нет | порядок `sortOrder` |  |
+| `description` | text | да | описание `description` |  |
+| `valid_from` | date | да | действует с `validFrom` |  |
+| `valid_to` | date | да | действует по `validTo` |  |
+| `is_external` | boolean | нет | внешний контроль `isExternal` |  |
+| `level` | bigint | нет | level `level` |  |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+**Индексы и ограничения:**
+- `dict_case_kind_seed` — поиск: `INSERT INTO dict_case_kind (code, title, sort_order, is_active, is_external, level) VALUES
+  ('Complaint', 'Жалоба', 1, TRUE, TRUE, 2),
+  ('Request', 'Запрос', 2, TRUE, FALSE, 1)
+ON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external, level = EXCLUDED.level`
+
+**Строки не удаляются** (`@noDelete`): триггеры `specscript_no_delete` и `specscript_no_truncate` запрещают DELETE и TRUNCATE.
+
+[↑ к содержанию](#содержание)
+
+<a id="t-dict_channel"></a>
+
+## 15. `dict_channel` — Канал — `DictChannel`
+
+Строка — один агрегат «Канал» ([в модели](model.md#dictchannel)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `code` | text | нет | код `id` |  |
+| `is_active` | boolean | нет | действует `status` |  |
+| `title` | text | нет | название `title` |  |
+| `sort_order` | bigint | нет | порядок `sortOrder` |  |
+| `description` | text | да | описание `description` |  |
+| `valid_from` | date | да | действует с `validFrom` |  |
+| `valid_to` | date | да | действует по `validTo` |  |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+**Индексы и ограничения:**
+- `dict_channel_seed` — поиск: `INSERT INTO dict_channel (code, title, sort_order, is_active) VALUES
+  ('Mail', 'Почта', 1, TRUE),
+  ('Portal', 'Портал', 2, TRUE),
+  ('Sms', 'СМС', 3, TRUE)
+ON CONFLICT (code) DO NOTHING`
+
+**Строки не удаляются** (`@noDelete`): триггеры `specscript_no_delete` и `specscript_no_truncate` запрещают DELETE и TRUNCATE.
+
+[↑ к содержанию](#содержание)
+
+<a id="t-outbox"></a>
+
+## 16. `outbox` — служебная
+
+События команд записываются в той же транзакции, что и агрегат, и потом отправляются (outbox). Колонки: `id` bigserial, `name` — имя события, `aggregate`, `aggregate_id`, `data` jsonb, `created_at`. Ещё одна служебная — `schema_migrations` (применённые миграции). Таблицы `impl/` — в миграциях с `-- impl:`, модель их не описывает.
+
+[↑ к содержанию](#содержание)
+
+<a id="t-journal"></a>
+
+## `journal` — служебная
+
+Журнал действий (`profile.yaml: journal: true`): каждая команда в своей транзакции пишет, кто (`actor_id`, `actor_role`), какой командой (`command`), над каким объектом (`aggregate`, `aggregate_id`), с каким итогом (`outcome`: `ok` или код отказа), что изменилось (`changes`: поле → было и стало), какие события (`events`) и что создано (`created`). Отказ по правилу — отдельной записью. Триггеры запрещают UPDATE, DELETE и TRUNCATE.
+
+[↑ к содержанию](#содержание)
+
+<a id="t-notifications"></a>
+
+## 17. `notifications` — служебная
+
+Уведомления участникам ([правила](model.md#уведомления)) записываются в той же транзакции, что и изменения команды. Колонки: `id` bigserial — постоянный номер, `seq` — курсор (растёт при записи и при снятии), `recipient` — id участника, `event` — имя события, `text`, `link`, `key` — ключ для снятия, `withdrawn` — снято, `created_at`. Индексы: (`recipient`, `seq`) — «мои после курсора», (`key`) — снятие.
+
+[↑ к содержанию](#содержание)

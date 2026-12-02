@@ -81,6 +81,7 @@ export const $decorators = {
     branch: (ctx, t, opts) => push(ctx, 'branch', t, opts),
 
     workCalendar: set('workCalendar'),
+    participant: set('participant'),
     noDelete: set('noDelete'),
     externalId: set('externalId'),
     externalRule: set('externalRule'),

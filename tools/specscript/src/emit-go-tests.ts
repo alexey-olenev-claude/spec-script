@@ -4,7 +4,7 @@ import { idWalker, plain, paramField } from './scenario-ids.ts';
 import { ir, RT, ALLOWED, ROUTES, NOTIFY, NUMBERS, USES_NOW, lower, q, bq, enumConst, files, aggs, JOURNAL, goType } from './go-ctx.ts';
 import { loadScenarios, ownerOf, viewOwnerOf, errGo, createdIdOf, idKinds, idNumber, resolveScenarioIds, givenNumberSeq, DEFAULT_AT, idNotation, resolveIdText, branchesOf } from './lib.ts';
 import { goName, pascal } from './cel-go.ts';
-import { loadProfile } from './rel.ts';
+import { loadProfile, buildRel, stubPlan } from './rel.ts';
 import { httpRoutes, httpEnabled, routeOf, viewRouteOf, allowedPlan, SYSTEM } from './http.ts';
 import { readdirSync } from 'node:fs';
 
@@ -52,16 +52,11 @@ function givenGo(sc: { given: Record<string, any[]> }): { code: string; vars: Re
 }
 
 const KINDS = idKinds(ir);
-// Заготовки для Postgres-тестов (L-44): команда может записать ссылку на агрегат, которого нет в given, — участника,
-// исполнителя из параметра, значение из образца. Кому: агрегаты со строковым суррогатным ключом (сотрудник), справочники
-// и storage.autoTargets (у них — и участник as:). Не тем, кого команда создаёт сама: иначе её id уже был бы занят.
+// Заготовки для Postgres-тестов: команда может записать ссылку на запись, которой нет в given, — участника, исполнителя
+// из параметра, значение из образца. Кому — stubPlan (rel.ts). Не тем, кого команда создаёт сама: иначе её id был бы занят.
 // Стенд Postgres заводит их заготовкой (Fixtures.Ensure<Агрегат>); в памяти — ничего не нужно.
 const PROFILE = loadProfile();
-const AUTO_T: string[] = (PROFILE.storage as any)?.autoTargets ?? [];
-const ENSURE = PROFILE.storage?.kind !== 'postgres' ? [] : Object.keys(ir.aggregates).filter(t => {
-  const a: any = ir.aggregates[t];
-  return AUTO_T.includes(t) || (a.key?.surrogate && a.key.kind === 'text') || (a.dictionary && !a.dictionary.enum);
-});
+const ENSURE = PROFILE.storage?.kind !== 'postgres' ? [] : stubPlan(ir, buildRel(ir, PROFILE)).ensure;
 const NOTATION = idNotation(ir, PROFILE);
 // id каждого вида из образцов всех агрегатов: фабрика и команды копируют их в новые записи
 const SAMPLE_IDS: Record<string, Set<string>> = {};
@@ -85,7 +80,7 @@ function ensureGo(sc: any, raw: unknown, owner: string): string {
     if (!made.has(`${t}|${id}`)) (ids[t] ??= new Set()).add(id);
   };
   // откуда: then (что команда записала), параметры без @ref, которые она пишет в поле-ссылку (параметр с @ref домен проверяет сам:
-  // сценарий отказа «нет такого» должен остаться отказом), образцы, участник (autoTargets). given заводит Put.
+  // сценарий отказа «нет такого» должен остаться отказом), образцы, участник (@participant). given заводит Put.
   const visit = (_n: unknown, v: unknown, type?: string) => { if (type && ENSURE.includes(type)) add(type, v); };
   const r: any = raw;
   if (r?.then) idWalker(ir, plain, visit).scenario({ id: r.id, then: r.then });
@@ -98,7 +93,7 @@ function ensureGo(sc: any, raw: unknown, owner: string): string {
   }
   for (const t of ENSURE) for (const v of SAMPLE_IDS[t] ?? []) add(t, v);
   const who = (sc.when ?? sc.query)?.as;
-  for (const t of AUTO_T) if (who !== undefined) add(t, who);
+  if (who !== undefined && ir.participant && ENSURE.includes(ir.participant)) add(ir.participant, who);
   return Object.entries(ids).filter(([, xs]) => xs.size).map(([t, xs]) => `\th.ensure(${q(t)}, ${[...xs].sort().map(q).join(', ')})\n`).join('');
 }
 const RULES = Object.entries<any>((ir as any).rules ?? {});   // внешние правила (@externalRule)

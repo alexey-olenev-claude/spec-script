@@ -1,0 +1,349 @@
+import "@specdev/specscript";
+
+using SpecScript;
+
+namespace Lab2;
+
+enum Actor { Clerk, System }
+enum CaseStatus { Open, Closed }
+enum TaskStatus { New, Done, Cancelled }
+enum UnitStatus { Active }
+
+/** Типы заявок — ведёт сотрудник. */
+@dictionary("dict_case_type", Actor.Clerk)
+@codePattern("^[a-z][a-z0-9_]*$")
+model CaseType {
+  @label("регион") region?: string;
+}
+
+/** Виды заявок — системный справочник. */
+@dictionary("dict_case_kind", Actor.Clerk, CaseKindAttrs)
+enum CaseKind {
+  @label("Жалоба") @dictionaryValue(#{ isExternal: true, level: 2 }) Complaint,
+  @label("Запрос") @dictionaryValue(#{ isExternal: false, level: 1 }) Request,
+}
+model CaseKindAttrs {
+  @label("внешний контроль") isExternal: boolean;
+  level: int32;
+}
+
+/** Каналы связи с заявителем. */
+@label("Канал")
+model Channel {}
+/** Канал поступления. */
+@dictionary("dict_channel", Actor.Clerk, Channel)
+enum InChannel { @label("Почта") Mail, @label("Портал") Portal }
+@dictionary("dict_channel", Actor.Clerk, Channel)
+enum OutChannel { @label("Электронная почта") Mail, @label("СМС") Sms }
+
+/** Заявка: её id получают другие системы. */
+@aggregate
+@externalId
+@initial(CaseStatus.Open)
+@terminal(CaseStatus.Closed)
+@hasMany("tasks", Task, "caseId")
+@uniqueBy(#["title", "inChannel", "kind", "unitId"], DuplicateCase, "has(self.unitId)")
+@sample(#{ id: "case_1", title: "Заявка", number: "КНО-2026-00900", kind: CaseKind.Request, inChannel: InChannel.Mail, tags: #[], unitIds: #[] })
+@label("Заявка")
+model Case {
+  id: string;
+  @status status: CaseStatus;
+  @label("название") title: string;
+  @label("номер") @number("КНО-{yyyy}-{seq:5}") @unique(CaseNotOpen) number: string;
+  @ref(Unit, "unit") unitId?: string;
+  tags: string[];
+  @refs(Unit, "units") unitIds: string[];
+  @ref(Case, "previous") previousId?: string;
+  @ref(Board, "board") boardId?: string;
+  @label("закрыта") closedAt?: utcDateTime;
+  @label("настраиваемые поля") extra: Record<unknown>;
+  @label("срок ответа") deadlineAt?: utcDateTime;
+  @ref(Staff, "owner") ownerId?: string;
+  @ref(CaseType, "caseType") caseTypeCode?: string;
+  @ref(Task, "lastTask") lastTaskId?: string;
+  kind: CaseKind;
+  inChannel: InChannel;
+  outChannel?: OutChannel;
+}
+
+/** Подзадача заявки. */
+model TaskDue {
+  note: string;
+  dueOn: utcDateTime;
+}
+
+@aggregate
+@initial(TaskStatus.New)
+@terminal(TaskStatus.Done, TaskStatus.Cancelled)
+@sample(#{ id: "task_11", caseId: "case_1", note: "проверить", dueOn: "2026-11-12T20:59:59Z" })
+model Task {
+  id: string;
+  @status status: TaskStatus;
+  @ref(Case, "kase") caseId: string;
+  note: string;
+  @ref(CaseType, "caseType") caseTypeCode?: string;
+  @label("срок") dueOn: utcDateTime;
+}
+
+@aggregate
+@initial(UnitStatus.Active)
+@terminal()
+@sample(#{ id: "unit_5", name: "Отдел" })
+model Unit {
+  id: string;
+  @status status: UnitStatus;
+  name: string;
+}
+
+@error model CaseNotOpen {}
+@error model LinkExists {}
+/** Настраиваемые поля не соответствуют профилю своей версии. */
+@error model ExtraInvalid {}
+
+/** Значения настраиваемых полей соответствуют профилю: поля, виды, обязательность на этом этапе. */
+@externalRule
+op extraValid(status: CaseStatus, extra: Record<unknown>): boolean;
+
+enum StaffStatus { Active }
+enum BoardStatus { Open }
+
+/** Сотрудник: в домене — табельный номер, в базе — суррогатный ключ. */
+@aggregate
+@idKey("text", #{ column: "employee_id", surrogate: true })
+@initial(StaffStatus.Active)
+@terminal()
+@sample(#{ id: "exp-1", name: "Иванов" })
+@participant
+model Staff {
+  id: string;
+  @status status: StaffStatus;
+  name: string;
+}
+
+/** Совет: ключ — UUID первичным ключом. */
+@aggregate
+@idKey("uuid")
+@initial(BoardStatus.Open)
+@terminal()
+@sample(#{ id: "board_1", name: "Совет", expertIds: #["exp-1"], headIds: #[] })
+model Board {
+  id: string;
+  @status status: BoardStatus;
+  name: string;
+  @refs(Staff, "experts") expertIds: string[];
+  @refs(Staff, "heads") headIds: string[];
+}
+
+@commands(Staff)
+interface StaffCommands {
+  @by(Actor.Clerk)
+  @factory(#{ id: "input.code" })
+  @branch(#{ set: #{ name: "input.name" }, emits: #[] })
+  CreateStaff(code: string, name: string): void;
+}
+
+@commands(Board)
+interface BoardCommands {
+  @by(Actor.Clerk)
+  @factory(#{})
+  @branch(#{ set: #{ name: "input.name", expertIds: "[]", headIds: "[]" }, emits: #[] })
+  CreateBoard(name: string): void;
+
+  @by(Actor.Clerk)
+  @from(BoardStatus.Open)
+  @branch(#{ set: #{ expertIds: "self.expertIds + [input.staffId]" }, emits: #[] })
+  AddExpert(@ref(Staff, "staff") staffId: string): void;
+}
+
+@views(Board)
+interface BoardViews {
+  @by(Actor.Clerk)
+  @filter("input.staffId in self.expertIds")
+  BoardsOfExpert(staffId: string): Board[];
+}
+
+enum LinkStatus { Active }
+
+/** Связь «повтор»: новая заявка — повтор прежней. */
+@aggregate
+@initial(LinkStatus.Active)
+@terminal()
+@check("notSelf", "self.childCaseId != self.parentCaseId")
+@uniqueBy(#["childCaseId", "parentCaseId"], LinkExists)
+@sample(#{ id: "link_1", childCaseId: "case_2", parentCaseId: "case_1" })
+model Link {
+  id: string;
+  @status status: LinkStatus;
+  @ref(Case, "child") childCaseId: string;
+  @ref(Case, "parent") parentCaseId: string;
+}
+@error model DuplicateCase {}
+
+@event model CaseOpened { caseId: string; title: string; }
+@notify(#{ to: "event.caseId", text: "'Подзадача: ' + event.note" })
+@event model TaskAdded { taskId: string; caseId: string; note: string; }
+@event model TaskCancelled { taskId: string; }
+@event model CaseClosed { caseId: string; }
+
+@commands(Case)
+interface CaseCommands {
+  @by(Actor.Clerk)
+  @factory(#{})
+  @branch(#{ set: #{ title: "input.title", unitId: "input.unitId", unitIds: "input.unitIds", tags: "input.tags", previousId: "input.previousId", caseTypeCode: "input.caseTypeCode", kind: "input.kind", inChannel: "input.inChannel", outChannel: "input.outChannel" }, emits: #["CaseOpened"],
+             creates: #{ aggregate: "Link", status: LinkStatus.Active, when: "has(self.previousId)", set: #{ childCaseId: "self.id", parentCaseId: "self.previousId" } } })
+  Open(title: string, @ref(Unit, "unit") unitId?: string, unitIds: string[], tags: string[], previousId?: string, @ref(CaseType, "caseType") caseTypeCode?: string, kind: CaseKind, inChannel: InChannel, outChannel?: OutChannel): void;
+
+  @by(Actor.Clerk)
+  @from(CaseStatus.Open)
+  @keepStatus
+  @creates(Task, TaskStatus.New, #{ link: "caseId", set: #{ note: "input.note", caseTypeCode: "self.caseTypeCode", dueOn: "endOfDay(input.dueOn)" }, emits: #["TaskAdded"] })
+  AddTask(note: string, dueOn: plainDate): void;
+
+  @by(Actor.Clerk)
+  @from(CaseStatus.Open)
+  @branch(#{ when: "input.urgent", emits: #[], creates: #{ aggregate: "Task", status: TaskStatus.New, link: "caseId", set: #{ note: "'срочно'", dueOn: "endOfDay(date(now))" } } })
+  @branch(#{ emits: #[] })
+  Remark(urgent: boolean, remark: string): void;
+
+  @by(Actor.Clerk)
+  @from(CaseStatus.Open)
+  @guard("!has(self.previousId) || previous.status == 'Closed'", CaseNotOpen)
+  @branch(#{ to: CaseStatus.Closed, emits: #["CaseClosed"], set: #{ closedAt: "now" }, invokesEach: #{ command: "tasks.Cancel", when: "item.status == 'New'" } })
+  Close(): void;
+
+  @by(Actor.Clerk)
+  @from(CaseStatus.Open)
+  @keepStatus
+  @effect("deadlineAt", "endOfDay(addDays(date(now), input.days))")
+  SetDeadline(days: int32): void;
+
+  @by(Actor.Clerk)
+  @from(CaseStatus.Open)
+  @keepStatus
+  @guard("extraValid(self.status, input.extra)", ExtraInvalid)
+  @effect("extra", "merge(self.extra, input.extra)")
+  UpdateExtra(extra: Record<unknown>): void;
+
+  @by(Actor.Clerk)
+  @from(CaseStatus.Open)
+  @keepStatus
+  @effect("ownerId", "actor.id")
+  TakeCase(): void;
+
+  @by(Actor.Clerk)
+  @from(CaseStatus.Open)
+  @keepStatus
+  @effect("ownerId", "input.ownerId")
+  GiveCase(ownerId: string): void;
+}
+
+@commands(Task)
+interface TaskCommands {
+  @by(Actor.Clerk)
+  @from(TaskStatus.New)
+  @guard("kase.status == 'Open'", CaseNotOpen)
+  @to(TaskStatus.Done)
+  Finish(): void;
+
+  @by(Actor.System) @internalCommand
+  @from(TaskStatus.New)
+  @to(TaskStatus.Cancelled)
+  @emits(TaskCancelled)
+  Cancel(): void;
+}
+
+/** Регион: ключ — код, его задаёт сотрудник. */
+@aggregate
+@ownKey("code")
+@initial(UnitStatus.Active)
+@terminal()
+@sample(#{ id: "msk", name: "Москва" })
+model Region {
+  id: string;
+  @status status: UnitStatus;
+  name: string;
+}
+
+/** Отчётный период: ключ — год (колонка `year`). */
+@aggregate
+@ownKey("year", "number")
+@initial(UnitStatus.Active)
+@terminal()
+@sample(#{ id: "period_2026", note: "год", regionId: "msk" })
+model Period {
+  id: string;
+  @status status: UnitStatus;
+  note: string;
+  @ref(Region, "region") regionId?: string;
+  @ref(Period, "previous") previousId?: string;
+}
+
+@commands(Region)
+interface RegionCommands {
+  @by(Actor.Clerk)
+  @factory(#{ id: "input.code" })
+  @branch(#{ set: #{ name: "input.name" }, emits: #[] })
+  CreateRegion(code: string, name: string): void;
+}
+
+@commands(Period)
+interface PeriodCommands {
+  @by(Actor.Clerk)
+  @factory(#{ id: "string(input.year)" })
+  @branch(#{ set: #{ note: "input.note", regionId: "input.regionId", previousId: "input.previousId" }, emits: #[] })
+  OpenPeriod(year: int32, note: string, @ref(Region, "region") regionId?: string, @ref(Period, "previous") previousId?: string): void;
+
+  @by(Actor.Clerk)
+  @from(UnitStatus.Active)
+  @guard("!has(self.previousId) || previous.note != ''", CaseNotOpen)
+  @branch(#{ set: #{ note: "input.note" }, emits: #[] })
+  RenamePeriod(note: string): void;
+}
+
+@views(Period)
+interface PeriodViews {
+  @by(Actor.Clerk)
+  @filter("has(self.regionId) && self.regionId == input.regionId")
+  PeriodsOfRegion(regionId: string): Period[];
+}
+
+@commands(Unit)
+interface UnitCommands {
+  @by(Actor.Clerk)
+  @factory(#{})
+  @branch(#{ set: #{ name: "input.name" }, emits: #[] })
+  CreateUnit(name: string): void;
+}
+
+@views(Task)
+interface TaskViews {
+  @by(Actor.Clerk)
+  @filter("self.caseId == input.caseId")
+  @orderBy("note")
+  TasksOfCase(caseId: string): Task[];
+
+  @by(Actor.Clerk)
+  @filter("self.caseId == input.caseId")
+  @orderBy("note")
+  @project(#{ note: "self.note", dueOn: "self.dueOn" })
+  TaskDues(caseId: string): TaskDue[];
+}
+
+@views(Case)
+interface CaseViews {
+  @by(Actor.Clerk)
+  @filter("has(self.deadlineAt) && self.deadlineAt < now")
+  Overdue(): Case[];
+
+  @by(Actor.Clerk)
+  @filter("has(self.extra.priority) && self.extra.priority == 'high'")
+  HighPriority(): Case[];
+
+  @by(Actor.Clerk)
+  @filter("has(self.closedAt) && self.closedAt >= input.since")
+  ClosedSince(since: utcDateTime): Case[];
+
+  @by(Actor.Clerk)
+  @filter("has(self.unitId) && self.unitId == input.unitId && unit.name != ''")
+  CasesOfUnit(unitId: string): Case[];
+}

@@ -4,7 +4,7 @@
 import { isErrorModel, getDoc, type Program, type Model, type Type, type Operation } from '@typespec/compiler';
 import { createCelGo, pascal, withInputs, relScope, relsOf, relOrMany, readScope, guaranteedHas, eventScope, calScope, allOf, type Scope, type T, ruleCall } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
-import { eachesOf } from './lib.ts';
+import { eachesOf, branchesOf } from './lib.ts';
 import { storageIR } from './storage-ir.ts';
 import { expandRules, mapExprs, type Rules } from './rules.ts';
 
@@ -291,6 +291,15 @@ export function buildIR(program: Program, source = 'tsp') {
       if (a.fields[f]?.type !== 'list' || a.fields[f].of?.type !== 'plainDate' || a.fields[f].optional)
         report(`${m.name}: @workCalendar — нужно поле ${f}: plainDate[] (${f === 'holidays' ? 'нерабочие дни' : 'рабочие субботы и воскресенья'})`, m);
     ir.workCalendar = m.name;
+  }
+
+  // @participant: участник команд (actor.id) — запись этого агрегата; actor.id пишется только в ссылку на него
+  let participantNode: Model | undefined;
+  for (const [t] of all('participant')) {
+    const m = t as Model;
+    if (!ir.aggregates[m.name]) { report(`${m.name}: @participant — только у @aggregate`, m); continue; }
+    if (ir.participant) { report(`${m.name}: @participant — участник уже ${ir.participant}, нужен один`, m); continue; }
+    ir.participant = m.name; participantNode = m;
   }
 
   // @hasMany: поле агрегата-цели — id (string, @ref) или список id (string[], @refs)
@@ -648,6 +657,13 @@ export function buildIR(program: Program, source = 'tsp') {
   }
   // участники — из @by команд и представлений и из @readBy (роль, которая только читает по id, — тоже участник)
   // (в конце, после ролей из @by: порядок ролей — часть контракта API, X-Actor)
+  // actor.id — участник (@participant): пишется только в ссылку на него
+  if (ir.participant) for (const [an, a] of Object.entries<any>(ir.aggregates)) for (const [cn, c] of Object.entries<any>(a.commands)) {
+    const writes = (sets: Record<string, string> | undefined, T: string) => Object.entries(sets ?? {})
+      .filter(([, e]) => String(e).trim() === 'actor.id').map(([f]) => ({ f, t: String(ir.aggregates[T]?.fields[f]?.type ?? '') }));
+    for (const b of branchesOf(c)) for (const { f, t } of [...writes(b.set, an), ...(b.creates ? writes(b.creates.set, b.creates.aggregate) : [])])
+      if (t.startsWith('ref:') && t !== `ref:${ir.participant}`) report(`${an}.${cn}: actor.id — участник (${ir.participant}), а поле ${f} ссылается на ${t.slice(4)}`, participantNode);
+  }
   ir.actors = [...new Set([...Object.values<any>(ir.aggregates).flatMap(a =>
     [...Object.values<any>(a.commands), ...Object.values<any>(a.views ?? {})].flatMap(c => c.actors)),
     ...Object.values<any>(ir.aggregates).flatMap(a => a.read?.actors ?? [])])];

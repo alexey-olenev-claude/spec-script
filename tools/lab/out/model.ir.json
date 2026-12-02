@@ -1,0 +1,1894 @@
+{
+  "_comment": "Сгенерировано из tsp/main.tsp. Не редактировать.",
+  "aggregates": {
+    "CaseType": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "CaseTypeStatus",
+          "values": [
+            "Active",
+            "Inactive"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "sortOrder": {
+          "type": "int"
+        },
+        "description": {
+          "type": "string",
+          "optional": true
+        },
+        "validFrom": {
+          "type": "plainDate",
+          "optional": true
+        },
+        "validTo": {
+          "type": "plainDate",
+          "optional": true
+        },
+        "region": {
+          "type": "string",
+          "optional": true
+        }
+      },
+      "stateField": "status",
+      "initial": "Active",
+      "terminal": [],
+      "examples": {
+        "base": {
+          "id": "code-1",
+          "title": "Значение",
+          "sortOrder": 0
+        }
+      },
+      "invariants": [],
+      "commands": {
+        "CreateCaseType": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [],
+          "factory": {
+            "id": "input.code"
+          },
+          "guards": [
+            {
+              "expr": "input.code.matches('^[a-z][a-z0-9_]*$')",
+              "error": "DictionaryCodeInvalid",
+              "param": "code"
+            },
+            {
+              "expr": "!has(input.validFrom) || !has(input.validTo) || input.validFrom <= input.validTo",
+              "error": "DictionaryPeriodInvalid"
+            }
+          ],
+          "params": {
+            "code": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ]
+            },
+            "title": {
+              "type": "string"
+            },
+            "sortOrder": {
+              "type": "int"
+            },
+            "description": {
+              "type": "string",
+              "optional": true
+            },
+            "validFrom": {
+              "type": "plainDate",
+              "optional": true
+            },
+            "validTo": {
+              "type": "plainDate",
+              "optional": true
+            },
+            "region": {
+              "type": "string",
+              "optional": true
+            }
+          },
+          "branches": [
+            {
+              "to": "Active",
+              "emits": [],
+              "set": {
+                "title": "input.title",
+                "sortOrder": "input.sortOrder",
+                "description": "input.description",
+                "validFrom": "input.validFrom",
+                "validTo": "input.validTo",
+                "region": "input.region"
+              }
+            }
+          ],
+          "standard": true
+        },
+        "UpdateCaseType": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Active",
+            "Inactive"
+          ],
+          "keepStatus": true,
+          "guards": [
+            {
+              "expr": "!has(input.validFrom) || !has(input.validTo) || input.validFrom <= input.validTo",
+              "error": "DictionaryPeriodInvalid"
+            }
+          ],
+          "params": {
+            "title": {
+              "type": "string"
+            },
+            "sortOrder": {
+              "type": "int"
+            },
+            "description": {
+              "type": "string",
+              "optional": true
+            },
+            "validFrom": {
+              "type": "plainDate",
+              "optional": true
+            },
+            "validTo": {
+              "type": "plainDate",
+              "optional": true
+            },
+            "region": {
+              "type": "string",
+              "optional": true
+            }
+          },
+          "branches": [
+            {
+              "emits": [],
+              "set": {
+                "title": "input.title",
+                "sortOrder": "input.sortOrder",
+                "description": "input.description",
+                "validFrom": "input.validFrom",
+                "validTo": "input.validTo",
+                "region": "input.region"
+              }
+            }
+          ],
+          "standard": true
+        },
+        "SetCaseTypeActive": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Active",
+            "Inactive"
+          ],
+          "params": {
+            "active": {
+              "type": "boolean"
+            }
+          },
+          "branches": [
+            {
+              "when": "input.active",
+              "to": "Active",
+              "emits": []
+            },
+            {
+              "when": "!input.active",
+              "to": "Inactive",
+              "emits": []
+            }
+          ],
+          "standard": true
+        }
+      },
+      "noDelete": true,
+      "dictionary": {
+        "table": "dict_case_type"
+      },
+      "key": {
+        "column": "code",
+        "kind": "text"
+      },
+      "views": {
+        "CaseTypeList": {
+          "actors": [
+            "Clerk",
+            "System"
+          ],
+          "params": {},
+          "filter": "true",
+          "order": [
+            {
+              "field": "sortOrder"
+            },
+            {
+              "field": "id"
+            }
+          ],
+          "standard": true
+        }
+      }
+    },
+    "Unit": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "UnitStatus",
+          "values": [
+            "Active"
+          ]
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "stateField": "status",
+      "initial": "Active",
+      "terminal": [],
+      "examples": {
+        "base": {
+          "id": "5",
+          "name": "Отдел"
+        }
+      },
+      "invariants": [],
+      "commands": {
+        "CreateUnit": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [],
+          "factory": {},
+          "params": {
+            "name": {
+              "type": "string"
+            }
+          },
+          "branches": [
+            {
+              "to": "Active",
+              "emits": [],
+              "set": {
+                "name": "input.name"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "Staff": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "StaffStatus",
+          "values": [
+            "Active"
+          ]
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "stateField": "status",
+      "initial": "Active",
+      "terminal": [],
+      "examples": {
+        "base": {
+          "id": "exp-1",
+          "name": "Иванов"
+        }
+      },
+      "invariants": [],
+      "commands": {
+        "CreateStaff": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [],
+          "factory": {
+            "id": "input.code"
+          },
+          "params": {
+            "code": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "branches": [
+            {
+              "to": "Active",
+              "emits": [],
+              "set": {
+                "name": "input.name"
+              }
+            }
+          ]
+        }
+      },
+      "key": {
+        "kind": "text",
+        "column": "employee_id",
+        "surrogate": true
+      }
+    },
+    "Board": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "BoardStatus",
+          "values": [
+            "Open"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "expertIds": {
+          "type": "list",
+          "of": {
+            "type": "ref:Staff"
+          }
+        },
+        "headIds": {
+          "type": "list",
+          "of": {
+            "type": "ref:Staff"
+          }
+        }
+      },
+      "stateField": "status",
+      "initial": "Open",
+      "terminal": [],
+      "relations": {
+        "experts": {
+          "aggregate": "Staff",
+          "field": "expertIds",
+          "many": true
+        },
+        "heads": {
+          "aggregate": "Staff",
+          "field": "headIds",
+          "many": true
+        }
+      },
+      "examples": {
+        "base": {
+          "id": "00000000-0000-7000-8000-000000000001",
+          "name": "Совет",
+          "expertIds": [
+            "exp-1"
+          ],
+          "headIds": []
+        }
+      },
+      "invariants": [],
+      "commands": {
+        "CreateBoard": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [],
+          "factory": {},
+          "params": {
+            "name": {
+              "type": "string"
+            }
+          },
+          "branches": [
+            {
+              "to": "Open",
+              "emits": [],
+              "set": {
+                "name": "input.name",
+                "expertIds": "[]",
+                "headIds": "[]"
+              }
+            }
+          ]
+        },
+        "AddExpert": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "params": {
+            "staffId": {
+              "type": "ref:Staff"
+            }
+          },
+          "relations": {
+            "staff": {
+              "aggregate": "Staff",
+              "param": "staffId"
+            }
+          },
+          "branches": [
+            {
+              "emits": [],
+              "set": {
+                "expertIds": "self.expertIds + [input.staffId]"
+              }
+            }
+          ]
+        }
+      },
+      "key": {
+        "kind": "uuid",
+        "column": "id"
+      },
+      "views": {
+        "BoardsOfExpert": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "staffId": {
+              "type": "string"
+            }
+          },
+          "filter": "input.staffId in self.expertIds",
+          "order": []
+        }
+      }
+    },
+    "Task": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "TaskStatus",
+          "values": [
+            "New",
+            "Done",
+            "Cancelled"
+          ]
+        },
+        "caseId": {
+          "type": "ref:Case"
+        },
+        "note": {
+          "type": "string"
+        },
+        "caseTypeCode": {
+          "type": "ref:CaseType",
+          "optional": true
+        },
+        "dueOn": {
+          "type": "utcDateTime"
+        }
+      },
+      "stateField": "status",
+      "initial": "New",
+      "terminal": [
+        "Done",
+        "Cancelled"
+      ],
+      "relations": {
+        "kase": {
+          "aggregate": "Case",
+          "field": "caseId"
+        },
+        "caseType": {
+          "aggregate": "CaseType",
+          "field": "caseTypeCode",
+          "optional": true
+        }
+      },
+      "examples": {
+        "base": {
+          "id": "11",
+          "caseId": "00000000-0000-7000-8000-000000000001",
+          "note": "проверить",
+          "dueOn": "2026-11-12T20:59:59Z"
+        }
+      },
+      "invariants": [],
+      "commands": {
+        "Finish": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "New"
+          ],
+          "to": "Done",
+          "guards": [
+            {
+              "expr": "kase.status == 'Open'",
+              "error": "CaseNotOpen"
+            }
+          ],
+          "params": {}
+        },
+        "Cancel": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "New"
+          ],
+          "to": "Cancelled",
+          "internal": true,
+          "emits": [
+            "TaskCancelled"
+          ],
+          "params": {}
+        }
+      },
+      "views": {
+        "TasksOfCase": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "caseId": {
+              "type": "string"
+            }
+          },
+          "filter": "self.caseId == input.caseId",
+          "order": [
+            {
+              "field": "note"
+            }
+          ]
+        },
+        "TaskDues": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "caseId": {
+              "type": "string"
+            }
+          },
+          "filter": "self.caseId == input.caseId",
+          "order": [
+            {
+              "field": "note"
+            }
+          ],
+          "projection": {
+            "model": "TaskDue",
+            "fields": {
+              "note": "self.note",
+              "dueOn": "self.dueOn"
+            }
+          }
+        }
+      }
+    },
+    "Case": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "CaseStatus",
+          "values": [
+            "Open",
+            "Closed"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "number": {
+          "type": "string",
+          "number": "КНО-{yyyy}-{seq:5}"
+        },
+        "unitId": {
+          "type": "ref:Unit",
+          "optional": true
+        },
+        "tags": {
+          "type": "list",
+          "of": {
+            "type": "string"
+          }
+        },
+        "unitIds": {
+          "type": "list",
+          "of": {
+            "type": "ref:Unit"
+          }
+        },
+        "previousId": {
+          "type": "ref:Case",
+          "optional": true
+        },
+        "boardId": {
+          "type": "ref:Board",
+          "optional": true
+        },
+        "closedAt": {
+          "type": "utcDateTime",
+          "optional": true
+        },
+        "extra": {
+          "type": "json"
+        },
+        "deadlineAt": {
+          "type": "utcDateTime",
+          "optional": true
+        },
+        "ownerId": {
+          "type": "ref:Staff",
+          "optional": true
+        },
+        "caseTypeCode": {
+          "type": "ref:CaseType",
+          "optional": true
+        },
+        "lastTaskId": {
+          "type": "ref:Task",
+          "optional": true
+        },
+        "kind": {
+          "type": "enum",
+          "enum": "CaseKind",
+          "values": [
+            "Complaint",
+            "Request"
+          ]
+        },
+        "inChannel": {
+          "type": "enum",
+          "enum": "InChannel",
+          "values": [
+            "Mail",
+            "Portal"
+          ]
+        },
+        "outChannel": {
+          "type": "enum",
+          "enum": "OutChannel",
+          "values": [
+            "Mail",
+            "Sms"
+          ],
+          "optional": true
+        }
+      },
+      "stateField": "status",
+      "initial": "Open",
+      "terminal": [
+        "Closed"
+      ],
+      "relations": {
+        "unit": {
+          "aggregate": "Unit",
+          "field": "unitId",
+          "optional": true
+        },
+        "units": {
+          "aggregate": "Unit",
+          "field": "unitIds",
+          "many": true
+        },
+        "previous": {
+          "aggregate": "Case",
+          "field": "previousId",
+          "optional": true
+        },
+        "board": {
+          "aggregate": "Board",
+          "field": "boardId",
+          "optional": true
+        },
+        "owner": {
+          "aggregate": "Staff",
+          "field": "ownerId",
+          "optional": true
+        },
+        "caseType": {
+          "aggregate": "CaseType",
+          "field": "caseTypeCode",
+          "optional": true
+        },
+        "lastTask": {
+          "aggregate": "Task",
+          "field": "lastTaskId",
+          "optional": true
+        }
+      },
+      "unique": [
+        {
+          "field": "number",
+          "error": "CaseNotOpen"
+        }
+      ],
+      "examples": {
+        "base": {
+          "id": "00000000-0000-7000-8000-000000000001",
+          "title": "Заявка",
+          "number": "КНО-2026-00900",
+          "kind": "Request",
+          "inChannel": "Mail",
+          "tags": [],
+          "unitIds": []
+        }
+      },
+      "invariants": [],
+      "commands": {
+        "Open": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [],
+          "factory": {},
+          "params": {
+            "title": {
+              "type": "string"
+            },
+            "unitId": {
+              "type": "ref:Unit",
+              "optional": true
+            },
+            "unitIds": {
+              "type": "list",
+              "of": {
+                "type": "string"
+              }
+            },
+            "tags": {
+              "type": "list",
+              "of": {
+                "type": "string"
+              }
+            },
+            "previousId": {
+              "type": "string",
+              "optional": true
+            },
+            "caseTypeCode": {
+              "type": "ref:CaseType",
+              "optional": true
+            },
+            "kind": {
+              "type": "enum",
+              "enum": "CaseKind",
+              "values": [
+                "Complaint",
+                "Request"
+              ]
+            },
+            "inChannel": {
+              "type": "enum",
+              "enum": "InChannel",
+              "values": [
+                "Mail",
+                "Portal"
+              ]
+            },
+            "outChannel": {
+              "type": "enum",
+              "enum": "OutChannel",
+              "values": [
+                "Mail",
+                "Sms"
+              ],
+              "optional": true
+            }
+          },
+          "relations": {
+            "unit": {
+              "aggregate": "Unit",
+              "param": "unitId",
+              "optional": true
+            },
+            "caseType": {
+              "aggregate": "CaseType",
+              "param": "caseTypeCode",
+              "optional": true
+            }
+          },
+          "branches": [
+            {
+              "to": "Open",
+              "emits": [
+                "CaseOpened"
+              ],
+              "set": {
+                "title": "input.title",
+                "unitId": "input.unitId",
+                "unitIds": "input.unitIds",
+                "tags": "input.tags",
+                "previousId": "input.previousId",
+                "caseTypeCode": "input.caseTypeCode",
+                "kind": "input.kind",
+                "inChannel": "input.inChannel",
+                "outChannel": "input.outChannel"
+              },
+              "creates": {
+                "aggregate": "Link",
+                "status": "Active",
+                "when": "has(self.previousId)",
+                "set": {
+                  "childCaseId": "self.id",
+                  "parentCaseId": "self.previousId"
+                }
+              }
+            }
+          ]
+        },
+        "AddTask": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "keepStatus": true,
+          "params": {
+            "note": {
+              "type": "string"
+            },
+            "dueOn": {
+              "type": "plainDate"
+            }
+          },
+          "creates": {
+            "aggregate": "Task",
+            "status": "New",
+            "link": "caseId",
+            "set": {
+              "note": "input.note",
+              "caseTypeCode": "self.caseTypeCode",
+              "dueOn": "endOfDay(input.dueOn)"
+            },
+            "emits": [
+              "TaskAdded"
+            ]
+          }
+        },
+        "Remark": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "params": {
+            "urgent": {
+              "type": "boolean"
+            },
+            "remark": {
+              "type": "string"
+            }
+          },
+          "branches": [
+            {
+              "when": "input.urgent",
+              "emits": [],
+              "creates": {
+                "aggregate": "Task",
+                "status": "New",
+                "link": "caseId",
+                "set": {
+                  "note": "'срочно'",
+                  "dueOn": "endOfDay(date(now))"
+                }
+              }
+            },
+            {
+              "emits": []
+            }
+          ]
+        },
+        "Close": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "guards": [
+            {
+              "expr": "!has(self.previousId) || previous.status == 'Closed'",
+              "error": "CaseNotOpen"
+            }
+          ],
+          "params": {},
+          "branches": [
+            {
+              "to": "Closed",
+              "emits": [
+                "CaseClosed"
+              ],
+              "set": {
+                "closedAt": "now"
+              },
+              "invokesEach": {
+                "relation": "tasks",
+                "command": "Cancel",
+                "args": {},
+                "when": "item.status == 'New'"
+              }
+            }
+          ]
+        },
+        "SetDeadline": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "keepStatus": true,
+          "set": {
+            "deadlineAt": "endOfDay(addDays(date(now), input.days))"
+          },
+          "params": {
+            "days": {
+              "type": "int"
+            }
+          }
+        },
+        "UpdateExtra": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "keepStatus": true,
+          "guards": [
+            {
+              "expr": "extraValid(self.status, input.extra)",
+              "error": "ExtraInvalid"
+            }
+          ],
+          "set": {
+            "extra": "merge(self.extra, input.extra)"
+          },
+          "params": {
+            "extra": {
+              "type": "json"
+            }
+          }
+        },
+        "TakeCase": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "keepStatus": true,
+          "set": {
+            "ownerId": "actor.id"
+          },
+          "params": {}
+        },
+        "GiveCase": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "keepStatus": true,
+          "set": {
+            "ownerId": "input.ownerId"
+          },
+          "params": {
+            "ownerId": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "externalId": true,
+      "uniqueBy": [
+        {
+          "fields": [
+            "title",
+            "inChannel",
+            "kind",
+            "unitId"
+          ],
+          "error": "DuplicateCase",
+          "when": "has(self.unitId)"
+        }
+      ],
+      "hasMany": {
+        "tasks": {
+          "aggregate": "Task",
+          "field": "caseId"
+        }
+      },
+      "views": {
+        "Overdue": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "filter": "has(self.deadlineAt) && self.deadlineAt < now",
+          "order": []
+        },
+        "HighPriority": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "filter": "has(self.extra.priority) && self.extra.priority == 'high'",
+          "order": []
+        },
+        "ClosedSince": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "since": {
+              "type": "utcDateTime"
+            }
+          },
+          "filter": "has(self.closedAt) && self.closedAt >= input.since",
+          "order": []
+        },
+        "CasesOfUnit": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "unitId": {
+              "type": "string"
+            }
+          },
+          "filter": "has(self.unitId) && self.unitId == input.unitId && unit.name != ''",
+          "order": []
+        }
+      }
+    },
+    "Link": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "LinkStatus",
+          "values": [
+            "Active"
+          ]
+        },
+        "childCaseId": {
+          "type": "ref:Case"
+        },
+        "parentCaseId": {
+          "type": "ref:Case"
+        }
+      },
+      "stateField": "status",
+      "initial": "Active",
+      "terminal": [],
+      "relations": {
+        "child": {
+          "aggregate": "Case",
+          "field": "childCaseId"
+        },
+        "parent": {
+          "aggregate": "Case",
+          "field": "parentCaseId"
+        }
+      },
+      "examples": {
+        "base": {
+          "id": "1",
+          "childCaseId": "00000000-0000-7000-8000-000000000002",
+          "parentCaseId": "00000000-0000-7000-8000-000000000001"
+        }
+      },
+      "invariants": [
+        {
+          "id": "notSelf",
+          "expr": "self.childCaseId != self.parentCaseId"
+        }
+      ],
+      "commands": {},
+      "uniqueBy": [
+        {
+          "fields": [
+            "childCaseId",
+            "parentCaseId"
+          ],
+          "error": "LinkExists"
+        }
+      ],
+      "checks": [
+        {
+          "id": "notSelf",
+          "expr": "self.childCaseId != self.parentCaseId"
+        }
+      ]
+    },
+    "Region": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "UnitStatus",
+          "values": [
+            "Active"
+          ]
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "stateField": "status",
+      "initial": "Active",
+      "terminal": [],
+      "examples": {
+        "base": {
+          "id": "msk",
+          "name": "Москва"
+        }
+      },
+      "invariants": [],
+      "commands": {
+        "CreateRegion": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [],
+          "factory": {
+            "id": "input.code"
+          },
+          "params": {
+            "code": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "branches": [
+            {
+              "to": "Active",
+              "emits": [],
+              "set": {
+                "name": "input.name"
+              }
+            }
+          ]
+        }
+      },
+      "key": {
+        "column": "code",
+        "kind": "text"
+      }
+    },
+    "Period": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "UnitStatus",
+          "values": [
+            "Active"
+          ]
+        },
+        "note": {
+          "type": "string"
+        },
+        "regionId": {
+          "type": "ref:Region",
+          "optional": true
+        },
+        "previousId": {
+          "type": "ref:Period",
+          "optional": true
+        }
+      },
+      "stateField": "status",
+      "initial": "Active",
+      "terminal": [],
+      "relations": {
+        "region": {
+          "aggregate": "Region",
+          "field": "regionId",
+          "optional": true
+        },
+        "previous": {
+          "aggregate": "Period",
+          "field": "previousId",
+          "optional": true
+        }
+      },
+      "examples": {
+        "base": {
+          "id": "2026",
+          "note": "год",
+          "regionId": "msk"
+        }
+      },
+      "invariants": [],
+      "commands": {
+        "OpenPeriod": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [],
+          "factory": {
+            "id": "string(input.year)"
+          },
+          "params": {
+            "year": {
+              "type": "int"
+            },
+            "note": {
+              "type": "string"
+            },
+            "regionId": {
+              "type": "ref:Region",
+              "optional": true
+            },
+            "previousId": {
+              "type": "ref:Period",
+              "optional": true
+            }
+          },
+          "relations": {
+            "region": {
+              "aggregate": "Region",
+              "param": "regionId",
+              "optional": true
+            },
+            "previous": {
+              "aggregate": "Period",
+              "param": "previousId",
+              "optional": true
+            }
+          },
+          "branches": [
+            {
+              "to": "Active",
+              "emits": [],
+              "set": {
+                "note": "input.note",
+                "regionId": "input.regionId",
+                "previousId": "input.previousId"
+              }
+            }
+          ]
+        },
+        "RenamePeriod": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Active"
+          ],
+          "guards": [
+            {
+              "expr": "!has(self.previousId) || previous.note != ''",
+              "error": "CaseNotOpen"
+            }
+          ],
+          "params": {
+            "note": {
+              "type": "string"
+            }
+          },
+          "branches": [
+            {
+              "emits": [],
+              "set": {
+                "note": "input.note"
+              }
+            }
+          ]
+        }
+      },
+      "key": {
+        "column": "year",
+        "kind": "number"
+      },
+      "views": {
+        "PeriodsOfRegion": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "regionId": {
+              "type": "string"
+            }
+          },
+          "filter": "has(self.regionId) && self.regionId == input.regionId",
+          "order": []
+        }
+      }
+    },
+    "DictCaseKind": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "DictCaseKindStatus",
+          "values": [
+            "Active",
+            "Inactive"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "sortOrder": {
+          "type": "int"
+        },
+        "description": {
+          "type": "string",
+          "optional": true
+        },
+        "validFrom": {
+          "type": "plainDate",
+          "optional": true
+        },
+        "validTo": {
+          "type": "plainDate",
+          "optional": true
+        },
+        "isExternal": {
+          "type": "boolean"
+        },
+        "level": {
+          "type": "int"
+        }
+      },
+      "stateField": "status",
+      "initial": "Active",
+      "terminal": [],
+      "examples": {
+        "base": {
+          "id": "Complaint",
+          "title": "Жалоба",
+          "sortOrder": 1,
+          "isExternal": true,
+          "level": 2
+        }
+      },
+      "invariants": [],
+      "commands": {
+        "UpdateDictCaseKind": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Active",
+            "Inactive"
+          ],
+          "keepStatus": true,
+          "guards": [
+            {
+              "expr": "!has(input.validFrom) || !has(input.validTo) || input.validFrom <= input.validTo",
+              "error": "DictionaryPeriodInvalid"
+            }
+          ],
+          "params": {
+            "title": {
+              "type": "string"
+            },
+            "sortOrder": {
+              "type": "int"
+            },
+            "description": {
+              "type": "string",
+              "optional": true
+            },
+            "validFrom": {
+              "type": "plainDate",
+              "optional": true
+            },
+            "validTo": {
+              "type": "plainDate",
+              "optional": true
+            }
+          },
+          "branches": [
+            {
+              "emits": [],
+              "set": {
+                "title": "input.title",
+                "sortOrder": "input.sortOrder",
+                "description": "input.description",
+                "validFrom": "input.validFrom",
+                "validTo": "input.validTo"
+              }
+            }
+          ],
+          "standard": true
+        },
+        "SetDictCaseKindActive": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Active",
+            "Inactive"
+          ],
+          "params": {
+            "active": {
+              "type": "boolean"
+            }
+          },
+          "branches": [
+            {
+              "when": "input.active",
+              "to": "Active",
+              "emits": []
+            },
+            {
+              "when": "!input.active",
+              "to": "Inactive",
+              "emits": []
+            }
+          ],
+          "standard": true
+        }
+      },
+      "noDelete": true,
+      "key": {
+        "column": "code",
+        "kind": "text"
+      },
+      "dictionary": {
+        "table": "dict_case_kind",
+        "enum": "CaseKind",
+        "system": [
+          "isExternal",
+          "level"
+        ],
+        "values": [
+          {
+            "id": "Complaint",
+            "title": "Жалоба",
+            "sortOrder": 1,
+            "isExternal": true,
+            "level": 2
+          },
+          {
+            "id": "Request",
+            "title": "Запрос",
+            "sortOrder": 2,
+            "isExternal": false,
+            "level": 1
+          }
+        ]
+      },
+      "views": {
+        "DictCaseKindList": {
+          "actors": [
+            "Clerk",
+            "System"
+          ],
+          "params": {},
+          "filter": "true",
+          "order": [
+            {
+              "field": "sortOrder"
+            },
+            {
+              "field": "id"
+            }
+          ],
+          "standard": true
+        }
+      }
+    },
+    "DictChannel": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "DictChannelStatus",
+          "values": [
+            "Active",
+            "Inactive"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "sortOrder": {
+          "type": "int"
+        },
+        "description": {
+          "type": "string",
+          "optional": true
+        },
+        "validFrom": {
+          "type": "plainDate",
+          "optional": true
+        },
+        "validTo": {
+          "type": "plainDate",
+          "optional": true
+        }
+      },
+      "stateField": "status",
+      "initial": "Active",
+      "terminal": [],
+      "examples": {
+        "base": {
+          "id": "Mail",
+          "title": "Почта",
+          "sortOrder": 1
+        }
+      },
+      "invariants": [],
+      "commands": {
+        "UpdateDictChannel": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Active",
+            "Inactive"
+          ],
+          "keepStatus": true,
+          "guards": [
+            {
+              "expr": "!has(input.validFrom) || !has(input.validTo) || input.validFrom <= input.validTo",
+              "error": "DictionaryPeriodInvalid"
+            }
+          ],
+          "params": {
+            "title": {
+              "type": "string"
+            },
+            "sortOrder": {
+              "type": "int"
+            },
+            "description": {
+              "type": "string",
+              "optional": true
+            },
+            "validFrom": {
+              "type": "plainDate",
+              "optional": true
+            },
+            "validTo": {
+              "type": "plainDate",
+              "optional": true
+            }
+          },
+          "branches": [
+            {
+              "emits": [],
+              "set": {
+                "title": "input.title",
+                "sortOrder": "input.sortOrder",
+                "description": "input.description",
+                "validFrom": "input.validFrom",
+                "validTo": "input.validTo"
+              }
+            }
+          ],
+          "standard": true
+        },
+        "SetDictChannelActive": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Active",
+            "Inactive"
+          ],
+          "params": {
+            "active": {
+              "type": "boolean"
+            }
+          },
+          "branches": [
+            {
+              "when": "input.active",
+              "to": "Active",
+              "emits": []
+            },
+            {
+              "when": "!input.active",
+              "to": "Inactive",
+              "emits": []
+            }
+          ],
+          "standard": true
+        }
+      },
+      "noDelete": true,
+      "key": {
+        "column": "code",
+        "kind": "text"
+      },
+      "dictionary": {
+        "table": "dict_channel",
+        "enum": "InChannel",
+        "enums": [
+          "InChannel",
+          "OutChannel"
+        ],
+        "conflicts": [
+          "dict_channel: код Mail — «Почта» и «Электронная почта» (OutChannel); в справочнике — «Почта»"
+        ],
+        "values": [
+          {
+            "id": "Mail",
+            "title": "Почта",
+            "sortOrder": 1
+          },
+          {
+            "id": "Portal",
+            "title": "Портал",
+            "sortOrder": 2
+          },
+          {
+            "id": "Sms",
+            "title": "СМС",
+            "sortOrder": 3
+          }
+        ]
+      },
+      "views": {
+        "DictChannelList": {
+          "actors": [
+            "Clerk",
+            "System"
+          ],
+          "params": {},
+          "filter": "true",
+          "order": [
+            {
+              "field": "sortOrder"
+            },
+            {
+              "field": "id"
+            }
+          ],
+          "standard": true
+        }
+      }
+    }
+  },
+  "types": {
+    "TaskDue": {
+      "note": {
+        "type": "string"
+      },
+      "dueOn": {
+        "type": "utcDateTime"
+      }
+    }
+  },
+  "enums": {
+    "CaseTypeStatus": [
+      "Active",
+      "Inactive"
+    ],
+    "UnitStatus": [
+      "Active"
+    ],
+    "StaffStatus": [
+      "Active"
+    ],
+    "BoardStatus": [
+      "Open"
+    ],
+    "TaskStatus": [
+      "New",
+      "Done",
+      "Cancelled"
+    ],
+    "CaseStatus": [
+      "Open",
+      "Closed"
+    ],
+    "CaseKind": [
+      "Complaint",
+      "Request"
+    ],
+    "InChannel": [
+      "Mail",
+      "Portal"
+    ],
+    "OutChannel": [
+      "Mail",
+      "Sms"
+    ],
+    "LinkStatus": [
+      "Active"
+    ],
+    "DictCaseKindStatus": [
+      "Active",
+      "Inactive"
+    ],
+    "DictChannelStatus": [
+      "Active",
+      "Inactive"
+    ]
+  },
+  "events": {
+    "CaseOpened": {
+      "caseId": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      }
+    },
+    "TaskAdded": {
+      "taskId": {
+        "type": "string"
+      },
+      "caseId": {
+        "type": "string"
+      },
+      "note": {
+        "type": "string"
+      }
+    },
+    "TaskCancelled": {
+      "taskId": {
+        "type": "string"
+      }
+    },
+    "CaseClosed": {
+      "caseId": {
+        "type": "string"
+      }
+    }
+  },
+  "errors": [
+    "CaseNotOpen",
+    "DuplicateCase",
+    "LinkExists",
+    "ExtraInvalid",
+    "DictionaryPeriodInvalid",
+    "DictionaryCodeInvalid"
+  ],
+  "participant": "Staff",
+  "rules": {
+    "extraValid": {
+      "params": {
+        "status": {
+          "type": "enum",
+          "enum": "CaseStatus",
+          "values": [
+            "Open",
+            "Closed"
+          ]
+        },
+        "extra": {
+          "type": "json"
+        }
+      }
+    }
+  },
+  "notify": [
+    {
+      "event": "TaskAdded",
+      "to": "event.caseId",
+      "text": "'Подзадача: ' + event.note"
+    }
+  ],
+  "roleEnum": "Actor",
+  "roles": [
+    "Clerk",
+    "System"
+  ],
+  "actors": [
+    "Clerk",
+    "System"
+  ],
+  "docs": {
+    "CaseType": "Типы заявок — ведёт сотрудник.",
+    "Staff": "Сотрудник: в домене — табельный номер, в базе — суррогатный ключ.",
+    "Board": "Совет: ключ — UUID первичным ключом.",
+    "Case": "Заявка: её id получают другие системы.",
+    "CaseKind": "Виды заявок — системный справочник.",
+    "InChannel": "Канал поступления.",
+    "Link": "Связь «повтор»: новая заявка — повтор прежней.",
+    "Region": "Регион: ключ — код, его задаёт сотрудник.",
+    "Period": "Отчётный период: ключ — год (колонка `year`).",
+    "DictCaseKind": "Виды заявок — системный справочник.",
+    "DictChannel": "Каналы связи с заявителем.",
+    "TaskDue": "Подзадача заявки.",
+    "rule.extraValid": "Значения настраиваемых полей соответствуют профилю: поля, виды, обязательность на этом этапе.",
+    "DictionaryPeriodInvalid": "У значения справочника «действует по» раньше, чем «действует с».",
+    "DictionaryCodeInvalid": "Код значения справочника не подходит под формат.",
+    "CaseType.CreateCaseType": "Добавить значение справочника: код задаётся один раз и не меняется.",
+    "CaseType.UpdateCaseType": "Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.",
+    "CaseType.SetCaseTypeActive": "Включить или отключить значение справочника (active: да — действует).",
+    "CaseType.CaseTypeList": "Все значения справочника — по порядку, затем по коду.",
+    "DictCaseKind.UpdateDictCaseKind": "Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.",
+    "DictCaseKind.SetDictCaseKindActive": "Включить или отключить значение справочника (active: да — действует).",
+    "DictCaseKind.DictCaseKindList": "Все значения справочника — по порядку, затем по коду.",
+    "DictChannel.UpdateDictChannel": "Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.",
+    "DictChannel.SetDictChannelActive": "Включить или отключить значение справочника (active: да — действует).",
+    "DictChannel.DictChannelList": "Все значения справочника — по порядку, затем по коду.",
+    "ExtraInvalid": "Настраиваемые поля не соответствуют профилю своей версии."
+  },
+  "labels": {
+    "CaseType.region": "регион",
+    "CaseType.id": "код",
+    "CaseType.status": "действует",
+    "CaseType.title": "название",
+    "CaseType.sortOrder": "порядок",
+    "CaseType.description": "описание",
+    "CaseType.validFrom": "действует с",
+    "CaseType.validTo": "действует по",
+    "CaseTypeStatus.Active": "действует",
+    "CaseTypeStatus.Inactive": "не действует",
+    "Task.dueOn": "срок",
+    "Case": "Заявка",
+    "Case.title": "название",
+    "Case.number": "номер",
+    "Case.closedAt": "закрыта",
+    "Case.extra": "настраиваемые поля",
+    "Case.deadlineAt": "срок ответа",
+    "CaseKind.Complaint": "Жалоба",
+    "CaseKind.Request": "Запрос",
+    "InChannel.Mail": "Почта",
+    "InChannel.Portal": "Портал",
+    "OutChannel.Mail": "Электронная почта",
+    "OutChannel.Sms": "СМС",
+    "DictCaseKind.isExternal": "внешний контроль",
+    "DictCaseKind.id": "код",
+    "DictCaseKind.status": "действует",
+    "DictCaseKind.title": "название",
+    "DictCaseKind.sortOrder": "порядок",
+    "DictCaseKind.description": "описание",
+    "DictCaseKind.validFrom": "действует с",
+    "DictCaseKind.validTo": "действует по",
+    "DictCaseKindStatus.Active": "действует",
+    "DictCaseKindStatus.Inactive": "не действует",
+    "DictChannel": "Канал",
+    "DictChannel.id": "код",
+    "DictChannel.status": "действует",
+    "DictChannel.title": "название",
+    "DictChannel.sortOrder": "порядок",
+    "DictChannel.description": "описание",
+    "DictChannel.validFrom": "действует с",
+    "DictChannel.validTo": "действует по",
+    "DictChannelStatus.Active": "действует",
+    "DictChannelStatus.Inactive": "не действует"
+  }
+}

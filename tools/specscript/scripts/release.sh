@@ -4,7 +4,7 @@
 # Что делает:
 #   1. проверяет: ветка main, рабочая копия чистая, тегов этой версии ещё нет;
 #   2. ставит версию в package.json и .claude-plugin/plugin.json (без новой версии Claude Code не обновит плагин);
-#   3. тесты инструментов, verify примера, сборка пакета (build.mjs) и его проверка (smoke.sh);
+#   3. тесты инструментов, verify примера и проверочного проекта (tools/lab), сборка пакета (build.mjs) и его проверка (smoke.sh);
 #   4. коммит «Релиз vX.Y.Z» и два тега:
 #        vX.Y.Z      — репозиторий: по нему подключается каталог плагинов (claude plugin marketplace add …#vX.Y.Z);
 #        npm-vX.Y.Z  — собранный пакет (дерево dist/): его ставит проект (package.json: github:…#npm-vX.Y.Z);
@@ -39,8 +39,11 @@ echo "== Тесты инструментов"
 (cd "$T" && npm test >"$log" 2>&1) || { tail -40 "$log"; echo "✖ npm test"; exit 1; }
 echo "== verify примера (рабочая копия)"
 (cd "$R/examples/billing" && npm run verify >"$log" 2>&1) || { tail -40 "$log"; echo "✖ examples/billing: npm run verify"; exit 1; }
+# проверочный проект: все конструкции языка — ключи, время, json, членство, часть, участник, заготовки — на Postgres
+echo "== verify проверочного проекта (tools/lab)"
+(cd "$R/tools/lab" && npm run verify >"$log" 2>&1) || { tail -40 "$log"; echo "✖ tools/lab: npm run verify"; exit 1; }
 rm -f "$log"
-[ -z "$(git status --porcelain -- examples)" ] || { echo "✖ verify изменил сгенерированное в examples/ — закоммитьте это до релиза"; exit 1; }
+[ -z "$(git status --porcelain -- examples tools/lab)" ] || { echo "✖ verify изменил сгенерированное в examples/ или tools/lab — закоммитьте это до релиза"; exit 1; }
 echo "== Сборка и проверка пакета"
 (cd "$T" && node scripts/build.mjs && scripts/smoke.sh | tail -2)
 

@@ -47,6 +47,7 @@ export const boolExpr = (e: string, scope: Scope) => {
 export function goType(f: Dict): string {
   switch (f.type) {
     case 'string': case 'plainDate': case 'utcDateTime': return f.optional ? '*string' : 'string';
+    case 'json': return 'map[string]any';   // нет значения — nil
     case 'int': return f.optional ? '*int64' : 'int64';
     case 'boolean': return f.optional ? '*bool' : 'bool';
     case 'enum': return (f.optional ? '*' : '') + goEnum(ir, f.enum);

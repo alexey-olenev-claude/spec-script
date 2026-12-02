@@ -122,6 +122,9 @@ type ErrorBody struct {
 func WriteError(w http.ResponseWriter, err error) {
 	code, name := Status(err)
 	body := ErrorBody{Error: name}
+	if de := (*DomainError)(nil); errors.As(err, &de) {
+		body.Detail = de.Detail
+	}
 	var in *InputError
 	if errors.As(err, &in) {
 		body.Field, body.Detail = in.Field, in.Detail

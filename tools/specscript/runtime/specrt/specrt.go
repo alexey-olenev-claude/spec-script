@@ -3,6 +3,7 @@
 package specrt
 
 import (
+	"errors"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -16,9 +17,30 @@ import (
 // ---------- ошибки ----------
 
 // DomainError — ошибка из модели (@error). Сравнивается через errors.Is по указателю.
-type DomainError struct{ Code string }
+// DomainError — ошибка модели: код (имя @error) и, если есть, пояснение (внешнее правило: какое поле и почему).
+type DomainError struct {
+	Code   string
+	Detail string
+}
 
-func (e *DomainError) Error() string { return e.Code }
+func (e *DomainError) Error() string {
+	if e.Detail != "" {
+		return e.Code + ": " + e.Detail
+	}
+	return e.Code
+}
+
+// Is — та же ошибка модели (по коду): пояснение не меняет, какая это ошибка.
+func (e *DomainError) Is(target error) bool {
+	t, ok := target.(*DomainError)
+	return ok && t.Code == e.Code
+}
+
+// With — та же ошибка с пояснением.
+func (e *DomainError) With(detail string) error { return &DomainError{Code: e.Code, Detail: detail} }
+
+// ErrRulesMissing — модель вызывает внешнее правило (@externalRule), а реализации нет: Effects.Rules не задан в impl/.
+var ErrRulesMissing = errors.New("внешние правила модели не реализованы: задайте Effects.Rules в impl/")
 
 var (
 	ErrNotFound        = &DomainError{Code: "NotFound"}

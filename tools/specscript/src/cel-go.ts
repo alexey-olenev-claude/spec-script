@@ -146,6 +146,7 @@ export type T =
   | { k: 'enum'; name: string }
   | { k: 'list'; of: T }
   | { k: 'model'; name: string }
+  | { k: 'json' }   // набор значений (Record<unknown>): ключи читаются строкой — self.extra.key
   | { k: 'ptr'; of: T };
 
 // when — Go-код необязательного значения: переменная доступна, только если оно сужено has(); hint — подсказка иначе
@@ -168,6 +169,7 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
     switch (f.type) {
       case 'string': t = STR; break;
       case 'plainDate': t = { k: 'string', date: true }; break;   // дата ГГГГ-ММ-ДД: сравнивается как строка
+      case 'json': t = { k: 'json' }; break;
       case 'utcDateTime': t = { k: 'string', ts: true }; break;   // момент 2026-11-03T07:00:00Z: сравнивается как строка
       case 'int': t = INT; break;
       case 'boolean': t = BOOL; break;
@@ -184,7 +186,7 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
   // Go-тип для параметров замыканий
   const goOf = (t: T): string =>
     t.k === 'int' ? 'int64' : t.k === 'string' ? 'string' : t.k === 'bool' ? 'bool'
-    : t.k === 'enum' ? goEnum(ir, t.name) : t.k === 'model' ? t.name : t.k === 'list' ? '[]' + goOf(t.of) : '*' + goOf(t.of);
+    : t.k === 'enum' ? goEnum(ir, t.name) : t.k === 'model' ? t.name : t.k === 'list' ? '[]' + goOf(t.of) : t.k === 'json' ? 'map[string]any' : '*' + goOf(t.of);
 
   const needs = new Set<string>();
   // вычисляемые поля агрегата: их тип выводится из выражения
@@ -230,6 +232,8 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
     }
 
     function field0(obj: Out, f: string): Out {
+      // ключ набора значений: строкой (нет ключа — пусто); has(self.extra.key) — ключ есть
+      if (obj.type.k === 'json') return { code: `specrt.JSONString(${obj.code}, ${JSON.stringify(f)})`, type: STR, jsonKey: [obj.code, f] } as Out;
       if (obj.type.k === 'ptr') fail(`поле «${f}» у необязательного значения: сначала has()`);
       if (obj.type.k !== 'model') fail(`у ${show(obj.type)} нет полей`);
       const name = (obj.type as any).name;
@@ -423,10 +427,19 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
           if (name === 'has') {
             if (args[0].op !== '.') fail(`has() принимает поле`);
             const x = field(go(args[0].args[0]), args[0].args[1], true);
+            if ((x as any).jsonKey) return { code: `specrt.JSONHas(${(x as any).jsonKey[0]}, ${JSON.stringify((x as any).jsonKey[1])})`, type: BOOL, binary: true };
             if (x.type.k === 'ptr') return { code: `${x.code} != nil`, type: BOOL, binary: true };
             if (x.type.k === 'list') return { code: `len(${x.code}) > 0`, type: BOOL, binary: true };
             return fail(`has() для обязательного поля — всегда true`);
           }
+          if (name === 'merge') {
+            // merge(a, b) — набор значений b поверх a (null удаляет ключ): set: #{ extra: "merge(self.extra, input.extra)" }
+            if (args.length !== 2) fail(`merge(набор, набор)`);
+            const [a, b] = args.map(go);
+            if (a.type.k !== 'json' || b.type.k !== 'json') fail(`merge: аргументы — наборы значений (Record<unknown>), получено ${show(a.type)} и ${show(b.type)}`);
+            return { code: `specrt.JSONMerge(${a.code}, ${b.code})`, type: { k: 'json' } };
+          }
+          if ((ir as any).rules?.[name]) fail(`внешнее правило ${name}() — только целиком в @guard: @guard("${name}(…)", Ошибка)`);
           if (name === 'date' || name === 'endOfDay') {
             // date(момент) — дата в поясе проекта; endOfDay(дата) — момент 23:59:59 в поясе проекта (сроки: endOfDay(addWorkDays(…)))
             if (args.length !== 1) fail(`${name}(${name === 'date' ? 'момент' : 'дата'})`);
@@ -570,3 +583,14 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
 
 // Имя хранилища агрегата в Go: Invoices, DictCurrencies (согласная + y -> ies); остальное — просто s (как было: имена — часть кода impl/).
 export const goPlural = (s: string) => (/[^aeiouAEIOU]y$/.test(s) ? s.slice(0, -1) + 'ies' : s + 's');
+
+// Вызов внешнего правила (@externalRule) целиком в @guard: имя и выражения аргументов (их текст — для перевода по одному).
+export function ruleCall(ir: any, expr: string): { name: string; args: string[]; negated: boolean } | undefined {
+  if (!ir.rules) return;
+  let n: any;
+  try { n = parse(expr).ast; } catch { return; }
+  const negated = n.op === '!_';
+  if (negated) n = n.args;
+  if (n.op !== 'call' || !ir.rules[n.args[0]]) return;
+  return { name: n.args[0], args: n.args[1].map((a: any) => expr.slice(a.start, a.end)), negated };
+}

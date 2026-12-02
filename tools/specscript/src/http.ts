@@ -8,7 +8,7 @@
 
 import { plural, snake, type Profile } from './rel.ts';
 import { branchesOf, eachesOf } from './lib.ts';
-import { mentions } from './cel-go.ts';
+import { mentions, ruleCall } from './cel-go.ts';
 
 export const SYSTEM = 'System';
 const kebab = (s: string) => snake(s).replace(/_/g, '-');
@@ -128,7 +128,8 @@ export function allowedPlan(ir: any, routes: Routes, agg: string): AllowedCmd[] 
     if (r.agg !== agg || r.factory) continue;
     const c = a.commands[r.cmd];
     const paramRels = Object.entries<any>(c.relations ?? {}).map(([rn]) => rn);
-    const usesInput = (e: string) => /\binput\./.test(e) || paramRels.some(rn => mentions(e, rn));
+    // внешнее правило (impl/) доступность не считает: отказ — при выполнении команды
+    const usesInput = (e: string) => /\binput\./.test(e) || paramRels.some(rn => mentions(e, rn)) || !!ruleCall(ir, e);
     const gs = c.guards ?? [];
     const rels = Object.keys({ ...(a.relations ?? {}), ...(c.relations ?? {}) });
     const state = (e: string) => /\b(self|actor)\./.test(e) || rels.some(rn => mentions(e, rn));

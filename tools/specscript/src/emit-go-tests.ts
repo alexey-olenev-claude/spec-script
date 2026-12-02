@@ -1,6 +1,6 @@
 // go/tests/zz_scenarios_test.go и zz_store_test.go — тесты из сценариев и хранилище для них.
 
-import { ir, RT, ALLOWED, ROUTES, NOTIFY, NUMBERS, USES_NOW, lower, q, bq, enumConst, files, aggs, JOURNAL } from './go-ctx.ts';
+import { ir, RT, ALLOWED, ROUTES, NOTIFY, NUMBERS, USES_NOW, lower, q, bq, enumConst, files, aggs, JOURNAL, goType } from './go-ctx.ts';
 import { loadScenarios, ownerOf, viewOwnerOf, errGo, createdIdOf, idKinds, idNumber, resolveScenarioIds, givenNumberSeq, DEFAULT_AT } from './lib.ts';
 import { goName, pascal } from './cel-go.ts';
 import { loadProfile } from './rel.ts';
@@ -51,6 +51,7 @@ function givenGo(sc: { given: Record<string, any[]> }): { code: string; vars: Re
 }
 
 const KINDS = idKinds(ir);
+const RULES = Object.entries<any>((ir as any).rules ?? {});   // внешние правила (@externalRule)
 
 export function emitTests(): void {
   let s = `package tests\n\n`;
@@ -67,6 +68,7 @@ export function emitTests(): void {
       const statusOf = (t: string) => ir.aggregates[t].stateField;
       s += `// ${sc.title}${sc.why ? ' — ' + sc.why : ''}\nfunc ${testName(sc.id)}(t *testing.T) {\n\th := newHarness(t)\n`;
       if (USES_NOW) s += `\th.svc.SetClock(${RT}.FixedClock(${q(((sc as any).when ?? (sc as any).query)?.at ?? DEFAULT_AT)}))\n`;
+      if (RULES.length) s += `\th.svc.SetRules(testRules{${Object.entries<any>((sc as any).rules ?? {}).map(([k, v]) => `${q(k)}: ${v}`).join(', ')}})\n`;
       if (sc.read) {
         s += givenGo(sc).code;
         const rd = sc.read;
@@ -193,6 +195,10 @@ func (h *harness) journaled(command, outcome, actorID, role string) {
   const kinds = Object.entries(idKinds(ir)).filter(([, k]) => k !== 'text');
   st += kinds.length ? `var testIDs = ${RT}.NewScenarioIDs(map[string]string{${kinds.map(([a, k]) => `${q(a)}: ${RT}.${k === 'number' ? 'IDNumber' : 'IDUUID'}`).join(', ')}})\n\n`
     : `var testIDs = ${RT}.DerivedIDs{}\n\n`;
+  // внешние правила (@externalRule): в тестах из сценариев — заглушка given.rules (нет — выполнено)
+  if (RULES.length) st += `// testRules — заглушка внешних правил: результат из сценария (given.rules), по умолчанию выполнено.\ntype testRules map[string]bool\n\n` +
+    `func (r testRules) ok(name string) (bool, string, error) {\n\tif v, set := r[name]; set && !v {\n\t\treturn false, "заглушка сценария: " + name + " не выполнено", nil\n\t}\n\treturn true, "", nil\n}\n\n` +
+    RULES.map(([rn, r]) => `func (r testRules) ${pascal(rn)}(context.Context${Object.values<any>(r.params).map(pd => `, ${goType(pd).replace(/(?<![\w.])([A-Z]\w*)/g, 'domain.$1')}`).join('')}) (bool, string, error) {\n\treturn r.ok(${q(rn)})\n}\n\n`).join('');
   st += `func newStore(t *testing.T) store {\n`;
   if (pg) st += `\tif url := os.Getenv("SPEC_PG_URL"); url != "" {\n\t\treturn pg.ForTest(t, url)\n\t}\n`;
   st += `\treturn domain.NewMemStore()\n}\n`;

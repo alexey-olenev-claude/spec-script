@@ -5,7 +5,7 @@
 
 import { MOD, ir, DRY, HEADER, RT, ALLOWED, ROUTES, NOTIFY, JOURNAL, NUMBERS, USES_NOW, USES_TIME, NOW_SCOPE, usesNow, RET, LOAD, guarded, loadersGo, lower, plural, q, bq, enumConst, cg, needsHook, boolExpr, goType, structFields, files, aggs, backFields } from './go-ctx.ts';
 import { branchesOf, eachesOf, type Dict } from './lib.ts';
-import { pascal, goName, calScope, usesCalendar, relsOf, relOrMany, relScope, readScope, mentions, allOf, type Scope } from './cel-go.ts';
+import { pascal, goName, calScope, usesCalendar, relsOf, relOrMany, relScope, readScope, mentions, allOf, type Scope, ruleCall } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { RUNTIME, goPath, projectOf } from './rel.ts';
 import { allowedPlan, SYSTEM } from './http.ts';
@@ -111,7 +111,11 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
     }
     s += `}\n\n`;
   }
-  s += `type Effects struct {\n${fxAggs.map(n => `\t${n} ${n}Effects`).join('\n')}\n}\n\n`;
+  const RULES = Object.entries<any>((ir as any).rules ?? {});
+  if (RULES.length) s += `// Rules — внешние правила модели (@externalRule): реализует impl/. Результат: выполнено ли и, если нет, почему\n// (пояснение уходит в ответ с ошибкой). error — сбой самой проверки (нет связи и т. п.), а не отказ.\ntype Rules interface {\n` +
+    RULES.map(([rn, r]) => `\t${pascal(rn)}(ctx context.Context${Object.entries<any>(r.params).map(([pn, pd]) => `, ${goName(pn)} ${goType(pd)}`).join('')}) (ok bool, why string, err error)`).join('\n') + `\n}\n\n`;
+  s += `type Effects struct {\n${fxAggs.map(n => `\t${n} ${n}Effects`).join('\n')}${RULES.length ? '\n\tRules Rules // внешние правила (@externalRule)' : ''}\n}\n\n`;
+  if (RULES.length) s += `// SetRules — внешние правила (тесты из сценариев: заглушка given.rules).\nfunc (s *Service) SetRules(r Rules) { s.fx.Rules = r }\n\n`;
   s += `type Service struct {\n\tuow UnitOfWork\n\tids ${RT}.IDs\n\tfx  Effects\n${USES_NOW ? '\tclock func() time.Time // время команды (now); nil — системные часы\n' : ''}}\n\n`;
   if (USES_TIME) s += `// TimeZone — пояс проекта (profile.yaml: project.timezone): date(момент), endOfDay(дата).\nconst TimeZone = ${q(projectOf().timezone)}\n\n`;
   if (USES_NOW) s += `// SetClock — часы сервиса (тесты из сценариев: when.at).\nfunc (s *Service) SetClock(f func() time.Time) { s.clock = f }\n\n` +
@@ -183,6 +187,7 @@ for (const [name, a] of aggs) {
   // образцы
   const ex = a.examples ?? {};
   s += `// Sample${name} — образец агрегата в нужном статусе (база + отличия для статуса).\nfunc Sample${name}(status ${enumName}) *${name} {\n\tx := &${name}{}\n`;
+  for (const [f, fd] of Object.entries<any>(a.fields)) if (fd.type === 'json' && !fd.optional) s += `\tx.${pascal(f)} = map[string]any{}\n`;   // набор значений — пустой, не null
   if (ex.base) s += `\tmustJSON(x, ${bq(JSON.stringify(ex.base))})\n`;
   s += `\tswitch status {\n`;
   for (const [st, v] of Object.entries(ex)) if (st !== 'base') s += `\tcase ${enumConst(enumName, st)}:\n\t\tmustJSON(x, ${bq(JSON.stringify(v))})\n`;
@@ -277,13 +282,21 @@ for (const [name, a] of aggs) {
       scope[hn] = { go: hn, type: { k: 'list', of: { k: 'model', name: h.aggregate } } };
       s += `\t${goName(hn)}, err := ${repo(h.aggregate)}.By${pascal(h.field)}(ctx, x.ID) // @hasMany: ${h.aggregate}.${h.field}\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
     }
-    for (const g of c.guards ?? []) s += `\t// ${g.expr}\n\tif !(${boolExpr(g.expr, scope)}) {\n\t\treturn nil, Err${g.error}\n\t}\n`;
+    for (const g of c.guards ?? []) {
+      const rc = ruleCall(ir, g.expr);
+      if (!rc) { s += `\t// ${g.expr}\n\tif !(${boolExpr(g.expr, scope)}) {\n\t\treturn nil, Err${g.error}\n\t}\n`; continue; }
+      // внешнее правило: реализация impl/, отказ — с её пояснением
+      const rp = Object.values<any>((ir as any).rules[rc.name].params);
+      const args = rc.args.map((e, i) => cg.translate(e, scope, cg.fromField(rp[i])).code);
+      s += `\t// ${g.expr}\n\tif s.fx.Rules == nil {\n\t\treturn nil, ${RT}.ErrRulesMissing\n\t}\n` +
+        `\tif ok, why, err := s.fx.Rules.${pascal(rc.name)}(ctx${args.map(a => ', ' + a).join('')}); err != nil {\n\t\treturn nil, err\n\t} else if ${rc.negated ? 'ok' : '!ok'} {\n\t\treturn nil, Err${g.error}.With(why)\n\t}\n`;
+    }
     s += `\tout := &${RT}.Outcome{}\n\tvar created []func() error\n`;
     if (F) {
       s += `\tx := &${name}{}\n`;
       s += c.factory.id ? `\tx.ID = ${cg.translate(c.factory.id, scope).code} // ${c.factory.id}\n` : `\tx.ID = s.ids.New(${q(name)}, "")\n`;
       s += numbersGo(name, 'x', '\t');
-      for (const [f, fd] of Object.entries<any>(a.fields)) if (fd.type === 'list') s += `\tx.${pascal(f)} = ${goType(fd)}{}\n`;
+      for (const [f, fd] of Object.entries<any>(a.fields)) if (fd.type === 'list' || fd.type === 'json') s += `\tx.${pascal(f)} = ${goType(fd)}{}\n`;
       s += `\tout.Created = append(out.Created, ${RT}.Ref{Aggregate: ${q(name)}, ID: x.ID})\n`;
     }
     const crScope: Scope = F ? { ...scope, ...selfScope } : scope;
@@ -330,7 +343,7 @@ for (const [name, a] of aggs) {
         o += cr.id ? `${indent}n.ID = ${cg.translate(cr.id, crScope, undefined, allOf(b.when, cr.when)).code} // ${cr.id}\n` : `${indent}n.ID = s.ids.New(${q(T)}, x.ID)\n`;
         o += numbersGo(T, 'n', indent);
         // списки — пустые, а не nil: так же, как после чтения из хранилища (JSON [] и в памяти, и в Postgres, и по HTTP)
-        for (const [f, fd] of Object.entries<any>(tgt.fields)) if (fd.type === 'list') o += `${indent}n.${pascal(f)} = ${goType(fd)}{}\n`;
+        for (const [f, fd] of Object.entries<any>(tgt.fields)) if (fd.type === 'list' || fd.type === 'json') o += `${indent}n.${pascal(f)} = ${goType(fd)}{}\n`;
         if (cr.link) o += `${indent}n.${pascal(cr.link)} = ${tgt.fields[cr.link].optional ? '&x.ID' : 'x.ID'}\n`;
         for (const f of cr.copy ?? []) o += `${indent}n.${pascal(f)} = *${RT}.Clone(&x.${pascal(f)})\n`;
         for (const [f, e] of Object.entries<string>(cr.set ?? {})) {

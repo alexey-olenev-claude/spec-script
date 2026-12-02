@@ -42,6 +42,7 @@ function viewType(f: any): string {
   const opt = f.optional ? '*' : '';
   switch (f.type) {
     case 'string': case 'plainDate': case 'utcDateTime': return opt + 'string';
+    case 'json': return 'map[string]any';
     case 'int': return opt + 'int64';
     case 'boolean': return opt + 'bool';
     case 'enum': return opt + 'string';
@@ -110,6 +111,7 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
 function reqType(f: any): string {
   switch (f.type) {
     case 'string': case 'plainDate': case 'utcDateTime': case 'enum': return '*string';
+    case 'json': return 'map[string]any';
     case 'int': return '*int64';
     case 'boolean': return '*bool';
     case 'list': {
@@ -141,6 +143,8 @@ for (const r of routes.commands) {
       if (f.type === 'utcDateTime') dto += `\tif in.${P} != nil {\n\t\tm, err := specrt.ParseMoment(${q(n)}, *in.${P})\n\t\tif err != nil {\n\t\t\treturn in, err\n\t\t}\n\t\tin.${P} = &m\n\t}\n`;
     } else if (f.type === 'boolean') {
       dto += `\tin.${P} = specrt.Deref(r.${P}) // нет поля — false\n`;
+    } else if (f.type === 'json') {
+      dto += `\tin.${P} = r.${P}\n\tif in.${P} == nil { // нет поля — пустой набор\n\t\tin.${P} = map[string]any{}\n\t}\n`;
     } else {
       dto += `\t${goName(lower(P))}, err := specrt.Required(${q(n)}, r.${P})\n\tif err != nil {\n\t\treturn in, err\n\t}\n\tin.${P} = ${conv(goName(lower(P)))}\n`;
       if (f.type === 'plainDate') dto += `\tif err = specrt.Date(${q(n)}, in.${P}); err != nil {\n\t\treturn in, err\n\t}\n`;

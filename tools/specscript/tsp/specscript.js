@@ -83,6 +83,7 @@ export const $decorators = {
     workCalendar: set('workCalendar'),
     noDelete: set('noDelete'),
     externalId: set('externalId'),
+    externalRule: set('externalRule'),
     ownKey: (ctx, t, column, kind) => ctx.program.stateMap(key('ownKey')).set(t, { column, kind: kind ?? 'text' }),
     idKey: (ctx, t, kind, options) => ctx.program.stateMap(key('idKey')).set(t, { kind, ...(options ?? {}) }),
     dictionaryValue: (ctx, t, values) => ctx.program.stateMap(key('dictionaryValue')).set(t, values),

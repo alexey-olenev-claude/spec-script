@@ -237,6 +237,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
       case 'boolean': return { kind: 'boolean' };
       case 'plainDate': return { kind: 'date' };
       case 'utcDateTime': return { kind: 'timestamptz' };
+      case 'json': return { kind: 'jsonb', json: true } as any;
       case 'enum': return { kind: 'text', check: f.values, enum: f.enum,
         ...(dictOfEnum[f.enum] ? { references: tableOf(dictOfEnum[f.enum]), referencesColumn: 'code' } : {}) } as any;   // системный справочник: внешний ключ на code
       default:

@@ -8,7 +8,7 @@ import {
   NORMALIZE, createdIdOf, eachesOf, idKinds, idLooksLike, derivedId, nextId, resolveScenarioIds, showIds, idPrefixes, idNumber, formatNumber, DEFAULT_AT, givenNumberSeq, type ScenarioIds, NoWorkCalendarError, setWorkCalendar,
 } from './lib.ts';
 import { eventSource } from './events.ts';
-import { notifyRules, relOrMany, mentions, hasNotify } from './cel-go.ts';
+import { notifyRules, relOrMany, mentions, hasNotify, ruleCall } from './cel-go.ts';
 
 // по умолчанию — все spec/*.scenarios.yaml; можно передать конкретные файлы
 const irPath = 'out/model.ir.json'; // собирается из tsp/ командой npm run ir
@@ -226,7 +226,10 @@ function eventData(event: string, about: string, cmd: any, state: Dict, input: D
   }));
 }
 
-const ZERO: Record<string, unknown> = { int: 0, boolean: false, string: '', plainDate: '', utcDateTime: '' };
+const ZERO: Record<string, unknown> = { int: 0, boolean: false, string: '', plainDate: '', utcDateTime: '', json: {} };
+// внешние правила (@externalRule) сценария: заглушка given.rules, по умолчанию выполнено
+let RULES: Record<string, boolean> = {};
+const guardOk = (expr: string, c: Dict) => { const rc = ruleCall(ir, expr); return rc ? (RULES[rc.name] ?? true) !== rc.negated : cel(expr, c); };
 // время команды и запроса (now) — when.at / query.at сценария, иначе одно для всех
 let NOW = DEFAULT_AT;
 // список — пустой (в Go nil); необязательный — отсутствует
@@ -299,7 +302,7 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
       base[name] = r.many ? got : got[0];
     }
     c = base;
-    for (const g of cmd.guards ?? []) if (!cel(g.expr, c)) return { error: g.error };
+    for (const g of cmd.guards ?? []) if (!guardOk(g.expr, c)) return { error: g.error };
     id = cmd.factory!.id ? String(celValue(cmd.factory!.id, c)) : KINDS[type] === 'text' ? derivedId(type, '') : nextId(KINDS[type], Object.keys(world[type] ?? {}));
     if (world[type]?.[id]) return { error: 'AlreadyExists' };
     state = numbered(type, { ...zeroState(agg), id });
@@ -319,7 +322,7 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
     for (const [hn, h] of Object.entries(agg.hasMany ?? {}))
       if (mentions(exprs, hn))
         c[hn] = backRefs(world, h, state.id).map(x => full(h.aggregate, x));
-    for (const g of cmd.guards ?? []) if (!cel(g.expr, c)) return { error: g.error };
+    for (const g of cmd.guards ?? []) if (!guardOk(g.expr, c)) return { error: g.error };
   }
 
   const all = branchesOf(cmd);
@@ -652,6 +655,8 @@ for (const sc of file.scenarios) {
 
 function checkScenario(sc: any, file: any) {
   NUMSEQ = new Map();
+  RULES = sc.rules ?? {};
+  for (const [k, v] of Object.entries(RULES)) if (!(ir as any).rules?.[k] || typeof v !== 'boolean') fail(sc.id, `given.rules.${k} — ${(ir as any).rules?.[k] ? 'true или false' : `нет внешнего правила ${k} (@externalRule)`}`);
   NOW = (sc.when ?? sc.query)?.at ?? DEFAULT_AT;
   for (const e of IDS.get(sc.id)?.errors ?? []) fail(sc.id, e);
   if (!file.sections[sc.section]) fail(sc.id, `нет раздела «${sc.section}»`);
@@ -902,6 +907,11 @@ const remarks: string[] = [...earlyRemarks];
 // общий справочник: один код в нескольких enum назван по-разному — в таблице одно название
 const dictConflicts = Object.values<any>(ir.aggregates).flatMap(a => a.dictionary?.conflicts ?? []);
 dictConflicts.forEach(w => remarks.push(`справочник ${w}`));
+// набор значений (json): правила читают его ключи — это поля, которые модель знает по имени (в конфигурации — «системные»)
+for (const [an, a] of Object.entries<any>(ir.aggregates)) for (const [f, fd] of Object.entries<any>(a.fields)) if (fd.type === 'json') {
+  const keys = [...new Set([...JSON.stringify(a).matchAll(new RegExp(`self\\.${f}\\.(\\w+)`, 'g'))].map(m => m[1]))];
+  if (keys.length) remarks.push(`${an}.${f}: правила читают ключи ${keys.join(', ')} — их состав задаёт конфигурация, а не модель: держите их «системными»`);
+}
 if (remarks.length) { console.log(`\nЗамечания (${remarks.length}):`); remarks.forEach(w => console.log(`  ! ${w}`)); }
 console.log(`\nОшибок: ${errors}\n`);
 process.exit(errors ? 1 : 0);

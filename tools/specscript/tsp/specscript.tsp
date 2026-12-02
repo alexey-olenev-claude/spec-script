@@ -139,6 +139,15 @@ extern dec dictionaryValue(target: EnumMember, values: valueof unknown);
 extern dec codePattern(target: Model, pattern: valueof string);
 
 /**
+ * Внешнее правило: логическая функция, которую модель вызывает, а реализует impl/ (Effects.Rules).
+ *   @externalRule op extraValid(revision: string, status: CaseStatus, extra: Record<unknown>): boolean;
+ * Только целиком в @guard: @guard("extraValid(self.revision, self.status, input.extra)", ExtraInvalid) — отказ с
+ * пояснением от реализации (какое поле и почему). В сценарии — заглушка: given: { rules: { extraValid: false } }
+ * (по умолчанию правило выполнено); в тестах — тоже заглушка, реализацию проверяют тесты impl/.
+ */
+extern dec externalRule(target: Operation);
+
+/**
  * Номер для людей из последовательности: @number("КНО-{yyyy}-{seq:5}") на строковом поле — заполняется при создании агрегата,
  * в транзакции команды. {seq} — очередное число (в Postgres — sequence базы), {seq:5} — с нулями до 5 знаков, {yyyy} — год.
  * Номер не сбрасывается с новым годом. Уникальность — @unique на том же поле.

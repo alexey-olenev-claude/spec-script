@@ -2,7 +2,7 @@
 // Используется дважды: в $onValidate библиотеки (ошибки в редакторе) и в tsp-to-ir.ts (запись IR).
 
 import { isErrorModel, getDoc, type Program, type Model, type Type, type Operation } from '@typespec/compiler';
-import { createCelGo, pascal, withInputs, relScope, relsOf, relOrMany, readScope, guaranteedHas, eventScope, calScope, allOf, type Scope, type T } from './cel-go.ts';
+import { createCelGo, pascal, withInputs, relScope, relsOf, relOrMany, readScope, guaranteedHas, eventScope, calScope, allOf, type Scope, type T, ruleCall } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { eachesOf } from './lib.ts';
 import { storageIR } from './storage-ir.ts';
@@ -55,6 +55,7 @@ export function buildIR(program: Program, source = 'tsp') {
         return { type: 'enum', enum: t.name, values: ir.enums[t.name] };
       case 'Model':
         if (t.indexer && t.name === 'Array') return { type: 'list', of: fieldType(t.indexer.value) };
+        if (t.indexer && t.name === 'Record') return { type: 'json' };   // набор значений, состав которого задают данные: jsonb
         addType(t);
         return { type: 'model', model: t.name };
       default: return { type: t.kind };
@@ -547,6 +548,15 @@ export function buildIR(program: Program, source = 'tsp') {
 
   for (const [t] of all('codePattern')) if (!get('dictionary', t)) report(`${(t as any).name}: @codePattern — только у справочника (@dictionary на модели)`, t);
   for (const [t] of all('dictionaryValue')) if (!get('dictionary', (t as any).enum)) report(`${(t as any).enum.name}.${(t as any).name}: @dictionaryValue — только у значений enum с @dictionary`, t);
+  // внешние правила (@externalRule на op): параметры, описание; вызов — только целиком в @guard
+  for (const [t] of all('externalRule')) {
+    const op = t as Operation;
+    if (op.kind !== 'Operation') { report('@externalRule — на op: @externalRule op имя(параметры): boolean;', t); continue; }
+    if (fieldType(op.returnType).type !== 'boolean') report(`${op.name}: @externalRule — результат boolean`, op);
+    (ir as any).rules ??= {};
+    (ir as any).rules[op.name] = { params: Object.fromEntries([...op.parameters.properties].map(([pn, p]) => [pn, { ...fieldType(p.type), ...(p.optional ? { optional: true } : {}) }])) };
+    doc(`rule.${op.name}`, op);
+  }
   // справочники: стандартные команды ведения и представление (standard: true — сценарии для них необязательны)
   for (const [n, t] of dicts) {
     const a = ir.aggregates[n], by = [get('dictionary', t).by.name];
@@ -718,7 +728,15 @@ export function buildIR(program: Program, source = 'tsp') {
         const csc: Scope = c.factory ? { ...sc, ...self } : sc;
         const selfHint = (e: string) => c.factory && e.includes('неизвестная переменная «self»') ? `${aName}.${cName}: в фабрике нет self — агрегат ещё создаётся (поля — из input; self есть только в creates)` : e;
         hint = selfHint;
-        for (const g of c.guards ?? []) celCheck(g.expr, sc, g.param ? op : decNode(op, 'guard', ([e]) => e === orig(g.expr)), 'bool');
+        for (const g of c.guards ?? []) {
+          const node = g.param ? op : decNode(op, 'guard', ([e]) => e === orig(g.expr));
+          const rc = ruleCall(ir, g.expr);
+          if (!rc) { celCheck(g.expr, sc, node, 'bool'); continue; }
+          // внешнее правило: аргументы — по типам параметров op
+          const rp = Object.entries<any>((ir as any).rules[rc.name].params);
+          if (rc.args.length !== rp.length) report(`${aName}.${cName}: ${rc.name}() — ${rp.length} аргумент(ов): ${rp.map(([pn]) => pn).join(', ')}`, node);
+          else rc.args.forEach((e, i) => celCheck(e, sc, node, cg.goOf(cg.fromField(rp[i][1])), cg.fromField(rp[i][1])));
+        }
         for (const [f, e] of Object.entries<string>(c.set ?? {})) {
           const node = decNode(op, 'effect', ([fl]) => fl === f);
           if (!a.fields[f]) report(`${aName}.${cName}: @effect — у ${aName} нет поля «${f}»`, node);

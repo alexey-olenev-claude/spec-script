@@ -9,6 +9,7 @@ export function schemaOf(f: any, name: (model: string) => string): any {
     case 'string': return nul({ type: 'string' });
     case 'plainDate': return nul({ type: 'string', format: 'date' });
     case 'utcDateTime': return nul({ type: 'string', format: 'date-time' });
+    case 'json': return nul({ type: 'object', additionalProperties: true });
     case 'int': return nul({ type: 'integer', format: 'int64' });
     case 'boolean': return nul({ type: 'boolean' });
     case 'enum': return nul({ type: 'string', enum: f.values });

@@ -105,6 +105,7 @@ export function agentParams(cmd: Command): string[] {
 export function instantiate(agg: Aggregate, status: string, overrides: Dict = {}): Dict {
   const layers = [
     Object.fromEntries(Object.entries(agg.fields).filter(([, f]) => f.default !== undefined).map(([k, f]) => [k, f.default])),
+    Object.fromEntries(Object.entries(agg.fields).filter(([, f]) => (f as any).type === 'json' && !f.optional).map(([k]) => [k, {}])),   // набор значений — пустой, как в Go
     agg.examples?.base ?? {},
     agg.examples?.[status] ?? {},
     overrides,
@@ -394,7 +395,8 @@ export function loadScenarios(path: string): ScenarioFile {
     if ([s.query, s.when, s.read].filter(Boolean).length > 1) throw new Error(`${s.id}: в сценарии нужно одно из when, query, read`);
     if (s.read) return { ...s, given: typedList(s.given ?? {}), read: parseRead(s.read, s.id), then: parseReadThen(s.then ?? {}, s.id) };
     if (s.query) return { ...s, given: typedList(s.given ?? {}), query: parseQuery(s.query, s.id), then: parseQueryThen(s.then ?? {}, s.id) };
-    return { ...s, given: typedList(s.given), when: parseWhen(s.when, s.id), then: parseThen(s.then, s.id) };
+    // given.rules — заглушки внешних правил (@externalRule): { имя: true | false }, по умолчанию выполнено
+    return { ...s, given: typedList(s.given), when: parseWhen(s.when, s.id), then: parseThen(s.then, s.id), ...(s.given?.rules ? { rules: s.given.rules } : {}) };
   });
   return doc;
 }
@@ -462,6 +464,13 @@ const env = new Environment({ unlistedVariablesAreDyn: true, homogeneousAggregat
   })
   .registerFunction('sum(list<dyn>): int', (l: bigint[]) => l.reduce((a, b) => a + b, 0n))
   .registerFunction('date(string): string', (m: string) => dateOf(m))
+  .registerFunction('merge(map, map): map', (a: any, b: any) => {
+    // набор значений b поверх a, null удаляет ключ — как specrt.JSONMerge
+    const entries = (x: any): [string, unknown][] => (x instanceof Map ? [...x] : Object.entries(x ?? {}));
+    const out = new Map(entries(a));
+    for (const [k, v] of entries(b)) if (v === null) out.delete(k); else out.set(k, v);
+    return a instanceof Map ? out : Object.fromEntries(out);
+  })
   .registerFunction('endOfDay(string): string', (d: string) => endOfDay(d))
   .registerFunction('string.specTrim(): string', (x: string) => x.replace(trimRe, ''))
   .registerFunction('string.specLowerAscii(): string', (x: string) => x.replace(/[A-Z]/g, c => c.toLowerCase()))

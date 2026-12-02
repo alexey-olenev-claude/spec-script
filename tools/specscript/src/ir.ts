@@ -710,7 +710,7 @@ export function buildIR(program: Program, source = 'tsp') {
       for (const [cName, c] of Object.entries<any>(a.commands)) {
         const op = ops.get(`${aName}.${cName}`)!;
         // фабрика: self нет (агрегат ещё создаётся), связи — только по параметрам; creates видит self — новый агрегат
-        const base: Scope = { input: { go: 'in', type: { k: 'model', name: `${cName}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } }, ...calScope(ir) };
+        const base: Scope = { input: { go: 'in', type: { k: 'model', name: `${cName}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } }, ...calScope(ir), now: { go: 'now', type: { k: 'string', ts: true } as any } };   // now — время команды
         // @hasMany — только чтение, по состоянию до команды (в фабрике агрегата ещё нет — и связанных с ним тоже)
         const hm: Scope = c.factory ? {} : Object.fromEntries(Object.entries<any>(a.hasMany ?? {}).map(([hn, h]) => [hn, { go: hn, type: { k: 'list', of: { k: 'model', name: h.aggregate } } }]));
         for (const rn of Object.keys(c.relations ?? {})) if (a.hasMany?.[rn]) report(`${aName}.${cName}: связь параметра «${rn}» — имя уже занято @hasMany агрегата`, op);
@@ -822,7 +822,7 @@ export function buildIR(program: Program, source = 'tsp') {
     for (const [aName, a] of Object.entries<any>(ir.aggregates))
       for (const [vName, v] of Object.entries<any>(a.views ?? {})) {
         const op = viewOps.get(`${aName}.${vName}`)!;
-        const base: Scope = { input: { go: 'in', type: { k: 'model', name: `${vName}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } }, ...calScope(ir) };
+        const base: Scope = { input: { go: 'in', type: { k: 'model', name: `${vName}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } }, ...calScope(ir), now: { go: 'now', type: { k: 'string', ts: true } as any } };   // now — время запроса
         // связь параметра выборки (@ref на параметре) — только в @guard: в фильтре и проекции — связи агрегата
         const paramRel = (m: string) => {
           const n = m.match(/неизвестная переменная «(\w+)»/)?.[1];

@@ -41,7 +41,7 @@ const viewFn = (model: string) => `${lower(model)}View`;
 function viewType(f: any): string {
   const opt = f.optional ? '*' : '';
   switch (f.type) {
-    case 'string': case 'plainDate': return opt + 'string';
+    case 'string': case 'plainDate': case 'utcDateTime': return opt + 'string';
     case 'int': return opt + 'int64';
     case 'boolean': return opt + 'bool';
     case 'enum': return opt + 'string';
@@ -109,12 +109,12 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
 
 function reqType(f: any): string {
   switch (f.type) {
-    case 'string': case 'plainDate': case 'enum': return '*string';
+    case 'string': case 'plainDate': case 'utcDateTime': case 'enum': return '*string';
     case 'int': return '*int64';
     case 'boolean': return '*bool';
     case 'list': {
       // список простых значений (id, строки, числа); список структур через HTTP пока не принимается
-      const e = f.of, ok = ['string', 'int', 'enum', 'plainDate'].includes(e.type) || String(e.type).startsWith('ref:');
+      const e = f.of, ok = ['string', 'int', 'enum', 'plainDate', 'utcDateTime'].includes(e.type) || String(e.type).startsWith('ref:');
       if (!ok || f.optional) throw new Error(`HTTP: параметр-список ${JSON.stringify(f)} не поддержан в запросе`);
       return '*[]' + (e.type === 'int' ? 'int64' : 'string');
     }
@@ -137,11 +137,14 @@ for (const r of routes.commands) {
       if (f.type === 'enum') dto += `\tif r.${P} != nil {\n\t\tv := domain.${goEnum(ir, f.enum)}(*r.${P})\n\t\tin.${P} = &v\n\t}\n`;
       else dto += `\tin.${P} = r.${P}\n`;
       if (f.type === 'plainDate') dto += `\tif in.${P} != nil {\n\t\tif err = specrt.Date(${q(n)}, *in.${P}); err != nil {\n\t\t\treturn in, err\n\t\t}\n\t}\n`;
+      // момент: любой пояс на входе -> строка домена (UTC, до секунды)
+      if (f.type === 'utcDateTime') dto += `\tif in.${P} != nil {\n\t\tm, err := specrt.ParseMoment(${q(n)}, *in.${P})\n\t\tif err != nil {\n\t\t\treturn in, err\n\t\t}\n\t\tin.${P} = &m\n\t}\n`;
     } else if (f.type === 'boolean') {
       dto += `\tin.${P} = specrt.Deref(r.${P}) // нет поля — false\n`;
     } else {
       dto += `\t${goName(lower(P))}, err := specrt.Required(${q(n)}, r.${P})\n\tif err != nil {\n\t\treturn in, err\n\t}\n\tin.${P} = ${conv(goName(lower(P)))}\n`;
       if (f.type === 'plainDate') dto += `\tif err = specrt.Date(${q(n)}, in.${P}); err != nil {\n\t\treturn in, err\n\t}\n`;
+      if (f.type === 'utcDateTime') dto += `\tif in.${P}, err = specrt.ParseMoment(${q(n)}, in.${P}); err != nil {\n\t\treturn in, err\n\t}\n`;
       // список дат (производственный календарь): каждая — ГГГГ-ММ-ДД
       if (f.type === 'list' && f.of.type === 'plainDate') dto += `\tfor _, d := range in.${P} {\n\t\tif err = specrt.Date(${q(n)}, d); err != nil {\n\t\t\treturn in, err\n\t\t}\n\t}\n`;
     }
@@ -166,12 +169,15 @@ for (const r of routes.views) {
   for (const [n, f] of Object.entries<any>(v.params)) {
     const P = pascal(n), tmp = goName(lower(P));
     if (f.type === 'boolean') { dto += `\tif in.${P}, err = q.Bool(${q(n)}); err != nil {\n\t\treturn in, err\n\t}\n`; continue; }
-    const getter = f.type === 'int' ? 'Int' : ['string', 'plainDate', 'enum'].includes(f.type) || String(f.type).startsWith('ref:') ? 'String' : undefined;
+    const getter = f.type === 'int' ? 'Int' : ['string', 'plainDate', 'utcDateTime', 'enum'].includes(f.type) || String(f.type).startsWith('ref:') ? 'String' : undefined;
     if (!getter) throw new Error(`HTTP: параметр ${r.view}.${n} типа ${f.type} не поддержан в строке запроса`);
     dto += `\t${tmp}, err := q.${getter}(${q(n)})\n\tif err != nil {\n\t\treturn in, err\n\t}\n`;
     if (f.optional && f.type === 'enum') dto += `\tif ${tmp} != nil {\n\t\tv := domain.${goEnum(ir, f.enum)}(*${tmp})\n\t\tin.${P} = &v\n\t}\n`;
     else if (f.optional) dto += `\tin.${P} = ${tmp}\n`;
     else dto += `\tif ${tmp} == nil {\n\t\treturn in, &specrt.InputError{Field: ${q(n)}, Detail: "обязательный параметр"}\n\t}\n\tin.${P} = ${f.type === 'enum' ? `domain.${goEnum(ir, f.enum)}(*${tmp})` : `*${tmp}`}\n`;
+    if (f.type === 'utcDateTime') dto += f.optional
+      ? `\tif in.${P} != nil {\n\t\tm, err := specrt.ParseMoment(${q(n)}, *in.${P})\n\t\tif err != nil {\n\t\t\treturn in, err\n\t\t}\n\t\tin.${P} = &m\n\t}\n`
+      : `\tif in.${P}, err = specrt.ParseMoment(${q(n)}, in.${P}); err != nil {\n\t\treturn in, err\n\t}\n`;
     if (f.type === 'plainDate') dto += f.optional
       ? `\tif in.${P} != nil {\n\t\tif err = specrt.Date(${q(n)}, *in.${P}); err != nil {\n\t\t\treturn in, err\n\t\t}\n\t}\n`
       : `\tif err = specrt.Date(${q(n)}, in.${P}); err != nil {\n\t\treturn in, err\n\t}\n`;
@@ -383,7 +389,7 @@ for (const agg of listAggs)
 for (const r of routes.views) {
   const v = ir.aggregates[r.agg].views[r.view];
   const pSchema = (f: any) => f.type === 'int' ? { type: 'integer', format: 'int64' } : f.type === 'boolean' ? { type: 'boolean' }
-    : f.type === 'plainDate' ? { type: 'string', format: 'date' } : f.type === 'enum' ? { type: 'string', enum: f.values } : { type: 'string' };
+    : f.type === 'plainDate' ? { type: 'string', format: 'date' } : f.type === 'utcDateTime' ? { type: 'string', format: 'date-time' } : f.type === 'enum' ? { type: 'string', enum: f.values } : { type: 'string' };
   const errs = [...new Set((v.guards ?? []).map((g: any) => g.error))].sort() as string[];
   paths[r.path] = { get: {
     operationId: lower(r.view), summary: `${r.view}: ${v.filter ?? 'все'}`,

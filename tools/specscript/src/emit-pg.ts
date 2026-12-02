@@ -59,12 +59,14 @@ function toRow(c: Column, v: string): string {
   const x = c.path.length ? access(v, c) : v;
   if (c.json) return `toJSON(${x})`;
   if (c.kind === 'date') return c.nullable ? `datePtr(${x})` : `date(${x})`;
+  if (c.kind === 'timestamptz') return c.nullable ? `momentPtr(${x})` : `specrt.MomentTime(${x})`;
   if (c.enum) return c.nullable ? `textPtr(${x})` : `string(${x})`;
   return x;
 }
 function fromRow(c: Column, r: string): string {
   const x = `${r}.${goName(c.name)}`;
   if (c.kind === 'date') return c.nullable ? `dateStrPtr(${x})` : `dateStr(${x})`;
+  if (c.kind === 'timestamptz') return c.nullable ? `momentStrPtr(${x})` : `specrt.Moment(${x})`;
   if (c.enum) return c.nullable ? `enumPtr[domain.${goEnum(ir, c.enum)}](${x})` : `domain.${goEnum(ir, c.enum)}(${x})`;
   return x;
 }
@@ -352,6 +354,9 @@ if (rel.journal) {
     `func orEmpty[K comparable, V any](m map[K]V) map[K]V {\n\tif m == nil {\n\t\treturn map[K]V{}\n\t}\n\treturn m\n}\n\nfunc orEmptyList[T any](xs []T) []T {\n\tif xs == nil {\n\t\treturn []T{}\n\t}\n\treturn xs\n}\n\n`;
 }
 st += `// ---------- значения ----------\n\nconst dateLayout = "2006-01-02"\n\n`;
+if (rel.tables.some(t => mapped(t).some(c => c.kind === 'timestamptz')))   // моменты (utcDateTime): строка домена <-> timestamptz
+  st += `func momentPtr(s *string) *time.Time {\n\tif s == nil {\n\t\treturn nil\n\t}\n\tt := specrt.MomentTime(*s)\n\treturn &t\n}\n\n` +
+    `func momentStrPtr(t *time.Time) *string {\n\tif t == nil {\n\t\treturn nil\n\t}\n\ts := specrt.Moment(*t)\n\treturn &s\n}\n\n`;
 st += `func date(s string) time.Time {\n\tt, _ := time.Parse(dateLayout, s)\n\treturn t\n}\n\nfunc datePtr(s *string) *time.Time {\n\tif s == nil {\n\t\treturn nil\n\t}\n\tt := date(*s)\n\treturn &t\n}\n\n`;
 st += `func dateStr(t time.Time) string { return t.Format(dateLayout) }\n\nfunc dateStrPtr(t *time.Time) *string {\n\tif t == nil {\n\t\treturn nil\n\t}\n\ts := dateStr(*t)\n\treturn &s\n}\n\n`;
 st += `// jsonb: значение поля целиком. Ошибка разбора — испорченные данные в базе, а не ошибка пользователя.\nfunc toJSON(v any) []byte {\n\tb, err := json.Marshal(v)\n\tif err != nil {\n\t\tpanic(err)\n\t}\n\treturn b\n}\n\nfunc fromJSON(b []byte, v any) {\n\tif err := json.Unmarshal(b, v); err != nil {\n\t\tpanic(\"jsonb: \" + err.Error())\n\t}\n}\n\n`;

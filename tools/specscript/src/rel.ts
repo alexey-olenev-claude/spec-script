@@ -95,6 +95,7 @@ export type Profile = {
     name: string;                       // имя сервиса: заголовок OpenAPI
     module: string;                     // путь Go-модуля проекта (<goDir>/go.mod)
     goDir?: string;                     // каталог Go-кода проекта (по умолчанию go): kno-service
+    timezone?: string;                  // пояс проекта (по умолчанию UTC): date(момент), endOfDay(дата) — Europe/Moscow
     model?: string;                     // точка входа модели; по умолчанию tsp/main.tsp
     clients?: string[];                 // то же, что clients в корне профиля
   };
@@ -140,7 +141,9 @@ export function projectOf(p: Profile = loadProfile()) {
   const goDir = pr.goDir ?? 'go';
   if (typeof goDir !== 'string' || !/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(goDir) || goDir.split('/').some(x => x === '..' || x === '.'))
     throw new Error('profile.yaml: project.goDir — относительный путь каталога Go-кода внутри проекта, например kno-service');
-  return { name: pr.name, module: pr.module, model, main: p.storage?.models ?? model, goDir };
+  const timezone = pr.timezone ?? 'UTC';
+  try { new Intl.DateTimeFormat('en', { timeZone: timezone }); } catch { throw new Error(`profile.yaml: project.timezone «${timezone}» — пояс из базы IANA, например Europe/Moscow`); }
+  return { name: pr.name, module: pr.module, model, main: p.storage?.models ?? model, goDir, timezone };
 }
 // общий Go-код инструментов (tools/specscript/runtime)
 export const RUNTIME = 'specdev/specscript';
@@ -233,6 +236,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
       case 'int': return { kind: 'bigint' };
       case 'boolean': return { kind: 'boolean' };
       case 'plainDate': return { kind: 'date' };
+      case 'utcDateTime': return { kind: 'timestamptz' };
       case 'enum': return { kind: 'text', check: f.values, enum: f.enum,
         ...(dictOfEnum[f.enum] ? { references: tableOf(dictOfEnum[f.enum]), referencesColumn: 'code' } : {}) } as any;   // системный справочник: внешний ключ на code
       default:

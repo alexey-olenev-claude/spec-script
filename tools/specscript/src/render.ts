@@ -35,7 +35,7 @@ const whenText = (s: CommandScenario) => {
   const an = aggOf(s.when.command), c = an ? ir.aggregates[an].commands[s.when.command] : undefined;
   const cmd = an ? L(`${an}.${s.when.command}`, s.when.command) : s.when.command;
   const args = fieldsText(s.when.args, k => (an ? L(`${an}.${s.when.command}.${k}`, k) : k), k => c?.params?.[k]);
-  return `${L(`Actor.${s.when.actor}`, s.when.actor)}${s.when.as ? ` ${s.when.as}` : ''} — ${cmd}${s.when.on ? ` (${s.when.on})` : ''}${args}`;
+  return `${L(`Actor.${s.when.actor}`, s.when.actor)}${s.when.as ? ` ${s.when.as}` : ''} — ${cmd}${s.when.on ? ` (${s.when.on})` : ''}${args}${s.when.at ? `, в ${s.when.at}` : ''}`;
 };
 const queryText = (s: Scenario) => {
   const qv = s.query!;

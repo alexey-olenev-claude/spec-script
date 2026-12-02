@@ -1,7 +1,7 @@
 // go/tests/zz_scenarios_test.go и zz_store_test.go — тесты из сценариев и хранилище для них.
 
-import { ir, RT, ALLOWED, ROUTES, NOTIFY, NUMBERS, lower, q, bq, enumConst, files, aggs, JOURNAL } from './go-ctx.ts';
-import { loadScenarios, ownerOf, viewOwnerOf, errGo, createdIdOf, idKinds, idNumber, resolveScenarioIds, givenNumberSeq } from './lib.ts';
+import { ir, RT, ALLOWED, ROUTES, NOTIFY, NUMBERS, USES_NOW, lower, q, bq, enumConst, files, aggs, JOURNAL } from './go-ctx.ts';
+import { loadScenarios, ownerOf, viewOwnerOf, errGo, createdIdOf, idKinds, idNumber, resolveScenarioIds, givenNumberSeq, DEFAULT_AT } from './lib.ts';
 import { goName, pascal } from './cel-go.ts';
 import { loadProfile } from './rel.ts';
 import { httpRoutes, httpEnabled, routeOf, viewRouteOf, allowedPlan, SYSTEM } from './http.ts';
@@ -66,6 +66,7 @@ export function emitTests(): void {
       const enumOf = (t: string) => ir.aggregates[t].fields[ir.aggregates[t].stateField].enum;
       const statusOf = (t: string) => ir.aggregates[t].stateField;
       s += `// ${sc.title}${sc.why ? ' — ' + sc.why : ''}\nfunc ${testName(sc.id)}(t *testing.T) {\n\th := newHarness(t)\n`;
+      if (USES_NOW) s += `\th.svc.SetClock(${RT}.FixedClock(${q(((sc as any).when ?? (sc as any).query)?.at ?? DEFAULT_AT)}))\n`;
       if (sc.read) {
         s += givenGo(sc).code;
         const rd = sc.read;

@@ -20,7 +20,12 @@ export const ROUTES = httpRoutes(ir);
 // поля с @number: «Агрегат.поле» -> шаблон
 export const NUMBERS: [string, string, string][] = Object.entries<any>(ir.aggregates).flatMap(([a, x]) =>
   Object.entries<any>(x.fields).filter(([, f]) => f.number).map(([f, fd]) => [a, f, fd.number] as [string, string, string]));
-export const JOURNAL = loadProfile().journal === true;   // журнал действий (profile: journal)
+export const JOURNAL = loadProfile().journal === true;
+// время: «время команды» (now) в выражениях модели; моменты (utcDateTime) — для пояса проекта (date(), endOfDay())
+export const usesNow = (x: unknown) => /(?<![.\w$])now\b/.test(JSON.stringify(x ?? ''));
+export const USES_NOW = Object.values<any>(ir.aggregates).some(a => usesNow(a.commands) || usesNow(a.views));
+export const USES_TIME = USES_NOW || JSON.stringify(ir).includes('"utcDateTime"');
+export const NOW_SCOPE = { now: { go: 'now', type: { k: 'string', ts: true } as any } };   // журнал действий (profile: journal)
 export const NOTIFY = hasNotify(ir);   // в модели есть уведомления (@notify)
 
 // ---------- имена и типы ----------
@@ -41,7 +46,7 @@ export const boolExpr = (e: string, scope: Scope) => {
 
 export function goType(f: Dict): string {
   switch (f.type) {
-    case 'string': case 'plainDate': return f.optional ? '*string' : 'string';
+    case 'string': case 'plainDate': case 'utcDateTime': return f.optional ? '*string' : 'string';
     case 'int': return f.optional ? '*int64' : 'int64';
     case 'boolean': return f.optional ? '*bool' : 'bool';
     case 'enum': return (f.optional ? '*' : '') + goEnum(ir, f.enum);

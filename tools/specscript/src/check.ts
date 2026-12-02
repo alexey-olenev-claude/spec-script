@@ -5,7 +5,7 @@ import { readdirSync } from 'node:fs';
 import {
   loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
   type Aggregate, type Dict, type Scenario, type QueryScenario, type ReadScenario,
-  NORMALIZE, createdIdOf, eachesOf, idKinds, idLooksLike, derivedId, nextId, resolveScenarioIds, showIds, idPrefixes, idNumber, formatNumber, givenNumberSeq, type ScenarioIds, NoWorkCalendarError, setWorkCalendar,
+  NORMALIZE, createdIdOf, eachesOf, idKinds, idLooksLike, derivedId, nextId, resolveScenarioIds, showIds, idPrefixes, idNumber, formatNumber, DEFAULT_AT, givenNumberSeq, type ScenarioIds, NoWorkCalendarError, setWorkCalendar,
 } from './lib.ts';
 import { eventSource } from './events.ts';
 import { notifyRules, relOrMany, mentions, hasNotify } from './cel-go.ts';
@@ -226,7 +226,9 @@ function eventData(event: string, about: string, cmd: any, state: Dict, input: D
   }));
 }
 
-const ZERO: Record<string, unknown> = { int: 0, boolean: false, string: '', plainDate: '' };
+const ZERO: Record<string, unknown> = { int: 0, boolean: false, string: '', plainDate: '', utcDateTime: '' };
+// время команды и запроса (now) — when.at / query.at сценария, иначе одно для всех
+let NOW = DEFAULT_AT;
 // список — пустой (в Go nil); необязательный — отсутствует
 const zeroParams = (params: Record<string, { type: string; optional?: boolean }> = {}): Dict =>
   Object.fromEntries(Object.entries(params).filter(([, p]) => !p.optional && (p.type in ZERO || p.type === 'list')).map(([k, p]) => [k, p.type === 'list' ? [] : ZERO[p.type]]));
@@ -287,7 +289,7 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
   NEST = { world, exprs };
   let state: Dict, c: Dict;
   if (factory) {
-    const base: Dict = { input, actor };
+    const base: Dict = { input, actor, now: NOW };
     for (const [name, r] of Object.entries<any>(cmd.relations ?? {})) {
       if (!mentions(exprs, name)) continue;
       if (r.optional && input[r.param] == null) continue;   // необязательный @ref без параметра — связи нет
@@ -312,7 +314,7 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
       if (mentions(exprs, name))
         for (const rid of relIds(r, state, input))
           if (!world[r.aggregate]?.[rid]) return { error: r.param ? 'NotFound' : `в given нет ${r.aggregate} ${rid} (нужен связи «${name}»)` };
-    c = { ...ctx(agg, state, world, cmd, input), input, actor };
+    c = { ...ctx(agg, state, world, cmd, input), input, actor, now: NOW };
     // @hasMany — агрегаты, которые ссылаются на этот: из given, по порядку id (как в Go), по состоянию до команды
     for (const [hn, h] of Object.entries(agg.hasMany ?? {}))
       if (mentions(exprs, hn))
@@ -487,7 +489,7 @@ function runQuery(world: World, type: string, view: string, args: Dict, actor: D
 function runQuery0(world: World, type: string, view: string, args: Dict, actor: Dict): { error: string } | { ids: string[]; items?: Dict[] } {
   const agg = ir.aggregates[type], v = agg.views![view];
   const input = { ...zeroParams(v.params), ...normalized(v.params, args) };
-  const base: Dict = { input, actor };
+  const base: Dict = { input, actor, now: NOW };
   // связи параметров — только те, на которые ссылаются проверки (как в Go: загружаются только тогда)
   const gexprs = (v.guards ?? []).map(g => g.expr).join(' ');
   NEST = { world, exprs: gexprs };
@@ -650,6 +652,7 @@ for (const sc of file.scenarios) {
 
 function checkScenario(sc: any, file: any) {
   NUMSEQ = new Map();
+  NOW = (sc.when ?? sc.query)?.at ?? DEFAULT_AT;
   for (const e of IDS.get(sc.id)?.errors ?? []) fail(sc.id, e);
   if (!file.sections[sc.section]) fail(sc.id, `нет раздела «${sc.section}»`);
   if ('error' in sc.then && !(ir as any).errors.includes(sc.then.error) && !BUILTIN_ERRORS.includes(sc.then.error))

@@ -50,6 +50,7 @@ export function sqlFilter(expr: string | undefined, aggName: string, ir: any, ta
       if (!p || p.optional) return;
       const P = n.args[1][0].toUpperCase() + n.args[1].slice(1).replace(/Id$/, 'ID');
       const go = p.type === 'plainDate' ? (c.kind === 'date' ? `date(in.${P})` : undefined)
+        : p.type === 'utcDateTime' ? (c.kind === 'timestamptz' ? `specrt.MomentTime(in.${P})` : undefined)
         : p.type === 'enum' ? (c.enum === p.enum ? `string(in.${P})` : undefined)
         : p.type === 'int' ? (c.kind === 'bigint' ? `in.${P}` : undefined)
         : p.type === 'boolean' ? (c.kind === 'boolean' ? `in.${P}` : undefined)
@@ -102,7 +103,7 @@ export function sqlFilter(expr: string | undefined, aggName: string, ir: any, ta
         if (!col(l)) { [l, r] = [r, l]; op = FLIP[op]; }
         const lc = col(l);
         if (!lc) return;
-        if (!['==', '!='].includes(op) && lc.kind !== 'bigint' && lc.kind !== 'date') return;
+        if (!['==', '!='].includes(op) && lc.kind !== 'bigint' && lc.kind !== 'date' && lc.kind !== 'timestamptz') return;
         const v = value(r, lc, args);
         return v && `${lc.name} ${OPS[op]} ${v}`;
       }

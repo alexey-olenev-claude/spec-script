@@ -3,11 +3,11 @@
 //   go/tests/zz_*_test.go     — тесты из сценариев
 // Запуск: node src/emit-go.ts   (после npm run ir)
 
-import { MOD, ir, DRY, HEADER, RT, ALLOWED, ROUTES, NOTIFY, JOURNAL, NUMBERS, RET, LOAD, guarded, loadersGo, lower, plural, q, bq, enumConst, cg, needsHook, boolExpr, goType, structFields, files, aggs, backFields } from './go-ctx.ts';
+import { MOD, ir, DRY, HEADER, RT, ALLOWED, ROUTES, NOTIFY, JOURNAL, NUMBERS, USES_NOW, USES_TIME, NOW_SCOPE, usesNow, RET, LOAD, guarded, loadersGo, lower, plural, q, bq, enumConst, cg, needsHook, boolExpr, goType, structFields, files, aggs, backFields } from './go-ctx.ts';
 import { branchesOf, eachesOf, type Dict } from './lib.ts';
 import { pascal, goName, calScope, usesCalendar, relsOf, relOrMany, relScope, readScope, mentions, allOf, type Scope } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
-import { RUNTIME, goPath } from './rel.ts';
+import { RUNTIME, goPath, projectOf } from './rel.ts';
 import { allowedPlan, SYSTEM } from './http.ts';
 import { writeTemplates } from './templates.ts';
 import { writeFileSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
@@ -112,7 +112,10 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
     s += `}\n\n`;
   }
   s += `type Effects struct {\n${fxAggs.map(n => `\t${n} ${n}Effects`).join('\n')}\n}\n\n`;
-  s += `type Service struct {\n\tuow UnitOfWork\n\tids ${RT}.IDs\n\tfx  Effects\n}\n\n`;
+  s += `type Service struct {\n\tuow UnitOfWork\n\tids ${RT}.IDs\n\tfx  Effects\n${USES_NOW ? '\tclock func() time.Time // время команды (now); nil — системные часы\n' : ''}}\n\n`;
+  if (USES_TIME) s += `// TimeZone — пояс проекта (profile.yaml: project.timezone): date(момент), endOfDay(дата).\nconst TimeZone = ${q(projectOf().timezone)}\n\n`;
+  if (USES_NOW) s += `// SetClock — часы сервиса (тесты из сценариев: when.at).\nfunc (s *Service) SetClock(f func() time.Time) { s.clock = f }\n\n` +
+    `// now — время команды: момент строкой домена (UTC, до секунды).\nfunc (s *Service) now() string {\n\tif s.clock != nil {\n\t\treturn ${RT}.Moment(s.clock())\n\t}\n\treturn ${RT}.Moment(time.Now())\n}\n\n`;
   s += `func NewService(uow UnitOfWork, ids ${RT}.IDs, fx Effects) *Service {\n\treturn &Service{uow: uow, ids: ids, fx: fx}\n}\n`;
   for (const [n] of aggs)
     s += `\n// Get${n} читает агрегат (для API).\nfunc (s *Service) Get${n}(ctx context.Context, id string) (*${n}, error) {\n\tvar x *${n}\n\terr := s.uow.Do(ctx, func(st Store) error {\n\t\tvar err error\n\t\tx, err = st.${plural(n)}().Get(ctx, id)\n\t\treturn err\n\t})\n\treturn x, err\n}\n`;
@@ -217,6 +220,7 @@ for (const [name, a] of aggs) {
     cg.takeNeeds();
     const cmdStart = s.length;
     s += `func (s *Service) ${goName(lower(cn))}(ctx context.Context, st Store, actor Actor, ${F ? '' : `x *${name}, `}in ${cn}Input) (${RET}) {\n${LOAD}`;
+    if (usesNow(c)) s += `\tnow := s.now() // время команды\n`;
     s += `\tif !${RT}.OneOf(actor.Role, ${c.actors.map((x: string) => `Role${x}`).join(', ')}) {\n\t\treturn nil, ${RT}.ErrActorNotAllowed\n\t}\n`;
 
     s += normalizeParams(c.params, '\t');
@@ -253,7 +257,7 @@ for (const [name, a] of aggs) {
       ...branchesOf(c).flatMap((b: any) => (b.invokes ?? []).flatMap((i: any) => [i.relation + '.', i.when ?? '', ...Object.values(i.args ?? {})])),
       ...branchesOf(c).flatMap((b: any) => eachesOf(b).flatMap(e => [...Object.values(e.args ?? {}), e.when ?? '']))].filter(Boolean).join(' ');
     // фабрика: self нет (агрегат создаётся), связи — по параметрам; creates видит self — новый агрегат после set
-    const scope: Scope = { ...(F ? {} : selfScope), input: { go: 'in', type: { k: 'model', name: `${cn}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } }, ...(calUse ? calScope(ir) : {}) };
+    const scope: Scope = { ...(F ? {} : selfScope), input: { go: 'in', type: { k: 'model', name: `${cn}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } }, ...(calUse ? calScope(ir) : {}), ...NOW_SCOPE };
     const rscope = F ? relScope({}, '', c) : relScope(a, name, c);
     for (const [rn, r] of Object.entries(F ? c.relations ?? {} : relsOf(a, c)) as [string, any][]) {
       if (!rscope[rn] || !mentions(exprs, rn)) continue;
@@ -494,7 +498,7 @@ for (const [name, a] of aggs) {
     const calUse = usesCalendar(JSON.stringify(v));
     cg.takeNeeds();
     const viewStart = s.length;
-    s += `func (s *Service) ${vn}(ctx context.Context, actor Actor, in ${vn}Input) ([]${R}, error) {\n\tvar res []${R}\n\terr := s.uow.Do(ctx, func(st Store) ${RET} {\n${LOAD}`;
+    s += `func (s *Service) ${vn}(ctx context.Context, actor Actor, in ${vn}Input) ([]${R}, error) {\n${usesNow(v) ? '\tnow := s.now() // время запроса\n' : ''}\tvar res []${R}\n\terr := s.uow.Do(ctx, func(st Store) ${RET} {\n${LOAD}`;
     s += `\t\tif !${RT}.OneOf(actor.Role, ${v.actors.map((x: string) => `Role${x}`).join(', ')}) {\n\t\t\treturn ${RT}.ErrActorNotAllowed\n\t\t}\n`;
     s += normalizeParams(v.params, '\t\t');
     for (const [pn, pd] of Object.entries<any>(v.params)) {
@@ -502,7 +506,7 @@ for (const [name, a] of aggs) {
       const val = pd.optional ? `*in.${pascal(pn)}` : `in.${pascal(pn)}`;
       s += `\t\tif !(${pd.optional ? `in.${pascal(pn)} == nil || ` : ''}${RT}.OneOf(${val}, ${pd.values.map((m: string) => enumConst(pd.enum, m)).join(', ')})) {\n\t\t\treturn ${RT}.ErrInvalidInput\n\t\t}\n`;
     }
-    const base: Scope = { input: { go: 'in', type: { k: 'model', name: `${vn}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } }, ...(calUse ? calScope(ir) : {}) };
+    const base: Scope = { input: { go: 'in', type: { k: 'model', name: `${vn}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } }, ...(calUse ? calScope(ir) : {}), ...NOW_SCOPE };
     // связи параметров — для проверок (только те, на которые они ссылаются)
     const gexprs = (v.guards ?? []).map((g: any) => g.expr).join(' ');
     const gscope: Scope = { ...base };

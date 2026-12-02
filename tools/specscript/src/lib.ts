@@ -194,6 +194,7 @@ function wrongPrefix(n: IdNotation, v: unknown, want: string | undefined, where:
 // образцы модели (@sample, @sampleFor): проверка префиксов и перевод записи — при записи IR
 export function resolveSampleIds(ir: IR, profile: any = loadProfile()): string[] {
   const n = idNotation(ir, profile), errors: string[] = [];
+  for (const a of Object.values<any>(ir.aggregates)) for (const st of Object.keys(a.examples ?? {})) a.examples[st] = momentsOf(ir, a.fields, a.examples[st]);
   if (!n.re) return errors;
   const walk = idWalker(ir, plain, (_n, v, type, c) => wrongPrefix(n, v, type, c.where, errors));
   for (const [t, a] of Object.entries<any>(ir.aggregates)) for (const [st, ex] of Object.entries<any>(a.examples ?? {})) {
@@ -207,6 +208,7 @@ export function resolveSampleIds(ir: IR, profile: any = loadProfile()): string[]
 export type ScenarioIds = { errors: string[]; legend: Map<string, Set<string>> };
 export function resolveScenarioIds(ir: IR, file: ScenarioFile, profile: any = loadProfile()): Map<string, ScenarioIds> {
   const n = idNotation(ir, profile), out = new Map<string, ScenarioIds>();
+  for (const sc of file.scenarios as any[]) resolveMoments(ir, sc);
   if (!n.re) return out;
   let cur: ScenarioIds = { errors: [], legend: new Map() };
   const note = (v: unknown) => {
@@ -224,6 +226,19 @@ export function resolveScenarioIds(ir: IR, file: ScenarioFile, profile: any = lo
     for (const k of ['given', 'when', 'query', 'read', 'then']) if (sc[k]) sc[k] = resolveIdText(n, sc[k]);
   });
   return out;
+}
+// моменты сценария — к строке домена: given, параметры, then, события, when.at / query.at
+function resolveMoments(ir: IR, sc: any) {
+  const A = (t: string): any => (ir.aggregates as any)[t];
+  for (const [t, list] of Object.entries<any>(sc.given ?? {})) if (A(t)) sc.given[t] = list.map((d: any) => momentsOf(ir, A(t).fields, d));
+  const op = sc.when ?? sc.query, name = sc.when?.command ?? sc.query?.view;
+  const owner = name && Object.keys(ir.aggregates).find(a => (sc.when ? A(a).commands : A(a).views)?.[name]);
+  if (owner) op.args = momentsOf(ir, (sc.when ? A(owner).commands : A(owner).views)[name].params, op.args);
+  if (op?.at !== undefined) op.at = momentOf(op.at);
+  const th = sc.then ?? {};
+  for (const [t, list] of Object.entries<any>(th.states ?? {})) if (A(t)) th.states[t] = list.map((d: any) => momentsOf(ir, A(t).fields, d));
+  for (const c of th.created ?? []) if (A(c.type)) c.data = momentsOf(ir, A(c.type).fields, c.data);
+  for (const e of th.events ?? []) if (e.data) e.data = momentsOf(ir, (ir as any).events?.[e.name], e.data);
 }
 // Сообщение об ошибке — с id так, как они записаны в сценарии: UUID заменяется записью (она одна),
 // к числу — подпись в скобках (за "1" могут стоять и unit_1, и task_1).
@@ -278,7 +293,8 @@ export function createdIdOf(ir: IR, sc: CommandScenario, type: string, crType: s
 // ---------- сценарии ----------
 
 // as — кто именно выполняет (actor.id в CEL); нет — пусто. on — id агрегата, если в given их несколько (иначе первый).
-export type When = { command: string; args: Dict; actor: string; as?: string; on?: string };
+// at — время команды (now): момент RFC 3339; нет — DEFAULT_AT
+export type When = { command: string; args: Dict; actor: string; as?: string; on?: string; at?: string };
 export type Then =
   | { error: string }
   | { states: Record<string, Dict[]>; created: { type: string; data: Dict }[]; events: EventExpect[];
@@ -321,7 +337,8 @@ export function parseWhen(o: Dict, id: string): When {
   const keys = Object.keys(typed(o));
   if (keys.length !== 1) throw new Error(`${id}: в when должна быть ровно одна команда, найдено: [${keys}]`);
   if (!o.by) throw new Error(`${id}: в when нет «by»`);
-  return { command: keys[0], args: o[keys[0]] ?? {}, actor: o.by, ...(o.as !== undefined ? { as: String(o.as) } : {}), ...(o.on !== undefined ? { on: String(o.on) } : {}) };
+  return { command: keys[0], args: o[keys[0]] ?? {}, actor: o.by, ...(o.as !== undefined ? { as: String(o.as) } : {}), ...(o.on !== undefined ? { on: String(o.on) } : {}),
+    ...(o.at !== undefined ? { at: String(o.at instanceof Date ? o.at.toISOString() : o.at) } : {}) };
 }
 
 export function parseThen(o: Dict, id: string): Then {
@@ -344,7 +361,8 @@ export function parseQuery(o: Dict, id: string): Query {
   const keys = Object.keys(typed(o));
   if (keys.length !== 1) throw new Error(`${id}: в query должно быть ровно одно представление, найдено: [${keys}]`);
   if (!o.by) throw new Error(`${id}: в query нет «by»`);
-  return { view: keys[0], args: o[keys[0]] ?? {}, actor: o.by, ...(o.as !== undefined ? { as: String(o.as) } : {}) };
+  return { view: keys[0], args: o[keys[0]] ?? {}, actor: o.by, ...(o.as !== undefined ? { as: String(o.as) } : {}),
+    ...(o.at !== undefined ? { at: String(o.at instanceof Date ? o.at.toISOString() : o.at) } : {}) };
 }
 
 export function parseQueryThen(o: Dict, id: string): QueryThen {
@@ -402,6 +420,38 @@ const reCache = new Map<string, RegExp>();
 // нормализация параметра (@trim, @lowerAscii) — те же функции, что trim()/lowerAscii() в CEL
 export const NORMALIZE: Record<string, (x: string) => string> = {
   trim: x => x.replace(trimRe, ''), lowerAscii: x => x.replace(/[A-Z]/g, c => c.toLowerCase()) };
+// ---------- момент (utcDateTime): строка в UTC до секунды — как specrt.Moment в Go ----------
+// Момент сценария: RFC 3339 с поясом; без пояса или не момент — как есть (сравнение покажет расхождение).
+export const momentOf = (s: unknown): unknown => {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(s)) return s;
+  const ms = Date.parse(s);
+  return isNaN(ms) ? s : new Date(Math.floor(ms / 1000) * 1000).toISOString().replace('.000Z', 'Z');
+};
+// пояс проекта (profile.yaml: project.timezone)
+let TZ: string | undefined;
+const tz = () => (TZ ??= loadProfile()?.project?.timezone ?? 'UTC');
+const zoneParts = (zone: string, ms: number) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: zone, hourCycle: 'h23',
+  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(ms)).map(p => [p.type, p.value]));
+const zoneOffset = (zone: string, ms: number) => { const p = zoneParts(zone, ms); return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000; };
+// date(m) — дата момента в поясе проекта; endOfDay(d) — 23:59:59 дня d в поясе проекта (как specrt.DateOf, specrt.EndOfDay)
+export const dateOf = (m: string, zone = tz()) => { const p = zoneParts(zone, Date.parse(m)); return `${p.year}-${p.month}-${p.day}`; };
+export const endOfDay = (d: string, zone = tz()) => {
+  const local = Date.parse(`${d}T23:59:59Z`);
+  let ms = local - zoneOffset(zone, local);
+  ms = local - zoneOffset(zone, ms);
+  return momentOf(new Date(ms).toISOString()) as string;
+};
+// время сценария без when.at — одно для всех (команда с now пишет его)
+export const DEFAULT_AT = momentOf('2026-01-01T09:00:00+03:00') as string;
+// значения полей-моментов (и списков, и во вложенных структурах) — к строке домена
+export function momentsOf(ir: IR, fields: Record<string, any> | undefined, data: any): any {
+  if (!fields || !data || typeof data !== 'object' || Array.isArray(data)) return data;
+  const conv = (f: any, v: any): any => f?.type === 'utcDateTime' ? momentOf(v)
+    : f?.type === 'list' && Array.isArray(v) ? v.map(x => conv(f.of, x))
+    : f?.type === 'model' ? momentsOf(ir, (ir as any).types?.[f.model], v) : v;
+  return Object.fromEntries(Object.entries(data).map(([k, v]) => [k, conv(fields[k], v)]));
+}
+
 // литералы словаря — структуры проекций (поля разных типов): без требования однородности
 const env = new Environment({ unlistedVariablesAreDyn: true, homogeneousAggregateLiterals: false })
   .registerFunction('addDays(string, int): string', (d: string, n: bigint) => {
@@ -411,6 +461,8 @@ const env = new Environment({ unlistedVariablesAreDyn: true, homogeneousAggregat
     return t.toISOString().slice(0, 10);
   })
   .registerFunction('sum(list<dyn>): int', (l: bigint[]) => l.reduce((a, b) => a + b, 0n))
+  .registerFunction('date(string): string', (m: string) => dateOf(m))
+  .registerFunction('endOfDay(string): string', (d: string) => endOfDay(d))
   .registerFunction('string.specTrim(): string', (x: string) => x.replace(trimRe, ''))
   .registerFunction('string.specLowerAscii(): string', (x: string) => x.replace(/[A-Z]/g, c => c.toLowerCase()))
   .registerFunction('string.specMatches(string): bool', (x: string, re: string) => {

@@ -142,7 +142,7 @@ export function readScope(agg: any, aggName: string): Scope {
 }
 
 export type T =
-  | { k: 'int' } | { k: 'string'; date?: true } | { k: 'bool' }
+  | { k: 'int' } | { k: 'string'; date?: true; ts?: true } | { k: 'bool' }   // date — дата ГГГГ-ММ-ДД, ts — момент (UTC до секунды)
   | { k: 'enum'; name: string }
   | { k: 'list'; of: T }
   | { k: 'model'; name: string }
@@ -168,6 +168,7 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
     switch (f.type) {
       case 'string': t = STR; break;
       case 'plainDate': t = { k: 'string', date: true }; break;   // дата ГГГГ-ММ-ДД: сравнивается как строка
+      case 'utcDateTime': t = { k: 'string', ts: true }; break;   // момент 2026-11-03T07:00:00Z: сравнивается как строка
       case 'int': t = INT; break;
       case 'boolean': t = BOOL; break;
       case 'enum': t = { k: 'enum', name: f.enum }; break;
@@ -254,6 +255,8 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
 
     // литерал строки рядом с enum — это значение enum (проверяем, что оно существует)
     function literalAs(v: any, want: T): string {
+      if (want.k === 'string' && (want as any).ts && typeof v.args === 'string' && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(v.args))
+        fail(`момент «${v.args}» — в виде 2026-11-03T07:00:00Z (UTC, до секунды)`);
       if (want.k === 'enum' && typeof v.args === 'string') {
         if (!ir.enums[want.name].includes(v.args)) fail(`«${v.args}» — не значение ${want.name} (${ir.enums[want.name].join(', ')})`);
         return goEnum(ir, want.name) + v.args;
@@ -269,6 +272,7 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
       const x = a ?? go(l), y = b ?? go(r);
       if (x.type.k === 'ptr' || y.type.k === 'ptr') fail(`сравнение необязательного значения: сначала has()`);
       if (!same(x.type, y.type)) fail(`нельзя сравнить ${show(x.type)} и ${show(y.type)}`);
+      if (!!(x.type as any).ts !== !!(y.type as any).ts && ((x.type as any).date || (y.type as any).date)) fail(`момент сравнивается с датой через date(момент) — в поясе проекта`);
       if (op !== '==' && op !== '!=' && x.type.k !== 'int' && x.type.k !== 'string') fail(`${op} не определён для ${show(x.type)}`);
       return { code: `${wrap(x)} ${op} ${wrap(y)}`, type: BOOL, binary: true };
     }
@@ -422,6 +426,14 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
             if (x.type.k === 'ptr') return { code: `${x.code} != nil`, type: BOOL, binary: true };
             if (x.type.k === 'list') return { code: `len(${x.code}) > 0`, type: BOOL, binary: true };
             return fail(`has() для обязательного поля — всегда true`);
+          }
+          if (name === 'date' || name === 'endOfDay') {
+            // date(момент) — дата в поясе проекта; endOfDay(дата) — момент 23:59:59 в поясе проекта (сроки: endOfDay(addWorkDays(…)))
+            if (args.length !== 1) fail(`${name}(${name === 'date' ? 'момент' : 'дата'})`);
+            const d = go(args[0]);
+            if (name === 'date' && !(d.type.k === 'string' && (d.type as any).ts)) fail(`date: аргумент — момент (utcDateTime или now), получено ${show(d.type)}`);
+            if (name === 'endOfDay' && !(d.type.k === 'string' && (d.type as any).date)) fail(`endOfDay: аргумент — дата (plainDate), получено ${show(d.type)}`);
+            return name === 'date' ? { code: `specrt.DateOf(${d.code}, TimeZone)`, type: { k: 'string', date: true } } : { code: `specrt.EndOfDay(${d.code}, TimeZone)`, type: { k: 'string', ts: true } as T };
           }
           if (name === 'addDays') {
             // addDays(дата, n) — дата на n дней позже (n < 0 — раньше), по календарю, без часовых поясов

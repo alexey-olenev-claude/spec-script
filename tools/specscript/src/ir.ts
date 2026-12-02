@@ -177,6 +177,20 @@ export function buildIR(program: Program, source = 'tsp') {
     if (has('noDelete', m) || dict) agg.noDelete = true;
     if (dict) agg.dictionary = { table: dict.table };
     if (has('externalId', m)) agg.externalId = true;
+    // ключ: @idKey (общий вид) или @ownKey / @externalId (его частные случаи)
+    const keyDec = get('idKey', m), keyNode = decNode(m, 'idKey');
+    if (keyDec) {
+      const extra = Object.keys(keyDec).filter(k => !['kind', 'column', 'surrogate'].includes(k));
+      if (extra.length) report(`${m.name}: @idKey — нет настроек ${extra.join(', ')} (есть column, surrogate)`, keyNode);
+      else if (dict) report(`${m.name}: @idKey у справочника не нужен — его ключ — code`, keyNode);
+      else if (get('ownKey', m) || has('externalId', m)) report(`${m.name}: @idKey вместе с @ownKey / @externalId — ключ задаётся одним из них`, keyNode);
+      else if (keyDec.column !== undefined && (typeof keyDec.column !== 'string' || !/^[a-z][a-z0-9_]*$/.test(keyDec.column))) report(`${m.name}: @idKey — column: имя колонки, латиница в нижнем регистре, цифры и _`, keyNode);
+      else if (keyDec.surrogate !== undefined && typeof keyDec.surrogate !== 'boolean') report(`${m.name}: @idKey — surrogate: true или false`, keyNode);
+      else if (keyDec.surrogate && keyDec.kind === 'number') report(`${m.name}: @idKey("number", surrogate) — число и так ключ; суррогат нужен строке или UUID`, keyNode);
+      else if (keyDec.surrogate && keyDec.kind === 'uuid') { if (keyDec.column) report(`${m.name}: @idKey("uuid", surrogate) — колонка UUID — external_uuid, column не задаётся`, keyNode); else agg.externalId = true; }
+      else if (keyDec.surrogate && (!keyDec.column || keyDec.column === 'id')) report(`${m.name}: @idKey("text", surrogate) — column: колонка id домена (например employee_id): id — суррогатный ключ`, keyNode);
+      else agg.key = { kind: keyDec.kind, column: keyDec.column ?? 'id', ...(keyDec.surrogate ? { surrogate: true } : {}) };
+    }
     // свой ключ: id задаёт модель (@ownKey; у справочника — code)
     const ownKey = get('ownKey', m);
     if (ownKey && dict) report(`${m.name}: @ownKey у справочника не нужен — его ключ — code`, decNode(m, 'ownKey'));

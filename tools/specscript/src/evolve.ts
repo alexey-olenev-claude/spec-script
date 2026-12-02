@@ -11,7 +11,7 @@
 
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
-import { loadProfile, type Column, type Rel, type Table, goPath } from './rel.ts';
+import { loadProfile, upgradeRel, keyOf, type Column, type Rel, type Table, goPath } from './rel.ts';
 import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff, notificationsDDL, notificationClassDDL, notesTable, notesObjects } from './ddl.ts';
 
 export type Decisions = {
@@ -62,12 +62,13 @@ function constraints(rel: Rel): { checks: Named; fks: Named; indexes: Named; uni
     }
     for (const ix of t.indexes) indexes.set(indexName(t.name, ix), { table: t.name, def: ix.join(',') });
     for (const u of t.unique ?? []) uniques.set(uniqueName(t.name, u.columns), { table: t.name, def: u.columns.join(',') });
-    if (t.key === 'uuid') uniques.set(uniqueName(t.name, ['external_uuid']), { table: t.name, def: 'external_uuid' });
+    if (t.role === 'root' && keyOf(t).surrogate) uniques.set(uniqueName(t.name, [keyOf(t).column]), { table: t.name, def: keyOf(t).column });
   }
   return { checks, fks, indexes, uniques };
 }
 
-export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; problems: string[] } {
+export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[]; problems: string[] } {
+  const old = upgradeRel(old0), cur = upgradeRel(cur0);   // снимок прежних версий — к нынешнему описанию ключа
   const problems: string[] = [];
   const used = new Set<string>();   // решения, которые пригодились: лишние — ошибка (опечатка в ключе)
   const want = (kind: keyof Decisions, key: string) => {
@@ -90,6 +91,12 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
   // naming.uniqueIndex — только у частичной уникальности (@uniqueBy с условием): она пересоздаётся под новым именем сама
   const noUI = (n: any) => { const { uniqueIndex: _, ...rest } = n ?? {}; return rest; };
   if (!same(noUI(old.naming), noUI(cur.naming))) problems.push('шаблоны имён (profile: storage.naming) изменились: ограничения и индексы переименовать нечем — данных нет → recreate: true');
+  // ключ отдельного агрегата сменил вид (@key): меняются его первичный ключ и все ссылки на него
+  for (const t of cur.tables.filter(x => x.role === 'root')) {
+    const ot = old.tables.find(x => x.role === 'root' && x.aggregate === t.aggregate);
+    if (ot && (old.keys ?? '') === (cur.keys ?? '') && JSON.stringify(keyOf(ot)) !== JSON.stringify(keyOf(t)))
+      return { sql: [], problems: [`ключ ${t.aggregate} изменился (${keyOf(ot).sql}${keyOf(ot).surrogate ? ' + суррогат' : ''} → ${keyOf(t).sql}${keyOf(t).surrogate ? ' + суррогат' : ''}): первичный ключ и ссылки на него пересоздаются. Данных нет → recreate: true; данные есть — перенос вручную`] };
+  }
   // тип ключей: меняются все первичные и внешние ключи — по колонкам не спрашиваем
   if ((old.keys ?? '') !== (cur.keys ?? '')) return { sql: [], problems: ['тип ключей (profile: storage.keys) изменился: первичные и внешние ключи пересоздаются. Данных нет → recreate: true; данные есть — перенос вручную'] };
   if ((old.schema ?? '') !== (cur.schema ?? '')) problems.push(`схема БД (profile: storage.schema) изменилась: ${old.schema ?? 'public'} → ${cur.schema ?? 'public'} — таблицы остаются в прежней; данных нет → recreate: true`);
@@ -247,7 +254,7 @@ export function planSchema(old: Rel, cur: Rel, d: Decisions): { sql: string[]; p
   for (const [key, ot] of oldBy) if (!curBy.has(key) && movedTo(ot)) {
     const mt = movedTo(ot)!, m = mt.members!, val = qid(ot.columns[0].name), who = qid(m.memberColumn), rp = qid(`${mt.name}_id`);
     B.data.push(`-- ${key} -> ${mt.name} / ${m.roleTable} (роль ${m.fields[ot.field!]})\n` +
-      `INSERT INTO ${mt.name} (${mt.parentColumn}, ${who}) SELECT ${ot.parentColumn}, ${val} FROM ${ot.name} ON CONFLICT (${mt.parentColumn}, ${who}) DO NOTHING;\n` +
+      `INSERT INTO ${mt.name} (${mt.parentColumn}, ${who}) SELECT ${ot.parentColumn}, ${val} FROM ${ot.name} ON CONFLICT (${mt.parentColumn}, ${who}) DO NOTHING;\n` +   // список и членство — одного вида значения
       `INSERT INTO ${m.roleTable} (${rp}, ${qid(m.roleColumn)}${m.pos ? ', pos' : ''}) SELECT m.id, '${m.fields[ot.field!].replace(/'/g, "''")}'${m.pos ? ', l.pos' : ''} FROM ${ot.name} l` +
       ` JOIN ${mt.name} m ON m.${mt.parentColumn} = l.${ot.parentColumn} AND m.${who} = l.${val} ON CONFLICT DO NOTHING;`);
     B.removeTables.unshift(`DROP TABLE ${ot.name};`);
@@ -464,6 +471,7 @@ export function plan(): Plan & { first: boolean; same: boolean; decisions: Decis
     : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
   // описание API (info.description) — документация, не контракт
   const noDoc = (v: any) => v?.info ? { ...v, info: { ...v.info, description: undefined } } : v;
+  if (snap.rel) snap.rel = upgradeRel(snap.rel);
   const same = (['rel', 'openapi', 'events'] as const).every(k => JSON.stringify(canon(noDoc(snap[k]))) === JSON.stringify(canon(noDoc(cur[k]))));
   const schema = snap.rel && cur.rel ? planSchema(snap.rel, cur.rel, decisions) : { sql: [], problems: [] };
   const http = planApi(snap.openapi, cur.openapi), events = planEvents(snap.events, cur.events);

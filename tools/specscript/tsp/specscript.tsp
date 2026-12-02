@@ -95,6 +95,18 @@ extern dec unique(target: ModelProperty, error: Model);
 extern dec hasMany(target: Model, name: valueof string, aggregate: Model, field: valueof string);
 
 /**
+ * Ключ агрегата (@idKey; имя @key занято TypeSpec): какой id видит домен и что лежит первичным ключом в базе. В домене, API и событиях id — всегда строка.
+ *   @idKey("uuid")                                        — id uuid первичным ключом, UUIDv7 выдаёт код; ссылки на агрегат — uuid
+ *   @idKey("text", #{ column: "code" })                   — свой ключ-строка в колонке code, задаёт фабрика (= @ownKey("code"))
+ *   @idKey("number", #{ column: "year" })                 — свой ключ-число (= @ownKey("year", "number"))
+ *   @idKey("text", #{ column: "employee_id", surrogate: true }) — в базе id bigint identity и employee_id text UNIQUE;
+ *       id домена — employee_id (задаёт фабрика), ссылки на агрегат — *_id bigint с внешним ключом, перевод делает хранилище
+ *   @idKey("uuid", #{ surrogate: true })                  — UUIDv7 в external_uuid рядом с числовым ключом (= @externalId)
+ * Без @idKey — по storage.keys: строка от IDs проекта или число из базы.
+ */
+extern dec idKey(target: Model, kind: valueof "text" | "number" | "uuid", options?: valueof unknown);
+
+/**
  * Свой ключ: id агрегата задаёт модель (фабрика: @factory(#{ id: "input.code" })), а не база и не IDs.
  * @ownKey("code") — ключ-строка в колонке code; @ownKey("year", "number") — целое число в колонке year.
  * В домене, API и событиях id остаётся строкой. При storage.keys: bigint у такого агрегата нет автонумерации,

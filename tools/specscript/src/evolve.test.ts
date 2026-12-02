@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { planSchema, planApi, planEvents } from './evolve.ts';
-import type { Rel } from './rel.ts';
+import { upgradeRel, type Rel } from './rel.ts';
 
 // исходные данные — снимок выходов examples/billing
 const base: Rel = JSON.parse(readFileSync(new URL('testdata/model.rel.json', import.meta.url), 'utf8'));
@@ -346,4 +346,14 @@ test('списки -> членство: строки переносятся, п�
   fewer.tables.push(list('watcherIds', 'invoice_watcher'));
   problem(planSchema(withMembers, fewer, {}).problems, 'drop: [Invoice.members.watcherIds]');
   assert.ok(planSchema(withMembers, fewer, { drop: ['Invoice.members.watcherIds'] }).sql.some(s => s.includes("DELETE FROM member_role WHERE role_code = 'Watcher'")));
+});
+
+test('ключ агрегата: снимок прежних версий читается без миграции; смена ключа одного агрегата — пересоздание', () => {
+  const legacy = change(r => { (r.tables[0] as any).key = 'uuid'; r.keys = 'bigint'; });
+  const now = change(r => { r.tables[0].id = { sql: 'uuid', column: 'external_uuid', surrogate: true, issued: 'code' }; r.keys = 'bigint'; });
+  assert.deepEqual(upgradeRel(legacy), upgradeRel(now));
+  assert.deepEqual(planSchema(legacy, now, {}).problems, []);
+  const uuidKey = change(r => { r.tables[0].id = { sql: 'uuid', column: 'id', issued: 'code' }; r.keys = 'bigint'; r.tables[0].columns.find(c => c.name === 'id')!.kind = 'uuid'; });
+  problem(planSchema(now, uuidKey, {}).problems, 'ключ Invoice изменился');
+  assert.ok(planSchema(now, uuidKey, { recreate: true }).sql.some(s => s.includes('id uuid PRIMARY KEY')));
 });

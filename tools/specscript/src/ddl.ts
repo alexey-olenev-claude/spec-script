@@ -2,7 +2,7 @@
 // Имена ограничений и индексов выводятся из таблицы и колонок — по ним миграции находят, что менять.
 
 import { createHash } from 'node:crypto';
-import type { Column, Table, Rel } from './rel.ts';
+import { keyOf, pkColumn, refSqlType, type Column, type Table, type Rel } from './rel.ts';
 
 // Зарезервированные слова Postgres (reserved, в том числе «can be function or type»): имя колонки — в кавычках.
 // Имя поля — бизнесовое («from», «order», «user» читаются естественно), поэтому не запрещается, а квотируется.
@@ -62,23 +62,26 @@ export const rootOf = (rel: Rel, t: Table) => rel.tables.find(r => r.role === 'r
 // ключ строки по внешнему идентификатору: ссылки на агрегат с @externalId хранятся числом. Нет такого агрегата — ошибка
 // (как нарушение внешнего ключа), а не пустая ссылка.
 export const keyFnName = (t: string) => sqlName(`${t}_key`);
-const keyFn = (t: string) => `CREATE OR REPLACE FUNCTION ${keyFnName(t)}(u uuid) RETURNS bigint LANGUAGE plpgsql STABLE AS $$\nDECLARE k bigint;\nBEGIN\n` +
-  `  IF u IS NULL THEN RETURN NULL; END IF;\n  SELECT id INTO k FROM ${t} WHERE external_uuid = u;\n` +
-  `  IF k IS NULL THEN RAISE EXCEPTION 'нет записи ${t} с external_uuid %', u USING ERRCODE = 'foreign_key_violation'; END IF;\n  RETURN k;\nEND\n$$;`;
+const keyFn = (t: Table) => { const k = keyOf(t);
+  return `CREATE OR REPLACE FUNCTION ${keyFnName(t.name)}(u ${k.sql}) RETURNS bigint LANGUAGE plpgsql STABLE AS $$\nDECLARE k bigint;\nBEGIN\n` +
+  `  IF u IS NULL THEN RETURN NULL; END IF;\n  SELECT id INTO k FROM ${t.name} WHERE ${k.column} = u;\n` +
+  `  IF k IS NULL THEN RAISE EXCEPTION 'нет записи ${t.name} с ${k.column} %', u USING ERRCODE = 'foreign_key_violation'; END IF;\n  RETURN k;\nEND\n$$;`; };
 
 // числовой ключ (storage.keys: bigint): значение — из последовательности таблицы
 const IDENTITY = (t: string) => `id bigint GENERATED ALWAYS AS IDENTITY${pkInline(t)}`;
 export function createTable(rel: Rel, t: Table): string {
   const lines: string[] = [];
   if (t.role === 'root') {
-    if (t.key === 'uuid') lines.push(IDENTITY(t.name));   // id агрегата — external_uuid, первичный ключ — рядом
-    for (const c of t.columns) lines.push(t.key === 'number' && !t.manualKey && c.name === 'id' ? IDENTITY(t.name) : colDDL(t.name, c, (!t.key || !!t.manualKey) && c.name === (t.pk ?? 'id')));
+    // суррогатный ключ: первичный — id bigint identity, колонка id домена — рядом (уникальная); иначе ключ — сама колонка id домена
+    const k = keyOf(t);
+    if (k.surrogate) lines.push(IDENTITY(t.name));
+    for (const c of t.columns) lines.push(!k.surrogate && c.name === k.column && k.issued === 'db' ? IDENTITY(t.name) : colDDL(t.name, c, !k.surrogate && c.name === k.column));
     lines.push(`${VERSION} bigint NOT NULL DEFAULT 0`);
     if (AUDIT) lines.push(...AUDIT_COLS);
   } else if (t.role === 'member') {
     // член агрегата: своя строка (на неё ссылаются роли), пара «агрегат + кто» не повторяется
     const root = rootOf(rel, t), who = t.columns[0].name;
-    lines.push(IDENTITY(t.name), `${t.parentColumn} ${root.key ? 'bigint' : 'text'} NOT NULL REFERENCES ${root.name}(${root.pk ?? 'id'}) ON DELETE CASCADE`);
+    lines.push(IDENTITY(t.name), `${t.parentColumn} ${refSqlType(root)} NOT NULL REFERENCES ${root.name}(${pkColumn(root)}) ON DELETE CASCADE`);
     for (const c of t.columns) lines.push(colDDL(t.name, c));
     if (AUDIT) lines.push(...AUDIT_COLS);
     lines.push(`CONSTRAINT ${uniqueName(t.name, [t.parentColumn!, who])} UNIQUE (${t.parentColumn}, ${qid(who)})`);
@@ -92,12 +95,12 @@ export function createTable(rel: Rel, t: Table): string {
     lines.push(`${pkName(t.name) === `${t.name}_pkey` ? '' : `CONSTRAINT ${pkName(t.name)} `}PRIMARY KEY (${t.parentColumn}, ${qid(t.columns[0].name)})`);
   } else {
     const root = rootOf(rel, t);
-    lines.push(`${t.parentColumn} ${root.key ? 'bigint' : 'text'} NOT NULL REFERENCES ${root.name}(${root.pk ?? 'id'}) ON DELETE CASCADE`, `pos integer NOT NULL`);
+    lines.push(`${t.parentColumn} ${refSqlType(root)} NOT NULL REFERENCES ${root.name}(${pkColumn(root)}) ON DELETE CASCADE`, `pos integer NOT NULL`);
     for (const c of t.columns) lines.push(colDDL(t.name, c));
     if (AUDIT) lines.push(...AUDIT_COLS);
     lines.push(`${pkName(t.name) === `${t.name}_pkey` ? '' : `CONSTRAINT ${pkName(t.name)} `}PRIMARY KEY (${t.parentColumn}, pos)`);
   }
-  return `CREATE TABLE ${t.name} (\n${lines.map(l => '  ' + l).join(',\n')}\n);` + commentsSQL(t).map(c => '\n' + c).join('') + (t.key === 'uuid' ? '\n' + keyFn(t.name) : '');
+  return `CREATE TABLE ${t.name} (\n${lines.map(l => '  ' + l).join(',\n')}\n);` + commentsSQL(t).map(c => '\n' + c).join('') + (t.role === 'root' && keyOf(t).surrogate ? '\n' + keyFn(t) : '');
 }
 
 // COMMENT ON TABLE / COLUMN (storage.comments): тексты — из @label и описаний модели, служебные колонки — стандартные
@@ -162,7 +165,7 @@ export function schemaSQL(rel: Rel): string {
   for (const t of rel.tables) {
     sql += createTable(rel, t) + '\n';
     for (const ix of t.indexes) sql += createIndex(t.name, ix) + '\n';
-    if (t.key === 'uuid') sql += createUnique(t.name, ['external_uuid']) + '\n';
+    if (t.role === 'root' && keyOf(t).surrogate) sql += createUnique(t.name, [keyOf(t).column]) + '\n';
     for (const u of t.unique ?? []) sql += createUnique(t.name, u.columns) + '\n';
     for (const x of t.extras ?? []) sql += x.create + '\n';
     for (const c of t.columns) if (c.references) fks.push(addFK(t.name, c));

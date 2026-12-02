@@ -39,14 +39,17 @@ export function mapExprs(a: any, f: (e: string) => string) {
     for (const g of c.guards ?? []) g.expr = f(g.expr);
     rec(c.set);
     if (typeof c.factory?.id === 'string') c.factory.id = f(c.factory.id);
-    for (const cr of [c.creates, ...(c.branches ?? []).map((b: any) => b.creates)]) if (typeof cr?.when === 'string') cr.when = f(cr.when);
-    if (c.creates) { rec(c.creates.set); if (typeof c.creates.id === 'string') c.creates.id = f(c.creates.id); }
+    // создаваемые: у команды и в ветках, один или списком
+    for (const cr of [c.creates, ...(c.branches ?? []).map((b: any) => b.creates)].flat().filter(Boolean)) {
+      if (typeof cr.when === 'string') cr.when = f(cr.when);
+      rec(cr.set);
+      if (typeof cr.id === 'string') cr.id = f(cr.id);
+    }
     for (const b of c.branches ?? []) {
       if (typeof b.when === 'string') b.when = f(b.when);
       rec(b.set);
       for (const inv of b.invokes ?? []) { rec(inv.args); if (typeof inv.when === 'string') inv.when = f(inv.when); }
       for (const e of !b.invokesEach ? [] : Array.isArray(b.invokesEach) ? b.invokesEach : [b.invokesEach]) { rec(e.args); if (typeof e.when === 'string') e.when = f(e.when); }
-      if (b.creates) { rec(b.creates.set); if (typeof b.creates.id === 'string') b.creates.id = f(b.creates.id); }
     }
   }
   for (const v of Object.values<any>(a.views ?? {})) {

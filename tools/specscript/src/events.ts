@@ -1,3 +1,4 @@
+import { createsOf } from './lib.ts';
 // Поля событий заполняются по имени — одно правило для проверок модели, симулятора и Go.
 //   <агрегат>Id (invoiceId у Invoice) — ID агрегата;
 //   иначе — одноимённое поле агрегата после команды, затем вычисляемое поле;
@@ -24,6 +25,6 @@ export function eventSource(ir: any, aggName: string, cmd: any, field: string): 
 export function branchEmissions(aggName: string, b: any): { event: string; about: string; created: boolean }[] {
   return [
     ...(b.emits ?? []).map((e: string) => ({ event: e, about: aggName, created: false })),
-    ...(b.creates?.emits ?? []).map((e: string) => ({ event: e, about: b.creates.aggregate, created: true })),
+    ...createsOf(b).flatMap(cr => (cr.emits ?? []).map((e: string) => ({ event: e, about: cr.aggregate, created: true }))),
   ];
 }

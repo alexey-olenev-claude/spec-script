@@ -1,6 +1,7 @@
 // Реляционная модель: выводится из доменной (IR) по правилам, профиль задаёт исключения.
 // Результат — отдельное представление (таблицы, колонки, ключи), из него генерируются SQL и маппинг.
 
+import { createsOf, branchesOf } from './lib.ts';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { snake, type SqlKind, type StorageTable } from './storage-ir.ts';
@@ -227,7 +228,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
   if (KEYS && ir.storage?.tables.length) problems.push('профиль: storage.keys: bigint вместе с явными таблицами (storage.tsp) пока не поддержан');
   if (KEYS) for (const [an, a] of Object.entries<any>(ir.aggregates)) if (!ownKey(an)) for (const [cn, c] of Object.entries<any>(a.commands)) {
     if (c.factory?.id) problems.push(`${an}.${cn}: @factory id — при storage.keys: bigint id задаёт база (или код — @externalId): уберите id (если вычисляемый id не давал создать второй такой же агрегат — замените его на @uniqueBy)`);
-    for (const b of c.branches ?? [{ creates: c.creates }]) if (b.creates?.id && !ownKey(b.creates.aggregate)) problems.push(`${an}.${cn}: creates.id — при storage.keys: bigint id задаёт база (или код — @externalId): уберите id (если вычисляемый id не давал создать второй такой же агрегат — замените его на @uniqueBy)`);
+    for (const cr of branchesOf(c).flatMap(createsOf)) if (cr.id && !ownKey(cr.aggregate)) problems.push(`${an}.${cn}: creates.id — при storage.keys: bigint id задаёт база (или код — @externalId): уберите id (если вычисляемый id не давал создать второй такой же агрегат — замените его на @uniqueBy)`);
   }
   if (st.refsForeignKeys !== undefined && typeof st.refsForeignKeys !== 'boolean') problems.push('профиль: storage.refsForeignKeys — true или false');
   if ((st as any).autoTargets !== undefined) problems.push(`профиль: storage.autoTargets убран (0.7) — участник объявляется в модели: @participant у агрегата${(st as any).autoTargets?.[0] ? ` ${(st as any).autoTargets[0]}` : ''}`);

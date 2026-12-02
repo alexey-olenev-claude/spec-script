@@ -417,6 +417,193 @@ func (s *Service) close_(ctx context.Context, st Store, actor Actor, x *Case, in
 	return out, nil
 }
 
+type EscalateInput struct {
+}
+
+// Escalate: Open →  | .
+func (s *Service) Escalate(ctx context.Context, actor Actor, id string, in EscalateInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
+		x, err := st.Cases().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.escalate(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Escalate", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.refused(ctx, actor, "Escalate", "Case", id, err)
+	}
+	return res, err
+}
+
+func (s *Service) escalate(ctx context.Context, st Store, actor Actor, x *Case, in EscalateInput) (*specrt.Outcome, error) {
+	now := s.now() // время команды
+	if !specrt.OneOf(actor.Role, RoleClerk) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case CaseStatusOpen:
+	default:
+		return nil, specrt.ErrNotDecided
+	}
+
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	switch {
+	case x.PreviousID != nil: // has(self.previousId)
+		n := &Task{Status: TaskStatusNew}
+		n.ID = s.ids.New("Task", x.ID)
+		n.CaseID = x.ID
+		n.Note = "эскалация"                                              // 'эскалация'
+		n.DueOn = specrt.EndOfDay(specrt.DateOf(now, TimeZone), TimeZone) // endOfDay(date(now))
+		if err := checkTask(n); err != nil {
+			return nil, err
+		}
+		created = append(created, func() error { return st.Tasks().Create(ctx, n) })
+		out.Created = append(out.Created, specrt.Ref{Aggregate: "Task", ID: n.ID})
+		n2 := &Link{Status: LinkStatusActive}
+		n2.ID = s.ids.New("Link", x.ID)
+		n2.ChildCaseID = x.ID             // self.id
+		n2.ParentCaseID = (*x.PreviousID) // self.previousId
+		if err := checkLink(n2); err != nil {
+			return nil, err
+		}
+		created = append(created, func() error { return st.Links().Create(ctx, n2) })
+		out.Created = append(out.Created, specrt.Ref{Aggregate: "Link", ID: n2.ID})
+		out.Events = append(out.Events, specrt.Event{Name: "TaskAdded", Aggregate: "Task", ID: n.ID, Data: TaskAdded{TaskID: n.ID, CaseID: n.CaseID, Note: n.Note}})
+	default:
+		n := &Task{Status: TaskStatusNew}
+		n.ID = s.ids.New("Task", x.ID)
+		n.CaseID = x.ID
+		n.Note = "эскалация"                                              // 'эскалация'
+		n.DueOn = specrt.EndOfDay(specrt.DateOf(now, TimeZone), TimeZone) // endOfDay(date(now))
+		if err := checkTask(n); err != nil {
+			return nil, err
+		}
+		created = append(created, func() error { return st.Tasks().Create(ctx, n) })
+		out.Created = append(out.Created, specrt.Ref{Aggregate: "Task", ID: n.ID})
+		out.Events = append(out.Events, specrt.Event{Name: "TaskAdded", Aggregate: "Task", ID: n.ID, Data: TaskAdded{TaskID: n.ID, CaseID: n.CaseID, Note: n.Note}})
+	}
+
+	if err := checkCase(x); err != nil {
+		return nil, err
+	}
+	if err := st.Cases().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+type SplitInput struct {
+}
+
+// Split: Open → .
+func (s *Service) Split(ctx context.Context, actor Actor, id string, in SplitInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
+		x, err := st.Cases().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.split(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Split", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.refused(ctx, actor, "Split", "Case", id, err)
+	}
+	return res, err
+}
+
+func (s *Service) split(ctx context.Context, st Store, actor Actor, x *Case, in SplitInput) (*specrt.Outcome, error) {
+	now := s.now() // время команды
+	if !specrt.OneOf(actor.Role, RoleClerk) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case CaseStatusOpen:
+	default:
+		return nil, specrt.ErrNotDecided
+	}
+
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	switch {
+	default:
+		doCreate2 := x.PreviousID != nil // создать Link, если has(self.previousId)
+		n := &Task{Status: TaskStatusNew}
+		n.ID = s.ids.New("Task", x.ID)
+		n.CaseID = x.ID
+		n.Note = "копия"                                                  // 'копия'
+		n.DueOn = specrt.EndOfDay(specrt.DateOf(now, TimeZone), TimeZone) // endOfDay(date(now))
+		if err := checkTask(n); err != nil {
+			return nil, err
+		}
+		created = append(created, func() error { return st.Tasks().Create(ctx, n) })
+		out.Created = append(out.Created, specrt.Ref{Aggregate: "Task", ID: n.ID})
+		if doCreate2 {
+			n2 := &Link{Status: LinkStatusActive}
+			n2.ID = s.ids.New("Link", x.ID)
+			n2.ChildCaseID = x.ID             // self.id
+			n2.ParentCaseID = (*x.PreviousID) // self.previousId
+			if err := checkLink(n2); err != nil {
+				return nil, err
+			}
+			created = append(created, func() error { return st.Links().Create(ctx, n2) })
+			out.Created = append(out.Created, specrt.Ref{Aggregate: "Link", ID: n2.ID})
+		}
+		out.Events = append(out.Events, specrt.Event{Name: "TaskAdded", Aggregate: "Task", ID: n.ID, Data: TaskAdded{TaskID: n.ID, CaseID: n.CaseID, Note: n.Note}})
+	}
+
+	if err := checkCase(x); err != nil {
+		return nil, err
+	}
+	if err := st.Cases().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 type ArchiveInput struct {
 }
 
@@ -812,6 +999,12 @@ func (s *Service) AllowedCase(ctx context.Context, actor Actor, xs ...*Case) ([]
 				if yes {
 					ok = append(ok, "Close")
 				}
+			}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
+				ok = append(ok, "Escalate")
+			}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
+				ok = append(ok, "Split")
 			}
 			// Archive: has(self.closedAt) && addDays(date(self.closedAt), 30) <= date(now)
 			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusClosed) && ((x.ClosedAt != nil) && (specrt.AddDays(specrt.DateOf((*x.ClosedAt), TimeZone), 30) <= specrt.DateOf(now, TimeZone))) {

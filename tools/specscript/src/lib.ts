@@ -21,6 +21,7 @@ export type Creates = {
   copy?: string[];                // поля, копируемые из исходного
   set?: Record<string, string>;   // поля, вычисляемые CEL-выражением
   emits?: string[];               // события о созданном агрегате
+  when?: string;                  // CEL: создать, только если истинно
 };
 
 // Ветка команды: первая ветка, чей `when` истинен (или без `when`), определяет результат.
@@ -31,7 +32,7 @@ export type Branch = {
   invokes?: { relation: string; command: string; args?: Record<string, string>; when?: string }[]; // вызовы команд связанных агрегатов по порядку, в той же транзакции
   invokesEach?: Each | Each[];                     // то же для каждого из @refs или @hasMany (в args и when — item); несколько — списком
   set?: Record<string, string>;                    // эффекты: поле self <- CEL (по состоянию до команды)
-  creates?: Creates;
+  creates?: Creates | Creates[];                   // создаваемые агрегаты; несколько — списком, по порядку
 };
 
 export type Command = {
@@ -82,6 +83,10 @@ export const eachesOf = (b: { invokesEach?: Each | Each[] } | undefined): Each[]
   !b?.invokesEach ? [] : Array.isArray(b.invokesEach) ? b.invokesEach : [b.invokesEach];
 
 // Простая команда — это команда с одной веткой.
+// Создаваемые веткой — списком (в IR один — объектом, несколько — массивом), по порядку записи.
+export const createsOf = (b: { creates?: Creates | Creates[] } | undefined): Creates[] =>
+  !b?.creates ? [] : Array.isArray(b.creates) ? b.creates : [b.creates];
+
 export const branchesOf = (cmd: Command): Branch[] =>
   cmd.branches ?? [{ to: cmd.to!, emits: cmd.emits ?? [], creates: cmd.creates, set: (cmd as any).set }];
 
@@ -91,7 +96,7 @@ export function agentParams(cmd: Command): string[] {
   const exprs = [
     ...(cmd.guards ?? []).map(g => g.expr),
     ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {}),
-      ...Object.values(b.creates?.set ?? {}), b.creates?.id ?? '', (b.creates as any)?.when ?? '', ...(b.invokes ?? []).flatMap(i => [i.relation + '.', (i as any).when ?? '', ...Object.values(i.args ?? {})]),
+      ...createsOf(b).flatMap(cr => [...Object.values(cr.set ?? {}), cr.id ?? '', cr.when ?? '']), ...(b.invokes ?? []).flatMap(i => [i.relation + '.', (i as any).when ?? '', ...Object.values(i.args ?? {})]),
       ...eachesOf(b).flatMap(e => [...Object.values(e.args ?? {}), e.when ?? '', e.relation + ' '])]),
     cmd.factory?.id ?? '',
   ].join(' ');
@@ -288,7 +293,7 @@ export function createdIdOf(ir: IR, sc: CommandScenario, type: string, crType: s
   const auto = (t: string, source: string) => (idKind(ir, t) === 'text' ? derivedId(t, source) : nextId(idKind(ir, t), givenIds(t)));
   const mainId: string = F ? (cmd.factory.id ? String(celValue(cmd.factory.id, ctx)) : auto(type, '')) : self!.id;
   if (F && crType === type) return mainId;
-  const def = branchesOf(cmd).map((b: any) => b.creates).find((x: any) => x?.aggregate === crType);
+  const def = branchesOf(cmd).flatMap(createsOf).find(x => x.aggregate === crType);
   if (!def?.id) return auto(crType, mainId);
   try { return String(celValue(def.id, { ...ctx, self: F ? { id: mainId } : self })); }
   catch { throw new Error(`id созданного ${crType} не вычислить по given (${def.id}) — укажите id в then.created`); }

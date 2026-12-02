@@ -4,7 +4,7 @@
 import { loadProfile, buildRel, stubPlan } from './rel.ts';
 import { readdirSync } from 'node:fs';
 import {
-  loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
+  loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, createsOf, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
   type Aggregate, type Dict, type Scenario, type QueryScenario, type ReadScenario,
   NORMALIZE, createdIdOf, eachesOf, idKinds, idLooksLike, derivedId, nextId, resolveScenarioIds, showIds, idPrefixes, idNumber, formatNumber, DEFAULT_AT, givenNumberSeq, type ScenarioIds, NoWorkCalendarError, setWorkCalendar,
 } from './lib.ts';
@@ -126,7 +126,7 @@ function reachable(agg: Aggregate): Set<string> {
   const name = Object.keys(ir.aggregates).find(n => ir.aggregates[n] === agg);
   const starts = [agg.initial, ...Object.values(agg.commands).filter(c => c.factory).flatMap(c => branchesOf(c).map(b => b.to!)),
     ...Object.values(ir.aggregates).flatMap(x => Object.values(x.commands)).flatMap(c => branchesOf(c))
-      .filter(b => b.creates?.aggregate === name).map(b => b.creates!.status)];
+      .flatMap(createsOf).filter(cr => cr.aggregate === name).map(cr => cr.status)];
   const seen = new Set(starts);
   const queue = [...seen];
   while (queue.length) {
@@ -260,7 +260,7 @@ function uniqueError(world: World, created: Created[]): string | undefined {
 // связи команды, на которые ссылаются её выражения
 function cmdExprs(cmd: any): string {
   return [...(cmd.guards ?? []).map((g: any) => g.expr),
-    ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {}), ...Object.values(b.creates?.set ?? {}), b.creates?.id ?? '', (b.creates as any)?.when ?? '',
+    ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {}), ...createsOf(b).flatMap(cr => [...Object.values(cr.set ?? {}), cr.id ?? '', cr.when ?? '']),
       ...(b.invokes ?? []).flatMap(i => [i.relation + '.', ...Object.values(i.args ?? {})]), ...eachesOf(b).flatMap(e => [...Object.values(e.args ?? {}), e.when ?? '', e.relation + ' '])])].join(' ');
 }
 
@@ -385,11 +385,11 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
   }
 
   // упрощение: аргументы команды с именами полей записываются в состояние (настоящие эффекты — позже)
-  if (!branch.creates || factory) for (const [k, v] of Object.entries(args)) if (agg.fields[k] && !(k in effects)) me[k] = v;
-  let made: Created | undefined;
-  // creates.when — по состоянию до команды; у фабрики — по новому агрегату после set (cc)
-  if (branch.creates && (!(branch.creates as any).when || celValue((branch.creates as any).when, cc))) {
-    const cr = branch.creates;
+  if (!createsOf(branch).length || factory) for (const [k, v] of Object.entries(args)) if (agg.fields[k] && !(k in effects)) me[k] = v;
+  const made: (Created & { emits: string[] })[] = [];
+  // создаваемые — по порядку записи; creates.when — по состоянию до команды, у фабрики — по новому агрегату после set (cc)
+  for (const cr of createsOf(branch)) {
+    if (cr.when && !celValue(cr.when, cc)) continue;
     const target = ir.aggregates[cr.aggregate];
     const copied = Object.fromEntries((cr.copy ?? []).map(k => [k, state[k]]));
     const nid = cr.id ? String(celValue(cr.id, cc)) : KINDS[cr.aggregate] === 'text' ? derivedId(cr.aggregate, state.id)
@@ -408,13 +408,14 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
     if (!factory) for (const [k, v] of Object.entries(args)) if (target.fields[k] && !(k in (cr.set ?? {}))) s[k] = v;
     if (cr.backlink) me[cr.backlink] = agg.fields[cr.backlink].type === 'list' ? [...(me[cr.backlink] as any[] ?? []), s.id] : s.id;
     if (next[cr.aggregate]?.[nid] || (cr.aggregate === type && nid === id)) return { error: 'AlreadyExists' };
-    made = { type: cr.aggregate, state: numbered(cr.aggregate, s) };
+    made.push({ type: cr.aggregate, state: numbered(cr.aggregate, s), emits: cr.emits ?? [] });
   }
   for (const e of branch.emits) events.push({ name: e, data: eventData(e, type, cmd, me, c.input) });
-  if (made) for (const e of branch.creates?.emits ?? []) events.push({ name: e, data: eventData(e, made.type, cmd, made.state, c.input) });
+  // события о созданных — после событий самого агрегата, по порядку создания
+  for (const m of made) for (const e of m.emits) events.push({ name: e, data: eventData(e, m.type, cmd, m.state, c.input) });
   // фабрика: новый агрегат — первый из созданных, а не изменённый
   if (factory) { delete next[type][id!]; created.unshift({ type, state: me }); }
-  if (made) created.push(made);
+  created.push(...made.map(({ type: t, state: st }) => ({ type: t, state: st })));
   const ue = uniqueError(next, created);
   if (ue) return { error: ue };
   return { world: next, created, events, branches, cells };
@@ -620,10 +621,10 @@ function formalFields(cmd: any, agg: Aggregate, args: Dict) {
   const created = new Set<string>(['id']);
   for (const b of branchesOf(cmd)) {
     Object.keys(b.set ?? {}).forEach(f => own.add(f));
-    if (b.creates) {
-      const t = ir.aggregates[b.creates.aggregate];
-      [t.stateField, b.creates.link, ...(b.creates.copy ?? []), ...Object.keys(b.creates.set ?? {}), ...Object.keys(args)].forEach(f => { if (f) created.add(f); });
-      if (b.creates.backlink) own.add(b.creates.backlink);
+    for (const cr of createsOf(b)) {
+      const t = ir.aggregates[cr.aggregate];
+      [t.stateField, cr.link, ...(cr.copy ?? []), ...Object.keys(cr.set ?? {}), ...Object.keys(args)].forEach(f => { if (f) created.add(f); });
+      if (cr.backlink) own.add(cr.backlink);
     }
     if (b.invokes || eachesOf(b).length) own.add('*related'); // связанные агрегаты меняются их собственными командами — формально
   }
@@ -875,8 +876,7 @@ for (const [aName, agg] of Object.entries(ir.aggregates))
     if (!asserted.size)
       warnings.push('ни один сценарий не проверяет, что команда меняет (кроме статуса)');
     for (const p of params) {
-      const isField = agg.fields[p] || (cmd.creates && ir.aggregates[cmd.creates.aggregate]?.fields[p])
-        || branchesOf(cmd).some(b => b.creates && ir.aggregates[b.creates.aggregate]?.fields[p]);
+      const isField = agg.fields[p] || branchesOf(cmd).flatMap(createsOf).some(cr => ir.aggregates[cr.aggregate]?.fields[p]);
       if (isField && !asserted.has(p)) warnings.push(`параметр «${p}» совпадает с полем, но ни один сценарий не проверяет его запись`);
       if (!isField && asserted.size) {
         // параметр не совпадает с полем — проверим, что хотя бы сценарий передаёт его
@@ -913,7 +913,7 @@ const remarks: string[] = [...earlyRemarks];
   for (const [an, a] of Object.entries<any>(ir.aggregates)) if (KINDS[an] !== 'text' && !a.key && (ir as any).workCalendar !== an)
     for (const [cn, c] of Object.entries<any>(a.commands)) if (c.factory?.id) remarks.push(`${an}.${cn}: @factory id — при числовых ключах id задаёт база: уберите id; если он не давал создать второй такой же агрегат — @uniqueBy`);
   for (const [an, a] of Object.entries<any>(ir.aggregates)) for (const [cn, c] of Object.entries<any>(a.commands))
-    for (const b of c.branches ?? [{ creates: c.creates }]) if (b.creates?.id && KINDS[b.creates.aggregate] !== 'text' && !(ir.aggregates[b.creates.aggregate] as any).key && (ir as any).workCalendar !== b.creates.aggregate)
+    for (const cr of branchesOf(c).flatMap(createsOf)) if (cr.id && KINDS[cr.aggregate] !== 'text' && !(ir.aggregates[cr.aggregate] as any).key && (ir as any).workCalendar !== cr.aggregate)
       remarks.push(`${an}.${cn}: creates.id — при числовых ключах id задаёт база: уберите id (ссылка на созданного — backlink); если он не давал создать второй такой же — @uniqueBy`);
 }
 // общий справочник: один код в нескольких enum назван по-разному — в таблице одно название

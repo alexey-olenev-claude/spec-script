@@ -7,7 +7,7 @@
 // Команда, создающая агрегат, отвечает 201 + Location созданного (если в этот раз он создан).
 
 import { plural, snake, type Profile } from './rel.ts';
-import { branchesOf, eachesOf } from './lib.ts';
+import { branchesOf, eachesOf, createsOf } from './lib.ts';
 import { mentions, ruleCall } from './cel-go.ts';
 
 export const SYSTEM = 'System';
@@ -47,7 +47,7 @@ function invokedCreates(ir: any, agg: string, cmd: string, seen = new Set<string
     const t = ({ ...(a.relations ?? {}), ...(c.relations ?? {}) }[inv.relation] ?? a.hasMany?.[inv.relation])?.aggregate, key = `${t}.${inv.command}`;
     if (!t || seen.has(key)) continue;
     seen.add(key);
-    for (const sb of branchesOf(ir.aggregates[t].commands[inv.command])) if (sb.creates) out.add(sb.creates.aggregate);
+    for (const sb of branchesOf(ir.aggregates[t].commands[inv.command])) for (const cr of createsOf(sb)) out.add(cr.aggregate);
     for (const x of invokedCreates(ir, t, inv.command, seen)) out.add(x);
   }
   return [...out].sort();
@@ -76,11 +76,11 @@ export function httpRoutes(ir: any): Routes {
       const seg = kebab(short);
       if (seen.has(seg)) throw new Error(`HTTP: у ${agg} две команды с маршрутом ${seg}`);
       seen.add(seg);
-      const made = [...new Set(branchesOf(c).map((b: any) => b.creates?.aggregate).filter(Boolean))] as string[];
-      if (made.length > 1) throw new Error(`HTTP: ${cmd} создаёт агрегаты разных типов (${made.join(', ')}) — не поддержано`);
+      const made = [...new Set(branchesOf(c).flatMap(createsOf).map(cr => cr.aggregate))];
+      // создаёт несколько видов — ответ как у обычной команды (200, сам агрегат); 201 и Location — когда созданный один
       // своего creates нет — созданный вызванной командой (invokes, invokesEach), если тип один
       const viaInvoked = made.length ? [] : invokedCreates(ir, agg, cmd);
-      commands.push({ agg, cmd, path: `${base}/{id}/${seg}`, creates: made[0] ?? (viaInvoked.length === 1 ? viaInvoked[0] : undefined), ...(c.httpImpl ? { impl: true } : {}) });
+      commands.push({ agg, cmd, path: `${base}/{id}/${seg}`, creates: made.length === 1 ? made[0] : !made.length && viaInvoked.length === 1 ? viaInvoked[0] : undefined, ...(c.httpImpl ? { impl: true } : {}) });
     }
     for (const [view, v] of Object.entries<any>(a.views ?? {}))
       if (v.actors.some((x: string) => x !== SYSTEM)) views.push({ agg, view, path: `${base}/views/${kebab(view)}` });
@@ -98,7 +98,7 @@ export function commandErrors(ir: any, agg: string, cmd: string, seen = new Set<
   const a = ir.aggregates[agg], c = a.commands[cmd];
   const out = new Set<string>([...Object.values<string>(c.forbidden ?? {}), ...(c.guards ?? []).map((g: any) => g.error)]);
   // @unique: запись агрегата (и созданного) может нарушить уникальность
-  const touched = new Set<string>([agg, ...branchesOf(c).map((b: any) => b.creates?.aggregate).filter(Boolean)]);
+  const touched = new Set<string>([agg, ...branchesOf(c).flatMap(createsOf).map(cr => cr.aggregate)]);
   for (const t of touched) for (const u of [...(ir.aggregates[t].unique ?? []), ...(ir.aggregates[t].uniqueBy ?? [])]) out.add(u.error);
   if (a.terminalError && a.terminal.some((t: string) => !c.from.includes(t) && !c.forbidden?.[t])) out.add(a.terminalError);
   for (const b of branchesOf(c)) for (const inv of [...(b.invokes ?? []), ...eachesOf(b)]) {

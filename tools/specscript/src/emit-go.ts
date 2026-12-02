@@ -4,7 +4,7 @@
 // Запуск: node src/emit-go.ts   (после npm run ir)
 
 import { MOD, ir, DRY, HEADER, RT, ALLOWED, ROUTES, NOTIFY, JOURNAL, NUMBERS, USES_NOW, USES_TIME, NOW_SCOPE, usesNow, RET, LOAD, guarded, loadersGo, lower, plural, q, bq, enumConst, cg, needsHook, boolExpr, goType, structFields, files, aggs, backFields } from './go-ctx.ts';
-import { branchesOf, eachesOf, type Dict } from './lib.ts';
+import { branchesOf, createsOf, eachesOf, type Dict } from './lib.ts';
 import { pascal, goName, calScope, usesCalendar, relsOf, relOrMany, relScope, readScope, mentions, allOf, type Scope, ruleCall } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { RUNTIME, goPath, projectOf } from './rel.ts';
@@ -134,10 +134,8 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
     fxAggs.push(name);
     s += `// ${name}Effects — изменения данных, которые модель не описывает. Реализуется в impl/.\ntype ${name}Effects interface {\n`;
     for (const [cn, c] of hooks) {
-      // созданный — из ветки с creates (любой); ветки, создающие разные агрегаты, в одном порте не выразить
-      const kinds = [...new Set(branchesOf(c).filter((b: any) => b.creates).map((b: any) => b.creates.aggregate))];
-      if (kinds.length > 1) throw new Error(`${name}.${cn}: эффект агента (impl/) у команды, ветки которой создают разные агрегаты (${kinds.join(', ')}) — один порт их не примет: разделите команду`);
-      const created = branchesOf(c).find((b: any) => b.creates)?.creates;
+      // созданный — из любой ветки; вид у команды с портом один (проверяет ir)
+      const created = branchesOf(c).flatMap(createsOf)[0];
       s += `\t${cn}(x *${name}${created ? `, created *${created.aggregate}` : ''}, in ${cn}Input) error\n`;
     }
     s += `}\n\n`;
@@ -323,7 +321,7 @@ for (const [name, a] of aggs) {
     // переменные CEL и связанные агрегаты
     // связанные агрегаты загружаются, только если на них ссылаются выражения команды
     const exprs = [...(c.guards ?? []).map((g: any) => g.expr),
-      ...branchesOf(c).flatMap((b: any) => [b.when, b.creates?.id, b.creates?.when, ...Object.values(b.creates?.set ?? {}), ...Object.values(b.set ?? {})]),
+      ...branchesOf(c).flatMap((b: any) => [b.when, ...createsOf(b).flatMap(cr => [cr.id, cr.when, ...Object.values(cr.set ?? {})]), ...Object.values(b.set ?? {})]),
       ...branchesOf(c).flatMap((b: any) => (b.invokes ?? []).flatMap((i: any) => [i.relation + '.', i.when ?? '', ...Object.values(i.args ?? {})])),
       ...branchesOf(c).flatMap((b: any) => eachesOf(b).flatMap(e => [...Object.values(e.args ?? {}), e.when ?? '']))].filter(Boolean).join(' ');
     // фабрика: self нет (агрегат создаётся), связи — по параметрам; creates видит self — новый агрегат после set
@@ -410,49 +408,54 @@ for (const [name, a] of aggs) {
       // условия вызовов (invokes.when) — тоже по состоянию ДО команды
       const whenOf = (inv: any) => `call${b.invokes.indexOf(inv) + 1}`;
       for (const inv of b.invokes ?? []) if (inv.when) o += `${indent}${whenOf(inv)} := ${boolExpr(inv.when, scope)} // ${inv.relation}.${inv.command}, если ${inv.when}\n`;
+      // создаваемые — по порядку записи; переменные первого — n, doCreate (как при одном), следующих — n2, doCreate2…
+      const crs = createsOf(b), nv = (k: number) => `n${k ? k + 1 : ''}`, dv = (k: number) => `doCreate${k ? k + 1 : ''}`;
+      // события о созданных по условию копятся по порядку создания и идут после событий самого агрегата
+      const buffered = crs.some(cr => cr.when && cr.emits?.length);
       // creates.when: у обычной команды — по состоянию ДО команды; у фабрики — по новому агрегату после set (ниже)
-      const doCreate = b.creates?.when ? `${indent}doCreate := ${boolExpr(b.creates.when, F ? crScope : scope)} // создать ${b.creates.aggregate}, если ${b.creates.when}\n` : '';
-      if (b.creates?.when && !F) o += doCreate;
-      if (b.creates?.when && branchEmissions(name, b).some(em => em.created)) o += `${indent}var createdEvents []${RT}.Event\n`;
+      const doCreate = crs.map((cr, k) => cr.when ? `${indent}${dv(k)} := ${boolExpr(cr.when, F ? crScope : scope)} // создать ${cr.aggregate}, если ${cr.when}\n` : '').join('');
+      if (!F) o += doCreate;
+      if (buffered) o += `${indent}var createdEvents []${RT}.Event\n`;
       // фабрика: новый агрегат получает поля до creates — creates видит его после set
       if (F) {
         for (const [f] of sets) o += `${indent}x.${pascal(f)} = ${a.fields[f].optional && !ptrSet.has(f) ? `${RT}.Ptr(set${pascal(f)})` : `set${pascal(f)}`}\n`;
         if (b.to) o += `${indent}x.${S} = ${enumConst(enumName, b.to)}\n`;
         o += doCreate;
       }
-      if (b.creates) {
-        const cr = b.creates, T = cr.aggregate, tgt = ir.aggregates[T];
+      crs.forEach((cr, k) => {
+        const T = cr.aggregate, tgt = ir.aggregates[T], n = nv(k);
         const outer = indent;
-        if (cr.when) { o += `${outer}if doCreate {\n`; indent += '\t'; }
-        o += `${indent}n := &${T}{${pascal(tgt.stateField)}: ${enumConst(tgt.fields[tgt.stateField].enum, cr.status)}}\n`;
-        o += cr.id ? `${indent}n.ID = ${cg.translate(cr.id, crScope, undefined, allOf(b.when, cr.when)).code} // ${cr.id}\n` : `${indent}n.ID = s.ids.New(${q(T)}, x.ID)\n`;
-        o += numbersGo(T, 'n', indent);
+        if (cr.when) { o += `${outer}if ${dv(k)} {\n`; indent += '\t'; }
+        o += `${indent}${n} := &${T}{${pascal(tgt.stateField)}: ${enumConst(tgt.fields[tgt.stateField].enum, cr.status)}}\n`;
+        o += cr.id ? `${indent}${n}.ID = ${cg.translate(cr.id, crScope, undefined, allOf(b.when, cr.when)).code} // ${cr.id}\n` : `${indent}${n}.ID = s.ids.New(${q(T)}, x.ID)\n`;
+        o += numbersGo(T, n, indent);
         // списки — пустые, а не nil: так же, как после чтения из хранилища (JSON [] и в памяти, и в Postgres, и по HTTP)
-        for (const [f, fd] of Object.entries<any>(tgt.fields)) if (fd.type === 'list' || fd.type === 'json') o += `${indent}n.${pascal(f)} = ${goType(fd)}{}\n`;
-        if (cr.link) o += `${indent}n.${pascal(cr.link)} = ${tgt.fields[cr.link].optional ? '&x.ID' : 'x.ID'}\n`;
-        for (const f of cr.copy ?? []) o += `${indent}n.${pascal(f)} = *${RT}.Clone(&x.${pascal(f)})\n`;
+        for (const [f, fd] of Object.entries<any>(tgt.fields)) if (fd.type === 'list' || fd.type === 'json') o += `${indent}${n}.${pascal(f)} = ${goType(fd)}{}\n`;
+        if (cr.link) o += `${indent}${n}.${pascal(cr.link)} = ${tgt.fields[cr.link].optional ? '&x.ID' : 'x.ID'}\n`;
+        for (const f of cr.copy ?? []) o += `${indent}${n}.${pascal(f)} = *${RT}.Clone(&x.${pascal(f)})\n`;
         for (const [f, e] of Object.entries<string>(cr.set ?? {})) {
           const want = cg.fromField(tgt.fields[f]), t = cg.translate(e, crScope, want, allOf(b.when, cr.when));
           const ptr = cg.goOf(want) === '*' + cg.goOf(t.type);
           if (cg.goOf(t.type) !== cg.goOf(want) && !ptr) throw new Error(`CEL «${e}»: тип ${cg.goOf(t.type)}, а поле ${T}.${f} — ${cg.goOf(want)}`);
-          o += `${indent}n.${pascal(f)} = ${ptr ? `${RT}.Ptr(${t.code})` : t.code} // ${e}\n`;
+          o += `${indent}${n}.${pascal(f)} = ${ptr ? `${RT}.Ptr(${t.code})` : t.code} // ${e}\n`;
         }
-        if (needsHook(c)) o += `${indent}if err := s.fx.${name}.${cn}(x, n, in); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
+        // эффект агента: у команды с портом созданный один (ir)
+        if (needsHook(c)) o += `${indent}if err := s.fx.${name}.${cn}(x, ${n}, in); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
         // backlink: ссылка на созданного в поле этого агрегата; список — дополняется
-        if (cr.backlink) { const bf = a.fields[cr.backlink]; o += bf.type === 'list' ? `${indent}x.${pascal(cr.backlink)} = append(x.${pascal(cr.backlink)}, n.ID)\n` : `${indent}x.${pascal(cr.backlink)} = ${bf.optional ? '&n.ID' : 'n.ID'}\n`; }
-        o += `${indent}if err := check${T}(n); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
-        o += `${indent}created = append(created, func() error { return ${repo(T)}.Create(ctx, n) })\n`;
-        o += `${indent}out.Created = append(out.Created, ${RT}.Ref{Aggregate: ${q(T)}, ID: n.ID})\n`;
-        // события о созданном — только если создан
+        if (cr.backlink) { const bf = a.fields[cr.backlink]; o += bf.type === 'list' ? `${indent}x.${pascal(cr.backlink)} = append(x.${pascal(cr.backlink)}, ${n}.ID)\n` : `${indent}x.${pascal(cr.backlink)} = ${bf.optional ? `&${n}.ID` : `${n}.ID`}\n`; }
+        o += `${indent}if err := check${T}(${n}); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
+        o += `${indent}created = append(created, func() error { return ${repo(T)}.Create(ctx, ${n}) })\n`;
+        o += `${indent}out.Created = append(out.Created, ${RT}.Ref{Aggregate: ${q(T)}, ID: ${n}.ID})\n`;
+        // события о созданном — только если создан; копятся по порядку создания (после — события самого агрегата, как в симуляторе)
+        if (buffered) for (const e of cr.emits ?? []) o += `${indent}createdEvents = append(createdEvents, ${eventLit(e, T, c, n)})\n`;
         if (cr.when) {
-          // события о созданном — после вызовов и событий самого агрегата, как в симуляторе (ниже)
-          for (const em of branchEmissions(name, b)) if (em.created) o += `${indent}createdEvents = append(createdEvents, ${eventLit(em.event, em.about, c, 'n')})\n`;
           // не создан — эффект агента всё равно вызывается, с nil
           indent = outer; o += `${indent}}${needsHook(c) ? ` else if err := s.fx.${name}.${cn}(x, nil, in); err != nil {\n${indent}\treturn nil, err\n${indent}}` : ''}\n`;
         }
-      } else if (needsHook(c)) {
+      });
+      if (!crs.length && needsHook(c)) {
         // у команды есть ветка с creates — порт принимает созданного: здесь его нет
-        o += `${indent}if err := s.fx.${name}.${cn}(x, ${branchesOf(c).some((bb: any) => bb.creates) ? 'nil, ' : ''}in); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
+        o += `${indent}if err := s.fx.${name}.${cn}(x, ${branchesOf(c).some((bb: any) => createsOf(bb).length) ? 'nil, ' : ''}in); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
       }
       if (!F) {
         for (const [f] of sets) o += `${indent}x.${pascal(f)} = ${a.fields[f].optional && !ptrSet.has(f) ? `${RT}.Ptr(set${pascal(f)})` : `set${pascal(f)}`}\n`;
@@ -491,8 +494,9 @@ for (const [name, a] of aggs) {
             `${indent}}\n`;
       }
       // порядок событий (и уведомлений по ним): вызванных команд (invokes, invokesEach), самого агрегата, созданного
-      for (const em of branchEmissions(name, b)) if (!(em.created && b.creates?.when)) o += `${indent}out.Events = append(out.Events, ${eventLit(em.event, em.about, c, em.created ? 'n' : 'x')})\n`;
-      if (b.creates?.when && branchEmissions(name, b).some(em => em.created)) o += `${indent}out.Events = append(out.Events, createdEvents...)\n`;
+      for (const e of b.emits ?? []) o += `${indent}out.Events = append(out.Events, ${eventLit(e, name, c, 'x')})\n`;
+      if (buffered) o += `${indent}out.Events = append(out.Events, createdEvents...)\n`;
+      else crs.forEach((cr, k) => { for (const e of cr.emits ?? []) o += `${indent}out.Events = append(out.Events, ${eventLit(e, cr.aggregate, c, nv(k))})\n`; });
       return o;
     };
 

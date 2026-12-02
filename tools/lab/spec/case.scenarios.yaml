@@ -653,3 +653,65 @@ scenarios:
       by: Clerk
       at: 2026-11-05T09:00:00Z
     then: { error: TooEarlyToArchive }
+
+  - id: l49/escalate-linked
+    section: main
+    title: Эскалация связанной заявки — подзадача и связь с прежней
+    given:
+      Case: [ { id: case_1, status: Open, previousId: case_2 }, { id: case_2, status: Closed } ]
+    when:
+      Escalate: {}
+      by: Clerk
+      on: case_1
+      at: 2026-11-05T09:00:00Z
+    then:
+      Case: [ { id: case_1, status: Open } ]
+      created:
+        Task: { status: New, caseId: case_1, note: эскалация, dueOn: 2026-11-05T20:59:59Z }
+        Link: { status: Active, childCaseId: case_1, parentCaseId: case_2 }
+      events: [ { TaskAdded: { caseId: case_1, note: эскалация } } ]
+
+  - id: l49/escalate
+    section: main
+    title: Эскалация без прежней заявки — только подзадача (общий @creates — в каждой ветке)
+    given:
+      Case: { status: Open }
+    when:
+      Escalate: {}
+      by: Clerk
+      at: 2026-11-05T09:00:00Z
+    then:
+      Case: { status: Open }
+      created:
+        Task: { status: New, note: эскалация }
+      events: [TaskAdded]
+
+  - id: l49/split-linked
+    section: main
+    title: Список созданных — подзадача и связь, по порядку
+    given:
+      Case: [ { id: case_1, status: Open, previousId: case_2 }, { id: case_2, status: Closed } ]
+    when:
+      Split: {}
+      by: Clerk
+      on: case_1
+    then:
+      Case: [ { id: case_1, status: Open } ]
+      created:
+        Task: { status: New, note: копия }
+        Link: { status: Active, childCaseId: case_1, parentCaseId: case_2 }
+      events: [TaskAdded]
+
+  - id: l49/split
+    section: main
+    title: Список созданных — связь по условию не создаётся
+    given:
+      Case: { status: Open }
+    when:
+      Split: {}
+      by: Clerk
+    then:
+      Case: { status: Open }
+      created:
+        Task: { status: New, note: копия }
+      events: [TaskAdded]

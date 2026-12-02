@@ -333,7 +333,10 @@ extern dec creates(target: Operation, aggregate: Model, state: EnumMember, opts:
  *              #{ command: "school.HomeworkDeleted", when: "has(self.schoolTaskId)" }]
  * Необязательная связь — когда when ветки или вызова гарантирует значение: has(...) условием через &&.
  * creates по условию — when у creates (тоже по состоянию ДО команды): creates: #{ when: "self.published", aggregate: … }.
- * @creates на команде вместе с @branch — общий для всех веток (ветка со своим creates — свой).
+ * Несколько созданных — списком, по порядку записи, в той же транзакции; у каждого свои when, set, link, backlink, emits:
+ *   creates: #[#{ aggregate: "AnswerDispatch", … }, #{ when: "self.kind == 'PNO'", aggregate: "CbNoticeTask", … }].
+ * Один вид агрегата создаётся в ветке один раз (в then.created созданные различаются по виду).
+ * @creates на команде вместе с @branch — создаётся в каждой ветке, перед собственными creates ветки.
  */
 extern dec branch(target: Operation, opts: valueof unknown);
 

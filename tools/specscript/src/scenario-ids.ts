@@ -1,3 +1,4 @@
+import { createsOf, branchesOf } from './lib.ts';
 // Обход сценария и образца по типам модели: где стоит id агрегата и какого вида.
 // Один обход — для проверки записи id (src/lib.ts) и для переписывания id в файлах (src/migrate-ids.ts):
 // первая читает разобранный YAML (обычные значения), вторая — узлы YAML с позициями в тексте; разницу скрывает Access.
@@ -37,9 +38,9 @@ export function paramField(ir: any, owner: string, op: any, p: string): any {
   const sets: [string, Record<string, string>][] = [];
   for (const b of op.branches ?? []) {
     if (b.set) sets.push([owner, b.set]);
-    if (b.creates?.set) sets.push([b.creates.aggregate, b.creates.set]);
+    for (const cr of createsOf(b)) if (cr.set) sets.push([cr.aggregate, cr.set]);
   }
-  if (op.creates?.set) sets.push([op.creates.aggregate, op.creates.set]);
+  for (const cr of createsOf(op)) if (cr.set) sets.push([cr.aggregate, cr.set]);
   for (const [a, set] of sets) for (const [field, expr] of Object.entries(set)) {
     const fd = ir.aggregates[a]?.fields[field], e = String(expr).replace(/\s+/g, '');
     if (e === `input.${p}` && (refOf(fd) || listRef(fd))) return fd;
@@ -110,8 +111,8 @@ export function idWalker<N>(ir: any, A: Access<N>, visit: Visit<N>) {
         const created = new Map<string, Created>();
         const mainId = cmd.factory ? undefined : (A.scalar(on) !== undefined ? String(A.scalar(on)) : firstId[owner]);
         if (cmd.factory && !cmd.factory.id) created.set(owner, { crType: owner, factory: true, mainType: owner });
-        for (const b of cmd.branches ?? [{ creates: cmd.creates }])
-          if (b.creates && !b.creates.id) created.set(b.creates.aggregate, { crType: b.creates.aggregate, factory: false, mainType: owner, mainId });
+        for (const cr of branchesOf(cmd).flatMap(createsOf))
+          if (!cr.id) created.set(cr.aggregate, { crType: cr.aggregate, factory: false, mainType: owner, mainId });
         thenCtx = { given, created };
       }
       untyped(get(when, 'as'), c('when.as'));

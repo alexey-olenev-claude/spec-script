@@ -6,7 +6,7 @@
 // Запуск: node src/render-model.ts   (после npm run ir)
 
 import { readdirSync, writeFileSync } from 'node:fs';
-import { loadIR, loadScenarios, branchesOf, decide, agentParams, eachesOf, type Scenario } from './lib.ts';
+import { loadIR, loadScenarios, branchesOf, decide, agentParams, eachesOf, type Scenario, createsOf } from './lib.ts';
 import { celText, type CelCtx } from './cel-text.ts';
 import { parse as celParse } from '@marcbachmann/cel-js';
 import { branchEmissions } from './events.ts';
@@ -236,8 +236,8 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
     const branchText = (b: any) => {
       const parts: string[] = [];
       for (const [f, e] of Object.entries<string>(b.set ?? {})) parts.push(assign(name, f, e, cctx));
-      if (b.creates) {
-        const cr = b.creates, ca = ir.aggregates[cr.aggregate];
+      for (const cr of createsOf(b)) {
+        const ca = ir.aggregates[cr.aggregate];
         // выражения в set считаются по текущему агрегату (self — он)
         const sets = Object.entries<string>(cr.set ?? {}).map(([f, e]) => `\`${fieldL(cr.aggregate, f)}\` ← ${celText(e, cctx, ca?.fields[f])}`);
         parts.push(`создаёт: ${L(cr.aggregate, cr.aggregate).toLowerCase()} в статусе «${ca ? stateL(ca, cr.status) : cr.status}» (` +

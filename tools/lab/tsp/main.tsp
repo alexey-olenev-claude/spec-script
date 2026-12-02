@@ -214,6 +214,23 @@ interface CaseCommands {
   @branch(#{ to: CaseStatus.Closed, emits: #["CaseClosed"], set: #{ closedAt: "now" }, invokesEach: #{ command: "tasks.Cancel", when: "item.status == 'New'" } })
   Close(): void;
 
+  // L-49: @creates команды — в каждой ветке, перед своими creates ветки
+  @by(Actor.Clerk)
+  @from(CaseStatus.Open)
+  @creates(Task, TaskStatus.New, #{ link: "caseId", set: #{ note: "'эскалация'", dueOn: "endOfDay(date(now))" }, emits: #["TaskAdded"] })
+  @branch(#{ when: "has(self.previousId)", emits: #[], creates: #{ aggregate: "Link", status: LinkStatus.Active, set: #{ childCaseId: "self.id", parentCaseId: "self.previousId" } } })
+  @branch(#{ emits: #[] })
+  Escalate(): void;
+
+  // L-49: несколько созданных в ветке — списком, по порядку, у каждого свой when
+  @by(Actor.Clerk)
+  @from(CaseStatus.Open)
+  @branch(#{ emits: #[], creates: #[
+    #{ aggregate: "Task", status: TaskStatus.New, link: "caseId", set: #{ note: "'копия'", dueOn: "endOfDay(date(now))" }, emits: #["TaskAdded"] },
+    #{ aggregate: "Link", status: LinkStatus.Active, when: "has(self.previousId)", set: #{ childCaseId: "self.id", parentCaseId: "self.previousId" } }
+  ] })
+  Split(): void;
+
   // L-47: now в проверке без параметров — считается и для allowed
   @by(Actor.Clerk)
   @from(CaseStatus.Closed)

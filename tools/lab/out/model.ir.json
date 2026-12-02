@@ -946,6 +946,95 @@
             }
           ]
         },
+        "Escalate": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "params": {},
+          "branches": [
+            {
+              "when": "has(self.previousId)",
+              "emits": [],
+              "creates": [
+                {
+                  "aggregate": "Task",
+                  "status": "New",
+                  "link": "caseId",
+                  "set": {
+                    "note": "'эскалация'",
+                    "dueOn": "endOfDay(date(now))"
+                  },
+                  "emits": [
+                    "TaskAdded"
+                  ]
+                },
+                {
+                  "aggregate": "Link",
+                  "status": "Active",
+                  "set": {
+                    "childCaseId": "self.id",
+                    "parentCaseId": "self.previousId"
+                  }
+                }
+              ]
+            },
+            {
+              "emits": [],
+              "creates": {
+                "aggregate": "Task",
+                "status": "New",
+                "link": "caseId",
+                "set": {
+                  "note": "'эскалация'",
+                  "dueOn": "endOfDay(date(now))"
+                },
+                "emits": [
+                  "TaskAdded"
+                ]
+              }
+            }
+          ]
+        },
+        "Split": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "params": {},
+          "branches": [
+            {
+              "emits": [],
+              "creates": [
+                {
+                  "aggregate": "Task",
+                  "status": "New",
+                  "link": "caseId",
+                  "set": {
+                    "note": "'копия'",
+                    "dueOn": "endOfDay(date(now))"
+                  },
+                  "emits": [
+                    "TaskAdded"
+                  ]
+                },
+                {
+                  "aggregate": "Link",
+                  "status": "Active",
+                  "when": "has(self.previousId)",
+                  "set": {
+                    "childCaseId": "self.id",
+                    "parentCaseId": "self.previousId"
+                  }
+                }
+              ]
+            }
+          ]
+        },
         "Archive": {
           "actors": [
             "Clerk"

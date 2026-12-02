@@ -2,7 +2,7 @@
 
 import { idWalker, plain, paramField } from './scenario-ids.ts';
 import { ir, RT, ALLOWED, ROUTES, NOTIFY, NUMBERS, USES_NOW, lower, q, bq, enumConst, files, aggs, JOURNAL, goType } from './go-ctx.ts';
-import { loadScenarios, ownerOf, viewOwnerOf, errGo, createdIdOf, idKinds, idNumber, resolveScenarioIds, givenNumberSeq, DEFAULT_AT, idNotation, resolveIdText, branchesOf } from './lib.ts';
+import { loadScenarios, ownerOf, viewOwnerOf, errGo, createdIdOf, idKinds, idNumber, resolveScenarioIds, givenNumberSeq, DEFAULT_AT, idNotation, resolveIdText, branchesOf, createsOf } from './lib.ts';
 import { goName, pascal } from './cel-go.ts';
 import { loadProfile, buildRel, stubPlan } from './rel.ts';
 import { httpRoutes, httpEnabled, routeOf, viewRouteOf, allowedPlan, SYSTEM } from './http.ts';
@@ -68,7 +68,7 @@ function ensureGo(sc: any, raw: unknown, owner: string): string {
   if (!ENSURE.length) return '';
   const ids: Record<string, Set<string>> = {};
   const cmd = (ir.aggregates as any)[owner]?.commands?.[sc.when?.command];
-  const creates = new Set<string>([...(cmd?.factory ? [owner] : []), ...branchesOf(cmd ?? {}).map((b: any) => b.creates?.aggregate).filter(Boolean)]);
+  const creates = new Set<string>([...(cmd?.factory ? [owner] : []), ...branchesOf(cmd ?? {}).flatMap(createsOf).map(cr => cr.aggregate)]);
   // то, что команда создаёт сама, — не заготовка (иначе AlreadyExists): id из then.created или предсказуемый
   const made = new Set<string>();
   if (!('error' in sc.then)) for (const cr of sc.then.created ?? []) {

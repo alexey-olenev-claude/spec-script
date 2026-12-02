@@ -550,6 +550,22 @@ func (r CloseRequest) input() (in domain.CloseInput, err error) {
 	return in, nil
 }
 
+// EscalateRequest — тело POST /cases/{id}/escalate.
+type EscalateRequest struct {
+}
+
+func (r EscalateRequest) input() (in domain.EscalateInput, err error) {
+	return in, nil
+}
+
+// SplitRequest — тело POST /cases/{id}/split.
+type SplitRequest struct {
+}
+
+func (r SplitRequest) input() (in domain.SplitInput, err error) {
+	return in, nil
+}
+
 // ArchiveRequest — тело POST /cases/{id}/archive.
 type ArchiveRequest struct {
 }

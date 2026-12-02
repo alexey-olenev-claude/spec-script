@@ -1394,3 +1394,130 @@ func TestScenario_l47_too_early(t *testing.T) {
 	h.journaled("Archive", "TooEarlyToArchive", "", "Clerk")
 	h.isErr(err, domain.ErrTooEarlyToArchive)
 }
+
+// Эскалация связанной заявки — подзадача и связь с прежней
+func TestScenario_l49_escalate_linked(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-11-05T09:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","previousId":"00000000-0000-7000-8000-000000000002"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	case2 := domain.SampleCase(domain.CaseStatusClosed)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	h.st.PutCase(case_)
+	h.st.SeedNumber("Case.number", 2)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 2})
+	var in domain.EscalateInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/escalate", `{}`, func() error {
+		_, err := h.svc.Escalate(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("Escalate", allowed, err, false)
+	h.journaled("Escalate", "ok", "", "Clerk")
+	h.ok(err)
+	h.expect(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","status":"Open"}`)
+	h.view(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","status":"Open"}`)
+	h.expect(h.st.Task("1"), `{"status":"New","caseId":"00000000-0000-7000-8000-000000000001","note":"эскалация","dueOn":"2026-11-05T20:59:59Z"}`)
+	h.view(h.st.Task("1"), `{"status":"New","caseId":"00000000-0000-7000-8000-000000000001","note":"эскалация","dueOn":"2026-11-05T20:59:59Z"}`)
+	h.expect(h.st.Link("1"), `{"status":"Active","childCaseId":"00000000-0000-7000-8000-000000000001","parentCaseId":"00000000-0000-7000-8000-000000000002"}`)
+	h.view(h.st.Link("1"), `{"status":"Active","childCaseId":"00000000-0000-7000-8000-000000000001","parentCaseId":"00000000-0000-7000-8000-000000000002"}`)
+	h.events("TaskAdded")
+	h.event("TaskAdded", 0, `{"caseId":"00000000-0000-7000-8000-000000000001","note":"эскалация"}`)
+}
+
+// Эскалация без прежней заявки — только подзадача (общий @creates — в каждой ветке)
+func TestScenario_l49_escalate(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-11-05T09:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1})
+	var in domain.EscalateInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/escalate", `{}`, func() error {
+		_, err := h.svc.Escalate(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("Escalate", allowed, err, false)
+	h.journaled("Escalate", "ok", "", "Clerk")
+	h.ok(err)
+	h.expect(h.st.Case(case_.ID), `{"status":"Open"}`)
+	h.view(h.st.Case(case_.ID), `{"status":"Open"}`)
+	h.expect(h.st.Task("1"), `{"status":"New","note":"эскалация"}`)
+	h.view(h.st.Task("1"), `{"status":"New","note":"эскалация"}`)
+	h.events("TaskAdded")
+}
+
+// Список созданных — подзадача и связь, по порядку
+func TestScenario_l49_split_linked(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","previousId":"00000000-0000-7000-8000-000000000002"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	case2 := domain.SampleCase(domain.CaseStatusClosed)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	h.st.PutCase(case_)
+	h.st.SeedNumber("Case.number", 2)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 2})
+	var in domain.SplitInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/split", `{}`, func() error {
+		_, err := h.svc.Split(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("Split", allowed, err, false)
+	h.journaled("Split", "ok", "", "Clerk")
+	h.ok(err)
+	h.expect(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","status":"Open"}`)
+	h.view(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","status":"Open"}`)
+	h.expect(h.st.Task("1"), `{"status":"New","note":"копия"}`)
+	h.view(h.st.Task("1"), `{"status":"New","note":"копия"}`)
+	h.expect(h.st.Link("1"), `{"status":"Active","childCaseId":"00000000-0000-7000-8000-000000000001","parentCaseId":"00000000-0000-7000-8000-000000000002"}`)
+	h.view(h.st.Link("1"), `{"status":"Active","childCaseId":"00000000-0000-7000-8000-000000000001","parentCaseId":"00000000-0000-7000-8000-000000000002"}`)
+	h.events("TaskAdded")
+}
+
+// Список созданных — связь по условию не создаётся
+func TestScenario_l49_split(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1})
+	var in domain.SplitInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/split", `{}`, func() error {
+		_, err := h.svc.Split(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("Split", allowed, err, false)
+	h.journaled("Split", "ok", "", "Clerk")
+	h.ok(err)
+	h.expect(h.st.Case(case_.ID), `{"status":"Open"}`)
+	h.view(h.st.Case(case_.ID), `{"status":"Open"}`)
+	h.expect(h.st.Task("1"), `{"status":"New","note":"копия"}`)
+	h.view(h.st.Task("1"), `{"status":"New","note":"копия"}`)
+	h.events("TaskAdded")
+}

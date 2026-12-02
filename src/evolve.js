@@ -1,0 +1,605 @@
+// Эволюция: разница между снимком (migrations/snapshot.json — состояние после последней миграции) и текущей моделью.
+//   схема: реляционная модель -> SQL миграции (только вперёд);
+//   API:   OpenAPI -> совместимые и несовместимые изменения.
+// Решения, которых нет в разнице (переименование, значение для существующих строк, удаление, замена значений enum,
+// смена типа, несовместимое изменение API), — в migrations/next.yaml. Без решения — ошибка с подсказкой, что написать.
+//
+//   specscript evolve                — план: SQL, изменения API, чего не хватает
+//   specscript evolve --write <имя>  — записать migrations/NNNN_<имя>.sql и новый снимок; next.yaml уходит в миграцию
+//   specscript evolve --check        — для verify: модель совпадает со снимком
+//   specscript evolve --impl <имя>   — миграция таблиц impl/ (пишется руками): тот же номер подряд, снимок модели не меняется
+
+import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
+import { parse as parseYaml } from 'yaml';
+import { loadProfile, upgradeRel, keyOf, pkColumn,                                    goPath } from './rel.js';
+import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff, notificationsDDL, notificationClassDDL, notesTable, notesObjects, sqlName } from './ddl.js';
+
+                         
+                                                                                                               
+                                                                                                           
+                                                                                                 
+                                                                                      
+                                                                                                                        
+                                                                                                                                            
+                                                                                                                         
+                                                                                                                                                   
+                                                                                                                       
+                                                                                                                     
+  
+                                                                                                                              
+
+// ---------- ключи: доменные имена, не SQL ----------
+export const tableKey = (t       ) => (t.role === 'root' ? t.aggregate : `${t.aggregate}.${t.field}`);
+export const colKey = (c        ) => (c.default !== undefined || !c.path.length ? c.name : c.path.join('.'));
+
+// Переименования из решений: старая модель получает новые доменные имена, SQL-имена остаются старыми.
+function renamed(rel     , rename                        )      {
+  const r      = structuredClone(rel);
+  for (const [from, to] of Object.entries(rename)) {
+    const [agg, ...path] = from.split('.');
+    for (const t of r.tables) {
+      if (t.aggregate !== agg || !path.length) continue;
+      if (t.role === 'list' && t.field === path[0]) {
+        if (path.length === 1) t.field = to;
+        else for (const c of t.columns) if (c.path[path.length - 2] !== undefined && path.slice(1).every((p, i) => c.path[i] === p)) c.path[path.length - 2] = to;
+      } else if (t.role === 'root') {
+        for (const c of t.columns) if (path.every((p, i) => c.path[i] === p)) c.path[path.length - 1] = to;
+      }
+    }
+  }
+  for (const [from, to] of Object.entries(rename)) if (!from.includes('.')) for (const t of r.tables) if (t.aggregate === from) t.aggregate = to;
+  return r;
+}
+
+// Ограничения и индексы как множество «имя -> определение»: разница — что снять и что добавить.
+                                                         
+function constraints(rel     )                                                                {
+  const checks        = new Map(), fks        = new Map(), indexes        = new Map(), uniques        = new Map();
+  for (const t of rel.tables) {
+    for (const c of t.columns) {
+      if (c.check) checks.set(checkName(t.name, c.name), { table: t.name, def: checkExpr(c) });
+      if (c.references) fks.set(fkName(t.name, c.name), { table: t.name, def: `${c.name}->${c.references}${rel.onDelete ?? ''}` });
+    }
+    for (const ix of t.indexes) indexes.set(indexName(t.name, ix), { table: t.name, def: ix.join(',') });
+    for (const u of t.unique ?? []) uniques.set(uniqueName(t.name, u.columns), { table: t.name, def: u.columns.join(',') });
+    if (t.role === 'root' && keyOf(t).surrogate) uniques.set(uniqueName(t.name, [keyOf(t).column]), { table: t.name, def: keyOf(t).column });
+  }
+  return { checks, fks, indexes, uniques };
+}
+
+export function planSchema(old0     , cur0     , d           )                                        {
+  const old = upgradeRel(old0), cur = upgradeRel(cur0);   // снимок прежних версий — к нынешнему описанию ключа
+  const problems           = [];
+  const used = new Set        ();   // решения, которые пригодились: лишние — ошибка (опечатка в ключе)
+  const want = (kind                 , key        ) => {
+    const v = (d[kind]       )?.[key];
+    if (v !== undefined) used.add(`${kind}:${key}`);
+    return v;
+  };
+  const allowDrop = (key        ) => (d.drop ?? []).includes(key) && (used.add(`drop:${key}`), true);
+  for (const k of Object.keys(d.rename ?? {})) used.add(`rename:${k}`);
+
+  // данных нет (решение recreate: true): прежние таблицы удаляются, схема создаётся заново — для перехода, который не выразить ALTER
+  if (d.recreate) {
+    useRel(old);
+    const drop = [...old.tables.filter(t => t.role !== 'root'), ...old.tables.filter(t => t.role === 'root')].map(t => t.name);
+    const service = ['outbox', ...(old.notifications ? [old.notificationsTable ?? 'notifications'] : []), ...(old.journal ? ['journal'] : [])];
+    return { sql: [`DROP TABLE IF EXISTS ${[...drop, ...service].join(', ')} CASCADE;`, schemaSQL(cur)], problems: [] };
+  }
+  // шаблоны имён и схема БД: ALTER их не меняет
+  const same = (a     , b     ) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+  // naming.uniqueIndex — только у частичной уникальности (@uniqueBy с условием): она пересоздаётся под новым именем сама
+  const noUI = (n     ) => { const { uniqueIndex: _, ...rest } = n ?? {}; return rest; };
+  if (!same(noUI(old.naming), noUI(cur.naming))) problems.push('шаблоны имён (profile: storage.naming) изменились: ограничения и индексы переименовать нечем — данных нет → recreate: true');
+  // ключ отдельного агрегата сменил вид (@key): меняются его первичный ключ и все ссылки на него
+  // все агрегаты со сменой ключа — одним вопросом (ссылки на них меняют тип вместе с ключом)
+  const keyChanges = cur.tables.filter(x => x.role === 'root').flatMap(t => {
+    const ot = old.tables.find(x => x.role === 'root' && x.aggregate === t.aggregate);
+    if (!ot || JSON.stringify(keyOf(ot)) === JSON.stringify(keyOf(t))) return [];
+    const show = (k                          ) => `${k.sql}${k.surrogate ? ' + суррогат' : ''}`;
+    const refs = cur.tables.flatMap(x => x.columns.filter(c => c.references === t.name).map(c => `${x.name}.${c.name}`));
+    return [`${t.aggregate} (${show(keyOf(ot))} → ${show(keyOf(t))}${refs.length ? `; ссылки: ${refs.join(', ')}` : ''})`];
+  });
+  if (keyChanges.length && (old.keys ?? '') === (cur.keys ?? ''))
+    return { sql: [], problems: [`ключ изменился: ${keyChanges.join('; ')} — первичные ключи и ссылки пересоздаются. Данных нет → recreate: true; данные есть — перенос вручную`] };
+  // тип ключей: меняются все первичные и внешние ключи — по колонкам не спрашиваем
+  if ((old.keys ?? '') !== (cur.keys ?? '')) return { sql: [], problems: [`тип ключей (profile: storage.keys) изменился${keyChanges.length ? `, и ключ агрегатов: ${keyChanges.join('; ')}` : ''}: первичные и внешние ключи пересоздаются. Данных нет → recreate: true; данные есть — перенос вручную`] };
+  if ((old.schema ?? '') !== (cur.schema ?? '')) problems.push(`схема БД (profile: storage.schema) изменилась: ${old.schema ?? 'public'} → ${cur.schema ?? 'public'} — таблицы остаются в прежней; данных нет → recreate: true`);
+  useRel(cur);
+  const o = renamed(old, d.rename ?? {});
+  // агрегат назван иначе, а таблица та же (несколько справочников стали одним общим) — это он же: таблица остаётся
+  for (const t of o.tables.filter(t => t.role === 'root')) {
+    if (cur.tables.some(c => c.role === 'root' && c.aggregate === t.aggregate)) continue;
+    const now = cur.tables.find(c => c.role === 'root' && c.name === t.name && !o.tables.some(x => x.role === 'root' && x.aggregate === c.aggregate));
+    if (now) { const was = t.aggregate; for (const x of o.tables) if (x.aggregate === was) x.aggregate = now.aggregate; }
+  }
+  const oldBy = new Map(o.tables.map(t => [tableKey(t), t]));
+  const curBy = new Map(cur.tables.map(t => [tableKey(t), t]));
+  const skipped = new Set        ();   // колонки, которые не добавлены из-за нерешённого вопроса
+  const B = { drop: []            , rename: []            , create: []            , add: []            , data: []            ,
+    alter: []            , add2: []            , removeCols: []            , removeTables: []             };
+  // служебная таблица уведомлений: появились @notify — создать; исчезли — удалить (только по решению: в ней данные)
+  // журнал действий: включили — таблица с запретом правки; выключили — только по решению (в нём история)
+  if (cur.journal && !old.journal) B.create.push(JOURNAL);
+  if (old.journal && !cur.journal) {
+    if (allowDrop('journal')) B.removeTables.push('DROP TABLE journal;\nDROP FUNCTION specscript_journal_immutable();');
+    else problems.push('журнал действий выключен (profile: journal): таблица journal с историей будет удалена → drop: [journal]');
+  }
+  if (cur.notifications && !old.notifications) B.create.push(notificationsDDL());
+  // naming.tables сменился: таблица уведомлений переименовывается вместе с ключом, индексами и последовательностями
+  const oldNT = old.notificationsTable ?? 'notifications';
+  if (cur.notifications && old.notifications && oldNT !== notesTable()) {
+    const a = notesObjects(oldNT), b = notesObjects(notesTable());
+    B.create.push([`ALTER TABLE ${oldNT} RENAME TO ${notesTable()};`, `ALTER TABLE ${notesTable()} RENAME CONSTRAINT ${a.pk} TO ${b.pk};`,
+      ...a.indexes.map((x, i) => `ALTER INDEX ${x} RENAME TO ${b.indexes[i]};`), ...a.sequences.map((x, i) => `ALTER SEQUENCE ${x} RENAME TO ${b.sequences[i]};`)].join('\n'));
+  }
+  if (cur.notificationClass && !old.notificationClass) B.add.push(notificationClassDDL());
+  if (old.notificationClass && !cur.notificationClass && cur.notifications) {
+    if (allowDrop('notifications.class')) B.removeCols.push(`ALTER TABLE ${notesTable()} DROP COLUMN class;`);
+    else problems.push('в правилах @notify больше нет class: колонка notifications.class с данными будет удалена → drop: [notifications.class]');
+  }
+  if (old.notifications && !cur.notifications) {
+    if (allowDrop('notifications')) B.removeTables.push(`DROP TABLE ${old.notificationsTable ?? 'notifications'};`);
+    else problems.push('в модели больше нет уведомлений (@notify): таблица notifications с данными будет удалена → drop: [notifications]');
+  }
+
+  // колонка версии переименована; служебные колонки created_at / updated_at включены или выключены
+  const ov = old.versionColumn ?? 'version', nv = cur.versionColumn ?? 'version';
+  for (const t of cur.tables) {
+    const ot = oldBy.get(tableKey(t));
+    if (!ot) continue;
+    if (ov !== nv && t.role === 'root') B.rename.push(`ALTER TABLE ${ot.name} RENAME COLUMN ${ov} TO ${nv};`);
+    if (cur.audit && !old.audit) B.add.push(...AUDIT_COLS.map(c => `ALTER TABLE ${t.name} ADD COLUMN ${c};`));
+    if (old.audit && !cur.audit) {
+      if (allowDrop('audit')) B.removeCols.push(`ALTER TABLE ${t.name} DROP COLUMN created_at, DROP COLUMN updated_at;`);
+      else problems.push(`служебные колонки выключены (profile: storage.audit): created_at и updated_at таблицы ${t.name} будут удалены → drop: [audit]`);
+    }
+    // комментарии: текст из модели изменился
+    const oc = new Map(commentsSQL({ ...ot, name: t.name }).map(x => [x.split(' IS ')[0], x]));
+    for (const x of commentsSQL(t)) if (oc.get(x.split(' IS ')[0]) !== x) B.add2.push(x);
+  }
+
+  // дополнения на чистом SQL (storage/*.sql): новый или изменённый файл — его текст целиком в миграции (файл повторяемый:
+  // CREATE OR REPLACE, IF NOT EXISTS, DROP … IF EXISTS перед CREATE); убранный файл — его объекты удаляет решение sql
+  for (const [f, text] of Object.entries(cur.sql ?? {})) if (old.sql?.[f] !== text) B.add2.push(extraFile(f, text).trimEnd());
+  for (const f of Object.keys(old.sql ?? {})) if (!cur.sql?.[f]) {
+    if (allowDrop(`storage/${f}`)) continue;
+    problems.push(`storage/${f} убран: его объекты в базе остаются — удалите их своими операторами (sql: ["DROP …"]) и подтвердите → drop: [storage/${f}]`);
+  }
+
+  // @noDelete: добавлен — триггеры (после создания таблиц); снят — только по решению: защиту данных просто так не убирают
+  for (const t of cur.tables) {
+    const ot = oldBy.get(tableKey(t));
+    if (t.noDelete && !ot?.noDelete) B.add2.push(NO_DELETE_FN, noDeleteOn(t.name));
+    if (ot?.noDelete && !t.noDelete) {
+      if ((d.allowDelete ?? []).includes(t.aggregate)) { used.add(`allowDelete:${t.aggregate}`); B.drop.push(noDeleteOff(ot.name)); }
+      else problems.push(`${t.aggregate}: снят @noDelete — записи таблицы ${t.name} снова можно будет удалять; если так и нужно → allowDelete: [${t.aggregate}]`);
+    }
+  }
+
+  // @uniqueBy, @check, @indexBy: объект с тем же именем и определением остаётся; иначе — снять старый, создать новый
+  {
+    const all = (r     ) => new Map(r.tables.flatMap(t => (t.extras ?? []).map(x => [x.name, x]         )));
+    const ox = all(o), nx = all(cur);
+    // @number поля, перешедшего в часть: последовательность переносится вместе с колонкой — счёт номеров продолжается
+    const seqMoves = new Map                ();
+    for (const p of cur.tables.filter(t => t.role === 'part' && !oldBy.has(tableKey(t)))) {
+      const oroot = oldBy.get(tableKey(cur.tables.find(t => t.role === 'root' && t.aggregate === p.aggregate) ));
+      for (const c of oroot ? p.columns : []) {
+        const oc = oroot .columns.find(x => x.path.length && x.path.join('.') === c.path.join('.'));
+        const os = oc && sqlName(`${oroot .name}_${oc.name}_seq`), ns = sqlName(`${p.name}_${c.name}_seq`);
+        if (os && ox.get(os)?.kind === 'sequence' && nx.get(ns)?.kind === 'sequence') {
+          seqMoves.set(os, ns);
+          B.data.push(`ALTER SEQUENCE ${os} RENAME TO ${ns};\nALTER SEQUENCE ${ns} OWNED BY ${p.name}.${qid(c.name)};`);
+        }
+      }
+    }
+    const seqNew = new Set(seqMoves.values());
+    for (const [n, x] of ox) if (!seqMoves.has(n) && nx.get(n)?.def !== x.def && curBy.has(tableKey(o.tables.find(t => t.extras?.includes(x)) ))) B.drop.push(x.drop);
+    for (const [n, x] of nx) if (!seqNew.has(n) && ox.get(n)?.def !== x.def) B.add2.push(x.create);
+  }
+
+  // 1. снять ограничения и индексы, которых в новой модели нет или они другие (по старым SQL-именам)
+  const oc = constraints(old), nc = constraints(cur);
+  const renamedTable = (oldName        ) => {
+    const t = o.tables.find(x => x.name === oldName) ;
+    return curBy.get(tableKey(t))?.name ?? oldName;
+  };
+  for (const kind of ['fks', 'checks']         )
+    for (const [n, v] of oc[kind]) if (nc[kind].get(n)?.def !== v.def || nc[kind].get(n)?.table !== renamedTable(v.table))
+      if (curBy.has(tableKey(o.tables.find(x => x.name === v.table) ))) B.drop.push(`ALTER TABLE ${v.table} DROP CONSTRAINT ${n};`);
+  for (const kind of ['indexes', 'uniques']         )
+    for (const [n, v] of oc[kind]) if (nc[kind].get(n)?.def !== v.def || nc[kind].get(n)?.table !== renamedTable(v.table)) B.drop.push(`DROP INDEX IF EXISTS ${n};`);
+
+  // 2. таблицы
+  // поля корня перешли в новую часть (storage.tables.<Агрегат>.part): строка части на каждую строку корня, ссылка, прежние колонки — удаляются
+  const moved = new Set        ();   // «ключ таблицы.поле» — уже обработано переносом
+  for (const p of cur.tables.filter(t => t.role === 'part' && !oldBy.has(tableKey(t)))) {
+    const root = cur.tables.find(t => t.role === 'root' && t.aggregate === p.aggregate) , oroot = oldBy.get(tableKey(root));
+    if (!oroot) continue;                        // новый агрегат — таблицы создаются как есть
+    const ref = root.columns.find(c => c.partRef === p.name) , rk = tableKey(root);
+    const pairs = p.columns.map(c => [c, oroot.columns.find(o => o.path.length && o.path.join('.') === c.path.join('.'))]         );
+    const bad = pairs.filter(([c, o]) => (o && o.kind !== c.kind) || (!o && !c.nullable && c.default === undefined));
+    if (bad.length) { problems.push(`${p.aggregate}: часть ${p.name} — поля ${bad.map(([c]) => c.path.join('.')).join(', ')} нельзя перенести из таблицы агрегата как есть (новое обязательное или другой тип): данных нет → recreate: true, иначе — вручную (sql:)`); continue; }
+    const from = pairs.filter(([, o]) => o)                      ;
+    moved.add(`${rk}.${colKey(ref)}`);
+    for (const [c] of from) moved.add(`${rk}.${colKey(c)}`);
+    const pk = qid(pkColumn(root));
+    B.add.push(`ALTER TABLE ${root.name} ADD COLUMN ${qid(ref.name)} bigint;`);
+    B.data.push(`-- ${p.aggregate}: ${from.map(([c]) => c.path.join('.')).join(', ')} -> часть ${p.name}\n` +
+      `DO $$ DECLARE r record; k bigint; BEGIN\n  FOR r IN SELECT ${pk} AS key_${from.map(([, o], i) => `, ${qid(o.name)} AS v${i}`).join('')} FROM ${root.name} LOOP\n` +
+      `    INSERT INTO ${p.name} (${from.map(([c]) => qid(c.name)).join(', ')}) VALUES (${from.map((_, i) => `r.v${i}`).join(', ')}) RETURNING id INTO k;\n` +
+      `    UPDATE ${root.name} SET ${qid(ref.name)} = k WHERE ${pk} = r.key_;\n  END LOOP;\nEND $$;`);
+    B.alter.push(`ALTER TABLE ${root.name} ALTER COLUMN ${qid(ref.name)} SET NOT NULL;`);
+    for (const [, o] of from) B.removeCols.push(`ALTER TABLE ${root.name} DROP COLUMN ${qid(o.name)};`);
+  }
+  for (const [key, t] of curBy) {
+    const ot = oldBy.get(key);
+    if (!ot) { B.create.push(createTable(cur, t)); continue; }
+    if (ot.name !== t.name) {
+      B.rename.push(`ALTER TABLE ${ot.name} RENAME TO ${t.name};`);
+      B.rename.push(`ALTER TABLE ${t.name} RENAME CONSTRAINT ${pkName(ot.name)} TO ${pkName(t.name)};`);
+    }
+    if (t.role === 'list' && ot.parentColumn !== t.parentColumn) B.rename.push(`ALTER TABLE ${t.name} RENAME COLUMN ${ot.parentColumn} TO ${t.parentColumn};`);
+    if (t.role === 'list' && (ot.name !== t.name || ot.parentColumn !== t.parentColumn))
+      B.rename.push(`ALTER TABLE ${t.name} RENAME CONSTRAINT ${ot.name}_${ot.parentColumn}_fkey TO ${t.name}_${t.parentColumn}_fkey;`);
+
+    // 3. колонки
+    const oldCols = new Map(ot.columns.map(c => [colKey(c), c]));
+    for (const c of t.columns) {
+      const k = `${key}.${colKey(c)}`, oc2 = oldCols.get(colKey(c));
+      if (moved.has(k)) continue;   // перенос в часть (выше)
+      if (!oc2) {
+        if (c.default !== undefined || c.nullable) B.add.push(`ALTER TABLE ${t.name} ADD COLUMN ${qid(c.name)} ${sqlType(c)}${c.default !== undefined ? ` NOT NULL DEFAULT ${c.default}` : ''};`);
+        else {
+          const v = want('backfill', k);
+          if (v === undefined) { problems.push(`новое обязательное поле ${k}: какое значение у существующих записей? → backfill: { ${k}: <SQL>${c.json ? `, например "'[]'"` : ''} }`); skipped.add(`${t.name}.${c.name}`); continue; }
+          B.add.push(`ALTER TABLE ${t.name} ADD COLUMN ${qid(c.name)} ${sqlType(c)};`);
+          B.data.push(`UPDATE ${t.name} SET ${qid(c.name)} = ${v};`);
+          B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} SET NOT NULL;`);
+        }
+        continue;
+      }
+      oldCols.delete(colKey(c));
+      if (oc2.name !== c.name) B.rename.push(`ALTER TABLE ${t.name} RENAME COLUMN ${qid(oc2.name)} TO ${qid(c.name)};`);
+      if (oc2.kind !== c.kind) {
+        const u = want('convert', k);
+        if (u === undefined) problems.push(`${k}: тип ${oc2.kind} -> ${c.kind} — как преобразовать данные? → convert: { ${k}: <выражение USING> }`);
+        else B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} TYPE ${sqlType(c)} USING ${u};`);
+      }
+      if (oc2.nullable && !c.nullable) {
+        const v = want('backfill', k);
+        if (v === undefined) problems.push(`${k} стало обязательным: какое значение там, где его нет? → backfill: { ${k}: <SQL> }`);
+        else { B.data.push(`UPDATE ${t.name} SET ${qid(c.name)} = ${v} WHERE ${qid(c.name)} IS NULL;`); B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} SET NOT NULL;`); }
+      }
+      if (!oc2.nullable && c.nullable) B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} DROP NOT NULL;`);
+      if (oc2.default !== c.default) B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} ${c.default !== undefined ? `SET DEFAULT ${c.default}` : 'DROP DEFAULT'};`);
+      const gone = (oc2.check ?? []).filter(v => c.check && !c.check.includes(v));
+      if (gone.length) {
+        const m = want('enum', k) ?? {};
+        for (const v of gone) {
+          if (m[v] === undefined) problems.push(`${k}: значение ${v} удалено — чем заменить его в существующих записях? → enum: { ${k}: { ${v}: <значение> } }`);
+          else if (!c.check .includes(m[v])) problems.push(`${k}: ${v} -> ${m[v]} — значения ${m[v]} нет в списке`);
+          else B.data.push(`UPDATE ${t.name} SET ${qid(c.name)} = '${m[v]}' WHERE ${qid(c.name)} = '${v}';`);
+        }
+      }
+    }
+    for (const [ck, c] of oldCols) {
+      const k = `${key}.${ck}`;
+      if (moved.has(k)) continue;   // перенесено в часть
+      if (!allowDrop(k)) problems.push(`поле ${k} удалено — данные колонки ${ot.name}.${c.name} пропадут; если так и нужно → drop: [${k}] (если переименовано → rename)`);
+      else B.removeCols.push(`ALTER TABLE ${t.name} DROP COLUMN ${qid(c.name)};`);
+    }
+  }
+  // поле-список перешло в членство (storage.tables.<Агрегат>.members): строки переносятся, прежняя таблица удаляется
+  const movedTo = (ot       ) => ot.role === 'list' ? cur.tables.find(t => t.role === 'member' && t.aggregate === ot.aggregate && t.members .fields[ot.field ] !== undefined) : undefined;
+  for (const [key, ot] of oldBy) if (!curBy.has(key) && movedTo(ot)) {
+    const mt = movedTo(ot) , m = mt.members , val = qid(ot.columns[0].name), who = qid(m.memberColumn), rp = qid(`${mt.name}_id`);
+    B.data.push(`-- ${key} -> ${mt.name} / ${m.roleTable} (роль ${m.fields[ot.field ]})\n` +
+      `INSERT INTO ${mt.name} (${mt.parentColumn}, ${who}) SELECT ${ot.parentColumn}, ${val} FROM ${ot.name} ON CONFLICT (${mt.parentColumn}, ${who}) DO NOTHING;\n` +   // список и членство — одного вида значения
+      `INSERT INTO ${m.roleTable} (${rp}, ${qid(m.roleColumn)}${m.pos ? ', pos' : ''}) SELECT m.id, '${m.fields[ot.field ].replace(/'/g, "''")}'${m.pos ? ', l.pos' : ''} FROM ${ot.name} l` +
+      ` JOIN ${mt.name} m ON m.${mt.parentColumn} = l.${ot.parentColumn} AND m.${who} = l.${val} ON CONFLICT DO NOTHING;`);
+    B.removeTables.unshift(`DROP TABLE ${ot.name};`);
+  }
+  // поле ушло из членства: его роли — по решению (в них данные)
+  for (const ot of o.tables.filter(t => t.role === 'member')) {
+    const nt = cur.tables.find(t => t.role === 'member' && t.aggregate === ot.aggregate);
+    for (const [f, code] of Object.entries(ot.members .fields)) if (nt?.members .fields[f] === undefined && nt) {
+      const k = `${ot.aggregate}.members.${f}`;
+      if (!allowDrop(k)) problems.push(`поле ${ot.aggregate}.${f} больше не хранится в членстве: роли «${code}» в ${ot.members .roleTable} пропадут; если так и нужно → drop: [${k}]`);
+      else B.removeCols.push(`DELETE FROM ${nt.members .roleTable} WHERE ${qid(nt.members .roleColumn)} = '${code.replace(/'/g, "''")}';\nDELETE FROM ${nt.name} m WHERE NOT EXISTS (SELECT 1 FROM ${nt.members .roleTable} r WHERE r.${qid(`${nt.name}_id`)} = m.id);`);
+    }
+  }
+  for (const [key, ot] of oldBy) if (!curBy.has(key) && !movedTo(ot)) {
+    if (!allowDrop(key)) problems.push(`${ot.role === 'root' ? 'агрегат' : 'список'} ${key} удалён — таблица ${ot.name} пропадёт; если так и нужно → drop: [${key}] (если переименовано → rename: { ${key}: <новое имя> })`);
+    else B.removeTables[ot.role !== 'root' ? 'unshift' : 'push'](`DROP TABLE ${ot.name};`);
+  }
+
+  // 4. добавить ограничения и индексы (после данных: новые CHECK проверяют уже исправленные значения)
+  for (const kind of ['checks', 'fks', 'indexes']         )
+    for (const [n, v] of nc[kind]) {
+      const was = oc[kind].get(n);
+      if (was && was.def === v.def && renamedTable(was.table) === v.table) continue;
+      const t = cur.tables.find(x => x.name === v.table) ;
+      if (kind === 'checks' && !oldBy.has(tableKey(t))) continue;   // новая таблица: CHECK уже в CREATE TABLE
+      if (kind === 'indexes') B.add2.push(createIndex(t.name, v.def.split(',')));
+      else {
+        const c = t.columns.find(x => (kind === 'checks' ? checkName(t.name, x.name) : fkName(t.name, x.name)) === n) ;
+        if (skipped.has(`${t.name}.${c.name}`)) continue;
+        B.add2.push(kind === 'fks' ? addFK(t.name, c) : `ALTER TABLE ${t.name} ADD CONSTRAINT ${n} CHECK (${checkExpr(c)});`);
+      }
+    }
+
+  // уникальность: на новой таблице — сразу; на таблице с данными — только с решением (могут быть повторы)
+  for (const [n, v] of nc.uniques) {
+    const was = oc.uniques.get(n);
+    if (was && was.def === v.def && renamedTable(was.table) === v.table) continue;
+    const t = cur.tables.find(x => x.name === v.table) ;
+    const cols = v.def.split(',');
+    const existed = [...oc.uniques.values()].some(o => o.def === v.def && renamedTable(o.table) === v.table);   // таблицу переименовали
+    if (oldBy.has(tableKey(t)) && !existed) {
+      const key = `${tableKey(t)}.${cols.map(c => colKey(t.columns.find(x => x.name === c) )).join(',')}`;
+      if (!(d.unique ?? []).includes(key)) { problems.push(`${key} стало уникальным: в существующих записях могут быть повторы — проверьте (и уберите их в sql) → unique: [${key}]`); continue; }
+      used.add(`unique:${key}`);
+    }
+    B.add2.push(createUnique(t.name, cols));
+  }
+  for (const k of d.unique ?? []) if (!used.has(`unique:${k}`)) problems.push(`next.yaml: unique ${k} — такого изменения нет`);
+
+  for (const kind of ['backfill', 'enum', 'convert']         )
+    for (const k of Object.keys(d[kind] ?? {})) if (!used.has(`${kind}:${k}`)) problems.push(`next.yaml: ${kind}.${k} — такого изменения нет`);
+  for (const k of d.drop ?? []) if (!used.has(`drop:${k}`)) problems.push(`next.yaml: drop ${k} — такого удаления нет`);
+  for (const k of d.allowDelete ?? []) if (!used.has(`allowDelete:${k}`)) problems.push(`next.yaml: allowDelete ${k} — у агрегата нет снятого @noDelete`);
+  for (const k of Object.keys(d.rename ?? {})) {
+    const [agg, ...path] = k.split('.');
+    if (!old.tables.some(t => t.aggregate === agg && (!path.length || t.field === path[0] || t.columns.some(c => c.path[0] === path[0]))))
+      problems.push(`next.yaml: rename ${k} — в снимке нет такого агрегата или поля`);
+  }
+
+  const sql = [...B.drop, ...B.rename, ...B.create, ...B.add, ...(d.sql ?? []), ...B.data, ...B.alter, ...B.add2, ...B.removeCols, ...B.removeTables];
+  return { sql, problems };
+}
+
+// ---------- API ----------
+// Несовместимо — то, что ломает существующего клиента: он отправляет то, что раньше было можно, или читает то, что было.
+export function planApi(old     , cur     )                                               {
+  const breaking           = [], compatible           = [];
+  if (!old || !cur) return { breaking, compatible };
+  for (const [p, ops] of Object.entries     (old.paths ?? {}))
+    for (const m of Object.keys(ops)) if (!cur.paths?.[p]?.[m]) breaking.push(`${m.toUpperCase()} ${p}: маршрут удалён`);
+  for (const [p, ops] of Object.entries     (cur.paths ?? {}))
+    for (const m of Object.keys(ops)) if (!old.paths?.[p]?.[m]) compatible.push(`${m.toUpperCase()} ${p}: новый маршрут`);
+  // параметры (строка запроса, заголовки): клиент их передаёт — опасны новое обязательное, удалённое, смена типа
+  // способ передать участника (заголовки X-Actor или сессия): сменился — клиент переделывает вход; параметры участника тогда не сравниваем
+  const authOf = (o     ) => JSON.stringify({ security: o.security ?? [], schemes: o.components?.securitySchemes ?? {} });
+  const authChanged = authOf(old) !== authOf(cur);
+  if (authChanged) breaking.push(`способ передать участника изменился: ${old.security ? 'сессия' : 'заголовки X-Actor'} → ${cur.security ? 'сессия' : 'заголовки X-Actor'}`);
+  const actorParam = (x     ) => x.in === 'header' && (x.name === 'X-Actor' || x.name === 'X-Actor-Id' || x['x-actor-role']);
+  for (const [p, ops] of Object.entries     (old.paths ?? {}))
+    for (const [m, op] of Object.entries     (ops)) {
+      const nop = cur.paths?.[p]?.[m];
+      if (!nop) continue;
+      const key = (x     ) => `${x.in}:${x.name}`;
+      const params = (o     ) => (o.parameters ?? []).filter((x     ) => !(authChanged && actorParam(x)));
+      const olds = new Map             (params(op).map((x     ) => [key(x), x]));
+      const news = new Map             (params(nop).map((x     ) => [key(x), x]));
+      const k = (x     ) => `${m.toUpperCase()} ${p}: параметр ${x.name}`;
+      for (const [id, x] of olds) {
+        const y = news.get(id);
+        if (!y) { breaking.push(`${k(x)} удалён`); continue; }
+        // входной параметр: новые допустимые значения перечисления старых клиентов не ломают (X-Actor с новой ролью)
+        const noEnum = (s     ) => JSON.stringify({ ...s, enum: undefined });
+        const widened = Array.isArray(x.schema?.enum) && Array.isArray(y.schema?.enum) && noEnum(x.schema) === noEnum(y.schema)
+          && x.schema.enum.every((v     ) => y.schema.enum.includes(v));
+        if (widened && y.schema.enum.length === x.schema.enum.length) { /* те же значения в другом порядке — не изменение */ }
+        else if (widened && JSON.stringify(x.schema) !== JSON.stringify(y.schema))
+          compatible.push(`${k(x)}: новые значения ${y.schema.enum.filter((v     ) => !x.schema.enum.includes(v)).join(', ')}`);
+        else if (JSON.stringify(x.schema) !== JSON.stringify(y.schema)) breaking.push(`${k(x)}: тип изменился`);
+        if (!x.required && y.required) breaking.push(`${k(x)}: стал обязательным`);
+        if (x.required && !y.required) compatible.push(`${k(x)}: стал необязательным`);
+      }
+      for (const [id, y] of news) if (!olds.has(id)) (y.required ? breaking : compatible).push(`${k(y)}: новый${y.required ? ' обязательный' : ''}`);
+      // правило чтения: убрали роль или изменили условие — клиент может потерять доступ; добавили роль, убрали условие — нет
+      // старый снимок без x-read: читали все внешние роли (значения X-Actor), без условия
+      const legacy = (o     ) => o['x-read'] ?? (m === 'get' && /\{id\}$/.test(p) ? { roles: o.parameters?.find((x     ) => x.name === 'X-Actor')?.schema?.enum ?? [] } : undefined);
+      const or = legacy(op), nr = legacy(nop);
+      if (or || nr) {
+        const at = `${m.toUpperCase()} ${p}: кто видит`;
+        const lost = (or?.roles ?? []).filter((x        ) => !(nr?.roles ?? []).includes(x));
+        const gained = (nr?.roles ?? []).filter((x        ) => !(or?.roles ?? []).includes(x));
+        if (lost.length) breaking.push(`${at} — убраны роли ${lost.join(', ')}`);
+        if (gained.length) compatible.push(`${at} — добавлены роли ${gained.join(', ')}`);
+        const og = JSON.stringify(or?.guards ?? []), ng = JSON.stringify(nr?.guards ?? []);
+        if (og !== ng) (nr?.guards?.length ? breaking : compatible).push(`${at} — условие ${nr?.guards?.length ? 'изменилось' : 'убрано'}`);
+      }
+    }
+  compareSchemas(old.components?.schemas, cur.components?.schemas, name => name.endsWith('Request'), '', breaking, compatible);
+  return { breaking, compatible };
+}
+
+// События (AsyncAPI): получатель только читает. Удалено событие, сменилась тема — несовместимо.
+export function planEvents(old     , cur     )                                               {
+  const breaking           = [], compatible           = [];
+  const index = (doc     ) => {
+    const m = new Map                ();   // событие -> тема
+    for (const ch of Object.values     (doc?.channels ?? {})) for (const e of Object.keys(ch.messages ?? {})) m.set(e, ch.address);
+    return m;
+  };
+  const o = index(old), c = index(cur);
+  for (const [e, t] of o) {
+    if (!c.has(e)) breaking.push(`событие ${e}: удалено`);
+    else if (c.get(e) !== t) breaking.push(`событие ${e}: тема ${t} → ${c.get(e)}`);
+  }
+  for (const [e, t] of c) if (!o.has(e)) compatible.push(`событие ${e}: новое (${t})`);
+  compareSchemas(old?.components?.schemas, cur?.components?.schemas, () => false, 'событие ', breaking, compatible);
+  return { breaking, compatible };
+}
+
+// Поля схем: в запросе (isReq) клиент пишет — опасно новое обязательное; в ответе и событии клиент читает —
+// опасны удаление, смена типа и новые значения enum.
+function compareSchemas(olds     , curs     , isReq                           , prefix        , breaking          , compatible          ) {
+  // ограничения ввода (@nonEmpty, @atMost, @matches…) — описание правил модели для клиента, а не тип: совместимо
+  const LIMITS = ['minLength', 'maxLength', 'minimum', 'maximum', 'minItems', 'maxItems', 'pattern'];
+  const noLimits = (s     )      => s && typeof s === 'object' && !Array.isArray(s)
+    ? Object.fromEntries(Object.entries(s).filter(([k]) => !LIMITS.includes(k)).map(([k, v]) => [k, k === 'items' ? noLimits(v) : v])) : s;
+  const limits = (s     )         => JSON.stringify([LIMITS.map(k => s?.[k]), s?.items ? limits(s.items) : null]);
+  const shape = (s     ) => JSON.stringify({ ...noLimits(s), enum: undefined, description: undefined, readOnly: undefined, 'x-one-of': undefined });
+  const types = (s     ) => [s?.type].flat();
+  for (const [name, os] of Object.entries     (olds ?? {})) {
+    const ns = curs?.[name];
+    if (!ns || !os.properties) continue;
+    const req = isReq(name);
+    for (const [prop, op] of Object.entries     (os.properties)) {
+      const np = ns.properties?.[prop], k = `${prefix}${name}.${prop}`;
+      if (!np) { breaking.push(`${k}: поле удалено`); continue; }
+      if (shape(op) === shape(np) && limits(op) !== limits(np)) compatible.push(`${k}: ограничения ввода изменились`);
+      if (shape(op) !== shape(np)) {
+        const looser = req ? types(np).includes('null') && !types(op).includes('null') : false;
+        if (looser && shape({ ...op, type: undefined }) === shape({ ...np, type: undefined })) compatible.push(`${k}: может быть null`);
+        else breaking.push(`${k}: тип изменился`);
+      }
+      const ov = op.enum ?? [], nv = np.enum ?? [];
+      const removed = ov.filter((v        ) => !nv.includes(v)), added = nv.filter((v        ) => !ov.includes(v));
+      // @oneOf сузил значения параметра: сервер их и так отклонял — ограничение ввода, а не смена типа
+      if (removed.length && req && np['x-one-of']) compatible.push(`${k}: ограничения ввода изменились (допустимы ${nv.join(', ')})`);
+      else if (removed.length) breaking.push(`${k}: удалены значения ${removed.join(', ')}`);
+      if (added.length) (req ? compatible : breaking).push(`${k}: новые значения ${added.join(', ')}`);   // в ответе: клиент может их не знать
+      if (req && !os.required?.includes(prop) && ns.required?.includes(prop)) breaking.push(`${k}: стало обязательным`);
+      if (req && os.required?.includes(prop) && !ns.required?.includes(prop)) compatible.push(`${k}: стало необязательным`);
+    }
+    for (const prop of Object.keys(ns.properties ?? {})) if (!os.properties[prop]) {
+      const k = `${prefix}${name}.${prop}`;
+      if (req && ns.required?.includes(prop)) breaking.push(`${k}: новое обязательное поле запроса`);
+      else compatible.push(`${k}: новое поле`);
+    }
+  }
+}
+
+// ---------- CLI ----------
+const DIR = 'migrations', SNAP = `${DIR}/snapshot.json`, NEXT = `${DIR}/next.yaml`;
+const readJSON = (p        ) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : undefined);
+
+export function current() {
+  const rel = readJSON('out/model.rel.json');
+  if (rel) delete rel._comment;
+  return { rel: rel                   , openapi: readJSON(goPath('api/zz_openapi.json')), events: readJSON(goPath('kafka/zz_asyncapi.json')) };
+}
+
+// Миграции таблиц impl/ (первая строка — IMPL_MARK): SQL пишет человек/агент, применяются в той же цепочке.
+// Модель их не видит; проверяется только, что они не трогают таблицы модели.
+export const IMPL_MARK = '-- impl:';
+const SERVICE_TABLES = ['outbox', 'schema_migrations', 'notifications', 'notification', 'journal'];
+export function implTables(sql        )           {
+  const noComments = sql.replace(/--.*$/gm, '');
+  const re = /\b(?:CREATE\s+(?:UNLOGGED\s+)?TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE(?:\s+IF\s+EXISTS)?|DROP\s+TABLE(?:\s+IF\s+EXISTS)?|(?:CREATE\s+(?:UNIQUE\s+)?INDEX[^;]*?\bON)|INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE(?:\s+TABLE)?)\s+(?:ONLY\s+)?"?([a-z_][a-z0-9_]*)"?/gi;
+  return [...new Set([...noComments.matchAll(re)].map(m => m[1].toLowerCase()))].sort();
+}
+export function implProblems(files                                 , rel                 )           {
+  const model = new Set([...(rel?.tables ?? []).map(t => t.name), ...SERVICE_TABLES]);
+  const out           = [];
+  for (const f of files) for (const t of implTables(f.sql))
+    if (model.has(t)) out.push(`migrations/${f.name}: таблица ${t} — ${SERVICE_TABLES.includes(t) ? 'служебная' : 'из модели'}; миграции impl/ ведут только свои таблицы (модель — specscript evolve)`);
+  return out;
+}
+const implFiles = () => existsSync(DIR) ? readdirSync(DIR).filter(f => /^\d{4}_[a-z0-9_]+\.sql$/.test(f)).sort()
+  .map(f => ({ name: f, sql: readFileSync(`${DIR}/${f}`, 'utf8') })).filter(f => f.sql.startsWith(IMPL_MARK)) : [];
+
+export function plan()                                                                 {
+  const snap = readJSON(SNAP), cur = current();
+  const decisions            = existsSync(NEXT) ? parseYaml(readFileSync(NEXT, 'utf8')) ?? {} : {};
+  if (!snap) return { first: true, same: false, decisions, sql: cur.rel ? [schemaSQL(cur.rel)] : [], problems: [], api: { breaking: [], compatible: [] } };
+  // порядок ключей не важен: он зависит от порядка ссылок в модели, а не от контракта
+  const canon = (v     )      => Array.isArray(v) ? v.map(canon)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
+  // описание API (info.description) — документация, не контракт
+  const noDoc = (v     ) => v?.info ? { ...v, info: { ...v.info, description: undefined } } : v;
+  if (snap.rel) snap.rel = upgradeRel(snap.rel);
+  const same = (['rel', 'openapi', 'events']         ).every(k => JSON.stringify(canon(noDoc(snap[k]))) === JSON.stringify(canon(noDoc(cur[k]))));
+  const schema = snap.rel && cur.rel ? planSchema(snap.rel, cur.rel, decisions) : { sql: [], problems: [] };
+  const http = planApi(snap.openapi, cur.openapi), events = planEvents(snap.events, cur.events);
+  const api = { breaking: [...http.breaking, ...events.breaking], compatible: [...http.compatible, ...events.compatible] };
+  const accepted = decisions.api?.breaking ?? [];
+  const problems = [...schema.problems,
+    ...api.breaking.filter(b => !accepted.includes(b)).map(b => `API несовместимо: ${b} — если так и нужно → api: { breaking: ["${b}"] }`),
+    ...accepted.filter(a => !api.breaking.includes(a)).map(a => `next.yaml: api.breaking "${a}" — такого изменения нет`)];
+  // recreate: DROP … CASCADE снимает и внешние ключи таблиц impl/ на таблицы модели и служебные — модель их не вернёт
+  const notes           = [];
+  if (decisions.recreate && schema.sql.length && snap.rel) {
+    const dropped = new Set([...snap.rel.tables.map((t       ) => t.name), ...SERVICE_TABLES]);
+    for (const f of implFiles()) for (const m of f.sql.replace(/--.*$/gm, '').matchAll(/\bREFERENCES\s+(?:\w+\.)?"?(\w+)"?/gi))
+      if (dropped.has(m[1].toLowerCase())) notes.push(`migrations/${f.name}: внешний ключ на ${m[1].toLowerCase()}`);
+  }
+  const lost = [...new Set(notes)];
+  if (lost.length) schema.sql[0] = `-- ВНИМАНИЕ: DROP … CASCADE снимает внешние ключи таблиц impl/ (${lost.join('; ')}) — верните их миграцией impl/ (specscript evolve --impl <имя>)\n` + schema.sql[0];
+  return { first: false, same, decisions, sql: schema.sql, problems, api, ...(lost.length ? { notes: lost } : {}) };
+}
+
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  if (args[0] === '--impl') {
+    // миграция таблиц impl/: следующий номер цепочки, SQL — руками; снимок модели не меняется
+    const name = args[1];
+    if (!name || !/^[a-z0-9_]+$/.test(name)) { console.log('✖ имя миграции: латиница, цифры, _ (например auth_tables)'); process.exit(1); }
+    mkdirSync(DIR, { recursive: true });
+    const num = String(readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f)).length + 1).padStart(4, '0');
+    writeFileSync(`${DIR}/${num}_${name}.sql`, `${IMPL_MARK} таблицы impl/ (не модель). Пишется руками; применяется по порядку вместе с миграциями модели.\n` +
+      `-- Только свои таблицы: таблицы модели меняет specscript evolve. Уже применённую миграцию не правят — новая: specscript evolve --impl <имя>.\n\n`);
+    console.log(`Записано: ${DIR}/${num}_${name}.sql — допишите SQL`);
+    process.exit(0);
+  }
+  const ip = implProblems(implFiles(), current().rel);
+  if (ip.length) { console.log(`✖ миграции impl/:\n${ip.map(x => '  ' + x).join('\n')}`); process.exit(1); }
+  const p = plan();
+  if (args[0] === '--check') {
+    if (p.first) {
+      // новый проект: пока в модели нет агрегатов, миграциям нечего фиксировать
+      if (!Object.keys(readJSON('out/model.ir.json')?.aggregates ?? {}).length) { console.log('миграций пока нет: в модели нет агрегатов'); process.exit(0); }
+      console.log(`✖ нет ${SNAP}: первая миграция — specscript evolve --write init`); process.exit(1);
+    }
+    if (!p.same) {
+      console.log('✖ модель изменилась после последней миграции — specscript evolve (план), затем specscript evolve --write <имя>');
+      for (const s of p.sql) console.log('  ' + s.split('\n')[0]);
+      for (const b of [...p.api.breaking, ...p.api.compatible]) console.log('  API: ' + b);
+      process.exit(1);
+    }
+    const n = existsSync(DIR) ? readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f)).length : 0, ni = implFiles().length;
+    console.log(`схема, API и события совпадают со снимком (миграций: ${n}${ni ? `, из них impl/: ${ni}` : ''})`);
+    process.exit(0);
+  }
+
+  if (p.same) { console.log('изменений нет'); process.exit(0); }
+  if (p.sql.length) console.log(`Схема (${p.first ? 'первая миграция — вся схема' : 'SQL миграции'}):\n${p.sql.map(s => '  ' + s.replace(/\n/g, '\n  ')).join('\n')}`);
+  else console.log(p.problems.length ? 'Схема: план не построен — сначала решения ниже' : 'Схема: без изменений');
+  // устанавливаемые клиенты (profile.yaml: clients — всё, кроме web) обновляются не сразу: старые версии живут дольше сайта
+  const prof = loadProfile(), cl = prof.clients ?? prof.project?.clients;   // clients — в корне профиля или в project
+  if (cl !== undefined && (!Array.isArray(cl) || cl.some(x => typeof x !== 'string'))) { console.log('✖ profile.yaml: clients — список имён клиентов, например [web, android]'); process.exit(1); }
+  const installed = (cl ?? []).filter(x => x !== 'web');
+  if (p.api.breaking.length) console.log(`API — несовместимо${installed.length ? ` (старые версии приложения перестанут работать, пока не обновятся: ${installed.join(', ')})` : ''}:\n` +
+    `${p.api.breaking.map(b => '  ✖ ' + b).join('\n')}`);
+  if (p.api.compatible.length) console.log(`API — совместимо:\n${p.api.compatible.map(b => '  + ' + b).join('\n')}`);
+  if (p.notes?.length) console.log(`\n` +
+    `⚠ recreate удалит таблицы через CASCADE и вместе с ними снимет внешние ключи таблиц impl/ — модель их не вернёт:\n` +
+    `${p.notes.map(x => '  ! ' + x).join('\n')}\n` +
+    `  После этой миграции добавьте их заново: specscript evolve --impl <имя>`);
+  if (p.problems.length) {
+    console.log(`\nНужны решения (${NEXT}):\n${p.problems.map(x => '  ? ' + x).join('\n')}`);
+    process.exit(1);
+  }
+  if (args[0] !== '--write') { console.log('\nЗаписать: specscript evolve --write <имя>'); process.exit(0); }
+
+  const name = args[1];
+  if (!name || !/^[a-z0-9_]+$/.test(name)) { console.log('✖ имя миграции: латиница, цифры, _ (например add_currency)'); process.exit(1); }
+  mkdirSync(DIR, { recursive: true });
+  const n = readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f)).length + 1;
+  const num = String(n).padStart(4, '0');
+  if (p.sql.length) {
+    const why = existsSync(NEXT) ? readFileSync(NEXT, 'utf8').trim().split('\n').map(l => '-- ' + l).join('\n') + '\n\n' : '';
+    writeFileSync(`${DIR}/${num}_${name}.sql`, `-- Миграция ${num}: ${name}. Сгенерирована specscript evolve; после записи — исходник, можно править руками.\n` +
+      `${why ? '-- Решения (migrations/next.yaml):\n' + why : '\n'}${p.sql.join('\n')}\n`);
+    console.log(`Записано: ${DIR}/${num}_${name}.sql`);
+  }
+  const cur = current();
+  writeFileSync(SNAP, JSON.stringify({ _comment: 'Состояние модели после последней миграции. Пишет specscript evolve --write.', migration: p.sql.length ? n : n - 1, ...cur }, null, 2) + '\n');
+  if (existsSync(NEXT)) rmSync(NEXT);
+  console.log(`Записано: ${SNAP}`);
+}

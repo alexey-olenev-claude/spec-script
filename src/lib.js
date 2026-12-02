@@ -1,0 +1,557 @@
+import { readFileSync } from 'node:fs';
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { Environment } from '@marcbachmann/cel-js';
+import { mentions } from './cel-go.js';
+import { loadProfile } from './rel.js';
+import { snake } from './storage-ir.js';
+import { idWalker, plain } from './scenario-ids.js';
+
+                                       
+
+// ---------- модель (IR) ----------
+
+                                                                                               
+
+// Создание нового агрегата командой.
+                       
+                                    
+                                                                                        
+                                                                        
+                                                                                        
+                                                                  
+                                                                     
+                                                                 
+  
+
+// Ветка команды: первая ветка, чей `when` истинен (или без `when`), определяет результат.
+                      
+                                                                                                            
+                                                                                             
+                  
+                                                                                                                                                                       
+                                                                                                                                         
+                                                                                                         
+                    
+  
+
+                       
+                                                                        
+                                                                     
+                                                                                                 
+                                                                           
+                                             
+                                     
+                    
+                                       
+                                                                                                                                                              
+                                                                                                    
+  
+
+// Представление: именованная выборка агрегатов только для чтения.
+                    
+                   
+                              
+                                                                                                                          
+                                                                                             
+                                                                                                   
+                                                                             
+                                                                                                             
+  
+
+                         
+                                                                                         
+                         
+                                                                              
+                                                                                                    
+                                  
+                                             
+                                                                                                             
+                                    
+                               
+                                                                                                                  
+                                                                                               
+  
+                                                                                                                                                                                    
+                                                                                                              
+                                                                                    
+                                                                                                              
+
+                                                                                                       
+// invokesEach ветки списком (в IR один вызов — объектом, несколько — массивом)
+export const eachesOf = (b                                             )         =>
+  !b?.invokesEach ? [] : Array.isArray(b.invokesEach) ? b.invokesEach : [b.invokesEach];
+
+// Простая команда — это команда с одной веткой.
+export const branchesOf = (cmd         )           =>
+  cmd.branches ?? [{ to: cmd.to , emits: cmd.emits ?? [], creates: cmd.creates, set: (cmd       ).set }];
+
+// Параметры команды, которые модель не использует формально (ни в одном CEL как input.<имя>).
+// Их эффект пишет агент в impl/ — для такой команды генерируется хук.
+export function agentParams(cmd         )           {
+  const exprs = [
+    ...(cmd.guards ?? []).map(g => g.expr),
+    ...branchesOf(cmd).flatMap(b => [b.when ?? '', ...Object.values(b.set ?? {}),
+      ...Object.values(b.creates?.set ?? {}), b.creates?.id ?? '', (b.creates       )?.when ?? '', ...(b.invokes ?? []).flatMap(i => [i.relation + '.', (i       ).when ?? '', ...Object.values(i.args ?? {})]),
+      ...eachesOf(b).flatMap(e => [...Object.values(e.args ?? {}), e.when ?? '', e.relation + ' '])]),
+    cmd.factory?.id ?? '',
+  ].join(' ');
+  // параметр связи (@ref/@refs) используется, если выражения читают связь
+  const viaRel = new Set(Object.entries     (cmd.relations ?? {}).filter(([n]) => mentions(exprs, n)).map(([, r]) => r.param));
+  return Object.keys((cmd       ).params ?? {}).filter(p => !viaRel.has(p) && !new RegExp(`\\binput\\.${p}\\b`).test(exprs));
+}
+
+// Состояние для статуса: умолчания полей <- образец base <- образец статуса <- отличия из сценария.
+// null означает «поля нет».
+export function instantiate(agg           , status        , overrides       = {})       {
+  const layers = [
+    Object.fromEntries(Object.entries(agg.fields).filter(([, f]) => f.default !== undefined).map(([k, f]) => [k, f.default])),
+    Object.fromEntries(Object.entries(agg.fields).filter(([, f]) => (f       ).type === 'json' && !f.optional).map(([k]) => [k, {}])),   // набор значений — пустой, как в Go
+    agg.examples?.base ?? {},
+    agg.examples?.[status] ?? {},
+    overrides,
+    { [agg.stateField]: status },
+  ];
+  const state       = {};
+  for (const layer of layers)
+    for (const [k, v] of Object.entries(layer))
+      if (k === '_comment') continue;
+      else if (v === null) delete state[k];
+      else state[k] = structuredClone(v);
+  return state;
+}
+
+// Что модель говорит про ячейку «состояние × команда».
+                      
+                                        
+                                        
+                                                                                            
+                          
+
+export function decide(agg           , status        , cmdName        )           {
+  const cmd = agg.commands[cmdName];
+  if (cmd.forbidden?.[status]) return { kind: 'forbidden', error: cmd.forbidden[status] };
+  if (cmd.from.includes(status)) return { kind: 'transition', to: [...new Set(branchesOf(cmd).map(b => b.to ?? status))] };
+  if (agg.terminalError && agg.terminal.includes(status)) return { kind: 'terminal', error: agg.terminalError };
+  return { kind: 'undecided' };
+}
+
+// Ошибки инструментов (specrt), а не модели: в сценарии then.error они пишутся так же, в Go — specrt.Err<Имя>.
+export const BUILTIN_ERRORS = ['NoWorkCalendar', 'NotFound', 'AlreadyExists', 'ActorNotAllowed', 'InvalidInput', 'Conflict', 'PreconditionFailed', 'Unauthenticated'];
+export const errGo = (e        ) => (BUILTIN_ERRORS.includes(e) ? `specrt.Err${e}` : `domain.Err${e}`);
+
+// Найти агрегат, которому принадлежит команда.
+export const ownerOf = (ir    , cmdName        )                     =>
+  Object.entries(ir.aggregates).find(([, a]) => a.commands[cmdName])?.[0];
+export const viewOwnerOf = (ir    , view        )                     =>
+  Object.entries(ir.aggregates).find(([, a]) => a.views?.[view])?.[0];
+
+// Вид id агрегата: text — строка (по умолчанию); number — число из базы (profile: storage.keys: bigint); uuid — UUIDv7 (@externalId).
+                                                
+export const idKind = (ir    , type        , profile      = loadProfile())         =>
+  (ir.aggregates[type]       )?.key ? (ir.aggregates[type]       ).key.kind   // свой ключ (@ownKey, справочник): строка или число, как задано
+  : (ir.aggregates[type]       )?.externalId ? 'uuid' : profile?.storage?.keys === 'bigint' ? 'number' : 'text';
+export const idKinds = (ir    , profile      = loadProfile())                         =>
+  Object.fromEntries(Object.keys(ir.aggregates).map(t => [t, idKind(ir, t, profile)]));
+export const idLooksLike = (kind        , id        ) => kind === 'number' ? /^[1-9]\d{0,17}$/.test(id)
+  : kind === 'uuid' ? /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id) : true;
+// ---------- id в сценариях и образцах при числовых ключах: «агрегат_число» ----------
+// В сценарии и образце id агрегата с числовым ключом (и с @externalId) пишется как kno_case_1: префикс — имя агрегата
+// в snake_case (или profile: storage.idPrefix), число — ключ. В домене, базе, API и событиях это "1"
+// (у @externalId — UUID, выведенный из числа). Перевод — здесь, один для симулятора и Go-тестов.
+export const idPrefixes = (ir    , profile      = loadProfile())                         =>
+  Object.fromEntries(Object.entries(idKinds(ir, profile)).filter(([, k]) => k !== 'text')
+    .map(([a]) => [a, String(profile?.storage?.idPrefix?.[a] ?? snake(a))]));
+// UUID агрегата с @externalId в сценариях и тестах — из числа: то же считает specrt.ScenarioUUID в Go
+export const scenarioUuid = (n        ) => `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`;
+export const domainId = (kind        , n        ) => (kind === 'uuid' ? scenarioUuid(n) : String(n));
+// число за id домена (для «следующего по порядку»); не число и не UUID из сценария — нет
+export const idNumber = (kind        , id        )                     =>
+  kind === 'number' && /^[1-9]\d{0,14}$/.test(id) ? Number(id)
+  : kind === 'uuid' && /^00000000-0000-7000-8000-\d{12}$/.test(id) ? Number(id.slice(-12)) : undefined;
+
+                                                                                                                                            
+export function idNotation(ir    , profile      = loadProfile())             {
+  const kinds = idKinds(ir, profile), prefixes = idPrefixes(ir, profile);
+  const byPrefix = Object.fromEntries(Object.entries(prefixes).map(([a, p]) => [p, a]));
+  for (const [a, p] of Object.entries(prefixes)) if (byPrefix[p] !== a) throw new Error(`префикс id «${p}» у двух агрегатов (${a}, ${byPrefix[p]}) — задайте разные в profile.yaml: storage.idPrefix`);
+  const ps = Object.values(prefixes).sort((a, b) => b.length - a.length);
+  return { prefixes, byPrefix, kinds, re: ps.length ? new RegExp(`(?<![\\w-])(${ps.join('|')})_(\\d+)(?![\\w-])`, 'g') : undefined };
+}
+// запись -> id домена во всех строках значения (и внутри текста: ссылка «/cases/kno_case_1», составной ключ)
+export function resolveIdText(n            , v     )      {
+  if (!n.re) return v;
+  if (typeof v === 'string') return v.replace(n.re, (_m, p        , d        ) => domainId(n.kinds[n.byPrefix[p]], Number(d)));
+  if (Array.isArray(v)) return v.map(x => resolveIdText(n, x));
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, resolveIdText(n, x)]));
+  return v;
+}
+// значение там, где модель ждёт id агрегата want: префикс другого агрегата — ошибка
+function wrongPrefix(n            , v         , want                    , where        , errors          ) {
+  if (typeof v !== 'string' || !want || !n.prefixes[want]) return;
+  const m = /^([a-z][a-z0-9_]*)_(\d+)$/.exec(v);
+  const got = m && n.byPrefix[m[1]];
+  if (got && got !== want) errors.push(`${where} = «${v}» — это id ${got}, а здесь id ${want} (${n.prefixes[want]}_N)`);
+}
+// образцы модели (@sample, @sampleFor): проверка префиксов и перевод записи — при записи IR
+export function resolveSampleIds(ir    , profile      = loadProfile())           {
+  const n = idNotation(ir, profile), errors           = [];
+  for (const a of Object.values     (ir.aggregates)) for (const st of Object.keys(a.examples ?? {})) a.examples[st] = momentsOf(ir, a.fields, a.examples[st]);
+  if (!n.re) return errors;
+  const walk = idWalker(ir, plain, (_n, v, type, c) => wrongPrefix(n, v, type, c.where, errors));
+  for (const [t, a] of Object.entries     (ir.aggregates)) for (const [st, ex] of Object.entries     (a.examples ?? {})) {
+    walk.sample(ex, t, `образец ${t}${st === 'base' ? '' : ` (${st})`}`);
+    a.examples[st] = resolveIdText(n, ex);
+  }
+  return errors;
+}
+// Сценарии файла: проверка префиксов там, где модель знает вид id, и перевод записи в id домена (на месте).
+// Результат по сценарию: errors — чужие префиксы; legend — «id домена -> как записано в сценарии» для сообщений об ошибках.
+                                                                                 
+export function resolveScenarioIds(ir    , file              , profile      = loadProfile())                           {
+  const n = idNotation(ir, profile), out = new Map                     ();
+  for (const sc of file.scenarios         ) resolveMoments(ir, sc);
+  if (!n.re) return out;
+  let cur              = { errors: [], legend: new Map() };
+  const note = (v         ) => {
+    if (typeof v === 'string') for (const m of v.matchAll(n.re )) {
+      const id = domainId(n.kinds[n.byPrefix[m[1]]], Number(m[2]));
+      (cur.legend.get(id) ?? cur.legend.set(id, new Set()).get(id) ).add(m[0]);
+    }
+  };
+  const walk = idWalker(ir, plain, (_n, v, type, c) => { wrongPrefix(n, v, type, c.where, cur.errors); note(v); });
+  const raw = file.rawScenarios ?? [];
+  file.scenarios.forEach((sc     , i        ) => {
+    cur = { errors: [], legend: new Map() };
+    if (raw[i]) walk.scenario(raw[i]);
+    out.set(sc.id, cur);
+    for (const k of ['given', 'when', 'query', 'read', 'then']) if (sc[k]) sc[k] = resolveIdText(n, sc[k]);
+  });
+  return out;
+}
+// моменты сценария — к строке домена: given, параметры, then, события, when.at / query.at
+function resolveMoments(ir    , sc     ) {
+  const A = (t        )      => (ir.aggregates       )[t];
+  for (const [t, list] of Object.entries     (sc.given ?? {})) if (A(t)) sc.given[t] = list.map((d     ) => momentsOf(ir, A(t).fields, d));
+  const op = sc.when ?? sc.query, name = sc.when?.command ?? sc.query?.view;
+  const owner = name && Object.keys(ir.aggregates).find(a => (sc.when ? A(a).commands : A(a).views)?.[name]);
+  if (owner) op.args = momentsOf(ir, (sc.when ? A(owner).commands : A(owner).views)[name].params, op.args);
+  if (op?.at !== undefined) op.at = momentOf(op.at);
+  const th = sc.then ?? {};
+  for (const [t, list] of Object.entries     (th.states ?? {})) if (A(t)) th.states[t] = list.map((d     ) => momentsOf(ir, A(t).fields, d));
+  for (const c of th.created ?? []) if (A(c.type)) c.data = momentsOf(ir, A(c.type).fields, c.data);
+  for (const e of th.events ?? []) if (e.data) e.data = momentsOf(ir, (ir       ).events?.[e.name], e.data);
+  // элементы проекции представления — по полям её модели
+  const proj = sc.query && owner ? A(owner).views[name]?.projection?.model : undefined;
+  if (proj && Array.isArray(th.items)) th.items = th.items.map((d     ) => momentsOf(ir, (ir       ).types?.[proj], d));
+}
+// Сообщение об ошибке — с id так, как они записаны в сценарии: UUID заменяется записью (она одна),
+// к числу — подпись в скобках (за "1" могут стоять и unit_1, и task_1).
+// prefix — префикс вида id, который ждёт поле из сообщения (если известен): из записей с одним числом берётся она
+export function showIds(legend                                      , msg        , prefix         )         {
+  const notes           = [];
+  for (const [id, all] of legend ?? []) {
+    const mine = prefix ? [...all].filter(x => x.startsWith(prefix + '_') && /^\d+$/.test(x.slice(prefix.length + 1))) : [];
+    const ns = mine.length ? new Set(mine) : all, names = [...ns].join(' | ');
+    if (!/^\d+$/.test(id)) { if (msg.includes(id)) { if (ns.size === 1) msg = msg.replaceAll(id, names); else notes.push(`${id} — ${names}`); } }
+    else if (msg.includes(`"${id}"`) || (/ids \[/.test(msg) && new RegExp(`(?<![\\w-])${id}(?![\\w-])`).test(msg))) notes.push(`${id} — ${names}`);
+  }
+  return notes.length ? `${msg}  [${notes.join('; ')}]` : msg;
+}
+// Номер по шаблону @number: {seq} — число, {seq:5} — с нулями, {yyyy} — текущий год (как specrt.FormatNumber в Go).
+export const formatNumber = (template        , n        )         => template.replaceAll('{yyyy}', String(new Date().getFullYear()))
+  .replace(/\{seq(?::(\d+))?\}/g, (_m        , w         ) => (w ? String(n).padStart(Number(w), '0') : String(n)));
+// Поле @number агрегата из given без значения в сценарии: номер из числа id (kno_case_3 -> КНО-2026-00003), а если id не число —
+// по порядку в given. Одинаково в симуляторе и Go-тестах; созданный командой получает следующий номер.
+export const givenNumberSeq = (kind        , id        , index        )         => idNumber(kind, id) ?? index + 1;
+
+// Предсказуемый id созданного в сценарии и тестах. Строковый id: «<источник>-r», у фабрики — «<агрегат>-new» (specrt.DerivedIDs).
+// Числовой ключ и @externalId: следующий по порядку после id этого вида, которые уже есть (specrt.ScenarioIDs):
+// в given kno_case_1 и kno_case_2 — созданная будет kno_case_3; UUID — из того же числа.
+export const derivedId = (type        , source        )         => (source ? `${source}-r` : `${type.toLowerCase()}-new`);
+export function nextId(kind        , existing                  , made = 0)         {
+  let max = 0;
+  for (const id of existing) max = Math.max(max, idNumber(kind, String(id)) ?? 0);
+  return domainId(kind, max + made + 1);
+}
+
+// id созданного агрегата в сценарии без id в then.created — как в Go-тестах: по правилам модели (DerivedIDs, creates.id).
+// self — агрегат команды из given (с вычисляемыми полями); связи в выражении id — не вычислить: id нужен в then.created.
+export function createdIdOf(ir    , sc                 , type        , crType        )         {
+  const cmd      = ir.aggregates[type].commands[sc.when.command], F = !!cmd.factory;
+  const ctx       = { input: sc.when.args, actor: { id: sc.when.as ?? '' } };
+  const agg = ir.aggregates[type];
+  const list = sc.given[type] ?? [];
+  const data = F ? undefined : (sc.when.on ? list.find(d => (d.id ?? instantiate(agg, d[agg.stateField], d).id) === sc.when.on) : list[0]);
+  const self = data ? withDerived(agg, instantiate(agg, data[agg.stateField], data)) : undefined;
+  // id в given: заданный или из образца статуса
+  const givenIds = (t        ) => (sc.given[t] ?? []).map(d => String(d.id ?? instantiate(ir.aggregates[t], d[ir.aggregates[t].stateField], d).id));
+  const auto = (t        , source        ) => (idKind(ir, t) === 'text' ? derivedId(t, source) : nextId(idKind(ir, t), givenIds(t)));
+  const mainId         = F ? (cmd.factory.id ? String(celValue(cmd.factory.id, ctx)) : auto(type, '')) : self .id;
+  if (F && crType === type) return mainId;
+  const def = branchesOf(cmd).map((b     ) => b.creates).find((x     ) => x?.aggregate === crType);
+  if (!def?.id) return auto(crType, mainId);
+  try { return String(celValue(def.id, { ...ctx, self: F ? { id: mainId } : self })); }
+  catch { throw new Error(`id созданного ${crType} не вычислить по given (${def.id}) — укажите id в then.created`); }
+}
+
+// ---------- сценарии ----------
+
+// as — кто именно выполняет (actor.id в CEL); нет — пусто. on — id агрегата, если в given их несколько (иначе первый).
+// at — время команды (now): момент RFC 3339; нет — DEFAULT_AT
+                                                                                                         
+                  
+                     
+                                                                                                     
+                                                                                                                         
+                               // ключи снятых уведомлений (@unnotify)
+// Событие в then: имя или { Имя: { поле: значение } } — проверяются только перечисленные поля.
+                                                        
+// Запрос к представлению: query: { Имя: { параметры }, by, as }; then: { ids: [...] } (по порядку) или { error }.
+                                                                             
+// then запроса: ids — агрегаты по порядку; items — проекции по порядку (сравниваются указанные поля)
+                                                                                  
+// Чтение по id: read: { Homework: hw-1, by, as }; then: { Homework: { поля } } или { error }.
+                                                                            
+                                                            
+               
+                                                           
+                                                                                                           
+  
+                                                                                                       
+                                                                                                           
+                                                                                                        
+                                                                      
+                            
+                                
+                                                             
+                        
+                                                                           
+  
+
+export const loadIR = (path        )     => JSON.parse(readFileSync(path, 'utf8'));
+
+// Ключи с большой буквы — типы/команды, остальные — служебные (by, events, error, created).
+const typed = (o      )                       =>
+  Object.fromEntries(Object.entries(o).filter(([k]) => /^[A-Z]/.test(k)).map(([k, v]) => [k, v ?? {}]));
+// то же, но значение — список: { Homework: {...} } и { Homework: [{...}, {...}] }
+const typedList = (o      )                         =>
+  Object.fromEntries(Object.entries(typed(o)).map(([k, v]) => [k, Array.isArray(v) ? v.map(x => x ?? {}) : [v]]));
+
+export function parseWhen(o      , id        )       {
+  const keys = Object.keys(typed(o));
+  if (keys.length !== 1) throw new Error(`${id}: в when должна быть ровно одна команда, найдено: [${keys}]`);
+  if (!o.by) throw new Error(`${id}: в when нет «by»`);
+  return { command: keys[0], args: o[keys[0]] ?? {}, actor: o.by, ...(o.as !== undefined ? { as: String(o.as) } : {}), ...(o.on !== undefined ? { on: String(o.on) } : {}),
+    ...(o.at !== undefined ? { at: String(o.at instanceof Date ? o.at.toISOString() : o.at) } : {}) };
+}
+
+export function parseThen(o      , id        )       {
+  if (o.error) return { error: o.error };
+  // created: { Account: {...}, Child: {...} } — созданные агрегаты (по одному каждого вида)
+  const created = Object.entries(typed(o.created ?? {})).map(([type, data]) => ({ type, data }));
+  if (o.created && !created.length) throw new Error(`${id}: в then.created нет агрегата`);
+  const events = (o.events ?? []).map((e     )              => {
+    if (typeof e === 'string') return { name: e };
+    const k = Object.keys(e ?? {});
+    if (k.length !== 1) throw new Error(`${id}: событие в then.events — имя или { Имя: { поля } }`);
+    return { name: k[0], data: e[k[0]] ?? {} };
+  });
+  for (const k of ['notified', 'withdrawn']) if (o[k] !== undefined && !Array.isArray(o[k])) throw new Error(`${id}: then.${k} — список ([] — пусто)`);
+  for (const n of o.notified ?? []) if (typeof n?.to !== 'string' || typeof n?.text !== 'string') throw new Error(`${id}: then.notified — [{ to: id, text: "…", link?, key? }]`);
+  return { states: typedList(o), created, events, ...(o.notified ? { notified: o.notified } : {}), ...(o.withdrawn ? { withdrawn: o.withdrawn.map(String) } : {}) };
+}
+
+export function parseQuery(o      , id        )        {
+  const keys = Object.keys(typed(o));
+  if (keys.length !== 1) throw new Error(`${id}: в query должно быть ровно одно представление, найдено: [${keys}]`);
+  if (!o.by) throw new Error(`${id}: в query нет «by»`);
+  return { view: keys[0], args: o[keys[0]] ?? {}, actor: o.by, ...(o.as !== undefined ? { as: String(o.as) } : {}),
+    ...(o.at !== undefined ? { at: String(o.at instanceof Date ? o.at.toISOString() : o.at) } : {}) };
+}
+
+export function parseQueryThen(o      , id        )            {
+  if (o.error) return { error: o.error };
+  if (Array.isArray(o.items)) return { items: o.items.map((x     ) => x ?? {}) };
+  if (!Array.isArray(o.ids)) throw new Error(`${id}: then запроса — { ids: [id, ...] } (по порядку; [] — пусто), { items: [{ поля }, ...] } для проекции или { error }`);
+  return { ids: o.ids.map(String) };
+}
+
+export function parseRead(o      , id        )       {
+  const keys = Object.keys(typed(o));
+  if (keys.length !== 1) throw new Error(`${id}: в read — ровно один агрегат: { Homework: hw-1, by, as }`);
+  if (!o.by) throw new Error(`${id}: в read нет «by»`);
+  return { type: keys[0], id: String(o[keys[0]]), actor: o.by, ...(o.as !== undefined ? { as: String(o.as) } : {}) };
+}
+
+export function parseReadThen(o      , id        )           {
+  if (o.error) return { error: o.error };
+  const t = Object.entries(typed(o));
+  if (t.length !== 1) throw new Error(`${id}: then чтения — { Агрегат: { поля } } или { error }`);
+  return { fields: t[0][1] };
+}
+
+export function loadScenarios(path        )               {
+  const doc = parseYaml(readFileSync(path, 'utf8'));
+  // сценарии как записаны — для обхода по типам модели (src/scenario-ids.ts): вид id проверяется до упрощения записи
+  doc.rawScenarios = structuredClone(doc.scenarios);
+  doc.scenarios = doc.scenarios.map((s      ) => {
+    if ([s.query, s.when, s.read].filter(Boolean).length > 1) throw new Error(`${s.id}: в сценарии нужно одно из when, query, read`);
+    if (s.read) return { ...s, given: typedList(s.given ?? {}), read: parseRead(s.read, s.id), then: parseReadThen(s.then ?? {}, s.id) };
+    if (s.query) return { ...s, given: typedList(s.given ?? {}), query: parseQuery(s.query, s.id), then: parseQueryThen(s.then ?? {}, s.id) };
+    // given.rules — заглушки внешних правил (@externalRule): { имя: true | false }, по умолчанию выполнено
+    return { ...s, given: typedList(s.given), when: parseWhen(s.when, s.id), then: parseThen(s.then, s.id), ...(s.given?.rules ? { rules: s.given.rules } : {}) };
+  });
+  return doc;
+}
+
+// Компактная запись для людей: Invoice { status: Draft, lines: [] }
+export const compact = (type        , data      )         => {
+  const body = Object.keys(data).length ? ' ' + stringifyYaml(data, { collectionStyle: 'flow' }).trim() : '';
+  return type + body;
+};
+
+// ---------- CEL ----------
+// Деньги — целые числа (минимальные единицы). CEL строго различает int и double,
+// поэтому целые JS-числа передаются как BigInt (int в CEL) и возвращаются обратно.
+
+// Строки — так же, как в Go (specrt): у встроенных в cel-js trim/lowerAscii/matches другая семантика
+// (lowerAscii трогает кириллицу, trim — другой набор пробелов, matches — RegExp без флага u).
+// Их имена переопределить нельзя, поэтому вызовы переименовываются перед вычислением (вне литералов).
+//   trim — пробельные символы по краям, как strings.TrimSpace (unicode.IsSpace);
+//   lowerAscii — только A–Z; matches — поиск в любом месте, как regexp.MatchString (выражение проверено на RE2 в модели).
+const SPACE = '[\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]';
+const trimRe = new RegExp(`^${SPACE}+|${SPACE}+$`, 'gu');
+const reCache = new Map                ();
+// нормализация параметра (@trim, @lowerAscii) — те же функции, что trim()/lowerAscii() в CEL
+export const NORMALIZE                                        = {
+  trim: x => x.replace(trimRe, ''), lowerAscii: x => x.replace(/[A-Z]/g, c => c.toLowerCase()) };
+// ---------- момент (utcDateTime): строка в UTC до секунды — как specrt.Moment в Go ----------
+// Момент сценария: RFC 3339 с поясом; без пояса или не момент — как есть (сравнение покажет расхождение).
+export const momentOf = (s         )          => {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(s)) return s;
+  const ms = Date.parse(s);
+  return isNaN(ms) ? s : new Date(Math.floor(ms / 1000) * 1000).toISOString().replace('.000Z', 'Z');
+};
+// пояс проекта (profile.yaml: project.timezone)
+let TZ                    ;
+const tz = () => (TZ ??= loadProfile()?.project?.timezone ?? 'UTC');
+const zoneParts = (zone        , ms        ) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: zone, hourCycle: 'h23',
+  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(ms)).map(p => [p.type, p.value]));
+const zoneOffset = (zone        , ms        ) => { const p = zoneParts(zone, ms); return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000; };
+// date(m) — дата момента в поясе проекта; endOfDay(d) — 23:59:59 дня d в поясе проекта (как specrt.DateOf, specrt.EndOfDay)
+export const dateOf = (m        , zone = tz()) => { const p = zoneParts(zone, Date.parse(m)); return `${p.year}-${p.month}-${p.day}`; };
+export const endOfDay = (d        , zone = tz()) => {
+  const local = Date.parse(`${d}T23:59:59Z`);
+  let ms = local - zoneOffset(zone, local);
+  ms = local - zoneOffset(zone, ms);
+  return momentOf(new Date(ms).toISOString())          ;
+};
+// время сценария без when.at — одно для всех (команда с now пишет его)
+export const DEFAULT_AT = momentOf('2026-01-01T09:00:00+03:00')          ;
+// значения полей-моментов (и списков, и во вложенных структурах) — к строке домена
+export function momentsOf(ir    , fields                                 , data     )      {
+  if (!fields || !data || typeof data !== 'object' || Array.isArray(data)) return data;
+  const conv = (f     , v     )      => f?.type === 'utcDateTime' ? momentOf(v)
+    : f?.type === 'list' && Array.isArray(v) ? v.map(x => conv(f.of, x))
+    : f?.type === 'model' ? momentsOf(ir, (ir       ).types?.[f.model], v) : v;
+  return Object.fromEntries(Object.entries(data).map(([k, v]) => [k, conv(fields[k], v)]));
+}
+
+// литералы словаря — структуры проекций (поля разных типов): без требования однородности
+const env = new Environment({ unlistedVariablesAreDyn: true, homogeneousAggregateLiterals: false })
+  .registerFunction('addDays(string, int): string', (d        , n        ) => {
+    const t = new Date(d + 'T00:00:00Z');
+    if (isNaN(t.getTime())) return d;
+    t.setUTCDate(t.getUTCDate() + Number(n));
+    return t.toISOString().slice(0, 10);
+  })
+  .registerFunction('sum(list<dyn>): int', (l          ) => l.reduce((a, b) => a + b, 0n))
+  .registerFunction('date(string): string', (m        ) => dateOf(m))
+  .registerFunction('merge(map, map): map', (a     , b     ) => {
+    // набор значений b поверх a, null удаляет ключ — как specrt.JSONMerge
+    const entries = (x     )                      => (x instanceof Map ? [...x] : Object.entries(x ?? {}));
+    const out = new Map(entries(a));
+    for (const [k, v] of entries(b)) if (v === null) out.delete(k); else out.set(k, v);
+    return a instanceof Map ? out : Object.fromEntries(out);
+  })
+  .registerFunction('endOfDay(string): string', (d        ) => endOfDay(d))
+  .registerFunction('string.specTrim(): string', (x        ) => x.replace(trimRe, ''))
+  .registerFunction('string.specLowerAscii(): string', (x        ) => x.replace(/[A-Z]/g, c => c.toLowerCase()))
+  .registerFunction('string.specMatches(string): bool', (x        , re        ) => {
+    if (!reCache.has(re)) reCache.set(re, new RegExp(re, 'u'));
+    return reCache.get(re) .test(x);
+  });
+
+// производственный календарь (@workCalendar) для addWorkDays / workDaysBetween — как specrt.WorkCalendar в Go.
+// Источник задаёт симулятор (года — из given); года нет — NoWorkCalendarError: команда отказывает ошибкой NoWorkCalendar.
+export class NoWorkCalendarError extends Error { constructor(year        ) { super(`нет производственного календаря на ${year} год`); } }
+let calendarSource                                                                             = () => undefined;
+export const setWorkCalendar = (f                       ) => { calendarSource = f; };
+const isWorkDay = (t      )          => {
+  const y = calendarSource(t.getUTCFullYear());
+  if (!y) throw new NoWorkCalendarError(t.getUTCFullYear());
+  const d = t.toISOString().slice(0, 10);
+  if ((y.workdays ?? []).includes(d)) return true;
+  if ((y.holidays ?? []).includes(d)) return false;
+  return t.getUTCDay() !== 0 && t.getUTCDay() !== 6;
+};
+env.registerFunction('addWorkDays(string, int): string', (d        , n        ) => {
+  const t = new Date(d + 'T00:00:00Z');
+  if (isNaN(t.getTime())) return d;
+  let k = Number(n); const step = k < 0 ? -1 : 1; k = Math.abs(k);
+  while (k > 0) { t.setUTCDate(t.getUTCDate() + step); if (isWorkDay(t)) k--; }
+  return t.toISOString().slice(0, 10);
+})
+  .registerFunction('workDaysBetween(string, string): int', (a        , b        ) => {
+    let ta = new Date(a + 'T00:00:00Z'), tb = new Date(b + 'T00:00:00Z');
+    if (isNaN(ta.getTime()) || isNaN(tb.getTime())) return 0n;
+    let sign = 1n;
+    if (tb < ta) { [ta, tb] = [tb, ta]; sign = -1n; }
+    let n = 0n;
+    for (const t = new Date(ta); ; ) { t.setUTCDate(t.getUTCDate() + 1); if (t > tb) break; if (isWorkDay(t)) n++; }
+    return sign * n;
+  });
+
+const renamed = new Map                ();
+function rewrite(expr        )         {
+  if (renamed.has(expr)) return renamed.get(expr) ;
+  let out = '', i = 0;
+  while (i < expr.length) {
+    const ch = expr[i];
+    if (ch === "'" || ch === '"') {   // литерал — как есть
+      let j = i + 1;
+      while (j < expr.length && expr[j] !== ch) j += expr[j] === '\\' ? 2 : 1;
+      out += expr.slice(i, j + 1); i = j + 1; continue;
+    }
+    const m = /^\.(trim|lowerAscii|matches)\s*\(/.exec(expr.slice(i));
+    if (m) { out += `.spec${m[1][0].toUpperCase()}${m[1].slice(1)}(`; i += m[0].length; continue; }
+    // null — dyn(null): иначе cel-js не примет `c ? 'Request' : null` (ветки разных типов); в Go это необязательное значение
+    if (/^null\b/.test(expr.slice(i)) && !/[\w.]/.test(expr[i - 1] ?? '')) { out += 'dyn(null)'; i += 4; continue; }
+    out += ch; i++;
+  }
+  renamed.set(expr, out);
+  return out;
+}
+
+const toCel = (v         )          =>
+  typeof v === 'number' && Number.isInteger(v) ? BigInt(v)
+  : Array.isArray(v) ? v.map(toCel)
+  : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toCel(x)]))
+  : v;
+const fromCel = (v         )          =>
+  typeof v === 'bigint' ? Number(v)
+  : Array.isArray(v) ? v.map(fromCel)
+  : v instanceof Map ? Object.fromEntries([...v].map(([k, x]) => [k, fromCel(x)]))
+  : v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fromCel(x)]))
+  : v;
+
+export const celValue = (expr        , ctx      )          => fromCel(env.evaluate(rewrite(expr), toCel(ctx)        ));
+export const cel = (expr        , ctx      )          => celValue(expr, ctx) === true;
+
+// Состояние + вычисляемые поля
+// (по порядку объявления: следующее поле может ссылаться на предыдущее, например remaining на total)
+export const withDerived = (agg           , s      )       => {
+  const out = { ...s };
+  for (const [k, e] of Object.entries(agg.derived ?? {})) out[k] = celValue(e, { self: out });
+  return out;
+};

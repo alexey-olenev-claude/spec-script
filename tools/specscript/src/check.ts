@@ -401,7 +401,8 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
       }
       if (v == null) delete s[k]; else s[k] = v;   // null — поля нет
     }
-    if (!factory) for (const [k, v] of Object.entries(args)) if (target.fields[k]) s[k] = v;
+    // одноимённый параметр — в созданный, только если поле не задано в creates.set (как в Go)
+    if (!factory) for (const [k, v] of Object.entries(args)) if (target.fields[k] && !(k in (cr.set ?? {}))) s[k] = v;
     if (cr.backlink) me[cr.backlink] = agg.fields[cr.backlink].type === 'list' ? [...(me[cr.backlink] as any[] ?? []), s.id] : s.id;
     if (next[cr.aggregate]?.[nid] || (cr.aggregate === type && nid === id)) return { error: 'AlreadyExists' };
     made = { type: cr.aggregate, state: numbered(cr.aggregate, s) };
@@ -907,6 +908,11 @@ const remarks: string[] = [...earlyRemarks];
 // общий справочник: один код в нескольких enum назван по-разному — в таблице одно название
 const dictConflicts = Object.values<any>(ir.aggregates).flatMap(a => a.dictionary?.conflicts ?? []);
 dictConflicts.forEach(w => remarks.push(`справочник ${w}`));
+// параметр, который модель не использует, — эффект агента: в Go команда получает порт ${A}Effects.${C} для impl/
+for (const [an, a] of Object.entries(ir.aggregates)) for (const [cn, c] of Object.entries(a.commands)) {
+  const ps = agentParams(c);
+  if (ps.length) remarks.push(`${an}.${cn}: модель не использует ${ps.join(', ')} — это эффект агента: в Go порт ${an}Effects.${cn} (impl/); не нужен — уберите параметр`);
+}
 // набор значений (json): правила читают его ключи — это поля, которые модель знает по имени (в конфигурации — «системные»)
 for (const [an, a] of Object.entries<any>(ir.aggregates)) for (const [f, fd] of Object.entries<any>(a.fields)) if (fd.type === 'json') {
   const keys = [...new Set([...JSON.stringify(a).matchAll(new RegExp(`self\\.${f}\\.(\\w+)`, 'g'))].map(m => m[1]))];

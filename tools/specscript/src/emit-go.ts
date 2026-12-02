@@ -106,7 +106,10 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
     fxAggs.push(name);
     s += `// ${name}Effects — изменения данных, которые модель не описывает. Реализуется в impl/.\ntype ${name}Effects interface {\n`;
     for (const [cn, c] of hooks) {
-      const created = branchesOf(c)[0].creates;
+      // созданный — из ветки с creates (любой); ветки, создающие разные агрегаты, в одном порте не выразить
+      const kinds = [...new Set(branchesOf(c).filter((b: any) => b.creates).map((b: any) => b.creates.aggregate))];
+      if (kinds.length > 1) throw new Error(`${name}.${cn}: эффект агента (impl/) у команды, ветки которой создают разные агрегаты (${kinds.join(', ')}) — один порт их не примет: разделите команду`);
+      const created = branchesOf(c).find((b: any) => b.creates)?.creates;
       s += `\t${cn}(x *${name}${created ? `, created *${created.aggregate}` : ''}, in ${cn}Input) error\n`;
     }
     s += `}\n\n`;
@@ -364,10 +367,12 @@ for (const [name, a] of aggs) {
         if (cr.when) {
           // события о созданном — после вызовов и событий самого агрегата, как в симуляторе (ниже)
           for (const em of branchEmissions(name, b)) if (em.created) o += `${indent}createdEvents = append(createdEvents, ${eventLit(em.event, em.about, c, 'n')})\n`;
-          indent = outer; o += `${indent}}\n`;
+          // не создан — эффект агента всё равно вызывается, с nil
+          indent = outer; o += `${indent}}${needsHook(c) ? ` else if err := s.fx.${name}.${cn}(x, nil, in); err != nil {\n${indent}\treturn nil, err\n${indent}}` : ''}\n`;
         }
       } else if (needsHook(c)) {
-        o += `${indent}if err := s.fx.${name}.${cn}(x, in); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
+        // у команды есть ветка с creates — порт принимает созданного: здесь его нет
+        o += `${indent}if err := s.fx.${name}.${cn}(x, ${branchesOf(c).some((bb: any) => bb.creates) ? 'nil, ' : ''}in); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
       }
       if (!F) {
         for (const [f] of sets) o += `${indent}x.${pascal(f)} = ${a.fields[f].optional && !ptrSet.has(f) ? `${RT}.Ptr(set${pascal(f)})` : `set${pascal(f)}`}\n`;

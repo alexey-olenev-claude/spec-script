@@ -240,6 +240,9 @@ function resolveMoments(ir: IR, sc: any) {
   for (const [t, list] of Object.entries<any>(th.states ?? {})) if (A(t)) th.states[t] = list.map((d: any) => momentsOf(ir, A(t).fields, d));
   for (const c of th.created ?? []) if (A(c.type)) c.data = momentsOf(ir, A(c.type).fields, c.data);
   for (const e of th.events ?? []) if (e.data) e.data = momentsOf(ir, (ir as any).events?.[e.name], e.data);
+  // элементы проекции представления — по полям её модели
+  const proj = sc.query && owner ? A(owner).views[name]?.projection?.model : undefined;
+  if (proj && Array.isArray(th.items)) th.items = th.items.map((d: any) => momentsOf(ir, (ir as any).types?.[proj], d));
 }
 // Сообщение об ошибке — с id так, как они записаны в сценарии: UUID заменяется записью (она одна),
 // к числу — подпись в скобках (за "1" могут стоять и unit_1, и task_1).

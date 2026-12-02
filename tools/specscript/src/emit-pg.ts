@@ -78,8 +78,9 @@ function fromRow(c: Column, r: string): string {
 for (const t of rel.tables) for (const c of t.columns)
   if (c.path.length > 1 && c.nullable && !ir.aggregates[t.aggregate]) throw new Error(`${t.name}.${c.name}: необязательная вложенная структура пока не поддержана`);
 
-const hasDate = rel.tables.some(t => mapped(t).some(c => c.kind === 'date'));
-let rows = `package pg\n\nimport (\n${hasDate ? '\t"time"\n\n' : ''}\t"${MOD}/domain"\n)\n\n`;
+const hasDate = rel.tables.some(t => mapped(t).some(c => c.kind === 'date' || c.kind === 'timestamptz'));   // time.Time в строках
+// specrt — перевод моментов (utcDateTime); неиспользуемый импорт убирает pruneImports
+let rows = `package pg\n\nimport (\n${hasDate ? '\t"time"\n\n' : ''}\t"${MOD}/domain"\n\t"${RUNTIME}/specrt"\n)\n\n`;
 // строки Go — у корня и списков; членство читается и пишется отдельно (membersGo)
 for (const t of rel.tables.filter(x => x.role === 'root' || x.role === 'list')) {
   const fields = [

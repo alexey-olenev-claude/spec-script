@@ -1521,3 +1521,30 @@ func TestScenario_l49_split(t *testing.T) {
 	h.view(h.st.Task("1"), `{"status":"New","note":"копия"}`)
 	h.events("TaskAdded")
 }
+
+// Каналы ответа — список значений, по порядку
+func TestScenario_l48_channels(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1})
+	var in domain.SetChannelsInput
+	h.patch(&in, `{"outChannels":["Sms","Mail"]}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/set-channels", `{"outChannels":["Sms","Mail"]}`, func() error {
+		_, err := h.svc.SetChannels(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("SetChannels", allowed, err, false)
+	h.journaled("SetChannels", "ok", "", "Clerk")
+	h.ok(err)
+	h.expect(h.st.Case(case_.ID), `{"status":"Open","outChannels":["Sms","Mail"]}`)
+	h.view(h.st.Case(case_.ID), `{"status":"Open","outChannels":["Sms","Mail"]}`)
+	h.events()
+}

@@ -42,7 +42,7 @@
    - [6.1. Поля](#case-fields)
    - [6.2. Статусы](#case-states)
    - [6.3. Что можно в каждом статусе](#case-matrix)
-   - [6.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [Remark](#remark) · [Close](#close) · [Escalate](#escalate) · [Split](#split) · [Archive](#archive) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [TakeCase](#takecase) · [GiveCase](#givecase)
+   - [6.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [Remark](#remark) · [Close](#close) · [SetChannels](#setchannels) · [Escalate](#escalate) · [Split](#split) · [Archive](#archive) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [TakeCase](#takecase) · [GiveCase](#givecase)
    - [6.5. Представления](#case-views): [Overdue](#overdue) · [HighPriority](#highpriority) · [ClosedSince](#closedsince) · [CasesOfUnit](#casesofunit)
 - [7. Link](#link) — Связь «повтор»: новая заявка — повтор прежней.
    - [7.1. Поля](#link-fields)
@@ -76,7 +76,7 @@
 - [12. События](#события): [CaseOpened](#caseopened) · [TaskAdded](#taskadded) · [TaskCancelled](#taskcancelled) · [CaseClosed](#caseclosed)
 - [13. Уведомления](#уведомления)
 - [14. Ошибки](#ошибки)
-- [15. Перечисления](#перечисления): [CaseTypeStatus](#casetypestatus) · [UnitStatus](#unitstatus) · [StaffStatus](#staffstatus) · [BoardStatus](#boardstatus) · [TaskStatus](#taskstatus) · [CaseStatus](#casestatus) · [CaseKind](#casekind) · [InChannel](#inchannel) · [OutChannel](#outchannel) · [LinkStatus](#linkstatus) · [DictCaseKindStatus](#dictcasekindstatus) · [DictChannelStatus](#dictchannelstatus)
+- [15. Перечисления](#перечисления): [CaseTypeStatus](#casetypestatus) · [UnitStatus](#unitstatus) · [StaffStatus](#staffstatus) · [BoardStatus](#boardstatus) · [TaskStatus](#taskstatus) · [CaseStatus](#casestatus) · [OutChannel](#outchannel) · [CaseKind](#casekind) · [InChannel](#inchannel) · [LinkStatus](#linkstatus) · [DictCaseKindStatus](#dictcasekindstatus) · [DictChannelStatus](#dictchannelstatus)
 
 <a id="casetype"></a>
 
@@ -529,6 +529,7 @@ stateDiagram-v2
 | номер | `number` | строка, **номер** по шаблону `КНО-{yyyy}-{seq:5}` — выдаётся при создании, **уникально** (иначе [CaseNotOpen](#casenotopen)) |  |
 | unitId | `unitId` | ссылка: unit, необязательное |  |
 | tags | `tags` | список: строка |  |
+| каналы ответа | `outChannels` | список: [OutChannel](#outchannel) |  |
 | unitIds | `unitIds` | список: ссылка: unit |  |
 | previousId | `previousId` | ссылка: заявка, необязательное |  |
 | boardId | `boardId` | ссылка: board, необязательное |  |
@@ -556,16 +557,16 @@ stateDiagram-v2
   Closed --> [*]
 ```
 
-Не меняют статус: [AddTask](#addtask), [Archive](#archive), [SetDeadline](#setdeadline), [UpdateExtra](#updateextra), [TakeCase](#takecase), [GiveCase](#givecase).
+Не меняют статус: [AddTask](#addtask), [SetChannels](#setchannels), [Archive](#archive), [SetDeadline](#setdeadline), [UpdateExtra](#updateextra), [TakeCase](#takecase), [GiveCase](#givecase).
 
 <a id="case-matrix"></a>
 
 ### 6.3. Что можно в каждом статусе
 
-| Статус | [AddTask](#addtask) | [Remark](#remark) | [Close](#close) | [Escalate](#escalate) | [Split](#split) | [Archive](#archive) | [SetDeadline](#setdeadline) | [UpdateExtra](#updateextra) | [TakeCase](#takecase) | [GiveCase](#givecase) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Open | ✓ | ✓ | → Closed | ✓ | ✓ | **?** | ✓ | ✓ | ✓ | ✓ |
-| Closed | **?** | **?** | **?** | **?** | **?** | ✓ | **?** | **?** | **?** | **?** |
+| Статус | [AddTask](#addtask) | [Remark](#remark) | [Close](#close) | [SetChannels](#setchannels) | [Escalate](#escalate) | [Split](#split) | [Archive](#archive) | [SetDeadline](#setdeadline) | [UpdateExtra](#updateextra) | [TakeCase](#takecase) | [GiveCase](#givecase) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Open | ✓ | ✓ | → Closed | ✓ | ✓ | ✓ | **?** | ✓ | ✓ | ✓ | ✓ |
+| Closed | **?** | **?** | **?** | **?** | **?** | **?** | ✓ | **?** | **?** | **?** | **?** |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
@@ -623,6 +624,16 @@ stateDiagram-v2
 - **События:** [CaseClosed](#caseclosed).
 - **Примеры:** [Закрыть — новые подзадачи отменяются; момент закрытия — время команды](scenarios.md#sc-close-ok) · [Момент закрытия — время команды (в поясе сценария)](scenarios.md#sc-time-close-at)
 - **Отказы:** [Предыдущая заявка открыта — отказ](scenarios.md#sc-close-previous-open) (CaseNotOpen)
+
+<a id="setchannels"></a>
+
+#### SetChannels
+
+- **Кто:** Clerk.
+- **Параметры:** *outChannels* (список: [OutChannel](#outchannel)).
+- **Когда:** «Open» — статус не меняется.
+- **Меняет:** `каналы ответа` ← *outChannels*.
+- **Примеры:** [Каналы ответа — список значений, по порядку](scenarios.md#sc-l48-channels)
 
 <a id="escalate"></a>
 
@@ -1262,6 +1273,13 @@ stateDiagram-v2
 - «Open» — `Open`
 - «Closed» — `Closed`
 
+<a id="outchannel"></a>
+
+### OutChannel
+
+- «Электронная почта» — `Mail`
+- «СМС» — `Sms`
+
 <a id="casekind"></a>
 
 ### CaseKind
@@ -1279,13 +1297,6 @@ stateDiagram-v2
 
 - «Почта» — `Mail`
 - «Портал» — `Portal`
-
-<a id="outchannel"></a>
-
-### OutChannel
-
-- «Электронная почта» — `Mail`
-- «СМС» — `Sms`
 
 <a id="linkstatus"></a>
 

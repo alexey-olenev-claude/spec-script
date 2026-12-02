@@ -16,16 +16,15 @@
 - [6. board_role](#t-board_role) — Board: роли членов
 - [7. task](#t-task) — Task — `Task`
 - [8. kno_case](#t-kno_case) — Заявка — `Case`
-- [9. case_tags](#t-case_tags) — Заявка: список «tags» — `Case.tags`
-- [10. case_unit_ids](#t-case_unit_ids) — Заявка: список «unitIds» — `Case.unitIds`
-- [11. link](#t-link) — Link — `Link`
-- [12. region](#t-region) — Region — `Region`
-- [13. period](#t-period) — Period — `Period`
-- [14. dict_case_kind](#t-dict_case_kind) — DictCaseKind — `DictCaseKind`
-- [15. dict_channel](#t-dict_channel) — Канал — `DictChannel`
-- [16. outbox](#t-outbox) — служебная: события до отправки
+- [9. case_unit_ids](#t-case_unit_ids) — Заявка: список «unitIds» — `Case.unitIds`
+- [10. link](#t-link) — Link — `Link`
+- [11. region](#t-region) — Region — `Region`
+- [12. period](#t-period) — Period — `Period`
+- [13. dict_case_kind](#t-dict_case_kind) — DictCaseKind — `DictCaseKind`
+- [14. dict_channel](#t-dict_channel) — Канал — `DictChannel`
+- [15. outbox](#t-outbox) — служебная: события до отправки
 - [journal](#t-journal) — служебная: журнал действий
-- [17. notifications](#t-notifications) — служебная: уведомления участникам
+- [16. notifications](#t-notifications) — служебная: уведомления участникам
 
 **Связи:**
 
@@ -45,7 +44,6 @@ erDiagram
   dict_case_kind ||--o{ kno_case : "kind"
   dict_channel ||--o{ kno_case : "in_channel"
   dict_channel |o--o{ kno_case : "out_channel"
-  kno_case ||--o{ case_tags : "tags"
   kno_case ||--o{ case_unit_ids : "unitIds"
   unit ||--o{ case_unit_ids : "value"
   kno_case ||--o{ link : "child_case_id"
@@ -113,11 +111,8 @@ erDiagram
     text kind FK
     text in_channel FK
     text out_channel FK
-  }
-  case_tags {
-    text case_id FK
-    integer pos
-    text value
+    text[] tags
+    text[] out_channels
   }
   case_unit_ids {
     text case_id FK
@@ -302,6 +297,8 @@ erDiagram
 | `kind` | text | нет | kind `kind` | одно из: «Жалоба» `Complaint`, «Запрос» `Request` — `kno_case_kind_check`; ссылка → [dict_case_kind](#t-dict_case_kind) — `kno_case_kind_fkey` |
 | `in_channel` | text | нет | inChannel `inChannel` | одно из: «Почта» `Mail`, «Портал» `Portal` — `kno_case_in_channel_check`; ссылка → [dict_channel](#t-dict_channel) — `kno_case_in_channel_fkey` |
 | `out_channel` | text | да | outChannel `outChannel` | одно из: «Электронная почта» `Mail`, «СМС» `Sms` — `kno_case_out_channel_check`; ссылка → [dict_channel](#t-dict_channel) — `kno_case_out_channel_fkey` |
+| `tags` | text[] | нет | tags `tags` |  |
+| `out_channels` | text[] | нет | каналы ответа `outChannels` | одно из: «Электронная почта» `Mail`, «СМС» `Sms` — `kno_case_out_channels_check` |
 | `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
 
 **Индексы и ограничения:**
@@ -320,23 +317,9 @@ erDiagram
 
 [↑ к содержанию](#содержание)
 
-<a id="t-case_tags"></a>
-
-## 9. `case_tags` — Заявка: список «tags» — `Case.tags`
-
-Строка — элемент списка, по порядку `pos`; удаляется вместе с агрегатом ([kno_case](#t-kno_case)).
-
-| Колонка | Тип | Пусто | Поле модели | Ограничения |
-| --- | --- | --- | --- | --- |
-| `value` | text | нет | tags (значение) |  |
-| `case_id` | text | нет | — | ссылка → [kno_case](#t-kno_case), удаление каскадом; первичный ключ вместе с `pos` |
-| `pos` | integer | нет | — | порядок в списке |
-
-[↑ к содержанию](#содержание)
-
 <a id="t-case_unit_ids"></a>
 
-## 10. `case_unit_ids` — Заявка: список «unitIds» — `Case.unitIds`
+## 9. `case_unit_ids` — Заявка: список «unitIds» — `Case.unitIds`
 
 Строка — элемент списка, по порядку `pos`; удаляется вместе с агрегатом ([kno_case](#t-kno_case)).
 
@@ -353,7 +336,7 @@ erDiagram
 
 <a id="t-link"></a>
 
-## 11. `link` — Link — `Link`
+## 10. `link` — Link — `Link`
 
 Строка — один агрегат «Link» ([в модели](model.md#link)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -375,7 +358,7 @@ erDiagram
 
 <a id="t-region"></a>
 
-## 12. `region` — Region — `Region`
+## 11. `region` — Region — `Region`
 
 Строка — один агрегат «Region» ([в модели](model.md#region)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -390,7 +373,7 @@ erDiagram
 
 <a id="t-period"></a>
 
-## 13. `period` — Period — `Period`
+## 12. `period` — Period — `Period`
 
 Строка — один агрегат «Period» ([в модели](model.md#period)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -411,7 +394,7 @@ erDiagram
 
 <a id="t-dict_case_kind"></a>
 
-## 14. `dict_case_kind` — DictCaseKind — `DictCaseKind`
+## 13. `dict_case_kind` — DictCaseKind — `DictCaseKind`
 
 Строка — один агрегат «DictCaseKind» ([в модели](model.md#dictcasekind)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -440,7 +423,7 @@ ON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external, level = EXC
 
 <a id="t-dict_channel"></a>
 
-## 15. `dict_channel` — Канал — `DictChannel`
+## 14. `dict_channel` — Канал — `DictChannel`
 
 Строка — один агрегат «Канал» ([в модели](model.md#dictchannel)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -468,7 +451,7 @@ ON CONFLICT (code) DO NOTHING`
 
 <a id="t-outbox"></a>
 
-## 16. `outbox` — служебная
+## 15. `outbox` — служебная
 
 События команд записываются в той же транзакции, что и агрегат, и потом отправляются (outbox). Колонки: `id` bigserial, `name` — имя события, `aggregate`, `aggregate_id`, `data` jsonb, `created_at`. Ещё одна служебная — `schema_migrations` (применённые миграции). Таблицы `impl/` — в миграциях с `-- impl:`, модель их не описывает.
 
@@ -484,7 +467,7 @@ ON CONFLICT (code) DO NOTHING`
 
 <a id="t-notifications"></a>
 
-## 17. `notifications` — служебная
+## 16. `notifications` — служебная
 
 Уведомления участникам ([правила](model.md#уведомления)) записываются в той же транзакции, что и изменения команды. Колонки: `id` bigserial — постоянный номер, `seq` — курсор (растёт при записи и при снятии), `recipient` — id участника, `event` — имя события, `text`, `link`, `key` — ключ для снятия, `withdrawn` — снято, `created_at`. Индексы: (`recipient`, `seq`) — «мои после курсора», (`key`) — снятие.
 

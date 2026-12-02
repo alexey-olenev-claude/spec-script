@@ -100,6 +100,7 @@ func (s *Service) open(ctx context.Context, st Store, actor Actor, in OpenInput)
 	}
 	x.Number = numNumber
 	x.Tags = []string{}
+	x.OutChannels = []OutChannel{}
 	x.UnitIds = []string{}
 	x.Extra = map[string]any{}
 	out.Created = append(out.Created, specrt.Ref{Aggregate: "Case", ID: x.ID})
@@ -402,6 +403,76 @@ func (s *Service) close_(ctx context.Context, st Store, actor Actor, x *Case, in
 		}
 		out.Events = append(out.Events, specrt.Event{Name: "CaseClosed", Aggregate: "Case", ID: x.ID, Data: CaseClosed{CaseID: x.ID}})
 	}
+
+	if err := checkCase(x); err != nil {
+		return nil, err
+	}
+	if err := st.Cases().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+type SetChannelsInput struct {
+	OutChannels []OutChannel `json:"outChannels"`
+}
+
+// SetChannels: Open → статус не меняется.
+func (s *Service) SetChannels(ctx context.Context, actor Actor, id string, in SetChannelsInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
+		x, err := st.Cases().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.setChannels(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "SetChannels", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.refused(ctx, actor, "SetChannels", "Case", id, err)
+	}
+	return res, err
+}
+
+func (s *Service) setChannels(ctx context.Context, st Store, actor Actor, x *Case, in SetChannelsInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor.Role, RoleClerk) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	for _, e := range in.OutChannels {
+		if !specrt.OneOf(e, OutChannelMail, OutChannelSms) {
+			return nil, specrt.ErrInvalidInput
+		}
+	}
+	switch x.Status {
+	case CaseStatusOpen:
+	default:
+		return nil, specrt.ErrNotDecided
+	}
+
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	var setOutChannels []OutChannel = in.OutChannels // outChannels = input.outChannels
+	x.OutChannels = setOutChannels
 
 	if err := checkCase(x); err != nil {
 		return nil, err
@@ -999,6 +1070,9 @@ func (s *Service) AllowedCase(ctx context.Context, actor Actor, xs ...*Case) ([]
 				if yes {
 					ok = append(ok, "Close")
 				}
+			}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
+				ok = append(ok, "SetChannels")
 			}
 			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
 				ok = append(ok, "Escalate")

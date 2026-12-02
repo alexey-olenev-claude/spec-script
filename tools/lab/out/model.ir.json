@@ -621,6 +621,17 @@
             "type": "string"
           }
         },
+        "outChannels": {
+          "type": "list",
+          "of": {
+            "type": "enum",
+            "enum": "OutChannel",
+            "values": [
+              "Mail",
+              "Sms"
+            ]
+          }
+        },
         "unitIds": {
           "type": "list",
           "of": {
@@ -945,6 +956,31 @@
               }
             }
           ]
+        },
+        "SetChannels": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "keepStatus": true,
+          "set": {
+            "outChannels": "input.outChannels"
+          },
+          "params": {
+            "outChannels": {
+              "type": "list",
+              "of": {
+                "type": "enum",
+                "enum": "OutChannel",
+                "values": [
+                  "Mail",
+                  "Sms"
+                ]
+              }
+            }
+          }
         },
         "Escalate": {
           "actors": [
@@ -1837,6 +1873,10 @@
       "Open",
       "Closed"
     ],
+    "OutChannel": [
+      "Mail",
+      "Sms"
+    ],
     "CaseKind": [
       "Complaint",
       "Request"
@@ -1844,10 +1884,6 @@
     "InChannel": [
       "Mail",
       "Portal"
-    ],
-    "OutChannel": [
-      "Mail",
-      "Sms"
     ],
     "LinkStatus": [
       "Active"
@@ -1979,16 +2015,17 @@
     "Case": "Заявка",
     "Case.title": "название",
     "Case.number": "номер",
+    "Case.outChannels": "каналы ответа",
     "Case.closedAt": "закрыта",
     "Case.archivedAt": "в архиве",
     "Case.extra": "настраиваемые поля",
     "Case.deadlineAt": "срок ответа",
+    "OutChannel.Mail": "Электронная почта",
+    "OutChannel.Sms": "СМС",
     "CaseKind.Complaint": "Жалоба",
     "CaseKind.Request": "Запрос",
     "InChannel.Mail": "Почта",
     "InChannel.Portal": "Портал",
-    "OutChannel.Mail": "Электронная почта",
-    "OutChannel.Sms": "СМС",
     "DictCaseKind.isExternal": "внешний контроль",
     "DictCaseKind.id": "код",
     "DictCaseKind.status": "действует",

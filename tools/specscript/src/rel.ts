@@ -26,6 +26,7 @@ export type Column = {
   flag?: [string, string];      // справочник: статус (Active | Inactive) хранится как is_active boolean — [значение «да», значение «нет»]
   referencesColumn?: string;    // внешний ключ не на id: справочник — на code
   partRef?: string;             // колонка корня со ссылкой на строку части (таблица части); в домене её нет
+  array?: true;                 // список строк или значений enum — колонкой-массивом (text[]), а не таблицей (storage.tables.<А>.arrays)
 };
 // Ключ агрегата в базе. sql — тип колонки с id домена; column — эта колонка; surrogate — первичный ключ отдельный
 // (id bigint identity), а колонка домена уникальна рядом; issued — кто выдаёт id: IDs проекта, база (identity),
@@ -133,6 +134,7 @@ export type Profile = {
     models?: string;            // явные таблицы (SpecScript.Storage), например tsp/storage.tsp
     // comment — свой текст COMMENT ON TABLE (storage.comments) вместо названия и описания из модели: у агрегата, списка, части, членства
     tables?: Record<string, { table?: string; comment?: string; columns?: Record<string, string>; indexes?: string[][]; members?: MembersProfile;
+      arrays?: string[];   // поля-списки строк или значений enum — колонкой text[] у агрегата, а не таблицей
       part?: Record<string, { ref: string; fields: Record<string, string>; comment?: string; refComment?: string }> }>;   // часть: таблица -> ссылка корня и поля { поле: колонка }
   };
   events?: {
@@ -254,6 +256,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
     if (over[k].members && f) problems.push(`профиль: ${k}.members — членство задаётся у агрегата (storage.tables.${agg}.members)`);
     for (const c of Object.keys(over[k].columns ?? {}))
       if (a && !(f ? ir.types[a.fields[f]?.of?.model]?.[c] : a.fields[c])) problems.push(`профиль: ${k}.columns.${c} — нет такого поля`);
+    for (const c of over[k].arrays ?? []) if (f || !a?.fields[c]) problems.push(`профиль: ${k}.arrays — нет такого поля ${c}`);
   }
 
   const scalar = (f: any): { kind: SqlKind; check?: string[]; enum?: string; references?: string } | undefined => {
@@ -324,6 +327,16 @@ export function buildRel(ir: any, profile: Profile): Rel {
     const x: StorageTable | undefined = ir.storage?.tables.find((t: StorageTable) => t.aggregate === agg);
     if (x && (o.table || o.columns)) problems.push(`профиль: ${agg} описан явно (${x.model}) — имена таблицы и колонок задаются там`);
     const cols = x ? explicitCols(x, a) : columns(a.fields, o.columns ?? {}, agg);
+    // списки строк и значений enum — колонкой-массивом (text[]): значения по порядку, без своей таблицы
+    const arrays = new Set<string>(o.arrays ?? []);
+    for (const fname of arrays) {
+      const f = a.fields[fname], where = `профиль: storage.tables.${agg}.arrays`;
+      if (x) { problems.push(`${where} — агрегат описан явно (${x.model}): массив с явной таблицей не поддержан`); continue; }
+      if (f?.type !== 'list' || !['string', 'enum'].includes(f.of?.type)) { problems.push(`${where}: ${fname} — список строк или значений enum (string[], Enum[])`); continue; }
+      if (Object.keys(o.members?.fields ?? {}).includes(fname)) { problems.push(`${where}: ${fname} — уже в членстве (members)`); continue; }
+      cols.push({ name: o.columns?.[fname] ?? snake(fname), path: [fname], nullable: false, kind: 'text', array: true,
+        ...(f.of.type === 'enum' ? { check: f.of.values, enum: f.of.enum } : {}), ...(st.comments ? { comment: about(`${agg}.${fname}`, fname) } : {}) });
+    }
     // части: поля — во второй таблице «один к одному»; корень хранит ссылку на её строку (уникальную)
     const partTables: Table[] = [];
     for (const [pname, pp] of Object.entries<any>(o.part ?? {})) {
@@ -370,7 +383,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
     // членство: поля-списки — в паре таблиц «член + роли», а не по таблице на поле
     const mp: MembersProfile | undefined = o.members, memberFields = new Set(Object.keys(mp?.fields ?? {}));
     for (const [fname, f] of Object.entries<any>(a.fields)) {
-      if (f.type !== 'list' || cols.some(c => c.json && c.path[0] === fname) || memberFields.has(fname)) continue;
+      if (f.type !== 'list' || cols.some(c => (c.json || c.array) && c.path[0] === fname) || memberFields.has(fname)) continue;
       const lo = over[`${agg}.${fname}`] ?? {};
       const name = lo.table ?? `${snake(agg)}_${snake(fname)}`;
       const parentColumn = `${snake(agg)}_id`;

@@ -26,7 +26,7 @@ storage:
         column: staff_id
         roles: { table: board_role }
         fields: { expertIds: Expert, headIds: Head }
-    Case: { table: kno_case }
+    Case: { table: kno_case, arrays: [tags, outChannels] }   # L-48: списки — колонками text[]
     Task: { columns: { versionNo: version } }   # L-48: колонка модели version рядом с row_version
 
 events:

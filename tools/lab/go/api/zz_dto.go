@@ -134,6 +134,7 @@ type CaseView struct {
 	Number       string         `json:"number"`
 	UnitID       *string        `json:"unitId"`
 	Tags         []string       `json:"tags"`
+	OutChannels  []string       `json:"outChannels"`
 	UnitIds      []string       `json:"unitIds"`
 	PreviousID   *string        `json:"previousId"`
 	BoardID      *string        `json:"boardId"`
@@ -159,6 +160,7 @@ func caseView(x *domain.Case) CaseView {
 		Number:       x.Number,
 		UnitID:       x.UnitID,
 		Tags:         specrt.Map(x.Tags, func(e string) string { return e }),
+		OutChannels:  specrt.Map(x.OutChannels, func(e domain.OutChannel) string { return string(e) }),
 		UnitIds:      specrt.Map(x.UnitIds, func(e string) string { return e }),
 		PreviousID:   x.PreviousID,
 		BoardID:      x.BoardID,
@@ -547,6 +549,20 @@ type CloseRequest struct {
 }
 
 func (r CloseRequest) input() (in domain.CloseInput, err error) {
+	return in, nil
+}
+
+// SetChannelsRequest — тело POST /cases/{id}/set-channels.
+type SetChannelsRequest struct {
+	OutChannels *[]string `json:"outChannels"`
+}
+
+func (r SetChannelsRequest) input() (in domain.SetChannelsInput, err error) {
+	outChannels, err := specrt.Required("outChannels", r.OutChannels)
+	if err != nil {
+		return in, err
+	}
+	in.OutChannels = specrt.Map(outChannels, func(s string) domain.OutChannel { return domain.OutChannel(s) })
 	return in, nil
 }
 

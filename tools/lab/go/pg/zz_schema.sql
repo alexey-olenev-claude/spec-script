@@ -159,6 +159,8 @@ CREATE TABLE kno_case (
   kind text NOT NULL CONSTRAINT kno_case_kind_check CHECK (kind IN ('Complaint', 'Request')),
   in_channel text NOT NULL CONSTRAINT kno_case_in_channel_check CHECK (in_channel IN ('Mail', 'Portal')),
   out_channel text CONSTRAINT kno_case_out_channel_check CHECK (out_channel IN ('Mail', 'Sms')),
+  tags text[] NOT NULL,
+  out_channels text[] NOT NULL CONSTRAINT kno_case_out_channels_check CHECK (out_channels <@ ARRAY['Mail', 'Sms']::text[]),
   row_version bigint NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
@@ -181,6 +183,8 @@ COMMENT ON COLUMN kno_case.last_task_id IS 'lastTaskId';
 COMMENT ON COLUMN kno_case.kind IS 'kind';
 COMMENT ON COLUMN kno_case.in_channel IS 'inChannel';
 COMMENT ON COLUMN kno_case.out_channel IS 'outChannel';
+COMMENT ON COLUMN kno_case.tags IS 'tags';
+COMMENT ON COLUMN kno_case.out_channels IS 'каналы ответа';
 COMMENT ON COLUMN kno_case.row_version IS 'номер изменения строки (оптимистичная блокировка)';
 COMMENT ON COLUMN kno_case.created_at IS 'когда строка создана';
 COMMENT ON COLUMN kno_case.updated_at IS 'когда строка изменена';
@@ -206,21 +210,6 @@ CREATE UNIQUE INDEX uidx_kno_case_external_uuid ON kno_case (external_uuid);
 CREATE UNIQUE INDEX uidx_kno_case_number ON kno_case (number);
 CREATE UNIQUE INDEX unique_partial_index_of_the_table_kno_case_on_title_in_3273b405 ON kno_case (title, in_channel, kind, unit_id) WHERE unit_id IS NOT NULL;
 CREATE SEQUENCE kno_case_number_seq OWNED BY kno_case.number;
-
-CREATE TABLE case_tags (
-  case_id bigint NOT NULL REFERENCES kno_case(id) ON DELETE CASCADE,
-  pos integer NOT NULL,
-  value text NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (case_id, pos)
-);
-COMMENT ON TABLE case_tags IS 'Заявка: tags';
-COMMENT ON COLUMN case_tags.value IS 'tags';
-COMMENT ON COLUMN case_tags.case_id IS 'агрегат, которому принадлежит строка списка';
-COMMENT ON COLUMN case_tags.pos IS 'порядок в списке';
-COMMENT ON COLUMN case_tags.created_at IS 'когда строка создана';
-COMMENT ON COLUMN case_tags.updated_at IS 'когда строка изменена';
 
 CREATE TABLE case_unit_ids (
   case_id bigint NOT NULL REFERENCES kno_case(id) ON DELETE CASCADE,

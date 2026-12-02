@@ -52,6 +52,7 @@ model Case {
   @label("номер") @number("КНО-{yyyy}-{seq:5}") @unique(CaseNotOpen) number: string;
   @ref(Unit, "unit") unitId?: string;
   tags: string[];
+  @label("каналы ответа") outChannels: OutChannel[];
   @refs(Unit, "units") unitIds: string[];
   @ref(Case, "previous") previousId?: string;
   @ref(Board, "board") boardId?: string;
@@ -213,6 +214,13 @@ interface CaseCommands {
   @guard("!has(self.previousId) || previous.status == 'Closed'", CaseNotOpen)
   @branch(#{ to: CaseStatus.Closed, emits: #["CaseClosed"], set: #{ closedAt: "now" }, invokesEach: #{ command: "tasks.Cancel", when: "item.status == 'New'" } })
   Close(): void;
+
+  // L-48: список значений enum — колонкой-массивом
+  @by(Actor.Clerk)
+  @from(CaseStatus.Open)
+  @keepStatus
+  @effect("outChannels", "input.outChannels")
+  SetChannels(outChannels: OutChannel[]): void;
 
   // L-49: @creates команды — в каждой ветке, перед своими creates ветки
   @by(Actor.Clerk)

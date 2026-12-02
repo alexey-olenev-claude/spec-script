@@ -14,7 +14,7 @@ const RESERVED = new Set(('all analyse analyze and any array as asc asymmetric a
   'to trailing true union unique user using variadic verbose when where window with').split(' '));
 export const qid = (n: string) => (RESERVED.has(n) ? `"${n}"` : n);
 export const isReserved = (n: string) => RESERVED.has(n);
-export const sqlType = (c: Column) => (c.kind === 'int' ? 'integer' : c.kind);
+export const sqlType = (c: Column) => (c.kind === 'int' ? 'integer' : c.kind) + (c.array ? '[]' : '');
 // Настройки хранения из профиля (storage.naming, versionColumn, audit) — в реляционной модели: useRel() перед работой с её именами.
 // Шаблоны имён: {table}, {column}, {columns} (через _). По умолчанию — прежние имена инструментов.
 export const NAMING = { primaryKey: '{table}_pkey', foreignKey: '{table}_{column}_fk', unique: '{table}_{columns}_key',
@@ -46,7 +46,10 @@ export const partialIndexName = (t: string, cols: string[]) => tpl(N.index + '_p
 // служебные колонки (storage.audit): когда создана и когда изменена строка
 export const AUDIT_COLS = ['created_at timestamptz NOT NULL DEFAULT now()', 'updated_at timestamptz NOT NULL DEFAULT now()'];
 export const createUnique = (t: string, cols: string[]) => `CREATE UNIQUE INDEX ${uniqueName(t, cols)} ON ${t} (${cols.map(qid).join(', ')});`;
-export const checkExpr = (c: Column) => `${qid(c.name)} IN (${c.check!.map(v => `'${v}'`).join(', ')})`;
+// значение enum — одно из; массив значений — все из (<@)
+export const checkExpr = (c: Column) => c.array
+  ? `${qid(c.name)} <@ ARRAY[${c.check!.map(v => `'${v}'`).join(', ')}]::text[]`
+  : `${qid(c.name)} IN (${c.check!.map(v => `'${v}'`).join(', ')})`;
 
 // первичный ключ: имя по умолчанию Postgres даёт сам (<таблица>_pkey); другое — явным ограничением
 const pkInline = (t: string) => (pkName(t) === `${t}_pkey` ? ' PRIMARY KEY' : ` CONSTRAINT ${pkName(t)} PRIMARY KEY`);

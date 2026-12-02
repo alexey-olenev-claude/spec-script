@@ -1,6 +1,6 @@
 {
   "_comment": "Состояние модели после последней миграции. Пишет specscript evolve --write.",
-  "migration": 2,
+  "migration": 3,
   "rel": {
     "tables": [
       {
@@ -579,6 +579,31 @@
             "references": "dict_channel",
             "referencesColumn": "code",
             "comment": "outChannel"
+          },
+          {
+            "name": "tags",
+            "path": [
+              "tags"
+            ],
+            "nullable": false,
+            "kind": "text",
+            "array": true,
+            "comment": "tags"
+          },
+          {
+            "name": "out_channels",
+            "path": [
+              "outChannels"
+            ],
+            "nullable": false,
+            "kind": "text",
+            "array": true,
+            "check": [
+              "Mail",
+              "Sms"
+            ],
+            "enum": "OutChannel",
+            "comment": "каналы ответа"
           }
         ],
         "indexes": [
@@ -635,27 +660,6 @@
             "drop": "DROP SEQUENCE IF EXISTS kno_case_number_seq;"
           }
         ]
-      },
-      {
-        "name": "case_tags",
-        "aggregate": "Case",
-        "role": "list",
-        "field": "tags",
-        "elem": {
-          "scalar": "text"
-        },
-        "parentColumn": "case_id",
-        "columns": [
-          {
-            "name": "value",
-            "path": [],
-            "nullable": false,
-            "kind": "text",
-            "comment": "tags"
-          }
-        ],
-        "indexes": [],
-        "comment": "Заявка: tags"
       },
       {
         "name": "case_unit_ids",
@@ -4792,6 +4796,166 @@
           }
         }
       },
+      "/cases/{id}/set-channels": {
+        "post": {
+          "operationId": "setChannels",
+          "summary": "SetChannels: Open → статус не меняется",
+          "description": "Кто может: Clerk.",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            },
+            {
+              "name": "If-Match",
+              "in": "header",
+              "required": false,
+              "description": "ETag из GET: выполнить, только если агрегат не менялся",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "required": false,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetChannelsRequest"
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Case после команды",
+              "headers": {
+                "ETag": {
+                  "description": "версия агрегата",
+                  "schema": {
+                    "type": "string"
+                  }
+                }
+              },
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/CaseView"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "запрос не соответствует DTO или значение вне типа",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "команда не разрешена участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "изменён одновременно другим запросом",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "412": {
+              "description": "If-Match не совпал с версией",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "отказ по правилу модели",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Error"
+                      },
+                      {
+                        "properties": {
+                          "error": {
+                            "enum": [
+                              "CaseNotOpen",
+                              "DuplicateCase"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "/cases/{id}/escalate": {
         "post": {
           "operationId": "escalate",
@@ -7274,6 +7438,7 @@
             "number",
             "unitId",
             "tags",
+            "outChannels",
             "unitIds",
             "previousId",
             "boardId",
@@ -7317,6 +7482,16 @@
               "type": "array",
               "items": {
                 "type": "string"
+              }
+            },
+            "outChannels": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "Mail",
+                  "Sms"
+                ]
               }
             },
             "unitIds": {
@@ -7420,6 +7595,7 @@
                   "AddTask",
                   "Remark",
                   "Close",
+                  "SetChannels",
                   "Escalate",
                   "Split",
                   "Archive",
@@ -7969,6 +8145,25 @@
           "additionalProperties": false,
           "required": [],
           "properties": {}
+        },
+        "SetChannelsRequest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "outChannels"
+          ],
+          "properties": {
+            "outChannels": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "Mail",
+                  "Sms"
+                ]
+              }
+            }
+          }
         },
         "EscalateRequest": {
           "type": "object",

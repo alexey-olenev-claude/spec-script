@@ -250,6 +250,15 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
       const k = `${key}.${colKey(c)}`, oc2 = oldCols.get(colKey(c));
       if (moved.has(k)) continue;   // перенос в часть (выше)
       if (!oc2) {
+        const ol = c.array ? oldBy.get(`${t.aggregate}.${c.path[0]}`) : undefined;
+        if (ol?.role === 'list' && !curBy.has(`${t.aggregate}.${c.path[0]}`)) {
+          const col = qid(c.name), val = qid(ol.columns[0].name);
+          B.add.push(`ALTER TABLE ${t.name} ADD COLUMN ${col} ${sqlType(c)};`);
+          B.data.push(`-- ${ol.name} -> ${t.name}.${c.name} (список — колонкой-массивом)\n` +
+            `UPDATE ${t.name} r SET ${col} = COALESCE((SELECT array_agg(l.${val} ORDER BY l.pos) FROM ${ol.name} l WHERE l.${ol.parentColumn} = r.${qid(pkColumn(t))}), '{}');`);
+          B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${col} SET NOT NULL;`);
+          continue;
+        }
         if (c.default !== undefined || c.nullable) B.add.push(`ALTER TABLE ${t.name} ADD COLUMN ${qid(c.name)} ${sqlType(c)}${c.default !== undefined ? ` NOT NULL DEFAULT ${c.default}` : ''};`);
         else {
           const v = want('backfill', k);
@@ -287,6 +296,13 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
     for (const [ck, c] of oldCols) {
       const k = `${key}.${ck}`;
       if (moved.has(k)) continue;   // перенесено в часть
+      const nl = c.array ? curBy.get(`${t.aggregate}.${c.path[0]}`) : undefined;
+      if (nl?.role === 'list' && !oldBy.has(`${t.aggregate}.${c.path[0]}`)) {
+        B.data.push(`-- ${t.name}.${c.name} -> ${nl.name} (колонка-массив — таблицей списка)\n` +
+          `INSERT INTO ${nl.name} (${nl.parentColumn}, pos, ${qid(nl.columns[0].name)}) SELECT r.${qid(pkColumn(t))}, u.ord - 1, u.v FROM ${ot.name} r, unnest(r.${qid(c.name)}) WITH ORDINALITY AS u(v, ord);`);
+        B.removeCols.push(`ALTER TABLE ${t.name} DROP COLUMN ${qid(c.name)};`);
+        continue;
+      }
       if (!allowDrop(k)) problems.push(`поле ${k} удалено — данные колонки ${ot.name}.${c.name} пропадут; если так и нужно → drop: [${k}] (если переименовано → rename)`);
       else B.removeCols.push(`ALTER TABLE ${t.name} DROP COLUMN ${qid(c.name)};`);
     }
@@ -310,7 +326,10 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
       else B.removeCols.push(`DELETE FROM ${nt.members!.roleTable} WHERE ${qid(nt.members!.roleColumn)} = '${code.replace(/'/g, "''")}';\nDELETE FROM ${nt.name} m WHERE NOT EXISTS (SELECT 1 FROM ${nt.members!.roleTable} r WHERE r.${qid(`${nt.name}_id`)} = m.id);`);
     }
   }
-  for (const [key, ot] of oldBy) if (!curBy.has(key) && !movedTo(ot)) {
+  // таблица списка, ставшая колонкой-массивом, — данные перенесены выше
+  const toArray = (ot: Table) => ot.role === 'list' && cur.tables.some(t => t.role === 'root' && t.aggregate === ot.aggregate && t.columns.some(c => c.array && c.path[0] === ot.field));
+  for (const [key, ot] of oldBy) if (!curBy.has(key) && toArray(ot)) B.removeTables.unshift(`DROP TABLE ${ot.name};`);
+  for (const [key, ot] of oldBy) if (!curBy.has(key) && !movedTo(ot) && !toArray(ot)) {
     if (!allowDrop(key)) problems.push(`${ot.role === 'root' ? 'агрегат' : 'список'} ${key} удалён — таблица ${ot.name} пропадёт; если так и нужно → drop: [${key}] (если переименовано → rename: { ${key}: <новое имя> })`);
     else B.removeTables[ot.role !== 'root' ? 'unshift' : 'push'](`DROP TABLE ${ot.name};`);
   }

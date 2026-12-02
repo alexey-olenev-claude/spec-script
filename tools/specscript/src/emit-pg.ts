@@ -58,6 +58,7 @@ const sql = `-- Сгенерировано из out/model.ir.json + profile.yaml
 // ---------- строки и маппинг ----------
 const rowGo = (c: Column) => {
   if (c.json) return '[]byte';
+  if (c.array) return '[]string';
   const base = c.kind === 'text' || c.idOf || c.flag ? 'string' : c.kind === 'bigint' ? 'int64' : c.kind === 'boolean' ? 'bool' : c.kind === 'date' || c.kind === 'timestamptz' ? 'time.Time' : 'int32';
   return c.nullable ? '*' + base : base;
 };
@@ -65,6 +66,7 @@ const access = (v: string, c: Column) => [v, ...c.path.map(pascal)].join('.');
 function toRow(c: Column, v: string): string {
   const x = c.path.length ? access(v, c) : v;
   if (c.json) return `toJSON(${x})`;
+  if (c.array) return `specrt.Strings(${x})`;   // не nil: колонка NOT NULL, пустой — '{}'
   if (c.kind === 'date') return c.nullable ? `datePtr(${x})` : `date(${x})`;
   if (c.kind === 'timestamptz') return c.nullable ? `momentPtr(${x})` : `specrt.MomentTime(${x})`;
   if (c.enum) return c.nullable ? `textPtr(${x})` : `string(${x})`;
@@ -72,6 +74,7 @@ function toRow(c: Column, v: string): string {
 }
 function fromRow(c: Column, r: string): string {
   const x = `${r}.${goName(c.name)}`;
+  if (c.array) return c.enum ? `specrt.FromStrings[domain.${goEnum(ir, c.enum)}](${x})` : `specrt.FromStrings[string](${x})`;
   if (c.kind === 'date') return c.nullable ? `dateStrPtr(${x})` : `dateStr(${x})`;
   if (c.kind === 'timestamptz') return c.nullable ? `momentStrPtr(${x})` : `specrt.Moment(${x})`;
   if (c.enum) return c.nullable ? `enumPtr[domain.${goEnum(ir, c.enum)}](${x})` : `domain.${goEnum(ir, c.enum)}(${x})`;

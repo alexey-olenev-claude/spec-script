@@ -77,14 +77,9 @@ type CaseRow struct {
 	Kind         string
 	InChannel    string
 	OutChannel   *string
+	Tags         []string
+	OutChannels  []string
 	RowVersion   int64
-}
-
-// CaseTagsRow — строка таблицы case_tags.
-type CaseTagsRow struct {
-	CaseID string
-	Pos    int32
-	Value  string
 }
 
 // CaseUnitIdsRow — строка таблицы case_unit_ids.
@@ -226,18 +221,15 @@ func taskFromRows(r TaskRow) *domain.Task {
 	return x
 }
 
-func caseToRows(x *domain.Case) (r CaseRow, tags []CaseTagsRow, unitIds []CaseUnitIdsRow) {
-	r = CaseRow{ExternalUuid: x.ID, Status: string(x.Status), Title: x.Title, Number: x.Number, UnitID: x.UnitID, PreviousID: x.PreviousID, BoardID: x.BoardID, ClosedAt: momentPtr(x.ClosedAt), ArchivedAt: momentPtr(x.ArchivedAt), Extra: toJSON(x.Extra), DeadlineAt: momentPtr(x.DeadlineAt), OwnerID: x.OwnerID, CaseTypeCode: x.CaseTypeCode, LastTaskID: x.LastTaskID, Kind: string(x.Kind), InChannel: string(x.InChannel), OutChannel: textPtr(x.OutChannel), RowVersion: x.Version}
-	for i, e := range x.Tags {
-		tags = append(tags, CaseTagsRow{CaseID: x.ID, Pos: int32(i), Value: e})
-	}
+func caseToRows(x *domain.Case) (r CaseRow, unitIds []CaseUnitIdsRow) {
+	r = CaseRow{ExternalUuid: x.ID, Status: string(x.Status), Title: x.Title, Number: x.Number, UnitID: x.UnitID, PreviousID: x.PreviousID, BoardID: x.BoardID, ClosedAt: momentPtr(x.ClosedAt), ArchivedAt: momentPtr(x.ArchivedAt), Extra: toJSON(x.Extra), DeadlineAt: momentPtr(x.DeadlineAt), OwnerID: x.OwnerID, CaseTypeCode: x.CaseTypeCode, LastTaskID: x.LastTaskID, Kind: string(x.Kind), InChannel: string(x.InChannel), OutChannel: textPtr(x.OutChannel), Tags: specrt.Strings(x.Tags), OutChannels: specrt.Strings(x.OutChannels), RowVersion: x.Version}
 	for i, e := range x.UnitIds {
 		unitIds = append(unitIds, CaseUnitIdsRow{CaseID: x.ID, Pos: int32(i), Value: e})
 	}
 	return
 }
 
-func caseFromRows(r CaseRow, tags []CaseTagsRow, unitIds []CaseUnitIdsRow) *domain.Case {
+func caseFromRows(r CaseRow, unitIds []CaseUnitIdsRow) *domain.Case {
 	x := &domain.Case{}
 	x.ID = r.ExternalUuid
 	x.Status = domain.CaseStatus(r.Status)
@@ -256,11 +248,9 @@ func caseFromRows(r CaseRow, tags []CaseTagsRow, unitIds []CaseUnitIdsRow) *doma
 	x.Kind = domain.CaseKind(r.Kind)
 	x.InChannel = domain.InChannel(r.InChannel)
 	x.OutChannel = enumPtr[domain.OutChannel](r.OutChannel)
+	x.Tags = specrt.FromStrings[string](r.Tags)
+	x.OutChannels = specrt.FromStrings[domain.OutChannel](r.OutChannels)
 	x.Version = r.RowVersion
-	x.Tags = make([]string, 0, len(tags))
-	for _, e := range tags {
-		x.Tags = append(x.Tags, e.Value)
-	}
 	x.UnitIds = make([]string, 0, len(unitIds))
 	for _, e := range unitIds {
 		x.UnitIds = append(x.UnitIds, e.Value)

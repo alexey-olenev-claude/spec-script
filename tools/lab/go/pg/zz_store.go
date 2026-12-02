@@ -561,25 +561,14 @@ func (r caseRepo) Get(ctx context.Context, id string) (*domain.Case, error) {
 
 func (r caseRepo) load(ctx context.Context, id string, lock bool) (*domain.Case, error) {
 	var x CaseRow
-	query := "SELECT external_uuid::text, status, title, number, unit_id::text, (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = kno_case.previous_id), board_id::text, closed_at, archived_at, extra, deadline_at, (SELECT k.employee_id FROM staff k WHERE k.id = kno_case.owner_id), case_type_code, last_task_id::text, kind, in_channel, out_channel, row_version FROM kno_case WHERE external_uuid = $1::uuid"
+	query := "SELECT external_uuid::text, status, title, number, unit_id::text, (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = kno_case.previous_id), board_id::text, closed_at, archived_at, extra, deadline_at, (SELECT k.employee_id FROM staff k WHERE k.id = kno_case.owner_id), case_type_code, last_task_id::text, kind, in_channel, out_channel, tags, out_channels, row_version FROM kno_case WHERE external_uuid = $1::uuid"
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ExternalUuid, &x.Status, &x.Title, &x.Number, &x.UnitID, &x.PreviousID, &x.BoardID, &x.ClosedAt, &x.ArchivedAt, &x.Extra, &x.DeadlineAt, &x.OwnerID, &x.CaseTypeCode, &x.LastTaskID, &x.Kind, &x.InChannel, &x.OutChannel, &x.RowVersion)
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ExternalUuid, &x.Status, &x.Title, &x.Number, &x.UnitID, &x.PreviousID, &x.BoardID, &x.ClosedAt, &x.ArchivedAt, &x.Extra, &x.DeadlineAt, &x.OwnerID, &x.CaseTypeCode, &x.LastTaskID, &x.Kind, &x.InChannel, &x.OutChannel, &x.Tags, &x.OutChannels, &x.RowVersion)
 	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
 		return nil, specrt.ErrNotFound
 	}
-	if err != nil {
-		return nil, err
-	}
-	tagsRows, err := r.t.tx.Query(ctx, "SELECT (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = case_tags.case_id), pos, value FROM case_tags WHERE case_id = (SELECT k.id FROM kno_case k WHERE k.external_uuid = (CASE WHEN $1::text ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN $1::text::uuid END)) ORDER BY pos", id)
-	if err != nil {
-		return nil, err
-	}
-	tags, err := pgx.CollectRows(tagsRows, func(row pgx.CollectableRow) (e CaseTagsRow, err error) {
-		err = row.Scan(&e.CaseID, &e.Pos, &e.Value)
-		return
-	})
 	if err != nil {
 		return nil, err
 	}
@@ -594,7 +583,7 @@ func (r caseRepo) load(ctx context.Context, id string, lock bool) (*domain.Case,
 	if err != nil {
 		return nil, err
 	}
-	return caseFromRows(x, tags, unitIds), nil
+	return caseFromRows(x, unitIds), nil
 }
 
 // Overdue: все строки; остальное условие — в Service.
@@ -639,8 +628,8 @@ func (r caseRepo) list(ctx context.Context, query string, args ...any) ([]*domai
 
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r caseRepo) Save(ctx context.Context, x *domain.Case) error {
-	row, tags, unitIds := caseToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE kno_case SET status = $2, title = $3, number = $4, unit_id = $5::bigint, previous_id = kno_case_key($6::uuid), board_id = $7::uuid, closed_at = $8, archived_at = $9, extra = $10, deadline_at = $11, owner_id = staff_key($12), case_type_code = $13, last_task_id = $14::bigint, kind = $15, in_channel = $16, out_channel = $17, row_version = row_version + 1, updated_at = now() WHERE external_uuid = $1::uuid AND row_version = $18", x.ID, row.Status, row.Title, row.Number, row.UnitID, row.PreviousID, row.BoardID, row.ClosedAt, row.ArchivedAt, row.Extra, row.DeadlineAt, row.OwnerID, row.CaseTypeCode, row.LastTaskID, row.Kind, row.InChannel, row.OutChannel, x.Version)
+	row, unitIds := caseToRows(x)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE kno_case SET status = $2, title = $3, number = $4, unit_id = $5::bigint, previous_id = kno_case_key($6::uuid), board_id = $7::uuid, closed_at = $8, archived_at = $9, extra = $10, deadline_at = $11, owner_id = staff_key($12), case_type_code = $13, last_task_id = $14::bigint, kind = $15, in_channel = $16, out_channel = $17, tags = $18, out_channels = $19, row_version = row_version + 1, updated_at = now() WHERE external_uuid = $1::uuid AND row_version = $20", x.ID, row.Status, row.Title, row.Number, row.UnitID, row.PreviousID, row.BoardID, row.ClosedAt, row.ArchivedAt, row.Extra, row.DeadlineAt, row.OwnerID, row.CaseTypeCode, row.LastTaskID, row.Kind, row.InChannel, row.OutChannel, row.Tags, row.OutChannels, x.Version)
 	if err != nil {
 		return pgErr(err)
 	}
@@ -648,29 +637,21 @@ func (r caseRepo) Save(ctx context.Context, x *domain.Case) error {
 		return specrt.ErrConflict
 	}
 	x.Version++
-	if _, err := r.t.tx.Exec(ctx, "DELETE FROM case_tags WHERE case_id = kno_case_key($1::uuid)", x.ID); err != nil {
-		return err
-	}
 	if _, err := r.t.tx.Exec(ctx, "DELETE FROM case_unit_ids WHERE case_id = kno_case_key($1::uuid)", x.ID); err != nil {
 		return err
 	}
-	return insertCaseLists(ctx, r.t.tx, tags, unitIds)
+	return insertCaseLists(ctx, r.t.tx, unitIds)
 }
 
 func (r caseRepo) Create(ctx context.Context, x *domain.Case) error {
-	row, tags, unitIds := caseToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO kno_case (external_uuid, status, title, number, unit_id, previous_id, board_id, closed_at, archived_at, extra, deadline_at, owner_id, case_type_code, last_task_id, kind, in_channel, out_channel, row_version) VALUES ($1::uuid, $2, $3, $4, $5::bigint, kno_case_key($6::uuid), $7::uuid, $8, $9, $10, $11, staff_key($12), $13, $14::bigint, $15, $16, $17, $18)", row.ExternalUuid, row.Status, row.Title, row.Number, row.UnitID, row.PreviousID, row.BoardID, row.ClosedAt, row.ArchivedAt, row.Extra, row.DeadlineAt, row.OwnerID, row.CaseTypeCode, row.LastTaskID, row.Kind, row.InChannel, row.OutChannel, row.RowVersion); err != nil {
+	row, unitIds := caseToRows(x)
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO kno_case (external_uuid, status, title, number, unit_id, previous_id, board_id, closed_at, archived_at, extra, deadline_at, owner_id, case_type_code, last_task_id, kind, in_channel, out_channel, tags, out_channels, row_version) VALUES ($1::uuid, $2, $3, $4, $5::bigint, kno_case_key($6::uuid), $7::uuid, $8, $9, $10, $11, staff_key($12), $13, $14::bigint, $15, $16, $17, $18, $19, $20)", row.ExternalUuid, row.Status, row.Title, row.Number, row.UnitID, row.PreviousID, row.BoardID, row.ClosedAt, row.ArchivedAt, row.Extra, row.DeadlineAt, row.OwnerID, row.CaseTypeCode, row.LastTaskID, row.Kind, row.InChannel, row.OutChannel, row.Tags, row.OutChannels, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
-	return insertCaseLists(ctx, r.t.tx, tags, unitIds)
+	return insertCaseLists(ctx, r.t.tx, unitIds)
 }
 
-func insertCaseLists(ctx context.Context, tx pgx.Tx, tags []CaseTagsRow, unitIds []CaseUnitIdsRow) error {
-	for _, e := range tags {
-		if _, err := tx.Exec(ctx, "INSERT INTO case_tags (case_id, pos, value) VALUES (kno_case_key($1::uuid), $2, $3)", e.CaseID, e.Pos, e.Value); err != nil {
-			return err
-		}
-	}
+func insertCaseLists(ctx context.Context, tx pgx.Tx, unitIds []CaseUnitIdsRow) error {
 	for _, e := range unitIds {
 		if _, err := tx.Exec(ctx, "INSERT INTO case_unit_ids (case_id, pos, value) VALUES (kno_case_key($1::uuid), $2, $3::bigint)", e.CaseID, e.Pos, e.Value); err != nil {
 			return err

@@ -160,6 +160,10 @@ function buildWorld(sc: Scenario): World | null {
       else if (f.type === 'enum' && k !== agg.stateField && v !== null && !f.values!.includes(v as string)) {
         fail(sc.id, `given: ${type}.${k} = «${v}» — не значение ${(f as any).enum} (${f.values!.join(', ')})`); ok = false;
       }
+      // список значений enum — каждое из списка
+      else if (f.type === 'list' && (f as any).of?.type === 'enum' && Array.isArray(v)) for (const x of v) if (!(f as any).of.values.includes(x)) {
+        fail(sc.id, `given: ${type}.${k}: «${x}» — не значение ${(f as any).of.enum} (${(f as any).of.values.join(', ')})`); ok = false;
+      }
     }
     const status = data[agg.stateField];
     if (!agg.fields[agg.stateField].values!.includes(status)) { fail(sc.id, `given: у ${type} неизвестный статус «${status}»`); ok = false; continue; }
@@ -685,6 +689,8 @@ function checkScenario(sc: any, file: any) {
     const p = (cmd as any).params?.[k];
     if (!p) fail(sc.id, `у ${sc.when.command} нет параметра «${k}»`);
     else if (p.type === 'enum' && !p.values.includes(v)) fail(sc.id, `${sc.when.command}.${k} = «${v}» — не значение ${p.enum} (${p.values.join(', ')})`);
+    else if (p.type === 'list' && p.of?.type === 'enum' && Array.isArray(v))
+      for (const x of v) if (!p.of.values.includes(x)) fail(sc.id, `${sc.when.command}.${k}: «${x}» — не значение ${p.of.enum} (${p.of.values.join(', ')})`);
   }
 
   const world = buildWorld(sc);

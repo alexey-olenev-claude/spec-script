@@ -577,6 +577,31 @@
           "references": "dict_channel",
           "referencesColumn": "code",
           "comment": "outChannel"
+        },
+        {
+          "name": "tags",
+          "path": [
+            "tags"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "array": true,
+          "comment": "tags"
+        },
+        {
+          "name": "out_channels",
+          "path": [
+            "outChannels"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "array": true,
+          "check": [
+            "Mail",
+            "Sms"
+          ],
+          "enum": "OutChannel",
+          "comment": "каналы ответа"
         }
       ],
       "indexes": [
@@ -633,27 +658,6 @@
           "drop": "DROP SEQUENCE IF EXISTS kno_case_number_seq;"
         }
       ]
-    },
-    {
-      "name": "case_tags",
-      "aggregate": "Case",
-      "role": "list",
-      "field": "tags",
-      "elem": {
-        "scalar": "text"
-      },
-      "parentColumn": "case_id",
-      "columns": [
-        {
-          "name": "value",
-          "path": [],
-          "nullable": false,
-          "kind": "text",
-          "comment": "tags"
-        }
-      ],
-      "indexes": [],
-      "comment": "Заявка: tags"
     },
     {
       "name": "case_unit_ids",

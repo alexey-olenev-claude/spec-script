@@ -715,3 +715,15 @@ scenarios:
       created:
         Task: { status: New, note: копия }
       events: [TaskAdded]
+
+  - id: l48/channels
+    section: main
+    title: Каналы ответа — список значений, по порядку
+    given:
+      Case: { status: Open }
+    when:
+      SetChannels: { outChannels: [Sms, Mail] }
+      by: Clerk
+    then:
+      Case: { status: Open, outChannels: [Sms, Mail] }
+      events: []

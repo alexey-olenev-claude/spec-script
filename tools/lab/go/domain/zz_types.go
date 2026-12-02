@@ -62,6 +62,13 @@ const (
 	CaseStatusClosed CaseStatus = "Closed"
 )
 
+type OutChannel string
+
+const (
+	OutChannelMail OutChannel = "Mail"
+	OutChannelSms  OutChannel = "Sms"
+)
+
 type CaseKind string
 
 const (
@@ -74,13 +81,6 @@ type InChannel string
 const (
 	InChannelMail   InChannel = "Mail"
 	InChannelPortal InChannel = "Portal"
-)
-
-type OutChannel string
-
-const (
-	OutChannelMail OutChannel = "Mail"
-	OutChannelSms  OutChannel = "Sms"
 )
 
 type LinkStatus string
@@ -167,6 +167,7 @@ type Case struct {
 	Number       string         `json:"number"`
 	UnitID       *string        `json:"unitId,omitempty"`
 	Tags         []string       `json:"tags"`
+	OutChannels  []OutChannel   `json:"outChannels"`
 	UnitIds      []string       `json:"unitIds"`
 	PreviousID   *string        `json:"previousId,omitempty"`
 	BoardID      *string        `json:"boardId,omitempty"`

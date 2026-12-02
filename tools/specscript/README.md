@@ -48,6 +48,7 @@ Go-код — в каталоге `go/`; другой — `project.goDir: kno-se
 | `storage.models` | явные таблицы (`tsp/storage.tsp`, `SpecScript.Storage`) | [что где](#что-где) |
 | <code>storage.tables.&lt;Агрегат&gt;.table, columns, indexes, comment</code> | имена таблицы и колонок, индексы, свой комментарий | [база](docs/storage.md#база-по-регламенту-схема-имена-служебные-колонки-комментарии) |
 | <code>storage.tables.&lt;Агрегат&gt;.members</code> | списки агрегата в паре связующих таблиц | [членство](docs/storage.md#членство-несколько-списков-агрегата-в-паре-связующих-таблиц) |
+| <code>storage.tables.&lt;Агрегат&gt;.arrays</code> | списки строк и значений enum — колонкой `text[]`, а не таблицей | [массив](docs/storage.md#список-колонкой-массивом-text) |
 | <code>storage.tables.&lt;Агрегат&gt;.part</code> | часть полей — во второй таблице «один к одному» | [часть](docs/storage.md#часть-полей-агрегата--в-отдельной-таблице-один-к-одному) |
 | `events.delivery, broker, source, topics` | outbox, Kafka, источник и темы событий | [события](#события-во-внешний-мир) |
 | `journal` | журнал действий | [журнал](#журнал-действий) |

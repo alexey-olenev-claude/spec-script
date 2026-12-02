@@ -3,7 +3,7 @@
 // Зачем сборка: Node не выполняет TypeScript из node_modules, а пакет по версии ставится именно туда
 // (в разработке проект ссылается на рабочую копию через file: — там исходники .ts выполняются как есть).
 // Что делает: .ts -> .js (только убирает типы, код тот же), ссылки на .ts -> .js; остальное копируется.
-// В пакете: bin, src, tsp, templates, scripts (verify, pg, kafka), runtime (общий Go-код), README,
+// В пакете: bin, src, tsp, templates, scripts (verify, pg, kafka), runtime (общий Go-код), README и docs/,
 // плагин OpenCode (server.js, opencode/) и скиллы (skills/) — OpenCode ставит плагин этим же пакетом.
 
 import { stripTypeScriptTypes } from 'node:module';
@@ -40,6 +40,7 @@ for (const f of ['verify.sh', 'pg.sh', 'kafka.sh']) {
   chmodSync(join(DIST, 'scripts', f), 0o755);
 }
 cpSync(join(ROOT, 'README.md'), join(DIST, 'README.md'));
+cpSync(join(ROOT, 'docs'), join(DIST, 'docs'), { recursive: true });   // docs/storage.md — хранение в Postgres
 
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 delete pkg.scripts;

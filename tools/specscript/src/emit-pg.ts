@@ -146,7 +146,7 @@ function membersGo(root: Table, mt: Table): string {
     + `\t\t\twho, roles = append(who, id), append(roles, role)\n${pos ? '\t\t\tpos = append(pos, int32(i))\n' : ''}\t\t}\n\t}\n`;
   for (const [f, code] of fields) o += `\tadd(${q(code)}, x.${pascal(f)})\n`;
   const args = ['x.ID, who', 'x.ID, who, roles', `x.ID, who, roles${pos ? ', pos' : ''}`, 'x.ID'];
-  sql.forEach((s, i) => { o += `\tif _, err := r.t.tx.Exec(ctx, ${q(s)}, ${args[i]}); err != nil {\n\t\treturn err\n\t}\n`; });
+  sql.forEach((s, i) => { o += `\tif _, err := r.t.tx.Exec(ctx, ${q(s)}, ${args[i]}); err != nil {\n\t\treturn ${T ? 'pgErr(err)' : 'err'}\n\t}\n`; });
   return o + `\treturn nil\n}\n\n`;
 }
 // storage.keys: bigint — в базе ключи числовые (у агрегата с @externalId id — external_uuid), в домене id — строка:
@@ -311,7 +311,11 @@ for (const t of roots) {
     ...(keyOf(t).surrogate ? [`\tcase ${q(uniqueName(t.name, [keyOf(t).column]))}:\n\t\treturn specrt.ErrAlreadyExists`] : []),
     ...(t.unique ?? []).map(u => `\tcase ${q(uniqueName(t.name, u.columns))}:\n\t\treturn domain.Err${u.error}`),
     ...(t.extras ?? []).filter(x => x.kind === 'unique').map(x => `\tcase ${q(x.name)}:\n\t\treturn domain.Err${x.error}`)]);
-  st += `// pgErr: нарушение уникального индекса (23505) — доменная ошибка: id занят или @unique.\nfunc pgErr(err error) error {\n\tvar pe *pgconn.PgError\n\tif !errors.As(err, &pe) || pe.Code != "23505" {\n\t\treturn err\n\t}\n\tswitch pe.ConstraintName {\n${cases.join('\n')}\n\t}\n\treturn err\n}\n\n`;
+  // суррогатный ключ: ссылка на агрегат, которого нет (функция <таблица>_key) — NotFound, как в домене
+  const SURR = roots.some(t => keyOf(t).surrogate);
+  st += `// pgErr: нарушение уникального индекса (23505) — доменная ошибка: id занят или @unique.${SURR ? '\n// Ссылка на агрегат, которого нет (<таблица>_key: «нет записи …») — NotFound.' : ''}\nfunc pgErr(err error) error {\n\tvar pe *pgconn.PgError\n` +
+    (SURR ? `\tif errors.As(err, &pe) && pe.Code == "23503" && len(pe.Message) > len("нет записи ") && pe.Message[:len("нет записи ")] == "нет записи " {\n\t\treturn specrt.ErrNotFound\n\t}\n` : '') +
+    `\tif !errors.As(err, &pe) || pe.Code != "23505" {\n\t\treturn err\n\t}\n\tswitch pe.ConstraintName {\n${cases.join('\n')}\n\t}\n\treturn err\n}\n\n`;
 }
 st += `type outbox struct{ tx pgx.Tx }\n\nfunc (o outbox) Add(ctx context.Context, events []specrt.Event) error {\n\tfor _, e := range events {\n\t\tdata, err := json.Marshal(e.Data)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t\tif _, err := o.tx.Exec(ctx, "INSERT INTO outbox (name, aggregate, aggregate_id, data) VALUES ($1, $2, $3, $4)", e.Name, e.Aggregate, e.ID, data); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn nil\n}\n\n`;
 if (rel.notifications) {

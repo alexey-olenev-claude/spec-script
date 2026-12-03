@@ -1366,8 +1366,8 @@ func TestScenario_l47_archive(t *testing.T) {
 	h.allowedAgrees("Archive", allowed, err, false)
 	h.journaled("Archive", "ok", "", "Clerk")
 	h.ok(err)
-	h.expect(h.st.Case(case_.ID), `{"status":"Closed","archivedAt":"2026-11-05T09:00:00Z"}`)
-	h.view(h.st.Case(case_.ID), `{"status":"Closed","archivedAt":"2026-11-05T09:00:00Z"}`)
+	h.expect(h.st.Case(case_.ID), `{"status":"Closed","archivedAt":"2026-11-05T09:00:00Z","closedMinutes":50400}`)
+	h.view(h.st.Case(case_.ID), `{"status":"Closed","archivedAt":"2026-11-05T09:00:00Z","closedMinutes":50400}`)
 	h.events()
 }
 

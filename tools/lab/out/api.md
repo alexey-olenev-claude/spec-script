@@ -876,6 +876,7 @@
 | `boardId` | строка, может быть null | да | ID: Board |
 | `closedAt` | строка, может быть null | да |  |
 | `archivedAt` | строка, может быть null | да |  |
+| `closedMinutes` | целое, может быть null | да |  |
 | `extra` | объект | да |  |
 | `deadlineAt` | строка, может быть null | да |  |
 | `ownerId` | строка, может быть null | да | ID: Staff |

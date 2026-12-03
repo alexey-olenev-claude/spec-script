@@ -128,51 +128,53 @@ func taskView(x *domain.Task) TaskView {
 
 // CaseView — ответ GET /cases/{id}: поля и вычисляемые значения.
 type CaseView struct {
-	ID           string         `json:"id"`
-	Status       string         `json:"status"`
-	Title        string         `json:"title"`
-	Number       string         `json:"number"`
-	UnitID       *string        `json:"unitId"`
-	Tags         []string       `json:"tags"`
-	OutChannels  []string       `json:"outChannels"`
-	UnitIds      []string       `json:"unitIds"`
-	PreviousID   *string        `json:"previousId"`
-	BoardID      *string        `json:"boardId"`
-	ClosedAt     *string        `json:"closedAt"`
-	ArchivedAt   *string        `json:"archivedAt"`
-	Extra        map[string]any `json:"extra"`
-	DeadlineAt   *string        `json:"deadlineAt"`
-	OwnerID      *string        `json:"ownerId"`
-	CaseTypeCode *string        `json:"caseTypeCode"`
-	LastTaskID   *string        `json:"lastTaskId"`
-	Kind         string         `json:"kind"`
-	InChannel    string         `json:"inChannel"`
-	OutChannel   *string        `json:"outChannel"`
+	ID            string         `json:"id"`
+	Status        string         `json:"status"`
+	Title         string         `json:"title"`
+	Number        string         `json:"number"`
+	UnitID        *string        `json:"unitId"`
+	Tags          []string       `json:"tags"`
+	OutChannels   []string       `json:"outChannels"`
+	UnitIds       []string       `json:"unitIds"`
+	PreviousID    *string        `json:"previousId"`
+	BoardID       *string        `json:"boardId"`
+	ClosedAt      *string        `json:"closedAt"`
+	ArchivedAt    *string        `json:"archivedAt"`
+	ClosedMinutes *int64         `json:"closedMinutes"`
+	Extra         map[string]any `json:"extra"`
+	DeadlineAt    *string        `json:"deadlineAt"`
+	OwnerID       *string        `json:"ownerId"`
+	CaseTypeCode  *string        `json:"caseTypeCode"`
+	LastTaskID    *string        `json:"lastTaskId"`
+	Kind          string         `json:"kind"`
+	InChannel     string         `json:"inChannel"`
+	OutChannel    *string        `json:"outChannel"`
 
 	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedCase); заполняет обработчик
 }
 
 func caseView(x *domain.Case) CaseView {
 	return CaseView{
-		ID:           x.ID,
-		Status:       string(x.Status),
-		Title:        x.Title,
-		Number:       x.Number,
-		UnitID:       x.UnitID,
-		Tags:         specrt.Map(x.Tags, func(e string) string { return e }),
-		OutChannels:  specrt.Map(x.OutChannels, func(e domain.OutChannel) string { return string(e) }),
-		UnitIds:      specrt.Map(x.UnitIds, func(e string) string { return e }),
-		PreviousID:   x.PreviousID,
-		BoardID:      x.BoardID,
-		ClosedAt:     x.ClosedAt,
-		ArchivedAt:   x.ArchivedAt,
-		Extra:        x.Extra,
-		DeadlineAt:   x.DeadlineAt,
-		OwnerID:      x.OwnerID,
-		CaseTypeCode: x.CaseTypeCode,
-		LastTaskID:   x.LastTaskID,
-		Kind:         string(x.Kind),
-		InChannel:    string(x.InChannel),
+		ID:            x.ID,
+		Status:        string(x.Status),
+		Title:         x.Title,
+		Number:        x.Number,
+		UnitID:        x.UnitID,
+		Tags:          specrt.Map(x.Tags, func(e string) string { return e }),
+		OutChannels:   specrt.Map(x.OutChannels, func(e domain.OutChannel) string { return string(e) }),
+		UnitIds:       specrt.Map(x.UnitIds, func(e string) string { return e }),
+		PreviousID:    x.PreviousID,
+		BoardID:       x.BoardID,
+		ClosedAt:      x.ClosedAt,
+		ArchivedAt:    x.ArchivedAt,
+		ClosedMinutes: x.ClosedMinutes,
+		Extra:         x.Extra,
+		DeadlineAt:    x.DeadlineAt,
+		OwnerID:       x.OwnerID,
+		CaseTypeCode:  x.CaseTypeCode,
+		LastTaskID:    x.LastTaskID,
+		Kind:          string(x.Kind),
+		InChannel:     string(x.InChannel),
 		OutChannel: func() *string {
 			if x.OutChannel == nil {
 				return nil

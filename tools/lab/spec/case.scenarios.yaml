@@ -640,7 +640,7 @@ scenarios:
       by: Clerk
       at: 2026-11-05T09:00:00Z
     then:
-      Case: { status: Closed, archivedAt: 2026-11-05T09:00:00Z }
+      Case: { status: Closed, archivedAt: 2026-11-05T09:00:00Z, closedMinutes: 50400 }
       events: []
 
   - id: l47/too-early

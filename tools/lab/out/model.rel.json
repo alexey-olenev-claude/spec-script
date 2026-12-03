@@ -479,6 +479,15 @@
           "comment": "в архиве"
         },
         {
+          "name": "closed_minutes",
+          "path": [
+            "closedMinutes"
+          ],
+          "nullable": true,
+          "kind": "bigint",
+          "comment": "минут от закрытия до архива"
+        },
+        {
           "name": "extra",
           "path": [
             "extra"

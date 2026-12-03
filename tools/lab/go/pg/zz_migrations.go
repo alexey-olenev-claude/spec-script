@@ -463,6 +463,11 @@ COMMENT ON COLUMN kno_case.out_channels IS 'каналы ответа';
 ALTER TABLE kno_case ADD CONSTRAINT kno_case_out_channels_check CHECK (out_channels <@ ARRAY['Mail', 'Sms']::text[]);
 DROP TABLE case_tags;
 `},
+	{Version: 4, Name: "minutes", SQL: `-- Миграция 0004: minutes. Сгенерирована specscript evolve; после записи — исходник, можно править руками.
+
+ALTER TABLE kno_case ADD COLUMN closed_minutes bigint;
+COMMENT ON COLUMN kno_case.closed_minutes IS 'минут от закрытия до архива';
+`},
 }
 
 // ImplTables — таблицы миграций impl/ (первая строка «-- impl:»): их ведёт impl/, а не модель.

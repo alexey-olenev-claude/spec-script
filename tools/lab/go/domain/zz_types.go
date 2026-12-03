@@ -161,27 +161,28 @@ type Task struct {
 
 // Case — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type Case struct {
-	ID           string         `json:"id"`
-	Status       CaseStatus     `json:"status"`
-	Title        string         `json:"title"`
-	Number       string         `json:"number"`
-	UnitID       *string        `json:"unitId,omitempty"`
-	Tags         []string       `json:"tags"`
-	OutChannels  []OutChannel   `json:"outChannels"`
-	UnitIds      []string       `json:"unitIds"`
-	PreviousID   *string        `json:"previousId,omitempty"`
-	BoardID      *string        `json:"boardId,omitempty"`
-	ClosedAt     *string        `json:"closedAt,omitempty"`
-	ArchivedAt   *string        `json:"archivedAt,omitempty"`
-	Extra        map[string]any `json:"extra"`
-	DeadlineAt   *string        `json:"deadlineAt,omitempty"`
-	OwnerID      *string        `json:"ownerId,omitempty"`
-	CaseTypeCode *string        `json:"caseTypeCode,omitempty"`
-	LastTaskID   *string        `json:"lastTaskId,omitempty"`
-	Kind         CaseKind       `json:"kind"`
-	InChannel    InChannel      `json:"inChannel"`
-	OutChannel   *OutChannel    `json:"outChannel,omitempty"`
-	Version      int64          `json:"version"`
+	ID            string         `json:"id"`
+	Status        CaseStatus     `json:"status"`
+	Title         string         `json:"title"`
+	Number        string         `json:"number"`
+	UnitID        *string        `json:"unitId,omitempty"`
+	Tags          []string       `json:"tags"`
+	OutChannels   []OutChannel   `json:"outChannels"`
+	UnitIds       []string       `json:"unitIds"`
+	PreviousID    *string        `json:"previousId,omitempty"`
+	BoardID       *string        `json:"boardId,omitempty"`
+	ClosedAt      *string        `json:"closedAt,omitempty"`
+	ArchivedAt    *string        `json:"archivedAt,omitempty"`
+	ClosedMinutes *int64         `json:"closedMinutes,omitempty"`
+	Extra         map[string]any `json:"extra"`
+	DeadlineAt    *string        `json:"deadlineAt,omitempty"`
+	OwnerID       *string        `json:"ownerId,omitempty"`
+	CaseTypeCode  *string        `json:"caseTypeCode,omitempty"`
+	LastTaskID    *string        `json:"lastTaskId,omitempty"`
+	Kind          CaseKind       `json:"kind"`
+	InChannel     InChannel      `json:"inChannel"`
+	OutChannel    *OutChannel    `json:"outChannel,omitempty"`
+	Version       int64          `json:"version"`
 }
 
 // Link — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).

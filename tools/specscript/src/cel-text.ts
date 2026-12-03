@@ -142,6 +142,7 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
           return lit === undefined ? `${go(args[0], 5)} + ${go(k, 6)} рабочих дней` : `${go(args[0], 5)} ${lit < 0 ? '−' : '+'} ${Math.abs(lit)} рабочих дней`;
         }
         if (name === 'workDaysBetween') return `рабочих дней с ${go(args[0], 7)} по ${go(args[1], 7)}`;
+        if (name === 'minutesBetween') return `полных минут от ${go(args[0], 7)} до ${go(args[1], 7)}`;
         if (name === 'addDays') {
           const k = args[1], lit = k.op === 'value' ? Number(k.args) : k.op === '-_' && k.args.op === 'value' ? -Number(k.args.args) : undefined;
           return lit === undefined ? `${go(args[0], 5)} + ${go(k, 6)} дн.` : `${go(args[0], 5)} ${lit < 0 ? '−' : '+'} ${Math.abs(lit)} дн.`;

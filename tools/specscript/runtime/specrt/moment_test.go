@@ -24,3 +24,19 @@ func TestMoment(t *testing.T) {
 		t.Errorf("FixedClock: %s", got)
 	}
 }
+
+func TestMinutesBetween(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want int64
+	}{
+		{"2026-11-05T09:00:00Z", "2026-11-05T09:01:01Z", 1},  // неполная минута не считается
+		{"2026-11-05T09:00:00Z", "2026-11-05T09:00:59Z", 0},
+		{"2026-11-05T09:01:01Z", "2026-11-05T09:00:00Z", -1}, // b раньше — отрицательное
+		{"2026-11-04T21:00:00Z", "2026-11-05T09:00:00Z", 720},
+	} {
+		if got := MinutesBetween(c.a, c.b); got != c.want {
+			t.Errorf("MinutesBetween(%s, %s) = %d, нужно %d", c.a, c.b, got, c.want)
+		}
+	}
+}

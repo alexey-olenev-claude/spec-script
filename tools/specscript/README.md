@@ -500,6 +500,8 @@ closedAt?: utcDateTime;                                          // момент
   сценариев (2026-01-01T09:00:00+03:00).
 - **Пояс проекта** — `profile.yaml: project.timezone: Europe/Moscow` (по умолчанию UTC): `date(момент)` — дата в этом поясе,
   `endOfDay(дата)` — момент 23:59:59 этого дня. Момент с датой сравнивается только через `date()` — иначе ошибка модели.
+- **Длительность** — `minutesBetween(a, b)`: полных минут от момента `a` до `b` (61 секунда — 1 минута; `b` раньше — отрицательное):
+  `set: #{ overdueMinutes: "minutesBetween(self.deadlineAt, now)" }`.
 - **В сценариях** моменты пишутся в любом поясе и сравниваются как моменты: `deadlineAt: 2026-11-23T23:59:59+03:00`.
 - **Переход с дат:** поле `plainDate` → `utcDateTime` — `evolve` спросит правило перевода:
   `convert: { KnoCase.deadline: "(deadline + time '23:59:59') AT TIME ZONE 'Europe/Moscow'" }` в `migrations/next.yaml`.

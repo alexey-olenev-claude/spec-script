@@ -103,6 +103,7 @@ erDiagram
     uuid board_id FK
     timestamptz closed_at
     timestamptz archived_at
+    bigint closed_minutes
     jsonb extra
     timestamptz deadline_at
     bigint owner_id FK
@@ -289,6 +290,7 @@ erDiagram
 | `board_id` | uuid | да | boardId `boardId` | ссылка → [board](#t-board) — `kno_case_board_id_fkey` |
 | `closed_at` | timestamptz | да | закрыта `closedAt` |  |
 | `archived_at` | timestamptz | да | в архиве `archivedAt` |  |
+| `closed_minutes` | bigint | да | минут от закрытия до архива `closedMinutes` |  |
 | `extra` | jsonb | нет | настраиваемые поля `extra` |  |
 | `deadline_at` | timestamptz | да | срок ответа `deadlineAt` |  |
 | `owner_id` | bigint | да | ownerId `ownerId` | ссылка → [staff](#t-staff) — `kno_case_owner_id_fkey` |

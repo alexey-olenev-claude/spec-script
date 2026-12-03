@@ -151,6 +151,7 @@ CREATE TABLE kno_case (
   board_id uuid,
   closed_at timestamptz,
   archived_at timestamptz,
+  closed_minutes bigint,
   extra jsonb NOT NULL,
   deadline_at timestamptz,
   owner_id bigint,
@@ -175,6 +176,7 @@ COMMENT ON COLUMN kno_case.previous_id IS 'previousId';
 COMMENT ON COLUMN kno_case.board_id IS 'boardId';
 COMMENT ON COLUMN kno_case.closed_at IS 'закрыта';
 COMMENT ON COLUMN kno_case.archived_at IS 'в архиве';
+COMMENT ON COLUMN kno_case.closed_minutes IS 'минут от закрытия до архива';
 COMMENT ON COLUMN kno_case.extra IS 'настраиваемые поля';
 COMMENT ON COLUMN kno_case.deadline_at IS 'срок ответа';
 COMMENT ON COLUMN kno_case.owner_id IS 'ownerId';

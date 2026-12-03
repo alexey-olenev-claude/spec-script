@@ -56,6 +56,9 @@ func zone(tz string) *time.Location {
 // DateOf — дата момента m в поясе tz (ГГГГ-ММ-ДД).
 func DateOf(m, tz string) string { return MomentTime(m).In(zone(tz)).Format(time.DateOnly) }
 
+// MinutesBetween — полных минут от момента a до b (CEL minutesBetween): неполная минута не считается, b раньше a — отрицательное.
+func MinutesBetween(a, b string) int64 { return int64(MomentTime(b).Sub(MomentTime(a)) / time.Minute) }
+
 // EndOfDay — конец дня d (23:59:59) в поясе tz — момент.
 func EndOfDay(d, tz string) string {
 	t, _ := time.ParseInLocation(time.DateOnly, d, zone(tz))

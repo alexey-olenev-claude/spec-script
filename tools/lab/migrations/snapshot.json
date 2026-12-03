@@ -1,6 +1,6 @@
 {
   "_comment": "Состояние модели после последней миграции. Пишет specscript evolve --write.",
-  "migration": 3,
+  "migration": 4,
   "rel": {
     "tables": [
       {
@@ -479,6 +479,15 @@
             "nullable": true,
             "kind": "timestamptz",
             "comment": "в архиве"
+          },
+          {
+            "name": "closed_minutes",
+            "path": [
+              "closedMinutes"
+            ],
+            "nullable": true,
+            "kind": "bigint",
+            "comment": "минут от закрытия до архива"
           },
           {
             "name": "extra",
@@ -7444,6 +7453,7 @@
             "boardId",
             "closedAt",
             "archivedAt",
+            "closedMinutes",
             "extra",
             "deadlineAt",
             "ownerId",
@@ -7528,6 +7538,13 @@
                 "null"
               ],
               "format": "date-time"
+            },
+            "closedMinutes": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
             },
             "extra": {
               "type": "object",

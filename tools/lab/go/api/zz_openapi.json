@@ -6330,6 +6330,7 @@
           "boardId",
           "closedAt",
           "archivedAt",
+          "closedMinutes",
           "extra",
           "deadlineAt",
           "ownerId",
@@ -6414,6 +6415,13 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "closedMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           },
           "extra": {
             "type": "object",

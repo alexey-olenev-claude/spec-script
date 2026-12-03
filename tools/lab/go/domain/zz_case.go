@@ -728,7 +728,14 @@ func (s *Service) archive(ctx context.Context, st Store, actor Actor, x *Case, i
 	var created []func() error
 
 	var setArchivedAt string = now // archivedAt = now
+	var setClosedMinutes int64 = func() int64 {
+		if x.ClosedAt != nil {
+			return specrt.MinutesBetween((*x.ClosedAt), now)
+		}
+		return 0
+	}() // closedMinutes = has(self.closedAt) ? minutesBetween(self.closedAt, now) : 0
 	x.ArchivedAt = specrt.Ptr(setArchivedAt)
+	x.ClosedMinutes = specrt.Ptr(setClosedMinutes)
 
 	if err := checkCase(x); err != nil {
 		return nil, err

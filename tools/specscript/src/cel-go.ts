@@ -448,6 +448,14 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
             if (name === 'endOfDay' && !(d.type.k === 'string' && (d.type as any).date)) fail(`endOfDay: аргумент — дата (plainDate), получено ${show(d.type)}`);
             return name === 'date' ? { code: `specrt.DateOf(${d.code}, TimeZone)`, type: { k: 'string', date: true } } : { code: `specrt.EndOfDay(${d.code}, TimeZone)`, type: { k: 'string', ts: true } as T };
           }
+          if (name === 'minutesBetween') {
+            // minutesBetween(a, b) — полных минут от момента a до b (b раньше — отрицательное): опоздание, длительность
+            if (args.length !== 2) fail(`minutesBetween(момент, момент)`);
+            const a = go(args[0]), b = go(args[1]);
+            for (const [x, i] of [[a, 'первый'], [b, 'второй']] as const)
+              if (!(x.type.k === 'string' && (x.type as any).ts)) fail(`minutesBetween: ${i} аргумент — момент (utcDateTime или now), получено ${show(x.type)}`);
+            return { code: `specrt.MinutesBetween(${a.code}, ${b.code})`, type: INT };
+          }
           if (name === 'addDays') {
             // addDays(дата, n) — дата на n дней позже (n < 0 — раньше), по календарю, без часовых поясов
             if (args.length !== 2) fail(`addDays(дата, дни)`);

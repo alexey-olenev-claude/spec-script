@@ -480,6 +480,8 @@ const env = new Environment({ unlistedVariablesAreDyn: true, homogeneousAggregat
     return a instanceof Map ? out : Object.fromEntries(out);
   })
   .registerFunction('endOfDay(string): string', (d: string) => endOfDay(d))
+  // полных минут от a до b (как specrt.MinutesBetween): неполная минута не считается, b раньше — отрицательное
+  .registerFunction('minutesBetween(string, string): int', (a: string, b: string) => BigInt(Math.trunc((Date.parse(b) - Date.parse(a)) / 60000)))
   .registerFunction('string.specTrim(): string', (x: string) => x.replace(trimRe, ''))
   .registerFunction('string.specLowerAscii(): string', (x: string) => x.replace(/[A-Z]/g, c => c.toLowerCase()))
   .registerFunction('string.specMatches(string): bool', (x: string, re: string) => {

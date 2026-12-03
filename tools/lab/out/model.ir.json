@@ -654,6 +654,10 @@
           "type": "utcDateTime",
           "optional": true
         },
+        "closedMinutes": {
+          "type": "int",
+          "optional": true
+        },
         "extra": {
           "type": "json"
         },
@@ -1086,7 +1090,8 @@
             }
           ],
           "set": {
-            "archivedAt": "now"
+            "archivedAt": "now",
+            "closedMinutes": "has(self.closedAt) ? minutesBetween(self.closedAt, now) : 0"
           },
           "params": {}
         },
@@ -2018,6 +2023,7 @@
     "Case.outChannels": "каналы ответа",
     "Case.closedAt": "закрыта",
     "Case.archivedAt": "в архиве",
+    "Case.closedMinutes": "минут от закрытия до архива",
     "Case.extra": "настраиваемые поля",
     "Case.deadlineAt": "срок ответа",
     "OutChannel.Mail": "Электронная почта",

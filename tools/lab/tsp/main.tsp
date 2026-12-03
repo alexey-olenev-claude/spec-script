@@ -58,6 +58,7 @@ model Case {
   @ref(Board, "board") boardId?: string;
   @label("закрыта") closedAt?: utcDateTime;
   @label("в архиве") archivedAt?: utcDateTime;
+  @label("минут от закрытия до архива") closedMinutes?: int32;
   @label("настраиваемые поля") extra: Record<unknown>;
   @label("срок ответа") deadlineAt?: utcDateTime;
   @ref(Staff, "owner") ownerId?: string;
@@ -245,6 +246,7 @@ interface CaseCommands {
   @keepStatus
   @guard("has(self.closedAt) && addDays(date(self.closedAt), 30) <= date(now)", TooEarlyToArchive)
   @effect("archivedAt", "now")
+  @effect("closedMinutes", "has(self.closedAt) ? minutesBetween(self.closedAt, now) : 0")   // L-51.2
   Archive(): void;
 
   @by(Actor.Clerk)

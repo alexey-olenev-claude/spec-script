@@ -11,6 +11,9 @@ import (
 )
 
 func checkDictChannel(x *DictChannel) error {
+	if x.SortOrder < -2147483648 || x.SortOrder > 2147483647 {
+		return &specrt.InvariantError{Aggregate: "DictChannel", ID: "range-sortOrder"}
+	}
 	if !(specrt.OneOf(x.Status, DictChannelStatusActive, DictChannelStatusInactive)) {
 		return &specrt.InvariantError{Aggregate: "DictChannel", ID: "enum-status"}
 	}
@@ -69,6 +72,9 @@ func (s *Service) UpdateDictChannel(ctx context.Context, actor Actor, id string,
 func (s *Service) updateDictChannel(ctx context.Context, st Store, actor Actor, x *DictChannel, in UpdateDictChannelInput) (*specrt.Outcome, error) {
 	if !specrt.OneOf(actor.Role, RoleClerk) {
 		return nil, specrt.ErrActorNotAllowed
+	}
+	if in.SortOrder < -2147483648 || in.SortOrder > 2147483647 {
+		return nil, specrt.ErrInvalidInput.With("sortOrder: вне диапазона int32")
 	}
 	switch x.Status {
 	case DictChannelStatusActive, DictChannelStatusInactive:

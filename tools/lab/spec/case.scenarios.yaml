@@ -778,3 +778,14 @@ scenarios:
           - { note: работа }
           - { note: проверка, parentTaskId: task_1 }
       events: [TaskAdded]
+
+  - id: l54/level-range
+    section: main
+    title: Уровень вне диапазона smallint — отказ ввода
+    given:
+      DictCaseKind: { id: Complaint, status: Active, title: Жалоба, sortOrder: 1, isExternal: true, level: 2 }
+    when:
+      UpdateDictCaseKind: { title: Жалоба, sortOrder: 1, level: 40000 }
+      by: Clerk
+      on: Complaint
+    then: { error: InvalidInput }

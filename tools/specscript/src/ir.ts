@@ -51,7 +51,8 @@ export function buildIR(program: Program, source = 'tsp') {
   // Тип поля в IR: string | int | plainDate | enum | list | model
   function fieldType(t: Type): any {
     switch (t.kind) {
-      case 'Scalar': return { type: t.name === 'int64' || t.name === 'int32' ? 'int' : t.name };
+      // целое: int64 — без ограничения; int32, int16 — ширина колонки (integer, smallint) и проверка диапазона, в Go — int64
+      case 'Scalar': return t.name === 'int32' ? { type: 'int', bits: 32 } : t.name === 'int16' ? { type: 'int', bits: 16 } : { type: t.name === 'int64' ? 'int' : t.name };
       case 'Enum':
         ir.enums[t.name] = [...t.members.values()].map(name);
         doc(t.name, t);
@@ -84,7 +85,7 @@ export function buildIR(program: Program, source = 'tsp') {
     labels[`${n}Status.Active`] ??= 'действует'; labels[`${n}Status.Inactive`] ??= 'не действует';
     return {
       id: { type: 'string' }, status: { type: 'enum', enum: `${n}Status`, values: ir.enums[`${n}Status`] },
-      title: { type: 'string' }, sortOrder: { type: 'int' }, description: { type: 'string', optional: true },
+      title: { type: 'string' }, sortOrder: { type: 'int', bits: 32 }, description: { type: 'string', optional: true },
       validFrom: { type: 'plainDate', optional: true }, validTo: { type: 'plainDate', optional: true },
     };
   };

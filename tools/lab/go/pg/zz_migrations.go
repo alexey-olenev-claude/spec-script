@@ -515,6 +515,16 @@ ALTER TABLE kno_case DROP COLUMN deadline_at;
 ALTER TABLE kno_case DROP COLUMN case_type_code;
 ALTER TABLE kno_case DROP COLUMN out_channel;
 `},
+	{Version: 8, Name: "int_widths", SQL: `-- Миграция 0008: int_widths. Сгенерирована specscript evolve; после записи — исходник, можно править руками.
+
+ALTER TABLE dict_case_type ALTER COLUMN sort_order TYPE integer;
+ALTER TABLE dict_case_type ALTER COLUMN sort_order SET DEFAULT 0;
+ALTER TABLE dict_case_kind ALTER COLUMN sort_order TYPE integer;
+ALTER TABLE dict_case_kind ALTER COLUMN sort_order SET DEFAULT 0;
+ALTER TABLE dict_case_kind ALTER COLUMN level TYPE smallint;
+ALTER TABLE dict_channel ALTER COLUMN sort_order TYPE integer;
+ALTER TABLE dict_channel ALTER COLUMN sort_order SET DEFAULT 0;
+`},
 }
 
 // ImplTables — таблицы миграций impl/ (первая строка «-- impl:»): их ведёт impl/, а не модель.

@@ -13,6 +13,9 @@ import (
 )
 
 func checkCaseType(x *CaseType) error {
+	if x.SortOrder < -2147483648 || x.SortOrder > 2147483647 {
+		return &specrt.InvariantError{Aggregate: "CaseType", ID: "range-sortOrder"}
+	}
 	if !(specrt.OneOf(x.Status, CaseTypeStatusActive, CaseTypeStatusInactive)) {
 		return &specrt.InvariantError{Aggregate: "CaseType", ID: "enum-status"}
 	}
@@ -71,6 +74,9 @@ func (s *Service) createCaseType(ctx context.Context, st Store, actor Actor, in 
 		return nil, specrt.ErrActorNotAllowed
 	}
 	in.Code = strings.TrimSpace(in.Code)
+	if in.SortOrder < -2147483648 || in.SortOrder > 2147483647 {
+		return nil, specrt.ErrInvalidInput.With("sortOrder: вне диапазона int32")
+	}
 	// input.code.matches('^[a-z][a-z0-9_]*$')
 	if !(specrt.Matches(in.Code, "^[a-z][a-z0-9_]*$")) {
 		return nil, ErrDictionaryCodeInvalid
@@ -159,6 +165,9 @@ func (s *Service) UpdateCaseType(ctx context.Context, actor Actor, id string, in
 func (s *Service) updateCaseType(ctx context.Context, st Store, actor Actor, x *CaseType, in UpdateCaseTypeInput) (*specrt.Outcome, error) {
 	if !specrt.OneOf(actor.Role, RoleClerk) {
 		return nil, specrt.ErrActorNotAllowed
+	}
+	if in.SortOrder < -2147483648 || in.SortOrder > 2147483647 {
+		return nil, specrt.ErrInvalidInput.With("sortOrder: вне диапазона int32")
 	}
 	switch x.Status {
 	case CaseTypeStatusActive, CaseTypeStatusInactive:

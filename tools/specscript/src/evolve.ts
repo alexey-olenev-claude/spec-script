@@ -286,7 +286,11 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
       }
       oldCols.delete(colKey(c));
       if (oc2.name !== c.name) B.rename.push(`ALTER TABLE ${t.name} RENAME COLUMN ${qid(oc2.name)} TO ${qid(c.name)};`);
-      if (oc2.kind !== c.kind) {
+      // ширина целого (bigint, integer, smallint): без вопросов; значение вне нового диапазона — ошибка миграции, данные не обрезаются
+      const ints = ['bigint', 'int', 'smallint'];
+      if (oc2.kind !== c.kind && ints.includes(oc2.kind) && ints.includes(c.kind) && !oc2.idOf && !c.idOf)
+        B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} TYPE ${sqlType(c)};`);
+      else if (oc2.kind !== c.kind) {
         const u = want('convert', k);
         if (u === undefined) problems.push(`${k}: тип ${oc2.kind} -> ${c.kind} — как преобразовать данные? → convert: { ${k}: <выражение USING> }`);
         else B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} TYPE ${sqlType(c)} USING ${u};`);
@@ -297,6 +301,7 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
         else { B.data.push(`UPDATE ${t.name} SET ${qid(c.name)} = ${v} WHERE ${qid(c.name)} IS NULL;`); B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} SET NOT NULL;`); }
       }
       if (!oc2.nullable && c.nullable) B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} DROP NOT NULL;`);
+      if (oc2.sqlDefault !== c.sqlDefault && c.default === undefined) B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} ${c.sqlDefault !== undefined ? `SET DEFAULT ${c.sqlDefault}` : 'DROP DEFAULT'};`);
       if (oc2.default !== c.default) B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} ${c.default !== undefined ? `SET DEFAULT ${c.default}` : 'DROP DEFAULT'};`);
       const gone = (oc2.check ?? []).filter(v => c.check && !c.check.includes(v));
       if (gone.length) {

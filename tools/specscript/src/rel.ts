@@ -26,6 +26,7 @@ export type Column = {
   flag?: [string, string];      // справочник: статус (Active | Inactive) хранится как is_active boolean — [значение «да», значение «нет»]
   referencesColumn?: string;    // внешний ключ не на id: справочник — на code
   partRef?: string;             // колонка корня со ссылкой на строку части (таблица части); в домене её нет
+  sqlDefault?: string;          // DEFAULT колонки домена — для вставок мимо сервиса (порядок справочника: 0, как в регламенте)
   array?: true;                 // список строк или значений enum — колонкой-массивом (text[]), а не таблицей (storage.tables.<А>.arrays)
   jsonStore?: true;             // служебная колонка jsonb для полей модели ключами (storage.tables.<А>.extra), поля набора в модели нет
 };
@@ -273,7 +274,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
   const scalar = (f: any): { kind: SqlKind; check?: string[]; enum?: string; references?: string } | undefined => {
     switch (f.type) {
       case 'string': return { kind: 'text' };
-      case 'int': return { kind: 'bigint' };
+      case 'int': return { kind: f.bits === 32 ? 'int' : f.bits === 16 ? 'smallint' : 'bigint' };   // int32 — integer, int16 — smallint
       case 'boolean': return { kind: 'boolean' };
       case 'plainDate': return { kind: 'date' };
       case 'utcDateTime': return { kind: 'timestamptz' };
@@ -318,7 +319,8 @@ export function buildRel(ir: any, profile: Profile): Rel {
       if (top?.dictionary && fname === top.stateField) { out.push({ name: names[fname] ?? 'is_active', path, nullable: false, kind: 'boolean', enum: f.enum, flag: ['Active', 'Inactive'], ...(st.comments ? { comment: about(`${owner}.${fname}`, 'действует') } : {}) }); continue; }
       const s = scalar(f);
       if (!s) { problems.push(`${where}.${fname}: тип ${f.type} не поддержан в реляционной модели`); continue; }
-      out.push({ name, path, nullable: !!f.optional, ...s, ...(st.comments ? { comment: about(`${owner}.${fname}`, fname) } : {}) });
+      out.push({ name, path, nullable: !!f.optional, ...s, ...(top?.dictionary && fname === 'sortOrder' ? { sqlDefault: '0' } : {}),
+        ...(st.comments ? { comment: about(`${owner}.${fname}`, fname) } : {}) });
     }
     return out;
   }

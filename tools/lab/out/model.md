@@ -1056,6 +1056,7 @@ stateDiagram-v2
    1. (*validFrom* не указан **или** *validTo* не указан) **или** *validFrom* ≤ *validTo* — иначе [DictionaryPeriodInvalid](#dictionaryperiodinvalid)
 - **Меняет:** `название` ← *title*; `порядок` ← *sortOrder*; `описание` ← *description*; `действует с` ← *validFrom*; `действует по` ← *validTo*; `level` ← *level*.
 - **Примеры:** [У системного значения меняется название и порядок](scenarios.md#sc-sysdict-update)
+- **Отказы:** [Уровень вне диапазона smallint — отказ ввода](scenarios.md#sc-l54-level-range) (InvalidInput)
 
 <a id="setdictcasekindactive"></a>
 

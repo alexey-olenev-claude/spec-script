@@ -12,6 +12,9 @@ import (
 )
 
 func checkTask(x *Task) error {
+	if x.VersionNo != nil && (*x.VersionNo < -2147483648 || *x.VersionNo > 2147483647) {
+		return &specrt.InvariantError{Aggregate: "Task", ID: "range-versionNo"}
+	}
 	if !(specrt.OneOf(x.Status, TaskStatusNew, TaskStatusDone, TaskStatusCancelled)) {
 		return &specrt.InvariantError{Aggregate: "Task", ID: "enum-status"}
 	}

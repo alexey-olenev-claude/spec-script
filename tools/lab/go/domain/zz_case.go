@@ -12,6 +12,9 @@ import (
 )
 
 func checkCase(x *Case) error {
+	if x.ClosedMinutes != nil && (*x.ClosedMinutes < -2147483648 || *x.ClosedMinutes > 2147483647) {
+		return &specrt.InvariantError{Aggregate: "Case", ID: "range-closedMinutes"}
+	}
 	if !(specrt.OneOf(x.Status, CaseStatusOpen, CaseStatusClosed)) {
 		return &specrt.InvariantError{Aggregate: "Case", ID: "enum-status"}
 	}
@@ -958,6 +961,9 @@ func (s *Service) setDeadline(ctx context.Context, st Store, actor Actor, x *Cas
 	now := s.now() // время команды
 	if !specrt.OneOf(actor.Role, RoleClerk) {
 		return nil, specrt.ErrActorNotAllowed
+	}
+	if in.Days < -2147483648 || in.Days > 2147483647 {
+		return nil, specrt.ErrInvalidInput.With("days: вне диапазона int32")
 	}
 	switch x.Status {
 	case CaseStatusOpen:

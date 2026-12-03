@@ -24,7 +24,7 @@ enum CaseKind {
 }
 model CaseKindAttrs {
   @label("внешний контроль") isExternal: boolean;
-  @editable level: int32;   // L-50: ведёт приложение, значение модели — начальное
+  @editable level: int16;   // L-50: ведёт приложение, значение модели — начальное
 }
 
 /** Каналы связи с заявителем. */

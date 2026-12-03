@@ -4,7 +4,7 @@
 import { loadProfile, buildRel, stubPlan } from './rel.ts';
 import { readdirSync } from 'node:fs';
 import {
-  loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, createsOf, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
+  loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, createsOf, intRange, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
   type Aggregate, type Dict, type Scenario, type QueryScenario, type ReadScenario,
   NORMALIZE, createdIdOf, eachesOf, idKinds, idLooksLike, derivedId, nextId, resolveScenarioIds, showIds, idPrefixes, idNumber, formatNumber, DEFAULT_AT, givenNumberSeq, type ScenarioIds, NoWorkCalendarError, setWorkCalendar,
 } from './lib.ts';
@@ -294,6 +294,11 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
   const factory = !!cmd.factory;
   // неуказанный параметр — нулевое значение по типу, как в Go (необязательный — отсутствует)
   args = normalized((cmd as any).params, args);
+  // целые int32, int16 — в своём диапазоне (как в Go: InvalidInput)
+  for (const [p, pd] of Object.entries<any>((cmd as any).params ?? {})) {
+    const r = pd.type === 'int' ? intRange(pd.bits) : undefined, v = args[p];
+    if (r && v != null && (Number(v) < r[0] || Number(v) > r[1])) return { error: 'InvalidInput' };
+  }
   const input = { ...zeroParams((cmd as any).params), ...args };
   const exprs = cmdExprs(cmd);
   NEST = { world, exprs };
@@ -751,6 +756,11 @@ function checkScenario(sc: any, file: any) {
 
       for (const [t, byId] of Object.entries(out.world)) for (const s of Object.values(byId))
         for (const inv of violated(ir.aggregates[t], s)) fail(sc.id, `после команды ${t} ${s.id} нарушает ${inv.id}`);
+      for (const [t, byId] of Object.entries(out.world)) for (const s of Object.values(byId))
+        for (const [f, fd] of Object.entries<any>(ir.aggregates[t].fields)) {
+          const r = fd.type === 'int' ? intRange(fd.bits) : undefined, v = s[f];
+          if (r && v != null && (Number(v) < r[0] || Number(v) > r[1])) fail(sc.id, `после команды ${t} ${s.id}: ${f} = ${v} — вне диапазона int${fd.bits} (колонка ${fd.bits === 32 ? 'integer' : 'smallint'})`);
+        }
       for (const m of out.created)
         for (const inv of violated(ir.aggregates[m.type], m.state))
           fail(sc.id, `созданный ${m.type} нарушает ${inv.id}`);

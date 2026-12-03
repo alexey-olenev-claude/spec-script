@@ -11,6 +11,12 @@ import (
 )
 
 func checkDictCaseKind(x *DictCaseKind) error {
+	if x.SortOrder < -2147483648 || x.SortOrder > 2147483647 {
+		return &specrt.InvariantError{Aggregate: "DictCaseKind", ID: "range-sortOrder"}
+	}
+	if x.Level < -32768 || x.Level > 32767 {
+		return &specrt.InvariantError{Aggregate: "DictCaseKind", ID: "range-level"}
+	}
 	if !(specrt.OneOf(x.Status, DictCaseKindStatusActive, DictCaseKindStatusInactive)) {
 		return &specrt.InvariantError{Aggregate: "DictCaseKind", ID: "enum-status"}
 	}
@@ -70,6 +76,12 @@ func (s *Service) UpdateDictCaseKind(ctx context.Context, actor Actor, id string
 func (s *Service) updateDictCaseKind(ctx context.Context, st Store, actor Actor, x *DictCaseKind, in UpdateDictCaseKindInput) (*specrt.Outcome, error) {
 	if !specrt.OneOf(actor.Role, RoleClerk) {
 		return nil, specrt.ErrActorNotAllowed
+	}
+	if in.SortOrder < -2147483648 || in.SortOrder > 2147483647 {
+		return nil, specrt.ErrInvalidInput.With("sortOrder: вне диапазона int32")
+	}
+	if in.Level < -32768 || in.Level > 32767 {
+		return nil, specrt.ErrInvalidInput.With("level: вне диапазона int16")
 	}
 	switch x.Status {
 	case DictCaseKindStatusActive, DictCaseKindStatusInactive:

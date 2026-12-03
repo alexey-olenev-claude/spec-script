@@ -58,7 +58,7 @@ const pkInline = (t: string) => (pkName(t) === `${t}_pkey` ? ' PRIMARY KEY' : ` 
 export const flagRd = (c: Column, col = qid(c.name)) => `(CASE WHEN ${col} THEN '${c.flag![0]}' ELSE '${c.flag![1]}' END)`;
 export const colDDL = (t: string, c: Column, pk = false) =>
   `${qid(c.name)} ${sqlType(c)}${pk ? pkInline(t) : c.nullable ? '' : ' NOT NULL'}` +
-  (c.default !== undefined ? ` DEFAULT ${c.default}` : c.flag ? ' DEFAULT TRUE' : '') +
+  (c.default !== undefined ? ` DEFAULT ${c.default}` : c.sqlDefault !== undefined ? ` DEFAULT ${c.sqlDefault}` : c.flag ? ' DEFAULT TRUE' : '') +
   (c.check ? ` CONSTRAINT ${checkName(t, c.name)} CHECK (${checkExpr(c)})` : '');
 
 export const rootOf = (rel: Rel, t: Table) => rel.tables.find(r => r.role === 'root' && r.aggregate === t.aggregate)!;

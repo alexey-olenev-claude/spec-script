@@ -18,7 +18,8 @@
           "type": "string"
         },
         "sortOrder": {
-          "type": "int"
+          "type": "int",
+          "bits": 32
         },
         "description": {
           "type": "string",
@@ -79,7 +80,8 @@
               "type": "string"
             },
             "sortOrder": {
-              "type": "int"
+              "type": "int",
+              "bits": 32
             },
             "description": {
               "type": "string",
@@ -134,7 +136,8 @@
               "type": "string"
             },
             "sortOrder": {
-              "type": "int"
+              "type": "int",
+              "bits": 32
             },
             "description": {
               "type": "string",
@@ -488,6 +491,7 @@
         },
         "versionNo": {
           "type": "int",
+          "bits": 32,
           "optional": true
         },
         "parentTaskId": {
@@ -665,6 +669,7 @@
         },
         "closedMinutes": {
           "type": "int",
+          "bits": 32,
           "optional": true
         },
         "extra": {
@@ -1197,7 +1202,8 @@
           },
           "params": {
             "days": {
-              "type": "int"
+              "type": "int",
+              "bits": 32
             }
           }
         },
@@ -1496,7 +1502,8 @@
           },
           "params": {
             "year": {
-              "type": "int"
+              "type": "int",
+              "bits": 32
             },
             "note": {
               "type": "string"
@@ -1598,7 +1605,8 @@
           "type": "string"
         },
         "sortOrder": {
-          "type": "int"
+          "type": "int",
+          "bits": 32
         },
         "description": {
           "type": "string",
@@ -1616,7 +1624,8 @@
           "type": "boolean"
         },
         "level": {
-          "type": "int"
+          "type": "int",
+          "bits": 16
         }
       },
       "stateField": "status",
@@ -1653,7 +1662,8 @@
               "type": "string"
             },
             "sortOrder": {
-              "type": "int"
+              "type": "int",
+              "bits": 32
             },
             "description": {
               "type": "string",
@@ -1668,7 +1678,8 @@
               "optional": true
             },
             "level": {
-              "type": "int"
+              "type": "int",
+              "bits": 16
             }
           },
           "branches": [
@@ -1782,7 +1793,8 @@
           "type": "string"
         },
         "sortOrder": {
-          "type": "int"
+          "type": "int",
+          "bits": 32
         },
         "description": {
           "type": "string",
@@ -1829,7 +1841,8 @@
               "type": "string"
             },
             "sortOrder": {
-              "type": "int"
+              "type": "int",
+              "bits": 32
             },
             "description": {
               "type": "string",

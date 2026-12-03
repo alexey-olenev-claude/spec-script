@@ -3,7 +3,7 @@
 
 import type { Program, Model, ModelProperty } from '@typespec/compiler';
 
-export type SqlKind = 'text' | 'bigint' | 'boolean' | 'date' | 'int' | 'jsonb' | 'timestamptz' | 'uuid';
+export type SqlKind = 'text' | 'bigint' | 'boolean' | 'date' | 'int' | 'smallint' | 'jsonb' | 'timestamptz' | 'uuid';
 export type StorageColumn = { name: string; path: string[]; kind: SqlKind; nullable: boolean; json?: true; default?: string };
 export type StorageTable = { aggregate: string; name: string; model: string; columns: StorageColumn[]; indexes: string[][] };
 

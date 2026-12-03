@@ -4,7 +4,7 @@
 // Запуск: node src/emit-go.ts   (после npm run ir)
 
 import { MOD, ir, DRY, HEADER, RT, ALLOWED, ROUTES, NOTIFY, JOURNAL, NUMBERS, USES_NOW, USES_TIME, NOW_SCOPE, usesNow, RET, LOAD, guarded, loadersGo, lower, plural, q, bq, enumConst, cg, needsHook, boolExpr, goType, structFields, files, aggs, backFields } from './go-ctx.ts';
-import { branchesOf, createsOf, eachesOf, type Dict } from './lib.ts';
+import { branchesOf, createsOf, eachesOf, intRange, type Dict } from './lib.ts';
 import { pascal, goName, calScope, usesCalendar, relsOf, relOrMany, relScope, readScope, mentions, allOf, type Scope, ruleCall } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { RUNTIME, goPath, projectOf, buildRel, loadProfile } from './rel.ts';
@@ -236,6 +236,13 @@ for (const [name, a] of aggs) {
 
   // инварианты
   s += `func check${name}(x *${name}) error {\n`;
+  // целые int32, int16 — в диапазоне колонки (вычисленное значение вне его — нарушение модели)
+  for (const [f, fd] of Object.entries<any>(a.fields)) {
+    const r = fd.type === 'int' ? intRange(fd.bits) : undefined;
+    if (!r) continue;
+    const v = fd.optional ? `*x.${pascal(f)}` : `x.${pascal(f)}`;
+    s += `\tif ${fd.optional ? `x.${pascal(f)} != nil && ` : ''}(${v} < ${r[0]} || ${v} > ${r[1]}) {\n\t\treturn &${RT}.InvariantError{Aggregate: ${q(name)}, ID: ${q(`range-${f}`)}}\n\t}\n`;
+  }
   // значение enum-поля — из списка (нулевое значение Go "" сюда не проходит)
   for (const [f, fd] of Object.entries<any>(a.fields)) {
     if (fd.type !== 'enum') continue;
@@ -294,6 +301,13 @@ for (const [name, a] of aggs) {
     s += `\tif !${RT}.OneOf(actor.Role, ${c.actors.map((x: string) => `Role${x}`).join(', ')}) {\n\t\treturn nil, ${RT}.ErrActorNotAllowed\n\t}\n`;
 
     s += normalizeParams(c.params, '\t');
+    // целые int32, int16 — в своём диапазоне (параметр — ввод: InvalidInput)
+    for (const [pn, pd] of params) {
+      const r = pd.type === 'int' ? intRange(pd.bits) : undefined;
+      if (!r) continue;
+      const v = pd.optional ? `*in.${pascal(pn)}` : `in.${pascal(pn)}`;
+      s += `\tif ${pd.optional ? `in.${pascal(pn)} != nil && ` : ''}(${v} < ${r[0]} || ${v} > ${r[1]}) {\n\t\treturn nil, ${RT}.ErrInvalidInput.With(${q(`${pn}: вне диапазона int${pd.bits}`)})\n\t}\n`;
+    }
     // параметры-enum — из списка (нулевое значение Go "" сюда не проходит)
     for (const [pn, pd] of params) {
       if (pd.type === 'list' && pd.of.type === 'enum') {

@@ -142,6 +142,8 @@ export function decide(agg: Aggregate, status: string, cmdName: string): Decisio
 }
 
 // Ошибки инструментов (specrt), а не модели: в сценарии then.error они пишутся так же, в Go — specrt.Err<Имя>.
+// диапазон целого по ширине (int32, int16): вне — InvalidInput у параметра, нарушение модели у вычисленного
+export const intRange = (bits?: number): [number, number] | undefined => (bits === 32 ? [-2147483648, 2147483647] : bits === 16 ? [-32768, 32767] : undefined);
 export const BUILTIN_ERRORS = ['NoWorkCalendar', 'NotFound', 'AlreadyExists', 'ActorNotAllowed', 'InvalidInput', 'Conflict', 'PreconditionFailed', 'Unauthenticated'];
 export const errGo = (e: string) => (BUILTIN_ERRORS.includes(e) ? `specrt.Err${e}` : `domain.Err${e}`);
 

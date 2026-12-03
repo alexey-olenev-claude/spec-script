@@ -14,7 +14,7 @@ type CaseTypeRow struct {
 	Code        string
 	IsActive    string
 	Title       string
-	SortOrder   int64
+	SortOrder   int32
 	Description *string
 	ValidFrom   *time.Time
 	ValidTo     *time.Time
@@ -117,12 +117,12 @@ type DictCaseKindRow struct {
 	Code        string
 	IsActive    string
 	Title       string
-	SortOrder   int64
+	SortOrder   int32
 	Description *string
 	ValidFrom   *time.Time
 	ValidTo     *time.Time
 	IsExternal  bool
-	Level       int64
+	Level       int16
 	RowVersion  int64
 }
 
@@ -131,7 +131,7 @@ type DictChannelRow struct {
 	Code        string
 	IsActive    string
 	Title       string
-	SortOrder   int64
+	SortOrder   int32
 	Description *string
 	ValidFrom   *time.Time
 	ValidTo     *time.Time
@@ -139,7 +139,7 @@ type DictChannelRow struct {
 }
 
 func caseTypeToRows(x *domain.CaseType) (r CaseTypeRow) {
-	r = CaseTypeRow{Code: x.ID, IsActive: string(x.Status), Title: x.Title, SortOrder: x.SortOrder, Description: x.Description, ValidFrom: datePtr(x.ValidFrom), ValidTo: datePtr(x.ValidTo), Region: x.Region, RowVersion: x.Version}
+	r = CaseTypeRow{Code: x.ID, IsActive: string(x.Status), Title: x.Title, SortOrder: int32(x.SortOrder), Description: x.Description, ValidFrom: datePtr(x.ValidFrom), ValidTo: datePtr(x.ValidTo), Region: x.Region, RowVersion: x.Version}
 	return
 }
 
@@ -148,7 +148,7 @@ func caseTypeFromRows(r CaseTypeRow) *domain.CaseType {
 	x.ID = r.Code
 	x.Status = domain.CaseTypeStatus(r.IsActive)
 	x.Title = r.Title
-	x.SortOrder = r.SortOrder
+	x.SortOrder = int64(r.SortOrder)
 	x.Description = r.Description
 	x.ValidFrom = dateStrPtr(r.ValidFrom)
 	x.ValidTo = dateStrPtr(r.ValidTo)
@@ -329,7 +329,7 @@ func periodFromRows(r PeriodRow) *domain.Period {
 }
 
 func dictCaseKindToRows(x *domain.DictCaseKind) (r DictCaseKindRow) {
-	r = DictCaseKindRow{Code: x.ID, IsActive: string(x.Status), Title: x.Title, SortOrder: x.SortOrder, Description: x.Description, ValidFrom: datePtr(x.ValidFrom), ValidTo: datePtr(x.ValidTo), IsExternal: x.IsExternal, Level: x.Level, RowVersion: x.Version}
+	r = DictCaseKindRow{Code: x.ID, IsActive: string(x.Status), Title: x.Title, SortOrder: int32(x.SortOrder), Description: x.Description, ValidFrom: datePtr(x.ValidFrom), ValidTo: datePtr(x.ValidTo), IsExternal: x.IsExternal, Level: int16(x.Level), RowVersion: x.Version}
 	return
 }
 
@@ -338,18 +338,18 @@ func dictCaseKindFromRows(r DictCaseKindRow) *domain.DictCaseKind {
 	x.ID = r.Code
 	x.Status = domain.DictCaseKindStatus(r.IsActive)
 	x.Title = r.Title
-	x.SortOrder = r.SortOrder
+	x.SortOrder = int64(r.SortOrder)
 	x.Description = r.Description
 	x.ValidFrom = dateStrPtr(r.ValidFrom)
 	x.ValidTo = dateStrPtr(r.ValidTo)
 	x.IsExternal = r.IsExternal
-	x.Level = r.Level
+	x.Level = int64(r.Level)
 	x.Version = r.RowVersion
 	return x
 }
 
 func dictChannelToRows(x *domain.DictChannel) (r DictChannelRow) {
-	r = DictChannelRow{Code: x.ID, IsActive: string(x.Status), Title: x.Title, SortOrder: x.SortOrder, Description: x.Description, ValidFrom: datePtr(x.ValidFrom), ValidTo: datePtr(x.ValidTo), RowVersion: x.Version}
+	r = DictChannelRow{Code: x.ID, IsActive: string(x.Status), Title: x.Title, SortOrder: int32(x.SortOrder), Description: x.Description, ValidFrom: datePtr(x.ValidFrom), ValidTo: datePtr(x.ValidTo), RowVersion: x.Version}
 	return
 }
 
@@ -358,7 +358,7 @@ func dictChannelFromRows(r DictChannelRow) *domain.DictChannel {
 	x.ID = r.Code
 	x.Status = domain.DictChannelStatus(r.IsActive)
 	x.Title = r.Title
-	x.SortOrder = r.SortOrder
+	x.SortOrder = int64(r.SortOrder)
 	x.Description = r.Description
 	x.ValidFrom = dateStrPtr(r.ValidFrom)
 	x.ValidTo = dateStrPtr(r.ValidTo)

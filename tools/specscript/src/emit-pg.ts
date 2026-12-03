@@ -59,7 +59,7 @@ const sql = `-- Сгенерировано из out/model.ir.json + profile.yaml
 const rowGo = (c: Column) => {
   if (c.json) return '[]byte';
   if (c.array) return '[]string';
-  const base = c.kind === 'text' || c.idOf || c.flag ? 'string' : c.kind === 'bigint' ? 'int64' : c.kind === 'boolean' ? 'bool' : c.kind === 'date' || c.kind === 'timestamptz' ? 'time.Time' : 'int32';
+  const base = c.kind === 'text' || c.idOf || c.flag ? 'string' : c.kind === 'bigint' ? 'int64' : c.kind === 'boolean' ? 'bool' : c.kind === 'date' || c.kind === 'timestamptz' ? 'time.Time' : c.kind === 'smallint' ? 'int16' : 'int32';
   return c.nullable ? '*' + base : base;
 };
 const access = (v: string, c: Column) => [v, ...c.path.map(pascal)].join('.');
@@ -70,6 +70,8 @@ function toRow(c: Column, v: string): string {
   if (c.kind === 'date') return c.nullable ? `datePtr(${x})` : `date(${x})`;
   if (c.kind === 'timestamptz') return c.nullable ? `momentPtr(${x})` : `specrt.MomentTime(${x})`;
   if (c.enum) return c.nullable ? `textPtr(${x})` : `string(${x})`;
+  // целое домена (int64) — в колонку integer/smallint: диапазон проверил домен (check<Агрегат>)
+  if (c.path.length && (c.kind === 'int' || c.kind === 'smallint')) { const T = c.kind === 'int' ? 'int32' : 'int16'; return c.nullable ? `narrow[${T}](${x})` : `${T}(${x})`; }
   return x;
 }
 function fromRow(c: Column, r: string): string {
@@ -78,6 +80,7 @@ function fromRow(c: Column, r: string): string {
   if (c.kind === 'date') return c.nullable ? `dateStrPtr(${x})` : `dateStr(${x})`;
   if (c.kind === 'timestamptz') return c.nullable ? `momentStrPtr(${x})` : `specrt.Moment(${x})`;
   if (c.enum) return c.nullable ? `enumPtr[domain.${goEnum(ir, c.enum)}](${x})` : `domain.${goEnum(ir, c.enum)}(${x})`;
+  if (c.path.length && (c.kind === 'int' || c.kind === 'smallint')) return c.nullable ? `widen(${x})` : `int64(${x})`;
   return x;
 }
 for (const t of rel.tables) for (const c of t.columns)
@@ -86,6 +89,10 @@ for (const t of rel.tables) for (const c of t.columns)
 const usesTime = rel.tables.some(t => mapped(t).some(c => c.kind === 'date' || c.kind === 'timestamptz'));   // time.Time в строках: даты и моменты
 // specrt — перевод моментов (utcDateTime); неиспользуемый импорт убирает pruneImports
 let rows = `package pg\n\nimport (\n${usesTime ? '\t"time"\n\n' : ''}\t"${MOD}/domain"\n\t"${RUNTIME}/specrt"\n)\n\n`;
+// целые домена (int64) <-> колонки integer/smallint (int32, int16 в модели)
+if (rel.tables.some(t => t.columns.some(c => c.path.length && c.nullable && (c.kind === 'int' || c.kind === 'smallint'))))
+  rows += `func narrow[T int16 | int32](p *int64) *T {\n\tif p == nil {\n\t\treturn nil\n\t}\n\tv := T(*p)\n\treturn &v\n}\n\n` +
+    `func widen[T int16 | int32](p *T) *int64 {\n\tif p == nil {\n\t\treturn nil\n\t}\n\tv := int64(*p)\n\treturn &v\n}\n\n`;
 // строки Go — у корня и списков; членство читается и пишется отдельно (membersGo)
 for (const t of rel.tables.filter(x => x.role === 'root' || x.role === 'list')) {
   const fields = [

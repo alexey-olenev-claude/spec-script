@@ -52,7 +52,7 @@ export function sqlFilter(expr: string | undefined, aggName: string, ir: any, ta
       const go = p.type === 'plainDate' ? (c.kind === 'date' ? `date(in.${P})` : undefined)
         : p.type === 'utcDateTime' ? (c.kind === 'timestamptz' ? `specrt.MomentTime(in.${P})` : undefined)
         : p.type === 'enum' ? (c.enum === p.enum ? `string(in.${P})` : undefined)
-        : p.type === 'int' ? (c.kind === 'bigint' ? `in.${P}` : undefined)
+        : p.type === 'int' ? (['bigint', 'int', 'smallint'].includes(c.kind) ? `in.${P}` : undefined)
         : p.type === 'boolean' ? (c.kind === 'boolean' ? `in.${P}` : undefined)
         : (p.type === 'string' || String(p.type).startsWith('ref:')) ? (c.kind === 'text' && !c.enum ? `in.${P}` : undefined)
         : undefined;

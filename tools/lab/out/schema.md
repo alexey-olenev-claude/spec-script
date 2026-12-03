@@ -53,7 +53,7 @@ erDiagram
     text code
     boolean is_active
     text title
-    bigint sort_order
+    integer sort_order
     text description
     date valid_from
     date valid_to
@@ -136,18 +136,18 @@ erDiagram
     text code
     boolean is_active
     text title
-    bigint sort_order
+    integer sort_order
     text description
     date valid_from
     date valid_to
     boolean is_external
-    bigint level
+    smallint level
   }
   dict_channel {
     text code
     boolean is_active
     text title
-    bigint sort_order
+    integer sort_order
     text description
     date valid_from
     date valid_to
@@ -165,7 +165,7 @@ erDiagram
 | `code` | text | нет | код `id` |  |
 | `is_active` | boolean | нет | действует `status` |  |
 | `title` | text | нет | название `title` |  |
-| `sort_order` | bigint | нет | порядок `sortOrder` |  |
+| `sort_order` | integer | нет | порядок `sortOrder` |  |
 | `description` | text | да | описание `description` |  |
 | `valid_from` | date | да | действует с `validFrom` |  |
 | `valid_to` | date | да | действует по `validTo` |  |
@@ -394,12 +394,12 @@ erDiagram
 | `code` | text | нет | код `id` |  |
 | `is_active` | boolean | нет | действует `status` |  |
 | `title` | text | нет | название `title` |  |
-| `sort_order` | bigint | нет | порядок `sortOrder` |  |
+| `sort_order` | integer | нет | порядок `sortOrder` |  |
 | `description` | text | да | описание `description` |  |
 | `valid_from` | date | да | действует с `validFrom` |  |
 | `valid_to` | date | да | действует по `validTo` |  |
 | `is_external` | boolean | нет | внешний контроль `isExternal` |  |
-| `level` | bigint | нет | level `level` |  |
+| `level` | smallint | нет | level `level` |  |
 | `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
 
 **Индексы и ограничения:**
@@ -423,7 +423,7 @@ ON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external`
 | `code` | text | нет | код `id` |  |
 | `is_active` | boolean | нет | действует `status` |  |
 | `title` | text | нет | название `title` |  |
-| `sort_order` | bigint | нет | порядок `sortOrder` |  |
+| `sort_order` | integer | нет | порядок `sortOrder` |  |
 | `description` | text | да | описание `description` |  |
 | `valid_from` | date | да | действует с `validFrom` |  |
 | `valid_to` | date | да | действует по `validTo` |  |

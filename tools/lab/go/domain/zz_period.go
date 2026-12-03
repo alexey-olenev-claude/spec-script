@@ -67,6 +67,9 @@ func (s *Service) openPeriod(ctx context.Context, st Store, actor Actor, in Open
 	if !specrt.OneOf(actor.Role, RoleClerk) {
 		return nil, specrt.ErrActorNotAllowed
 	}
+	if in.Year < -2147483648 || in.Year > 2147483647 {
+		return nil, specrt.ErrInvalidInput.With("year: вне диапазона int32")
+	}
 	out := &specrt.Outcome{}
 	var created []func() error
 	x := &Period{}

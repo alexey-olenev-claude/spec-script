@@ -1662,3 +1662,25 @@ func TestScenario_l51_plan(t *testing.T) {
 	h.view(h.st.Task("2"), `{"note":"проверка","parentTaskId":"1"}`)
 	h.events("TaskAdded")
 }
+
+// Уровень вне диапазона smallint — отказ ввода
+func TestScenario_l54_level_range(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	dictCaseKind := domain.SampleDictCaseKind(domain.DictCaseKindStatusActive)
+	h.patch(dictCaseKind, `{"id":"Complaint","title":"Жалоба","sortOrder":1,"isExternal":true,"level":2}`)
+	h.st.PutDictCaseKind(dictCaseKind)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(nil)
+	var in domain.UpdateDictCaseKindInput
+	h.patch(&in, `{"title":"Жалоба","sortOrder":1,"level":40000}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedDictCaseKind(h.ctx, domain.ActorClerk, dictCaseKind) })
+	err := h.call(domain.ActorClerk, "/dict-case-kinds/"+dictCaseKind.ID+"/update", `{"title":"Жалоба","sortOrder":1,"level":40000}`, func() error {
+		_, err := h.svc.UpdateDictCaseKind(h.ctx, domain.ActorClerk, dictCaseKind.ID, in)
+		return err
+	})
+	h.allowedAgrees("UpdateDictCaseKind", allowed, err, false)
+	h.isErr(err, specrt.ErrInvalidInput)
+}

@@ -1,0 +1,377 @@
+title: "Владельцы и питомцы"
+intro: >
+  Владельца регистрирует администратор регистратуры (или система при первом входе в приложение). Владелец сам заводит
+  питомцев и меняет свои контакты; видит он только свою запись и своих питомцев. Врач и медсестра ведут медицинские
+  сведения питомца: чип, аллергии.
+
+sections:
+  owner:
+    title: Владелец
+    text: >
+      Телефон обязателен и не повторяется у двух владельцев; email — по желанию. Управляющий может заблокировать
+      владельца с указанием причины (например, долг за приём): заблокированный не заводит питомцев и не записывается.
+  pet:
+    title: Питомец
+    text: >
+      Питомца заводит владелец или регистратура: кличка, вид, порода (того же вида), дата рождения, пол.
+      Номер чипа — 15 цифр, у двух питомцев не повторяется. Аллергии — свободным текстом.
+      Умерший питомец остаётся в истории, но сведения о нём больше не меняются.
+  extra:
+    title: Дополнительные сведения
+    text: >
+      Клиника может хранить о питомце свои поля (настраиваемые): новое значение ложится поверх прежнего,
+      пустое удаляет поле.
+  access:
+    title: Кто что видит
+    text: Владелец видит только свою запись и своих питомцев; чужое для него не существует.
+
+scenarios:
+  # ---------- владелец ----------
+  - id: owner/register
+    section: owner
+    title: Зарегистрировать владельца
+    given: {}
+    when:
+      Register: { name: " Петров Иван ", phone: "+79160000001", email: " Petrov@Example.COM " }
+      by: Receptionist
+      as: "1003"
+    then:
+      created:
+        Owner: { status: Active, name: Петров Иван, phone: "+79160000001", email: petrov@example.com }
+      events: [{ OwnerRegistered: { name: Петров Иван } }]
+
+  - id: owner/register-no-email
+    section: owner
+    title: Email — по желанию
+    given: {}
+    when:
+      Register: { name: Петров Иван, phone: "+79160000001" }
+      by: System
+    then:
+      created:
+        Owner: { status: Active, phone: "+79160000001", email: null }
+      events: [OwnerRegistered]
+
+  - id: owner/register-phone-taken
+    section: owner
+    title: Телефон уже у другого владельца
+    given:
+      Owner: { status: Active, phone: "+79160000001" }
+    when:
+      Register: { name: Петрова Мария, phone: "+79160000001" }
+      by: Receptionist
+    then: { error: PhoneTaken }
+
+  - id: owner/register-email
+    section: owner
+    title: Email — с @ и доменом
+    given: {}
+    when:
+      Register: { name: Петров Иван, phone: "+79160000001", email: petrov }
+      by: Receptionist
+    then: { error: EmailInvalid }
+
+  - id: owner/contacts-self
+    section: owner
+    title: Владелец меняет свои контакты
+    given:
+      Owner: { id: owner_1, status: Active }
+    when:
+      UpdateContacts: { name: Петров Иван Сергеевич, phone: "+79160000009" }
+      by: Owner
+      as: owner_1
+    then:
+      Owner: { id: owner_1, name: Петров Иван Сергеевич, phone: "+79160000009", email: null }
+      events: []
+
+  - id: owner/contacts-other
+    section: access
+    title: Чужие контакты владелец не меняет
+    given:
+      Owner: { id: owner_1, status: Active }
+    when:
+      UpdateContacts: { name: Сидоров, phone: "+79160000009" }
+      by: Owner
+      as: owner_2
+    then: { error: NotYourRecord }
+
+  - id: owner/block
+    section: owner
+    title: Управляющий блокирует владельца
+    given:
+      Owner: { status: Active }
+    when:
+      Block: { reason: долг за приём }
+      by: Manager
+    then:
+      Owner: { status: Blocked, blockReason: долг за приём }
+      events: []
+
+  - id: owner/block-twice
+    section: owner
+    title: Заблокированного не заблокировать снова
+    given:
+      Owner: { status: Blocked }
+    when:
+      Block: { reason: ещё долг }
+      by: Manager
+    then: { error: OwnerBlocked }
+
+  - id: owner/unblock
+    section: owner
+    title: Разблокировать — причина снимается
+    given:
+      Owner: { status: Blocked }
+    when:
+      Unblock: {}
+      by: Manager
+    then:
+      Owner: { status: Active, blockReason: null }
+      events: []
+
+  - id: owner/unblock-active
+    section: owner
+    title: Активного не разблокировать
+    given:
+      Owner: { status: Active }
+    when:
+      Unblock: {}
+      by: Manager
+    then: { error: OwnerNotBlocked }
+
+  - id: owner/by-phone
+    section: owner
+    title: Регистратура находит владельца по телефону
+    given:
+      Owner:
+        - { id: owner_1, status: Active, phone: "+79160000001" }
+        - { id: owner_2, status: Active, phone: "+79160000002" }
+    query:
+      OwnerByPhone: { phone: "+79160000002" }
+      by: Receptionist
+    then: { ids: [owner_2] }
+
+  # ---------- питомец ----------
+  - id: pet/add
+    section: pet
+    title: Владелец заводит питомца
+    given:
+      Owner: { id: owner_1, status: Active }
+      Breed: { id: labrador, status: Active, title: Лабрадор, species: Dog }
+    when:
+      AddPet: { name: Рекс, species: Dog, breedCode: labrador, birthDate: 2024-03-01, sex: Male }
+      by: Owner
+      as: owner_1
+    then:
+      Owner: { id: owner_1, status: Active }
+      created:
+        Pet: { status: Alive, ownerId: owner_1, name: Рекс, species: Dog, breedCode: labrador, birthDate: 2024-03-01, allergies: [] }
+      events: [{ PetRegistered: { ownerId: owner_1, name: Рекс, species: Dog } }]
+
+  - id: pet/add-breed-species
+    section: pet
+    title: Порода — того же вида
+    given:
+      Owner: { id: owner_1, status: Active }
+      Breed: { id: maine_coon, status: Active, title: Мейн-кун, species: Cat }
+    when:
+      AddPet: { name: Рекс, species: Dog, breedCode: maine_coon, sex: Male }
+      by: Receptionist
+    then: { error: BreedOfOtherSpecies }
+
+  - id: pet/add-blocked
+    section: owner
+    title: Заблокированный владелец питомцев не заводит
+    given:
+      Owner: { id: owner_1, status: Blocked }
+    when:
+      AddPet: { name: Мурка, species: Cat, sex: Female }
+      by: Receptionist
+    then: { error: OwnerBlocked }
+
+  - id: pet/add-other
+    section: access
+    title: Владелец не заводит питомца другому
+    given:
+      Owner: { id: owner_1, status: Active }
+    when:
+      AddPet: { name: Мурка, species: Cat, sex: Female }
+      by: Owner
+      as: owner_2
+    then: { error: NotYourRecord }
+
+  - id: pet/update
+    section: pet
+    title: Владелец уточняет сведения о питомце
+    given:
+      Pet: { id: pet_1, ownerId: owner_1, status: Alive }
+    when:
+      UpdatePet: { name: Рекс, birthDate: 2024-02-20, color: палевый, specialMarks: белое пятно на груди }
+      by: Owner
+      as: owner_1
+    then:
+      Pet: { id: pet_1, birthDate: 2024-02-20, color: палевый, specialMarks: белое пятно на груди }
+      events: []
+
+  - id: pet/update-other
+    section: access
+    title: Чужого питомца владелец не меняет
+    given:
+      Pet: { id: pet_1, ownerId: owner_1, status: Alive }
+    when:
+      UpdatePet: { name: Барсик }
+      by: Owner
+      as: owner_2
+    then: { error: NotYourPet }
+
+  - id: pet/chip
+    section: pet
+    title: Врач записывает номер чипа
+    given:
+      Pet: { status: Alive }
+    when:
+      SetChip: { chipNumber: "643094100123456" }
+      by: Vet
+      as: "1001"
+    then:
+      Pet: { chipNumber: "643094100123456" }
+      events: []
+
+  - id: pet/chip-taken
+    section: pet
+    title: Номер чипа уже у другого питомца
+    given:
+      Pet:
+        - { id: pet_1, status: Alive }
+        - { id: pet_2, status: Alive, chipNumber: "643094100123456" }
+    when:
+      SetChip: { chipNumber: "643094100123456" }
+      by: Vet
+      on: pet_1
+    then: { error: ChipTaken }
+
+  - id: pet/chip-invalid
+    section: pet
+    title: Номер чипа — 15 цифр
+    given:
+      Pet: { status: Alive }
+    when:
+      SetChip: { chipNumber: "12345" }
+      by: Nurse
+    then: { error: ChipInvalid }
+
+  - id: pet/allergy
+    section: pet
+    title: Медсестра добавляет аллергию
+    given:
+      Pet: { status: Alive, allergies: [пенициллин] }
+    when:
+      AddAllergy: { allergy: " курица " }
+      by: Nurse
+    then:
+      Pet: { allergies: [пенициллин, курица] }
+      events: []
+
+  - id: pet/allergy-known
+    section: pet
+    title: Аллергия уже записана
+    given:
+      Pet: { status: Alive, allergies: [курица] }
+    when:
+      AddAllergy: { allergy: курица }
+      by: Vet
+    then: { error: AllergyKnown }
+
+  - id: pet/allergy-remove
+    section: pet
+    title: Врач убирает аллергию
+    given:
+      Pet: { status: Alive, allergies: [пенициллин, курица] }
+    when:
+      RemoveAllergy: { allergy: пенициллин }
+      by: Vet
+    then:
+      Pet: { allergies: [курица] }
+      events: []
+
+  - id: pet/allergy-remove-unknown
+    section: pet
+    title: Убрать можно только записанную аллергию
+    given:
+      Pet: { status: Alive, allergies: [] }
+    when:
+      RemoveAllergy: { allergy: курица }
+      by: Vet
+    then: { error: AllergyUnknown }
+
+  - id: pet/extra
+    section: extra
+    title: Дополнительные сведения — поверх прежних, пустое удаляет
+    given:
+      Pet: { status: Alive, extra: { passport: RU-123, showName: Рекс Великолепный } }
+    when:
+      UpdateExtra: { extra: { passport: RU-456, showName: null, diet: беззерновой } }
+      by: Receptionist
+    then:
+      Pet: { extra: { passport: RU-456, diet: беззерновой } }
+      events: []
+
+  - id: pet/died
+    section: pet
+    title: Врач отмечает смерть питомца
+    given:
+      Pet: { id: pet_1, ownerId: owner_1, status: Alive }
+    when:
+      MarkDeceased: {}
+      by: Vet
+      at: 2026-11-05T10:00:00+03:00
+    then:
+      Pet: { id: pet_1, status: Deceased, diedOn: 2026-11-05 }
+      events: [{ PetDied: { petId: pet_1, ownerId: owner_1 } }]
+
+  - id: pet/deceased-update
+    section: pet
+    title: Сведения умершего питомца не меняются
+    given:
+      Pet: { status: Deceased }
+    when:
+      AddAllergy: { allergy: курица }
+      by: Vet
+    then: { error: PetDeceased }
+
+  - id: pet/of-owner
+    section: access
+    title: Владелец видит своих питомцев
+    given:
+      Pet:
+        - { id: pet_1, ownerId: owner_1, name: Рекс, status: Alive }
+        - { id: pet_2, ownerId: owner_2, name: Мурка, status: Alive }
+        - { id: pet_3, ownerId: owner_1, name: Барсик, status: Alive }
+    query:
+      PetsOfOwner: { ownerId: owner_1 }
+      by: Owner
+      as: owner_1
+    then: { ids: [pet_3, pet_1] }
+
+  - id: pet/of-other-owner
+    section: access
+    title: Чужих питомцев владелец не видит
+    given:
+      Pet: { id: pet_1, ownerId: owner_1, status: Alive }
+    query:
+      PetsOfOwner: { ownerId: owner_1 }
+      by: Owner
+      as: owner_2
+    then: { error: NotYourRecord }
+
+  - id: pet/by-chip
+    section: pet
+    title: Найти питомца по чипу
+    given:
+      Pet:
+        - { id: pet_1, chipNumber: "643094100123456", status: Alive }
+        - { id: pet_2, status: Alive }
+    query:
+      PetByChip: { chipNumber: "643094100123456" }
+      by: Receptionist
+    then: { ids: [pet_1] }

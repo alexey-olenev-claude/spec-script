@@ -1,0 +1,770 @@
+{
+  "_comment": "Сгенерировано из out/model.ir.json + profile.yaml. Не редактировать.",
+  "tables": [
+    {
+      "name": "dict_breed",
+      "comment": "Порода. Порода: значения добавляет администратор сети. Код — латиницей: labrador, maine_coon.",
+      "aggregate": "Breed",
+      "role": "root",
+      "id": {
+        "sql": "text",
+        "column": "code",
+        "issued": "model"
+      },
+      "columns": [
+        {
+          "name": "code",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "код"
+        },
+        {
+          "name": "is_active",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "boolean",
+          "enum": "BreedStatus",
+          "flag": [
+            "Active",
+            "Inactive"
+          ],
+          "comment": "действует"
+        },
+        {
+          "name": "title",
+          "path": [
+            "title"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "название"
+        },
+        {
+          "name": "sort_order",
+          "path": [
+            "sortOrder"
+          ],
+          "nullable": false,
+          "kind": "int",
+          "sqlDefault": "0",
+          "comment": "порядок"
+        },
+        {
+          "name": "description",
+          "path": [
+            "description"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "описание"
+        },
+        {
+          "name": "valid_from",
+          "path": [
+            "validFrom"
+          ],
+          "nullable": true,
+          "kind": "date",
+          "comment": "действует с"
+        },
+        {
+          "name": "valid_to",
+          "path": [
+            "validTo"
+          ],
+          "nullable": true,
+          "kind": "date",
+          "comment": "действует по"
+        },
+        {
+          "name": "species",
+          "path": [
+            "species"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Dog",
+            "Cat",
+            "Bird",
+            "Rodent"
+          ],
+          "enum": "Species",
+          "references": "dict_species",
+          "referencesColumn": "code",
+          "comment": "вид животного. Для какого вида животного порода."
+        }
+      ],
+      "indexes": [
+        [
+          "species"
+        ]
+      ],
+      "noDelete": true
+    },
+    {
+      "name": "dict_service",
+      "comment": "Услуга. Позиция прейскуранта — услуга клиники: осмотр, прививка, анализ. Цена — в копейках.",
+      "aggregate": "PriceItem",
+      "role": "root",
+      "id": {
+        "sql": "text",
+        "column": "code",
+        "issued": "model"
+      },
+      "columns": [
+        {
+          "name": "code",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "код"
+        },
+        {
+          "name": "is_active",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "boolean",
+          "enum": "PriceItemStatus",
+          "flag": [
+            "Active",
+            "Inactive"
+          ],
+          "comment": "действует"
+        },
+        {
+          "name": "title",
+          "path": [
+            "title"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "название"
+        },
+        {
+          "name": "sort_order",
+          "path": [
+            "sortOrder"
+          ],
+          "nullable": false,
+          "kind": "int",
+          "sqlDefault": "0",
+          "comment": "порядок"
+        },
+        {
+          "name": "description",
+          "path": [
+            "description"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "описание"
+        },
+        {
+          "name": "valid_from",
+          "path": [
+            "validFrom"
+          ],
+          "nullable": true,
+          "kind": "date",
+          "comment": "действует с"
+        },
+        {
+          "name": "valid_to",
+          "path": [
+            "validTo"
+          ],
+          "nullable": true,
+          "kind": "date",
+          "comment": "действует по"
+        },
+        {
+          "name": "price",
+          "path": [
+            "price"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "comment": "цена, коп."
+        }
+      ],
+      "indexes": [],
+      "noDelete": true
+    },
+    {
+      "name": "staff",
+      "comment": "Сотрудник. Сотрудник сети. В системе — табельный номер; он же участник, который выполняет команды персонала (actor.id).",
+      "aggregate": "Staff",
+      "role": "root",
+      "id": {
+        "sql": "text",
+        "column": "employee_id",
+        "surrogate": true,
+        "issued": "model"
+      },
+      "columns": [
+        {
+          "name": "employee_id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "табельный номер. Табельный номер."
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Active",
+            "Dismissed"
+          ],
+          "enum": "StaffStatus",
+          "comment": "статус"
+        },
+        {
+          "name": "name",
+          "path": [
+            "name"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "ФИО"
+        },
+        {
+          "name": "position",
+          "path": [
+            "position"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Vet",
+            "Nurse",
+            "Receptionist",
+            "Manager"
+          ],
+          "enum": "Position",
+          "comment": "должность"
+        },
+        {
+          "name": "dismissed_on",
+          "path": [
+            "dismissedOn"
+          ],
+          "nullable": true,
+          "kind": "date",
+          "comment": "дата увольнения"
+        }
+      ],
+      "indexes": [],
+      "noDelete": true
+    },
+    {
+      "name": "clinic",
+      "comment": "Филиал. Филиал сети: адрес, телефон и персонал по ролям. Код филиала задаёт администратор сети: msk_center.",
+      "aggregate": "Clinic",
+      "role": "root",
+      "id": {
+        "sql": "text",
+        "column": "code",
+        "issued": "model"
+      },
+      "columns": [
+        {
+          "name": "code",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "код филиала"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Open",
+            "Suspended"
+          ],
+          "enum": "ClinicStatus",
+          "comment": "статус"
+        },
+        {
+          "name": "name",
+          "path": [
+            "name"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "название"
+        },
+        {
+          "name": "address",
+          "path": [
+            "address"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "адрес"
+        },
+        {
+          "name": "phone",
+          "path": [
+            "phone"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "телефон"
+        }
+      ],
+      "indexes": [],
+      "noDelete": true
+    },
+    {
+      "name": "clinic_staff",
+      "aggregate": "Clinic",
+      "role": "member",
+      "field": "#members",
+      "parentColumn": "clinic_id",
+      "indexes": [],
+      "members": {
+        "fields": {
+          "vetIds": "Vet",
+          "nurseIds": "Nurse",
+          "receptionistIds": "Receptionist",
+          "managerIds": "Manager"
+        },
+        "memberColumn": "staff_id",
+        "roleTable": "clinic_staff_role",
+        "roleColumn": "role_code"
+      },
+      "columns": [
+        {
+          "name": "staff_id",
+          "path": [],
+          "nullable": false,
+          "kind": "bigint",
+          "comment": "кто член",
+          "idOf": "Staff",
+          "references": "staff"
+        }
+      ],
+      "comment": "Филиал: члены (врачи, медсёстры, администраторы регистратуры, управляющие)"
+    },
+    {
+      "name": "clinic_staff_role",
+      "aggregate": "Clinic",
+      "role": "memberRole",
+      "field": "#members.roles",
+      "parentColumn": "clinic_staff_id",
+      "indexes": [],
+      "columns": [
+        {
+          "name": "role_code",
+          "path": [],
+          "nullable": false,
+          "kind": "text",
+          "comment": "роль: Vet, Nurse, Receptionist, Manager"
+        }
+      ],
+      "comment": "Филиал: роли членов"
+    },
+    {
+      "name": "pet",
+      "comment": "Питомец. Питомец владельца: вид, порода, чип, аллергии. Владелец видит только своих питомцев.",
+      "aggregate": "Pet",
+      "role": "root",
+      "id": {
+        "sql": "bigint",
+        "column": "id",
+        "issued": "db"
+      },
+      "columns": [
+        {
+          "name": "id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "idOf": "Pet",
+          "comment": "номер питомца"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Alive",
+            "Deceased"
+          ],
+          "enum": "PetStatus",
+          "comment": "статус"
+        },
+        {
+          "name": "owner_id",
+          "path": [
+            "ownerId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "owner",
+          "idOf": "Owner",
+          "comment": "владелец"
+        },
+        {
+          "name": "name",
+          "path": [
+            "name"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "кличка"
+        },
+        {
+          "name": "species",
+          "path": [
+            "species"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Dog",
+            "Cat",
+            "Bird",
+            "Rodent"
+          ],
+          "enum": "Species",
+          "references": "dict_species",
+          "referencesColumn": "code",
+          "comment": "вид. Вид животного: от него зависит интервал прививок."
+        },
+        {
+          "name": "breed_code",
+          "path": [
+            "breedCode"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "references": "dict_breed",
+          "referencesColumn": "code",
+          "comment": "порода"
+        },
+        {
+          "name": "birth_date",
+          "path": [
+            "birthDate"
+          ],
+          "nullable": true,
+          "kind": "date",
+          "comment": "дата рождения"
+        },
+        {
+          "name": "sex",
+          "path": [
+            "sex"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Male",
+            "Female",
+            "Unknown"
+          ],
+          "enum": "PetSex",
+          "comment": "пол"
+        },
+        {
+          "name": "chip_number",
+          "path": [
+            "chipNumber"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "номер чипа. Номер чипа (15 цифр): у двух питомцев одного номера не бывает."
+        },
+        {
+          "name": "extra",
+          "path": [
+            "extra"
+          ],
+          "nullable": false,
+          "kind": "jsonb",
+          "json": true,
+          "comment": "дополнительные сведения. Поля, которые клиника добавляет сама (настраиваемые): прививочный паспорт, кличка на выставках и т. п."
+        },
+        {
+          "name": "died_on",
+          "path": [
+            "diedOn"
+          ],
+          "nullable": true,
+          "kind": "date",
+          "comment": "дата смерти"
+        },
+        {
+          "name": "allergies",
+          "path": [
+            "allergies"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "array": true,
+          "comment": "аллергии. Аллергии со слов владельца и по результатам приёмов: на что — свободным текстом."
+        }
+      ],
+      "indexes": [
+        [
+          "owner_id"
+        ],
+        [
+          "species"
+        ],
+        [
+          "breed_code"
+        ]
+      ],
+      "unique": [
+        {
+          "columns": [
+            "chip_number"
+          ],
+          "error": "ChipTaken"
+        }
+      ],
+      "noDelete": true,
+      "jsonKeys": {
+        "column": "extra",
+        "keys": [
+          {
+            "name": "color",
+            "path": [
+              "color"
+            ],
+            "nullable": true,
+            "kind": "text"
+          },
+          {
+            "name": "special_marks",
+            "path": [
+              "specialMarks"
+            ],
+            "nullable": true,
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    {
+      "name": "owner",
+      "comment": "Владелец. Владелец питомцев: контакты для записи и напоминаний. Владелец видит и меняет только свою запись.",
+      "aggregate": "Owner",
+      "role": "root",
+      "id": {
+        "sql": "bigint",
+        "column": "id",
+        "issued": "db"
+      },
+      "columns": [
+        {
+          "name": "id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "idOf": "Owner",
+          "comment": "номер владельца"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Active",
+            "Blocked"
+          ],
+          "enum": "OwnerStatus",
+          "comment": "статус"
+        },
+        {
+          "name": "name",
+          "path": [
+            "name"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "ФИО"
+        },
+        {
+          "name": "phone",
+          "path": [
+            "phone"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "телефон. Телефон — по нему владельца находят в регистратуре; у двух владельцев одного номера не бывает."
+        },
+        {
+          "name": "email",
+          "path": [
+            "email"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "email"
+        },
+        {
+          "name": "block_reason",
+          "path": [
+            "blockReason"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "причина блокировки"
+        }
+      ],
+      "indexes": [],
+      "unique": [
+        {
+          "columns": [
+            "phone"
+          ],
+          "error": "PhoneTaken"
+        }
+      ],
+      "noDelete": true
+    },
+    {
+      "name": "dict_species",
+      "comment": "Вид животного. Свойства вида животного.",
+      "aggregate": "DictSpecies",
+      "role": "root",
+      "id": {
+        "sql": "text",
+        "column": "code",
+        "issued": "model"
+      },
+      "columns": [
+        {
+          "name": "code",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "код"
+        },
+        {
+          "name": "is_active",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "boolean",
+          "enum": "DictSpeciesStatus",
+          "flag": [
+            "Active",
+            "Inactive"
+          ],
+          "comment": "действует"
+        },
+        {
+          "name": "title",
+          "path": [
+            "title"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "название"
+        },
+        {
+          "name": "sort_order",
+          "path": [
+            "sortOrder"
+          ],
+          "nullable": false,
+          "kind": "int",
+          "sqlDefault": "0",
+          "comment": "порядок"
+        },
+        {
+          "name": "description",
+          "path": [
+            "description"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "описание"
+        },
+        {
+          "name": "valid_from",
+          "path": [
+            "validFrom"
+          ],
+          "nullable": true,
+          "kind": "date",
+          "comment": "действует с"
+        },
+        {
+          "name": "valid_to",
+          "path": [
+            "validTo"
+          ],
+          "nullable": true,
+          "kind": "date",
+          "comment": "действует по"
+        },
+        {
+          "name": "vaccination_interval_days",
+          "path": [
+            "vaccinationIntervalDays"
+          ],
+          "nullable": false,
+          "kind": "int",
+          "comment": "интервал прививок, дней. Через сколько дней после прививки делается следующая. Значение модели — начальное, дальше его меняет администратор сети."
+        }
+      ],
+      "indexes": [],
+      "noDelete": true,
+      "seed": "INSERT INTO dict_species (code, title, sort_order, is_active, vaccination_interval_days) VALUES\n  ('Dog', 'собака', 1, TRUE, 365),\n  ('Cat', 'кошка', 2, TRUE, 365),\n  ('Bird', 'птица', 3, TRUE, 180),\n  ('Rodent', 'грызун', 4, TRUE, 180)\nON CONFLICT (code) DO NOTHING;",
+      "extras": [
+        {
+          "kind": "seed",
+          "name": "dict_species_seed",
+          "def": "Dog:365,Cat:365,Bird:180,Rodent:180",
+          "create": "INSERT INTO dict_species (code, title, sort_order, is_active, vaccination_interval_days) VALUES\n  ('Dog', 'собака', 1, TRUE, 365),\n  ('Cat', 'кошка', 2, TRUE, 365),\n  ('Bird', 'птица', 3, TRUE, 180),\n  ('Rodent', 'грызун', 4, TRUE, 180)\nON CONFLICT (code) DO NOTHING;",
+          "drop": "-- строки справочника dict_species остаются"
+        }
+      ]
+    }
+  ],
+  "audit": true,
+  "keys": "bigint",
+  "journal": true,
+  "journalRequestKey": true
+}

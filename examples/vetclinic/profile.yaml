@@ -1,0 +1,38 @@
+# Профиль архитектуры: технические решения, а не предметная область.
+
+project:
+  name: vetclinic
+  module: specdev/vetclinic
+  model: tsp/main.tsp
+  timezone: Europe/Moscow        # «сегодня», конец дня, сроки — по Москве
+
+storage:
+  kind: postgres
+  keys: bigint                   # id — числа из базы; наружу — UUID у счёта (@externalId)
+  audit: true                    # created_at, updated_at
+  comments: true                 # COMMENT ON из @label и описаний
+  naming:
+    tables: singular
+  tables:
+    Clinic:
+      # персонал филиала — одна пара таблиц «сотрудник + его роли», а не таблица на каждый список
+      members:
+        table: clinic_staff
+        column: staff_id
+        roles: { table: clinic_staff_role }
+        fields: { vetIds: Vet, nurseIds: Nurse, receptionistIds: Receptionist, managerIds: Manager }
+    Pet:
+      arrays: [allergies]        # аллергии — колонкой text[]
+      # редкие сведения о питомце — ключами в jsonb, рядом с настраиваемыми полями клиники
+      extra: { column: extra, fields: [color, specialMarks] }
+
+events:
+  delivery: outbox
+  broker: kafka
+  source: vetclinic
+
+api:
+  kind: http
+  allowed: true                  # кнопки экранов — поле allowed
+
+journal: true                    # журнал действий: кто, что, было → стало

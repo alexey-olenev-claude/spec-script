@@ -1,0 +1,368 @@
+title: "Сеть: справочники, сотрудники, филиалы"
+intro: >
+  Администратор сети ведёт справочники (виды животных, породы, прейскурант), принимает и увольняет сотрудников,
+  открывает филиалы. Управляющий филиала включает сотрудников в персонал и временно закрывает филиал.
+
+sections:
+  dict:
+    title: Справочники
+    text: >
+      Виды животных заданы заранее; интервал прививок по виду администратор сети может изменить.
+      Породы и услуги прейскуранта администратор добавляет сам; код — латиницей.
+  staff:
+    title: Сотрудники
+    text: >
+      Сотрудника принимают с табельным номером из кадровой системы (4–8 цифр). Уволенного не вернуть:
+      если человек возвращается, его принимают заново с новым номером.
+  clinic:
+    title: Филиалы и персонал
+    text: >
+      Персонал филиала — врачи, медсёстры, администраторы регистратуры и управляющие: в какой список попадёт
+      сотрудник, решает его должность. Уволенного в персонал не включить, одного сотрудника дважды — тоже.
+      Временно закрытый филиал можно открыть снова.
+
+scenarios:
+  # ---------- справочники ----------
+  - id: dict/species-interval
+    section: dict
+    title: Администратор сети меняет интервал прививок для кошек
+    given:
+      DictSpecies: { id: Cat, status: Active, title: кошка, sortOrder: 2, vaccinationIntervalDays: 365 }
+    when:
+      UpdateDictSpecies: { title: кошка, sortOrder: 2, vaccinationIntervalDays: 300 }
+      by: Admin
+      on: Cat
+    then:
+      DictSpecies: { id: Cat, vaccinationIntervalDays: 300 }
+      events: []
+
+  - id: dict/species-interval-range
+    section: dict
+    title: Интервал прививок — целое в своём диапазоне
+    given:
+      DictSpecies: { id: Cat, status: Active, title: кошка, sortOrder: 2, vaccinationIntervalDays: 365 }
+    when:
+      UpdateDictSpecies: { title: кошка, sortOrder: 2, vaccinationIntervalDays: 3000000000 }
+      by: Admin
+      on: Cat
+    then: { error: InvalidInput }
+
+  - id: dict/breed-create
+    section: dict
+    title: Администратор добавляет породу
+    given: {}
+    when:
+      CreateBreed: { code: maine_coon, title: Мейн-кун, sortOrder: 1, species: Cat }
+      by: Admin
+    then:
+      created:
+        Breed: { id: maine_coon, status: Active, title: Мейн-кун, species: Cat }
+      events: []
+
+  - id: dict/breed-code
+    section: dict
+    title: Код породы — латиницей
+    given: {}
+    when:
+      CreateBreed: { code: Мейн-кун, title: Мейн-кун, sortOrder: 1, species: Cat }
+      by: Admin
+    then: { error: DictionaryCodeInvalid }
+
+  - id: dict/service-price
+    section: dict
+    title: Услуга прейскуранта — с ценой в копейках
+    given: {}
+    when:
+      CreatePriceItem: { code: exam, title: Осмотр, sortOrder: 1, price: 150000 }
+      by: Admin
+    then:
+      created:
+        PriceItem: { id: exam, title: Осмотр, price: 150000 }
+      events: []
+
+  # ---------- сотрудники ----------
+  - id: staff/hire
+    section: staff
+    title: Принять врача на работу
+    given: {}
+    when:
+      Hire: { employeeId: "2001", name: "  Сидоров Пётр ", position: Vet }
+      by: Admin
+    then:
+      created:
+        Staff: { id: "2001", status: Active, name: Сидоров Пётр, position: Vet }
+      events: [{ StaffHired: { staffId: "2001", name: Сидоров Пётр, position: Vet } }]
+
+  - id: staff/hire-id
+    section: staff
+    title: Табельный номер — 4–8 цифр
+    given: {}
+    when:
+      Hire: { employeeId: A-12, name: Сидоров Пётр, position: Vet }
+      by: Admin
+    then: { error: EmployeeIdInvalid }
+
+  - id: staff/hire-twice
+    section: staff
+    title: Табельный номер занят
+    given:
+      Staff: { id: "1001", status: Active }
+    when:
+      Hire: { employeeId: "1001", name: Сидоров Пётр, position: Vet }
+      by: Admin
+    then: { error: AlreadyExists }
+
+  - id: staff/position
+    section: staff
+    title: Сменить должность
+    given:
+      Staff: { id: "1001", status: Active, position: Nurse }
+    when:
+      ChangePosition: { position: Vet }
+      by: Admin
+    then:
+      Staff: { id: "1001", status: Active, position: Vet }
+      events: []
+
+  - id: staff/dismiss
+    section: staff
+    title: Уволить — дата увольнения сегодня
+    given:
+      Staff: { id: "1001", status: Active }
+    when:
+      Dismiss: {}
+      by: Admin
+      at: 2026-11-05T10:00:00+03:00
+    then:
+      Staff: { id: "1001", status: Dismissed, dismissedOn: 2026-11-05 }
+      events: [StaffDismissed]
+
+  - id: staff/dismissed-position
+    section: staff
+    title: Уволенному должность не меняют
+    given:
+      Staff: { id: "1001", status: Dismissed }
+    when:
+      ChangePosition: { position: Vet }
+      by: Admin
+    then: { error: StaffIsDismissed }
+
+  - id: staff/dismissed-again
+    section: staff
+    title: Уволенного не уволить снова
+    given:
+      Staff: { id: "1001", status: Dismissed }
+    when:
+      Dismiss: {}
+      by: Admin
+    then: { error: StaffIsDismissed }
+
+  - id: staff/by-position
+    section: staff
+    title: Действующие врачи — по алфавиту
+    given:
+      Staff:
+        - { id: "1001", status: Active, name: Иванова Анна, position: Vet }
+        - { id: "1002", status: Active, name: Алексеев Борис, position: Vet }
+        - { id: "1003", status: Dismissed, name: Борисов Вадим, position: Vet }
+        - { id: "1004", status: Active, name: Волкова Галина, position: Nurse }
+    query:
+      StaffByPosition: { position: Vet }
+      by: Manager
+    then: { ids: ["1002", "1001"] }
+
+  # ---------- филиалы ----------
+  - id: clinic/open
+    section: clinic
+    title: Открыть филиал
+    given: {}
+    when:
+      OpenClinic: { code: spb_nevsky, name: Невский, address: "СПб, Невский пр., 10", phone: "+78120000002" }
+      by: Admin
+    then:
+      created:
+        Clinic: { id: spb_nevsky, status: Open, name: Невский, vetIds: [], managerIds: [] }
+      events: []
+
+  - id: clinic/open-phone
+    section: clinic
+    title: Телефон — в формате +7XXXXXXXXXX
+    given: {}
+    when:
+      OpenClinic: { code: spb_nevsky, name: Невский, address: "СПб, Невский пр., 10", phone: "8 812 000-00-02" }
+      by: Admin
+    then: { error: PhoneInvalid }
+
+  - id: clinic/update
+    section: clinic
+    title: Управляющий меняет сведения филиала
+    given:
+      Clinic: { status: Open }
+    when:
+      UpdateInfo: { name: Центральный-2, address: "Москва, ул. Лесная, 3", phone: "+74950000003" }
+      by: Manager
+    then:
+      Clinic: { status: Open, name: Центральный-2, phone: "+74950000003" }
+      events: []
+
+  - id: clinic/assign-vet
+    section: clinic
+    title: Врач попадает в список врачей филиала
+    given:
+      Clinic: { status: Open, vetIds: [] }
+      Staff: { id: "1001", status: Active, position: Vet }
+    when:
+      AssignStaff: { staffId: "1001" }
+      by: Manager
+    then:
+      Clinic: { vetIds: ["1001"], nurseIds: [] }
+      events: []
+
+  - id: clinic/assign-manager
+    section: clinic
+    title: Управляющий — в список управляющих
+    given:
+      Clinic: { status: Suspended, vetIds: [] }
+      Staff: { id: "1009", status: Active, position: Manager }
+    when:
+      AssignStaff: { staffId: "1009" }
+      by: Admin
+    then:
+      Clinic: { status: Suspended, managerIds: ["1009"], vetIds: [] }
+      events: []
+
+  - id: clinic/assign-dismissed
+    section: clinic
+    title: Уволенного в персонал не включить
+    given:
+      Clinic: { status: Open, vetIds: [] }
+      Staff: { id: "1001", status: Dismissed }
+    when:
+      AssignStaff: { staffId: "1001" }
+      by: Manager
+    then: { error: StaffNotActive }
+
+  - id: clinic/assign-twice
+    section: clinic
+    title: Сотрудник уже в персонале
+    given:
+      Clinic: { status: Open, vetIds: ["1001"] }
+      Staff: { id: "1001", status: Active, position: Vet }
+    when:
+      AssignStaff: { staffId: "1001" }
+      by: Manager
+    then: { error: AlreadyOnStaff }
+
+  - id: clinic/assign-unknown
+    section: clinic
+    title: Нет такого сотрудника
+    given:
+      Clinic: { status: Open, vetIds: [] }
+    when:
+      AssignStaff: { staffId: "9999" }
+      by: Manager
+    then: { error: NotFound }
+
+  - id: clinic/unassign
+    section: clinic
+    title: Исключить из персонала
+    given:
+      Clinic: { status: Open, vetIds: ["1001", "1002"] }
+    when:
+      UnassignStaff: { staffId: "1001" }
+      by: Manager
+    then:
+      Clinic: { vetIds: ["1002"] }
+      events: []
+
+  - id: clinic/unassign-absent
+    section: clinic
+    title: Исключить можно только того, кто в персонале
+    given:
+      Clinic: { status: Open, vetIds: [] }
+    when:
+      UnassignStaff: { staffId: "1001" }
+      by: Manager
+    then: { error: NotOnStaff }
+
+  - id: clinic/suspend
+    section: clinic
+    title: Временно закрыть филиал
+    given:
+      Clinic: { status: Open }
+    when:
+      Suspend: {}
+      by: Manager
+    then:
+      Clinic: { status: Suspended }
+      events: []
+
+  - id: clinic/suspend-twice
+    section: clinic
+    title: Закрытый не закрыть снова
+    given:
+      Clinic: { status: Suspended }
+    when:
+      Suspend: {}
+      by: Manager
+    then: { error: ClinicSuspended }
+
+  - id: clinic/resume
+    section: clinic
+    title: Открыть снова
+    given:
+      Clinic: { status: Suspended }
+    when:
+      Resume: {}
+      by: Manager
+    then:
+      Clinic: { status: Open }
+      events: []
+
+  - id: clinic/resume-open
+    section: clinic
+    title: Работающий не открыть снова
+    given:
+      Clinic: { status: Open }
+    when:
+      Resume: {}
+      by: Manager
+    then: { error: ClinicNotSuspended }
+
+  - id: clinic/receptionist-cannot
+    section: clinic
+    title: Регистратура персонал не меняет
+    given:
+      Clinic: { status: Open }
+      Staff: { id: "1001", status: Active }
+    when:
+      AssignStaff: { staffId: "1001" }
+      by: Receptionist
+    then: { error: ActorNotAllowed }
+
+  - id: clinic/open-list
+    section: clinic
+    title: Работающие филиалы — для записи
+    given:
+      Clinic:
+        - { id: msk_center, status: Open, name: Центральный }
+        - { id: msk_south, status: Suspended, name: Южный }
+        - { id: msk_north, status: Open, name: Северный }
+    query:
+      OpenClinics: {}
+      by: Owner
+      as: owner_1
+    then: { ids: [msk_north, msk_center] }
+
+  - id: clinic/of-staff
+    section: clinic
+    title: Филиалы, где работает сотрудник
+    given:
+      Clinic:
+        - { id: msk_center, status: Open, name: Центральный, vetIds: ["1001"] }
+        - { id: msk_south, status: Open, name: Южный, vetIds: [], managerIds: ["1001"] }
+        - { id: msk_north, status: Open, name: Северный, vetIds: ["1002"] }
+    query:
+      ClinicsOfStaff: { staffId: "1001" }
+      by: Admin
+    then: { ids: [msk_center, msk_south] }

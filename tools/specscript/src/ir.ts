@@ -161,7 +161,9 @@ export function buildIR(program: Program, source = 'tsp') {
     };
     const examples: any = {};
     if (get('sample', m)) examples.base = sample(get('sample', m), 'sample');
-    if (dict) examples.base = { id: 'code-1', title: 'Значение', sortOrder: 0, ...(examples.base ?? {}) };
+    // образец справочника по умолчанию: обязательное поле-enum — первое значение (нулевое "" не пройдёт CHECK в базе)
+    const enumDefaults = dict ? Object.fromEntries(Object.entries<any>(fields).filter(([n, f]) => f.type === 'enum' && !f.optional && n !== 'status').map(([n, f]) => [n, f.values[0]])) : {};
+    if (dict) examples.base = { id: 'code-1', title: 'Значение', sortOrder: 0, ...enumDefaults, ...(examples.base ?? {}) };
     for (const s of get('sampleFor', m) ?? []) examples[s.state.name] = sample(s.value, 'sampleFor');
 
     ir.aggregates[m.name] = {
@@ -690,6 +692,10 @@ export function buildIR(program: Program, source = 'tsp') {
   }
   // участники — из @by команд и представлений и из @readBy (роль, которая только читает по id, — тоже участник)
   // (в конце, после ролей из @by: порядок ролей — часть контракта API, X-Actor)
+  // имена, которые занимает сгенерированный Go (пакет domain): агрегат, модель или enum с таким именем не соберётся
+  const GO_RESERVED = ['Service', 'Store', 'UnitOfWork', 'Effects', 'Rules', 'Journal', 'MemStore', 'Notifications', 'Numbers', 'Outbox', 'Subscribers', 'TimeZone'];
+  for (const n of [...Object.keys(ir.aggregates), ...Object.keys(ir.types ?? {}), ...Object.keys(ir.enums ?? {})])
+    if (GO_RESERVED.includes(n)) problems.push({ message: `${n}: имя занято сгенерированным кодом (domain.${n}) — назовите иначе (например, ${n === 'Service' ? 'PriceItem' : n + 'Item'})`, target: undefined });
   // @ref на enum — только на системный справочник этого enum
   for (const [an, a] of Object.entries<any>(ir.aggregates))
     for (const [where, r] of [...Object.entries<any>(a.relations ?? {}).map(([rn, r]) => [`${an}.${r.field}`, r]),

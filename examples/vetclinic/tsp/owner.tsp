@@ -1,0 +1,119 @@
+import "@specdev/specscript";
+
+using SpecScript;
+
+namespace VetClinic;
+
+// ====================== Владелец ======================
+
+/** Владелец активен или заблокирован управляющим (например, за неоплаченные счета): заблокированный не записывается и не заводит питомцев. */
+@label("Статус владельца")
+enum OwnerStatus { @label("активен") Active, @label("заблокирован") Blocked }
+
+/** Владелец питомцев: контакты для записи и напоминаний. Владелец видит и меняет только свою запись. */
+@label("Владелец")
+@aggregate
+@initial(OwnerStatus.Active)
+@terminal()
+@noDelete
+@hasMany("pets", Pet, "ownerId")
+@rule("ownRecord", "actor.role != 'Owner' || self.id == actor.id", "своя запись владельца")
+@readBy(Actor.Owner, Actor.Receptionist, Actor.Vet, Actor.Nurse, Actor.Manager)
+@readGuard("ownRecord")
+@sample(#{ id: "owner_1", name: "Петров Иван", phone: "+79160000001", email: "petrov@example.com" })
+@sampleFor(OwnerStatus.Blocked, #{ blockReason: "долг за приём" })
+@invariant("owner-block-reason", "(self.status == 'Blocked') == has(self.blockReason)")
+model Owner {
+  @label("номер владельца") id: string;
+  @label("статус") @status status: OwnerStatus;
+  @label("ФИО") name: string;
+  /** Телефон — по нему владельца находят в регистратуре; у двух владельцев одного номера не бывает. */
+  @label("телефон") @unique(PhoneTaken) phone: string;
+  @label("email") email?: string;
+  @label("причина блокировки") blockReason?: string;
+}
+
+@error model PhoneTaken {}
+@error model EmailInvalid {}
+@error model NotYourRecord {}
+@error model ReasonEmpty {}
+@error model BreedOfOtherSpecies {}
+
+@commands(Owner)
+interface OwnerCommands {
+  /** Зарегистрировать владельца: в регистратуре или при входе в приложение (система). */
+  @label("Зарегистрировать владельца")
+  @by(Actor.Receptionist, Actor.System)
+  @factory(#{})
+  @branch(#{ set: #{ name: "input.name", phone: "input.phone", email: "input.email" }, emits: #["OwnerRegistered"] })
+  Register(
+    @trim @nonEmpty(NameEmpty) name: string,
+    @matches("^\\+7[0-9]{10}$", PhoneInvalid) phone: string,
+    @trim @lowerAscii @matches("^[^@ ]+@[^@ .]+[.][^@ ]+$", EmailInvalid) email?: string
+  ): void;
+
+  @label("Изменить контакты")
+  @by(Actor.Owner, Actor.Receptionist)
+  @from(OwnerStatus.Active, OwnerStatus.Blocked)
+  @keepStatus
+  @guard("ownRecord", NotYourRecord)
+  @effect("name", "input.name")
+  @effect("phone", "input.phone")
+  @effect("email", "input.email")
+  UpdateContacts(
+    @trim @nonEmpty(NameEmpty) name: string,
+    @matches("^\\+7[0-9]{10}$", PhoneInvalid) phone: string,
+    @trim @lowerAscii @matches("^[^@ ]+@[^@ .]+[.][^@ ]+$", EmailInvalid) email?: string
+  ): void;
+
+  /** Завести питомца: порода — того же вида. */
+  @label("Завести питомца")
+  @by(Actor.Owner, Actor.Receptionist)
+  @from(OwnerStatus.Active)
+  @forbidden(OwnerStatus.Blocked, OwnerBlocked)
+  @keepStatus
+  @guard("ownRecord", NotYourRecord)
+  @guard("!has(input.breedCode) || breed.species == input.species", BreedOfOtherSpecies)
+  @creates(Pet, PetStatus.Alive, #{ link: "ownerId",
+    set: #{ name: "input.name", species: "input.species", breedCode: "input.breedCode", birthDate: "input.birthDate", sex: "input.sex" },
+    emits: #["PetRegistered"] })
+  AddPet(
+    @trim @nonEmpty(NameEmpty) name: string,
+    species: Species,
+    @ref(Breed, "breed") breedCode?: string,
+    birthDate?: plainDate,
+    sex: PetSex
+  ): void;
+
+  @label("Заблокировать")
+  @by(Actor.Manager)
+  @from(OwnerStatus.Active)
+  @forbidden(OwnerStatus.Blocked, OwnerBlocked)
+  @to(OwnerStatus.Blocked)
+  @effect("blockReason", "input.reason")
+  Block(@trim @nonEmpty(ReasonEmpty) reason: string): void;
+
+  @label("Разблокировать")
+  @by(Actor.Manager)
+  @from(OwnerStatus.Blocked)
+  @forbidden(OwnerStatus.Active, OwnerNotBlocked)
+  @to(OwnerStatus.Active)
+  @effect("blockReason", "null")
+  Unblock(): void;
+}
+
+@error model OwnerBlocked {}
+@error model OwnerNotBlocked {}
+
+@views(Owner)
+interface OwnerViews {
+  /** Найти владельца по телефону — в регистратуре. */
+  @label("Владелец по телефону")
+  @by(Actor.Receptionist, Actor.Vet, Actor.Nurse, Actor.Manager)
+  @filter("self.phone == input.phone")
+  OwnerByPhone(phone: string): Owner[];
+}
+
+@event
+@label("Владелец зарегистрирован")
+model OwnerRegistered { ownerId: string; name: string; }

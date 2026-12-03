@@ -1,0 +1,382 @@
+{
+  "asyncapi": "3.0.0",
+  "info": {
+    "title": "vetclinic events",
+    "version": "0",
+    "description": "Сгенерировано из модели (src/emit-events.ts). Доставка из outbox «хотя бы один раз»: получатель отбрасывает дубли по id."
+  },
+  "defaultContentType": "application/json",
+  "channels": {
+    "staff": {
+      "address": "vetclinic.staff",
+      "description": "события Staff; ключ — ID агрегата",
+      "messages": {
+        "StaffHired": {
+          "$ref": "#/components/messages/StaffHired"
+        },
+        "StaffDismissed": {
+          "$ref": "#/components/messages/StaffDismissed"
+        }
+      }
+    },
+    "pet": {
+      "address": "vetclinic.pet",
+      "description": "события Pet; ключ — ID агрегата",
+      "messages": {
+        "PetDied": {
+          "$ref": "#/components/messages/PetDied"
+        },
+        "PetRegistered": {
+          "$ref": "#/components/messages/PetRegistered"
+        }
+      }
+    },
+    "owner": {
+      "address": "vetclinic.owner",
+      "description": "события Owner; ключ — ID агрегата",
+      "messages": {
+        "OwnerRegistered": {
+          "$ref": "#/components/messages/OwnerRegistered"
+        }
+      }
+    }
+  },
+  "operations": {
+    "sendStaffEvents": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/staff"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/staff/messages/StaffHired"
+        },
+        {
+          "$ref": "#/channels/staff/messages/StaffDismissed"
+        }
+      ]
+    },
+    "sendPetEvents": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/pet"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/pet/messages/PetDied"
+        },
+        {
+          "$ref": "#/channels/pet/messages/PetRegistered"
+        }
+      ]
+    },
+    "sendOwnerEvents": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/owner"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/owner/messages/OwnerRegistered"
+        }
+      ]
+    }
+  },
+  "components": {
+    "messages": {
+      "StaffDismissed": {
+        "name": "StaffDismissed",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "StaffDismissed"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "StaffDismissed"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/StaffDismissed"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "StaffHired": {
+        "name": "StaffHired",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "StaffHired"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "StaffHired"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/StaffHired"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "OwnerRegistered": {
+        "name": "OwnerRegistered",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "OwnerRegistered"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "OwnerRegistered"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/OwnerRegistered"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "PetDied": {
+        "name": "PetDied",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "PetDied"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "PetDied"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/PetDied"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "PetRegistered": {
+        "name": "PetRegistered",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "PetRegistered"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "PetRegistered"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/PetRegistered"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "schemas": {
+      "Envelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "type",
+          "source",
+          "aggregate",
+          "aggregateId",
+          "time",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "уникален в источнике; повторная доставка — тот же id"
+          },
+          "type": {
+            "type": "string",
+            "description": "имя события"
+          },
+          "source": {
+            "type": "string",
+            "const": "vetclinic"
+          },
+          "aggregate": {
+            "type": "string"
+          },
+          "aggregateId": {
+            "type": "string",
+            "description": "ключ сообщения"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "data": {
+            "description": "данные события — схема по type"
+          }
+        }
+      },
+      "StaffDismissed": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "staffId"
+        ],
+        "properties": {
+          "staffId": {
+            "type": "string"
+          }
+        }
+      },
+      "StaffHired": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "staffId",
+          "name",
+          "position"
+        ],
+        "properties": {
+          "staffId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string",
+            "enum": [
+              "Vet",
+              "Nurse",
+              "Receptionist",
+              "Manager"
+            ]
+          }
+        }
+      },
+      "OwnerRegistered": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ownerId",
+          "name"
+        ],
+        "properties": {
+          "ownerId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PetDied": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "petId",
+          "ownerId"
+        ],
+        "properties": {
+          "petId": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          }
+        }
+      },
+      "PetRegistered": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "petId",
+          "ownerId",
+          "name",
+          "species"
+        ],
+        "properties": {
+          "petId": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "species": {
+            "type": "string",
+            "enum": [
+              "Dog",
+              "Cat",
+              "Bird",
+              "Rodent"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,41 @@
+import "@specdev/specscript";
+
+using SpecScript;
+
+namespace VetClinic;
+
+// ====================== Справочники ======================
+
+/** Вид животного. Коды задаёт модель; интервал прививок по виду ведёт администратор сети. */
+@label("Вид животного")
+@dictionary("dict_species", Actor.Admin, SpeciesAttrs)
+enum Species {
+  @label("собака") @dictionaryValue(#{ vaccinationIntervalDays: 365 }) Dog,
+  @label("кошка") @dictionaryValue(#{ vaccinationIntervalDays: 365 }) Cat,
+  @label("птица") @dictionaryValue(#{ vaccinationIntervalDays: 180 }) Bird,
+  @label("грызун") @dictionaryValue(#{ vaccinationIntervalDays: 180 }) Rodent,
+}
+
+/** Свойства вида животного. */
+@label("Вид животного")
+model SpeciesAttrs {
+  /** Через сколько дней после прививки делается следующая. Значение модели — начальное, дальше его меняет администратор сети. */
+  @label("интервал прививок, дней") @editable vaccinationIntervalDays: int32;
+}
+
+/** Порода: значения добавляет администратор сети. Код — латиницей: labrador, maine_coon. */
+@label("Порода")
+@dictionary("dict_breed", Actor.Admin)
+@codePattern("^[a-z][a-z0-9_]*$")
+model Breed {
+  /** Для какого вида животного порода. */
+  @label("вид животного") species: Species;
+}
+
+/** Позиция прейскуранта — услуга клиники: осмотр, прививка, анализ. Цена — в копейках. */
+@label("Услуга")
+@dictionary("dict_service", Actor.Admin)
+@codePattern("^[a-z][a-z0-9_]*$")
+model PriceItem {
+  @label("цена, коп.") price: int64;
+}

@@ -309,9 +309,9 @@
         }
       }
     },
-    "/clinics/{id}": {
+    "/owners/{id}": {
       "get": {
-        "operationId": "getClinic",
+        "operationId": "getOwner",
         "parameters": [
           {
             "name": "id",
@@ -347,20 +347,22 @@
             "description": "кто именно выполняет команду (actor.id в модели)"
           }
         ],
-        "description": "Кто видит: Admin, Owner, Receptionist, Vet, Nurse, Manager.",
+        "description": "Кто видит: Owner, Receptionist, Vet, Nurse, Manager; условие: actor.role != 'Owner' || self.id == actor.id.",
         "x-read": {
           "roles": [
-            "Admin",
             "Owner",
             "Receptionist",
             "Vet",
             "Nurse",
             "Manager"
+          ],
+          "guards": [
+            "actor.role != 'Owner' || self.id == actor.id"
           ]
         },
         "responses": {
           "200": {
-            "description": "Clinic",
+            "description": "Owner",
             "headers": {
               "ETag": {
                 "description": "версия агрегата",
@@ -372,7 +374,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ClinicView"
+                  "$ref": "#/components/schemas/OwnerView"
                 }
               }
             }
@@ -513,9 +515,9 @@
         }
       }
     },
-    "/owners/{id}": {
+    "/appointments/{id}": {
       "get": {
-        "operationId": "getOwner",
+        "operationId": "getAppointment",
         "parameters": [
           {
             "name": "id",
@@ -551,22 +553,23 @@
             "description": "кто именно выполняет команду (actor.id в модели)"
           }
         ],
-        "description": "Кто видит: Owner, Receptionist, Vet, Nurse, Manager; условие: actor.role != 'Owner' || self.id == actor.id.",
+        "description": "Кто видит: Owner, Receptionist, Vet, Nurse, Manager, Admin; условие: actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || (actor.id in clinic.vetIds || actor.id in clinic.nurseIds || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds).",
         "x-read": {
           "roles": [
             "Owner",
             "Receptionist",
             "Vet",
             "Nurse",
-            "Manager"
+            "Manager",
+            "Admin"
           ],
           "guards": [
-            "actor.role != 'Owner' || self.id == actor.id"
+            "actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || (actor.id in clinic.vetIds || actor.id in clinic.nurseIds || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds)"
           ]
         },
         "responses": {
           "200": {
-            "description": "Owner",
+            "description": "Appointment",
             "headers": {
               "ETag": {
                 "description": "версия агрегата",
@@ -578,7 +581,108 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OwnerView"
+                  "$ref": "#/components/schemas/AppointmentView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "роль не читает этот агрегат",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "не найден или не виден участнику",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clinics/{id}": {
+      "get": {
+        "operationId": "getClinic",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Admin",
+                "Owner",
+                "Receptionist",
+                "Vet",
+                "Nurse",
+                "Manager"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          }
+        ],
+        "description": "Кто видит: Admin, Owner, Receptionist, Vet, Nurse, Manager.",
+        "x-read": {
+          "roles": [
+            "Admin",
+            "Owner",
+            "Receptionist",
+            "Vet",
+            "Nurse",
+            "Manager"
+          ]
+        },
+        "responses": {
+          "200": {
+            "description": "Clinic",
+            "headers": {
+              "ETag": {
+                "description": "версия агрегата",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicView"
                 }
               }
             }
@@ -989,100 +1093,14 @@
         }
       }
     },
-    "/clinics/views/open-clinics": {
+    "/owners/views/owner-by-phone": {
       "get": {
-        "operationId": "openClinics",
-        "summary": "OpenClinics: self.status == 'Open'",
-        "description": "Кто может: Owner, Receptionist, Vet, Nurse, Manager, Admin. Порядок: name, id.",
+        "operationId": "ownerByPhone",
+        "summary": "OwnerByPhone: self.phone == input.phone",
+        "description": "Кто может: Receptionist, Vet, Nurse, Manager. Порядок: id.",
         "parameters": [
           {
-            "name": "X-Actor",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "Admin",
-                "Owner",
-                "Receptionist",
-                "Vet",
-                "Nurse",
-                "Manager"
-              ]
-            }
-          },
-          {
-            "name": "X-Actor-Id",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "кто именно выполняет команду (actor.id в модели)"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Clinic по порядку",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ClinicList"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "параметр не соответствует типу или неизвестен",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "нет участника",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "представление не разрешено участнику",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "не найден связанный агрегат",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/clinics/views/clinics-of-staff": {
-      "get": {
-        "operationId": "clinicsOfStaff",
-        "summary": "ClinicsOfStaff: input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds",
-        "description": "Кто может: Admin, Manager. Порядок: name, id.",
-        "parameters": [
-          {
-            "name": "staffId",
+            "name": "phone",
             "in": "query",
             "required": true,
             "schema": {
@@ -1117,11 +1135,11 @@
         ],
         "responses": {
           "200": {
-            "description": "Clinic по порядку",
+            "description": "Owner по порядку",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ClinicList"
+                  "$ref": "#/components/schemas/OwnerList"
                 }
               }
             }
@@ -1380,14 +1398,14 @@
         }
       }
     },
-    "/owners/views/owner-by-phone": {
+    "/appointments/views/appointments-of-owner": {
       "get": {
-        "operationId": "ownerByPhone",
-        "summary": "OwnerByPhone: self.phone == input.phone",
-        "description": "Кто может: Receptionist, Vet, Nurse, Manager. Порядок: id.",
+        "operationId": "appointmentsOfOwner",
+        "summary": "AppointmentsOfOwner: self.ownerId == input.ownerId",
+        "description": "Кто может: Owner, Receptionist. Порядок: startsAt, id.",
         "parameters": [
           {
-            "name": "phone",
+            "name": "ownerId",
             "in": "query",
             "required": true,
             "schema": {
@@ -1422,11 +1440,317 @@
         ],
         "responses": {
           "200": {
-            "description": "Owner по порядку",
+            "description": "Appointment по порядку",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OwnerList"
+                  "$ref": "#/components/schemas/AppointmentList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "параметр не соответствует типу или неизвестен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "представление не разрешено участнику",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "не найден связанный агрегат",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "отказ по правилу модели",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "NotYourRecord"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/appointments/views/clinic-day": {
+      "get": {
+        "operationId": "clinicDay",
+        "summary": "ClinicDay: self.clinicId == input.clinicId && date(self.startsAt) == input.day && self.status != 'Cancelled'",
+        "description": "Кто может: Receptionist, Vet, Nurse, Manager. Порядок: startsAt, id.",
+        "parameters": [
+          {
+            "name": "clinicId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "day",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Admin",
+                "Owner",
+                "Receptionist",
+                "Vet",
+                "Nurse",
+                "Manager"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "AppointmentSlot по порядку",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppointmentSlotList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "параметр не соответствует типу или неизвестен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "представление не разрешено участнику",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "не найден связанный агрегат",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clinics/views/open-clinics": {
+      "get": {
+        "operationId": "openClinics",
+        "summary": "OpenClinics: self.status == 'Open'",
+        "description": "Кто может: Owner, Receptionist, Vet, Nurse, Manager, Admin. Порядок: name, id.",
+        "parameters": [
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Admin",
+                "Owner",
+                "Receptionist",
+                "Vet",
+                "Nurse",
+                "Manager"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Clinic по порядку",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "параметр не соответствует типу или неизвестен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "представление не разрешено участнику",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "не найден связанный агрегат",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clinics/views/clinics-of-staff": {
+      "get": {
+        "operationId": "clinicsOfStaff",
+        "summary": "ClinicsOfStaff: input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds",
+        "description": "Кто может: Admin, Manager. Порядок: name, id.",
+        "parameters": [
+          {
+            "name": "staffId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Admin",
+                "Owner",
+                "Receptionist",
+                "Vet",
+                "Nurse",
+                "Manager"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Clinic по порядку",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicList"
                 }
               }
             }
@@ -2928,11 +3252,11 @@
         }
       }
     },
-    "/clinics": {
+    "/owners": {
       "post": {
-        "operationId": "openClinic",
-        "summary": "OpenClinic: создаёт Clinic → Open",
-        "description": "Кто может: Admin.",
+        "operationId": "register",
+        "summary": "Register: создаёт Owner → Active",
+        "description": "Кто может: Receptionist.",
         "parameters": [
           {
             "name": "X-Actor",
@@ -2965,14 +3289,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OpenClinicRequest"
+                "$ref": "#/components/schemas/RegisterRequest"
               }
             }
           }
         },
         "responses": {
           "201": {
-            "description": "создан Clinic",
+            "description": "создан Owner",
             "headers": {
               "ETag": {
                 "description": "версия агрегата",
@@ -2989,7 +3313,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ClinicView"
+                  "$ref": "#/components/schemas/OwnerView"
                 }
               }
             }
@@ -3057,9 +3381,10 @@
                       "properties": {
                         "error": {
                           "enum": [
-                            "ClinicCodeInvalid",
+                            "EmailInvalid",
                             "NameEmpty",
-                            "PhoneInvalid"
+                            "PhoneInvalid",
+                            "PhoneTaken"
                           ]
                         }
                       }
@@ -3072,11 +3397,11 @@
         }
       }
     },
-    "/clinics/{id}/update-info": {
+    "/owners/{id}/update-contacts": {
       "post": {
-        "operationId": "updateInfo",
-        "summary": "UpdateInfo: Open, Suspended → статус не меняется",
-        "description": "Кто может: Admin, Manager.",
+        "operationId": "updateContacts",
+        "summary": "UpdateContacts: Active, Blocked → статус не меняется",
+        "description": "Кто может: Owner, Receptionist.",
         "parameters": [
           {
             "name": "id",
@@ -3126,14 +3451,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateInfoRequest"
+                "$ref": "#/components/schemas/UpdateContactsRequest"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Clinic после команды",
+            "description": "Owner после команды",
             "headers": {
               "ETag": {
                 "description": "версия агрегата",
@@ -3145,7 +3470,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ClinicView"
+                  "$ref": "#/components/schemas/OwnerView"
                 }
               }
             }
@@ -3223,8 +3548,11 @@
                       "properties": {
                         "error": {
                           "enum": [
+                            "EmailInvalid",
                             "NameEmpty",
-                            "PhoneInvalid"
+                            "NotYourRecord",
+                            "PhoneInvalid",
+                            "PhoneTaken"
                           ]
                         }
                       }
@@ -3237,11 +3565,11 @@
         }
       }
     },
-    "/clinics/{id}/assign-staff": {
+    "/owners/{id}/add-pet": {
       "post": {
-        "operationId": "assignStaff",
-        "summary": "AssignStaff: Open, Suspended → статус не меняется",
-        "description": "Кто может: Admin, Manager.",
+        "operationId": "addPet",
+        "summary": "AddPet: Active → статус не меняется",
+        "description": "Кто может: Owner, Receptionist.",
         "parameters": [
           {
             "name": "id",
@@ -3291,14 +3619,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AssignStaffRequest"
+                "$ref": "#/components/schemas/AddPetRequest"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Clinic после команды",
+            "description": "Owner после команды",
             "headers": {
               "ETag": {
                 "description": "версия агрегата",
@@ -3310,7 +3638,30 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ClinicView"
+                  "$ref": "#/components/schemas/OwnerView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "создан Pet",
+            "headers": {
+              "ETag": {
+                "description": "версия агрегата",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PetView"
                 }
               }
             }
@@ -3388,8 +3739,12 @@
                       "properties": {
                         "error": {
                           "enum": [
-                            "AlreadyOnStaff",
-                            "StaffNotActive"
+                            "BreedOfOtherSpecies",
+                            "ChipTaken",
+                            "NameEmpty",
+                            "NotYourRecord",
+                            "OwnerBlocked",
+                            "PhoneTaken"
                           ]
                         }
                       }
@@ -3402,11 +3757,11 @@
         }
       }
     },
-    "/clinics/{id}/unassign-staff": {
+    "/owners/{id}/block": {
       "post": {
-        "operationId": "unassignStaff",
-        "summary": "UnassignStaff: Open, Suspended → статус не меняется",
-        "description": "Кто может: Admin, Manager.",
+        "operationId": "block",
+        "summary": "Block: Active → Blocked",
+        "description": "Кто может: Manager.",
         "parameters": [
           {
             "name": "id",
@@ -3456,14 +3811,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UnassignStaffRequest"
+                "$ref": "#/components/schemas/BlockRequest"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Clinic после команды",
+            "description": "Owner после команды",
             "headers": {
               "ETag": {
                 "description": "версия агрегата",
@@ -3475,7 +3830,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ClinicView"
+                  "$ref": "#/components/schemas/OwnerView"
                 }
               }
             }
@@ -3553,7 +3908,9 @@
                       "properties": {
                         "error": {
                           "enum": [
-                            "NotOnStaff"
+                            "OwnerBlocked",
+                            "PhoneTaken",
+                            "ReasonEmpty"
                           ]
                         }
                       }
@@ -3566,11 +3923,11 @@
         }
       }
     },
-    "/clinics/{id}/suspend": {
+    "/owners/{id}/unblock": {
       "post": {
-        "operationId": "suspend",
-        "summary": "Suspend: Open → Suspended",
-        "description": "Кто может: Admin, Manager.",
+        "operationId": "unblock",
+        "summary": "Unblock: Blocked → Active",
+        "description": "Кто может: Manager.",
         "parameters": [
           {
             "name": "id",
@@ -3620,14 +3977,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SuspendRequest"
+                "$ref": "#/components/schemas/UnblockRequest"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Clinic после команды",
+            "description": "Owner после команды",
             "headers": {
               "ETag": {
                 "description": "версия агрегата",
@@ -3639,7 +3996,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ClinicView"
+                  "$ref": "#/components/schemas/OwnerView"
                 }
               }
             }
@@ -3717,171 +4074,8 @@
                       "properties": {
                         "error": {
                           "enum": [
-                            "ClinicSuspended"
-                          ]
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/clinics/{id}/resume": {
-      "post": {
-        "operationId": "resume",
-        "summary": "Resume: Suspended → Open",
-        "description": "Кто может: Admin, Manager.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-Actor",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "Admin",
-                "Owner",
-                "Receptionist",
-                "Vet",
-                "Nurse",
-                "Manager"
-              ]
-            }
-          },
-          {
-            "name": "X-Actor-Id",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "кто именно выполняет команду (actor.id в модели)"
-          },
-          {
-            "name": "If-Match",
-            "in": "header",
-            "required": false,
-            "description": "ETag из GET: выполнить, только если агрегат не менялся",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ResumeRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Clinic после команды",
-            "headers": {
-              "ETag": {
-                "description": "версия агрегата",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ClinicView"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "запрос не соответствует DTO или значение вне типа",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "нет участника",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "команда не разрешена участнику",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "не найден",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "изменён одновременно другим запросом",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "412": {
-            "description": "If-Match не совпал с версией",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "отказ по правилу модели",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/Error"
-                    },
-                    {
-                      "properties": {
-                        "error": {
-                          "enum": [
-                            "ClinicNotSuspended"
+                            "OwnerNotBlocked",
+                            "PhoneTaken"
                           ]
                         }
                       }
@@ -4876,8 +5070,12 @@
                       "properties": {
                         "error": {
                           "enum": [
+                            "AlreadyCheckedIn",
+                            "AppointmentClosed",
+                            "AppointmentNumberTaken",
                             "ChipTaken",
-                            "PetDeceased"
+                            "PetDeceased",
+                            "SlotTaken"
                           ]
                         }
                       }
@@ -4890,11 +5088,11 @@
         }
       }
     },
-    "/owners": {
+    "/appointments/request": {
       "post": {
-        "operationId": "register",
-        "summary": "Register: создаёт Owner → Active",
-        "description": "Кто может: Receptionist.",
+        "operationId": "request",
+        "summary": "Request: создаёт Appointment → Requested",
+        "description": "Кто может: Owner.",
         "parameters": [
           {
             "name": "X-Actor",
@@ -4927,14 +5125,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RegisterRequest"
+                "$ref": "#/components/schemas/RequestRequest"
               }
             }
           }
         },
         "responses": {
           "201": {
-            "description": "создан Owner",
+            "description": "создан Appointment",
             "headers": {
               "ETag": {
                 "description": "версия агрегата",
@@ -4951,7 +5149,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OwnerView"
+                  "$ref": "#/components/schemas/AppointmentView"
                 }
               }
             }
@@ -5019,178 +5217,17 @@
                       "properties": {
                         "error": {
                           "enum": [
-                            "EmailInvalid",
-                            "NameEmpty",
-                            "PhoneInvalid",
-                            "PhoneTaken"
-                          ]
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/owners/{id}/update-contacts": {
-      "post": {
-        "operationId": "updateContacts",
-        "summary": "UpdateContacts: Active, Blocked → статус не меняется",
-        "description": "Кто может: Owner, Receptionist.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-Actor",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "Admin",
-                "Owner",
-                "Receptionist",
-                "Vet",
-                "Nurse",
-                "Manager"
-              ]
-            }
-          },
-          {
-            "name": "X-Actor-Id",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "кто именно выполняет команду (actor.id в модели)"
-          },
-          {
-            "name": "If-Match",
-            "in": "header",
-            "required": false,
-            "description": "ETag из GET: выполнить, только если агрегат не менялся",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateContactsRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Owner после команды",
-            "headers": {
-              "ETag": {
-                "description": "версия агрегата",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OwnerView"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "запрос не соответствует DTO или значение вне типа",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "нет участника",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "команда не разрешена участнику",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "не найден",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "изменён одновременно другим запросом",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "412": {
-            "description": "If-Match не совпал с версией",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "отказ по правилу модели",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/Error"
-                    },
-                    {
-                      "properties": {
-                        "error": {
-                          "enum": [
-                            "EmailInvalid",
-                            "NameEmpty",
+                            "AppointmentClosed",
+                            "AppointmentNumberTaken",
+                            "ClinicSuspended",
+                            "NotClinicVet",
+                            "NotYourPet",
                             "NotYourRecord",
-                            "PhoneInvalid",
-                            "PhoneTaken"
+                            "OwnerBlocked",
+                            "PetDeceased",
+                            "ReasonEmpty",
+                            "SlotTaken",
+                            "StartsInPast"
                           ]
                         }
                       }
@@ -5203,20 +5240,12 @@
         }
       }
     },
-    "/owners/{id}/add-pet": {
+    "/appointments/book": {
       "post": {
-        "operationId": "addPet",
-        "summary": "AddPet: Active → статус не меняется",
-        "description": "Кто может: Owner, Receptionist.",
+        "operationId": "book",
+        "summary": "Book: создаёт Appointment → Confirmed",
+        "description": "Кто может: Receptionist.",
         "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
           {
             "name": "X-Actor",
             "in": "header",
@@ -5241,15 +5270,6 @@
               "type": "string"
             },
             "description": "кто именно выполняет команду (actor.id в модели)"
-          },
-          {
-            "name": "If-Match",
-            "in": "header",
-            "required": false,
-            "description": "ETag из GET: выполнить, только если агрегат не менялся",
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
@@ -5257,32 +5277,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AddPetRequest"
+                "$ref": "#/components/schemas/BookRequest"
               }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": "Owner после команды",
-            "headers": {
-              "ETag": {
-                "description": "версия агрегата",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OwnerView"
-                }
-              }
-            }
-          },
           "201": {
-            "description": "создан Pet",
+            "description": "создан Appointment",
             "headers": {
               "ETag": {
                 "description": "версия агрегата",
@@ -5299,7 +5301,322 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PetView"
+                  "$ref": "#/components/schemas/AppointmentView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "запрос не соответствует DTO или значение вне типа",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "команда не разрешена участнику",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "не найден связанный агрегат",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "агрегат с таким id уже есть",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "отказ по правилу модели",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "AppointmentClosed",
+                            "AppointmentNumberTaken",
+                            "ClinicSuspended",
+                            "NotClinicStaff",
+                            "NotClinicVet",
+                            "NotYourPet",
+                            "OwnerBlocked",
+                            "PetDeceased",
+                            "ReasonEmpty",
+                            "SlotTaken",
+                            "StartsInPast"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/appointments/walk-in": {
+      "post": {
+        "operationId": "walkIn",
+        "summary": "WalkIn: создаёт Appointment → CheckedIn",
+        "description": "Кто может: Receptionist.",
+        "parameters": [
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Admin",
+                "Owner",
+                "Receptionist",
+                "Vet",
+                "Nurse",
+                "Manager"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalkInRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "создан Appointment",
+            "headers": {
+              "ETag": {
+                "description": "версия агрегата",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppointmentView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "запрос не соответствует DTO или значение вне типа",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "команда не разрешена участнику",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "не найден связанный агрегат",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "агрегат с таким id уже есть",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "отказ по правилу модели",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "AppointmentClosed",
+                            "AppointmentNumberTaken",
+                            "ClinicSuspended",
+                            "NotClinicStaff",
+                            "NotClinicVet",
+                            "NotYourPet",
+                            "OwnerBlocked",
+                            "PetDeceased",
+                            "ReasonEmpty",
+                            "SlotTaken"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/appointments/{id}/confirm": {
+      "post": {
+        "operationId": "confirm",
+        "summary": "Confirm: Requested → Confirmed",
+        "description": "Кто может: Receptionist.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Admin",
+                "Owner",
+                "Receptionist",
+                "Vet",
+                "Nurse",
+                "Manager"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "ETag из GET: выполнить, только если агрегат не менялся",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Appointment после команды",
+            "headers": {
+              "ETag": {
+                "description": "версия агрегата",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppointmentView"
                 }
               }
             }
@@ -5377,12 +5694,666 @@
                       "properties": {
                         "error": {
                           "enum": [
-                            "BreedOfOtherSpecies",
-                            "ChipTaken",
+                            "AlreadyCheckedIn",
+                            "AlreadyConfirmed",
+                            "AppointmentClosed",
+                            "AppointmentNumberTaken",
+                            "NotClinicStaff",
+                            "SlotTaken"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/appointments/{id}/cancel": {
+      "post": {
+        "operationId": "cancel",
+        "summary": "Cancel: Requested, Confirmed → Cancelled",
+        "description": "Кто может: Owner, Receptionist.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Admin",
+                "Owner",
+                "Receptionist",
+                "Vet",
+                "Nurse",
+                "Manager"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "ETag из GET: выполнить, только если агрегат не менялся",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Appointment после команды",
+            "headers": {
+              "ETag": {
+                "description": "версия агрегата",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppointmentView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "запрос не соответствует DTO или значение вне типа",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "команда не разрешена участнику",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "не найден",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "изменён одновременно другим запросом",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "If-Match не совпал с версией",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "отказ по правилу модели",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "AlreadyCheckedIn",
+                            "AppointmentClosed",
+                            "AppointmentNumberTaken",
+                            "CancelTooLate",
+                            "NotClinicStaff",
+                            "NotYourAppointment",
+                            "ReasonEmpty",
+                            "SlotTaken"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/appointments/{id}/check-in": {
+      "post": {
+        "operationId": "checkIn",
+        "summary": "CheckIn: Confirmed → CheckedIn",
+        "description": "Кто может: Receptionist.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Admin",
+                "Owner",
+                "Receptionist",
+                "Vet",
+                "Nurse",
+                "Manager"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "ETag из GET: выполнить, только если агрегат не менялся",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckInRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Appointment после команды",
+            "headers": {
+              "ETag": {
+                "description": "версия агрегата",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppointmentView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "запрос не соответствует DTO или значение вне типа",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "команда не разрешена участнику",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "не найден",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "изменён одновременно другим запросом",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "If-Match не совпал с версией",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "отказ по правилу модели",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "AlreadyCheckedIn",
+                            "AppointmentClosed",
+                            "AppointmentNumberTaken",
+                            "NotClinicStaff",
+                            "NotConfirmed",
+                            "SlotTaken"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/appointments/{id}/reschedule": {
+      "post": {
+        "operationId": "reschedule",
+        "summary": "Reschedule: Requested, Confirmed → статус не меняется",
+        "description": "Кто может: Receptionist.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Admin",
+                "Owner",
+                "Receptionist",
+                "Vet",
+                "Nurse",
+                "Manager"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "ETag из GET: выполнить, только если агрегат не менялся",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RescheduleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Appointment после команды",
+            "headers": {
+              "ETag": {
+                "description": "версия агрегата",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppointmentView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "запрос не соответствует DTO или значение вне типа",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "команда не разрешена участнику",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "не найден",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "изменён одновременно другим запросом",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "If-Match не совпал с версией",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "отказ по правилу модели",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "AlreadyCheckedIn",
+                            "AppointmentClosed",
+                            "AppointmentNumberTaken",
+                            "NotClinicStaff",
+                            "NotClinicVet",
+                            "SlotTaken",
+                            "StartsInPast"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clinics": {
+      "post": {
+        "operationId": "openClinic",
+        "summary": "OpenClinic: создаёт Clinic → Open",
+        "description": "Кто может: Admin.",
+        "parameters": [
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Admin",
+                "Owner",
+                "Receptionist",
+                "Vet",
+                "Nurse",
+                "Manager"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenClinicRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "создан Clinic",
+            "headers": {
+              "ETag": {
+                "description": "версия агрегата",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "запрос не соответствует DTO или значение вне типа",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "команда не разрешена участнику",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "не найден связанный агрегат",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "агрегат с таким id уже есть",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "отказ по правилу модели",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "ClinicCodeInvalid",
                             "NameEmpty",
-                            "NotYourRecord",
-                            "OwnerBlocked",
-                            "PhoneTaken"
+                            "PhoneInvalid"
                           ]
                         }
                       }
@@ -5395,11 +6366,11 @@
         }
       }
     },
-    "/owners/{id}/block": {
+    "/clinics/{id}/update-info": {
       "post": {
-        "operationId": "block",
-        "summary": "Block: Active → Blocked",
-        "description": "Кто может: Manager.",
+        "operationId": "updateInfo",
+        "summary": "UpdateInfo: Open, Suspended → статус не меняется",
+        "description": "Кто может: Admin, Manager.",
         "parameters": [
           {
             "name": "id",
@@ -5449,14 +6420,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BlockRequest"
+                "$ref": "#/components/schemas/UpdateInfoRequest"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Owner после команды",
+            "description": "Clinic после команды",
             "headers": {
               "ETag": {
                 "description": "версия агрегата",
@@ -5468,7 +6439,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OwnerView"
+                  "$ref": "#/components/schemas/ClinicView"
                 }
               }
             }
@@ -5546,9 +6517,8 @@
                       "properties": {
                         "error": {
                           "enum": [
-                            "OwnerBlocked",
-                            "PhoneTaken",
-                            "ReasonEmpty"
+                            "NameEmpty",
+                            "PhoneInvalid"
                           ]
                         }
                       }
@@ -5561,11 +6531,11 @@
         }
       }
     },
-    "/owners/{id}/unblock": {
+    "/clinics/{id}/assign-staff": {
       "post": {
-        "operationId": "unblock",
-        "summary": "Unblock: Blocked → Active",
-        "description": "Кто может: Manager.",
+        "operationId": "assignStaff",
+        "summary": "AssignStaff: Open, Suspended → статус не меняется",
+        "description": "Кто может: Admin, Manager.",
         "parameters": [
           {
             "name": "id",
@@ -5615,14 +6585,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UnblockRequest"
+                "$ref": "#/components/schemas/AssignStaffRequest"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Owner после команды",
+            "description": "Clinic после команды",
             "headers": {
               "ETag": {
                 "description": "версия агрегата",
@@ -5634,7 +6604,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OwnerView"
+                  "$ref": "#/components/schemas/ClinicView"
                 }
               }
             }
@@ -5712,8 +6682,501 @@
                       "properties": {
                         "error": {
                           "enum": [
-                            "OwnerNotBlocked",
-                            "PhoneTaken"
+                            "AlreadyOnStaff",
+                            "StaffNotActive"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clinics/{id}/unassign-staff": {
+      "post": {
+        "operationId": "unassignStaff",
+        "summary": "UnassignStaff: Open, Suspended → статус не меняется",
+        "description": "Кто может: Admin, Manager.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Admin",
+                "Owner",
+                "Receptionist",
+                "Vet",
+                "Nurse",
+                "Manager"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "ETag из GET: выполнить, только если агрегат не менялся",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnassignStaffRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Clinic после команды",
+            "headers": {
+              "ETag": {
+                "description": "версия агрегата",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "запрос не соответствует DTO или значение вне типа",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "команда не разрешена участнику",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "не найден",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "изменён одновременно другим запросом",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "If-Match не совпал с версией",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "отказ по правилу модели",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "NotOnStaff"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clinics/{id}/suspend": {
+      "post": {
+        "operationId": "suspend",
+        "summary": "Suspend: Open → Suspended",
+        "description": "Кто может: Admin, Manager.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Admin",
+                "Owner",
+                "Receptionist",
+                "Vet",
+                "Nurse",
+                "Manager"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "ETag из GET: выполнить, только если агрегат не менялся",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Clinic после команды",
+            "headers": {
+              "ETag": {
+                "description": "версия агрегата",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "запрос не соответствует DTO или значение вне типа",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "команда не разрешена участнику",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "не найден",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "изменён одновременно другим запросом",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "If-Match не совпал с версией",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "отказ по правилу модели",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "ClinicSuspended",
+                            "HasFutureAppointments"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clinics/{id}/resume": {
+      "post": {
+        "operationId": "resume",
+        "summary": "Resume: Suspended → Open",
+        "description": "Кто может: Admin, Manager.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Admin",
+                "Owner",
+                "Receptionist",
+                "Vet",
+                "Nurse",
+                "Manager"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "ETag из GET: выполнить, только если агрегат не менялся",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Clinic после команды",
+            "headers": {
+              "ETag": {
+                "description": "версия агрегата",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "запрос не соответствует DTO или значение вне типа",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "команда не разрешена участнику",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "не найден",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "изменён одновременно другим запросом",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "If-Match не совпал с версией",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "отказ по правилу модели",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "ClinicNotSuspended"
                           ]
                         }
                       }
@@ -6030,10 +7493,150 @@
           }
         }
       }
+    },
+    "/notifications": {
+      "get": {
+        "operationId": "listNotifications",
+        "summary": "Уведомления участника запроса после курсора",
+        "description": "Кто может: Admin, Owner, Receptionist, Vet, Nurse, Manager — только свои (получатель — участник запроса). По возрастанию курсора; снятое уведомление приходит снова — с withdrawn и новым курсором.",
+        "x-notifications": true,
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "курсор из прошлого ответа (cursor); нет — с начала"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 500
+            },
+            "description": "не больше 500; нет или 0 — 100"
+          },
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Admin",
+                "Owner",
+                "Receptionist",
+                "Vet",
+                "Nurse",
+                "Manager"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "уведомления по возрастанию курсора",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "параметр не соответствует типу или неизвестен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "участник без идентификатора",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AppointmentSlotView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "number",
+          "startsAt",
+          "status",
+          "petName",
+          "vetName",
+          "ownerPhone"
+        ],
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Requested",
+              "Confirmed",
+              "CheckedIn",
+              "Completed",
+              "Cancelled",
+              "NoShow"
+            ]
+          },
+          "petName": {
+            "type": "string"
+          },
+          "vetName": {
+            "type": "string"
+          },
+          "ownerPhone": {
+            "type": "string"
+          }
+        }
+      },
       "BreedView": {
         "type": "object",
         "additionalProperties": false,
@@ -6237,19 +7840,16 @@
           }
         }
       },
-      "ClinicView": {
+      "OwnerView": {
         "type": "object",
         "additionalProperties": false,
         "required": [
           "id",
           "status",
           "name",
-          "address",
           "phone",
-          "vetIds",
-          "nurseIds",
-          "receptionistIds",
-          "managerIds",
+          "email",
+          "blockReason",
           "allowed"
         ],
         "properties": {
@@ -6259,46 +7859,27 @@
           "status": {
             "type": "string",
             "enum": [
-              "Open",
-              "Suspended"
+              "Active",
+              "Blocked"
             ]
           },
           "name": {
             "type": "string"
           },
-          "address": {
-            "type": "string"
-          },
           "phone": {
             "type": "string"
           },
-          "vetIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "description": "ID: Staff"
-            }
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
-          "nurseIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "description": "ID: Staff"
-            }
-          },
-          "receptionistIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "description": "ID: Staff"
-            }
-          },
-          "managerIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "description": "ID: Staff"
-            }
+          "blockReason": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "allowed": {
             "type": "array",
@@ -6307,11 +7888,10 @@
             "items": {
               "type": "string",
               "enum": [
-                "UpdateInfo",
-                "AssignStaff",
-                "UnassignStaff",
-                "Suspend",
-                "Resume"
+                "UpdateContacts",
+                "AddPet",
+                "Block",
+                "Unblock"
               ]
             },
             "description": "команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)"
@@ -6441,16 +8021,22 @@
           }
         }
       },
-      "OwnerView": {
+      "AppointmentView": {
         "type": "object",
         "additionalProperties": false,
         "required": [
           "id",
           "status",
-          "name",
-          "phone",
-          "email",
-          "blockReason",
+          "number",
+          "clinicId",
+          "petId",
+          "ownerId",
+          "vetId",
+          "startsAt",
+          "reason",
+          "checkedInAt",
+          "remindedAt",
+          "cancelReason",
           "allowed"
         ],
         "properties": {
@@ -6460,23 +8046,55 @@
           "status": {
             "type": "string",
             "enum": [
-              "Active",
-              "Blocked"
+              "Requested",
+              "Confirmed",
+              "CheckedIn",
+              "Completed",
+              "Cancelled",
+              "NoShow"
             ]
           },
-          "name": {
+          "number": {
             "type": "string"
           },
-          "phone": {
+          "clinicId": {
+            "type": "string",
+            "description": "ID: Clinic"
+          },
+          "petId": {
+            "type": "string",
+            "description": "ID: Pet"
+          },
+          "ownerId": {
+            "type": "string",
+            "description": "ID: Owner"
+          },
+          "vetId": {
+            "type": "string",
+            "description": "ID: Staff"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
             "type": "string"
           },
-          "email": {
+          "checkedInAt": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "format": "date-time"
           },
-          "blockReason": {
+          "remindedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "cancelReason": {
             "type": [
               "string",
               "null"
@@ -6489,10 +8107,91 @@
             "items": {
               "type": "string",
               "enum": [
-                "UpdateContacts",
-                "AddPet",
-                "Block",
-                "Unblock"
+                "Confirm",
+                "Cancel",
+                "CheckIn",
+                "Reschedule"
+              ]
+            },
+            "description": "команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)"
+          }
+        }
+      },
+      "ClinicView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status",
+          "name",
+          "address",
+          "phone",
+          "vetIds",
+          "nurseIds",
+          "receptionistIds",
+          "managerIds",
+          "allowed"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Open",
+              "Suspended"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "vetIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "ID: Staff"
+            }
+          },
+          "nurseIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "ID: Staff"
+            }
+          },
+          "receptionistIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "ID: Staff"
+            }
+          },
+          "managerIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "ID: Staff"
+            }
+          },
+          "allowed": {
+            "type": "array",
+            "readOnly": true,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "UpdateInfo",
+                "AssignStaff",
+                "UnassignStaff",
+                "Suspend",
+                "Resume"
               ]
             },
             "description": "команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)"
@@ -6831,190 +8530,6 @@
         "required": [],
         "properties": {}
       },
-      "OpenClinicRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "code",
-          "name",
-          "address",
-          "phone"
-        ],
-        "properties": {
-          "code": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_]*$"
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "description": "сервер нормализует: убирает пробелы по краям"
-          },
-          "address": {
-            "type": "string",
-            "description": "сервер нормализует: убирает пробелы по краям"
-          },
-          "phone": {
-            "type": "string",
-            "pattern": "^\\+7[0-9]{10}$"
-          }
-        }
-      },
-      "UpdateInfoRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "name",
-          "address",
-          "phone"
-        ],
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "description": "сервер нормализует: убирает пробелы по краям"
-          },
-          "address": {
-            "type": "string",
-            "description": "сервер нормализует: убирает пробелы по краям"
-          },
-          "phone": {
-            "type": "string",
-            "pattern": "^\\+7[0-9]{10}$"
-          }
-        }
-      },
-      "AssignStaffRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "staffId"
-        ],
-        "properties": {
-          "staffId": {
-            "type": "string",
-            "description": "ID: Staff"
-          }
-        }
-      },
-      "UnassignStaffRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "staffId"
-        ],
-        "properties": {
-          "staffId": {
-            "type": "string"
-          }
-        }
-      },
-      "SuspendRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [],
-        "properties": {}
-      },
-      "ResumeRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [],
-        "properties": {}
-      },
-      "UpdatePetRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "name"
-        ],
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "description": "сервер нормализует: убирает пробелы по краям"
-          },
-          "birthDate": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
-          },
-          "color": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "сервер нормализует: убирает пробелы по краям"
-          },
-          "specialMarks": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "сервер нормализует: убирает пробелы по краям"
-          }
-        }
-      },
-      "SetChipRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "chipNumber"
-        ],
-        "properties": {
-          "chipNumber": {
-            "type": "string",
-            "pattern": "^[0-9]{15}$"
-          }
-        }
-      },
-      "AddAllergyRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "allergy"
-        ],
-        "properties": {
-          "allergy": {
-            "type": "string",
-            "minLength": 1,
-            "description": "сервер нормализует: убирает пробелы по краям"
-          }
-        }
-      },
-      "RemoveAllergyRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "allergy"
-        ],
-        "properties": {
-          "allergy": {
-            "type": "string",
-            "description": "сервер нормализует: убирает пробелы по краям"
-          }
-        }
-      },
-      "UpdateExtraRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "extra"
-        ],
-        "properties": {
-          "extra": {
-            "type": "object",
-            "additionalProperties": true
-          }
-        }
-      },
-      "MarkDeceasedRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [],
-        "properties": {}
-      },
       "RegisterRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -7134,6 +8649,345 @@
         "required": [],
         "properties": {}
       },
+      "UpdatePetRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "сервер нормализует: убирает пробелы по краям"
+          },
+          "birthDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "сервер нормализует: убирает пробелы по краям"
+          },
+          "specialMarks": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "сервер нормализует: убирает пробелы по краям"
+          }
+        }
+      },
+      "SetChipRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "chipNumber"
+        ],
+        "properties": {
+          "chipNumber": {
+            "type": "string",
+            "pattern": "^[0-9]{15}$"
+          }
+        }
+      },
+      "AddAllergyRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "allergy"
+        ],
+        "properties": {
+          "allergy": {
+            "type": "string",
+            "minLength": 1,
+            "description": "сервер нормализует: убирает пробелы по краям"
+          }
+        }
+      },
+      "RemoveAllergyRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "allergy"
+        ],
+        "properties": {
+          "allergy": {
+            "type": "string",
+            "description": "сервер нормализует: убирает пробелы по краям"
+          }
+        }
+      },
+      "UpdateExtraRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "extra"
+        ],
+        "properties": {
+          "extra": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "MarkDeceasedRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {}
+      },
+      "RequestRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "clinicId",
+          "petId",
+          "ownerId",
+          "vetId",
+          "startsAt",
+          "reason"
+        ],
+        "properties": {
+          "clinicId": {
+            "type": "string",
+            "description": "ID: Clinic"
+          },
+          "petId": {
+            "type": "string",
+            "description": "ID: Pet"
+          },
+          "ownerId": {
+            "type": "string",
+            "description": "ID: Owner"
+          },
+          "vetId": {
+            "type": "string",
+            "description": "ID: Staff"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "description": "сервер нормализует: убирает пробелы по краям"
+          }
+        }
+      },
+      "BookRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "clinicId",
+          "petId",
+          "ownerId",
+          "vetId",
+          "startsAt",
+          "reason"
+        ],
+        "properties": {
+          "clinicId": {
+            "type": "string",
+            "description": "ID: Clinic"
+          },
+          "petId": {
+            "type": "string",
+            "description": "ID: Pet"
+          },
+          "ownerId": {
+            "type": "string",
+            "description": "ID: Owner"
+          },
+          "vetId": {
+            "type": "string",
+            "description": "ID: Staff"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "description": "сервер нормализует: убирает пробелы по краям"
+          }
+        }
+      },
+      "WalkInRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "clinicId",
+          "petId",
+          "ownerId",
+          "vetId",
+          "reason"
+        ],
+        "properties": {
+          "clinicId": {
+            "type": "string",
+            "description": "ID: Clinic"
+          },
+          "petId": {
+            "type": "string",
+            "description": "ID: Pet"
+          },
+          "ownerId": {
+            "type": "string",
+            "description": "ID: Owner"
+          },
+          "vetId": {
+            "type": "string",
+            "description": "ID: Staff"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "description": "сервер нормализует: убирает пробелы по краям"
+          }
+        }
+      },
+      "ConfirmRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {}
+      },
+      "CancelRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "description": "сервер нормализует: убирает пробелы по краям"
+          }
+        }
+      },
+      "CheckInRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {}
+      },
+      "RescheduleRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "startsAt",
+          "vetId"
+        ],
+        "properties": {
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "vetId": {
+            "type": "string"
+          }
+        }
+      },
+      "OpenClinicRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "name",
+          "address",
+          "phone"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "сервер нормализует: убирает пробелы по краям"
+          },
+          "address": {
+            "type": "string",
+            "description": "сервер нормализует: убирает пробелы по краям"
+          },
+          "phone": {
+            "type": "string",
+            "pattern": "^\\+7[0-9]{10}$"
+          }
+        }
+      },
+      "UpdateInfoRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "address",
+          "phone"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "сервер нормализует: убирает пробелы по краям"
+          },
+          "address": {
+            "type": "string",
+            "description": "сервер нормализует: убирает пробелы по краям"
+          },
+          "phone": {
+            "type": "string",
+            "pattern": "^\\+7[0-9]{10}$"
+          }
+        }
+      },
+      "AssignStaffRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "staffId"
+        ],
+        "properties": {
+          "staffId": {
+            "type": "string",
+            "description": "ID: Staff"
+          }
+        }
+      },
+      "UnassignStaffRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "staffId"
+        ],
+        "properties": {
+          "staffId": {
+            "type": "string"
+          }
+        }
+      },
+      "SuspendRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {}
+      },
+      "ResumeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {}
+      },
       "UpdateDictSpeciesRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -7246,7 +9100,7 @@
           }
         }
       },
-      "ClinicList": {
+      "OwnerList": {
         "type": "object",
         "required": [
           "items"
@@ -7255,7 +9109,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ClinicView"
+              "$ref": "#/components/schemas/OwnerView"
             }
           }
         }
@@ -7274,7 +9128,7 @@
           }
         }
       },
-      "OwnerList": {
+      "AppointmentList": {
         "type": "object",
         "required": [
           "items"
@@ -7283,7 +9137,35 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/OwnerView"
+              "$ref": "#/components/schemas/AppointmentView"
+            }
+          }
+        }
+      },
+      "AppointmentSlotList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppointmentSlotView"
+            }
+          }
+        }
+      },
+      "ClinicList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClinicView"
             }
           }
         }
@@ -7299,6 +9181,75 @@
             "items": {
               "$ref": "#/components/schemas/DictSpeciesView"
             }
+          }
+        }
+      },
+      "NotificationView": {
+        "type": "object",
+        "required": [
+          "id",
+          "seq",
+          "event",
+          "text",
+          "link",
+          "key",
+          "withdrawn",
+          "at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "постоянный номер уведомления"
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "курсор: растёт при записи и при снятии"
+          },
+          "event": {
+            "type": "string",
+            "description": "событие модели"
+          },
+          "text": {
+            "type": "string",
+            "description": "текст"
+          },
+          "link": {
+            "type": "string",
+            "description": "куда ведёт (может быть пустым)"
+          },
+          "key": {
+            "type": "string",
+            "description": "ключ для снятия (может быть пустым)"
+          },
+          "withdrawn": {
+            "type": "boolean",
+            "description": "снято: убрать у получателя"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "NotificationList": {
+        "type": "object",
+        "required": [
+          "items",
+          "cursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationView"
+            }
+          },
+          "cursor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "значение after для следующего запроса"
           }
         }
       }

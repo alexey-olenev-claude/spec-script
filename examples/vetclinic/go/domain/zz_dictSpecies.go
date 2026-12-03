@@ -62,6 +62,9 @@ func (s *Service) UpdateDictSpecies(ctx context.Context, actor Actor, id string,
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -147,6 +150,9 @@ func (s *Service) SetDictSpeciesActive(ctx context.Context, actor Actor, id stri
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {

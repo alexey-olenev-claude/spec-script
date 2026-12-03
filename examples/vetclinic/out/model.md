@@ -29,13 +29,14 @@
    - [3.4. Команды](#staff-commands): [Принять на работу](#hire) · [Сменить должность](#changeposition) · [Уволить](#dismiss)
    - [3.5. Представления](#staff-views): [Сотрудники по должности](#staffbyposition)
    - [3.6. Инварианты](#staff-invariants)
-- [4. Филиал](#clinic) — Филиал сети: адрес, телефон и персонал по ролям. Код филиала задаёт администратор сети: msk_center.
-   - [4.1. Поля](#clinic-fields)
-   - [4.2. Правила](#clinic-rules)
-   - [4.3. Статусы](#clinic-states)
-   - [4.4. Что можно в каждом статусе](#clinic-matrix)
-   - [4.5. Команды](#clinic-commands): [Открыть филиал](#openclinic) · [Изменить сведения](#updateinfo) · [Включить в персонал](#assignstaff) · [Исключить из персонала](#unassignstaff) · [Временно закрыть](#suspend) · [Открыть снова](#resume)
-   - [4.6. Представления](#clinic-views): [Работающие филиалы](#openclinics) · [Филиалы сотрудника](#clinicsofstaff)
+- [4. Владелец](#owner) — Владелец питомцев: контакты для записи и напоминаний. Владелец видит и меняет только свою запись.
+   - [4.1. Поля](#owner-fields)
+   - [4.2. Правила](#owner-rules)
+   - [4.3. Статусы](#owner-states)
+   - [4.4. Что можно в каждом статусе](#owner-matrix)
+   - [4.5. Команды](#owner-commands): [Зарегистрировать владельца](#register) · [Изменить контакты](#updatecontacts) · [Завести питомца](#addpet) · [Заблокировать](#block) · [Разблокировать](#unblock)
+   - [4.6. Представления](#owner-views): [Владелец по телефону](#ownerbyphone)
+   - [4.7. Инварианты](#owner-invariants)
 - [5. Питомец](#pet) — Питомец владельца: вид, порода, чип, аллергии. Владелец видит только своих питомцев.
    - [5.1. Поля](#pet-fields)
    - [5.2. Правила](#pet-rules)
@@ -44,23 +45,31 @@
    - [5.5. Команды](#pet-commands): [Изменить сведения](#updatepet) · [Записать чип](#setchip) · [Добавить аллергию](#addallergy) · [Убрать аллергию](#removeallergy) · [Изменить дополнительные сведения](#updateextra) · [Отметить смерть](#markdeceased)
    - [5.6. Представления](#pet-views): [Питомцы владельца](#petsofowner) · [Питомец по чипу](#petbychip)
    - [5.7. Инварианты](#pet-invariants)
-- [6. Владелец](#owner) — Владелец питомцев: контакты для записи и напоминаний. Владелец видит и меняет только свою запись.
-   - [6.1. Поля](#owner-fields)
-   - [6.2. Правила](#owner-rules)
-   - [6.3. Статусы](#owner-states)
-   - [6.4. Что можно в каждом статусе](#owner-matrix)
-   - [6.5. Команды](#owner-commands): [Зарегистрировать владельца](#register) · [Изменить контакты](#updatecontacts) · [Завести питомца](#addpet) · [Заблокировать](#block) · [Разблокировать](#unblock)
-   - [6.6. Представления](#owner-views): [Владелец по телефону](#ownerbyphone)
-   - [6.7. Инварианты](#owner-invariants)
-- [7. Вид животного](#dictspecies) — Свойства вида животного.
-   - [7.1. Поля](#dictspecies-fields)
-   - [7.2. Статусы](#dictspecies-states)
-   - [7.3. Что можно в каждом статусе](#dictspecies-matrix)
-   - [7.4. Команды](#dictspecies-commands): [UpdateDictSpecies](#updatedictspecies) · [SetDictSpeciesActive](#setdictspeciesactive)
-   - [7.5. Представления](#dictspecies-views): [DictSpeciesList](#dictspecieslist)
-- [8. События](#события): [Сотрудник уволен](#staffdismissed) · [Сотрудник принят](#staffhired) · [Владелец зарегистрирован](#ownerregistered) · [Питомец умер](#petdied) · [Питомец заведён](#petregistered)
-- [9. Ошибки](#ошибки)
-- [10. Перечисления](#перечисления): [BreedStatus](#breedstatus) · [Вид животного](#species) · [PriceItemStatus](#priceitemstatus) · [Статус сотрудника](#staffstatus) · [Должность](#position) · [Статус филиала](#clinicstatus) · [Статус питомца](#petstatus) · [Пол](#petsex) · [Статус владельца](#ownerstatus) · [DictSpeciesStatus](#dictspeciesstatus)
+- [6. Запись на приём](#appointment) — Запись питомца на приём к врачу филиала. Номер — «ПР-год-номер». У врача на одно время — одна действующая запись. Владелец видит свои записи, персонал — записи своего филиала.
+   - [6.1. Поля](#appointment-fields)
+   - [6.2. Правила](#appointment-rules)
+   - [6.3. Статусы](#appointment-states)
+   - [6.4. Что можно в каждом статусе](#appointment-matrix)
+   - [6.5. Команды](#appointment-commands): [Записаться](#request) · [Записать](#book) · [Принять без записи](#walkin) · [Подтвердить](#confirm) · [Отменить](#cancel) · [Отметить приход](#checkin) · [Перенести](#reschedule) · [Напомнить](#remind) · [Отметить неявку](#marknoshow) · [Отменить: питомец умер](#cancelfordeceased)
+   - [6.6. Представления](#appointment-views): [Мои записи](#appointmentsofowner) · [Расписание филиала на день](#clinicday) · [Пора напомнить](#duereminders) · [Кандидаты в неявку](#noshowcandidates)
+   - [6.7. Инварианты](#appointment-invariants)
+- [7. Филиал](#clinic) — Филиал сети: адрес, телефон и персонал по ролям. Код филиала задаёт администратор сети: msk_center.
+   - [7.1. Поля](#clinic-fields)
+   - [7.2. Правила](#clinic-rules)
+   - [7.3. Статусы](#clinic-states)
+   - [7.4. Что можно в каждом статусе](#clinic-matrix)
+   - [7.5. Команды](#clinic-commands): [Открыть филиал](#openclinic) · [Изменить сведения](#updateinfo) · [Включить в персонал](#assignstaff) · [Исключить из персонала](#unassignstaff) · [Временно закрыть](#suspend) · [Открыть снова](#resume)
+   - [7.6. Представления](#clinic-views): [Работающие филиалы](#openclinics) · [Филиалы сотрудника](#clinicsofstaff)
+- [8. Вид животного](#dictspecies) — Свойства вида животного.
+   - [8.1. Поля](#dictspecies-fields)
+   - [8.2. Статусы](#dictspecies-states)
+   - [8.3. Что можно в каждом статусе](#dictspecies-matrix)
+   - [8.4. Команды](#dictspecies-commands): [UpdateDictSpecies](#updatedictspecies) · [SetDictSpeciesActive](#setdictspeciesactive)
+   - [8.5. Представления](#dictspecies-views): [DictSpeciesList](#dictspecieslist)
+- [9. События](#события): [Сотрудник уволен](#staffdismissed) · [Сотрудник принят](#staffhired) · [Владелец зарегистрирован](#ownerregistered) · [Питомец заведён](#petregistered) · [Питомец умер](#petdied) · [Запись подтверждена](#appointmentconfirmed) · [Запись отменена](#appointmentcancelled) · [Питомец пришёл](#appointmentcheckedin) · [Напоминание о приёме](#appointmentreminder) · [Питомец не пришёл](#appointmentmissed) · [Заявка на приём](#appointmentrequested)
+- [10. Уведомления](#уведомления)
+- [11. Ошибки](#ошибки)
+- [12. Перечисления](#перечисления): [BreedStatus](#breedstatus) · [Вид животного](#species) · [PriceItemStatus](#priceitemstatus) · [Статус сотрудника](#staffstatus) · [Должность](#position) · [Статус владельца](#ownerstatus) · [Статус питомца](#petstatus) · [Пол](#petsex) · [Статус записи](#appointmentstatus) · [Статус филиала](#clinicstatus) · [DictSpeciesStatus](#dictspeciesstatus)
 
 <a id="breed"></a>
 
@@ -438,34 +447,33 @@ stateDiagram-v2
 
 [↑ к содержанию](#содержание)
 
-<a id="clinic"></a>
+<a id="owner"></a>
 
-## 4. Филиал · `Clinic`
+## 4. Владелец · `Owner`
 
-Филиал сети: адрес, телефон и персонал по ролям. Код филиала задаёт администратор сети: msk_center.
+Владелец питомцев: контакты для записи и напоминаний. Владелец видит и меняет только свою запись.
 
-Статус — `статус`: начальный «работает».
+Статус — `статус`: начальный «активен».
 
-**Кто видит по id:** администратор сети, владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом (правила чтения нет).
+**Кто видит по id:** владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом; условие: [своя запись владельца](#rule-owner-ownrecord). Если условие не выполнено — агрегат как будто не существует (404).
 
 **Записи не удаляются** (@noDelete): удаление запрещено и в базе.
 
-<a id="clinic-fields"></a>
+**Связанные (только чтение):** `pets` — питомец, у которых `владелец` = id.
+
+<a id="owner-fields"></a>
 
 ### 4.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
-| код филиала | `id` | строка |  |
-| название | `name` | строка |  |
-| адрес | `address` | строка |  |
-| телефон | `phone` | строка |  |
-| врачи | `vetIds` | список: ссылка: сотрудник |  |
-| медсёстры | `nurseIds` | список: ссылка: сотрудник |  |
-| администраторы регистратуры | `receptionistIds` | список: ссылка: сотрудник |  |
-| управляющие | `managerIds` | список: ссылка: сотрудник |  |
+| номер владельца | `id` | строка |  |
+| ФИО | `name` | строка |  |
+| телефон | `phone` | строка, **уникально** (иначе [PhoneTaken](#phonetaken)) | Телефон — по нему владельца находят в регистратуре; у двух владельцев одного номера не бывает. |
+| email | `email` | строка, необязательное |  |
+| причина блокировки | `blockReason` | строка, необязательное |  |
 
-<a id="clinic-rules"></a>
+<a id="owner-rules"></a>
 
 ### 4.2. Правила
 
@@ -473,145 +481,145 @@ stateDiagram-v2
 
 | Правило | В коде | Условие |
 | --- | --- | --- |
-| <a id="rule-clinic-onstaff"></a>сотрудник в персонале филиала | `onStaff` | ((*staffId* ∈ `врачи` **или** *staffId* ∈ `медсёстры`) **или** *staffId* ∈ `администраторы регистратуры`) **или** *staffId* ∈ `управляющие` |
+| <a id="rule-owner-ownrecord"></a>своя запись владельца | `ownRecord` | **роль того, кто выполняет** ≠ «владелец питомца» **или** `номер владельца` = **тот, кто выполняет** |
 
-<a id="clinic-states"></a>
+<a id="owner-states"></a>
 
 ### 4.3. Статусы
 
 ```mermaid
 stateDiagram-v2
-  state "работает" as Open
-  state "временно закрыт" as Suspended
-  [*] --> Open
-  Open --> Suspended: Временно закрыть
-  Suspended --> Open: Открыть снова
+  state "активен" as Active
+  state "заблокирован" as Blocked
+  [*] --> Active
+  Active --> Blocked: Заблокировать
+  Blocked --> Active: Разблокировать
 ```
 
-Не меняют статус: [Изменить сведения](#updateinfo), [Включить в персонал](#assignstaff), [Исключить из персонала](#unassignstaff).
+Не меняют статус: [Изменить контакты](#updatecontacts), [Завести питомца](#addpet).
 
-<a id="clinic-matrix"></a>
+<a id="owner-matrix"></a>
 
 ### 4.4. Что можно в каждом статусе
 
-| Статус | [Изменить сведения](#updateinfo) | [Включить в персонал](#assignstaff) | [Исключить из персонала](#unassignstaff) | [Временно закрыть](#suspend) | [Открыть снова](#resume) |
-| --- | --- | --- | --- | --- | --- |
-| работает | ✓ | ✓ | ✓ | → временно закрыт | ✗ ClinicNotSuspended |
-| временно закрыт | ✓ | ✓ | ✓ | ✗ ClinicSuspended | → работает |
+| Статус | [Изменить контакты](#updatecontacts) | [Завести питомца](#addpet) | [Заблокировать](#block) | [Разблокировать](#unblock) |
+| --- | --- | --- | --- | --- |
+| активен | ✓ | ✓ | → заблокирован | ✗ OwnerNotBlocked |
+| заблокирован | ✓ | ✗ OwnerBlocked | ✗ OwnerBlocked | → активен |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
-**Создание** (статуса до команды нет): [Открыть филиал](#openclinic) → «работает».
+**Создание** (статуса до команды нет): [Зарегистрировать владельца](#register) → «активен».
 
-<a id="clinic-commands"></a>
+<a id="owner-commands"></a>
 
 ### 4.5. Команды
 
-<a id="openclinic"></a>
+<a id="register"></a>
 
-#### Открыть филиал · `OpenClinic`
+#### Зарегистрировать владельца · `Register`
 
-- **Кто:** администратор сети.
-- **Параметры:**
-   - *code* (строка): по образцу `^[a-z][a-z0-9_]*$` — иначе [ClinicCodeInvalid](#cliniccodeinvalid)
-   - *name* (строка; без пробелов по краям): не пусто — иначе [NameEmpty](#nameempty)
-   - *address* (строка; без пробелов по краям)
-   - *phone* (строка): по образцу `^\+7[0-9]{10}$` — иначе [PhoneInvalid](#phoneinvalid)
-- **Создаёт:** «Филиал»; id — *code*.
-- **Меняет:** `название` ← *name*; `адрес` ← *address*; `телефон` ← *phone*; `врачи` ← пусто; `медсёстры` ← пусто; `администраторы регистратуры` ← пусто; `управляющие` ← пусто.
-- **Примеры:** [Открыть филиал](scenarios.md#sc-clinic-open)
-- **Отказы:** [Телефон — в формате +7XXXXXXXXXX](scenarios.md#sc-clinic-open-phone) (PhoneInvalid)
+Зарегистрировать владельца: в регистратуре или при входе в приложение (система).
 
-<a id="updateinfo"></a>
-
-#### Изменить сведения · `UpdateInfo`
-
-- **Кто:** администратор сети, управляющий филиалом.
+- **Кто:** администратор регистратуры, система.
 - **Параметры:**
    - *name* (строка; без пробелов по краям): не пусто — иначе [NameEmpty](#nameempty)
-   - *address* (строка; без пробелов по краям)
    - *phone* (строка): по образцу `^\+7[0-9]{10}$` — иначе [PhoneInvalid](#phoneinvalid)
-- **Когда:** «работает», «временно закрыт» — статус не меняется.
-- **Меняет:** `название` ← *name*; `адрес` ← *address*; `телефон` ← *phone*.
-- **Примеры:** [Управляющий меняет сведения филиала](scenarios.md#sc-clinic-update)
+   - *email* (строка, необязательное; без пробелов по краям, латиница — строчными): по образцу `^[^@ ]+@[^@ .]+[.][^@ ]+$` — иначе [EmailInvalid](#emailinvalid)
+- **Создаёт:** «Владелец»; id — новый.
+- **Меняет:** `ФИО` ← *name*; `телефон` ← *phone*; `email` ← *email*.
+- **События:** [Владелец зарегистрирован](#ownerregistered).
+- **Примеры:** [Зарегистрировать владельца](scenarios.md#sc-owner-register) · [Email — по желанию](scenarios.md#sc-owner-register-no-email)
+- **Отказы:** [Телефон уже у другого владельца](scenarios.md#sc-owner-register-phone-taken) (PhoneTaken) · [Email — с @ и доменом](scenarios.md#sc-owner-register-email) (EmailInvalid)
 
-<a id="assignstaff"></a>
+<a id="updatecontacts"></a>
 
-#### Включить в персонал · `AssignStaff`
+#### Изменить контакты · `UpdateContacts`
 
-Включить сотрудника в персонал: список — по его должности.
-
-- **Кто:** администратор сети, управляющий филиалом.
-- **Параметры:** *staffId* (ссылка: сотрудник).
-- **Когда:** «работает», «временно закрыт» — статус не меняется.
+- **Кто:** владелец питомца, администратор регистратуры.
+- **Параметры:**
+   - *name* (строка; без пробелов по краям): не пусто — иначе [NameEmpty](#nameempty)
+   - *phone* (строка): по образцу `^\+7[0-9]{10}$` — иначе [PhoneInvalid](#phoneinvalid)
+   - *email* (строка, необязательное; без пробелов по краям, латиница — строчными): по образцу `^[^@ ]+@[^@ .]+[.][^@ ]+$` — иначе [EmailInvalid](#emailinvalid)
+- **Когда:** «активен», «заблокирован» — статус не меняется.
 - **Проверки:**
-   1. `staffId.статус` = «работает» — иначе [StaffNotActive](#staffnotactive) *(только при вызове: кнопка может показаться, а команда — отказать)*
-   2. не [сотрудник в персонале филиала](#rule-clinic-onstaff) — иначе [AlreadyOnStaff](#alreadyonstaff) *(только при вызове: кнопка может показаться, а команда — отказать)*
-- **Меняет:** `врачи` ← если `staffId.должность` = «врач», то `врачи` + {*staffId*}, иначе `врачи`; `медсёстры` ← если `staffId.должность` = «медсестра», то `медсёстры` + {*staffId*}, иначе `медсёстры`; `администраторы регистратуры` ← если `staffId.должность` = «администратор регистратуры», то `администраторы регистратуры` + {*staffId*}, иначе `администраторы регистратуры`; `управляющие` ← если `staffId.должность` = «управляющий», то `управляющие` + {*staffId*}, иначе `управляющие`.
-- **Примеры:** [Врач попадает в список врачей филиала](scenarios.md#sc-clinic-assign-vet) · [Управляющий — в список управляющих](scenarios.md#sc-clinic-assign-manager)
-- **Отказы:** [Уволенного в персонал не включить](scenarios.md#sc-clinic-assign-dismissed) (StaffNotActive) · [Сотрудник уже в персонале](scenarios.md#sc-clinic-assign-twice) (AlreadyOnStaff) · [Нет такого сотрудника](scenarios.md#sc-clinic-assign-unknown) (NotFound) · [Регистратура персонал не меняет](scenarios.md#sc-clinic-receptionist-cannot) (ActorNotAllowed)
+   1. [своя запись владельца](#rule-owner-ownrecord) — иначе [NotYourRecord](#notyourrecord)
+- **Меняет:** `ФИО` ← *name*; `телефон` ← *phone*; `email` ← *email*.
+- **Примеры:** [Владелец меняет свои контакты](scenarios.md#sc-owner-contacts-self)
+- **Отказы:** [Чужие контакты владелец не меняет](scenarios.md#sc-owner-contacts-other) (NotYourRecord)
 
-<a id="unassignstaff"></a>
+<a id="addpet"></a>
 
-#### Исключить из персонала · `UnassignStaff`
+#### Завести питомца · `AddPet`
 
-- **Кто:** администратор сети, управляющий филиалом.
-- **Параметры:** *staffId* (строка).
-- **Когда:** «работает», «временно закрыт» — статус не меняется.
+Завести питомца: порода — того же вида.
+
+- **Кто:** владелец питомца, администратор регистратуры.
+- **Параметры:**
+   - *name* (строка; без пробелов по краям): не пусто — иначе [NameEmpty](#nameempty)
+   - *species* ([Вид животного](#species))
+   - *breedCode* (ссылка: порода, необязательное)
+   - *birthDate* (дата, необязательное)
+   - *sex* ([Пол](#petsex))
+- **Когда:** «активен» — статус не меняется.
+- **Отказ по статусу:** «заблокирован» — [OwnerBlocked](#ownerblocked).
 - **Проверки:**
-   1. [сотрудник в персонале филиала](#rule-clinic-onstaff) — иначе [NotOnStaff](#notonstaff) *(только при вызове: кнопка может показаться, а команда — отказать)*
-- **Меняет:** `врачи` ← `врачи` без *staffId*; `медсёстры` ← `медсёстры` без *staffId*; `администраторы регистратуры` ← `администраторы регистратуры` без *staffId*; `управляющие` ← `управляющие` без *staffId*.
-- **Примеры:** [Исключить из персонала](scenarios.md#sc-clinic-unassign)
-- **Отказы:** [Исключить можно только того, кто в персонале](scenarios.md#sc-clinic-unassign-absent) (NotOnStaff)
+   1. [своя запись владельца](#rule-owner-ownrecord) — иначе [NotYourRecord](#notyourrecord)
+   2. *breedCode* не указан **или** `breedCode.вид животного` = *species* — иначе [BreedOfOtherSpecies](#breedofotherspecies) *(только при вызове: кнопка может показаться, а команда — отказать)*
+- **Меняет:** создаёт: питомец в статусе «жив» (ссылка `владелец`; `кличка` ← *name*, `вид` ← *species*, `порода` ← *breedCode*, `дата рождения` ← *birthDate*, `пол` ← *sex*).
+- **События:** [Питомец заведён](#petregistered) (о созданном).
+- **Примеры:** [Владелец заводит питомца](scenarios.md#sc-pet-add)
+- **Отказы:** [Порода — того же вида](scenarios.md#sc-pet-add-breed-species) (BreedOfOtherSpecies) · [Заблокированный владелец питомцев не заводит](scenarios.md#sc-pet-add-blocked) (OwnerBlocked) · [Владелец не заводит питомца другому](scenarios.md#sc-pet-add-other) (NotYourRecord)
 
-<a id="suspend"></a>
+<a id="block"></a>
 
-#### Временно закрыть · `Suspend`
+#### Заблокировать · `Block`
 
-- **Кто:** администратор сети, управляющий филиалом.
-- **Когда:** «работает» → «временно закрыт».
-- **Отказ по статусу:** «временно закрыт» — [ClinicSuspended](#clinicsuspended).
-- **Примеры:** [Временно закрыть филиал](scenarios.md#sc-clinic-suspend)
-- **Отказы:** [Закрытый не закрыть снова](scenarios.md#sc-clinic-suspend-twice) (ClinicSuspended)
+- **Кто:** управляющий филиалом.
+- **Параметры:**
+   - *reason* (строка; без пробелов по краям): не пусто — иначе [ReasonEmpty](#reasonempty)
+- **Когда:** «активен» → «заблокирован».
+- **Отказ по статусу:** «заблокирован» — [OwnerBlocked](#ownerblocked).
+- **Меняет:** `причина блокировки` ← *reason*.
+- **Примеры:** [Управляющий блокирует владельца](scenarios.md#sc-owner-block)
+- **Отказы:** [Заблокированного не заблокировать снова](scenarios.md#sc-owner-block-twice) (OwnerBlocked)
 
-<a id="resume"></a>
+<a id="unblock"></a>
 
-#### Открыть снова · `Resume`
+#### Разблокировать · `Unblock`
 
-- **Кто:** администратор сети, управляющий филиалом.
-- **Когда:** «временно закрыт» → «работает».
-- **Отказ по статусу:** «работает» — [ClinicNotSuspended](#clinicnotsuspended).
-- **Примеры:** [Открыть снова](scenarios.md#sc-clinic-resume)
-- **Отказы:** [Работающий не открыть снова](scenarios.md#sc-clinic-resume-open) (ClinicNotSuspended)
+- **Кто:** управляющий филиалом.
+- **Когда:** «заблокирован» → «активен».
+- **Отказ по статусу:** «активен» — [OwnerNotBlocked](#ownernotblocked).
+- **Меняет:** `причина блокировки` ← нет значения.
+- **Примеры:** [Разблокировать — причина снимается](scenarios.md#sc-owner-unblock)
+- **Отказы:** [Активного не разблокировать](scenarios.md#sc-owner-unblock-active) (OwnerNotBlocked)
 
-<a id="clinic-views"></a>
+<a id="owner-views"></a>
 
 ### 4.6. Представления
 
 Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
 
-<a id="openclinics"></a>
+<a id="ownerbyphone"></a>
 
-#### Работающие филиалы · `OpenClinics`
+#### Владелец по телефону · `OwnerByPhone`
 
-Работающие филиалы — для записи на приём.
+Найти владельца по телефону — в регистратуре.
 
-- **Кто:** владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом, администратор сети.
-- **Показывает:** филиал, где `статус` = «работает».
-- **Порядок:** `название`, `код филиала`.
-- **Примеры:** [Работающие филиалы — для записи](scenarios.md#sc-clinic-open-list)
+- **Кто:** администратор регистратуры, врач, медсестра, управляющий филиалом.
+- **Параметры:** *phone* (строка).
+- **Показывает:** владелец, где `телефон` = *phone*.
+- **Порядок:** `номер владельца`.
+- **Примеры:** [Регистратура находит владельца по телефону](scenarios.md#sc-owner-by-phone)
 
-<a id="clinicsofstaff"></a>
+<a id="owner-invariants"></a>
 
-#### Филиалы сотрудника · `ClinicsOfStaff`
+### 4.7. Инварианты
 
-Филиалы, где работает сотрудник.
-
-- **Кто:** администратор сети, управляющий филиалом.
-- **Параметры:** *staffId* (строка).
-- **Показывает:** филиал, где [сотрудник в персонале филиала](#rule-clinic-onstaff).
-- **Порядок:** `название`, `код филиала`.
-- **Примеры:** [Филиалы, где работает сотрудник](scenarios.md#sc-clinic-of-staff)
+| Всегда верно | В коде |
+| --- | --- |
+| (`статус` = «заблокирован») ⇔ (`причина блокировки` указан) | `owner-block-reason` |
 
 [↑ к содержанию](#содержание)
 
@@ -626,6 +634,8 @@ stateDiagram-v2
 **Кто видит по id:** владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом; условие: [свой питомец](#rule-pet-ownpet). Если условие не выполнено — агрегат как будто не существует (404).
 
 **Записи не удаляются** (@noDelete): удаление запрещено и в базе.
+
+**Связанные (только чтение):** `appointments` — запись на приём, у которых `питомец` = id.
 
 <a id="pet-fields"></a>
 
@@ -766,12 +776,14 @@ stateDiagram-v2
 
 #### Отметить смерть · `MarkDeceased`
 
+Отметить смерть: будущие записи питомца отменяются в той же транзакции.
+
 - **Кто:** врач, администратор регистратуры.
 - **Когда:** «жив» → «умер».
 - **Отказ по статусу:** «умер» — [PetDeceased](#petdeceased) (конечные).
-- **Меняет:** `дата смерти` ← date(now).
+- **Меняет:** `дата смерти` ← date(now); для каждого из `appointments`, где `запись на приём.статус` ∈ {«заявка», «подтверждена»}: [Отменить: питомец умер](#cancelfordeceased).
 - **События:** [Питомец умер](#petdied).
-- **Примеры:** [Врач отмечает смерть питомца](scenarios.md#sc-pet-died)
+- **Примеры:** [Смерть питомца отменяет его будущие записи](scenarios.md#sc-appt-pet-died) · [Запись, по которой питомец уже пришёл, при его смерти не отменяется](scenarios.md#sc-appt-pet-died-in-visit) · [Врач отмечает смерть питомца](scenarios.md#sc-pet-died)
 
 <a id="pet-views"></a>
 
@@ -816,33 +828,39 @@ stateDiagram-v2
 
 [↑ к содержанию](#содержание)
 
-<a id="owner"></a>
+<a id="appointment"></a>
 
-## 6. Владелец · `Owner`
+## 6. Запись на приём · `Appointment`
 
-Владелец питомцев: контакты для записи и напоминаний. Владелец видит и меняет только свою запись.
+Запись питомца на приём к врачу филиала. Номер — «ПР-год-номер». У врача на одно время — одна действующая запись. Владелец видит свои записи, персонал — записи своего филиала.
 
-Статус — `статус`: начальный «активен».
+Статус — `статус`: начальный «заявка», конечные «завершена», «отменена», «не пришёл».
 
-**Кто видит по id:** владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом; условие: [своя запись владельца](#rule-owner-ownrecord). Если условие не выполнено — агрегат как будто не существует (404).
+**Кто видит по id:** владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом, администратор сети; условие: [своя запись или персонал филиала](#rule-appointment-cansee). Если условие не выполнено — агрегат как будто не существует (404).
 
 **Записи не удаляются** (@noDelete): удаление запрещено и в базе.
 
-**Связанные (только чтение):** `pets` — питомец, у которых `владелец` = id.
+**Не повторяется:** `врач` + `начало` — среди тех, где `статус` ∈ {«заявка», «подтверждена», «пришёл»}; иначе — [SlotTaken](#slottaken).
 
-<a id="owner-fields"></a>
+<a id="appointment-fields"></a>
 
 ### 6.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
-| номер владельца | `id` | строка |  |
-| ФИО | `name` | строка |  |
-| телефон | `phone` | строка, **уникально** (иначе [PhoneTaken](#phonetaken)) | Телефон — по нему владельца находят в регистратуре; у двух владельцев одного номера не бывает. |
-| email | `email` | строка, необязательное |  |
-| причина блокировки | `blockReason` | строка, необязательное |  |
+| запись | `id` | строка |  |
+| номер | `number` | строка, **номер** по шаблону `ПР-{yyyy}-{seq:5}` — выдаётся при создании, **уникально** (иначе [AppointmentNumberTaken](#appointmentnumbertaken)) |  |
+| филиал | `clinicId` | ссылка: филиал |  |
+| питомец | `petId` | ссылка: питомец |  |
+| владелец | `ownerId` | ссылка: владелец |  |
+| врач | `vetId` | ссылка: сотрудник |  |
+| начало | `startsAt` | момент (дата и время) |  |
+| причина обращения | `reason` | строка |  |
+| пришёл в | `checkedInAt` | момент (дата и время), необязательное |  |
+| напоминание отправлено | `remindedAt` | момент (дата и время), необязательное |  |
+| причина отмены | `cancelReason` | строка, необязательное |  |
 
-<a id="owner-rules"></a>
+<a id="appointment-rules"></a>
 
 ### 6.2. Правила
 
@@ -850,151 +868,508 @@ stateDiagram-v2
 
 | Правило | В коде | Условие |
 | --- | --- | --- |
-| <a id="rule-owner-ownrecord"></a>своя запись владельца | `ownRecord` | **роль того, кто выполняет** ≠ «владелец питомца» **или** `номер владельца` = **тот, кто выполняет** |
+| <a id="rule-appointment-clinicstaff"></a>сотрудник филиала | `clinicStaff` | ((**тот, кто выполняет** ∈ `филиал.врачи` **или** **тот, кто выполняет** ∈ `филиал.медсёстры`) **или** **тот, кто выполняет** ∈ `филиал.администраторы регистратуры`) **или** **тот, кто выполняет** ∈ `филиал.управляющие` |
+| <a id="rule-appointment-cansee"></a>своя запись или персонал филиала | `canSee` | если **роль того, кто выполняет** = «владелец питомца», то `владелец` = **тот, кто выполняет**, иначе **роль того, кто выполняет** = «администратор сети» **или** [сотрудник филиала](#rule-appointment-clinicstaff) |
 
-<a id="owner-states"></a>
+<a id="appointment-states"></a>
 
 ### 6.3. Статусы
 
 ```mermaid
 stateDiagram-v2
-  state "активен" as Active
-  state "заблокирован" as Blocked
-  [*] --> Active
-  Active --> Blocked: Заблокировать
-  Blocked --> Active: Разблокировать
+  state "заявка" as Requested
+  state "подтверждена" as Confirmed
+  state "пришёл" as CheckedIn
+  state "завершена" as Completed
+  state "отменена" as Cancelled
+  state "не пришёл" as NoShow
+  [*] --> Requested
+  Requested --> Confirmed: Подтвердить
+  Requested --> Cancelled: Отменить, Отменить: питомец умер
+  Confirmed --> Cancelled: Отменить, Отменить: питомец умер
+  Confirmed --> CheckedIn: Отметить приход
+  Confirmed --> NoShow: Отметить неявку
+  Completed --> [*]
+  Cancelled --> [*]
+  NoShow --> [*]
 ```
 
-Не меняют статус: [Изменить контакты](#updatecontacts), [Завести питомца](#addpet).
+Не меняют статус: [Перенести](#reschedule), [Напомнить](#remind).
 
-<a id="owner-matrix"></a>
+<a id="appointment-matrix"></a>
 
 ### 6.4. Что можно в каждом статусе
 
-| Статус | [Изменить контакты](#updatecontacts) | [Завести питомца](#addpet) | [Заблокировать](#block) | [Разблокировать](#unblock) |
-| --- | --- | --- | --- | --- |
-| активен | ✓ | ✓ | → заблокирован | ✗ OwnerNotBlocked |
-| заблокирован | ✓ | ✗ OwnerBlocked | ✗ OwnerBlocked | → активен |
+| Статус | [Подтвердить](#confirm) | [Отменить](#cancel) | [Отметить приход](#checkin) | [Перенести](#reschedule) | [Напомнить](#remind) | [Отметить неявку](#marknoshow) | [Отменить: питомец умер](#cancelfordeceased) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| заявка | → подтверждена | → отменена | ✗ NotConfirmed | ✓ | ✗ NotConfirmed | **?** | → отменена |
+| подтверждена | ✗ AlreadyConfirmed | → отменена | → пришёл | ✓ | ✓ | → не пришёл | → отменена |
+| пришёл | ✗ AlreadyCheckedIn | ✗ AlreadyCheckedIn | ✗ AlreadyCheckedIn | ✗ AlreadyCheckedIn | ✗ AlreadyCheckedIn | ✗ AlreadyCheckedIn | ✗ AlreadyCheckedIn |
+| завершена | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed |
+| отменена | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed |
+| не пришёл | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
-**Создание** (статуса до команды нет): [Зарегистрировать владельца](#register) → «активен».
+**Создание** (статуса до команды нет): [Записаться](#request) → «заявка», [Записать](#book) → «подтверждена», [Принять без записи](#walkin) → «пришёл».
 
-<a id="owner-commands"></a>
+<a id="appointment-commands"></a>
 
 ### 6.5. Команды
 
-<a id="register"></a>
+<a id="request"></a>
 
-#### Зарегистрировать владельца · `Register`
+#### Записаться · `Request`
 
-Зарегистрировать владельца: в регистратуре или при входе в приложение (система).
+Владелец оставляет заявку в приложении: её подтверждает регистратура.
 
-- **Кто:** администратор регистратуры, система.
+- **Кто:** владелец питомца.
 - **Параметры:**
-   - *name* (строка; без пробелов по краям): не пусто — иначе [NameEmpty](#nameempty)
-   - *phone* (строка): по образцу `^\+7[0-9]{10}$` — иначе [PhoneInvalid](#phoneinvalid)
-   - *email* (строка, необязательное; без пробелов по краям, латиница — строчными): по образцу `^[^@ ]+@[^@ .]+[.][^@ ]+$` — иначе [EmailInvalid](#emailinvalid)
-- **Создаёт:** «Владелец»; id — новый.
-- **Меняет:** `ФИО` ← *name*; `телефон` ← *phone*; `email` ← *email*.
-- **События:** [Владелец зарегистрирован](#ownerregistered).
-- **Примеры:** [Зарегистрировать владельца](scenarios.md#sc-owner-register) · [Email — по желанию](scenarios.md#sc-owner-register-no-email)
-- **Отказы:** [Телефон уже у другого владельца](scenarios.md#sc-owner-register-phone-taken) (PhoneTaken) · [Email — с @ и доменом](scenarios.md#sc-owner-register-email) (EmailInvalid)
+   - *clinicId* (ссылка: филиал)
+   - *petId* (ссылка: питомец)
+   - *ownerId* (ссылка: владелец)
+   - *vetId* (ссылка: сотрудник)
+   - *startsAt* (момент (дата и время))
+   - *reason* (строка; без пробелов по краям): не пусто — иначе [ReasonEmpty](#reasonempty)
+- **Создаёт:** «Запись на приём»; id — новый.
+- **Отказ по статусу:** «завершена», «отменена», «не пришёл» — [AppointmentClosed](#appointmentclosed) (конечные).
+- **Проверки:**
+   1. *ownerId* = **тот, кто выполняет** — иначе [NotYourRecord](#notyourrecord)
+   2. `petId.владелец` = *ownerId* — иначе [NotYourPet](#notyourpet)
+   3. `ownerId.статус` = «активен» — иначе [OwnerBlocked](#ownerblocked)
+   4. `petId.статус` = «жив» — иначе [PetDeceased](#petdeceased)
+   5. `clinicId.статус` = «работает» — иначе [ClinicSuspended](#clinicsuspended)
+   6. *vetId* ∈ `clinicId.врачи` — иначе [NotClinicVet](#notclinicvet)
+   7. *startsAt* > now — иначе [StartsInPast](#startsinpast)
+- **Меняет:** `филиал` ← *clinicId*; `питомец` ← *petId*; `владелец` ← *ownerId*; `врач` ← *vetId*; `начало` ← *startsAt*; `причина обращения` ← *reason*.
+- **События:** [Заявка на приём](#appointmentrequested).
+- **Примеры:** [Владелец оставляет заявку в приложении](scenarios.md#sc-appt-request) · [Время отменённой записи снова свободно](scenarios.md#sc-appt-request-slot-freed)
+- **Отказы:** [Чужого питомца не записать](scenarios.md#sc-appt-request-other-pet) (NotYourPet) · [Владелец записывает только от своего имени](scenarios.md#sc-appt-request-as-other) (NotYourRecord) · [Заблокированный владелец не записывается](scenarios.md#sc-appt-request-blocked) (OwnerBlocked) · [Умершего питомца не записать](scenarios.md#sc-appt-request-deceased) (PetDeceased) · [В закрытый филиал не записать](scenarios.md#sc-appt-request-suspended) (ClinicSuspended) · [Врач — из этого филиала](scenarios.md#sc-appt-request-not-clinic-vet) (NotClinicVet) · [На прошедшее время не записать](scenarios.md#sc-appt-request-past) (StartsInPast) · [У врача на это время уже есть запись](scenarios.md#sc-appt-request-slot-taken) (SlotTaken)
 
-<a id="updatecontacts"></a>
+<a id="book"></a>
 
-#### Изменить контакты · `UpdateContacts`
+#### Записать · `Book`
+
+Регистратура записывает по телефону: запись сразу подтверждена.
+
+- **Кто:** администратор регистратуры.
+- **Параметры:**
+   - *clinicId* (ссылка: филиал)
+   - *petId* (ссылка: питомец)
+   - *ownerId* (ссылка: владелец)
+   - *vetId* (ссылка: сотрудник)
+   - *startsAt* (момент (дата и время))
+   - *reason* (строка; без пробелов по краям): не пусто — иначе [ReasonEmpty](#reasonempty)
+- **Создаёт:** «Запись на приём»; id — новый.
+- **Отказ по статусу:** «завершена», «отменена», «не пришёл» — [AppointmentClosed](#appointmentclosed) (конечные).
+- **Проверки:**
+   1. **тот, кто выполняет** ∈ `clinicId.администраторы регистратуры` — иначе [NotClinicStaff](#notclinicstaff)
+   2. `petId.владелец` = *ownerId* — иначе [NotYourPet](#notyourpet)
+   3. `ownerId.статус` = «активен» — иначе [OwnerBlocked](#ownerblocked)
+   4. `petId.статус` = «жив» — иначе [PetDeceased](#petdeceased)
+   5. `clinicId.статус` = «работает» — иначе [ClinicSuspended](#clinicsuspended)
+   6. *vetId* ∈ `clinicId.врачи` — иначе [NotClinicVet](#notclinicvet)
+   7. *startsAt* > now — иначе [StartsInPast](#startsinpast)
+- **Меняет:** `филиал` ← *clinicId*; `питомец` ← *petId*; `владелец` ← *ownerId*; `врач` ← *vetId*; `начало` ← *startsAt*; `причина обращения` ← *reason*.
+- **События:** [Запись подтверждена](#appointmentconfirmed).
+- **Примеры:** [Регистратура записывает — запись сразу подтверждена, владельцу уведомление](scenarios.md#sc-appt-book)
+- **Отказы:** [Регистратура записывает только в свой филиал](scenarios.md#sc-appt-book-other-clinic) (NotClinicStaff)
+
+<a id="walkin"></a>
+
+#### Принять без записи · `WalkIn`
+
+Пришли без записи: регистратура оформляет запись на сейчас — питомец уже пришёл.
+
+- **Кто:** администратор регистратуры.
+- **Параметры:**
+   - *clinicId* (ссылка: филиал)
+   - *petId* (ссылка: питомец)
+   - *ownerId* (ссылка: владелец)
+   - *vetId* (ссылка: сотрудник)
+   - *reason* (строка; без пробелов по краям): не пусто — иначе [ReasonEmpty](#reasonempty)
+- **Создаёт:** «Запись на приём»; id — новый.
+- **Отказ по статусу:** «завершена», «отменена», «не пришёл» — [AppointmentClosed](#appointmentclosed) (конечные).
+- **Проверки:**
+   1. **тот, кто выполняет** ∈ `clinicId.администраторы регистратуры` — иначе [NotClinicStaff](#notclinicstaff)
+   2. `petId.владелец` = *ownerId* — иначе [NotYourPet](#notyourpet)
+   3. `ownerId.статус` = «активен» — иначе [OwnerBlocked](#ownerblocked)
+   4. `petId.статус` = «жив» — иначе [PetDeceased](#petdeceased)
+   5. `clinicId.статус` = «работает» — иначе [ClinicSuspended](#clinicsuspended)
+   6. *vetId* ∈ `clinicId.врачи` — иначе [NotClinicVet](#notclinicvet)
+- **Меняет:** `филиал` ← *clinicId*; `питомец` ← *petId*; `владелец` ← *ownerId*; `врач` ← *vetId*; `начало` ← now; `пришёл в` ← now; `причина обращения` ← *reason*.
+- **События:** [Питомец пришёл](#appointmentcheckedin).
+- **Примеры:** [Пришли без записи — сразу «пришёл»](scenarios.md#sc-appt-walk-in)
+
+<a id="confirm"></a>
+
+#### Подтвердить · `Confirm`
+
+- **Кто:** администратор регистратуры.
+- **Когда:** «заявка» → «подтверждена».
+- **Отказ по статусу:** «подтверждена» — [AlreadyConfirmed](#alreadyconfirmed); «пришёл» — [AlreadyCheckedIn](#alreadycheckedin); «завершена», «отменена», «не пришёл» — [AppointmentClosed](#appointmentclosed) (конечные).
+- **Проверки:**
+   1. [сотрудник филиала](#rule-appointment-clinicstaff) — иначе [NotClinicStaff](#notclinicstaff)
+- **События:** [Запись подтверждена](#appointmentconfirmed).
+- **Примеры:** [Регистратура подтверждает заявку — владельцу уведомление](scenarios.md#sc-appt-confirm)
+- **Отказы:** [Подтверждённую не подтверждают снова](scenarios.md#sc-appt-confirm-twice) (AlreadyConfirmed) · [Подтверждает регистратура своего филиала](scenarios.md#sc-appt-confirm-other-clinic) (NotClinicStaff) · [Пришедшего не подтверждают](scenarios.md#sc-appt-confirm-checked-in) (AlreadyCheckedIn)
+
+<a id="cancel"></a>
+
+#### Отменить · `Cancel`
+
+Отменить: владелец — свою и не позже чем за 2 часа до начала; регистратура — в любое время до прихода.
 
 - **Кто:** владелец питомца, администратор регистратуры.
-- **Параметры:**
-   - *name* (строка; без пробелов по краям): не пусто — иначе [NameEmpty](#nameempty)
-   - *phone* (строка): по образцу `^\+7[0-9]{10}$` — иначе [PhoneInvalid](#phoneinvalid)
-   - *email* (строка, необязательное; без пробелов по краям, латиница — строчными): по образцу `^[^@ ]+@[^@ .]+[.][^@ ]+$` — иначе [EmailInvalid](#emailinvalid)
-- **Когда:** «активен», «заблокирован» — статус не меняется.
-- **Проверки:**
-   1. [своя запись владельца](#rule-owner-ownrecord) — иначе [NotYourRecord](#notyourrecord)
-- **Меняет:** `ФИО` ← *name*; `телефон` ← *phone*; `email` ← *email*.
-- **Примеры:** [Владелец меняет свои контакты](scenarios.md#sc-owner-contacts-self)
-- **Отказы:** [Чужие контакты владелец не меняет](scenarios.md#sc-owner-contacts-other) (NotYourRecord)
-
-<a id="addpet"></a>
-
-#### Завести питомца · `AddPet`
-
-Завести питомца: порода — того же вида.
-
-- **Кто:** владелец питомца, администратор регистратуры.
-- **Параметры:**
-   - *name* (строка; без пробелов по краям): не пусто — иначе [NameEmpty](#nameempty)
-   - *species* ([Вид животного](#species))
-   - *breedCode* (ссылка: порода, необязательное)
-   - *birthDate* (дата, необязательное)
-   - *sex* ([Пол](#petsex))
-- **Когда:** «активен» — статус не меняется.
-- **Отказ по статусу:** «заблокирован» — [OwnerBlocked](#ownerblocked).
-- **Проверки:**
-   1. [своя запись владельца](#rule-owner-ownrecord) — иначе [NotYourRecord](#notyourrecord)
-   2. *breedCode* не указан **или** `breedCode.вид животного` = *species* — иначе [BreedOfOtherSpecies](#breedofotherspecies) *(только при вызове: кнопка может показаться, а команда — отказать)*
-- **Меняет:** создаёт: питомец в статусе «жив» (ссылка `владелец`; `кличка` ← *name*, `вид` ← *species*, `порода` ← *breedCode*, `дата рождения` ← *birthDate*, `пол` ← *sex*).
-- **События:** [Питомец заведён](#petregistered) (о созданном).
-- **Примеры:** [Владелец заводит питомца](scenarios.md#sc-pet-add)
-- **Отказы:** [Порода — того же вида](scenarios.md#sc-pet-add-breed-species) (BreedOfOtherSpecies) · [Заблокированный владелец питомцев не заводит](scenarios.md#sc-pet-add-blocked) (OwnerBlocked) · [Владелец не заводит питомца другому](scenarios.md#sc-pet-add-other) (NotYourRecord)
-
-<a id="block"></a>
-
-#### Заблокировать · `Block`
-
-- **Кто:** управляющий филиалом.
 - **Параметры:**
    - *reason* (строка; без пробелов по краям): не пусто — иначе [ReasonEmpty](#reasonempty)
-- **Когда:** «активен» → «заблокирован».
-- **Отказ по статусу:** «заблокирован» — [OwnerBlocked](#ownerblocked).
-- **Меняет:** `причина блокировки` ← *reason*.
-- **Примеры:** [Управляющий блокирует владельца](scenarios.md#sc-owner-block)
-- **Отказы:** [Заблокированного не заблокировать снова](scenarios.md#sc-owner-block-twice) (OwnerBlocked)
+- **Когда:** «заявка», «подтверждена» → «отменена».
+- **Отказ по статусу:** «пришёл» — [AlreadyCheckedIn](#alreadycheckedin); «завершена», «отменена», «не пришёл» — [AppointmentClosed](#appointmentclosed) (конечные).
+- **Проверки:**
+   1. **роль того, кто выполняет** ≠ «владелец питомца» **или** `владелец` = **тот, кто выполняет** — иначе [NotYourAppointment](#notyourappointment)
+   2. **роль того, кто выполняет** ≠ «владелец питомца» **или** полных минут от now до `начало` ≥ 120 — иначе [CancelTooLate](#canceltoolate)
+   3. **роль того, кто выполняет** = «владелец питомца» **или** [сотрудник филиала](#rule-appointment-clinicstaff) — иначе [NotClinicStaff](#notclinicstaff)
+- **Меняет:** `причина отмены` ← *reason*.
+- **События:** [Запись отменена](#appointmentcancelled).
+- **Примеры:** [Владелец отменяет за сутки — уведомление о записи снимается](scenarios.md#sc-appt-cancel-owner) · [Регистратура отменяет и в последний момент](scenarios.md#sc-appt-cancel-reception-late)
+- **Отказы:** [Позже чем за 2 часа владелец не отменяет](scenarios.md#sc-appt-cancel-owner-late) (CancelTooLate) · [Чужую запись владелец не отменяет](scenarios.md#sc-appt-cancel-owner-other) (NotYourAppointment) · [После прихода запись не отменить](scenarios.md#sc-appt-cancel-checked-in) (AlreadyCheckedIn) · [Закрытая запись не меняется](scenarios.md#sc-appt-cancel-closed) (AppointmentClosed)
 
-<a id="unblock"></a>
+<a id="checkin"></a>
 
-#### Разблокировать · `Unblock`
+#### Отметить приход · `CheckIn`
 
-- **Кто:** управляющий филиалом.
-- **Когда:** «заблокирован» → «активен».
-- **Отказ по статусу:** «активен» — [OwnerNotBlocked](#ownernotblocked).
-- **Меняет:** `причина блокировки` ← нет значения.
-- **Примеры:** [Разблокировать — причина снимается](scenarios.md#sc-owner-unblock)
-- **Отказы:** [Активного не разблокировать](scenarios.md#sc-owner-unblock-active) (OwnerNotBlocked)
+- **Кто:** администратор регистратуры.
+- **Когда:** «подтверждена» → «пришёл».
+- **Отказ по статусу:** «заявка» — [NotConfirmed](#notconfirmed); «пришёл» — [AlreadyCheckedIn](#alreadycheckedin); «завершена», «отменена», «не пришёл» — [AppointmentClosed](#appointmentclosed) (конечные).
+- **Проверки:**
+   1. [сотрудник филиала](#rule-appointment-clinicstaff) — иначе [NotClinicStaff](#notclinicstaff)
+- **Меняет:** `пришёл в` ← now.
+- **События:** [Питомец пришёл](#appointmentcheckedin).
+- **Примеры:** [Регистратура отмечает приход — напоминание снимается](scenarios.md#sc-appt-check-in)
+- **Отказы:** [Неподтверждённая заявка — сначала подтвердить](scenarios.md#sc-appt-check-in-unconfirmed) (NotConfirmed) · [Приход отмечают один раз](scenarios.md#sc-appt-check-in-twice) (AlreadyCheckedIn)
 
-<a id="owner-views"></a>
+<a id="reschedule"></a>
+
+#### Перенести · `Reschedule`
+
+Перенести на другое время или к другому врачу того же филиала.
+
+- **Кто:** администратор регистратуры.
+- **Параметры:** *startsAt* (момент (дата и время)), *vetId* (строка).
+- **Когда:** «заявка», «подтверждена» — статус не меняется.
+- **Отказ по статусу:** «пришёл» — [AlreadyCheckedIn](#alreadycheckedin); «завершена», «отменена», «не пришёл» — [AppointmentClosed](#appointmentclosed) (конечные).
+- **Проверки:**
+   1. [сотрудник филиала](#rule-appointment-clinicstaff) — иначе [NotClinicStaff](#notclinicstaff)
+   2. *vetId* ∈ `филиал.врачи` — иначе [NotClinicVet](#notclinicvet) *(только при вызове: кнопка может показаться, а команда — отказать)*
+   3. *startsAt* > now — иначе [StartsInPast](#startsinpast)
+- **Меняет:** `начало` ← *startsAt*; `врач` ← *vetId*; `напоминание отправлено` ← нет значения.
+- **Примеры:** [Перенос к другому врачу — напоминание придёт заново](scenarios.md#sc-appt-reschedule) · [Заявку тоже можно перенести — она остаётся заявкой](scenarios.md#sc-appt-reschedule-request)
+- **Отказы:** [Перенести можно только к врачу этого филиала](scenarios.md#sc-appt-reschedule-other-vet) (NotClinicVet) · [После прихода не переносят](scenarios.md#sc-appt-reschedule-checked-in) (AlreadyCheckedIn)
+
+<a id="remind"></a>
+
+#### Напомнить · `Remind`
+
+Напоминание владельцу — за сутки до начала, один раз. Запускает таймер.
+
+- **Кто:** система (по таймеру).
+- **Когда:** «подтверждена» — статус не меняется.
+- **Отказ по статусу:** «заявка» — [NotConfirmed](#notconfirmed); «пришёл» — [AlreadyCheckedIn](#alreadycheckedin); «завершена», «отменена», «не пришёл» — [AppointmentClosed](#appointmentclosed) (конечные).
+- **Проверки:**
+   1. `напоминание отправлено` не указан — иначе [AlreadyReminded](#alreadyreminded)
+   2. полных минут от now до `начало` ≤ 1440 — иначе [TooEarlyToRemind](#tooearlytoremind)
+- **Меняет:** `напоминание отправлено` ← now.
+- **События:** [Напоминание о приёме](#appointmentreminder).
+- **Примеры:** [Напоминание — за сутки до начала](scenarios.md#sc-appt-remind)
+- **Отказы:** [Раньше чем за сутки не напоминают](scenarios.md#sc-appt-remind-early) (TooEarlyToRemind) · [Напоминают один раз](scenarios.md#sc-appt-remind-twice) (AlreadyReminded) · [Неподтверждённой заявке не напоминают](scenarios.md#sc-appt-remind-requested) (NotConfirmed)
+
+<a id="marknoshow"></a>
+
+#### Отметить неявку · `MarkNoShow`
+
+Не пришёл: через 30 минут после начала подтверждённой записи. Запускает таймер.
+
+- **Кто:** система (по таймеру).
+- **Когда:** «подтверждена» → «не пришёл».
+- **Отказ по статусу:** «пришёл» — [AlreadyCheckedIn](#alreadycheckedin); «завершена», «отменена», «не пришёл» — [AppointmentClosed](#appointmentclosed) (конечные).
+- **Проверки:**
+   1. полных минут от `начало` до now ≥ 30 — иначе [TooEarlyForNoShow](#tooearlyfornoshow)
+- **События:** [Питомец не пришёл](#appointmentmissed).
+- **Примеры:** [Не пришёл за 30 минут — неявка](scenarios.md#sc-appt-no-show)
+- **Отказы:** [Через 20 минут — ещё ждём](scenarios.md#sc-appt-no-show-early) (TooEarlyForNoShow) · [Пришедшего неявкой не отметить](scenarios.md#sc-appt-no-show-checked-in) (AlreadyCheckedIn)
+
+<a id="cancelfordeceased"></a>
+
+#### Отменить: питомец умер · `CancelForDeceased`
+
+Питомец умер — его будущие записи отменяются (вызывает «Отметить смерть»).
+
+- **Кто:** система (только из других команд).
+- **Когда:** «заявка», «подтверждена» → «отменена».
+- **Отказ по статусу:** «пришёл» — [AlreadyCheckedIn](#alreadycheckedin); «завершена», «отменена», «не пришёл» — [AppointmentClosed](#appointmentclosed) (конечные).
+- **Меняет:** `причина отмены` ← «питомец умер».
+- **События:** [Запись отменена](#appointmentcancelled).
+- **Отказы:** [Отмена из-за смерти не трогает запись, по которой питомец уже пришёл](scenarios.md#sc-appt-cancel-deceased-checked-in) (AlreadyCheckedIn)
+
+<a id="appointment-views"></a>
 
 ### 6.6. Представления
 
 Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
 
-<a id="ownerbyphone"></a>
+<a id="appointmentsofowner"></a>
 
-#### Владелец по телефону · `OwnerByPhone`
+#### Мои записи · `AppointmentsOfOwner`
 
-Найти владельца по телефону — в регистратуре.
+Записи владельца — в приложении.
+
+- **Кто:** владелец питомца, администратор регистратуры.
+- **Параметры:** *ownerId* (строка).
+- **Проверки:**
+   1. **роль того, кто выполняет** ≠ «владелец питомца» **или** *ownerId* = **тот, кто выполняет** — иначе [NotYourRecord](#notyourrecord)
+- **Показывает:** запись на приём, где `владелец` = *ownerId*.
+- **Порядок:** `начало`, `запись`.
+- **Примеры:** [Владелец видит свои записи — по времени](scenarios.md#sc-appt-of-owner)
+- **Отказы:** [Чужие записи владелец не видит](scenarios.md#sc-appt-of-other-owner) (NotYourRecord)
+
+<a id="clinicday"></a>
+
+#### Расписание филиала на день · `ClinicDay`
+
+Расписание филиала на день: время, питомец, врач, телефон владельца.
 
 - **Кто:** администратор регистратуры, врач, медсестра, управляющий филиалом.
-- **Параметры:** *phone* (строка).
-- **Показывает:** владелец, где `телефон` = *phone*.
-- **Порядок:** `номер владельца`.
-- **Примеры:** [Регистратура находит владельца по телефону](scenarios.md#sc-owner-by-phone)
+- **Параметры:** *clinicId* (строка), *day* (дата).
+- **Показывает:** по одному на каждый «Запись на приём», где `филиал` = *clinicId* **и** date(`начало`) = *day* **и** `статус` ≠ «отменена».
+- **Состав** (Строка расписания):
+   - номер `number` ← `номер`
+   - начало `startsAt` ← `начало`
+   - статус `status` ← `статус`
+   - питомец `petName` ← `питомец.кличка`
+   - врач `vetName` ← `врач.ФИО`
+   - телефон владельца `ownerPhone` ← `владелец.телефон`
+- **Порядок:** `начало`, `запись`.
+- **Примеры:** [Расписание филиала на день — с кличкой, врачом и телефоном владельца](scenarios.md#sc-appt-clinic-day)
 
-<a id="owner-invariants"></a>
+<a id="duereminders"></a>
+
+#### Пора напомнить · `DueReminders`
+
+Кому пора напомнить: подтверждённые записи, до начала которых меньше суток.
+
+- **Кто:** система (только изнутри, не по HTTP).
+- **Показывает:** запись на приём, где `статус` = «подтверждена» **и** `напоминание отправлено` не указан **и** полных минут от now до `начало` ≤ 1440.
+- **Порядок:** `начало`, `запись`.
+- **Примеры:** [Кому пора напомнить](scenarios.md#sc-appt-due-reminders)
+
+<a id="noshowcandidates"></a>
+
+#### Кандидаты в неявку · `NoShowCandidates`
+
+Подтверждённые записи, по которым питомец не пришёл за 30 минут.
+
+- **Кто:** система (только изнутри, не по HTTP).
+- **Показывает:** запись на приём, где `статус` = «подтверждена» **и** полных минут от `начало` до now ≥ 30.
+- **Порядок:** `начало`, `запись`.
+- **Примеры:** [Кандидаты в неявку](scenarios.md#sc-appt-no-show-candidates)
+
+<a id="appointment-invariants"></a>
 
 ### 6.7. Инварианты
 
 | Всегда верно | В коде |
 | --- | --- |
-| (`статус` = «заблокирован») ⇔ (`причина блокировки` указан) | `owner-block-reason` |
+| (`статус` = «отменена») ⇔ (`причина отмены` указан) | `appt-cancel-reason` |
+| не (`статус` ∈ {«пришёл», «завершена»}) **или** `пришёл в` указан | `appt-checked-in` |
+
+[↑ к содержанию](#содержание)
+
+<a id="clinic"></a>
+
+## 7. Филиал · `Clinic`
+
+Филиал сети: адрес, телефон и персонал по ролям. Код филиала задаёт администратор сети: msk_center.
+
+Статус — `статус`: начальный «работает».
+
+**Кто видит по id:** администратор сети, владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом (правила чтения нет).
+
+**Записи не удаляются** (@noDelete): удаление запрещено и в базе.
+
+**Связанные (только чтение):** `appointments` — запись на приём, у которых `филиал` = id.
+
+<a id="clinic-fields"></a>
+
+### 7.1. Поля
+
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| код филиала | `id` | строка |  |
+| название | `name` | строка |  |
+| адрес | `address` | строка |  |
+| телефон | `phone` | строка |  |
+| врачи | `vetIds` | список: ссылка: сотрудник |  |
+| медсёстры | `nurseIds` | список: ссылка: сотрудник |  |
+| администраторы регистратуры | `receptionistIds` | список: ссылка: сотрудник |  |
+| управляющие | `managerIds` | список: ссылка: сотрудник |  |
+
+<a id="clinic-rules"></a>
+
+### 7.2. Правила
+
+Именованные условия: в проверках и вариантах команд — по названию.
+
+| Правило | В коде | Условие |
+| --- | --- | --- |
+| <a id="rule-clinic-onstaff"></a>сотрудник в персонале филиала | `onStaff` | ((*staffId* ∈ `врачи` **или** *staffId* ∈ `медсёстры`) **или** *staffId* ∈ `администраторы регистратуры`) **или** *staffId* ∈ `управляющие` |
+
+<a id="clinic-states"></a>
+
+### 7.3. Статусы
+
+```mermaid
+stateDiagram-v2
+  state "работает" as Open
+  state "временно закрыт" as Suspended
+  [*] --> Open
+  Open --> Suspended: Временно закрыть
+  Suspended --> Open: Открыть снова
+```
+
+Не меняют статус: [Изменить сведения](#updateinfo), [Включить в персонал](#assignstaff), [Исключить из персонала](#unassignstaff).
+
+<a id="clinic-matrix"></a>
+
+### 7.4. Что можно в каждом статусе
+
+| Статус | [Изменить сведения](#updateinfo) | [Включить в персонал](#assignstaff) | [Исключить из персонала](#unassignstaff) | [Временно закрыть](#suspend) | [Открыть снова](#resume) |
+| --- | --- | --- | --- | --- | --- |
+| работает | ✓ | ✓ | ✓ | → временно закрыт | ✗ ClinicNotSuspended |
+| временно закрыт | ✓ | ✓ | ✓ | ✗ ClinicSuspended | → работает |
+
+✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
+
+**Создание** (статуса до команды нет): [Открыть филиал](#openclinic) → «работает».
+
+<a id="clinic-commands"></a>
+
+### 7.5. Команды
+
+<a id="openclinic"></a>
+
+#### Открыть филиал · `OpenClinic`
+
+- **Кто:** администратор сети.
+- **Параметры:**
+   - *code* (строка): по образцу `^[a-z][a-z0-9_]*$` — иначе [ClinicCodeInvalid](#cliniccodeinvalid)
+   - *name* (строка; без пробелов по краям): не пусто — иначе [NameEmpty](#nameempty)
+   - *address* (строка; без пробелов по краям)
+   - *phone* (строка): по образцу `^\+7[0-9]{10}$` — иначе [PhoneInvalid](#phoneinvalid)
+- **Создаёт:** «Филиал»; id — *code*.
+- **Меняет:** `название` ← *name*; `адрес` ← *address*; `телефон` ← *phone*; `врачи` ← пусто; `медсёстры` ← пусто; `администраторы регистратуры` ← пусто; `управляющие` ← пусто.
+- **Примеры:** [Открыть филиал](scenarios.md#sc-clinic-open)
+- **Отказы:** [Телефон — в формате +7XXXXXXXXXX](scenarios.md#sc-clinic-open-phone) (PhoneInvalid)
+
+<a id="updateinfo"></a>
+
+#### Изменить сведения · `UpdateInfo`
+
+- **Кто:** администратор сети, управляющий филиалом.
+- **Параметры:**
+   - *name* (строка; без пробелов по краям): не пусто — иначе [NameEmpty](#nameempty)
+   - *address* (строка; без пробелов по краям)
+   - *phone* (строка): по образцу `^\+7[0-9]{10}$` — иначе [PhoneInvalid](#phoneinvalid)
+- **Когда:** «работает», «временно закрыт» — статус не меняется.
+- **Меняет:** `название` ← *name*; `адрес` ← *address*; `телефон` ← *phone*.
+- **Примеры:** [Управляющий меняет сведения филиала](scenarios.md#sc-clinic-update)
+
+<a id="assignstaff"></a>
+
+#### Включить в персонал · `AssignStaff`
+
+Включить сотрудника в персонал: список — по его должности.
+
+- **Кто:** администратор сети, управляющий филиалом.
+- **Параметры:** *staffId* (ссылка: сотрудник).
+- **Когда:** «работает», «временно закрыт» — статус не меняется.
+- **Проверки:**
+   1. `staffId.статус` = «работает» — иначе [StaffNotActive](#staffnotactive) *(только при вызове: кнопка может показаться, а команда — отказать)*
+   2. не [сотрудник в персонале филиала](#rule-clinic-onstaff) — иначе [AlreadyOnStaff](#alreadyonstaff) *(только при вызове: кнопка может показаться, а команда — отказать)*
+- **Меняет:** `врачи` ← если `staffId.должность` = «врач», то `врачи` + {*staffId*}, иначе `врачи`; `медсёстры` ← если `staffId.должность` = «медсестра», то `медсёстры` + {*staffId*}, иначе `медсёстры`; `администраторы регистратуры` ← если `staffId.должность` = «администратор регистратуры», то `администраторы регистратуры` + {*staffId*}, иначе `администраторы регистратуры`; `управляющие` ← если `staffId.должность` = «управляющий», то `управляющие` + {*staffId*}, иначе `управляющие`.
+- **Примеры:** [Врач попадает в список врачей филиала](scenarios.md#sc-clinic-assign-vet) · [Управляющий — в список управляющих](scenarios.md#sc-clinic-assign-manager)
+- **Отказы:** [Уволенного в персонал не включить](scenarios.md#sc-clinic-assign-dismissed) (StaffNotActive) · [Сотрудник уже в персонале](scenarios.md#sc-clinic-assign-twice) (AlreadyOnStaff) · [Нет такого сотрудника](scenarios.md#sc-clinic-assign-unknown) (NotFound) · [Регистратура персонал не меняет](scenarios.md#sc-clinic-receptionist-cannot) (ActorNotAllowed)
+
+<a id="unassignstaff"></a>
+
+#### Исключить из персонала · `UnassignStaff`
+
+- **Кто:** администратор сети, управляющий филиалом.
+- **Параметры:** *staffId* (строка).
+- **Когда:** «работает», «временно закрыт» — статус не меняется.
+- **Проверки:**
+   1. [сотрудник в персонале филиала](#rule-clinic-onstaff) — иначе [NotOnStaff](#notonstaff) *(только при вызове: кнопка может показаться, а команда — отказать)*
+- **Меняет:** `врачи` ← `врачи` без *staffId*; `медсёстры` ← `медсёстры` без *staffId*; `администраторы регистратуры` ← `администраторы регистратуры` без *staffId*; `управляющие` ← `управляющие` без *staffId*.
+- **Примеры:** [Исключить из персонала](scenarios.md#sc-clinic-unassign)
+- **Отказы:** [Исключить можно только того, кто в персонале](scenarios.md#sc-clinic-unassign-absent) (NotOnStaff)
+
+<a id="suspend"></a>
+
+#### Временно закрыть · `Suspend`
+
+Временно закрыть: только если на будущее нет записей — их сначала переносят или отменяют.
+
+- **Кто:** администратор сети, управляющий филиалом.
+- **Когда:** «работает» → «временно закрыт».
+- **Отказ по статусу:** «временно закрыт» — [ClinicSuspended](#clinicsuspended).
+- **Проверки:**
+   1. не хотя бы для одного из `appointments`: `статус` ∈ {«заявка», «подтверждена»} **и** `начало` > now — иначе [HasFutureAppointments](#hasfutureappointments)
+- **Примеры:** [Прошедшие записи закрыть филиал не мешают](scenarios.md#sc-appt-suspend-past-only) · [Временно закрыть филиал](scenarios.md#sc-clinic-suspend)
+- **Отказы:** [Филиал с будущими записями не закрыть](scenarios.md#sc-appt-suspend-with-future) (HasFutureAppointments) · [Закрытый не закрыть снова](scenarios.md#sc-clinic-suspend-twice) (ClinicSuspended)
+
+<a id="resume"></a>
+
+#### Открыть снова · `Resume`
+
+- **Кто:** администратор сети, управляющий филиалом.
+- **Когда:** «временно закрыт» → «работает».
+- **Отказ по статусу:** «работает» — [ClinicNotSuspended](#clinicnotsuspended).
+- **Примеры:** [Открыть снова](scenarios.md#sc-clinic-resume)
+- **Отказы:** [Работающий не открыть снова](scenarios.md#sc-clinic-resume-open) (ClinicNotSuspended)
+
+<a id="clinic-views"></a>
+
+### 7.6. Представления
+
+Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
+
+<a id="openclinics"></a>
+
+#### Работающие филиалы · `OpenClinics`
+
+Работающие филиалы — для записи на приём.
+
+- **Кто:** владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом, администратор сети.
+- **Показывает:** филиал, где `статус` = «работает».
+- **Порядок:** `название`, `код филиала`.
+- **Примеры:** [Работающие филиалы — для записи](scenarios.md#sc-clinic-open-list)
+
+<a id="clinicsofstaff"></a>
+
+#### Филиалы сотрудника · `ClinicsOfStaff`
+
+Филиалы, где работает сотрудник.
+
+- **Кто:** администратор сети, управляющий филиалом.
+- **Параметры:** *staffId* (строка).
+- **Показывает:** филиал, где [сотрудник в персонале филиала](#rule-clinic-onstaff).
+- **Порядок:** `название`, `код филиала`.
+- **Примеры:** [Филиалы, где работает сотрудник](scenarios.md#sc-clinic-of-staff)
 
 [↑ к содержанию](#содержание)
 
 <a id="dictspecies"></a>
 
-## 7. Вид животного · `DictSpecies`
+## 8. Вид животного · `DictSpecies`
 
 Свойства вида животного.
 
@@ -1008,7 +1383,7 @@ stateDiagram-v2
 
 <a id="dictspecies-fields"></a>
 
-### 7.1. Поля
+### 8.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
@@ -1022,7 +1397,7 @@ stateDiagram-v2
 
 <a id="dictspecies-states"></a>
 
-### 7.2. Статусы
+### 8.2. Статусы
 
 ```mermaid
 stateDiagram-v2
@@ -1039,7 +1414,7 @@ stateDiagram-v2
 
 <a id="dictspecies-matrix"></a>
 
-### 7.3. Что можно в каждом статусе
+### 8.3. Что можно в каждом статусе
 
 | Статус | [UpdateDictSpecies](#updatedictspecies) | [SetDictSpeciesActive](#setdictspeciesactive) |
 | --- | --- | --- |
@@ -1050,7 +1425,7 @@ stateDiagram-v2
 
 <a id="dictspecies-commands"></a>
 
-### 7.4. Команды
+### 8.4. Команды
 
 <a id="updatedictspecies"></a>
 
@@ -1083,7 +1458,7 @@ stateDiagram-v2
 
 <a id="dictspecies-views"></a>
 
-### 7.5. Представления
+### 8.5. Представления
 
 Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
 
@@ -1102,7 +1477,7 @@ stateDiagram-v2
 
 <a id="события"></a>
 
-## 8. События
+## 9. События
 
 <a id="staffdismissed"></a>
 
@@ -1125,13 +1500,6 @@ stateDiagram-v2
 - **Поля:** владелец — `ownerId` (строка), ФИО — `name` (строка).
 - **Публикуют:** [Зарегистрировать владельца](#register).
 
-<a id="petdied"></a>
-
-### Питомец умер · `PetDied`
-
-- **Поля:** питомец — `petId` (строка), владелец — `ownerId` (строка).
-- **Публикуют:** [Отметить смерть](#markdeceased).
-
 <a id="petregistered"></a>
 
 ### Питомец заведён · `PetRegistered`
@@ -1139,41 +1507,124 @@ stateDiagram-v2
 - **Поля:** питомец — `petId` (строка), владелец — `ownerId` (строка), ФИО — `name` (строка), вид животного — `species` ([Вид животного](#species)).
 - **Публикуют:** [Завести питомца](#addpet).
 
+<a id="petdied"></a>
+
+### Питомец умер · `PetDied`
+
+- **Поля:** питомец — `petId` (строка), владелец — `ownerId` (строка).
+- **Публикуют:** [Отметить смерть](#markdeceased).
+
+<a id="appointmentconfirmed"></a>
+
+### Запись подтверждена · `AppointmentConfirmed`
+
+- **Поля:** запись на приём — `appointmentId` (строка), номер — `number` (строка), филиал — `clinicId` (строка), питомец — `petId` (строка), владелец — `ownerId` (строка), начало — `startsAt` (момент (дата и время)).
+- **Публикуют:** [Записать](#book), [Подтвердить](#confirm).
+
+<a id="appointmentcancelled"></a>
+
+### Запись отменена · `AppointmentCancelled`
+
+- **Поля:** запись на приём — `appointmentId` (строка), номер — `number` (строка), владелец — `ownerId` (строка), причина отмены — `cancelReason` (строка).
+- **Публикуют:** [Отменить](#cancel), [Отменить: питомец умер](#cancelfordeceased).
+
+<a id="appointmentcheckedin"></a>
+
+### Питомец пришёл · `AppointmentCheckedIn`
+
+- **Поля:** запись на приём — `appointmentId` (строка), номер — `number` (строка), филиал — `clinicId` (строка), питомец — `petId` (строка), врач — `vetId` (строка).
+- **Публикуют:** [Принять без записи](#walkin), [Отметить приход](#checkin).
+
+<a id="appointmentreminder"></a>
+
+### Напоминание о приёме · `AppointmentReminder`
+
+- **Поля:** запись на приём — `appointmentId` (строка), номер — `number` (строка), филиал — `clinicId` (строка), владелец — `ownerId` (строка), начало — `startsAt` (момент (дата и время)).
+- **Публикуют:** [Напомнить](#remind).
+
+<a id="appointmentmissed"></a>
+
+### Питомец не пришёл · `AppointmentMissed`
+
+- **Поля:** запись на приём — `appointmentId` (строка), номер — `number` (строка), владелец — `ownerId` (строка).
+- **Публикуют:** [Отметить неявку](#marknoshow).
+
+<a id="appointmentrequested"></a>
+
+### Заявка на приём · `AppointmentRequested`
+
+- **Поля:** запись на приём — `appointmentId` (строка), номер — `number` (строка), филиал — `clinicId` (строка), питомец — `petId` (строка), владелец — `ownerId` (строка), начало — `startsAt` (момент (дата и время)).
+- **Публикуют:** [Записаться](#request).
+
+<a id="уведомления"></a>
+
+## 10. Уведомления
+
+Кому и о чём сообщить, когда произошло событие. Уведомление записывается вместе с изменениями команды (та же транзакция); значения — по состоянию после команды. Участник получает свои уведомления запросом `GET /notifications?after=<курсор>`.
+
+| Событие | Когда | Кому | Текст | Куда ведёт | Ключ |
+| --- | --- | --- | --- | --- | --- |
+| [Запись подтверждена](#appointmentconfirmed) | всегда | `владелец` | «Запись {номер} подтверждена: {Филиал.название}, {Питомец.кличка}» | «/appointments/{запись на приём}» | «appt:{запись на приём}» |
+| [Запись отменена](#appointmentcancelled) | всегда | `владелец` | «Запись {номер} отменена: {причина отмены}» | «/appointments/{запись на приём}» | — |
+| [Напоминание о приёме](#appointmentreminder) | всегда | `владелец` | «Напоминание: приём по записи {номер} — в течение суток, {Филиал.название}» | «/appointments/{запись на приём}» | «appt:{запись на приём}» |
+| [Питомец не пришёл](#appointmentmissed) | всегда | `владелец` | «Вы пропустили приём по записи {номер} — запишитесь снова в приложении» | — | — |
+
+**Снятие уведомлений** (получатель увидит, что уведомление снято):
+- [Запись отменена](#appointmentcancelled) — снимает уведомления с ключом «appt:{запись на приём}».
+- [Питомец пришёл](#appointmentcheckedin) — снимает уведомления с ключом «appt:{запись на приём}».
+
+[↑ к содержанию](#содержание)
+
 <a id="ошибки"></a>
 
-## 9. Ошибки
+## 11. Ошибки
 
 | Ошибка | В коде | Описание | Где |
 | --- | --- | --- | --- |
 | <a id="staffisdismissed"></a>StaffIsDismissed | `StaffIsDismissed` | Уволенного не меняют: если человек вернулся — его принимают заново. | [Принять на работу](#hire), [Сменить должность](#changeposition), [Уволить](#dismiss) |
 | <a id="employeeidinvalid"></a>EmployeeIdInvalid | `EmployeeIdInvalid` | *пример:* [Табельный номер — 4–8 цифр](scenarios.md#sc-staff-hire-id) | [Принять на работу](#hire) |
-| <a id="nameempty"></a>NameEmpty | `NameEmpty` |  | [Принять на работу](#hire), [Открыть филиал](#openclinic), [Изменить сведения](#updateinfo), [Изменить сведения](#updatepet), [Добавить аллергию](#addallergy), [Зарегистрировать владельца](#register), [Изменить контакты](#updatecontacts), [Завести питомца](#addpet) |
+| <a id="nameempty"></a>NameEmpty | `NameEmpty` |  | [Принять на работу](#hire), [Зарегистрировать владельца](#register), [Изменить контакты](#updatecontacts), [Завести питомца](#addpet), [Изменить сведения](#updatepet), [Добавить аллергию](#addallergy), [Открыть филиал](#openclinic), [Изменить сведения](#updateinfo) |
+| <a id="appointmentnumbertaken"></a>AppointmentNumberTaken | `AppointmentNumberTaken` |  |  |
+| <a id="phonetaken"></a>PhoneTaken | `PhoneTaken` | *пример:* [Телефон уже у другого владельца](scenarios.md#sc-owner-register-phone-taken) |  |
+| <a id="chiptaken"></a>ChipTaken | `ChipTaken` | *пример:* [Номер чипа уже у другого питомца](scenarios.md#sc-pet-chip-taken) |  |
+| <a id="petdeceased"></a>PetDeceased | `PetDeceased` | *пример:* [Умершего питомца не записать](scenarios.md#sc-appt-request-deceased) | [Изменить сведения](#updatepet), [Записать чип](#setchip), [Добавить аллергию](#addallergy), [Убрать аллергию](#removeallergy), [Изменить дополнительные сведения](#updateextra), [Отметить смерть](#markdeceased), [Записаться](#request), [Записать](#book), [Принять без записи](#walkin) |
+| <a id="appointmentclosed"></a>AppointmentClosed | `AppointmentClosed` | Запись завершена, отменена или питомец не пришёл — она больше не меняется. | [Записаться](#request), [Записать](#book), [Принять без записи](#walkin), [Подтвердить](#confirm), [Отменить](#cancel), [Отметить приход](#checkin), [Перенести](#reschedule), [Напомнить](#remind), [Отметить неявку](#marknoshow), [Отменить: питомец умер](#cancelfordeceased) |
+| <a id="slottaken"></a>SlotTaken | `SlotTaken` | У врача на это время уже есть запись. |  |
 | <a id="cliniccodeinvalid"></a>ClinicCodeInvalid | `ClinicCodeInvalid` |  | [Открыть филиал](#openclinic) |
 | <a id="staffnotactive"></a>StaffNotActive | `StaffNotActive` | *пример:* [Уволенного в персонал не включить](scenarios.md#sc-clinic-assign-dismissed) | [Включить в персонал](#assignstaff) |
 | <a id="alreadyonstaff"></a>AlreadyOnStaff | `AlreadyOnStaff` | *пример:* [Сотрудник уже в персонале](scenarios.md#sc-clinic-assign-twice) | [Включить в персонал](#assignstaff) |
 | <a id="notonstaff"></a>NotOnStaff | `NotOnStaff` | *пример:* [Исключить можно только того, кто в персонале](scenarios.md#sc-clinic-unassign-absent) | [Исключить из персонала](#unassignstaff) |
-| <a id="phoneinvalid"></a>PhoneInvalid | `PhoneInvalid` | *пример:* [Телефон — в формате +7XXXXXXXXXX](scenarios.md#sc-clinic-open-phone) | [Открыть филиал](#openclinic), [Изменить сведения](#updateinfo), [Зарегистрировать владельца](#register), [Изменить контакты](#updatecontacts) |
-| <a id="clinicsuspended"></a>ClinicSuspended | `ClinicSuspended` | *пример:* [Закрытый не закрыть снова](scenarios.md#sc-clinic-suspend-twice) | [Временно закрыть](#suspend) |
+| <a id="phoneinvalid"></a>PhoneInvalid | `PhoneInvalid` | *пример:* [Телефон — в формате +7XXXXXXXXXX](scenarios.md#sc-clinic-open-phone) | [Зарегистрировать владельца](#register), [Изменить контакты](#updatecontacts), [Открыть филиал](#openclinic), [Изменить сведения](#updateinfo) |
+| <a id="clinicsuspended"></a>ClinicSuspended | `ClinicSuspended` | *пример:* [В закрытый филиал не записать](scenarios.md#sc-appt-request-suspended) | [Записаться](#request), [Записать](#book), [Принять без записи](#walkin), [Временно закрыть](#suspend) |
 | <a id="clinicnotsuspended"></a>ClinicNotSuspended | `ClinicNotSuspended` | *пример:* [Работающий не открыть снова](scenarios.md#sc-clinic-resume-open) | [Открыть снова](#resume) |
-| <a id="phonetaken"></a>PhoneTaken | `PhoneTaken` | *пример:* [Телефон уже у другого владельца](scenarios.md#sc-owner-register-phone-taken) |  |
-| <a id="chiptaken"></a>ChipTaken | `ChipTaken` | *пример:* [Номер чипа уже у другого питомца](scenarios.md#sc-pet-chip-taken) |  |
-| <a id="petdeceased"></a>PetDeceased | `PetDeceased` | *пример:* [Сведения умершего питомца не меняются](scenarios.md#sc-pet-deceased-update) | [Изменить сведения](#updatepet), [Записать чип](#setchip), [Добавить аллергию](#addallergy), [Убрать аллергию](#removeallergy), [Изменить дополнительные сведения](#updateextra), [Отметить смерть](#markdeceased) |
+| <a id="hasfutureappointments"></a>HasFutureAppointments | `HasFutureAppointments` | *пример:* [Филиал с будущими записями не закрыть](scenarios.md#sc-appt-suspend-with-future) | [Временно закрыть](#suspend) |
 | <a id="emailinvalid"></a>EmailInvalid | `EmailInvalid` | *пример:* [Email — с @ и доменом](scenarios.md#sc-owner-register-email) | [Зарегистрировать владельца](#register), [Изменить контакты](#updatecontacts) |
-| <a id="notyourrecord"></a>NotYourRecord | `NotYourRecord` | *пример:* [Чужие контакты владелец не меняет](scenarios.md#sc-owner-contacts-other) | [Изменить контакты](#updatecontacts), [Завести питомца](#addpet), [Питомцы владельца](#petsofowner) |
-| <a id="reasonempty"></a>ReasonEmpty | `ReasonEmpty` |  | [Заблокировать](#block) |
+| <a id="notyourrecord"></a>NotYourRecord | `NotYourRecord` | *пример:* [Владелец записывает только от своего имени](scenarios.md#sc-appt-request-as-other) | [Изменить контакты](#updatecontacts), [Завести питомца](#addpet), [Записаться](#request), [Питомцы владельца](#petsofowner), [Мои записи](#appointmentsofowner) |
+| <a id="reasonempty"></a>ReasonEmpty | `ReasonEmpty` |  | [Заблокировать](#block), [Записаться](#request), [Записать](#book), [Принять без записи](#walkin), [Отменить](#cancel) |
 | <a id="breedofotherspecies"></a>BreedOfOtherSpecies | `BreedOfOtherSpecies` | *пример:* [Порода — того же вида](scenarios.md#sc-pet-add-breed-species) | [Завести питомца](#addpet) |
-| <a id="ownerblocked"></a>OwnerBlocked | `OwnerBlocked` | *пример:* [Заблокированного не заблокировать снова](scenarios.md#sc-owner-block-twice) | [Завести питомца](#addpet), [Заблокировать](#block) |
+| <a id="ownerblocked"></a>OwnerBlocked | `OwnerBlocked` | *пример:* [Заблокированный владелец не записывается](scenarios.md#sc-appt-request-blocked) | [Завести питомца](#addpet), [Заблокировать](#block), [Записаться](#request), [Записать](#book), [Принять без записи](#walkin) |
 | <a id="ownernotblocked"></a>OwnerNotBlocked | `OwnerNotBlocked` | *пример:* [Активного не разблокировать](scenarios.md#sc-owner-unblock-active) | [Разблокировать](#unblock) |
 | <a id="chipinvalid"></a>ChipInvalid | `ChipInvalid` | *пример:* [Номер чипа — 15 цифр](scenarios.md#sc-pet-chip-invalid) | [Записать чип](#setchip) |
-| <a id="notyourpet"></a>NotYourPet | `NotYourPet` | *пример:* [Чужого питомца владелец не меняет](scenarios.md#sc-pet-update-other) | [Изменить сведения](#updatepet) |
+| <a id="notyourpet"></a>NotYourPet | `NotYourPet` | *пример:* [Чужого питомца не записать](scenarios.md#sc-appt-request-other-pet) | [Изменить сведения](#updatepet), [Записаться](#request), [Записать](#book), [Принять без записи](#walkin) |
 | <a id="allergyknown"></a>AllergyKnown | `AllergyKnown` | *пример:* [Аллергия уже записана](scenarios.md#sc-pet-allergy-known) | [Добавить аллергию](#addallergy) |
 | <a id="allergyunknown"></a>AllergyUnknown | `AllergyUnknown` | *пример:* [Убрать можно только записанную аллергию](scenarios.md#sc-pet-allergy-remove-unknown) | [Убрать аллергию](#removeallergy) |
+| <a id="startsinpast"></a>StartsInPast | `StartsInPast` | *пример:* [На прошедшее время не записать](scenarios.md#sc-appt-request-past) | [Записаться](#request), [Записать](#book), [Перенести](#reschedule) |
+| <a id="notclinicvet"></a>NotClinicVet | `NotClinicVet` | *пример:* [Врач — из этого филиала](scenarios.md#sc-appt-request-not-clinic-vet) | [Записаться](#request), [Записать](#book), [Принять без записи](#walkin), [Перенести](#reschedule) |
+| <a id="notclinicstaff"></a>NotClinicStaff | `NotClinicStaff` | *пример:* [Регистратура записывает только в свой филиал](scenarios.md#sc-appt-book-other-clinic) | [Записать](#book), [Принять без записи](#walkin), [Подтвердить](#confirm), [Отменить](#cancel), [Отметить приход](#checkin), [Перенести](#reschedule) |
+| <a id="notyourappointment"></a>NotYourAppointment | `NotYourAppointment` | *пример:* [Чужую запись владелец не отменяет](scenarios.md#sc-appt-cancel-owner-other) | [Отменить](#cancel) |
+| <a id="alreadyconfirmed"></a>AlreadyConfirmed | `AlreadyConfirmed` | *пример:* [Подтверждённую не подтверждают снова](scenarios.md#sc-appt-confirm-twice) | [Подтвердить](#confirm) |
+| <a id="notconfirmed"></a>NotConfirmed | `NotConfirmed` | *пример:* [Неподтверждённая заявка — сначала подтвердить](scenarios.md#sc-appt-check-in-unconfirmed) | [Отметить приход](#checkin), [Напомнить](#remind) |
+| <a id="alreadycheckedin"></a>AlreadyCheckedIn | `AlreadyCheckedIn` | *пример:* [Пришедшего не подтверждают](scenarios.md#sc-appt-confirm-checked-in) | [Подтвердить](#confirm), [Отменить](#cancel), [Отметить приход](#checkin), [Перенести](#reschedule), [Напомнить](#remind), [Отметить неявку](#marknoshow), [Отменить: питомец умер](#cancelfordeceased) |
+| <a id="canceltoolate"></a>CancelTooLate | `CancelTooLate` | Владелец отменяет запись не позже чем за 2 часа до начала; позже — только регистратура. | [Отменить](#cancel) |
+| <a id="alreadyreminded"></a>AlreadyReminded | `AlreadyReminded` | *пример:* [Напоминают один раз](scenarios.md#sc-appt-remind-twice) | [Напомнить](#remind) |
+| <a id="tooearlytoremind"></a>TooEarlyToRemind | `TooEarlyToRemind` | *пример:* [Раньше чем за сутки не напоминают](scenarios.md#sc-appt-remind-early) | [Напомнить](#remind) |
+| <a id="tooearlyfornoshow"></a>TooEarlyForNoShow | `TooEarlyForNoShow` | *пример:* [Через 20 минут — ещё ждём](scenarios.md#sc-appt-no-show-early) | [Отметить неявку](#marknoshow) |
 | <a id="dictionaryperiodinvalid"></a>DictionaryPeriodInvalid | `DictionaryPeriodInvalid` | У значения справочника «действует по» раньше, чем «действует с». | [CreateBreed](#createbreed), [UpdateBreed](#updatebreed), [CreatePriceItem](#createpriceitem), [UpdatePriceItem](#updatepriceitem), [UpdateDictSpecies](#updatedictspecies) |
 | <a id="dictionarycodeinvalid"></a>DictionaryCodeInvalid | `DictionaryCodeInvalid` | Код значения справочника не подходит под формат. | [CreateBreed](#createbreed), [CreatePriceItem](#createpriceitem) |
 
 <a id="перечисления"></a>
 
-## 10. Перечисления
+## 12. Перечисления
 
 <a id="breedstatus"></a>
 
@@ -1220,14 +1671,14 @@ stateDiagram-v2
 - «администратор регистратуры» — `Receptionist`
 - «управляющий» — `Manager`
 
-<a id="clinicstatus"></a>
+<a id="ownerstatus"></a>
 
-### Статус филиала · `ClinicStatus`
+### Статус владельца · `OwnerStatus`
 
-Филиал работает или временно закрыт (ремонт, санитарный день): в закрытый не записывают.
+Владелец активен или заблокирован управляющим (например, за неоплаченные счета): заблокированный не записывается и не заводит питомцев.
 
-- «работает» — `Open`
-- «временно закрыт» — `Suspended`
+- «активен» — `Active`
+- «заблокирован» — `Blocked`
 
 <a id="petstatus"></a>
 
@@ -1246,14 +1697,27 @@ stateDiagram-v2
 - «самка» — `Female`
 - «не указан» — `Unknown`
 
-<a id="ownerstatus"></a>
+<a id="appointmentstatus"></a>
 
-### Статус владельца · `OwnerStatus`
+### Статус записи · `AppointmentStatus`
 
-Владелец активен или заблокирован управляющим (например, за неоплаченные счета): заблокированный не записывается и не заводит питомцев.
+Запись: заявка владельца → подтверждена регистратурой → питомец пришёл → приём завершён; или отменена, или не пришёл.
 
-- «активен» — `Active`
-- «заблокирован» — `Blocked`
+- «заявка» — `Requested`
+- «подтверждена» — `Confirmed`
+- «пришёл» — `CheckedIn`
+- «завершена» — `Completed`
+- «отменена» — `Cancelled`
+- «не пришёл» — `NoShow`
+
+<a id="clinicstatus"></a>
+
+### Статус филиала · `ClinicStatus`
+
+Филиал работает или временно закрыт (ремонт, санитарный день): в закрытый не записывают.
+
+- «работает» — `Open`
+- «временно закрыт» — `Suspended`
 
 <a id="dictspeciesstatus"></a>
 

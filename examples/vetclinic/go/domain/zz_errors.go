@@ -10,6 +10,12 @@ var (
 	ErrStaffIsDismissed        = &specrt.DomainError{Code: "StaffIsDismissed"}
 	ErrEmployeeIdInvalid       = &specrt.DomainError{Code: "EmployeeIdInvalid"}
 	ErrNameEmpty               = &specrt.DomainError{Code: "NameEmpty"}
+	ErrAppointmentNumberTaken  = &specrt.DomainError{Code: "AppointmentNumberTaken"}
+	ErrPhoneTaken              = &specrt.DomainError{Code: "PhoneTaken"}
+	ErrChipTaken               = &specrt.DomainError{Code: "ChipTaken"}
+	ErrPetDeceased             = &specrt.DomainError{Code: "PetDeceased"}
+	ErrAppointmentClosed       = &specrt.DomainError{Code: "AppointmentClosed"}
+	ErrSlotTaken               = &specrt.DomainError{Code: "SlotTaken"}
 	ErrClinicCodeInvalid       = &specrt.DomainError{Code: "ClinicCodeInvalid"}
 	ErrStaffNotActive          = &specrt.DomainError{Code: "StaffNotActive"}
 	ErrAlreadyOnStaff          = &specrt.DomainError{Code: "AlreadyOnStaff"}
@@ -17,9 +23,7 @@ var (
 	ErrPhoneInvalid            = &specrt.DomainError{Code: "PhoneInvalid"}
 	ErrClinicSuspended         = &specrt.DomainError{Code: "ClinicSuspended"}
 	ErrClinicNotSuspended      = &specrt.DomainError{Code: "ClinicNotSuspended"}
-	ErrPhoneTaken              = &specrt.DomainError{Code: "PhoneTaken"}
-	ErrChipTaken               = &specrt.DomainError{Code: "ChipTaken"}
-	ErrPetDeceased             = &specrt.DomainError{Code: "PetDeceased"}
+	ErrHasFutureAppointments   = &specrt.DomainError{Code: "HasFutureAppointments"}
 	ErrEmailInvalid            = &specrt.DomainError{Code: "EmailInvalid"}
 	ErrNotYourRecord           = &specrt.DomainError{Code: "NotYourRecord"}
 	ErrReasonEmpty             = &specrt.DomainError{Code: "ReasonEmpty"}
@@ -30,6 +34,17 @@ var (
 	ErrNotYourPet              = &specrt.DomainError{Code: "NotYourPet"}
 	ErrAllergyKnown            = &specrt.DomainError{Code: "AllergyKnown"}
 	ErrAllergyUnknown          = &specrt.DomainError{Code: "AllergyUnknown"}
+	ErrStartsInPast            = &specrt.DomainError{Code: "StartsInPast"}
+	ErrNotClinicVet            = &specrt.DomainError{Code: "NotClinicVet"}
+	ErrNotClinicStaff          = &specrt.DomainError{Code: "NotClinicStaff"}
+	ErrNotYourAppointment      = &specrt.DomainError{Code: "NotYourAppointment"}
+	ErrAlreadyConfirmed        = &specrt.DomainError{Code: "AlreadyConfirmed"}
+	ErrNotConfirmed            = &specrt.DomainError{Code: "NotConfirmed"}
+	ErrAlreadyCheckedIn        = &specrt.DomainError{Code: "AlreadyCheckedIn"}
+	ErrCancelTooLate           = &specrt.DomainError{Code: "CancelTooLate"}
+	ErrAlreadyReminded         = &specrt.DomainError{Code: "AlreadyReminded"}
+	ErrTooEarlyToRemind        = &specrt.DomainError{Code: "TooEarlyToRemind"}
+	ErrTooEarlyForNoShow       = &specrt.DomainError{Code: "TooEarlyForNoShow"}
 	ErrDictionaryPeriodInvalid = &specrt.DomainError{Code: "DictionaryPeriodInvalid"}
 	ErrDictionaryCodeInvalid   = &specrt.DomainError{Code: "DictionaryCodeInvalid"}
 )

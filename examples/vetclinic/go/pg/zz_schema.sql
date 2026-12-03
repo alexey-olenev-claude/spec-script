@@ -85,6 +85,109 @@ END
 $$;
 CREATE UNIQUE INDEX staff_employee_id_key ON staff (employee_id);
 
+CREATE TABLE owner (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  status text NOT NULL CONSTRAINT owner_status_check CHECK (status IN ('Active', 'Blocked')),
+  name text NOT NULL,
+  phone text NOT NULL,
+  email text,
+  block_reason text,
+  version bigint NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE owner IS 'Владелец. Владелец питомцев: контакты для записи и напоминаний. Владелец видит и меняет только свою запись.';
+COMMENT ON COLUMN owner.id IS 'номер владельца';
+COMMENT ON COLUMN owner.status IS 'статус';
+COMMENT ON COLUMN owner.name IS 'ФИО';
+COMMENT ON COLUMN owner.phone IS 'телефон. Телефон — по нему владельца находят в регистратуре; у двух владельцев одного номера не бывает.';
+COMMENT ON COLUMN owner.email IS 'email';
+COMMENT ON COLUMN owner.block_reason IS 'причина блокировки';
+COMMENT ON COLUMN owner.version IS 'номер изменения строки (оптимистичная блокировка)';
+COMMENT ON COLUMN owner.created_at IS 'когда строка создана';
+COMMENT ON COLUMN owner.updated_at IS 'когда строка изменена';
+CREATE UNIQUE INDEX owner_phone_key ON owner (phone);
+
+CREATE TABLE pet (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  status text NOT NULL CONSTRAINT pet_status_check CHECK (status IN ('Alive', 'Deceased')),
+  owner_id bigint NOT NULL,
+  name text NOT NULL,
+  species text NOT NULL CONSTRAINT pet_species_check CHECK (species IN ('Dog', 'Cat', 'Bird', 'Rodent')),
+  breed_code text,
+  birth_date date,
+  sex text NOT NULL CONSTRAINT pet_sex_check CHECK (sex IN ('Male', 'Female', 'Unknown')),
+  chip_number text,
+  extra jsonb NOT NULL,
+  died_on date,
+  allergies text[] NOT NULL,
+  version bigint NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE pet IS 'Питомец. Питомец владельца: вид, порода, чип, аллергии. Владелец видит только своих питомцев.';
+COMMENT ON COLUMN pet.id IS 'номер питомца';
+COMMENT ON COLUMN pet.status IS 'статус';
+COMMENT ON COLUMN pet.owner_id IS 'владелец';
+COMMENT ON COLUMN pet.name IS 'кличка';
+COMMENT ON COLUMN pet.species IS 'вид. Вид животного: от него зависит интервал прививок.';
+COMMENT ON COLUMN pet.breed_code IS 'порода';
+COMMENT ON COLUMN pet.birth_date IS 'дата рождения';
+COMMENT ON COLUMN pet.sex IS 'пол';
+COMMENT ON COLUMN pet.chip_number IS 'номер чипа. Номер чипа (15 цифр): у двух питомцев одного номера не бывает.';
+COMMENT ON COLUMN pet.extra IS 'дополнительные сведения. Поля, которые клиника добавляет сама (настраиваемые): прививочный паспорт, кличка на выставках и т. п.';
+COMMENT ON COLUMN pet.died_on IS 'дата смерти';
+COMMENT ON COLUMN pet.allergies IS 'аллергии. Аллергии со слов владельца и по результатам приёмов: на что — свободным текстом.';
+COMMENT ON COLUMN pet.version IS 'номер изменения строки (оптимистичная блокировка)';
+COMMENT ON COLUMN pet.created_at IS 'когда строка создана';
+COMMENT ON COLUMN pet.updated_at IS 'когда строка изменена';
+CREATE INDEX pet_owner_id_idx ON pet (owner_id);
+CREATE INDEX pet_species_idx ON pet (species);
+CREATE INDEX pet_breed_code_idx ON pet (breed_code);
+CREATE UNIQUE INDEX pet_chip_number_key ON pet (chip_number);
+
+CREATE TABLE appointment (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  status text NOT NULL CONSTRAINT appointment_status_check CHECK (status IN ('Requested', 'Confirmed', 'CheckedIn', 'Completed', 'Cancelled', 'NoShow')),
+  number text NOT NULL,
+  clinic_id text NOT NULL,
+  pet_id bigint NOT NULL,
+  owner_id bigint NOT NULL,
+  vet_id bigint NOT NULL,
+  starts_at timestamptz NOT NULL,
+  reason text NOT NULL,
+  checked_in_at timestamptz,
+  reminded_at timestamptz,
+  cancel_reason text,
+  version bigint NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE appointment IS 'Запись на приём. Запись питомца на приём к врачу филиала. Номер — «ПР-год-номер». У врача на одно время — одна действующая запись. Владелец видит свои записи, персонал — записи своего филиала.';
+COMMENT ON COLUMN appointment.id IS 'запись';
+COMMENT ON COLUMN appointment.status IS 'статус';
+COMMENT ON COLUMN appointment.number IS 'номер';
+COMMENT ON COLUMN appointment.clinic_id IS 'филиал';
+COMMENT ON COLUMN appointment.pet_id IS 'питомец';
+COMMENT ON COLUMN appointment.owner_id IS 'владелец';
+COMMENT ON COLUMN appointment.vet_id IS 'врач';
+COMMENT ON COLUMN appointment.starts_at IS 'начало';
+COMMENT ON COLUMN appointment.reason IS 'причина обращения';
+COMMENT ON COLUMN appointment.checked_in_at IS 'пришёл в';
+COMMENT ON COLUMN appointment.reminded_at IS 'напоминание отправлено';
+COMMENT ON COLUMN appointment.cancel_reason IS 'причина отмены';
+COMMENT ON COLUMN appointment.version IS 'номер изменения строки (оптимистичная блокировка)';
+COMMENT ON COLUMN appointment.created_at IS 'когда строка создана';
+COMMENT ON COLUMN appointment.updated_at IS 'когда строка изменена';
+CREATE INDEX appointment_clinic_id_idx ON appointment (clinic_id);
+CREATE INDEX appointment_pet_id_idx ON appointment (pet_id);
+CREATE INDEX appointment_owner_id_idx ON appointment (owner_id);
+CREATE INDEX appointment_vet_id_idx ON appointment (vet_id);
+CREATE UNIQUE INDEX appointment_number_key ON appointment (number);
+CREATE UNIQUE INDEX appointment_vet_id_starts_at_key_partial ON appointment (vet_id, starts_at) WHERE status IN ('Requested', 'Confirmed', 'CheckedIn');
+CREATE INDEX appointment_clinic_id_starts_at_idx ON appointment (clinic_id, starts_at);
+CREATE SEQUENCE appointment_number_seq OWNED BY appointment.number;
+
 CREATE TABLE clinic (
   code text PRIMARY KEY,
   status text NOT NULL CONSTRAINT clinic_status_check CHECK (status IN ('Open', 'Suspended')),
@@ -133,67 +236,6 @@ COMMENT ON COLUMN clinic_staff_role.clinic_staff_id IS 'член';
 COMMENT ON COLUMN clinic_staff_role.created_at IS 'когда строка создана';
 COMMENT ON COLUMN clinic_staff_role.updated_at IS 'когда строка изменена';
 
-CREATE TABLE pet (
-  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  status text NOT NULL CONSTRAINT pet_status_check CHECK (status IN ('Alive', 'Deceased')),
-  owner_id bigint NOT NULL,
-  name text NOT NULL,
-  species text NOT NULL CONSTRAINT pet_species_check CHECK (species IN ('Dog', 'Cat', 'Bird', 'Rodent')),
-  breed_code text,
-  birth_date date,
-  sex text NOT NULL CONSTRAINT pet_sex_check CHECK (sex IN ('Male', 'Female', 'Unknown')),
-  chip_number text,
-  extra jsonb NOT NULL,
-  died_on date,
-  allergies text[] NOT NULL,
-  version bigint NOT NULL DEFAULT 0,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
-);
-COMMENT ON TABLE pet IS 'Питомец. Питомец владельца: вид, порода, чип, аллергии. Владелец видит только своих питомцев.';
-COMMENT ON COLUMN pet.id IS 'номер питомца';
-COMMENT ON COLUMN pet.status IS 'статус';
-COMMENT ON COLUMN pet.owner_id IS 'владелец';
-COMMENT ON COLUMN pet.name IS 'кличка';
-COMMENT ON COLUMN pet.species IS 'вид. Вид животного: от него зависит интервал прививок.';
-COMMENT ON COLUMN pet.breed_code IS 'порода';
-COMMENT ON COLUMN pet.birth_date IS 'дата рождения';
-COMMENT ON COLUMN pet.sex IS 'пол';
-COMMENT ON COLUMN pet.chip_number IS 'номер чипа. Номер чипа (15 цифр): у двух питомцев одного номера не бывает.';
-COMMENT ON COLUMN pet.extra IS 'дополнительные сведения. Поля, которые клиника добавляет сама (настраиваемые): прививочный паспорт, кличка на выставках и т. п.';
-COMMENT ON COLUMN pet.died_on IS 'дата смерти';
-COMMENT ON COLUMN pet.allergies IS 'аллергии. Аллергии со слов владельца и по результатам приёмов: на что — свободным текстом.';
-COMMENT ON COLUMN pet.version IS 'номер изменения строки (оптимистичная блокировка)';
-COMMENT ON COLUMN pet.created_at IS 'когда строка создана';
-COMMENT ON COLUMN pet.updated_at IS 'когда строка изменена';
-CREATE INDEX pet_owner_id_idx ON pet (owner_id);
-CREATE INDEX pet_species_idx ON pet (species);
-CREATE INDEX pet_breed_code_idx ON pet (breed_code);
-CREATE UNIQUE INDEX pet_chip_number_key ON pet (chip_number);
-
-CREATE TABLE owner (
-  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  status text NOT NULL CONSTRAINT owner_status_check CHECK (status IN ('Active', 'Blocked')),
-  name text NOT NULL,
-  phone text NOT NULL,
-  email text,
-  block_reason text,
-  version bigint NOT NULL DEFAULT 0,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
-);
-COMMENT ON TABLE owner IS 'Владелец. Владелец питомцев: контакты для записи и напоминаний. Владелец видит и меняет только свою запись.';
-COMMENT ON COLUMN owner.id IS 'номер владельца';
-COMMENT ON COLUMN owner.status IS 'статус';
-COMMENT ON COLUMN owner.name IS 'ФИО';
-COMMENT ON COLUMN owner.phone IS 'телефон. Телефон — по нему владельца находят в регистратуре; у двух владельцев одного номера не бывает.';
-COMMENT ON COLUMN owner.email IS 'email';
-COMMENT ON COLUMN owner.block_reason IS 'причина блокировки';
-COMMENT ON COLUMN owner.version IS 'номер изменения строки (оптимистичная блокировка)';
-COMMENT ON COLUMN owner.created_at IS 'когда строка создана';
-COMMENT ON COLUMN owner.updated_at IS 'когда строка изменена';
-CREATE UNIQUE INDEX owner_phone_key ON owner (phone);
-
 CREATE TABLE dict_species (
   code text PRIMARY KEY,
   is_active boolean NOT NULL DEFAULT TRUE,
@@ -228,10 +270,14 @@ ON CONFLICT (code) DO NOTHING;
 
 -- внешние ключи — после всех таблиц; отложенные: агрегаты в транзакции сохраняются в любом порядке
 ALTER TABLE dict_breed ADD CONSTRAINT dict_breed_species_fk FOREIGN KEY (species) REFERENCES dict_species(code) DEFERRABLE INITIALLY DEFERRED;
-ALTER TABLE clinic_staff ADD CONSTRAINT clinic_staff_staff_id_fk FOREIGN KEY (staff_id) REFERENCES staff(id) DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE pet ADD CONSTRAINT pet_owner_id_fk FOREIGN KEY (owner_id) REFERENCES owner(id) DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE pet ADD CONSTRAINT pet_species_fk FOREIGN KEY (species) REFERENCES dict_species(code) DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE pet ADD CONSTRAINT pet_breed_code_fk FOREIGN KEY (breed_code) REFERENCES dict_breed(code) DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE appointment ADD CONSTRAINT appointment_clinic_id_fk FOREIGN KEY (clinic_id) REFERENCES clinic(code) DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE appointment ADD CONSTRAINT appointment_pet_id_fk FOREIGN KEY (pet_id) REFERENCES pet(id) DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE appointment ADD CONSTRAINT appointment_owner_id_fk FOREIGN KEY (owner_id) REFERENCES owner(id) DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE appointment ADD CONSTRAINT appointment_vet_id_fk FOREIGN KEY (vet_id) REFERENCES staff(id) DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE clinic_staff ADD CONSTRAINT clinic_staff_staff_id_fk FOREIGN KEY (staff_id) REFERENCES staff(id) DEFERRABLE INITIALLY DEFERRED;
 
 -- @noDelete: записи не удаляются
 CREATE OR REPLACE FUNCTION specscript_no_delete() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -245,12 +291,14 @@ CREATE TRIGGER specscript_no_delete BEFORE DELETE ON dict_service FOR EACH ROW E
 CREATE TRIGGER specscript_no_truncate BEFORE TRUNCATE ON dict_service FOR EACH STATEMENT EXECUTE FUNCTION specscript_no_delete();
 CREATE TRIGGER specscript_no_delete BEFORE DELETE ON staff FOR EACH ROW EXECUTE FUNCTION specscript_no_delete();
 CREATE TRIGGER specscript_no_truncate BEFORE TRUNCATE ON staff FOR EACH STATEMENT EXECUTE FUNCTION specscript_no_delete();
-CREATE TRIGGER specscript_no_delete BEFORE DELETE ON clinic FOR EACH ROW EXECUTE FUNCTION specscript_no_delete();
-CREATE TRIGGER specscript_no_truncate BEFORE TRUNCATE ON clinic FOR EACH STATEMENT EXECUTE FUNCTION specscript_no_delete();
-CREATE TRIGGER specscript_no_delete BEFORE DELETE ON pet FOR EACH ROW EXECUTE FUNCTION specscript_no_delete();
-CREATE TRIGGER specscript_no_truncate BEFORE TRUNCATE ON pet FOR EACH STATEMENT EXECUTE FUNCTION specscript_no_delete();
 CREATE TRIGGER specscript_no_delete BEFORE DELETE ON owner FOR EACH ROW EXECUTE FUNCTION specscript_no_delete();
 CREATE TRIGGER specscript_no_truncate BEFORE TRUNCATE ON owner FOR EACH STATEMENT EXECUTE FUNCTION specscript_no_delete();
+CREATE TRIGGER specscript_no_delete BEFORE DELETE ON pet FOR EACH ROW EXECUTE FUNCTION specscript_no_delete();
+CREATE TRIGGER specscript_no_truncate BEFORE TRUNCATE ON pet FOR EACH STATEMENT EXECUTE FUNCTION specscript_no_delete();
+CREATE TRIGGER specscript_no_delete BEFORE DELETE ON appointment FOR EACH ROW EXECUTE FUNCTION specscript_no_delete();
+CREATE TRIGGER specscript_no_truncate BEFORE TRUNCATE ON appointment FOR EACH STATEMENT EXECUTE FUNCTION specscript_no_delete();
+CREATE TRIGGER specscript_no_delete BEFORE DELETE ON clinic FOR EACH ROW EXECUTE FUNCTION specscript_no_delete();
+CREATE TRIGGER specscript_no_truncate BEFORE TRUNCATE ON clinic FOR EACH STATEMENT EXECUTE FUNCTION specscript_no_delete();
 CREATE TRIGGER specscript_no_delete BEFORE DELETE ON dict_species FOR EACH ROW EXECUTE FUNCTION specscript_no_delete();
 CREATE TRIGGER specscript_no_truncate BEFORE TRUNCATE ON dict_species FOR EACH STATEMENT EXECUTE FUNCTION specscript_no_delete();
 
@@ -287,3 +335,17 @@ CREATE TABLE outbox (
   data jsonb NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE notification (
+  id bigserial PRIMARY KEY,
+  seq bigserial NOT NULL,
+  recipient text NOT NULL,
+  event text NOT NULL,
+  text text NOT NULL,
+  link text NOT NULL,
+  key text NOT NULL,
+  withdrawn boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX notification_recipient_seq_idx ON notification (recipient, seq);
+CREATE INDEX notification_key_idx ON notification (key);

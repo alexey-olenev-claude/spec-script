@@ -1,0 +1,743 @@
+title: "Запись на приём"
+intro: >
+  Владелец оставляет заявку в приложении — её подтверждает регистратура; регистратура записывает по телефону
+  сразу подтверждённой записью. Питомец приходит — регистратура отмечает приход; не пришёл за 30 минут — запись
+  закрывается сама. За сутки до приёма владельцу приходит напоминание.
+
+sections:
+  request:
+    title: Заявка и запись
+    text: >
+      Записать можно живого питомца активного владельца к врачу работающего филиала и только на будущее время.
+      У врача на одно время — одна действующая запись. Владелец записывает только своих питомцев.
+  confirm:
+    title: Подтверждение и приход
+    text: >
+      Заявку подтверждает регистратура филиала — владельцу приходит уведомление. В день приёма регистратура отмечает
+      приход; пришедших без записи оформляют сразу как пришедших.
+  cancel:
+    title: Отмена и перенос
+    text: >
+      Владелец отменяет свою запись не позже чем за 2 часа до начала; позже — только регистратура. Перенести на другое
+      время или к другому врачу филиала может регистратура; напоминание тогда придёт заново.
+  timers:
+    title: Напоминание и неявка
+    text: >
+      За сутки до начала подтверждённой записи владельцу приходит напоминание — один раз. Если через 30 минут после
+      начала питомец не пришёл, запись закрывается как неявка, владельцу приходит сообщение.
+  deceased:
+    title: Смерть питомца
+    text: Когда врач отмечает смерть питомца, его заявки и подтверждённые записи отменяются.
+  access:
+    title: Кто что видит
+    text: >
+      Владелец видит свои записи; персонал — записи своего филиала. Закрыть филиал на время можно,
+      только если на будущее нет записей.
+
+scenarios:
+  # ---------- заявка и запись ----------
+  - id: appt/request
+    section: request
+    title: Владелец оставляет заявку в приложении
+    given:
+      Clinic: { status: Open, vetIds: ["1001"] }
+      Owner: { id: owner_1, status: Active }
+      Pet: { id: pet_1, ownerId: owner_1, status: Alive }
+      Staff: { id: "1001", status: Active }
+    when:
+      Request: { clinicId: msk_center, petId: pet_1, ownerId: owner_1, vetId: "1001", startsAt: 2026-11-10T10:00:00+03:00, reason: хромает }
+      by: Owner
+      as: owner_1
+      at: 2026-11-05T12:00:00+03:00
+    then:
+      created:
+        Appointment: { status: Requested, number: ПР-2026-00001, petId: pet_1, vetId: "1001", startsAt: 2026-11-10T07:00:00Z, reason: хромает }
+      events: [AppointmentRequested]
+      notified: []
+
+  - id: appt/request-other-pet
+    section: request
+    title: Чужого питомца не записать
+    given:
+      Clinic: { status: Open }
+      Owner:
+        - { id: owner_1, status: Active }
+        - { id: owner_2, status: Active, phone: "+79160000002" }
+      Pet: { id: pet_1, ownerId: owner_2, status: Alive }
+      Staff: { id: "1001", status: Active }
+    when:
+      Request: { clinicId: msk_center, petId: pet_1, ownerId: owner_1, vetId: "1001", startsAt: 2026-11-10T10:00:00+03:00, reason: хромает }
+      by: Owner
+      as: owner_1
+      at: 2026-11-05T12:00:00+03:00
+    then: { error: NotYourPet }
+
+  - id: appt/request-as-other
+    section: request
+    title: Владелец записывает только от своего имени
+    given:
+      Clinic: { status: Open }
+      Owner: { id: owner_1, status: Active }
+      Pet: { id: pet_1, ownerId: owner_1, status: Alive }
+      Staff: { id: "1001", status: Active }
+    when:
+      Request: { clinicId: msk_center, petId: pet_1, ownerId: owner_1, vetId: "1001", startsAt: 2026-11-10T10:00:00+03:00, reason: хромает }
+      by: Owner
+      as: owner_2
+      at: 2026-11-05T12:00:00+03:00
+    then: { error: NotYourRecord }
+
+  - id: appt/request-blocked
+    section: request
+    title: Заблокированный владелец не записывается
+    given:
+      Clinic: { status: Open }
+      Owner: { id: owner_1, status: Blocked }
+      Pet: { id: pet_1, ownerId: owner_1, status: Alive }
+      Staff: { id: "1001", status: Active }
+    when:
+      Request: { clinicId: msk_center, petId: pet_1, ownerId: owner_1, vetId: "1001", startsAt: 2026-11-10T10:00:00+03:00, reason: хромает }
+      by: Owner
+      as: owner_1
+      at: 2026-11-05T12:00:00+03:00
+    then: { error: OwnerBlocked }
+
+  - id: appt/request-deceased
+    section: request
+    title: Умершего питомца не записать
+    given:
+      Clinic: { status: Open }
+      Owner: { id: owner_1, status: Active }
+      Pet: { id: pet_1, ownerId: owner_1, status: Deceased }
+      Staff: { id: "1001", status: Active }
+    when:
+      Request: { clinicId: msk_center, petId: pet_1, ownerId: owner_1, vetId: "1001", startsAt: 2026-11-10T10:00:00+03:00, reason: хромает }
+      by: Owner
+      as: owner_1
+      at: 2026-11-05T12:00:00+03:00
+    then: { error: PetDeceased }
+
+  - id: appt/request-suspended
+    section: request
+    title: В закрытый филиал не записать
+    given:
+      Clinic: { status: Suspended }
+      Owner: { id: owner_1, status: Active }
+      Pet: { id: pet_1, ownerId: owner_1, status: Alive }
+      Staff: { id: "1001", status: Active }
+    when:
+      Request: { clinicId: msk_center, petId: pet_1, ownerId: owner_1, vetId: "1001", startsAt: 2026-11-10T10:00:00+03:00, reason: хромает }
+      by: Owner
+      as: owner_1
+      at: 2026-11-05T12:00:00+03:00
+    then: { error: ClinicSuspended }
+
+  - id: appt/request-not-clinic-vet
+    section: request
+    title: Врач — из этого филиала
+    given:
+      Clinic: { status: Open, vetIds: ["1001"] }
+      Owner: { id: owner_1, status: Active }
+      Pet: { id: pet_1, ownerId: owner_1, status: Alive }
+      Staff: { id: "1002", status: Active }
+    when:
+      Request: { clinicId: msk_center, petId: pet_1, ownerId: owner_1, vetId: "1002", startsAt: 2026-11-10T10:00:00+03:00, reason: хромает }
+      by: Owner
+      as: owner_1
+      at: 2026-11-05T12:00:00+03:00
+    then: { error: NotClinicVet }
+
+  - id: appt/request-past
+    section: request
+    title: На прошедшее время не записать
+    given:
+      Clinic: { status: Open, vetIds: ["1001"] }
+      Owner: { id: owner_1, status: Active }
+      Pet: { id: pet_1, ownerId: owner_1, status: Alive }
+      Staff: { id: "1001", status: Active }
+    when:
+      Request: { clinicId: msk_center, petId: pet_1, ownerId: owner_1, vetId: "1001", startsAt: 2026-11-05T10:00:00+03:00, reason: хромает }
+      by: Owner
+      as: owner_1
+      at: 2026-11-05T12:00:00+03:00
+    then: { error: StartsInPast }
+
+  - id: appt/request-slot-taken
+    section: request
+    title: У врача на это время уже есть запись
+    given:
+      Clinic: { status: Open, vetIds: ["1001"] }
+      Owner: { id: owner_1, status: Active }
+      Pet: { id: pet_1, ownerId: owner_1, status: Alive }
+      Staff: { id: "1001", status: Active }
+      Appointment: { id: appointment_1, status: Confirmed, vetId: "1001", startsAt: 2026-11-10T10:00:00+03:00 }
+    when:
+      Request: { clinicId: msk_center, petId: pet_1, ownerId: owner_1, vetId: "1001", startsAt: 2026-11-10T10:00:00+03:00, reason: хромает }
+      by: Owner
+      as: owner_1
+      at: 2026-11-05T12:00:00+03:00
+    then: { error: SlotTaken }
+
+  - id: appt/request-slot-freed
+    section: request
+    title: Время отменённой записи снова свободно
+    given:
+      Clinic: { status: Open, vetIds: ["1001"] }
+      Owner: { id: owner_1, status: Active }
+      Pet: { id: pet_1, ownerId: owner_1, status: Alive }
+      Staff: { id: "1001", status: Active }
+      Appointment: { id: appointment_1, status: Cancelled, vetId: "1001", startsAt: 2026-11-10T10:00:00+03:00 }
+    when:
+      Request: { clinicId: msk_center, petId: pet_1, ownerId: owner_1, vetId: "1001", startsAt: 2026-11-10T10:00:00+03:00, reason: хромает }
+      by: Owner
+      as: owner_1
+      at: 2026-11-05T12:00:00+03:00
+    then:
+      created:
+        Appointment: { id: appointment_2, status: Requested }
+      events: [AppointmentRequested]
+
+  - id: appt/book
+    section: request
+    title: Регистратура записывает — запись сразу подтверждена, владельцу уведомление
+    given:
+      Clinic: { status: Open, vetIds: ["1001"], receptionistIds: ["1003"] }
+      Owner: { id: owner_1, status: Active }
+      Pet: { id: pet_1, ownerId: owner_1, status: Alive, name: Рекс }
+      Staff: { id: "1001", status: Active }
+    when:
+      Book: { clinicId: msk_center, petId: pet_1, ownerId: owner_1, vetId: "1001", startsAt: 2026-11-10T10:00:00+03:00, reason: прививка }
+      by: Receptionist
+      as: "1003"
+      at: 2026-11-05T12:00:00+03:00
+    then:
+      created:
+        Appointment: { status: Confirmed, number: ПР-2026-00001 }
+      events: [AppointmentConfirmed]
+      notified: [{ to: owner_1, text: "Запись ПР-2026-00001 подтверждена: Центральный, Рекс", key: "appt:appointment_1" }]
+
+  - id: appt/book-other-clinic
+    section: request
+    title: Регистратура записывает только в свой филиал
+    given:
+      Clinic: { status: Open, vetIds: ["1001"], receptionistIds: ["1003"] }
+      Owner: { id: owner_1, status: Active }
+      Pet: { id: pet_1, ownerId: owner_1, status: Alive }
+      Staff: { id: "1001", status: Active }
+    when:
+      Book: { clinicId: msk_center, petId: pet_1, ownerId: owner_1, vetId: "1001", startsAt: 2026-11-10T10:00:00+03:00, reason: прививка }
+      by: Receptionist
+      as: "1099"
+      at: 2026-11-05T12:00:00+03:00
+    then: { error: NotClinicStaff }
+
+  - id: appt/walk-in
+    section: confirm
+    title: Пришли без записи — сразу «пришёл»
+    given:
+      Clinic: { status: Open, vetIds: ["1001"], receptionistIds: ["1003"] }
+      Owner: { id: owner_1, status: Active }
+      Pet: { id: pet_1, ownerId: owner_1, status: Alive }
+      Staff: { id: "1001", status: Active }
+    when:
+      WalkIn: { clinicId: msk_center, petId: pet_1, ownerId: owner_1, vetId: "1001", reason: порезал лапу }
+      by: Receptionist
+      as: "1003"
+      at: 2026-11-05T12:00:00+03:00
+    then:
+      created:
+        Appointment: { status: CheckedIn, startsAt: 2026-11-05T09:00:00Z, checkedInAt: 2026-11-05T09:00:00Z }
+      events: [AppointmentCheckedIn]
+
+  # ---------- подтверждение и приход ----------
+  - id: appt/confirm
+    section: confirm
+    title: Регистратура подтверждает заявку — владельцу уведомление
+    given:
+      Appointment: { id: appointment_1, status: Requested }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+      Pet: { id: pet_1, name: Рекс, status: Alive }
+    when:
+      Confirm: {}
+      by: Receptionist
+      as: "1003"
+    then:
+      Appointment: { status: Confirmed }
+      events: [AppointmentConfirmed]
+      notified: [{ to: owner_1, text: "Запись ПР-2026-00001 подтверждена: Центральный, Рекс", link: /appointments/appointment_1 }]
+
+  - id: appt/confirm-twice
+    section: confirm
+    title: Подтверждённую не подтверждают снова
+    given:
+      Appointment: { status: Confirmed }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+    when:
+      Confirm: {}
+      by: Receptionist
+      as: "1003"
+    then: { error: AlreadyConfirmed }
+
+  - id: appt/confirm-other-clinic
+    section: confirm
+    title: Подтверждает регистратура своего филиала
+    given:
+      Appointment: { status: Requested }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+    when:
+      Confirm: {}
+      by: Receptionist
+      as: "1099"
+    then: { error: NotClinicStaff }
+
+  - id: appt/check-in
+    section: confirm
+    title: Регистратура отмечает приход — напоминание снимается
+    given:
+      Appointment: { id: appointment_1, status: Confirmed }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+    when:
+      CheckIn: {}
+      by: Receptionist
+      as: "1003"
+      at: 2026-11-10T09:55:00+03:00
+    then:
+      Appointment: { status: CheckedIn, checkedInAt: 2026-11-10T06:55:00Z }
+      events: [AppointmentCheckedIn]
+      withdrawn: ["appt:appointment_1"]
+
+  - id: appt/check-in-unconfirmed
+    section: confirm
+    title: Неподтверждённая заявка — сначала подтвердить
+    given:
+      Appointment: { status: Requested }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+    when:
+      CheckIn: {}
+      by: Receptionist
+      as: "1003"
+    then: { error: NotConfirmed }
+
+  - id: appt/check-in-twice
+    section: confirm
+    title: Приход отмечают один раз
+    given:
+      Appointment: { status: CheckedIn }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+    when:
+      CheckIn: {}
+      by: Receptionist
+      as: "1003"
+    then: { error: AlreadyCheckedIn }
+
+  # ---------- отмена и перенос ----------
+  - id: appt/cancel-owner
+    section: cancel
+    title: Владелец отменяет за сутки — уведомление о записи снимается
+    given:
+      Clinic: { status: Open }
+      Appointment: { id: appointment_1, status: Confirmed, ownerId: owner_1 }
+    when:
+      Cancel: { reason: уезжаем }
+      by: Owner
+      as: owner_1
+      at: 2026-11-09T10:00:00+03:00
+    then:
+      Appointment: { status: Cancelled, cancelReason: уезжаем }
+      events: [AppointmentCancelled]
+      withdrawn: ["appt:appointment_1"]
+      notified: [{ to: owner_1, text: "Запись ПР-2026-00001 отменена: уезжаем" }]
+
+  - id: appt/cancel-owner-late
+    section: cancel
+    title: Позже чем за 2 часа владелец не отменяет
+    given:
+      Clinic: { status: Open }
+      Appointment: { status: Confirmed, ownerId: owner_1 }
+    when:
+      Cancel: { reason: уезжаем }
+      by: Owner
+      as: owner_1
+      at: 2026-11-10T08:30:00+03:00
+    then: { error: CancelTooLate }
+
+  - id: appt/cancel-owner-other
+    section: cancel
+    title: Чужую запись владелец не отменяет
+    given:
+      Clinic: { status: Open }
+      Appointment: { status: Confirmed, ownerId: owner_1 }
+    when:
+      Cancel: { reason: уезжаем }
+      by: Owner
+      as: owner_2
+      at: 2026-11-09T10:00:00+03:00
+    then: { error: NotYourAppointment }
+
+  - id: appt/cancel-reception-late
+    section: cancel
+    title: Регистратура отменяет и в последний момент
+    given:
+      Appointment: { status: Requested }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+    when:
+      Cancel: { reason: врач заболел }
+      by: Receptionist
+      as: "1003"
+      at: 2026-11-10T09:30:00+03:00
+    then:
+      Appointment: { status: Cancelled, cancelReason: врач заболел }
+      events: [AppointmentCancelled]
+
+  - id: appt/cancel-checked-in
+    section: cancel
+    title: После прихода запись не отменить
+    given:
+      Appointment: { status: CheckedIn }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+    when:
+      Cancel: { reason: передумали }
+      by: Receptionist
+      as: "1003"
+    then: { error: AlreadyCheckedIn }
+
+  - id: appt/cancel-closed
+    section: cancel
+    title: Закрытая запись не меняется
+    given:
+      Appointment: { status: NoShow }
+    when:
+      Cancel: { reason: передумали }
+      by: Owner
+      as: owner_1
+    then: { error: AppointmentClosed }
+
+  - id: appt/reschedule
+    section: cancel
+    title: Перенос к другому врачу — напоминание придёт заново
+    given:
+      Appointment: { status: Confirmed, remindedAt: 2026-11-09T08:00:00Z }
+      Clinic: { status: Open, vetIds: ["1001", "1002"], receptionistIds: ["1003"] }
+    when:
+      Reschedule: { startsAt: 2026-11-12T15:00:00+03:00, vetId: "1002" }
+      by: Receptionist
+      as: "1003"
+      at: 2026-11-09T12:00:00+03:00
+    then:
+      Appointment: { status: Confirmed, vetId: "1002", startsAt: 2026-11-12T12:00:00Z, remindedAt: null }
+      events: []
+
+  - id: appt/reschedule-other-vet
+    section: cancel
+    title: Перенести можно только к врачу этого филиала
+    given:
+      Appointment: { status: Confirmed }
+      Clinic: { status: Open, vetIds: ["1001"], receptionistIds: ["1003"] }
+    when:
+      Reschedule: { startsAt: 2026-11-12T15:00:00+03:00, vetId: "1002" }
+      by: Receptionist
+      as: "1003"
+      at: 2026-11-09T12:00:00+03:00
+    then: { error: NotClinicVet }
+
+  # ---------- напоминание и неявка ----------
+  - id: appt/remind
+    section: timers
+    title: Напоминание — за сутки до начала
+    given:
+      Appointment: { id: appointment_1, status: Confirmed }
+      Clinic: { status: Open }
+    when:
+      Remind: {}
+      by: System
+      at: 2026-11-09T11:00:00+03:00
+    then:
+      Appointment: { remindedAt: 2026-11-09T08:00:00Z }
+      events: [AppointmentReminder]
+      notified: [{ to: owner_1, text: "Напоминание: приём по записи ПР-2026-00001 — в течение суток, Центральный", key: "appt:appointment_1" }]
+
+  - id: appt/remind-early
+    section: timers
+    title: Раньше чем за сутки не напоминают
+    given:
+      Appointment: { status: Confirmed }
+    when:
+      Remind: {}
+      by: System
+      at: 2026-11-08T11:00:00+03:00
+    then: { error: TooEarlyToRemind }
+
+  - id: appt/remind-twice
+    section: timers
+    title: Напоминают один раз
+    given:
+      Appointment: { status: Confirmed, remindedAt: 2026-11-09T08:00:00Z }
+    when:
+      Remind: {}
+      by: System
+      at: 2026-11-09T12:00:00+03:00
+    then: { error: AlreadyReminded }
+
+  - id: appt/remind-requested
+    section: timers
+    title: Неподтверждённой заявке не напоминают
+    given:
+      Appointment: { status: Requested }
+    when:
+      Remind: {}
+      by: System
+      at: 2026-11-09T12:00:00+03:00
+    then: { error: NotConfirmed }
+
+  - id: appt/no-show
+    section: timers
+    title: Не пришёл за 30 минут — неявка
+    given:
+      Appointment: { status: Confirmed }
+    when:
+      MarkNoShow: {}
+      by: System
+      at: 2026-11-10T10:30:00+03:00
+    then:
+      Appointment: { status: NoShow }
+      events: [AppointmentMissed]
+      notified: [{ to: owner_1, text: "Вы пропустили приём по записи ПР-2026-00001 — запишитесь снова в приложении" }]
+
+  - id: appt/no-show-early
+    section: timers
+    title: Через 20 минут — ещё ждём
+    given:
+      Appointment: { status: Confirmed }
+    when:
+      MarkNoShow: {}
+      by: System
+      at: 2026-11-10T10:20:00+03:00
+    then: { error: TooEarlyForNoShow }
+
+  - id: appt/no-show-checked-in
+    section: timers
+    title: Пришедшего неявкой не отметить
+    given:
+      Appointment: { status: CheckedIn }
+    when:
+      MarkNoShow: {}
+      by: System
+      at: 2026-11-10T10:40:00+03:00
+    then: { error: AlreadyCheckedIn }
+
+  - id: appt/due-reminders
+    section: timers
+    title: Кому пора напомнить
+    given:
+      Appointment:
+        - { id: appointment_1, status: Confirmed, vetId: "1001", startsAt: 2026-11-10T10:00:00+03:00 }
+        - { id: appointment_2, status: Confirmed, vetId: "1001", startsAt: 2026-11-12T10:00:00+03:00 }
+        - { id: appointment_3, status: Confirmed, vetId: "1002", startsAt: 2026-11-10T11:00:00+03:00, remindedAt: 2026-11-09T08:00:00Z }
+        - { id: appointment_4, status: Requested, vetId: "1003", startsAt: 2026-11-10T12:00:00+03:00 }
+    query:
+      DueReminders: {}
+      by: System
+      at: 2026-11-09T12:00:00+03:00
+    then: { ids: [appointment_1] }
+
+  - id: appt/no-show-candidates
+    section: timers
+    title: Кандидаты в неявку
+    given:
+      Appointment:
+        - { id: appointment_1, status: Confirmed, vetId: "1001", startsAt: 2026-11-10T10:00:00+03:00 }
+        - { id: appointment_2, status: Confirmed, vetId: "1002", startsAt: 2026-11-10T10:20:00+03:00 }
+        - { id: appointment_3, status: CheckedIn, vetId: "1003", startsAt: 2026-11-10T09:00:00+03:00 }
+    query:
+      NoShowCandidates: {}
+      by: System
+      at: 2026-11-10T10:45:00+03:00
+    then: { ids: [appointment_1] }
+
+  # ---------- смерть питомца ----------
+  - id: appt/pet-died
+    section: deceased
+    title: Смерть питомца отменяет его будущие записи
+    given:
+      Pet: { id: pet_1, ownerId: owner_1, status: Alive }
+      Appointment:
+        - { id: appointment_1, status: Confirmed, petId: pet_1, vetId: "1001", startsAt: 2026-11-10T10:00:00+03:00 }
+        - { id: appointment_2, status: Requested, petId: pet_1, vetId: "1002", startsAt: 2026-11-12T10:00:00+03:00 }
+        - { id: appointment_3, status: NoShow, petId: pet_1, vetId: "1003", startsAt: 2026-11-01T10:00:00+03:00 }
+    when:
+      MarkDeceased: {}
+      by: Vet
+      on: pet_1
+      at: 2026-11-05T10:00:00+03:00
+    then:
+      Pet: { id: pet_1, status: Deceased }
+      Appointment:
+        - { id: appointment_1, status: Cancelled, cancelReason: питомец умер }
+        - { id: appointment_2, status: Cancelled }
+        - { id: appointment_3, status: NoShow }
+      events: [AppointmentCancelled, AppointmentCancelled, PetDied]
+
+  # ---------- кто что видит ----------
+  - id: appt/of-owner
+    section: access
+    title: Владелец видит свои записи — по времени
+    given:
+      Appointment:
+        - { id: appointment_1, ownerId: owner_1, status: Confirmed, vetId: "1001", startsAt: 2026-11-12T10:00:00+03:00 }
+        - { id: appointment_2, ownerId: owner_2, status: Confirmed, vetId: "1002", startsAt: 2026-11-10T10:00:00+03:00 }
+        - { id: appointment_3, ownerId: owner_1, status: Requested, vetId: "1003", startsAt: 2026-11-11T10:00:00+03:00 }
+    query:
+      AppointmentsOfOwner: { ownerId: owner_1 }
+      by: Owner
+      as: owner_1
+    then: { ids: [appointment_3, appointment_1] }
+
+  - id: appt/clinic-day
+    section: access
+    title: Расписание филиала на день — с кличкой, врачом и телефоном владельца
+    given:
+      Clinic: { id: msk_center, status: Open }
+      Pet: { id: pet_1, ownerId: owner_1, name: Рекс, status: Alive }
+      Owner: { id: owner_1, phone: "+79160000001", status: Active }
+      Staff: { id: "1001", name: Иванова Анна, status: Active }
+      Appointment:
+        - { id: appointment_1, status: Confirmed, startsAt: 2026-11-10T11:00:00+03:00, number: ПР-2026-00001 }
+        - { id: appointment_2, status: Cancelled, startsAt: 2026-11-10T09:00:00+03:00, number: ПР-2026-00002 }
+        - { id: appointment_3, status: Confirmed, startsAt: 2026-11-11T09:00:00+03:00, number: ПР-2026-00003 }
+    query:
+      ClinicDay: { clinicId: msk_center, day: 2026-11-10 }
+      by: Receptionist
+    then:
+      items: [{ number: ПР-2026-00001, startsAt: 2026-11-10T08:00:00Z, status: Confirmed, petName: Рекс, vetName: Иванова Анна, ownerPhone: "+79160000001" }]
+
+  - id: appt/suspend-with-future
+    section: access
+    title: Филиал с будущими записями не закрыть
+    given:
+      Clinic: { id: msk_center, status: Open }
+      Appointment: { status: Confirmed, clinicId: msk_center, startsAt: 2026-11-10T10:00:00+03:00 }
+    when:
+      Suspend: {}
+      by: Manager
+      on: msk_center
+      at: 2026-11-05T10:00:00+03:00
+    then: { error: HasFutureAppointments }
+
+  - id: appt/suspend-past-only
+    section: access
+    title: Прошедшие записи закрыть филиал не мешают
+    given:
+      Clinic: { id: msk_center, status: Open }
+      Appointment: { status: Confirmed, clinicId: msk_center, startsAt: 2026-11-01T10:00:00+03:00 }
+    when:
+      Suspend: {}
+      by: Manager
+      on: msk_center
+      at: 2026-11-05T10:00:00+03:00
+    then:
+      Clinic: { status: Suspended }
+      events: []
+
+  - id: appt/reschedule-request
+    section: cancel
+    title: Заявку тоже можно перенести — она остаётся заявкой
+    given:
+      Appointment: { status: Requested }
+      Clinic: { status: Open, vetIds: ["1001"], receptionistIds: ["1003"] }
+    when:
+      Reschedule: { startsAt: 2026-11-12T15:00:00+03:00, vetId: "1001" }
+      by: Receptionist
+      as: "1003"
+      at: 2026-11-09T12:00:00+03:00
+    then:
+      Appointment: { status: Requested, startsAt: 2026-11-12T12:00:00Z }
+      events: []
+
+  - id: appt/confirm-checked-in
+    section: confirm
+    title: Пришедшего не подтверждают
+    given:
+      Appointment: { status: CheckedIn }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+    when:
+      Confirm: {}
+      by: Receptionist
+      as: "1003"
+    then: { error: AlreadyCheckedIn }
+
+  - id: appt/reschedule-checked-in
+    section: cancel
+    title: После прихода не переносят
+    given:
+      Appointment: { status: CheckedIn }
+      Clinic: { status: Open, vetIds: ["1001"], receptionistIds: ["1003"] }
+    when:
+      Reschedule: { startsAt: 2026-11-12T15:00:00+03:00, vetId: "1001" }
+      by: Receptionist
+      as: "1003"
+    then: { error: AlreadyCheckedIn }
+
+  - id: appt/pet-died-in-visit
+    section: deceased
+    title: Запись, по которой питомец уже пришёл, при его смерти не отменяется
+    given:
+      Pet: { id: pet_1, ownerId: owner_1, status: Alive }
+      Appointment: { id: appointment_1, status: CheckedIn, petId: pet_1 }
+    when:
+      MarkDeceased: {}
+      by: Vet
+      on: pet_1
+      at: 2026-11-10T10:10:00+03:00
+    then:
+      Pet: { id: pet_1, status: Deceased }
+      Appointment: { id: appointment_1, status: CheckedIn }
+      events: [PetDied]
+
+  - id: appt/of-other-owner
+    section: access
+    title: Чужие записи владелец не видит
+    given:
+      Appointment: { ownerId: owner_1, status: Confirmed }
+    query:
+      AppointmentsOfOwner: { ownerId: owner_1 }
+      by: Owner
+      as: owner_2
+    then: { error: NotYourRecord }
+
+  - id: appt/read-owner
+    section: access
+    title: Владелец открывает свою запись
+    given:
+      Appointment: { id: appointment_1, ownerId: owner_1, status: Confirmed }
+      Clinic: { status: Open }
+    read: { Appointment: appointment_1, by: Owner, as: owner_1 }
+    then:
+      Appointment: { id: appointment_1, status: Confirmed, number: ПР-2026-00001 }
+
+  - id: appt/read-other-owner
+    section: access
+    title: Чужая запись для владельца не существует
+    given:
+      Appointment: { id: appointment_1, ownerId: owner_1, status: Confirmed }
+      Clinic: { status: Open }
+    read: { Appointment: appointment_1, by: Owner, as: owner_2 }
+    then: { error: NotFound }
+
+  - id: appt/read-staff-other-clinic
+    section: access
+    title: Персонал другого филиала запись не видит
+    given:
+      Appointment: { id: appointment_1, status: Confirmed }
+      Clinic: { status: Open, vetIds: ["1001"], receptionistIds: ["1003"] }
+    read: { Appointment: appointment_1, by: Vet, as: "1099" }
+    then: { error: NotFound }
+
+  - id: appt/cancel-deceased-checked-in
+    section: deceased
+    title: Отмена из-за смерти не трогает запись, по которой питомец уже пришёл
+    given:
+      Appointment: { status: CheckedIn }
+    when:
+      CancelForDeceased: {}
+      by: System
+    then: { error: AlreadyCheckedIn }

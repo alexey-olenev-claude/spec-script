@@ -274,24 +274,25 @@
       "noDelete": true
     },
     {
-      "name": "clinic",
-      "comment": "Филиал. Филиал сети: адрес, телефон и персонал по ролям. Код филиала задаёт администратор сети: msk_center.",
-      "aggregate": "Clinic",
+      "name": "owner",
+      "comment": "Владелец. Владелец питомцев: контакты для записи и напоминаний. Владелец видит и меняет только свою запись.",
+      "aggregate": "Owner",
       "role": "root",
       "id": {
-        "sql": "text",
-        "column": "code",
-        "issued": "model"
+        "sql": "bigint",
+        "column": "id",
+        "issued": "db"
       },
       "columns": [
         {
-          "name": "code",
+          "name": "id",
           "path": [
             "id"
           ],
           "nullable": false,
-          "kind": "text",
-          "comment": "код филиала"
+          "kind": "bigint",
+          "idOf": "Owner",
+          "comment": "номер владельца"
         },
         {
           "name": "status",
@@ -301,10 +302,10 @@
           "nullable": false,
           "kind": "text",
           "check": [
-            "Open",
-            "Suspended"
+            "Active",
+            "Blocked"
           ],
-          "enum": "ClinicStatus",
+          "enum": "OwnerStatus",
           "comment": "статус"
         },
         {
@@ -314,16 +315,7 @@
           ],
           "nullable": false,
           "kind": "text",
-          "comment": "название"
-        },
-        {
-          "name": "address",
-          "path": [
-            "address"
-          ],
-          "nullable": false,
-          "kind": "text",
-          "comment": "адрес"
+          "comment": "ФИО"
         },
         {
           "name": "phone",
@@ -332,60 +324,37 @@
           ],
           "nullable": false,
           "kind": "text",
-          "comment": "телефон"
-        }
-      ],
-      "indexes": [],
-      "noDelete": true
-    },
-    {
-      "name": "clinic_staff",
-      "aggregate": "Clinic",
-      "role": "member",
-      "field": "#members",
-      "parentColumn": "clinic_id",
-      "indexes": [],
-      "members": {
-        "fields": {
-          "vetIds": "Vet",
-          "nurseIds": "Nurse",
-          "receptionistIds": "Receptionist",
-          "managerIds": "Manager"
+          "comment": "телефон. Телефон — по нему владельца находят в регистратуре; у двух владельцев одного номера не бывает."
         },
-        "memberColumn": "staff_id",
-        "roleTable": "clinic_staff_role",
-        "roleColumn": "role_code"
-      },
-      "columns": [
         {
-          "name": "staff_id",
-          "path": [],
-          "nullable": false,
-          "kind": "bigint",
-          "comment": "кто член",
-          "idOf": "Staff",
-          "references": "staff"
-        }
-      ],
-      "comment": "Филиал: члены (врачи, медсёстры, администраторы регистратуры, управляющие)"
-    },
-    {
-      "name": "clinic_staff_role",
-      "aggregate": "Clinic",
-      "role": "memberRole",
-      "field": "#members.roles",
-      "parentColumn": "clinic_staff_id",
-      "indexes": [],
-      "columns": [
-        {
-          "name": "role_code",
-          "path": [],
-          "nullable": false,
+          "name": "email",
+          "path": [
+            "email"
+          ],
+          "nullable": true,
           "kind": "text",
-          "comment": "роль: Vet, Nurse, Receptionist, Manager"
+          "comment": "email"
+        },
+        {
+          "name": "block_reason",
+          "path": [
+            "blockReason"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "причина блокировки"
         }
       ],
-      "comment": "Филиал: роли членов"
+      "indexes": [],
+      "unique": [
+        {
+          "columns": [
+            "phone"
+          ],
+          "error": "PhoneTaken"
+        }
+      ],
+      "noDelete": true
     },
     {
       "name": "pet",
@@ -577,9 +546,9 @@
       }
     },
     {
-      "name": "owner",
-      "comment": "Владелец. Владелец питомцев: контакты для записи и напоминаний. Владелец видит и меняет только свою запись.",
-      "aggregate": "Owner",
+      "name": "appointment",
+      "comment": "Запись на приём. Запись питомца на приём к врачу филиала. Номер — «ПР-год-номер». У врача на одно время — одна действующая запись. Владелец видит свои записи, персонал — записи своего филиала.",
+      "aggregate": "Appointment",
       "role": "root",
       "id": {
         "sql": "bigint",
@@ -594,8 +563,8 @@
           ],
           "nullable": false,
           "kind": "bigint",
-          "idOf": "Owner",
-          "comment": "номер владельца"
+          "idOf": "Appointment",
+          "comment": "запись"
         },
         {
           "name": "status",
@@ -605,10 +574,195 @@
           "nullable": false,
           "kind": "text",
           "check": [
-            "Active",
-            "Blocked"
+            "Requested",
+            "Confirmed",
+            "CheckedIn",
+            "Completed",
+            "Cancelled",
+            "NoShow"
           ],
-          "enum": "OwnerStatus",
+          "enum": "AppointmentStatus",
+          "comment": "статус"
+        },
+        {
+          "name": "number",
+          "path": [
+            "number"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "номер"
+        },
+        {
+          "name": "clinic_id",
+          "path": [
+            "clinicId"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "references": "clinic",
+          "referencesColumn": "code",
+          "comment": "филиал"
+        },
+        {
+          "name": "pet_id",
+          "path": [
+            "petId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "pet",
+          "idOf": "Pet",
+          "comment": "питомец"
+        },
+        {
+          "name": "owner_id",
+          "path": [
+            "ownerId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "owner",
+          "idOf": "Owner",
+          "comment": "владелец"
+        },
+        {
+          "name": "vet_id",
+          "path": [
+            "vetId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "staff",
+          "idOf": "Staff",
+          "comment": "врач"
+        },
+        {
+          "name": "starts_at",
+          "path": [
+            "startsAt"
+          ],
+          "nullable": false,
+          "kind": "timestamptz",
+          "comment": "начало"
+        },
+        {
+          "name": "reason",
+          "path": [
+            "reason"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "причина обращения"
+        },
+        {
+          "name": "checked_in_at",
+          "path": [
+            "checkedInAt"
+          ],
+          "nullable": true,
+          "kind": "timestamptz",
+          "comment": "пришёл в"
+        },
+        {
+          "name": "reminded_at",
+          "path": [
+            "remindedAt"
+          ],
+          "nullable": true,
+          "kind": "timestamptz",
+          "comment": "напоминание отправлено"
+        },
+        {
+          "name": "cancel_reason",
+          "path": [
+            "cancelReason"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "причина отмены"
+        }
+      ],
+      "indexes": [
+        [
+          "clinic_id"
+        ],
+        [
+          "pet_id"
+        ],
+        [
+          "owner_id"
+        ],
+        [
+          "vet_id"
+        ]
+      ],
+      "unique": [
+        {
+          "columns": [
+            "number"
+          ],
+          "error": "AppointmentNumberTaken"
+        }
+      ],
+      "noDelete": true,
+      "extras": [
+        {
+          "kind": "unique",
+          "name": "appointment_vet_id_starts_at_key_partial",
+          "def": "vet_id,starts_at|status IN ('Requested', 'Confirmed', 'CheckedIn')",
+          "error": "SlotTaken",
+          "create": "CREATE UNIQUE INDEX appointment_vet_id_starts_at_key_partial ON appointment (vet_id, starts_at) WHERE status IN ('Requested', 'Confirmed', 'CheckedIn');",
+          "drop": "DROP INDEX IF EXISTS appointment_vet_id_starts_at_key_partial;"
+        },
+        {
+          "kind": "index",
+          "name": "appointment_clinic_id_starts_at_idx",
+          "def": "clinic_id,starts_at|",
+          "create": "CREATE INDEX appointment_clinic_id_starts_at_idx ON appointment (clinic_id, starts_at);",
+          "drop": "DROP INDEX IF EXISTS appointment_clinic_id_starts_at_idx;"
+        },
+        {
+          "kind": "sequence",
+          "name": "appointment_number_seq",
+          "def": "sequence",
+          "create": "CREATE SEQUENCE appointment_number_seq OWNED BY appointment.number;",
+          "drop": "DROP SEQUENCE IF EXISTS appointment_number_seq;"
+        }
+      ]
+    },
+    {
+      "name": "clinic",
+      "comment": "Филиал. Филиал сети: адрес, телефон и персонал по ролям. Код филиала задаёт администратор сети: msk_center.",
+      "aggregate": "Clinic",
+      "role": "root",
+      "id": {
+        "sql": "text",
+        "column": "code",
+        "issued": "model"
+      },
+      "columns": [
+        {
+          "name": "code",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "код филиала"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Open",
+            "Suspended"
+          ],
+          "enum": "ClinicStatus",
           "comment": "статус"
         },
         {
@@ -618,7 +772,16 @@
           ],
           "nullable": false,
           "kind": "text",
-          "comment": "ФИО"
+          "comment": "название"
+        },
+        {
+          "name": "address",
+          "path": [
+            "address"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "адрес"
         },
         {
           "name": "phone",
@@ -627,37 +790,60 @@
           ],
           "nullable": false,
           "kind": "text",
-          "comment": "телефон. Телефон — по нему владельца находят в регистратуре; у двух владельцев одного номера не бывает."
-        },
-        {
-          "name": "email",
-          "path": [
-            "email"
-          ],
-          "nullable": true,
-          "kind": "text",
-          "comment": "email"
-        },
-        {
-          "name": "block_reason",
-          "path": [
-            "blockReason"
-          ],
-          "nullable": true,
-          "kind": "text",
-          "comment": "причина блокировки"
+          "comment": "телефон"
         }
       ],
       "indexes": [],
-      "unique": [
+      "noDelete": true
+    },
+    {
+      "name": "clinic_staff",
+      "aggregate": "Clinic",
+      "role": "member",
+      "field": "#members",
+      "parentColumn": "clinic_id",
+      "indexes": [],
+      "members": {
+        "fields": {
+          "vetIds": "Vet",
+          "nurseIds": "Nurse",
+          "receptionistIds": "Receptionist",
+          "managerIds": "Manager"
+        },
+        "memberColumn": "staff_id",
+        "roleTable": "clinic_staff_role",
+        "roleColumn": "role_code"
+      },
+      "columns": [
         {
-          "columns": [
-            "phone"
-          ],
-          "error": "PhoneTaken"
+          "name": "staff_id",
+          "path": [],
+          "nullable": false,
+          "kind": "bigint",
+          "comment": "кто член",
+          "idOf": "Staff",
+          "references": "staff"
         }
       ],
-      "noDelete": true
+      "comment": "Филиал: члены (врачи, медсёстры, администраторы регистратуры, управляющие)"
+    },
+    {
+      "name": "clinic_staff_role",
+      "aggregate": "Clinic",
+      "role": "memberRole",
+      "field": "#members.roles",
+      "parentColumn": "clinic_staff_id",
+      "indexes": [],
+      "columns": [
+        {
+          "name": "role_code",
+          "path": [],
+          "nullable": false,
+          "kind": "text",
+          "comment": "роль: Vet, Nurse, Receptionist, Manager"
+        }
+      ],
+      "comment": "Филиал: роли членов"
     },
     {
       "name": "dict_species",
@@ -765,6 +951,8 @@
   ],
   "audit": true,
   "keys": "bigint",
+  "notificationsTable": "notification",
+  "notifications": true,
   "journal": true,
   "journalRequestKey": true
 }

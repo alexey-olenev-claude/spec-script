@@ -19,8 +19,9 @@ import (
 
 // Имена служебных таблиц — для SQL в impl/: имя зависит от профиля (storage.naming), в тексте запроса его не пишут.
 const (
-	OutboxTable  = "outbox"
-	JournalTable = "journal"
+	OutboxTable       = "outbox"
+	NotificationTable = "notification"
+	JournalTable      = "journal"
 )
 
 // Store — UnitOfWork на Postgres: одна команда — одна транзакция, события — в outbox той же транзакции.
@@ -39,10 +40,12 @@ func NewIDs(db *pgxpool.Pool) IDs { return IDs{db} }
 
 func (i IDs) New(aggregate, source string) string {
 	switch aggregate {
-	case "Pet":
-		return i.next("pet")
 	case "Owner":
 		return i.next("owner")
+	case "Pet":
+		return i.next("pet")
+	case "Appointment":
+		return i.next("appointment")
 	}
 	panic("pg.IDs: нет агрегата " + aggregate)
 }
@@ -330,6 +333,302 @@ func insertStaffLists(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
+func (t *txStore) Owners() domain.OwnerRepo { return ownerRepo{t} }
+
+type ownerRepo struct{ t *txStore }
+
+// Peek — без блокировки: чтение (API, представления, связанные агрегаты для правил).
+func (r ownerRepo) Peek(ctx context.Context, id string) (*domain.Owner, error) {
+	return r.load(ctx, id, false)
+}
+
+func (r ownerRepo) Get(ctx context.Context, id string) (*domain.Owner, error) {
+	return r.load(ctx, id, true)
+}
+
+func (r ownerRepo) load(ctx context.Context, id string, lock bool) (*domain.Owner, error) {
+	var x OwnerRow
+	query := "SELECT id::text, status, name, phone, email, block_reason, version FROM owner WHERE id = $1::bigint"
+	if lock {
+		query += " FOR UPDATE"
+	}
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.Name, &x.Phone, &x.Email, &x.BlockReason, &x.Version)
+	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
+		return nil, specrt.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return ownerFromRows(x), nil
+}
+
+// OwnerByPhone: в SQL — phone = $1; остальное условие — в Service.
+func (r ownerRepo) OwnerByPhone(ctx context.Context, in domain.OwnerByPhoneInput) ([]*domain.Owner, error) {
+	return r.list(ctx, "SELECT id::text FROM owner WHERE phone = $1 ORDER BY id", in.Phone)
+}
+
+func (r ownerRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Owner, error) {
+	rows, err := r.t.tx.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*domain.Owner, 0, len(ids))
+	for _, id := range ids {
+		x, err := r.load(ctx, id, false)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, nil
+}
+
+// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
+func (r ownerRepo) Save(ctx context.Context, x *domain.Owner) error {
+	row := ownerToRows(x)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE owner SET status = $2, name = $3, phone = $4, email = $5, block_reason = $6, version = version + 1, updated_at = now() WHERE id = $1::bigint AND version = $7", x.ID, row.Status, row.Name, row.Phone, row.Email, row.BlockReason, x.Version)
+	if err != nil {
+		return pgErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return specrt.ErrConflict
+	}
+	x.Version++
+	return insertOwnerLists(ctx, r.t.tx)
+}
+
+func (r ownerRepo) Create(ctx context.Context, x *domain.Owner) error {
+	row := ownerToRows(x)
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO owner (id, status, name, phone, email, block_reason, version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, $3, $4, $5, $6, $7)", row.ID, row.Status, row.Name, row.Phone, row.Email, row.BlockReason, row.Version); err != nil {
+		return pgErr(err)
+	}
+	return insertOwnerLists(ctx, r.t.tx)
+}
+
+func insertOwnerLists(ctx context.Context, tx pgx.Tx) error {
+	return nil
+}
+
+func (t *txStore) Pets() domain.PetRepo { return petRepo{t} }
+
+type petRepo struct{ t *txStore }
+
+// Peek — без блокировки: чтение (API, представления, связанные агрегаты для правил).
+func (r petRepo) Peek(ctx context.Context, id string) (*domain.Pet, error) {
+	return r.load(ctx, id, false)
+}
+
+func (r petRepo) Get(ctx context.Context, id string) (*domain.Pet, error) {
+	return r.load(ctx, id, true)
+}
+
+func (r petRepo) load(ctx context.Context, id string, lock bool) (*domain.Pet, error) {
+	var x PetRow
+	query := "SELECT id::text, status, owner_id::text, name, species, breed_code, birth_date, sex, chip_number, extra, died_on, allergies, version FROM pet WHERE id = $1::bigint"
+	if lock {
+		query += " FOR UPDATE"
+	}
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.OwnerID, &x.Name, &x.Species, &x.BreedCode, &x.BirthDate, &x.Sex, &x.ChipNumber, &x.Extra, &x.DiedOn, &x.Allergies, &x.Version)
+	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
+		return nil, specrt.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return petFromRows(x), nil
+}
+
+// PetsOfOwner: в SQL — owner_id::text = $1; остальное условие — в Service.
+func (r petRepo) PetsOfOwner(ctx context.Context, in domain.PetsOfOwnerInput) ([]*domain.Pet, error) {
+	return r.list(ctx, "SELECT id::text FROM pet WHERE owner_id::text = $1 ORDER BY id", in.OwnerID)
+}
+
+// PetByChip: все строки; остальное условие — в Service.
+func (r petRepo) PetByChip(ctx context.Context, in domain.PetByChipInput) ([]*domain.Pet, error) {
+	return r.list(ctx, "SELECT id::text FROM pet ORDER BY id")
+}
+
+func (r petRepo) ByOwnerID(ctx context.Context, id string) ([]domain.Pet, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM pet WHERE owner_id = (CASE WHEN $1::text ~ '^[0-9]{1,18}$' THEN $1::text::bigint END) ORDER BY id", id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Pet, 0, len(xs))
+	for _, x := range xs {
+		out = append(out, *x)
+	}
+	return out, nil
+}
+
+func (r petRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Pet, error) {
+	rows, err := r.t.tx.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*domain.Pet, 0, len(ids))
+	for _, id := range ids {
+		x, err := r.load(ctx, id, false)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, nil
+}
+
+// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
+func (r petRepo) Save(ctx context.Context, x *domain.Pet) error {
+	row := petToRows(x)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE pet SET status = $2, owner_id = $3::bigint, name = $4, species = $5, breed_code = $6, birth_date = $7, sex = $8, chip_number = $9, extra = $10, died_on = $11, allergies = $12, version = version + 1, updated_at = now() WHERE id = $1::bigint AND version = $13", x.ID, row.Status, row.OwnerID, row.Name, row.Species, row.BreedCode, row.BirthDate, row.Sex, row.ChipNumber, row.Extra, row.DiedOn, row.Allergies, x.Version)
+	if err != nil {
+		return pgErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return specrt.ErrConflict
+	}
+	x.Version++
+	return insertPetLists(ctx, r.t.tx)
+}
+
+func (r petRepo) Create(ctx context.Context, x *domain.Pet) error {
+	row := petToRows(x)
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO pet (id, status, owner_id, name, species, breed_code, birth_date, sex, chip_number, extra, died_on, allergies, version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, $3::bigint, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)", row.ID, row.Status, row.OwnerID, row.Name, row.Species, row.BreedCode, row.BirthDate, row.Sex, row.ChipNumber, row.Extra, row.DiedOn, row.Allergies, row.Version); err != nil {
+		return pgErr(err)
+	}
+	return insertPetLists(ctx, r.t.tx)
+}
+
+func insertPetLists(ctx context.Context, tx pgx.Tx) error {
+	return nil
+}
+
+func (t *txStore) Appointments() domain.AppointmentRepo { return appointmentRepo{t} }
+
+type appointmentRepo struct{ t *txStore }
+
+// Peek — без блокировки: чтение (API, представления, связанные агрегаты для правил).
+func (r appointmentRepo) Peek(ctx context.Context, id string) (*domain.Appointment, error) {
+	return r.load(ctx, id, false)
+}
+
+func (r appointmentRepo) Get(ctx context.Context, id string) (*domain.Appointment, error) {
+	return r.load(ctx, id, true)
+}
+
+func (r appointmentRepo) load(ctx context.Context, id string, lock bool) (*domain.Appointment, error) {
+	var x AppointmentRow
+	query := "SELECT id::text, status, number, clinic_id, pet_id::text, owner_id::text, (SELECT k.employee_id FROM staff k WHERE k.id = appointment.vet_id), starts_at, reason, checked_in_at, reminded_at, cancel_reason, version FROM appointment WHERE id = $1::bigint"
+	if lock {
+		query += " FOR UPDATE"
+	}
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.Number, &x.ClinicID, &x.PetID, &x.OwnerID, &x.VetID, &x.StartsAt, &x.Reason, &x.CheckedInAt, &x.RemindedAt, &x.CancelReason, &x.Version)
+	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
+		return nil, specrt.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return appointmentFromRows(x), nil
+}
+
+// AppointmentsOfOwner: в SQL — owner_id::text = $1; остальное условие — в Service.
+func (r appointmentRepo) AppointmentsOfOwner(ctx context.Context, in domain.AppointmentsOfOwnerInput) ([]*domain.Appointment, error) {
+	return r.list(ctx, "SELECT id::text FROM appointment WHERE owner_id::text = $1 ORDER BY id", in.OwnerID)
+}
+
+// ClinicDay: в SQL — clinic_id = $1 AND status <> 'Cancelled'; остальное условие — в Service.
+func (r appointmentRepo) ClinicDay(ctx context.Context, in domain.ClinicDayInput) ([]*domain.Appointment, error) {
+	return r.list(ctx, "SELECT id::text FROM appointment WHERE clinic_id = $1 AND status <> 'Cancelled' ORDER BY id", in.ClinicID)
+}
+
+// DueReminders: в SQL — status = 'Confirmed'; остальное условие — в Service.
+func (r appointmentRepo) DueReminders(ctx context.Context, in domain.DueRemindersInput) ([]*domain.Appointment, error) {
+	return r.list(ctx, "SELECT id::text FROM appointment WHERE status = 'Confirmed' ORDER BY id")
+}
+
+// NoShowCandidates: в SQL — status = 'Confirmed'; остальное условие — в Service.
+func (r appointmentRepo) NoShowCandidates(ctx context.Context, in domain.NoShowCandidatesInput) ([]*domain.Appointment, error) {
+	return r.list(ctx, "SELECT id::text FROM appointment WHERE status = 'Confirmed' ORDER BY id")
+}
+
+func (r appointmentRepo) ByClinicID(ctx context.Context, id string) ([]domain.Appointment, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM appointment WHERE clinic_id = $1 ORDER BY id", id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Appointment, 0, len(xs))
+	for _, x := range xs {
+		out = append(out, *x)
+	}
+	return out, nil
+}
+
+func (r appointmentRepo) ByPetID(ctx context.Context, id string) ([]domain.Appointment, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM appointment WHERE pet_id = (CASE WHEN $1::text ~ '^[0-9]{1,18}$' THEN $1::text::bigint END) ORDER BY id", id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Appointment, 0, len(xs))
+	for _, x := range xs {
+		out = append(out, *x)
+	}
+	return out, nil
+}
+
+func (r appointmentRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Appointment, error) {
+	rows, err := r.t.tx.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*domain.Appointment, 0, len(ids))
+	for _, id := range ids {
+		x, err := r.load(ctx, id, false)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, nil
+}
+
+// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
+func (r appointmentRepo) Save(ctx context.Context, x *domain.Appointment) error {
+	row := appointmentToRows(x)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE appointment SET status = $2, number = $3, clinic_id = $4, pet_id = $5::bigint, owner_id = $6::bigint, vet_id = staff_key($7), starts_at = $8, reason = $9, checked_in_at = $10, reminded_at = $11, cancel_reason = $12, version = version + 1, updated_at = now() WHERE id = $1::bigint AND version = $13", x.ID, row.Status, row.Number, row.ClinicID, row.PetID, row.OwnerID, row.VetID, row.StartsAt, row.Reason, row.CheckedInAt, row.RemindedAt, row.CancelReason, x.Version)
+	if err != nil {
+		return pgErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return specrt.ErrConflict
+	}
+	x.Version++
+	return insertAppointmentLists(ctx, r.t.tx)
+}
+
+func (r appointmentRepo) Create(ctx context.Context, x *domain.Appointment) error {
+	row := appointmentToRows(x)
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO appointment (id, status, number, clinic_id, pet_id, owner_id, vet_id, starts_at, reason, checked_in_at, reminded_at, cancel_reason, version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, $3, $4, $5::bigint, $6::bigint, staff_key($7), $8, $9, $10, $11, $12, $13)", row.ID, row.Status, row.Number, row.ClinicID, row.PetID, row.OwnerID, row.VetID, row.StartsAt, row.Reason, row.CheckedInAt, row.RemindedAt, row.CancelReason, row.Version); err != nil {
+		return pgErr(err)
+	}
+	return insertAppointmentLists(ctx, r.t.tx)
+}
+
+func insertAppointmentLists(ctx context.Context, tx pgx.Tx) error {
+	return nil
+}
+
 func (t *txStore) Clinics() domain.ClinicRepo { return clinicRepo{t} }
 
 type clinicRepo struct{ t *txStore }
@@ -484,183 +783,6 @@ func insertClinicLists(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
-func (t *txStore) Pets() domain.PetRepo { return petRepo{t} }
-
-type petRepo struct{ t *txStore }
-
-// Peek — без блокировки: чтение (API, представления, связанные агрегаты для правил).
-func (r petRepo) Peek(ctx context.Context, id string) (*domain.Pet, error) {
-	return r.load(ctx, id, false)
-}
-
-func (r petRepo) Get(ctx context.Context, id string) (*domain.Pet, error) {
-	return r.load(ctx, id, true)
-}
-
-func (r petRepo) load(ctx context.Context, id string, lock bool) (*domain.Pet, error) {
-	var x PetRow
-	query := "SELECT id::text, status, owner_id::text, name, species, breed_code, birth_date, sex, chip_number, extra, died_on, allergies, version FROM pet WHERE id = $1::bigint"
-	if lock {
-		query += " FOR UPDATE"
-	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.OwnerID, &x.Name, &x.Species, &x.BreedCode, &x.BirthDate, &x.Sex, &x.ChipNumber, &x.Extra, &x.DiedOn, &x.Allergies, &x.Version)
-	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
-		return nil, specrt.ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return petFromRows(x), nil
-}
-
-// PetsOfOwner: в SQL — owner_id::text = $1; остальное условие — в Service.
-func (r petRepo) PetsOfOwner(ctx context.Context, in domain.PetsOfOwnerInput) ([]*domain.Pet, error) {
-	return r.list(ctx, "SELECT id::text FROM pet WHERE owner_id::text = $1 ORDER BY id", in.OwnerID)
-}
-
-// PetByChip: все строки; остальное условие — в Service.
-func (r petRepo) PetByChip(ctx context.Context, in domain.PetByChipInput) ([]*domain.Pet, error) {
-	return r.list(ctx, "SELECT id::text FROM pet ORDER BY id")
-}
-
-func (r petRepo) ByOwnerID(ctx context.Context, id string) ([]domain.Pet, error) {
-	xs, err := r.list(ctx, "SELECT id::text FROM pet WHERE owner_id = (CASE WHEN $1::text ~ '^[0-9]{1,18}$' THEN $1::text::bigint END) ORDER BY id", id)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]domain.Pet, 0, len(xs))
-	for _, x := range xs {
-		out = append(out, *x)
-	}
-	return out, nil
-}
-
-func (r petRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Pet, error) {
-	rows, err := r.t.tx.Query(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return nil, err
-	}
-	out := make([]*domain.Pet, 0, len(ids))
-	for _, id := range ids {
-		x, err := r.load(ctx, id, false)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, x)
-	}
-	return out, nil
-}
-
-// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
-func (r petRepo) Save(ctx context.Context, x *domain.Pet) error {
-	row := petToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE pet SET status = $2, owner_id = $3::bigint, name = $4, species = $5, breed_code = $6, birth_date = $7, sex = $8, chip_number = $9, extra = $10, died_on = $11, allergies = $12, version = version + 1, updated_at = now() WHERE id = $1::bigint AND version = $13", x.ID, row.Status, row.OwnerID, row.Name, row.Species, row.BreedCode, row.BirthDate, row.Sex, row.ChipNumber, row.Extra, row.DiedOn, row.Allergies, x.Version)
-	if err != nil {
-		return pgErr(err)
-	}
-	if tag.RowsAffected() == 0 {
-		return specrt.ErrConflict
-	}
-	x.Version++
-	return insertPetLists(ctx, r.t.tx)
-}
-
-func (r petRepo) Create(ctx context.Context, x *domain.Pet) error {
-	row := petToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO pet (id, status, owner_id, name, species, breed_code, birth_date, sex, chip_number, extra, died_on, allergies, version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, $3::bigint, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)", row.ID, row.Status, row.OwnerID, row.Name, row.Species, row.BreedCode, row.BirthDate, row.Sex, row.ChipNumber, row.Extra, row.DiedOn, row.Allergies, row.Version); err != nil {
-		return pgErr(err)
-	}
-	return insertPetLists(ctx, r.t.tx)
-}
-
-func insertPetLists(ctx context.Context, tx pgx.Tx) error {
-	return nil
-}
-
-func (t *txStore) Owners() domain.OwnerRepo { return ownerRepo{t} }
-
-type ownerRepo struct{ t *txStore }
-
-// Peek — без блокировки: чтение (API, представления, связанные агрегаты для правил).
-func (r ownerRepo) Peek(ctx context.Context, id string) (*domain.Owner, error) {
-	return r.load(ctx, id, false)
-}
-
-func (r ownerRepo) Get(ctx context.Context, id string) (*domain.Owner, error) {
-	return r.load(ctx, id, true)
-}
-
-func (r ownerRepo) load(ctx context.Context, id string, lock bool) (*domain.Owner, error) {
-	var x OwnerRow
-	query := "SELECT id::text, status, name, phone, email, block_reason, version FROM owner WHERE id = $1::bigint"
-	if lock {
-		query += " FOR UPDATE"
-	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.Name, &x.Phone, &x.Email, &x.BlockReason, &x.Version)
-	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
-		return nil, specrt.ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return ownerFromRows(x), nil
-}
-
-// OwnerByPhone: в SQL — phone = $1; остальное условие — в Service.
-func (r ownerRepo) OwnerByPhone(ctx context.Context, in domain.OwnerByPhoneInput) ([]*domain.Owner, error) {
-	return r.list(ctx, "SELECT id::text FROM owner WHERE phone = $1 ORDER BY id", in.Phone)
-}
-
-func (r ownerRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Owner, error) {
-	rows, err := r.t.tx.Query(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return nil, err
-	}
-	out := make([]*domain.Owner, 0, len(ids))
-	for _, id := range ids {
-		x, err := r.load(ctx, id, false)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, x)
-	}
-	return out, nil
-}
-
-// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
-func (r ownerRepo) Save(ctx context.Context, x *domain.Owner) error {
-	row := ownerToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE owner SET status = $2, name = $3, phone = $4, email = $5, block_reason = $6, version = version + 1, updated_at = now() WHERE id = $1::bigint AND version = $7", x.ID, row.Status, row.Name, row.Phone, row.Email, row.BlockReason, x.Version)
-	if err != nil {
-		return pgErr(err)
-	}
-	if tag.RowsAffected() == 0 {
-		return specrt.ErrConflict
-	}
-	x.Version++
-	return insertOwnerLists(ctx, r.t.tx)
-}
-
-func (r ownerRepo) Create(ctx context.Context, x *domain.Owner) error {
-	row := ownerToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO owner (id, status, name, phone, email, block_reason, version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, $3, $4, $5, $6, $7)", row.ID, row.Status, row.Name, row.Phone, row.Email, row.BlockReason, row.Version); err != nil {
-		return pgErr(err)
-	}
-	return insertOwnerLists(ctx, r.t.tx)
-}
-
-func insertOwnerLists(ctx context.Context, tx pgx.Tx) error {
-	return nil
-}
-
 func (t *txStore) DictSpeciess() domain.DictSpeciesRepo { return dictSpeciesRepo{t} }
 
 type dictSpeciesRepo struct{ t *txStore }
@@ -760,16 +882,22 @@ func pgErr(err error) error {
 		return specrt.ErrAlreadyExists
 	case "staff_employee_id_key":
 		return specrt.ErrAlreadyExists
-	case "clinic_pkey":
-		return specrt.ErrAlreadyExists
-	case "pet_pkey":
-		return specrt.ErrAlreadyExists
-	case "pet_chip_number_key":
-		return domain.ErrChipTaken
 	case "owner_pkey":
 		return specrt.ErrAlreadyExists
 	case "owner_phone_key":
 		return domain.ErrPhoneTaken
+	case "pet_pkey":
+		return specrt.ErrAlreadyExists
+	case "pet_chip_number_key":
+		return domain.ErrChipTaken
+	case "appointment_pkey":
+		return specrt.ErrAlreadyExists
+	case "appointment_number_key":
+		return domain.ErrAppointmentNumberTaken
+	case "appointment_vet_id_starts_at_key_partial":
+		return domain.ErrSlotTaken
+	case "clinic_pkey":
+		return specrt.ErrAlreadyExists
 	case "dict_species_pkey":
 		return specrt.ErrAlreadyExists
 	}
@@ -789,6 +917,65 @@ func (o outbox) Add(ctx context.Context, events []specrt.Event) error {
 		}
 	}
 	return nil
+}
+
+func (t *txStore) Notifications() domain.Notifications { return notes{t.tx} }
+
+type notes struct{ tx pgx.Tx }
+
+// Add: курсор (seq) растёт в порядке фиксации — записи уведомлений идут по одной транзакции.
+func (n notes) Add(ctx context.Context, list []specrt.Notification) error {
+	if len(list) == 0 {
+		return nil
+	}
+	if _, err := n.tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('notification'))"); err != nil {
+		return err
+	}
+	for _, x := range list {
+		if _, err := n.tx.Exec(ctx, "INSERT INTO notification (recipient, event, text, link, key) VALUES ($1, $2, $3, $4, $5)", x.To, x.Event, x.Text, x.Link, x.Key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Withdraw: снятое уведомление получает новый курсор — получатель узнаёт о снятии тем же запросом «после курсора».
+func (n notes) Withdraw(ctx context.Context, keys []string) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	if _, err := n.tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('notification'))"); err != nil {
+		return err
+	}
+	_, err := n.tx.Exec(ctx, "UPDATE notification SET withdrawn = true, seq = nextval(pg_get_serial_sequence('notification', 'seq')) WHERE key = ANY($1) AND key <> '' AND NOT withdrawn", keys)
+	return err
+}
+
+func (n notes) After(ctx context.Context, to string, after int64, limit int) ([]specrt.Notification, error) {
+	rows, err := n.tx.Query(ctx, "SELECT id, seq, recipient, event, text, link, key, withdrawn, created_at FROM notification WHERE recipient = $1 AND seq > $2 ORDER BY seq LIMIT $3", to, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, scanNote)
+}
+
+func scanNote(row pgx.CollectableRow) (x specrt.Notification, err error) {
+	err = row.Scan(&x.ID, &x.Seq, &x.To, &x.Event, &x.Text, &x.Link, &x.Key, &x.Withdrawn, &x.At)
+	return
+}
+
+func (t *txStore) Numbers() domain.Numbers { return numbers{t.tx} }
+
+type numbers struct{ tx pgx.Tx }
+
+// Next: очередной номер из последовательности поля (@number) — в транзакции команды; откат номер не возвращает (пропуск в нумерации).
+func (n numbers) Next(ctx context.Context, key, template string) (string, error) {
+	seq := map[string]string{"Appointment.number": "appointment_number_seq"}[key]
+	var v int64
+	if err := n.tx.QueryRow(ctx, "SELECT nextval($1::regclass)", seq).Scan(&v); err != nil {
+		return "", err
+	}
+	return specrt.FormatNumber(template, v, time.Now()), nil
 }
 
 func (t *txStore) Journal() domain.Journal { return journal{t.tx} }
@@ -844,6 +1031,22 @@ func orEmptyList[T any](xs []T) []T {
 // ---------- значения ----------
 
 const dateLayout = "2006-01-02"
+
+func momentPtr(s *string) *time.Time {
+	if s == nil {
+		return nil
+	}
+	t := specrt.MomentTime(*s)
+	return &t
+}
+
+func momentStrPtr(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := specrt.Moment(*t)
+	return &s
+}
 
 func date(s string) time.Time {
 	t, _ := time.Parse(dateLayout, s)

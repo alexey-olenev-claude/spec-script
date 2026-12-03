@@ -7,7 +7,8 @@ const Source = "vetclinic"
 
 // Topics — тема для событий агрегата. Ключ сообщения — ID агрегата: события одного агрегата в одной партиции, по порядку.
 var Topics = map[string]string{
-	"Staff": "vetclinic.staff", // StaffHired, StaffDismissed
-	"Pet":   "vetclinic.pet",   // PetDied, PetRegistered
-	"Owner": "vetclinic.owner", // OwnerRegistered
+	"Staff":       "vetclinic.staff",       // StaffHired, StaffDismissed
+	"Owner":       "vetclinic.owner",       // OwnerRegistered
+	"Pet":         "vetclinic.pet",         // PetRegistered, PetDied
+	"Appointment": "vetclinic.appointment", // AppointmentRequested, AppointmentConfirmed, AppointmentCheckedIn, AppointmentCancelled, AppointmentReminder, AppointmentMissed
 }

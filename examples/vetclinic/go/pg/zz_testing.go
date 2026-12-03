@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"specdev/specscript/specrt"
@@ -48,7 +49,7 @@ func ForTest(t testing.TB, url string) *Fixtures {
 		}
 		pools[url] = db
 	}
-	if _, err := db.Exec(ctx, "BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM dict_breed; DELETE FROM dict_service; DELETE FROM staff; DELETE FROM clinic; DELETE FROM clinic_staff; DELETE FROM clinic_staff_role; DELETE FROM pet; DELETE FROM owner; DELETE FROM dict_species; DELETE FROM outbox; DELETE FROM journal; SELECT setval(s.oid, 1, false) FROM pg_class s JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i') JOIN pg_class t ON t.oid = d.refobjid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE s.relkind = 'S' AND n.nspname = current_schema() AND t.relname IN ('dict_breed', 'dict_service', 'staff', 'clinic', 'clinic_staff', 'clinic_staff_role', 'pet', 'owner', 'dict_species', 'outbox', 'journal'); INSERT INTO dict_species (code, title, sort_order, is_active, vaccination_interval_days) VALUES\n  ('Dog', 'собака', 1, TRUE, 365),\n  ('Cat', 'кошка', 2, TRUE, 365),\n  ('Bird', 'птица', 3, TRUE, 180),\n  ('Rodent', 'грызун', 4, TRUE, 180)\nON CONFLICT (code) DO NOTHING; COMMIT"); err != nil {
+	if _, err := db.Exec(ctx, "BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM dict_breed; DELETE FROM dict_service; DELETE FROM staff; DELETE FROM owner; DELETE FROM pet; DELETE FROM appointment; DELETE FROM clinic; DELETE FROM clinic_staff; DELETE FROM clinic_staff_role; DELETE FROM dict_species; DELETE FROM outbox; DELETE FROM notification; DELETE FROM journal; SELECT setval(s.oid, 1, false) FROM pg_class s JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i') JOIN pg_class t ON t.oid = d.refobjid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE s.relkind = 'S' AND n.nspname = current_schema() AND t.relname IN ('dict_breed', 'dict_service', 'staff', 'owner', 'pet', 'appointment', 'clinic', 'clinic_staff', 'clinic_staff_role', 'dict_species', 'outbox', 'notification', 'journal'); INSERT INTO dict_species (code, title, sort_order, is_active, vaccination_interval_days) VALUES\n  ('Dog', 'собака', 1, TRUE, 365),\n  ('Cat', 'кошка', 2, TRUE, 365),\n  ('Bird', 'птица', 3, TRUE, 180),\n  ('Rodent', 'грызун', 4, TRUE, 180)\nON CONFLICT (code) DO NOTHING; COMMIT"); err != nil {
 		t.Fatal(err)
 	}
 	return &Fixtures{Store: New(db), t: t, stubs: map[string]bool{}}
@@ -240,34 +241,17 @@ func (f *Fixtures) Staff(id string) *domain.Staff {
 	return x
 }
 
-func (f *Fixtures) PutClinic(x *domain.Clinic) {
+func (f *Fixtures) PutOwner(x *domain.Owner) {
 	f.t.Helper()
-	f.refsClinic(x)
-	f.put(func(ctx context.Context, st domain.Store) error { return st.Clinics().Create(ctx, x) })
+	f.put(func(ctx context.Context, st domain.Store) error { return st.Owners().Create(ctx, x) })
 }
 
-// refsClinic: заготовки для ссылок на агрегаты с @externalId и на значения справочников, которых ещё нет.
-func (f *Fixtures) refsClinic(x *domain.Clinic) {
-	for _, id := range x.VetIds {
-		f.stubStaff(id)
-	}
-	for _, id := range x.NurseIds {
-		f.stubStaff(id)
-	}
-	for _, id := range x.ReceptionistIds {
-		f.stubStaff(id)
-	}
-	for _, id := range x.ManagerIds {
-		f.stubStaff(id)
-	}
-}
-
-// Clinic читает агрегат; nil, если его нет.
-func (f *Fixtures) Clinic(id string) *domain.Clinic {
+// Owner читает агрегат; nil, если его нет.
+func (f *Fixtures) Owner(id string) *domain.Owner {
 	f.t.Helper()
-	var x *domain.Clinic
+	var x *domain.Owner
 	err := f.Do(context.Background(), func(st domain.Store) (err error) {
-		x, err = st.Clinics().Get(context.Background(), id)
+		x, err = st.Owners().Get(context.Background(), id)
 		return err
 	})
 	if errors.Is(err, specrt.ErrNotFound) {
@@ -309,17 +293,62 @@ func (f *Fixtures) Pet(id string) *domain.Pet {
 	return x
 }
 
-func (f *Fixtures) PutOwner(x *domain.Owner) {
+func (f *Fixtures) PutAppointment(x *domain.Appointment) {
 	f.t.Helper()
-	f.put(func(ctx context.Context, st domain.Store) error { return st.Owners().Create(ctx, x) })
+	f.refsAppointment(x)
+	f.put(func(ctx context.Context, st domain.Store) error { return st.Appointments().Create(ctx, x) })
 }
 
-// Owner читает агрегат; nil, если его нет.
-func (f *Fixtures) Owner(id string) *domain.Owner {
+// refsAppointment: заготовки для ссылок на агрегаты с @externalId и на значения справочников, которых ещё нет.
+func (f *Fixtures) refsAppointment(x *domain.Appointment) {
+	f.stubStaff(x.VetID)
+}
+
+// Appointment читает агрегат; nil, если его нет.
+func (f *Fixtures) Appointment(id string) *domain.Appointment {
 	f.t.Helper()
-	var x *domain.Owner
+	var x *domain.Appointment
 	err := f.Do(context.Background(), func(st domain.Store) (err error) {
-		x, err = st.Owners().Get(context.Background(), id)
+		x, err = st.Appointments().Get(context.Background(), id)
+		return err
+	})
+	if errors.Is(err, specrt.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return x
+}
+
+func (f *Fixtures) PutClinic(x *domain.Clinic) {
+	f.t.Helper()
+	f.refsClinic(x)
+	f.put(func(ctx context.Context, st domain.Store) error { return st.Clinics().Create(ctx, x) })
+}
+
+// refsClinic: заготовки для ссылок на агрегаты с @externalId и на значения справочников, которых ещё нет.
+func (f *Fixtures) refsClinic(x *domain.Clinic) {
+	for _, id := range x.VetIds {
+		f.stubStaff(id)
+	}
+	for _, id := range x.NurseIds {
+		f.stubStaff(id)
+	}
+	for _, id := range x.ReceptionistIds {
+		f.stubStaff(id)
+	}
+	for _, id := range x.ManagerIds {
+		f.stubStaff(id)
+	}
+}
+
+// Clinic читает агрегат; nil, если его нет.
+func (f *Fixtures) Clinic(id string) *domain.Clinic {
+	f.t.Helper()
+	var x *domain.Clinic
+	err := f.Do(context.Background(), func(st domain.Store) (err error) {
+		x, err = st.Clinics().Get(context.Background(), id)
 		return err
 	})
 	if errors.Is(err, specrt.ErrNotFound) {
@@ -391,4 +420,27 @@ func (f *Fixtures) Journal() []specrt.JournalEntry {
 		f.t.Fatal(err)
 	}
 	return out
+}
+
+// Notifications — все уведомления в порядке записи.
+func (f *Fixtures) Notifications() []specrt.Notification {
+	f.t.Helper()
+	rows, err := f.db.Query(context.Background(), "SELECT id, seq, recipient, event, text, link, key, withdrawn, created_at FROM notification ORDER BY id")
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	out, err := pgx.CollectRows(rows, scanNote)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return out
+}
+
+// SeedNumber: последний выданный номер поля (номера из given уже заняты).
+func (f *Fixtures) SeedNumber(key string, n int64) {
+	f.t.Helper()
+	seq := map[string]string{"Appointment.number": "appointment_number_seq"}[key]
+	if _, err := f.db.Exec(context.Background(), "SELECT setval($1::regclass, $2)", seq, n); err != nil {
+		f.t.Fatal(err)
+	}
 }

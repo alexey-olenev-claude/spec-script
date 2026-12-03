@@ -3,6 +3,7 @@
 package domain
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"slices"
@@ -15,19 +16,23 @@ type memData struct {
 	Breeds       map[string]*Breed
 	PriceItems   map[string]*PriceItem
 	Staffs       map[string]*Staff
-	Clinics      map[string]*Clinic
-	Pets         map[string]*Pet
 	Owners       map[string]*Owner
+	Pets         map[string]*Pet
+	Appointments map[string]*Appointment
+	Clinics      map[string]*Clinic
 	DictSpeciess map[string]*DictSpecies
 	Events       []specrt.Event
+	Notes        []specrt.Notification
+	NoteSeq      int64
 	Journal      []specrt.JournalEntry
+	Numbers      map[string]int64
 }
 
 // MemStore — UnitOfWork в памяти: транзакция работает с копией и применяется только без ошибок.
 type MemStore struct{ d memData }
 
 func NewMemStore() *MemStore {
-	m := &MemStore{d: memData{Breeds: map[string]*Breed{}, PriceItems: map[string]*PriceItem{}, Staffs: map[string]*Staff{}, Clinics: map[string]*Clinic{}, Pets: map[string]*Pet{}, Owners: map[string]*Owner{}, DictSpeciess: map[string]*DictSpecies{}}}
+	m := &MemStore{d: memData{Breeds: map[string]*Breed{}, PriceItems: map[string]*PriceItem{}, Staffs: map[string]*Staff{}, Owners: map[string]*Owner{}, Pets: map[string]*Pet{}, Appointments: map[string]*Appointment{}, Clinics: map[string]*Clinic{}, DictSpeciess: map[string]*DictSpecies{}}}
 	m.d.DictSpeciess["Dog"] = &DictSpecies{ID: "Dog", Status: DictSpeciesStatusActive, Title: "собака", SortOrder: 1, VaccinationIntervalDays: 365}
 	m.d.DictSpeciess["Cat"] = &DictSpecies{ID: "Cat", Status: DictSpeciesStatusActive, Title: "кошка", SortOrder: 2, VaccinationIntervalDays: 365}
 	m.d.DictSpeciess["Bird"] = &DictSpecies{ID: "Bird", Status: DictSpeciesStatusActive, Title: "птица", SortOrder: 3, VaccinationIntervalDays: 180}
@@ -57,6 +62,66 @@ func (o memOutbox) Add(_ context.Context, events []specrt.Event) error {
 
 // Events — события из outbox (только зафиксированные транзакции).
 func (m *MemStore) Events() []specrt.Event { return m.d.Events }
+
+func (t *memTx) Notifications() Notifications { return memNotes{t.d} }
+
+type memNotes struct{ d *memData }
+
+func (n memNotes) Add(_ context.Context, notes []specrt.Notification) error {
+	for _, x := range notes {
+		n.d.NoteSeq++
+		x.ID, x.Seq, x.At = int64(len(n.d.Notes)+1), n.d.NoteSeq, time.Now().UTC()
+		n.d.Notes = append(n.d.Notes, x)
+	}
+	return nil
+}
+
+func (n memNotes) Withdraw(_ context.Context, keys []string) error {
+	for i := range n.d.Notes {
+		if x := &n.d.Notes[i]; x.Key != "" && !x.Withdrawn && slices.Contains(keys, x.Key) {
+			n.d.NoteSeq++
+			x.Withdrawn, x.Seq = true, n.d.NoteSeq
+		}
+	}
+	return nil
+}
+
+func (n memNotes) After(_ context.Context, to string, after int64, limit int) ([]specrt.Notification, error) {
+	var out []specrt.Notification
+	for _, x := range n.d.Notes {
+		if x.To == to && x.Seq > after {
+			out = append(out, x)
+		}
+	}
+	slices.SortFunc(out, func(a, b specrt.Notification) int { return cmp.Compare(a.Seq, b.Seq) })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+// Notifications — все уведомления в порядке записи (только зафиксированные транзакции).
+func (m *MemStore) Notifications() []specrt.Notification { return m.d.Notes }
+
+func (t *memTx) Numbers() Numbers { return memNumbers{t.d} }
+
+type memNumbers struct{ d *memData }
+
+func (n memNumbers) Next(_ context.Context, key, template string) (string, error) {
+	if n.d.Numbers == nil {
+		n.d.Numbers = map[string]int64{}
+	}
+	n.d.Numbers[key]++
+	return specrt.FormatNumber(template, n.d.Numbers[key], time.Now()), nil
+}
+
+// SeedNumber: последний выданный номер поля (для тестов: номера из given уже заняты).
+func (m *MemStore) SeedNumber(key string, n int64) {
+	if m.d.Numbers == nil {
+		m.d.Numbers = map[string]int64{}
+	}
+	m.d.Numbers[key] = n
+}
 
 func (t *memTx) Journal() Journal { return memJournal{t.d} }
 
@@ -248,13 +313,13 @@ func (m *MemStore) PutStaff(x *Staff) { m.d.Staffs[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Staff(id string) *Staff { return m.d.Staffs[id] }
 
-func (t *memTx) Clinics() ClinicRepo { return memClinicRepo{t.d.Clinics} }
+func (t *memTx) Owners() OwnerRepo { return memOwnerRepo{t.d.Owners} }
 
-type memClinicRepo struct{ m map[string]*Clinic }
+type memOwnerRepo struct{ m map[string]*Owner }
 
-func (r memClinicRepo) Peek(ctx context.Context, id string) (*Clinic, error) { return r.Get(ctx, id) }
+func (r memOwnerRepo) Peek(ctx context.Context, id string) (*Owner, error) { return r.Get(ctx, id) }
 
-func (r memClinicRepo) Get(_ context.Context, id string) (*Clinic, error) {
+func (r memOwnerRepo) Get(_ context.Context, id string) (*Owner, error) {
 	x, ok := r.m[id]
 	if !ok {
 		return nil, specrt.ErrNotFound
@@ -263,7 +328,7 @@ func (r memClinicRepo) Get(_ context.Context, id string) (*Clinic, error) {
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.
-func (r memClinicRepo) Save(_ context.Context, x *Clinic) error {
+func (r memOwnerRepo) Save(_ context.Context, x *Owner) error {
 	cur, ok := r.m[x.ID]
 	if !ok {
 		return specrt.ErrNotFound
@@ -271,41 +336,54 @@ func (r memClinicRepo) Save(_ context.Context, x *Clinic) error {
 	if cur.Version != x.Version {
 		return specrt.ErrConflict
 	}
+	if err := r.unique(x); err != nil {
+		return err
+	}
 	x.Version++
 	r.m[x.ID] = specrt.Clone(x)
 	return nil
 }
 
-func (r memClinicRepo) Create(_ context.Context, x *Clinic) error {
+func (r memOwnerRepo) Create(_ context.Context, x *Owner) error {
 	if _, ok := r.m[x.ID]; ok {
 		return specrt.ErrAlreadyExists
+	}
+	if err := r.unique(x); err != nil {
+		return err
 	}
 	r.m[x.ID] = specrt.Clone(x)
 	return nil
 }
 
-// OpenClinics: в памяти — все (фильтр и порядок — в Service).
-func (r memClinicRepo) OpenClinics(_ context.Context, _ OpenClinicsInput) ([]*Clinic, error) {
+func (r memOwnerRepo) unique(x *Owner) error {
+	for id, o := range r.m {
+		if id == x.ID {
+			continue
+		}
+		if x.Phone == o.Phone {
+			return ErrPhoneTaken
+		}
+	}
+	return nil
+}
+
+// OwnerByPhone: в памяти — все (фильтр и порядок — в Service).
+func (r memOwnerRepo) OwnerByPhone(_ context.Context, _ OwnerByPhoneInput) ([]*Owner, error) {
 	return r.all(), nil
 }
 
-// ClinicsOfStaff: в памяти — все (фильтр и порядок — в Service).
-func (r memClinicRepo) ClinicsOfStaff(_ context.Context, _ ClinicsOfStaffInput) ([]*Clinic, error) {
-	return r.all(), nil
-}
-
-func (r memClinicRepo) all() []*Clinic {
-	out := make([]*Clinic, 0, len(r.m))
+func (r memOwnerRepo) all() []*Owner {
+	out := make([]*Owner, 0, len(r.m))
 	for _, id := range slices.Sorted(maps.Keys(r.m)) {
 		out = append(out, specrt.Clone(r.m[id]))
 	}
 	return out
 }
 
-// PutClinic кладёт агрегат напрямую (для тестов). Clinic читает его обратно.
-func (m *MemStore) PutClinic(x *Clinic) { m.d.Clinics[x.ID] = specrt.Clone(x) }
+// PutOwner кладёт агрегат напрямую (для тестов). Owner читает его обратно.
+func (m *MemStore) PutOwner(x *Owner) { m.d.Owners[x.ID] = specrt.Clone(x) }
 
-func (m *MemStore) Clinic(id string) *Clinic { return m.d.Clinics[id] }
+func (m *MemStore) Owner(id string) *Owner { return m.d.Owners[id] }
 
 func (t *memTx) Pets() PetRepo { return memPetRepo{t.d.Pets} }
 
@@ -394,13 +472,15 @@ func (m *MemStore) PutPet(x *Pet) { m.d.Pets[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Pet(id string) *Pet { return m.d.Pets[id] }
 
-func (t *memTx) Owners() OwnerRepo { return memOwnerRepo{t.d.Owners} }
+func (t *memTx) Appointments() AppointmentRepo { return memAppointmentRepo{t.d.Appointments} }
 
-type memOwnerRepo struct{ m map[string]*Owner }
+type memAppointmentRepo struct{ m map[string]*Appointment }
 
-func (r memOwnerRepo) Peek(ctx context.Context, id string) (*Owner, error) { return r.Get(ctx, id) }
+func (r memAppointmentRepo) Peek(ctx context.Context, id string) (*Appointment, error) {
+	return r.Get(ctx, id)
+}
 
-func (r memOwnerRepo) Get(_ context.Context, id string) (*Owner, error) {
+func (r memAppointmentRepo) Get(_ context.Context, id string) (*Appointment, error) {
 	x, ok := r.m[id]
 	if !ok {
 		return nil, specrt.ErrNotFound
@@ -409,7 +489,7 @@ func (r memOwnerRepo) Get(_ context.Context, id string) (*Owner, error) {
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.
-func (r memOwnerRepo) Save(_ context.Context, x *Owner) error {
+func (r memAppointmentRepo) Save(_ context.Context, x *Appointment) error {
 	cur, ok := r.m[x.ID]
 	if !ok {
 		return specrt.ErrNotFound
@@ -425,7 +505,7 @@ func (r memOwnerRepo) Save(_ context.Context, x *Owner) error {
 	return nil
 }
 
-func (r memOwnerRepo) Create(_ context.Context, x *Owner) error {
+func (r memAppointmentRepo) Create(_ context.Context, x *Appointment) error {
 	if _, ok := r.m[x.ID]; ok {
 		return specrt.ErrAlreadyExists
 	}
@@ -436,35 +516,132 @@ func (r memOwnerRepo) Create(_ context.Context, x *Owner) error {
 	return nil
 }
 
-func (r memOwnerRepo) unique(x *Owner) error {
+func (r memAppointmentRepo) unique(x *Appointment) error {
 	for id, o := range r.m {
 		if id == x.ID {
 			continue
 		}
-		if x.Phone == o.Phone {
-			return ErrPhoneTaken
+		if x.Number == o.Number {
+			return ErrAppointmentNumberTaken
+		}
+		if x.VetID == o.VetID && x.StartsAt == o.StartsAt && (x.Status == AppointmentStatusRequested || x.Status == AppointmentStatusConfirmed || x.Status == AppointmentStatusCheckedIn) && (o.Status == AppointmentStatusRequested || o.Status == AppointmentStatusConfirmed || o.Status == AppointmentStatusCheckedIn) { // vetId, startsAt, если self.status in ['Requested', 'Confirmed', 'CheckedIn']
+			return ErrSlotTaken
 		}
 	}
 	return nil
 }
 
-// OwnerByPhone: в памяти — все (фильтр и порядок — в Service).
-func (r memOwnerRepo) OwnerByPhone(_ context.Context, _ OwnerByPhoneInput) ([]*Owner, error) {
+// AppointmentsOfOwner: в памяти — все (фильтр и порядок — в Service).
+func (r memAppointmentRepo) AppointmentsOfOwner(_ context.Context, _ AppointmentsOfOwnerInput) ([]*Appointment, error) {
 	return r.all(), nil
 }
 
-func (r memOwnerRepo) all() []*Owner {
-	out := make([]*Owner, 0, len(r.m))
+// ClinicDay: в памяти — все (фильтр и порядок — в Service).
+func (r memAppointmentRepo) ClinicDay(_ context.Context, _ ClinicDayInput) ([]*Appointment, error) {
+	return r.all(), nil
+}
+
+// DueReminders: в памяти — все (фильтр и порядок — в Service).
+func (r memAppointmentRepo) DueReminders(_ context.Context, _ DueRemindersInput) ([]*Appointment, error) {
+	return r.all(), nil
+}
+
+// NoShowCandidates: в памяти — все (фильтр и порядок — в Service).
+func (r memAppointmentRepo) NoShowCandidates(_ context.Context, _ NoShowCandidatesInput) ([]*Appointment, error) {
+	return r.all(), nil
+}
+
+func (r memAppointmentRepo) ByClinicID(_ context.Context, id string) ([]Appointment, error) {
+	out := []Appointment{}
+	for _, x := range r.all() {
+		if x.ClinicID == id {
+			out = append(out, *x)
+		}
+	}
+	return out, nil
+}
+
+func (r memAppointmentRepo) ByPetID(_ context.Context, id string) ([]Appointment, error) {
+	out := []Appointment{}
+	for _, x := range r.all() {
+		if x.PetID == id {
+			out = append(out, *x)
+		}
+	}
+	return out, nil
+}
+
+func (r memAppointmentRepo) all() []*Appointment {
+	out := make([]*Appointment, 0, len(r.m))
 	for _, id := range slices.Sorted(maps.Keys(r.m)) {
 		out = append(out, specrt.Clone(r.m[id]))
 	}
 	return out
 }
 
-// PutOwner кладёт агрегат напрямую (для тестов). Owner читает его обратно.
-func (m *MemStore) PutOwner(x *Owner) { m.d.Owners[x.ID] = specrt.Clone(x) }
+// PutAppointment кладёт агрегат напрямую (для тестов). Appointment читает его обратно.
+func (m *MemStore) PutAppointment(x *Appointment) { m.d.Appointments[x.ID] = specrt.Clone(x) }
 
-func (m *MemStore) Owner(id string) *Owner { return m.d.Owners[id] }
+func (m *MemStore) Appointment(id string) *Appointment { return m.d.Appointments[id] }
+
+func (t *memTx) Clinics() ClinicRepo { return memClinicRepo{t.d.Clinics} }
+
+type memClinicRepo struct{ m map[string]*Clinic }
+
+func (r memClinicRepo) Peek(ctx context.Context, id string) (*Clinic, error) { return r.Get(ctx, id) }
+
+func (r memClinicRepo) Get(_ context.Context, id string) (*Clinic, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
+
+// Save записывает, только если версия не менялась с чтения, и увеличивает её.
+func (r memClinicRepo) Save(_ context.Context, x *Clinic) error {
+	cur, ok := r.m[x.ID]
+	if !ok {
+		return specrt.ErrNotFound
+	}
+	if cur.Version != x.Version {
+		return specrt.ErrConflict
+	}
+	x.Version++
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+func (r memClinicRepo) Create(_ context.Context, x *Clinic) error {
+	if _, ok := r.m[x.ID]; ok {
+		return specrt.ErrAlreadyExists
+	}
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+// OpenClinics: в памяти — все (фильтр и порядок — в Service).
+func (r memClinicRepo) OpenClinics(_ context.Context, _ OpenClinicsInput) ([]*Clinic, error) {
+	return r.all(), nil
+}
+
+// ClinicsOfStaff: в памяти — все (фильтр и порядок — в Service).
+func (r memClinicRepo) ClinicsOfStaff(_ context.Context, _ ClinicsOfStaffInput) ([]*Clinic, error) {
+	return r.all(), nil
+}
+
+func (r memClinicRepo) all() []*Clinic {
+	out := make([]*Clinic, 0, len(r.m))
+	for _, id := range slices.Sorted(maps.Keys(r.m)) {
+		out = append(out, specrt.Clone(r.m[id]))
+	}
+	return out
+}
+
+// PutClinic кладёт агрегат напрямую (для тестов). Clinic читает его обратно.
+func (m *MemStore) PutClinic(x *Clinic) { m.d.Clinics[x.ID] = specrt.Clone(x) }
+
+func (m *MemStore) Clinic(id string) *Clinic { return m.d.Clinics[id] }
 
 func (t *memTx) DictSpeciess() DictSpeciesRepo { return memDictSpeciesRepo{t.d.DictSpeciess} }
 

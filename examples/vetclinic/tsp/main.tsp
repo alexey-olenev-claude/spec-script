@@ -4,6 +4,7 @@ import "./staff.tsp";
 import "./clinic.tsp";
 import "./owner.tsp";
 import "./pet.tsp";
+import "./appointment.tsp";
 
 using SpecScript;
 

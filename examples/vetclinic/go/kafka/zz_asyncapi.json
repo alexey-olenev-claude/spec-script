@@ -19,24 +19,48 @@
         }
       }
     },
-    "pet": {
-      "address": "vetclinic.pet",
-      "description": "события Pet; ключ — ID агрегата",
-      "messages": {
-        "PetDied": {
-          "$ref": "#/components/messages/PetDied"
-        },
-        "PetRegistered": {
-          "$ref": "#/components/messages/PetRegistered"
-        }
-      }
-    },
     "owner": {
       "address": "vetclinic.owner",
       "description": "события Owner; ключ — ID агрегата",
       "messages": {
         "OwnerRegistered": {
           "$ref": "#/components/messages/OwnerRegistered"
+        }
+      }
+    },
+    "pet": {
+      "address": "vetclinic.pet",
+      "description": "события Pet; ключ — ID агрегата",
+      "messages": {
+        "PetRegistered": {
+          "$ref": "#/components/messages/PetRegistered"
+        },
+        "PetDied": {
+          "$ref": "#/components/messages/PetDied"
+        }
+      }
+    },
+    "appointment": {
+      "address": "vetclinic.appointment",
+      "description": "события Appointment; ключ — ID агрегата",
+      "messages": {
+        "AppointmentRequested": {
+          "$ref": "#/components/messages/AppointmentRequested"
+        },
+        "AppointmentConfirmed": {
+          "$ref": "#/components/messages/AppointmentConfirmed"
+        },
+        "AppointmentCheckedIn": {
+          "$ref": "#/components/messages/AppointmentCheckedIn"
+        },
+        "AppointmentCancelled": {
+          "$ref": "#/components/messages/AppointmentCancelled"
+        },
+        "AppointmentReminder": {
+          "$ref": "#/components/messages/AppointmentReminder"
+        },
+        "AppointmentMissed": {
+          "$ref": "#/components/messages/AppointmentMissed"
         }
       }
     }
@@ -56,20 +80,6 @@
         }
       ]
     },
-    "sendPetEvents": {
-      "action": "send",
-      "channel": {
-        "$ref": "#/channels/pet"
-      },
-      "messages": [
-        {
-          "$ref": "#/channels/pet/messages/PetDied"
-        },
-        {
-          "$ref": "#/channels/pet/messages/PetRegistered"
-        }
-      ]
-    },
     "sendOwnerEvents": {
       "action": "send",
       "channel": {
@@ -78,6 +88,46 @@
       "messages": [
         {
           "$ref": "#/channels/owner/messages/OwnerRegistered"
+        }
+      ]
+    },
+    "sendPetEvents": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/pet"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/pet/messages/PetRegistered"
+        },
+        {
+          "$ref": "#/channels/pet/messages/PetDied"
+        }
+      ]
+    },
+    "sendAppointmentEvents": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/appointment"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/appointment/messages/AppointmentRequested"
+        },
+        {
+          "$ref": "#/channels/appointment/messages/AppointmentConfirmed"
+        },
+        {
+          "$ref": "#/channels/appointment/messages/AppointmentCheckedIn"
+        },
+        {
+          "$ref": "#/channels/appointment/messages/AppointmentCancelled"
+        },
+        {
+          "$ref": "#/channels/appointment/messages/AppointmentReminder"
+        },
+        {
+          "$ref": "#/channels/appointment/messages/AppointmentMissed"
         }
       ]
     }
@@ -174,6 +224,36 @@
           ]
         }
       },
+      "PetRegistered": {
+        "name": "PetRegistered",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "PetRegistered"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "PetRegistered"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/PetRegistered"
+                }
+              }
+            }
+          ]
+        }
+      },
       "PetDied": {
         "name": "PetDied",
         "contentType": "application/json",
@@ -204,15 +284,15 @@
           ]
         }
       },
-      "PetRegistered": {
-        "name": "PetRegistered",
+      "AppointmentConfirmed": {
+        "name": "AppointmentConfirmed",
         "contentType": "application/json",
         "headers": {
           "type": "object",
           "properties": {
             "type": {
               "type": "string",
-              "const": "PetRegistered"
+              "const": "AppointmentConfirmed"
             }
           }
         },
@@ -224,10 +304,160 @@
             {
               "properties": {
                 "type": {
-                  "const": "PetRegistered"
+                  "const": "AppointmentConfirmed"
                 },
                 "data": {
-                  "$ref": "#/components/schemas/PetRegistered"
+                  "$ref": "#/components/schemas/AppointmentConfirmed"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "AppointmentCancelled": {
+        "name": "AppointmentCancelled",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "AppointmentCancelled"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "AppointmentCancelled"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/AppointmentCancelled"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "AppointmentCheckedIn": {
+        "name": "AppointmentCheckedIn",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "AppointmentCheckedIn"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "AppointmentCheckedIn"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/AppointmentCheckedIn"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "AppointmentReminder": {
+        "name": "AppointmentReminder",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "AppointmentReminder"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "AppointmentReminder"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/AppointmentReminder"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "AppointmentMissed": {
+        "name": "AppointmentMissed",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "AppointmentMissed"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "AppointmentMissed"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/AppointmentMissed"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "AppointmentRequested": {
+        "name": "AppointmentRequested",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "AppointmentRequested"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "AppointmentRequested"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/AppointmentRequested"
                 }
               }
             }
@@ -331,22 +561,6 @@
           }
         }
       },
-      "PetDied": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "petId",
-          "ownerId"
-        ],
-        "properties": {
-          "petId": {
-            "type": "string"
-          },
-          "ownerId": {
-            "type": "string"
-          }
-        }
-      },
       "PetRegistered": {
         "type": "object",
         "additionalProperties": false,
@@ -374,6 +588,189 @@
               "Bird",
               "Rodent"
             ]
+          }
+        }
+      },
+      "PetDied": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "petId",
+          "ownerId"
+        ],
+        "properties": {
+          "petId": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          }
+        }
+      },
+      "AppointmentConfirmed": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "appointmentId",
+          "number",
+          "clinicId",
+          "petId",
+          "ownerId",
+          "startsAt"
+        ],
+        "properties": {
+          "appointmentId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "clinicId": {
+            "type": "string"
+          },
+          "petId": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AppointmentCancelled": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "appointmentId",
+          "number",
+          "ownerId",
+          "cancelReason"
+        ],
+        "properties": {
+          "appointmentId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "cancelReason": {
+            "type": "string"
+          }
+        }
+      },
+      "AppointmentCheckedIn": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "appointmentId",
+          "number",
+          "clinicId",
+          "petId",
+          "vetId"
+        ],
+        "properties": {
+          "appointmentId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "clinicId": {
+            "type": "string"
+          },
+          "petId": {
+            "type": "string"
+          },
+          "vetId": {
+            "type": "string"
+          }
+        }
+      },
+      "AppointmentReminder": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "appointmentId",
+          "number",
+          "clinicId",
+          "ownerId",
+          "startsAt"
+        ],
+        "properties": {
+          "appointmentId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "clinicId": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AppointmentMissed": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "appointmentId",
+          "number",
+          "ownerId"
+        ],
+        "properties": {
+          "appointmentId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          }
+        }
+      },
+      "AppointmentRequested": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "appointmentId",
+          "number",
+          "clinicId",
+          "petId",
+          "ownerId",
+          "startsAt"
+        ],
+        "properties": {
+          "appointmentId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "clinicId": {
+            "type": "string"
+          },
+          "petId": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }

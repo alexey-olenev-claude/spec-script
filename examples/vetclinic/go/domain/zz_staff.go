@@ -60,6 +60,9 @@ func (s *Service) Hire(ctx context.Context, actor Actor, in HireInput) (specrt.O
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -138,6 +141,9 @@ func (s *Service) ChangePosition(ctx context.Context, actor Actor, id string, in
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -204,6 +210,9 @@ func (s *Service) Dismiss(ctx context.Context, actor Actor, id string, in Dismis
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {

@@ -45,14 +45,15 @@ type StaffRow struct {
 	Version     int64
 }
 
-// ClinicRow — строка таблицы clinic.
-type ClinicRow struct {
-	Code    string
-	Status  string
-	Name    string
-	Address string
-	Phone   string
-	Version int64
+// OwnerRow — строка таблицы owner.
+type OwnerRow struct {
+	ID          string
+	Status      string
+	Name        string
+	Phone       string
+	Email       *string
+	BlockReason *string
+	Version     int64
 }
 
 // PetRow — строка таблицы pet.
@@ -72,15 +73,31 @@ type PetRow struct {
 	Version    int64
 }
 
-// OwnerRow — строка таблицы owner.
-type OwnerRow struct {
-	ID          string
-	Status      string
-	Name        string
-	Phone       string
-	Email       *string
-	BlockReason *string
-	Version     int64
+// AppointmentRow — строка таблицы appointment.
+type AppointmentRow struct {
+	ID           string
+	Status       string
+	Number       string
+	ClinicID     string
+	PetID        string
+	OwnerID      string
+	VetID        string
+	StartsAt     time.Time
+	Reason       string
+	CheckedInAt  *time.Time
+	RemindedAt   *time.Time
+	CancelReason *string
+	Version      int64
+}
+
+// ClinicRow — строка таблицы clinic.
+type ClinicRow struct {
+	Code    string
+	Status  string
+	Name    string
+	Address string
+	Phone   string
+	Version int64
 }
 
 // DictSpeciesRow — строка таблицы dict_species.
@@ -150,18 +167,19 @@ func staffFromRows(r StaffRow) *domain.Staff {
 	return x
 }
 
-func clinicToRows(x *domain.Clinic) (r ClinicRow) {
-	r = ClinicRow{Code: x.ID, Status: string(x.Status), Name: x.Name, Address: x.Address, Phone: x.Phone, Version: x.Version}
+func ownerToRows(x *domain.Owner) (r OwnerRow) {
+	r = OwnerRow{ID: x.ID, Status: string(x.Status), Name: x.Name, Phone: x.Phone, Email: x.Email, BlockReason: x.BlockReason, Version: x.Version}
 	return
 }
 
-func clinicFromRows(r ClinicRow) *domain.Clinic {
-	x := &domain.Clinic{}
-	x.ID = r.Code
-	x.Status = domain.ClinicStatus(r.Status)
+func ownerFromRows(r OwnerRow) *domain.Owner {
+	x := &domain.Owner{}
+	x.ID = r.ID
+	x.Status = domain.OwnerStatus(r.Status)
 	x.Name = r.Name
-	x.Address = r.Address
 	x.Phone = r.Phone
+	x.Email = r.Email
+	x.BlockReason = r.BlockReason
 	x.Version = r.Version
 	return x
 }
@@ -206,19 +224,41 @@ func petKeys(x *domain.Pet) []byte {
 	return toJSON(m)
 }
 
-func ownerToRows(x *domain.Owner) (r OwnerRow) {
-	r = OwnerRow{ID: x.ID, Status: string(x.Status), Name: x.Name, Phone: x.Phone, Email: x.Email, BlockReason: x.BlockReason, Version: x.Version}
+func appointmentToRows(x *domain.Appointment) (r AppointmentRow) {
+	r = AppointmentRow{ID: x.ID, Status: string(x.Status), Number: x.Number, ClinicID: x.ClinicID, PetID: x.PetID, OwnerID: x.OwnerID, VetID: x.VetID, StartsAt: specrt.MomentTime(x.StartsAt), Reason: x.Reason, CheckedInAt: momentPtr(x.CheckedInAt), RemindedAt: momentPtr(x.RemindedAt), CancelReason: x.CancelReason, Version: x.Version}
 	return
 }
 
-func ownerFromRows(r OwnerRow) *domain.Owner {
-	x := &domain.Owner{}
+func appointmentFromRows(r AppointmentRow) *domain.Appointment {
+	x := &domain.Appointment{}
 	x.ID = r.ID
-	x.Status = domain.OwnerStatus(r.Status)
+	x.Status = domain.AppointmentStatus(r.Status)
+	x.Number = r.Number
+	x.ClinicID = r.ClinicID
+	x.PetID = r.PetID
+	x.OwnerID = r.OwnerID
+	x.VetID = r.VetID
+	x.StartsAt = specrt.Moment(r.StartsAt)
+	x.Reason = r.Reason
+	x.CheckedInAt = momentStrPtr(r.CheckedInAt)
+	x.RemindedAt = momentStrPtr(r.RemindedAt)
+	x.CancelReason = r.CancelReason
+	x.Version = r.Version
+	return x
+}
+
+func clinicToRows(x *domain.Clinic) (r ClinicRow) {
+	r = ClinicRow{Code: x.ID, Status: string(x.Status), Name: x.Name, Address: x.Address, Phone: x.Phone, Version: x.Version}
+	return
+}
+
+func clinicFromRows(r ClinicRow) *domain.Clinic {
+	x := &domain.Clinic{}
+	x.ID = r.Code
+	x.Status = domain.ClinicStatus(r.Status)
 	x.Name = r.Name
+	x.Address = r.Address
 	x.Phone = r.Phone
-	x.Email = r.Email
-	x.BlockReason = r.BlockReason
 	x.Version = r.Version
 	return x
 }

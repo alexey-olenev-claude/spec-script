@@ -71,11 +71,11 @@ const (
 	PositionManager      Position = "Manager"
 )
 
-type ClinicStatus string
+type OwnerStatus string
 
 const (
-	ClinicStatusOpen      ClinicStatus = "Open"
-	ClinicStatusSuspended ClinicStatus = "Suspended"
+	OwnerStatusActive  OwnerStatus = "Active"
+	OwnerStatusBlocked OwnerStatus = "Blocked"
 )
 
 type PetStatus string
@@ -93,11 +93,22 @@ const (
 	PetSexUnknown PetSex = "Unknown"
 )
 
-type OwnerStatus string
+type AppointmentStatus string
 
 const (
-	OwnerStatusActive  OwnerStatus = "Active"
-	OwnerStatusBlocked OwnerStatus = "Blocked"
+	AppointmentStatusRequested AppointmentStatus = "Requested"
+	AppointmentStatusConfirmed AppointmentStatus = "Confirmed"
+	AppointmentStatusCheckedIn AppointmentStatus = "CheckedIn"
+	AppointmentStatusCompleted AppointmentStatus = "Completed"
+	AppointmentStatusCancelled AppointmentStatus = "Cancelled"
+	AppointmentStatusNoShow    AppointmentStatus = "NoShow"
+)
+
+type ClinicStatus string
+
+const (
+	ClinicStatusOpen      ClinicStatus = "Open"
+	ClinicStatusSuspended ClinicStatus = "Suspended"
 )
 
 type DictSpeciesStatus string
@@ -106,6 +117,15 @@ const (
 	DictSpeciesStatusActive   DictSpeciesStatus = "Active"
 	DictSpeciesStatusInactive DictSpeciesStatus = "Inactive"
 )
+
+type AppointmentSlot struct {
+	Number     string            `json:"number"`
+	StartsAt   string            `json:"startsAt"`
+	Status     AppointmentStatus `json:"status"`
+	PetName    string            `json:"petName"`
+	VetName    string            `json:"vetName"`
+	OwnerPhone string            `json:"ownerPhone"`
+}
 
 // Breed — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type Breed struct {
@@ -143,18 +163,15 @@ type Staff struct {
 	Version     int64       `json:"version"`
 }
 
-// Clinic — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
-type Clinic struct {
-	ID              string       `json:"id"`
-	Status          ClinicStatus `json:"status"`
-	Name            string       `json:"name"`
-	Address         string       `json:"address"`
-	Phone           string       `json:"phone"`
-	VetIds          []string     `json:"vetIds"`
-	NurseIds        []string     `json:"nurseIds"`
-	ReceptionistIds []string     `json:"receptionistIds"`
-	ManagerIds      []string     `json:"managerIds"`
-	Version         int64        `json:"version"`
+// Owner — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
+type Owner struct {
+	ID          string      `json:"id"`
+	Status      OwnerStatus `json:"status"`
+	Name        string      `json:"name"`
+	Phone       string      `json:"phone"`
+	Email       *string     `json:"email,omitempty"`
+	BlockReason *string     `json:"blockReason,omitempty"`
+	Version     int64       `json:"version"`
 }
 
 // Pet — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
@@ -176,15 +193,35 @@ type Pet struct {
 	Version      int64          `json:"version"`
 }
 
-// Owner — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
-type Owner struct {
-	ID          string      `json:"id"`
-	Status      OwnerStatus `json:"status"`
-	Name        string      `json:"name"`
-	Phone       string      `json:"phone"`
-	Email       *string     `json:"email,omitempty"`
-	BlockReason *string     `json:"blockReason,omitempty"`
-	Version     int64       `json:"version"`
+// Appointment — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
+type Appointment struct {
+	ID           string            `json:"id"`
+	Status       AppointmentStatus `json:"status"`
+	Number       string            `json:"number"`
+	ClinicID     string            `json:"clinicId"`
+	PetID        string            `json:"petId"`
+	OwnerID      string            `json:"ownerId"`
+	VetID        string            `json:"vetId"`
+	StartsAt     string            `json:"startsAt"`
+	Reason       string            `json:"reason"`
+	CheckedInAt  *string           `json:"checkedInAt,omitempty"`
+	RemindedAt   *string           `json:"remindedAt,omitempty"`
+	CancelReason *string           `json:"cancelReason,omitempty"`
+	Version      int64             `json:"version"`
+}
+
+// Clinic — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
+type Clinic struct {
+	ID              string       `json:"id"`
+	Status          ClinicStatus `json:"status"`
+	Name            string       `json:"name"`
+	Address         string       `json:"address"`
+	Phone           string       `json:"phone"`
+	VetIds          []string     `json:"vetIds"`
+	NurseIds        []string     `json:"nurseIds"`
+	ReceptionistIds []string     `json:"receptionistIds"`
+	ManagerIds      []string     `json:"managerIds"`
+	Version         int64        `json:"version"`
 }
 
 // DictSpecies — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).

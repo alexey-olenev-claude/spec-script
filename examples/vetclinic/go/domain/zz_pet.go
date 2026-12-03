@@ -69,6 +69,9 @@ func (s *Service) UpdatePet(ctx context.Context, actor Actor, id string, in Upda
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -156,6 +159,9 @@ func (s *Service) SetChip(ctx context.Context, actor Actor, id string, in SetChi
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -224,6 +230,9 @@ func (s *Service) AddAllergy(ctx context.Context, actor Actor, id string, in Add
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -297,6 +306,9 @@ func (s *Service) RemoveAllergy(ctx context.Context, actor Actor, id string, in 
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -366,6 +378,9 @@ func (s *Service) UpdateExtra(ctx context.Context, actor Actor, id string, in Up
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -429,6 +444,9 @@ func (s *Service) MarkDeceased(ctx context.Context, actor Actor, id string, in M
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -453,10 +471,33 @@ func (s *Service) markDeceased(ctx context.Context, st Store, actor Actor, x *Pe
 	out := &specrt.Outcome{}
 	var created []func() error
 
-	var setDiedOn string = specrt.DateOf(now, TimeZone) // diedOn = date(now)
-	x.DiedOn = specrt.Ptr(setDiedOn)
-	x.Status = PetStatusDeceased
-	out.Events = append(out.Events, specrt.Event{Name: "PetDied", Aggregate: "Pet", ID: x.ID, Data: PetDied{PetID: x.ID, OwnerID: x.OwnerID}})
+	switch {
+	default:
+		eachList, err := st.Appointments().ByPetID(ctx, x.ID)
+		if err != nil {
+			return nil, err
+		}
+		eachIDs := specrt.Map(eachList, func(e Appointment) string { return e.ID })
+		var setDiedOn string = specrt.DateOf(now, TimeZone) // diedOn = date(now)
+		x.DiedOn = specrt.Ptr(setDiedOn)
+		x.Status = PetStatusDeceased
+		for _, rid := range eachIDs {
+			item, err := st.Appointments().Get(ctx, rid)
+			if err != nil {
+				return nil, err
+			}
+			// item.status in ['Requested', 'Confirmed']
+			if !(item.Status == AppointmentStatusRequested || item.Status == AppointmentStatusConfirmed) {
+				continue
+			}
+			sub, err := s.cancelForDeceased(ctx, st, ActorSystem, item, CancelForDeceasedInput{})
+			if err != nil {
+				return nil, err
+			}
+			out.Add(sub)
+		}
+		out.Events = append(out.Events, specrt.Event{Name: "PetDied", Aggregate: "Pet", ID: x.ID, Data: PetDied{PetID: x.ID, OwnerID: x.OwnerID}})
+	}
 
 	if err := checkPet(x); err != nil {
 		return nil, err

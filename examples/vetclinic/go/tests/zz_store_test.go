@@ -3,8 +3,10 @@
 package tests
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
+	"slices"
 	"testing"
 
 	"specdev/specscript/specrt"
@@ -22,15 +24,19 @@ type store interface {
 	PriceItem(id string) *domain.PriceItem
 	PutStaff(*domain.Staff)
 	Staff(id string) *domain.Staff
-	PutClinic(*domain.Clinic)
-	Clinic(id string) *domain.Clinic
-	PutPet(*domain.Pet)
-	Pet(id string) *domain.Pet
 	PutOwner(*domain.Owner)
 	Owner(id string) *domain.Owner
+	PutPet(*domain.Pet)
+	Pet(id string) *domain.Pet
+	PutAppointment(*domain.Appointment)
+	Appointment(id string) *domain.Appointment
+	PutClinic(*domain.Clinic)
+	Clinic(id string) *domain.Clinic
 	PutDictSpecies(*domain.DictSpecies)
 	DictSpecies(id string) *domain.DictSpecies
+	SeedNumber(key string, n int64)
 	Events() []specrt.Event
+	Notifications() []specrt.Notification
 	Journal() []specrt.JournalEntry
 }
 
@@ -47,7 +53,7 @@ func (h *harness) journaled(command, outcome, actorID, role string) {
 	}
 }
 
-var testIDs = specrt.NewScenarioIDs(map[string]string{"Pet": specrt.IDNumber, "Owner": specrt.IDNumber})
+var testIDs = specrt.NewScenarioIDs(map[string]string{"Owner": specrt.IDNumber, "Pet": specrt.IDNumber, "Appointment": specrt.IDNumber})
 
 // ensure — заготовки агрегата для id сценария (Postgres: Fixtures.Ensure<Агрегат>; в памяти не нужны).
 func (h *harness) ensure(aggregate string, ids ...string) {
@@ -81,4 +87,63 @@ func newAPI(svc *domain.Service) http.Handler {
 		return api.New(svc)
 	}
 	return nil
+}
+
+// notified сравнивает уведомления команды (не снятые) по порядку: получатель, текст и то, что ещё указано в сценарии (link, key).
+// Каждый получатель видит свои через Service.Notifications (как GET /notifications).
+func (h *harness) notified(want string) {
+	h.t.Helper()
+	var w []map[string]any
+	_ = json.Unmarshal([]byte(want), &w)
+	var got []specrt.Notification
+	for _, n := range h.st.Notifications() {
+		if !n.Withdrawn {
+			got = append(got, n)
+		}
+	}
+	if len(got) != len(w) {
+		h.t.Fatalf("уведомлений %d, ожидалось %d: %+v", len(got), len(w), got)
+	}
+	for i, n := range got {
+		g := map[string]any{"to": n.To, "text": n.Text, "link": n.Link, "key": n.Key, "event": n.Event, "class": n.Class}
+		for k, v := range w[i] {
+			if g[k] != v {
+				h.t.Errorf("уведомление %d: %s = %v, ожидалось %v", i+1, k, g[k], v)
+			}
+		}
+		mine, err := h.svc.Notifications(h.ctx, domain.Actor{ID: n.To}, 0, 0)
+		h.ok(err)
+		if !slices.ContainsFunc(mine, func(x specrt.Notification) bool { return x.ID == n.ID }) {
+			h.t.Errorf("уведомление %d: получатель %s не видит его в своих", i+1, n.To)
+		}
+	}
+}
+
+// seedNotes кладёт по уведомлению с каждым ключом — чтобы команде было что снять.
+func (h *harness) seedNotes(keys ...string) {
+	h.t.Helper()
+	h.ok(h.st.Do(h.ctx, func(st domain.Store) error {
+		for _, k := range keys {
+			if err := st.Notifications().Add(h.ctx, specrt.Notes("Seed", []string{"seed"}, "seed", "", k)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+}
+
+// withdrawn сравнивает ключи снятых уведомлений (без порядка и повторов).
+func (h *harness) withdrawn(want ...string) {
+	h.t.Helper()
+	got := []string{}
+	for _, n := range h.st.Notifications() {
+		if n.Withdrawn && !slices.Contains(got, n.Key) {
+			got = append(got, n.Key)
+		}
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		h.t.Errorf("сняты уведомления %v, ожидалось %v", got, want)
+	}
 }

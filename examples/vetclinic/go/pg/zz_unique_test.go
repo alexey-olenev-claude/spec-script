@@ -46,3 +46,40 @@ func TestUnique_Owner_phone(t *testing.T) {
 		t.Fatalf("успешно %d, PhoneTaken %d — ожидалось 1 и 1", ok, taken)
 	}
 }
+
+func TestUnique_Appointment_number(t *testing.T) {
+	url := os.Getenv("SPEC_PG_URL")
+	if url == "" {
+		t.Skip("нет SPEC_PG_URL")
+	}
+	f := ForTest(t, url)
+	ctx := context.Background()
+	errs := make(chan error, 2)
+	f.refsAppointment(domain.SampleAppointment(domain.AppointmentStatusRequested)) // ссылки образца — заготовками
+	for _, id := range []string{"901", "902"} {
+		go func() {
+			x := domain.SampleAppointment(domain.AppointmentStatusRequested) // одно значение number у обоих
+			x.ID = id
+			errs <- f.Do(ctx, func(st domain.Store) error {
+				if _, err := st.(*txStore).tx.Exec(ctx, "SET LOCAL session_replication_role = replica"); err != nil {
+					return err
+				}
+				return st.Appointments().Create(ctx, x)
+			})
+		}()
+	}
+	ok, taken := 0, 0
+	for range 2 {
+		switch err := <-errs; {
+		case err == nil:
+			ok++
+		case errors.Is(err, domain.ErrAppointmentNumberTaken):
+			taken++
+		default:
+			t.Fatal(err)
+		}
+	}
+	if ok != 1 || taken != 1 {
+		t.Fatalf("успешно %d, AppointmentNumberTaken %d — ожидалось 1 и 1", ok, taken)
+	}
+}

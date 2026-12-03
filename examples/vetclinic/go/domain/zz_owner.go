@@ -57,6 +57,9 @@ func (s *Service) Register(ctx context.Context, actor Actor, in RegisterInput) (
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -144,6 +147,9 @@ func (s *Service) UpdateContacts(ctx context.Context, actor Actor, id string, in
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -235,6 +241,9 @@ func (s *Service) AddPet(ctx context.Context, actor Actor, id string, in AddPetI
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -340,6 +349,9 @@ func (s *Service) Block(ctx context.Context, actor Actor, id string, in BlockInp
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -409,6 +421,9 @@ func (s *Service) Unblock(ctx context.Context, actor Actor, id string, in Unbloc
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {

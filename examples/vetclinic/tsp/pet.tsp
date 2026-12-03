@@ -20,6 +20,7 @@ enum PetSex { @label("самец") Male, @label("самка") Female, @label("н
 @terminal(PetStatus.Deceased)
 @noDelete
 @terminalError(PetDeceased)
+@hasMany("appointments", Appointment, "petId")
 @rule("ownPet", "actor.role != 'Owner' || self.ownerId == actor.id", "свой питомец")
 @readBy(Actor.Owner, Actor.Receptionist, Actor.Vet, Actor.Nurse, Actor.Manager)
 @readGuard("ownPet")
@@ -99,12 +100,13 @@ interface PetCommands {
   @effect("extra", "merge(self.extra, input.extra)")
   UpdateExtra(extra: Record<unknown>): void;
 
+  /** Отметить смерть: будущие записи питомца отменяются в той же транзакции. */
   @label("Отметить смерть")
   @by(Actor.Vet, Actor.Receptionist)
   @from(PetStatus.Alive)
-  @to(PetStatus.Deceased)
-  @effect("diedOn", "date(now)")
-  @emits(PetDied)
+  @transactional
+  @branch(#{ to: PetStatus.Deceased, set: #{ diedOn: "date(now)" }, emits: #["PetDied"],
+    invokesEach: #{ command: "appointments.CancelForDeceased", when: "item.status in ['Requested', 'Confirmed']" } })
   MarkDeceased(): void;
 }
 

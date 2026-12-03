@@ -17,6 +17,7 @@ enum ClinicStatus { @label("работает") Open, @label("временно з
 @initial(ClinicStatus.Open)
 @terminal()
 @noDelete
+@hasMany("appointments", Appointment, "clinicId")
 @rule("onStaff", "input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds", "сотрудник в персонале филиала")
 @sample(#{ id: "msk_center", name: "Центральный", address: "Москва, ул. Лесная, 1", phone: "+74950000001", vetIds: #["1001"], nurseIds: #[], receptionistIds: #[], managerIds: #[] })
 model Clinic {
@@ -85,10 +86,12 @@ interface ClinicCommands {
   @effect("managerIds", "self.managerIds.filter(s, s != input.staffId)")
   UnassignStaff(staffId: string): void;
 
+  /** Временно закрыть: только если на будущее нет записей — их сначала переносят или отменяют. */
   @label("Временно закрыть")
   @by(Actor.Admin, Actor.Manager)
   @from(ClinicStatus.Open)
   @forbidden(ClinicStatus.Suspended, ClinicSuspended)
+  @guard("!appointments.exists(a, a.status in ['Requested', 'Confirmed'] && a.startsAt > now)", HasFutureAppointments)
   @to(ClinicStatus.Suspended)
   Suspend(): void;
 

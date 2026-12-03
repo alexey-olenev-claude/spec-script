@@ -57,6 +57,9 @@ func (s *Service) CreatePriceItem(ctx context.Context, actor Actor, in CreatePri
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -147,6 +150,9 @@ func (s *Service) UpdatePriceItem(ctx context.Context, actor Actor, id string, i
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -229,6 +235,9 @@ func (s *Service) SetPriceItemActive(ctx context.Context, actor Actor, id string
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {

@@ -42,17 +42,15 @@ type StaffRepo interface {
 	StaffByPosition(ctx context.Context, in StaffByPositionInput) ([]*Staff, error)
 }
 
-type ClinicRepo interface {
+type OwnerRepo interface {
 	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
-	Get(ctx context.Context, id string) (*Clinic, error)
+	Get(ctx context.Context, id string) (*Owner, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
-	Peek(ctx context.Context, id string) (*Clinic, error)
-	Save(ctx context.Context, x *Clinic) error
-	Create(ctx context.Context, x *Clinic) error
-	// OpenClinics — кандидаты для представления OpenClinics: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	OpenClinics(ctx context.Context, in OpenClinicsInput) ([]*Clinic, error)
-	// ClinicsOfStaff — кандидаты для представления ClinicsOfStaff: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	ClinicsOfStaff(ctx context.Context, in ClinicsOfStaffInput) ([]*Clinic, error)
+	Peek(ctx context.Context, id string) (*Owner, error)
+	Save(ctx context.Context, x *Owner) error
+	Create(ctx context.Context, x *Owner) error
+	// OwnerByPhone — кандидаты для представления OwnerByPhone: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	OwnerByPhone(ctx context.Context, in OwnerByPhoneInput) ([]*Owner, error)
 }
 
 type PetRepo interface {
@@ -70,15 +68,38 @@ type PetRepo interface {
 	PetByChip(ctx context.Context, in PetByChipInput) ([]*Pet, error)
 }
 
-type OwnerRepo interface {
+type AppointmentRepo interface {
 	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
-	Get(ctx context.Context, id string) (*Owner, error)
+	Get(ctx context.Context, id string) (*Appointment, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
-	Peek(ctx context.Context, id string) (*Owner, error)
-	Save(ctx context.Context, x *Owner) error
-	Create(ctx context.Context, x *Owner) error
-	// OwnerByPhone — кандидаты для представления OwnerByPhone: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	OwnerByPhone(ctx context.Context, in OwnerByPhoneInput) ([]*Owner, error)
+	Peek(ctx context.Context, id string) (*Appointment, error)
+	Save(ctx context.Context, x *Appointment) error
+	Create(ctx context.Context, x *Appointment) error
+	// ByClinicID — агрегаты, у которых clinicId = id (@hasMany; только чтение).
+	ByClinicID(ctx context.Context, id string) ([]Appointment, error)
+	// ByPetID — агрегаты, у которых petId = id (@hasMany; только чтение).
+	ByPetID(ctx context.Context, id string) ([]Appointment, error)
+	// AppointmentsOfOwner — кандидаты для представления AppointmentsOfOwner: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	AppointmentsOfOwner(ctx context.Context, in AppointmentsOfOwnerInput) ([]*Appointment, error)
+	// ClinicDay — кандидаты для представления ClinicDay: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	ClinicDay(ctx context.Context, in ClinicDayInput) ([]*Appointment, error)
+	// DueReminders — кандидаты для представления DueReminders: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	DueReminders(ctx context.Context, in DueRemindersInput) ([]*Appointment, error)
+	// NoShowCandidates — кандидаты для представления NoShowCandidates: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	NoShowCandidates(ctx context.Context, in NoShowCandidatesInput) ([]*Appointment, error)
+}
+
+type ClinicRepo interface {
+	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
+	Get(ctx context.Context, id string) (*Clinic, error)
+	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
+	Peek(ctx context.Context, id string) (*Clinic, error)
+	Save(ctx context.Context, x *Clinic) error
+	Create(ctx context.Context, x *Clinic) error
+	// OpenClinics — кандидаты для представления OpenClinics: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	OpenClinics(ctx context.Context, in OpenClinicsInput) ([]*Clinic, error)
+	// ClinicsOfStaff — кандидаты для представления ClinicsOfStaff: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	ClinicsOfStaff(ctx context.Context, in ClinicsOfStaffInput) ([]*Clinic, error)
 }
 
 type DictSpeciesRepo interface {
@@ -97,6 +118,15 @@ type Outbox interface {
 	Add(ctx context.Context, events []specrt.Event) error
 }
 
+// Notifications — уведомления участникам (@notify): пишутся в той же транзакции, что и изменения.
+type Notifications interface {
+	Add(ctx context.Context, notes []specrt.Notification) error
+	// Withdraw помечает снятыми неснятые уведомления с этими ключами (@unnotify) и двигает их курсор.
+	Withdraw(ctx context.Context, keys []string) error
+	// After — уведомления получателя с курсором больше after, по возрастанию курсора, не больше limit.
+	After(ctx context.Context, to string, after int64, limit int) ([]specrt.Notification, error)
+}
+
 // Journal — журнал действий (profile: journal): запись — в транзакции команды; записи не меняются и не удаляются.
 type Journal interface {
 	Add(ctx context.Context, e specrt.JournalEntry) error
@@ -104,17 +134,26 @@ type Journal interface {
 	After(ctx context.Context, after int64, limit int) ([]specrt.JournalEntry, error)
 }
 
+// Numbers — номера из последовательностей (@number): очередной номер поля — в транзакции команды.
+type Numbers interface {
+	// Next — номер по шаблону для поля key ("Агрегат.поле").
+	Next(ctx context.Context, key, template string) (string, error)
+}
+
 // Store — доступ к агрегатам внутри одной транзакции.
 type Store interface {
 	Breeds() BreedRepo
 	PriceItems() PriceItemRepo
 	Staffs() StaffRepo
-	Clinics() ClinicRepo
-	Pets() PetRepo
 	Owners() OwnerRepo
+	Pets() PetRepo
+	Appointments() AppointmentRepo
+	Clinics() ClinicRepo
 	DictSpeciess() DictSpeciesRepo
 	Outbox() Outbox
+	Notifications() Notifications
 	Journal() Journal
+	Numbers() Numbers
 }
 
 // UnitOfWork выполняет fn в одной транзакции: ошибка откатывает всё.
@@ -189,12 +228,12 @@ func (s *Service) GetStaff(ctx context.Context, id string) (*Staff, error) {
 	return x, err
 }
 
-// GetClinic читает агрегат (для API).
-func (s *Service) GetClinic(ctx context.Context, id string) (*Clinic, error) {
-	var x *Clinic
+// GetOwner читает агрегат (для API).
+func (s *Service) GetOwner(ctx context.Context, id string) (*Owner, error) {
+	var x *Owner
 	err := s.uow.Do(ctx, func(st Store) error {
 		var err error
-		x, err = st.Clinics().Peek(ctx, id)
+		x, err = st.Owners().Peek(ctx, id)
 		return err
 	})
 	return x, err
@@ -211,12 +250,23 @@ func (s *Service) GetPet(ctx context.Context, id string) (*Pet, error) {
 	return x, err
 }
 
-// GetOwner читает агрегат (для API).
-func (s *Service) GetOwner(ctx context.Context, id string) (*Owner, error) {
-	var x *Owner
+// GetAppointment читает агрегат (для API).
+func (s *Service) GetAppointment(ctx context.Context, id string) (*Appointment, error) {
+	var x *Appointment
 	err := s.uow.Do(ctx, func(st Store) error {
 		var err error
-		x, err = st.Owners().Peek(ctx, id)
+		x, err = st.Appointments().Peek(ctx, id)
+		return err
+	})
+	return x, err
+}
+
+// GetClinic читает агрегат (для API).
+func (s *Service) GetClinic(ctx context.Context, id string) (*Clinic, error) {
+	var x *Clinic
+	err := s.uow.Do(ctx, func(st Store) error {
+		var err error
+		x, err = st.Clinics().Peek(ctx, id)
 		return err
 	})
 	return x, err

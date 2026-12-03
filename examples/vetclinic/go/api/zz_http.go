@@ -64,18 +64,21 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /breeds/{id}
 //	GET  /price-items/{id}
 //	GET  /staffs/{id}
-//	GET  /clinics/{id}
-//	GET  /pets/{id}
 //	GET  /owners/{id}
+//	GET  /pets/{id}
+//	GET  /appointments/{id}
+//	GET  /clinics/{id}
 //	GET  /dict-specieses/{id}
 //	GET  /breeds/views/breed-list
 //	GET  /price-items/views/price-item-list
 //	GET  /staffs/views/staff-by-position
-//	GET  /clinics/views/open-clinics
-//	GET  /clinics/views/clinics-of-staff
+//	GET  /owners/views/owner-by-phone
 //	GET  /pets/views/pets-of-owner
 //	GET  /pets/views/pet-by-chip
-//	GET  /owners/views/owner-by-phone
+//	GET  /appointments/views/appointments-of-owner
+//	GET  /appointments/views/clinic-day
+//	GET  /clinics/views/open-clinics
+//	GET  /clinics/views/clinics-of-staff
 //	GET  /dict-specieses/views/dict-species-list
 //	POST /breeds
 //	POST /breeds/{id}/update
@@ -86,25 +89,33 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	POST /staffs
 //	POST /staffs/{id}/change-position
 //	POST /staffs/{id}/dismiss
-//	POST /clinics
-//	POST /clinics/{id}/update-info
-//	POST /clinics/{id}/assign-staff
-//	POST /clinics/{id}/unassign-staff
-//	POST /clinics/{id}/suspend
-//	POST /clinics/{id}/resume
+//	POST /owners
+//	POST /owners/{id}/update-contacts
+//	POST /owners/{id}/add-pet
+//	POST /owners/{id}/block
+//	POST /owners/{id}/unblock
 //	POST /pets/{id}/update
 //	POST /pets/{id}/set-chip
 //	POST /pets/{id}/add-allergy
 //	POST /pets/{id}/remove-allergy
 //	POST /pets/{id}/update-extra
 //	POST /pets/{id}/mark-deceased
-//	POST /owners
-//	POST /owners/{id}/update-contacts
-//	POST /owners/{id}/add-pet
-//	POST /owners/{id}/block
-//	POST /owners/{id}/unblock
+//	POST /appointments/request
+//	POST /appointments/book
+//	POST /appointments/walk-in
+//	POST /appointments/{id}/confirm
+//	POST /appointments/{id}/cancel
+//	POST /appointments/{id}/check-in
+//	POST /appointments/{id}/reschedule
+//	POST /clinics
+//	POST /clinics/{id}/update-info
+//	POST /clinics/{id}/assign-staff
+//	POST /clinics/{id}/unassign-staff
+//	POST /clinics/{id}/suspend
+//	POST /clinics/{id}/resume
 //	POST /dict-specieses/{id}/update
 //	POST /dict-specieses/{id}/set-dict-species-active
+//	GET  /notifications
 func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	c := config{actor: HeaderActor}
 	for _, o := range opts {
@@ -117,18 +128,21 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /breeds/{id}", getBreed(svc, c))
 	mux.HandleFunc("GET /price-items/{id}", getPriceItem(svc, c))
 	mux.HandleFunc("GET /staffs/{id}", getStaff(svc, c))
-	mux.HandleFunc("GET /clinics/{id}", getClinic(svc, c))
-	mux.HandleFunc("GET /pets/{id}", getPet(svc, c))
 	mux.HandleFunc("GET /owners/{id}", getOwner(svc, c))
+	mux.HandleFunc("GET /pets/{id}", getPet(svc, c))
+	mux.HandleFunc("GET /appointments/{id}", getAppointment(svc, c))
+	mux.HandleFunc("GET /clinics/{id}", getClinic(svc, c))
 	mux.HandleFunc("GET /dict-specieses/{id}", getDictSpecies(svc, c))
 	mux.HandleFunc("GET /breeds/views/breed-list", viewBreedList(svc, c))
 	mux.HandleFunc("GET /price-items/views/price-item-list", viewPriceItemList(svc, c))
 	mux.HandleFunc("GET /staffs/views/staff-by-position", viewStaffByPosition(svc, c))
-	mux.HandleFunc("GET /clinics/views/open-clinics", viewOpenClinics(svc, c))
-	mux.HandleFunc("GET /clinics/views/clinics-of-staff", viewClinicsOfStaff(svc, c))
+	mux.HandleFunc("GET /owners/views/owner-by-phone", viewOwnerByPhone(svc, c))
 	mux.HandleFunc("GET /pets/views/pets-of-owner", viewPetsOfOwner(svc, c))
 	mux.HandleFunc("GET /pets/views/pet-by-chip", viewPetByChip(svc, c))
-	mux.HandleFunc("GET /owners/views/owner-by-phone", viewOwnerByPhone(svc, c))
+	mux.HandleFunc("GET /appointments/views/appointments-of-owner", viewAppointmentsOfOwner(svc, c))
+	mux.HandleFunc("GET /appointments/views/clinic-day", viewClinicDay(svc, c))
+	mux.HandleFunc("GET /clinics/views/open-clinics", viewOpenClinics(svc, c))
+	mux.HandleFunc("GET /clinics/views/clinics-of-staff", viewClinicsOfStaff(svc, c))
 	mux.HandleFunc("GET /dict-specieses/views/dict-species-list", viewDictSpeciesList(svc, c))
 	mux.HandleFunc("POST /breeds", cmdCreateBreed(svc, c))
 	mux.HandleFunc("POST /breeds/{id}/update", cmdUpdateBreed(svc, c))
@@ -139,25 +153,73 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("POST /staffs", cmdHire(svc, c))
 	mux.HandleFunc("POST /staffs/{id}/change-position", cmdChangePosition(svc, c))
 	mux.HandleFunc("POST /staffs/{id}/dismiss", cmdDismiss(svc, c))
-	mux.HandleFunc("POST /clinics", cmdOpenClinic(svc, c))
-	mux.HandleFunc("POST /clinics/{id}/update-info", cmdUpdateInfo(svc, c))
-	mux.HandleFunc("POST /clinics/{id}/assign-staff", cmdAssignStaff(svc, c))
-	mux.HandleFunc("POST /clinics/{id}/unassign-staff", cmdUnassignStaff(svc, c))
-	mux.HandleFunc("POST /clinics/{id}/suspend", cmdSuspend(svc, c))
-	mux.HandleFunc("POST /clinics/{id}/resume", cmdResume(svc, c))
+	mux.HandleFunc("POST /owners", cmdRegister(svc, c))
+	mux.HandleFunc("POST /owners/{id}/update-contacts", cmdUpdateContacts(svc, c))
+	mux.HandleFunc("POST /owners/{id}/add-pet", cmdAddPet(svc, c))
+	mux.HandleFunc("POST /owners/{id}/block", cmdBlock(svc, c))
+	mux.HandleFunc("POST /owners/{id}/unblock", cmdUnblock(svc, c))
 	mux.HandleFunc("POST /pets/{id}/update", cmdUpdatePet(svc, c))
 	mux.HandleFunc("POST /pets/{id}/set-chip", cmdSetChip(svc, c))
 	mux.HandleFunc("POST /pets/{id}/add-allergy", cmdAddAllergy(svc, c))
 	mux.HandleFunc("POST /pets/{id}/remove-allergy", cmdRemoveAllergy(svc, c))
 	mux.HandleFunc("POST /pets/{id}/update-extra", cmdUpdateExtra(svc, c))
 	mux.HandleFunc("POST /pets/{id}/mark-deceased", cmdMarkDeceased(svc, c))
-	mux.HandleFunc("POST /owners", cmdRegister(svc, c))
-	mux.HandleFunc("POST /owners/{id}/update-contacts", cmdUpdateContacts(svc, c))
-	mux.HandleFunc("POST /owners/{id}/add-pet", cmdAddPet(svc, c))
-	mux.HandleFunc("POST /owners/{id}/block", cmdBlock(svc, c))
-	mux.HandleFunc("POST /owners/{id}/unblock", cmdUnblock(svc, c))
+	mux.HandleFunc("POST /appointments/request", cmdRequest(svc, c))
+	mux.HandleFunc("POST /appointments/book", cmdBook(svc, c))
+	mux.HandleFunc("POST /appointments/walk-in", cmdWalkIn(svc, c))
+	mux.HandleFunc("POST /appointments/{id}/confirm", cmdConfirm(svc, c))
+	mux.HandleFunc("POST /appointments/{id}/cancel", cmdCancel(svc, c))
+	mux.HandleFunc("POST /appointments/{id}/check-in", cmdCheckIn(svc, c))
+	mux.HandleFunc("POST /appointments/{id}/reschedule", cmdReschedule(svc, c))
+	mux.HandleFunc("POST /clinics", cmdOpenClinic(svc, c))
+	mux.HandleFunc("POST /clinics/{id}/update-info", cmdUpdateInfo(svc, c))
+	mux.HandleFunc("POST /clinics/{id}/assign-staff", cmdAssignStaff(svc, c))
+	mux.HandleFunc("POST /clinics/{id}/unassign-staff", cmdUnassignStaff(svc, c))
+	mux.HandleFunc("POST /clinics/{id}/suspend", cmdSuspend(svc, c))
+	mux.HandleFunc("POST /clinics/{id}/resume", cmdResume(svc, c))
 	mux.HandleFunc("POST /dict-specieses/{id}/update", cmdUpdateDictSpecies(svc, c))
 	mux.HandleFunc("POST /dict-specieses/{id}/set-dict-species-active", cmdSetDictSpeciesActive(svc, c))
+	mux.HandleFunc("GET /notifications", listNotifications(svc, c))
+}
+
+// listNotifications: GET /notifications?after=<курсор>&limit=<n> -> Notifications: уведомления участника запроса после курсора.
+func listNotifications(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, External...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		qp := specrt.Query(r)
+		after, err := qp.Int("after")
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		limit, err := qp.Int("limit")
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		if err := qp.Done(); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		if specrt.Deref(after) < 0 || specrt.Deref(limit) < 0 {
+			specrt.WriteError(w, &specrt.InputError{Field: "after", Detail: "after и limit — не меньше 0"})
+			return
+		}
+		xs, err := svc.Notifications(r.Context(), actor, specrt.Deref(after), int(specrt.Deref(limit)))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		out := NotificationList{Items: specrt.Map(xs, notificationView), Cursor: specrt.Deref(after)}
+		if len(xs) > 0 {
+			out.Cursor = xs[len(xs)-1].Seq
+		}
+		specrt.WriteJSON(w, http.StatusOK, out)
+	}
 }
 
 // writeBreed — представление с версией в ETag и командами, доступными участнику (allowed).
@@ -250,33 +312,33 @@ func getStaff(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
-// writeClinic — представление с версией в ETag и командами, доступными участнику (allowed).
-func writeClinic(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.Clinic) {
-	al, err := svc.AllowedClinic(r.Context(), actor, x)
+// writeOwner — представление с версией в ETag и командами, доступными участнику (allowed).
+func writeOwner(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.Owner) {
+	al, err := svc.AllowedOwner(r.Context(), actor, x)
 	if err != nil {
 		specrt.WriteError(w, err)
 		return
 	}
-	v := clinicView(x)
+	v := ownerView(x)
 	v.Allowed = al[0]
 	w.Header().Set("ETag", specrt.ETag(x.Version))
 	specrt.WriteJSON(w, code, v)
 }
 
-// getClinic: GET /clinics/{id} -> ReadClinic: правило чтения модели; чужой — 404, роль не та — 403.
-func getClinic(svc *domain.Service, c config) http.HandlerFunc {
+// getOwner: GET /owners/{id} -> ReadOwner: правило чтения модели; чужой — 404, роль не та — 403.
+func getOwner(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := c.who(r, domain.RoleAdmin, domain.RoleOwner, domain.RoleReceptionist, domain.RoleVet, domain.RoleNurse, domain.RoleManager)
+		actor, err := c.who(r, domain.RoleOwner, domain.RoleReceptionist, domain.RoleVet, domain.RoleNurse, domain.RoleManager)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		x, err := svc.ReadClinic(r.Context(), actor, r.PathValue("id"))
+		x, err := svc.ReadOwner(r.Context(), actor, r.PathValue("id"))
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeClinic(w, r, svc, actor, http.StatusOK, x)
+		writeOwner(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -310,33 +372,63 @@ func getPet(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
-// writeOwner — представление с версией в ETag и командами, доступными участнику (allowed).
-func writeOwner(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.Owner) {
-	al, err := svc.AllowedOwner(r.Context(), actor, x)
+// writeAppointment — представление с версией в ETag и командами, доступными участнику (allowed).
+func writeAppointment(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.Appointment) {
+	al, err := svc.AllowedAppointment(r.Context(), actor, x)
 	if err != nil {
 		specrt.WriteError(w, err)
 		return
 	}
-	v := ownerView(x)
+	v := appointmentView(x)
 	v.Allowed = al[0]
 	w.Header().Set("ETag", specrt.ETag(x.Version))
 	specrt.WriteJSON(w, code, v)
 }
 
-// getOwner: GET /owners/{id} -> ReadOwner: правило чтения модели; чужой — 404, роль не та — 403.
-func getOwner(svc *domain.Service, c config) http.HandlerFunc {
+// getAppointment: GET /appointments/{id} -> ReadAppointment: правило чтения модели; чужой — 404, роль не та — 403.
+func getAppointment(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := c.who(r, domain.RoleOwner, domain.RoleReceptionist, domain.RoleVet, domain.RoleNurse, domain.RoleManager)
+		actor, err := c.who(r, domain.RoleOwner, domain.RoleReceptionist, domain.RoleVet, domain.RoleNurse, domain.RoleManager, domain.RoleAdmin)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		x, err := svc.ReadOwner(r.Context(), actor, r.PathValue("id"))
+		x, err := svc.ReadAppointment(r.Context(), actor, r.PathValue("id"))
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeOwner(w, r, svc, actor, http.StatusOK, x)
+		writeAppointment(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// writeClinic — представление с версией в ETag и командами, доступными участнику (allowed).
+func writeClinic(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.Clinic) {
+	al, err := svc.AllowedClinic(r.Context(), actor, x)
+	if err != nil {
+		specrt.WriteError(w, err)
+		return
+	}
+	v := clinicView(x)
+	v.Allowed = al[0]
+	w.Header().Set("ETag", specrt.ETag(x.Version))
+	specrt.WriteJSON(w, code, v)
+}
+
+// getClinic: GET /clinics/{id} -> ReadClinic: правило чтения модели; чужой — 404, роль не та — 403.
+func getClinic(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleAdmin, domain.RoleOwner, domain.RoleReceptionist, domain.RoleVet, domain.RoleNurse, domain.RoleManager)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.ReadClinic(r.Context(), actor, r.PathValue("id"))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeClinic(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -463,26 +555,26 @@ func viewStaffByPosition(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
-// viewOpenClinics: GET /clinics/views/open-clinics -> OpenClinics.
-func viewOpenClinics(svc *domain.Service, c config) http.HandlerFunc {
+// viewOwnerByPhone: GET /owners/views/owner-by-phone -> OwnerByPhone.
+func viewOwnerByPhone(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := c.who(r, domain.RoleOwner, domain.RoleReceptionist, domain.RoleVet, domain.RoleNurse, domain.RoleManager, domain.RoleAdmin)
+		actor, err := c.who(r, domain.RoleReceptionist, domain.RoleVet, domain.RoleNurse, domain.RoleManager)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		in, err := viewOpenClinicsInput(specrt.Query(r))
+		in, err := viewOwnerByPhoneInput(specrt.Query(r))
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		xs, err := svc.OpenClinics(r.Context(), actor, in)
+		xs, err := svc.OwnerByPhone(r.Context(), actor, in)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		items := specrt.Map(xs, clinicView)
-		al, err := svc.AllowedClinic(r.Context(), actor, xs...)
+		items := specrt.Map(xs, ownerView)
+		al, err := svc.AllowedOwner(r.Context(), actor, xs...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -490,38 +582,7 @@ func viewOpenClinics(svc *domain.Service, c config) http.HandlerFunc {
 		for i := range items {
 			items[i].Allowed = al[i]
 		}
-		specrt.WriteJSON(w, http.StatusOK, ClinicList{Items: items})
-	}
-}
-
-// viewClinicsOfStaff: GET /clinics/views/clinics-of-staff -> ClinicsOfStaff.
-func viewClinicsOfStaff(svc *domain.Service, c config) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := c.who(r, domain.RoleAdmin, domain.RoleManager)
-		if err != nil {
-			specrt.WriteError(w, err)
-			return
-		}
-		in, err := viewClinicsOfStaffInput(specrt.Query(r))
-		if err != nil {
-			specrt.WriteError(w, err)
-			return
-		}
-		xs, err := svc.ClinicsOfStaff(r.Context(), actor, in)
-		if err != nil {
-			specrt.WriteError(w, err)
-			return
-		}
-		items := specrt.Map(xs, clinicView)
-		al, err := svc.AllowedClinic(r.Context(), actor, xs...)
-		if err != nil {
-			specrt.WriteError(w, err)
-			return
-		}
-		for i := range items {
-			items[i].Allowed = al[i]
-		}
-		specrt.WriteJSON(w, http.StatusOK, ClinicList{Items: items})
+		specrt.WriteJSON(w, http.StatusOK, OwnerList{Items: items})
 	}
 }
 
@@ -587,26 +648,26 @@ func viewPetByChip(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
-// viewOwnerByPhone: GET /owners/views/owner-by-phone -> OwnerByPhone.
-func viewOwnerByPhone(svc *domain.Service, c config) http.HandlerFunc {
+// viewAppointmentsOfOwner: GET /appointments/views/appointments-of-owner -> AppointmentsOfOwner.
+func viewAppointmentsOfOwner(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := c.who(r, domain.RoleReceptionist, domain.RoleVet, domain.RoleNurse, domain.RoleManager)
+		actor, err := c.who(r, domain.RoleOwner, domain.RoleReceptionist)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		in, err := viewOwnerByPhoneInput(specrt.Query(r))
+		in, err := viewAppointmentsOfOwnerInput(specrt.Query(r))
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		xs, err := svc.OwnerByPhone(r.Context(), actor, in)
+		xs, err := svc.AppointmentsOfOwner(r.Context(), actor, in)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		items := specrt.Map(xs, ownerView)
-		al, err := svc.AllowedOwner(r.Context(), actor, xs...)
+		items := specrt.Map(xs, appointmentView)
+		al, err := svc.AllowedAppointment(r.Context(), actor, xs...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -614,7 +675,91 @@ func viewOwnerByPhone(svc *domain.Service, c config) http.HandlerFunc {
 		for i := range items {
 			items[i].Allowed = al[i]
 		}
-		specrt.WriteJSON(w, http.StatusOK, OwnerList{Items: items})
+		specrt.WriteJSON(w, http.StatusOK, AppointmentList{Items: items})
+	}
+}
+
+// viewClinicDay: GET /appointments/views/clinic-day -> ClinicDay.
+func viewClinicDay(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleReceptionist, domain.RoleVet, domain.RoleNurse, domain.RoleManager)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewClinicDayInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.ClinicDay(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		specrt.WriteJSON(w, http.StatusOK, AppointmentSlotList{Items: specrt.Map(xs, appointmentSlotView)})
+	}
+}
+
+// viewOpenClinics: GET /clinics/views/open-clinics -> OpenClinics.
+func viewOpenClinics(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleOwner, domain.RoleReceptionist, domain.RoleVet, domain.RoleNurse, domain.RoleManager, domain.RoleAdmin)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewOpenClinicsInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.OpenClinics(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		items := specrt.Map(xs, clinicView)
+		al, err := svc.AllowedClinic(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, ClinicList{Items: items})
+	}
+}
+
+// viewClinicsOfStaff: GET /clinics/views/clinics-of-staff -> ClinicsOfStaff.
+func viewClinicsOfStaff(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleAdmin, domain.RoleManager)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewClinicsOfStaffInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.ClinicsOfStaff(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		items := specrt.Map(xs, clinicView)
+		al, err := svc.AllowedClinic(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, ClinicList{Items: items})
 	}
 }
 
@@ -751,40 +896,6 @@ func cmdHire(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
-// cmdOpenClinic: POST /clinics -> OpenClinic (создаёт Clinic): 201, Location и представление созданного.
-func cmdOpenClinic(svc *domain.Service, c config) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := c.who(r, domain.RoleAdmin)
-		if err != nil {
-			specrt.WriteError(w, err)
-			return
-		}
-		var req OpenClinicRequest
-		if err := specrt.DecodeJSON(r, &req); err != nil {
-			specrt.WriteError(w, err)
-			return
-		}
-		in, err := req.input()
-		if err != nil {
-			specrt.WriteError(w, err)
-			return
-		}
-		out, err := svc.OpenClinic(r.Context(), actor, in)
-		if err != nil {
-			specrt.WriteError(w, err)
-			return
-		}
-		id := out.Created[0].ID
-		x, err := svc.GetClinic(r.Context(), id)
-		if err != nil {
-			specrt.WriteError(w, err)
-			return
-		}
-		w.Header().Set("Location", "/clinics/"+id)
-		writeClinic(w, r, svc, actor, http.StatusCreated, x)
-	}
-}
-
 // cmdRegister: POST /owners -> Register (создаёт Owner): 201, Location и представление созданного.
 func cmdRegister(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -816,6 +927,142 @@ func cmdRegister(svc *domain.Service, c config) http.HandlerFunc {
 		}
 		w.Header().Set("Location", "/owners/"+id)
 		writeOwner(w, r, svc, actor, http.StatusCreated, x)
+	}
+}
+
+// cmdRequest: POST /appointments/request -> Request (создаёт Appointment): 201, Location и представление созданного.
+func cmdRequest(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleOwner)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req RequestRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		out, err := svc.Request(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := out.Created[0].ID
+		x, err := svc.GetAppointment(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		w.Header().Set("Location", "/appointments/"+id)
+		writeAppointment(w, r, svc, actor, http.StatusCreated, x)
+	}
+}
+
+// cmdBook: POST /appointments/book -> Book (создаёт Appointment): 201, Location и представление созданного.
+func cmdBook(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleReceptionist)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req BookRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		out, err := svc.Book(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := out.Created[0].ID
+		x, err := svc.GetAppointment(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		w.Header().Set("Location", "/appointments/"+id)
+		writeAppointment(w, r, svc, actor, http.StatusCreated, x)
+	}
+}
+
+// cmdWalkIn: POST /appointments/walk-in -> WalkIn (создаёт Appointment): 201, Location и представление созданного.
+func cmdWalkIn(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleReceptionist)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req WalkInRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		out, err := svc.WalkIn(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := out.Created[0].ID
+		x, err := svc.GetAppointment(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		w.Header().Set("Location", "/appointments/"+id)
+		writeAppointment(w, r, svc, actor, http.StatusCreated, x)
+	}
+}
+
+// cmdOpenClinic: POST /clinics -> OpenClinic (создаёт Clinic): 201, Location и представление созданного.
+func cmdOpenClinic(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleAdmin)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req OpenClinicRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		out, err := svc.OpenClinic(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := out.Created[0].ID
+		x, err := svc.GetClinic(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		w.Header().Set("Location", "/clinics/"+id)
+		writeClinic(w, r, svc, actor, http.StatusCreated, x)
 	}
 }
 
@@ -1047,10 +1294,10 @@ func cmdDismiss(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
-// cmdUpdateInfo: POST /clinics/{id}/update-info -> UpdateInfo.
-func cmdUpdateInfo(svc *domain.Service, c config) http.HandlerFunc {
+// cmdUpdateContacts: POST /owners/{id}/update-contacts -> UpdateContacts.
+func cmdUpdateContacts(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := c.who(r, domain.RoleAdmin, domain.RoleManager)
+		actor, err := c.who(r, domain.RoleOwner, domain.RoleReceptionist)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -1060,7 +1307,7 @@ func cmdUpdateInfo(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		var req UpdateInfoRequest
+		var req UpdateContactsRequest
 		if err := specrt.DecodeJSON(r, &req); err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -1071,24 +1318,24 @@ func cmdUpdateInfo(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		id := r.PathValue("id")
-		_, err = svc.UpdateInfo(r.Context(), actor, id, in, opts...)
+		_, err = svc.UpdateContacts(r.Context(), actor, id, in, opts...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		x, err := svc.GetClinic(r.Context(), id)
+		x, err := svc.GetOwner(r.Context(), id)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeClinic(w, r, svc, actor, http.StatusOK, x)
+		writeOwner(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
-// cmdAssignStaff: POST /clinics/{id}/assign-staff -> AssignStaff.
-func cmdAssignStaff(svc *domain.Service, c config) http.HandlerFunc {
+// cmdAddPet: POST /owners/{id}/add-pet -> AddPet.
+func cmdAddPet(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := c.who(r, domain.RoleAdmin, domain.RoleManager)
+		actor, err := c.who(r, domain.RoleOwner, domain.RoleReceptionist)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -1098,7 +1345,7 @@ func cmdAssignStaff(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		var req AssignStaffRequest
+		var req AddPetRequest
 		if err := specrt.DecodeJSON(r, &req); err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -1109,24 +1356,35 @@ func cmdAssignStaff(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		id := r.PathValue("id")
-		_, err = svc.AssignStaff(r.Context(), actor, id, in, opts...)
+		out, err := svc.AddPet(r.Context(), actor, id, in, opts...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		x, err := svc.GetClinic(r.Context(), id)
+		// создан агрегат — 201, Location и его представление; иначе — OwnerView после команды
+		if cid, ok := out.CreatedOf("Pet"); ok {
+			n, err := svc.GetPet(r.Context(), cid)
+			if err != nil {
+				specrt.WriteError(w, err)
+				return
+			}
+			w.Header().Set("Location", "/pets/"+cid)
+			writePet(w, r, svc, actor, http.StatusCreated, n)
+			return
+		}
+		x, err := svc.GetOwner(r.Context(), id)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeClinic(w, r, svc, actor, http.StatusOK, x)
+		writeOwner(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
-// cmdUnassignStaff: POST /clinics/{id}/unassign-staff -> UnassignStaff.
-func cmdUnassignStaff(svc *domain.Service, c config) http.HandlerFunc {
+// cmdBlock: POST /owners/{id}/block -> Block.
+func cmdBlock(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := c.who(r, domain.RoleAdmin, domain.RoleManager)
+		actor, err := c.who(r, domain.RoleManager)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -1136,7 +1394,7 @@ func cmdUnassignStaff(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		var req UnassignStaffRequest
+		var req BlockRequest
 		if err := specrt.DecodeJSON(r, &req); err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -1147,24 +1405,24 @@ func cmdUnassignStaff(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		id := r.PathValue("id")
-		_, err = svc.UnassignStaff(r.Context(), actor, id, in, opts...)
+		_, err = svc.Block(r.Context(), actor, id, in, opts...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		x, err := svc.GetClinic(r.Context(), id)
+		x, err := svc.GetOwner(r.Context(), id)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeClinic(w, r, svc, actor, http.StatusOK, x)
+		writeOwner(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
-// cmdSuspend: POST /clinics/{id}/suspend -> Suspend.
-func cmdSuspend(svc *domain.Service, c config) http.HandlerFunc {
+// cmdUnblock: POST /owners/{id}/unblock -> Unblock.
+func cmdUnblock(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := c.who(r, domain.RoleAdmin, domain.RoleManager)
+		actor, err := c.who(r, domain.RoleManager)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -1174,7 +1432,7 @@ func cmdSuspend(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		var req SuspendRequest
+		var req UnblockRequest
 		if err := specrt.DecodeJSON(r, &req); err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -1185,55 +1443,17 @@ func cmdSuspend(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		id := r.PathValue("id")
-		_, err = svc.Suspend(r.Context(), actor, id, in, opts...)
+		_, err = svc.Unblock(r.Context(), actor, id, in, opts...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		x, err := svc.GetClinic(r.Context(), id)
+		x, err := svc.GetOwner(r.Context(), id)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeClinic(w, r, svc, actor, http.StatusOK, x)
-	}
-}
-
-// cmdResume: POST /clinics/{id}/resume -> Resume.
-func cmdResume(svc *domain.Service, c config) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := c.who(r, domain.RoleAdmin, domain.RoleManager)
-		if err != nil {
-			specrt.WriteError(w, err)
-			return
-		}
-		opts, err := specrt.IfMatch(r)
-		if err != nil {
-			specrt.WriteError(w, err)
-			return
-		}
-		var req ResumeRequest
-		if err := specrt.DecodeJSON(r, &req); err != nil {
-			specrt.WriteError(w, err)
-			return
-		}
-		in, err := req.input()
-		if err != nil {
-			specrt.WriteError(w, err)
-			return
-		}
-		id := r.PathValue("id")
-		_, err = svc.Resume(r.Context(), actor, id, in, opts...)
-		if err != nil {
-			specrt.WriteError(w, err)
-			return
-		}
-		x, err := svc.GetClinic(r.Context(), id)
-		if err != nil {
-			specrt.WriteError(w, err)
-			return
-		}
-		writeClinic(w, r, svc, actor, http.StatusOK, x)
+		writeOwner(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -1465,8 +1685,46 @@ func cmdMarkDeceased(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
-// cmdUpdateContacts: POST /owners/{id}/update-contacts -> UpdateContacts.
-func cmdUpdateContacts(svc *domain.Service, c config) http.HandlerFunc {
+// cmdConfirm: POST /appointments/{id}/confirm -> Confirm.
+func cmdConfirm(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleReceptionist)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req ConfirmRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		_, err = svc.Confirm(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetAppointment(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeAppointment(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// cmdCancel: POST /appointments/{id}/cancel -> Cancel.
+func cmdCancel(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actor, err := c.who(r, domain.RoleOwner, domain.RoleReceptionist)
 		if err != nil {
@@ -1478,7 +1736,7 @@ func cmdUpdateContacts(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		var req UpdateContactsRequest
+		var req CancelRequest
 		if err := specrt.DecodeJSON(r, &req); err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -1489,24 +1747,24 @@ func cmdUpdateContacts(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		id := r.PathValue("id")
-		_, err = svc.UpdateContacts(r.Context(), actor, id, in, opts...)
+		_, err = svc.Cancel(r.Context(), actor, id, in, opts...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		x, err := svc.GetOwner(r.Context(), id)
+		x, err := svc.GetAppointment(r.Context(), id)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeOwner(w, r, svc, actor, http.StatusOK, x)
+		writeAppointment(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
-// cmdAddPet: POST /owners/{id}/add-pet -> AddPet.
-func cmdAddPet(svc *domain.Service, c config) http.HandlerFunc {
+// cmdCheckIn: POST /appointments/{id}/check-in -> CheckIn.
+func cmdCheckIn(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := c.who(r, domain.RoleOwner, domain.RoleReceptionist)
+		actor, err := c.who(r, domain.RoleReceptionist)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -1516,7 +1774,7 @@ func cmdAddPet(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		var req AddPetRequest
+		var req CheckInRequest
 		if err := specrt.DecodeJSON(r, &req); err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -1527,35 +1785,24 @@ func cmdAddPet(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		id := r.PathValue("id")
-		out, err := svc.AddPet(r.Context(), actor, id, in, opts...)
+		_, err = svc.CheckIn(r.Context(), actor, id, in, opts...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		// создан агрегат — 201, Location и его представление; иначе — OwnerView после команды
-		if cid, ok := out.CreatedOf("Pet"); ok {
-			n, err := svc.GetPet(r.Context(), cid)
-			if err != nil {
-				specrt.WriteError(w, err)
-				return
-			}
-			w.Header().Set("Location", "/pets/"+cid)
-			writePet(w, r, svc, actor, http.StatusCreated, n)
-			return
-		}
-		x, err := svc.GetOwner(r.Context(), id)
+		x, err := svc.GetAppointment(r.Context(), id)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeOwner(w, r, svc, actor, http.StatusOK, x)
+		writeAppointment(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
-// cmdBlock: POST /owners/{id}/block -> Block.
-func cmdBlock(svc *domain.Service, c config) http.HandlerFunc {
+// cmdReschedule: POST /appointments/{id}/reschedule -> Reschedule.
+func cmdReschedule(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := c.who(r, domain.RoleManager)
+		actor, err := c.who(r, domain.RoleReceptionist)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -1565,7 +1812,7 @@ func cmdBlock(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		var req BlockRequest
+		var req RescheduleRequest
 		if err := specrt.DecodeJSON(r, &req); err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -1576,24 +1823,24 @@ func cmdBlock(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		id := r.PathValue("id")
-		_, err = svc.Block(r.Context(), actor, id, in, opts...)
+		_, err = svc.Reschedule(r.Context(), actor, id, in, opts...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		x, err := svc.GetOwner(r.Context(), id)
+		x, err := svc.GetAppointment(r.Context(), id)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeOwner(w, r, svc, actor, http.StatusOK, x)
+		writeAppointment(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
-// cmdUnblock: POST /owners/{id}/unblock -> Unblock.
-func cmdUnblock(svc *domain.Service, c config) http.HandlerFunc {
+// cmdUpdateInfo: POST /clinics/{id}/update-info -> UpdateInfo.
+func cmdUpdateInfo(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := c.who(r, domain.RoleManager)
+		actor, err := c.who(r, domain.RoleAdmin, domain.RoleManager)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -1603,7 +1850,7 @@ func cmdUnblock(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		var req UnblockRequest
+		var req UpdateInfoRequest
 		if err := specrt.DecodeJSON(r, &req); err != nil {
 			specrt.WriteError(w, err)
 			return
@@ -1614,17 +1861,169 @@ func cmdUnblock(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		id := r.PathValue("id")
-		_, err = svc.Unblock(r.Context(), actor, id, in, opts...)
+		_, err = svc.UpdateInfo(r.Context(), actor, id, in, opts...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		x, err := svc.GetOwner(r.Context(), id)
+		x, err := svc.GetClinic(r.Context(), id)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		writeOwner(w, r, svc, actor, http.StatusOK, x)
+		writeClinic(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// cmdAssignStaff: POST /clinics/{id}/assign-staff -> AssignStaff.
+func cmdAssignStaff(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleAdmin, domain.RoleManager)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req AssignStaffRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		_, err = svc.AssignStaff(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetClinic(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeClinic(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// cmdUnassignStaff: POST /clinics/{id}/unassign-staff -> UnassignStaff.
+func cmdUnassignStaff(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleAdmin, domain.RoleManager)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req UnassignStaffRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		_, err = svc.UnassignStaff(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetClinic(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeClinic(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// cmdSuspend: POST /clinics/{id}/suspend -> Suspend.
+func cmdSuspend(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleAdmin, domain.RoleManager)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req SuspendRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		_, err = svc.Suspend(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetClinic(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeClinic(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// cmdResume: POST /clinics/{id}/resume -> Resume.
+func cmdResume(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleAdmin, domain.RoleManager)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req ResumeRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		_, err = svc.Resume(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetClinic(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeClinic(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 

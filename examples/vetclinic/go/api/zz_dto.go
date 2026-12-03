@@ -7,6 +7,26 @@ import (
 	"specdev/vetclinic/domain"
 )
 
+type AppointmentSlotView struct {
+	Number     string `json:"number"`
+	StartsAt   string `json:"startsAt"`
+	Status     string `json:"status"`
+	PetName    string `json:"petName"`
+	VetName    string `json:"vetName"`
+	OwnerPhone string `json:"ownerPhone"`
+}
+
+func appointmentSlotView(x domain.AppointmentSlot) AppointmentSlotView {
+	return AppointmentSlotView{
+		Number:     x.Number,
+		StartsAt:   x.StartsAt,
+		Status:     string(x.Status),
+		PetName:    x.PetName,
+		VetName:    x.VetName,
+		OwnerPhone: x.OwnerPhone,
+	}
+}
+
 // BreedView — ответ GET /breeds/{id}: поля и вычисляемые значения.
 type BreedView struct {
 	ID          string  `json:"id"`
@@ -82,32 +102,26 @@ func staffView(x *domain.Staff) StaffView {
 	}
 }
 
-// ClinicView — ответ GET /clinics/{id}: поля и вычисляемые значения.
-type ClinicView struct {
-	ID              string   `json:"id"`
-	Status          string   `json:"status"`
-	Name            string   `json:"name"`
-	Address         string   `json:"address"`
-	Phone           string   `json:"phone"`
-	VetIds          []string `json:"vetIds"`
-	NurseIds        []string `json:"nurseIds"`
-	ReceptionistIds []string `json:"receptionistIds"`
-	ManagerIds      []string `json:"managerIds"`
+// OwnerView — ответ GET /owners/{id}: поля и вычисляемые значения.
+type OwnerView struct {
+	ID          string  `json:"id"`
+	Status      string  `json:"status"`
+	Name        string  `json:"name"`
+	Phone       string  `json:"phone"`
+	Email       *string `json:"email"`
+	BlockReason *string `json:"blockReason"`
 
-	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedClinic); заполняет обработчик
+	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedOwner); заполняет обработчик
 }
 
-func clinicView(x *domain.Clinic) ClinicView {
-	return ClinicView{
-		ID:              x.ID,
-		Status:          string(x.Status),
-		Name:            x.Name,
-		Address:         x.Address,
-		Phone:           x.Phone,
-		VetIds:          specrt.Map(x.VetIds, func(e string) string { return e }),
-		NurseIds:        specrt.Map(x.NurseIds, func(e string) string { return e }),
-		ReceptionistIds: specrt.Map(x.ReceptionistIds, func(e string) string { return e }),
-		ManagerIds:      specrt.Map(x.ManagerIds, func(e string) string { return e }),
+func ownerView(x *domain.Owner) OwnerView {
+	return OwnerView{
+		ID:          x.ID,
+		Status:      string(x.Status),
+		Name:        x.Name,
+		Phone:       x.Phone,
+		Email:       x.Email,
+		BlockReason: x.BlockReason,
 	}
 }
 
@@ -150,26 +164,67 @@ func petView(x *domain.Pet) PetView {
 	}
 }
 
-// OwnerView — ответ GET /owners/{id}: поля и вычисляемые значения.
-type OwnerView struct {
-	ID          string  `json:"id"`
-	Status      string  `json:"status"`
-	Name        string  `json:"name"`
-	Phone       string  `json:"phone"`
-	Email       *string `json:"email"`
-	BlockReason *string `json:"blockReason"`
+// AppointmentView — ответ GET /appointments/{id}: поля и вычисляемые значения.
+type AppointmentView struct {
+	ID           string  `json:"id"`
+	Status       string  `json:"status"`
+	Number       string  `json:"number"`
+	ClinicID     string  `json:"clinicId"`
+	PetID        string  `json:"petId"`
+	OwnerID      string  `json:"ownerId"`
+	VetID        string  `json:"vetId"`
+	StartsAt     string  `json:"startsAt"`
+	Reason       string  `json:"reason"`
+	CheckedInAt  *string `json:"checkedInAt"`
+	RemindedAt   *string `json:"remindedAt"`
+	CancelReason *string `json:"cancelReason"`
 
-	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedOwner); заполняет обработчик
+	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedAppointment); заполняет обработчик
 }
 
-func ownerView(x *domain.Owner) OwnerView {
-	return OwnerView{
-		ID:          x.ID,
-		Status:      string(x.Status),
-		Name:        x.Name,
-		Phone:       x.Phone,
-		Email:       x.Email,
-		BlockReason: x.BlockReason,
+func appointmentView(x *domain.Appointment) AppointmentView {
+	return AppointmentView{
+		ID:           x.ID,
+		Status:       string(x.Status),
+		Number:       x.Number,
+		ClinicID:     x.ClinicID,
+		PetID:        x.PetID,
+		OwnerID:      x.OwnerID,
+		VetID:        x.VetID,
+		StartsAt:     x.StartsAt,
+		Reason:       x.Reason,
+		CheckedInAt:  x.CheckedInAt,
+		RemindedAt:   x.RemindedAt,
+		CancelReason: x.CancelReason,
+	}
+}
+
+// ClinicView — ответ GET /clinics/{id}: поля и вычисляемые значения.
+type ClinicView struct {
+	ID              string   `json:"id"`
+	Status          string   `json:"status"`
+	Name            string   `json:"name"`
+	Address         string   `json:"address"`
+	Phone           string   `json:"phone"`
+	VetIds          []string `json:"vetIds"`
+	NurseIds        []string `json:"nurseIds"`
+	ReceptionistIds []string `json:"receptionistIds"`
+	ManagerIds      []string `json:"managerIds"`
+
+	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedClinic); заполняет обработчик
+}
+
+func clinicView(x *domain.Clinic) ClinicView {
+	return ClinicView{
+		ID:              x.ID,
+		Status:          string(x.Status),
+		Name:            x.Name,
+		Address:         x.Address,
+		Phone:           x.Phone,
+		VetIds:          specrt.Map(x.VetIds, func(e string) string { return e }),
+		NurseIds:        specrt.Map(x.NurseIds, func(e string) string { return e }),
+		ReceptionistIds: specrt.Map(x.ReceptionistIds, func(e string) string { return e }),
+		ManagerIds:      specrt.Map(x.ManagerIds, func(e string) string { return e }),
 	}
 }
 
@@ -448,6 +503,380 @@ func (r DismissRequest) input() (in domain.DismissInput, err error) {
 	return in, nil
 }
 
+// RegisterRequest — тело POST /owners.
+type RegisterRequest struct {
+	Name  *string `json:"name"`
+	Phone *string `json:"phone"`
+	Email *string `json:"email"`
+}
+
+func (r RegisterRequest) input() (in domain.RegisterInput, err error) {
+	name, err := specrt.Required("name", r.Name)
+	if err != nil {
+		return in, err
+	}
+	in.Name = name
+	phone, err := specrt.Required("phone", r.Phone)
+	if err != nil {
+		return in, err
+	}
+	in.Phone = phone
+	in.Email = r.Email
+	return in, nil
+}
+
+// UpdateContactsRequest — тело POST /owners/{id}/update-contacts.
+type UpdateContactsRequest struct {
+	Name  *string `json:"name"`
+	Phone *string `json:"phone"`
+	Email *string `json:"email"`
+}
+
+func (r UpdateContactsRequest) input() (in domain.UpdateContactsInput, err error) {
+	name, err := specrt.Required("name", r.Name)
+	if err != nil {
+		return in, err
+	}
+	in.Name = name
+	phone, err := specrt.Required("phone", r.Phone)
+	if err != nil {
+		return in, err
+	}
+	in.Phone = phone
+	in.Email = r.Email
+	return in, nil
+}
+
+// AddPetRequest — тело POST /owners/{id}/add-pet.
+type AddPetRequest struct {
+	Name      *string `json:"name"`
+	Species   *string `json:"species"`
+	BreedCode *string `json:"breedCode"`
+	BirthDate *string `json:"birthDate"`
+	Sex       *string `json:"sex"`
+}
+
+func (r AddPetRequest) input() (in domain.AddPetInput, err error) {
+	name, err := specrt.Required("name", r.Name)
+	if err != nil {
+		return in, err
+	}
+	in.Name = name
+	species, err := specrt.Required("species", r.Species)
+	if err != nil {
+		return in, err
+	}
+	in.Species = domain.Species(species)
+	in.BreedCode = r.BreedCode
+	in.BirthDate = r.BirthDate
+	if in.BirthDate != nil {
+		if err = specrt.Date("birthDate", *in.BirthDate); err != nil {
+			return in, err
+		}
+	}
+	sex, err := specrt.Required("sex", r.Sex)
+	if err != nil {
+		return in, err
+	}
+	in.Sex = domain.PetSex(sex)
+	return in, nil
+}
+
+// BlockRequest — тело POST /owners/{id}/block.
+type BlockRequest struct {
+	Reason *string `json:"reason"`
+}
+
+func (r BlockRequest) input() (in domain.BlockInput, err error) {
+	reason, err := specrt.Required("reason", r.Reason)
+	if err != nil {
+		return in, err
+	}
+	in.Reason = reason
+	return in, nil
+}
+
+// UnblockRequest — тело POST /owners/{id}/unblock.
+type UnblockRequest struct {
+}
+
+func (r UnblockRequest) input() (in domain.UnblockInput, err error) {
+	return in, nil
+}
+
+// UpdatePetRequest — тело POST /pets/{id}/update.
+type UpdatePetRequest struct {
+	Name         *string `json:"name"`
+	BirthDate    *string `json:"birthDate"`
+	Color        *string `json:"color"`
+	SpecialMarks *string `json:"specialMarks"`
+}
+
+func (r UpdatePetRequest) input() (in domain.UpdatePetInput, err error) {
+	name, err := specrt.Required("name", r.Name)
+	if err != nil {
+		return in, err
+	}
+	in.Name = name
+	in.BirthDate = r.BirthDate
+	if in.BirthDate != nil {
+		if err = specrt.Date("birthDate", *in.BirthDate); err != nil {
+			return in, err
+		}
+	}
+	in.Color = r.Color
+	in.SpecialMarks = r.SpecialMarks
+	return in, nil
+}
+
+// SetChipRequest — тело POST /pets/{id}/set-chip.
+type SetChipRequest struct {
+	ChipNumber *string `json:"chipNumber"`
+}
+
+func (r SetChipRequest) input() (in domain.SetChipInput, err error) {
+	chipNumber, err := specrt.Required("chipNumber", r.ChipNumber)
+	if err != nil {
+		return in, err
+	}
+	in.ChipNumber = chipNumber
+	return in, nil
+}
+
+// AddAllergyRequest — тело POST /pets/{id}/add-allergy.
+type AddAllergyRequest struct {
+	Allergy *string `json:"allergy"`
+}
+
+func (r AddAllergyRequest) input() (in domain.AddAllergyInput, err error) {
+	allergy, err := specrt.Required("allergy", r.Allergy)
+	if err != nil {
+		return in, err
+	}
+	in.Allergy = allergy
+	return in, nil
+}
+
+// RemoveAllergyRequest — тело POST /pets/{id}/remove-allergy.
+type RemoveAllergyRequest struct {
+	Allergy *string `json:"allergy"`
+}
+
+func (r RemoveAllergyRequest) input() (in domain.RemoveAllergyInput, err error) {
+	allergy, err := specrt.Required("allergy", r.Allergy)
+	if err != nil {
+		return in, err
+	}
+	in.Allergy = allergy
+	return in, nil
+}
+
+// UpdateExtraRequest — тело POST /pets/{id}/update-extra.
+type UpdateExtraRequest struct {
+	Extra map[string]any `json:"extra"`
+}
+
+func (r UpdateExtraRequest) input() (in domain.UpdateExtraInput, err error) {
+	in.Extra = r.Extra
+	if in.Extra == nil { // нет поля — пустой набор
+		in.Extra = map[string]any{}
+	}
+	return in, nil
+}
+
+// MarkDeceasedRequest — тело POST /pets/{id}/mark-deceased.
+type MarkDeceasedRequest struct {
+}
+
+func (r MarkDeceasedRequest) input() (in domain.MarkDeceasedInput, err error) {
+	return in, nil
+}
+
+// RequestRequest — тело POST /appointments/request.
+type RequestRequest struct {
+	ClinicID *string `json:"clinicId"`
+	PetID    *string `json:"petId"`
+	OwnerID  *string `json:"ownerId"`
+	VetID    *string `json:"vetId"`
+	StartsAt *string `json:"startsAt"`
+	Reason   *string `json:"reason"`
+}
+
+func (r RequestRequest) input() (in domain.RequestInput, err error) {
+	clinicID, err := specrt.Required("clinicId", r.ClinicID)
+	if err != nil {
+		return in, err
+	}
+	in.ClinicID = clinicID
+	petID, err := specrt.Required("petId", r.PetID)
+	if err != nil {
+		return in, err
+	}
+	in.PetID = petID
+	ownerID, err := specrt.Required("ownerId", r.OwnerID)
+	if err != nil {
+		return in, err
+	}
+	in.OwnerID = ownerID
+	vetID, err := specrt.Required("vetId", r.VetID)
+	if err != nil {
+		return in, err
+	}
+	in.VetID = vetID
+	startsAt, err := specrt.Required("startsAt", r.StartsAt)
+	if err != nil {
+		return in, err
+	}
+	in.StartsAt = startsAt
+	if in.StartsAt, err = specrt.ParseMoment("startsAt", in.StartsAt); err != nil {
+		return in, err
+	}
+	reason, err := specrt.Required("reason", r.Reason)
+	if err != nil {
+		return in, err
+	}
+	in.Reason = reason
+	return in, nil
+}
+
+// BookRequest — тело POST /appointments/book.
+type BookRequest struct {
+	ClinicID *string `json:"clinicId"`
+	PetID    *string `json:"petId"`
+	OwnerID  *string `json:"ownerId"`
+	VetID    *string `json:"vetId"`
+	StartsAt *string `json:"startsAt"`
+	Reason   *string `json:"reason"`
+}
+
+func (r BookRequest) input() (in domain.BookInput, err error) {
+	clinicID, err := specrt.Required("clinicId", r.ClinicID)
+	if err != nil {
+		return in, err
+	}
+	in.ClinicID = clinicID
+	petID, err := specrt.Required("petId", r.PetID)
+	if err != nil {
+		return in, err
+	}
+	in.PetID = petID
+	ownerID, err := specrt.Required("ownerId", r.OwnerID)
+	if err != nil {
+		return in, err
+	}
+	in.OwnerID = ownerID
+	vetID, err := specrt.Required("vetId", r.VetID)
+	if err != nil {
+		return in, err
+	}
+	in.VetID = vetID
+	startsAt, err := specrt.Required("startsAt", r.StartsAt)
+	if err != nil {
+		return in, err
+	}
+	in.StartsAt = startsAt
+	if in.StartsAt, err = specrt.ParseMoment("startsAt", in.StartsAt); err != nil {
+		return in, err
+	}
+	reason, err := specrt.Required("reason", r.Reason)
+	if err != nil {
+		return in, err
+	}
+	in.Reason = reason
+	return in, nil
+}
+
+// WalkInRequest — тело POST /appointments/walk-in.
+type WalkInRequest struct {
+	ClinicID *string `json:"clinicId"`
+	PetID    *string `json:"petId"`
+	OwnerID  *string `json:"ownerId"`
+	VetID    *string `json:"vetId"`
+	Reason   *string `json:"reason"`
+}
+
+func (r WalkInRequest) input() (in domain.WalkInInput, err error) {
+	clinicID, err := specrt.Required("clinicId", r.ClinicID)
+	if err != nil {
+		return in, err
+	}
+	in.ClinicID = clinicID
+	petID, err := specrt.Required("petId", r.PetID)
+	if err != nil {
+		return in, err
+	}
+	in.PetID = petID
+	ownerID, err := specrt.Required("ownerId", r.OwnerID)
+	if err != nil {
+		return in, err
+	}
+	in.OwnerID = ownerID
+	vetID, err := specrt.Required("vetId", r.VetID)
+	if err != nil {
+		return in, err
+	}
+	in.VetID = vetID
+	reason, err := specrt.Required("reason", r.Reason)
+	if err != nil {
+		return in, err
+	}
+	in.Reason = reason
+	return in, nil
+}
+
+// ConfirmRequest — тело POST /appointments/{id}/confirm.
+type ConfirmRequest struct {
+}
+
+func (r ConfirmRequest) input() (in domain.ConfirmInput, err error) {
+	return in, nil
+}
+
+// CancelRequest — тело POST /appointments/{id}/cancel.
+type CancelRequest struct {
+	Reason *string `json:"reason"`
+}
+
+func (r CancelRequest) input() (in domain.CancelInput, err error) {
+	reason, err := specrt.Required("reason", r.Reason)
+	if err != nil {
+		return in, err
+	}
+	in.Reason = reason
+	return in, nil
+}
+
+// CheckInRequest — тело POST /appointments/{id}/check-in.
+type CheckInRequest struct {
+}
+
+func (r CheckInRequest) input() (in domain.CheckInInput, err error) {
+	return in, nil
+}
+
+// RescheduleRequest — тело POST /appointments/{id}/reschedule.
+type RescheduleRequest struct {
+	StartsAt *string `json:"startsAt"`
+	VetID    *string `json:"vetId"`
+}
+
+func (r RescheduleRequest) input() (in domain.RescheduleInput, err error) {
+	startsAt, err := specrt.Required("startsAt", r.StartsAt)
+	if err != nil {
+		return in, err
+	}
+	in.StartsAt = startsAt
+	if in.StartsAt, err = specrt.ParseMoment("startsAt", in.StartsAt); err != nil {
+		return in, err
+	}
+	vetID, err := specrt.Required("vetId", r.VetID)
+	if err != nil {
+		return in, err
+	}
+	in.VetID = vetID
+	return in, nil
+}
+
 // OpenClinicRequest — тело POST /clinics.
 type OpenClinicRequest struct {
 	Code    *string `json:"code"`
@@ -550,195 +979,6 @@ func (r ResumeRequest) input() (in domain.ResumeInput, err error) {
 	return in, nil
 }
 
-// UpdatePetRequest — тело POST /pets/{id}/update.
-type UpdatePetRequest struct {
-	Name         *string `json:"name"`
-	BirthDate    *string `json:"birthDate"`
-	Color        *string `json:"color"`
-	SpecialMarks *string `json:"specialMarks"`
-}
-
-func (r UpdatePetRequest) input() (in domain.UpdatePetInput, err error) {
-	name, err := specrt.Required("name", r.Name)
-	if err != nil {
-		return in, err
-	}
-	in.Name = name
-	in.BirthDate = r.BirthDate
-	if in.BirthDate != nil {
-		if err = specrt.Date("birthDate", *in.BirthDate); err != nil {
-			return in, err
-		}
-	}
-	in.Color = r.Color
-	in.SpecialMarks = r.SpecialMarks
-	return in, nil
-}
-
-// SetChipRequest — тело POST /pets/{id}/set-chip.
-type SetChipRequest struct {
-	ChipNumber *string `json:"chipNumber"`
-}
-
-func (r SetChipRequest) input() (in domain.SetChipInput, err error) {
-	chipNumber, err := specrt.Required("chipNumber", r.ChipNumber)
-	if err != nil {
-		return in, err
-	}
-	in.ChipNumber = chipNumber
-	return in, nil
-}
-
-// AddAllergyRequest — тело POST /pets/{id}/add-allergy.
-type AddAllergyRequest struct {
-	Allergy *string `json:"allergy"`
-}
-
-func (r AddAllergyRequest) input() (in domain.AddAllergyInput, err error) {
-	allergy, err := specrt.Required("allergy", r.Allergy)
-	if err != nil {
-		return in, err
-	}
-	in.Allergy = allergy
-	return in, nil
-}
-
-// RemoveAllergyRequest — тело POST /pets/{id}/remove-allergy.
-type RemoveAllergyRequest struct {
-	Allergy *string `json:"allergy"`
-}
-
-func (r RemoveAllergyRequest) input() (in domain.RemoveAllergyInput, err error) {
-	allergy, err := specrt.Required("allergy", r.Allergy)
-	if err != nil {
-		return in, err
-	}
-	in.Allergy = allergy
-	return in, nil
-}
-
-// UpdateExtraRequest — тело POST /pets/{id}/update-extra.
-type UpdateExtraRequest struct {
-	Extra map[string]any `json:"extra"`
-}
-
-func (r UpdateExtraRequest) input() (in domain.UpdateExtraInput, err error) {
-	in.Extra = r.Extra
-	if in.Extra == nil { // нет поля — пустой набор
-		in.Extra = map[string]any{}
-	}
-	return in, nil
-}
-
-// MarkDeceasedRequest — тело POST /pets/{id}/mark-deceased.
-type MarkDeceasedRequest struct {
-}
-
-func (r MarkDeceasedRequest) input() (in domain.MarkDeceasedInput, err error) {
-	return in, nil
-}
-
-// RegisterRequest — тело POST /owners.
-type RegisterRequest struct {
-	Name  *string `json:"name"`
-	Phone *string `json:"phone"`
-	Email *string `json:"email"`
-}
-
-func (r RegisterRequest) input() (in domain.RegisterInput, err error) {
-	name, err := specrt.Required("name", r.Name)
-	if err != nil {
-		return in, err
-	}
-	in.Name = name
-	phone, err := specrt.Required("phone", r.Phone)
-	if err != nil {
-		return in, err
-	}
-	in.Phone = phone
-	in.Email = r.Email
-	return in, nil
-}
-
-// UpdateContactsRequest — тело POST /owners/{id}/update-contacts.
-type UpdateContactsRequest struct {
-	Name  *string `json:"name"`
-	Phone *string `json:"phone"`
-	Email *string `json:"email"`
-}
-
-func (r UpdateContactsRequest) input() (in domain.UpdateContactsInput, err error) {
-	name, err := specrt.Required("name", r.Name)
-	if err != nil {
-		return in, err
-	}
-	in.Name = name
-	phone, err := specrt.Required("phone", r.Phone)
-	if err != nil {
-		return in, err
-	}
-	in.Phone = phone
-	in.Email = r.Email
-	return in, nil
-}
-
-// AddPetRequest — тело POST /owners/{id}/add-pet.
-type AddPetRequest struct {
-	Name      *string `json:"name"`
-	Species   *string `json:"species"`
-	BreedCode *string `json:"breedCode"`
-	BirthDate *string `json:"birthDate"`
-	Sex       *string `json:"sex"`
-}
-
-func (r AddPetRequest) input() (in domain.AddPetInput, err error) {
-	name, err := specrt.Required("name", r.Name)
-	if err != nil {
-		return in, err
-	}
-	in.Name = name
-	species, err := specrt.Required("species", r.Species)
-	if err != nil {
-		return in, err
-	}
-	in.Species = domain.Species(species)
-	in.BreedCode = r.BreedCode
-	in.BirthDate = r.BirthDate
-	if in.BirthDate != nil {
-		if err = specrt.Date("birthDate", *in.BirthDate); err != nil {
-			return in, err
-		}
-	}
-	sex, err := specrt.Required("sex", r.Sex)
-	if err != nil {
-		return in, err
-	}
-	in.Sex = domain.PetSex(sex)
-	return in, nil
-}
-
-// BlockRequest — тело POST /owners/{id}/block.
-type BlockRequest struct {
-	Reason *string `json:"reason"`
-}
-
-func (r BlockRequest) input() (in domain.BlockInput, err error) {
-	reason, err := specrt.Required("reason", r.Reason)
-	if err != nil {
-		return in, err
-	}
-	in.Reason = reason
-	return in, nil
-}
-
-// UnblockRequest — тело POST /owners/{id}/unblock.
-type UnblockRequest struct {
-}
-
-func (r UnblockRequest) input() (in domain.UnblockInput, err error) {
-	return in, nil
-}
-
 // UpdateDictSpeciesRequest — тело POST /dict-specieses/{id}/update.
 type UpdateDictSpeciesRequest struct {
 	Title                   *string `json:"title"`
@@ -806,9 +1046,9 @@ type StaffList struct {
 	Items []StaffView `json:"items"`
 }
 
-// ClinicList — ответ представления: агрегаты по порядку.
-type ClinicList struct {
-	Items []ClinicView `json:"items"`
+// OwnerList — ответ представления: агрегаты по порядку.
+type OwnerList struct {
+	Items []OwnerView `json:"items"`
 }
 
 // PetList — ответ представления: агрегаты по порядку.
@@ -816,9 +1056,19 @@ type PetList struct {
 	Items []PetView `json:"items"`
 }
 
-// OwnerList — ответ представления: агрегаты по порядку.
-type OwnerList struct {
-	Items []OwnerView `json:"items"`
+// AppointmentList — ответ представления: агрегаты по порядку.
+type AppointmentList struct {
+	Items []AppointmentView `json:"items"`
+}
+
+// AppointmentSlotList — ответ представления: проекции по порядку.
+type AppointmentSlotList struct {
+	Items []AppointmentSlotView `json:"items"`
+}
+
+// ClinicList — ответ представления: агрегаты по порядку.
+type ClinicList struct {
+	Items []ClinicView `json:"items"`
 }
 
 // DictSpeciesList — ответ представления: агрегаты по порядку.
@@ -835,14 +1085,18 @@ func View(x any) any {
 		return priceItemView(v)
 	case *domain.Staff:
 		return staffView(v)
-	case *domain.Clinic:
-		return clinicView(v)
-	case *domain.Pet:
-		return petView(v)
 	case *domain.Owner:
 		return ownerView(v)
+	case *domain.Pet:
+		return petView(v)
+	case *domain.Appointment:
+		return appointmentView(v)
+	case *domain.Clinic:
+		return clinicView(v)
 	case *domain.DictSpecies:
 		return dictSpeciesView(v)
+	case domain.AppointmentSlot:
+		return appointmentSlotView(v)
 	}
 	return x
 }
@@ -870,21 +1124,16 @@ func viewStaffByPositionInput(q *specrt.QueryParams) (in domain.StaffByPositionI
 	return in, q.Done()
 }
 
-// viewOpenClinicsInput — параметры GET /clinics/views/open-clinics.
-func viewOpenClinicsInput(q *specrt.QueryParams) (in domain.OpenClinicsInput, err error) {
-	return in, q.Done()
-}
-
-// viewClinicsOfStaffInput — параметры GET /clinics/views/clinics-of-staff.
-func viewClinicsOfStaffInput(q *specrt.QueryParams) (in domain.ClinicsOfStaffInput, err error) {
-	staffID, err := q.String("staffId")
+// viewOwnerByPhoneInput — параметры GET /owners/views/owner-by-phone.
+func viewOwnerByPhoneInput(q *specrt.QueryParams) (in domain.OwnerByPhoneInput, err error) {
+	phone, err := q.String("phone")
 	if err != nil {
 		return in, err
 	}
-	if staffID == nil {
-		return in, &specrt.InputError{Field: "staffId", Detail: "обязательный параметр"}
+	if phone == nil {
+		return in, &specrt.InputError{Field: "phone", Detail: "обязательный параметр"}
 	}
-	in.StaffID = *staffID
+	in.Phone = *phone
 	return in, q.Done()
 }
 
@@ -914,20 +1163,84 @@ func viewPetByChipInput(q *specrt.QueryParams) (in domain.PetByChipInput, err er
 	return in, q.Done()
 }
 
-// viewOwnerByPhoneInput — параметры GET /owners/views/owner-by-phone.
-func viewOwnerByPhoneInput(q *specrt.QueryParams) (in domain.OwnerByPhoneInput, err error) {
-	phone, err := q.String("phone")
+// viewAppointmentsOfOwnerInput — параметры GET /appointments/views/appointments-of-owner.
+func viewAppointmentsOfOwnerInput(q *specrt.QueryParams) (in domain.AppointmentsOfOwnerInput, err error) {
+	ownerID, err := q.String("ownerId")
 	if err != nil {
 		return in, err
 	}
-	if phone == nil {
-		return in, &specrt.InputError{Field: "phone", Detail: "обязательный параметр"}
+	if ownerID == nil {
+		return in, &specrt.InputError{Field: "ownerId", Detail: "обязательный параметр"}
 	}
-	in.Phone = *phone
+	in.OwnerID = *ownerID
+	return in, q.Done()
+}
+
+// viewClinicDayInput — параметры GET /appointments/views/clinic-day.
+func viewClinicDayInput(q *specrt.QueryParams) (in domain.ClinicDayInput, err error) {
+	clinicID, err := q.String("clinicId")
+	if err != nil {
+		return in, err
+	}
+	if clinicID == nil {
+		return in, &specrt.InputError{Field: "clinicId", Detail: "обязательный параметр"}
+	}
+	in.ClinicID = *clinicID
+	day, err := q.String("day")
+	if err != nil {
+		return in, err
+	}
+	if day == nil {
+		return in, &specrt.InputError{Field: "day", Detail: "обязательный параметр"}
+	}
+	in.Day = *day
+	if err = specrt.Date("day", in.Day); err != nil {
+		return in, err
+	}
+	return in, q.Done()
+}
+
+// viewOpenClinicsInput — параметры GET /clinics/views/open-clinics.
+func viewOpenClinicsInput(q *specrt.QueryParams) (in domain.OpenClinicsInput, err error) {
+	return in, q.Done()
+}
+
+// viewClinicsOfStaffInput — параметры GET /clinics/views/clinics-of-staff.
+func viewClinicsOfStaffInput(q *specrt.QueryParams) (in domain.ClinicsOfStaffInput, err error) {
+	staffID, err := q.String("staffId")
+	if err != nil {
+		return in, err
+	}
+	if staffID == nil {
+		return in, &specrt.InputError{Field: "staffId", Detail: "обязательный параметр"}
+	}
+	in.StaffID = *staffID
 	return in, q.Done()
 }
 
 // viewDictSpeciesListInput — параметры GET /dict-specieses/views/dict-species-list.
 func viewDictSpeciesListInput(q *specrt.QueryParams) (in domain.DictSpeciesListInput, err error) {
 	return in, q.Done()
+}
+
+// NotificationView — уведомление участнику (@notify).
+type NotificationView struct {
+	ID        int64  `json:"id"`  // постоянный номер уведомления
+	Seq       int64  `json:"seq"` // курсор: растёт при записи и при снятии
+	Event     string `json:"event"`
+	Text      string `json:"text"`
+	Link      string `json:"link"`
+	Key       string `json:"key"`
+	Withdrawn bool   `json:"withdrawn"` // снято (@unnotify): убрать у получателя
+	At        string `json:"at"`
+}
+
+// NotificationList — ответ GET /notifications: уведомления по возрастанию курсора; Cursor — значение after для следующего запроса.
+type NotificationList struct {
+	Items  []NotificationView `json:"items"`
+	Cursor int64              `json:"cursor"`
+}
+
+func notificationView(x specrt.Notification) NotificationView {
+	return NotificationView{ID: x.ID, Seq: x.Seq, Event: x.Event, Text: x.Text, Link: x.Link, Key: x.Key, Withdrawn: x.Withdrawn, At: x.At.UTC().Format("2006-01-02T15:04:05Z07:00")}
 }

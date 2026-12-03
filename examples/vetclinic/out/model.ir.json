@@ -674,749 +674,6 @@
         }
       }
     },
-    "Clinic": {
-      "fields": {
-        "id": {
-          "type": "string"
-        },
-        "status": {
-          "type": "enum",
-          "enum": "ClinicStatus",
-          "values": [
-            "Open",
-            "Suspended"
-          ]
-        },
-        "name": {
-          "type": "string"
-        },
-        "address": {
-          "type": "string"
-        },
-        "phone": {
-          "type": "string"
-        },
-        "vetIds": {
-          "type": "list",
-          "of": {
-            "type": "ref:Staff"
-          }
-        },
-        "nurseIds": {
-          "type": "list",
-          "of": {
-            "type": "ref:Staff"
-          }
-        },
-        "receptionistIds": {
-          "type": "list",
-          "of": {
-            "type": "ref:Staff"
-          }
-        },
-        "managerIds": {
-          "type": "list",
-          "of": {
-            "type": "ref:Staff"
-          }
-        }
-      },
-      "stateField": "status",
-      "initial": "Open",
-      "terminal": [],
-      "relations": {
-        "vets": {
-          "aggregate": "Staff",
-          "field": "vetIds",
-          "many": true
-        },
-        "nurses": {
-          "aggregate": "Staff",
-          "field": "nurseIds",
-          "many": true
-        },
-        "receptionists": {
-          "aggregate": "Staff",
-          "field": "receptionistIds",
-          "many": true
-        },
-        "managers": {
-          "aggregate": "Staff",
-          "field": "managerIds",
-          "many": true
-        }
-      },
-      "rules": {
-        "onStaff": {
-          "expr": "input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds"
-        }
-      },
-      "examples": {
-        "base": {
-          "id": "msk_center",
-          "name": "Центральный",
-          "address": "Москва, ул. Лесная, 1",
-          "phone": "+74950000001",
-          "vetIds": [
-            "1001"
-          ],
-          "nurseIds": [],
-          "receptionistIds": [],
-          "managerIds": []
-        }
-      },
-      "invariants": [],
-      "commands": {
-        "OpenClinic": {
-          "actors": [
-            "Admin"
-          ],
-          "from": [],
-          "factory": {
-            "id": "input.code"
-          },
-          "params": {
-            "code": {
-              "type": "string",
-              "checks": [
-                {
-                  "kind": "matches",
-                  "value": "^[a-z][a-z0-9_]*$",
-                  "error": "ClinicCodeInvalid"
-                }
-              ]
-            },
-            "name": {
-              "type": "string",
-              "normalize": [
-                "trim"
-              ],
-              "checks": [
-                {
-                  "kind": "nonEmpty",
-                  "error": "NameEmpty"
-                }
-              ]
-            },
-            "address": {
-              "type": "string",
-              "normalize": [
-                "trim"
-              ]
-            },
-            "phone": {
-              "type": "string",
-              "checks": [
-                {
-                  "kind": "matches",
-                  "value": "^\\+7[0-9]{10}$",
-                  "error": "PhoneInvalid"
-                }
-              ]
-            }
-          },
-          "guards": [
-            {
-              "expr": "input.code.matches(\"^[a-z][a-z0-9_]*$\")",
-              "error": "ClinicCodeInvalid",
-              "param": "code"
-            },
-            {
-              "expr": "size(input.name) > 0",
-              "error": "NameEmpty",
-              "param": "name"
-            },
-            {
-              "expr": "input.phone.matches(\"^\\\\+7[0-9]{10}$\")",
-              "error": "PhoneInvalid",
-              "param": "phone"
-            }
-          ],
-          "branches": [
-            {
-              "to": "Open",
-              "emits": [],
-              "set": {
-                "name": "input.name",
-                "address": "input.address",
-                "phone": "input.phone",
-                "vetIds": "[]",
-                "nurseIds": "[]",
-                "receptionistIds": "[]",
-                "managerIds": "[]"
-              }
-            }
-          ]
-        },
-        "UpdateInfo": {
-          "actors": [
-            "Admin",
-            "Manager"
-          ],
-          "from": [
-            "Open",
-            "Suspended"
-          ],
-          "keepStatus": true,
-          "set": {
-            "name": "input.name",
-            "address": "input.address",
-            "phone": "input.phone"
-          },
-          "params": {
-            "name": {
-              "type": "string",
-              "normalize": [
-                "trim"
-              ],
-              "checks": [
-                {
-                  "kind": "nonEmpty",
-                  "error": "NameEmpty"
-                }
-              ]
-            },
-            "address": {
-              "type": "string",
-              "normalize": [
-                "trim"
-              ]
-            },
-            "phone": {
-              "type": "string",
-              "checks": [
-                {
-                  "kind": "matches",
-                  "value": "^\\+7[0-9]{10}$",
-                  "error": "PhoneInvalid"
-                }
-              ]
-            }
-          },
-          "guards": [
-            {
-              "expr": "size(input.name) > 0",
-              "error": "NameEmpty",
-              "param": "name"
-            },
-            {
-              "expr": "input.phone.matches(\"^\\\\+7[0-9]{10}$\")",
-              "error": "PhoneInvalid",
-              "param": "phone"
-            }
-          ]
-        },
-        "AssignStaff": {
-          "actors": [
-            "Admin",
-            "Manager"
-          ],
-          "from": [
-            "Open",
-            "Suspended"
-          ],
-          "keepStatus": true,
-          "guards": [
-            {
-              "expr": "staff.status == 'Active'",
-              "error": "StaffNotActive"
-            },
-            {
-              "expr": "!(input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds)",
-              "error": "AlreadyOnStaff"
-            }
-          ],
-          "set": {
-            "vetIds": "staff.position == 'Vet' ? self.vetIds + [input.staffId] : self.vetIds",
-            "nurseIds": "staff.position == 'Nurse' ? self.nurseIds + [input.staffId] : self.nurseIds",
-            "receptionistIds": "staff.position == 'Receptionist' ? self.receptionistIds + [input.staffId] : self.receptionistIds",
-            "managerIds": "staff.position == 'Manager' ? self.managerIds + [input.staffId] : self.managerIds"
-          },
-          "params": {
-            "staffId": {
-              "type": "ref:Staff"
-            }
-          },
-          "relations": {
-            "staff": {
-              "aggregate": "Staff",
-              "param": "staffId"
-            }
-          }
-        },
-        "UnassignStaff": {
-          "actors": [
-            "Admin",
-            "Manager"
-          ],
-          "from": [
-            "Open",
-            "Suspended"
-          ],
-          "keepStatus": true,
-          "guards": [
-            {
-              "expr": "input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds",
-              "error": "NotOnStaff"
-            }
-          ],
-          "set": {
-            "vetIds": "self.vetIds.filter(s, s != input.staffId)",
-            "nurseIds": "self.nurseIds.filter(s, s != input.staffId)",
-            "receptionistIds": "self.receptionistIds.filter(s, s != input.staffId)",
-            "managerIds": "self.managerIds.filter(s, s != input.staffId)"
-          },
-          "params": {
-            "staffId": {
-              "type": "string"
-            }
-          }
-        },
-        "Suspend": {
-          "actors": [
-            "Admin",
-            "Manager"
-          ],
-          "from": [
-            "Open"
-          ],
-          "to": "Suspended",
-          "forbidden": {
-            "Suspended": "ClinicSuspended"
-          },
-          "params": {}
-        },
-        "Resume": {
-          "actors": [
-            "Admin",
-            "Manager"
-          ],
-          "from": [
-            "Suspended"
-          ],
-          "to": "Open",
-          "forbidden": {
-            "Open": "ClinicNotSuspended"
-          },
-          "params": {}
-        }
-      },
-      "noDelete": true,
-      "key": {
-        "column": "code",
-        "kind": "text"
-      },
-      "views": {
-        "OpenClinics": {
-          "actors": [
-            "Owner",
-            "Receptionist",
-            "Vet",
-            "Nurse",
-            "Manager",
-            "Admin"
-          ],
-          "params": {},
-          "filter": "self.status == 'Open'",
-          "order": [
-            {
-              "field": "name"
-            }
-          ]
-        },
-        "ClinicsOfStaff": {
-          "actors": [
-            "Admin",
-            "Manager"
-          ],
-          "params": {
-            "staffId": {
-              "type": "string"
-            }
-          },
-          "filter": "input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds",
-          "order": [
-            {
-              "field": "name"
-            }
-          ]
-        }
-      }
-    },
-    "Pet": {
-      "fields": {
-        "id": {
-          "type": "string"
-        },
-        "status": {
-          "type": "enum",
-          "enum": "PetStatus",
-          "values": [
-            "Alive",
-            "Deceased"
-          ]
-        },
-        "ownerId": {
-          "type": "ref:Owner"
-        },
-        "name": {
-          "type": "string"
-        },
-        "species": {
-          "type": "enum",
-          "enum": "Species",
-          "values": [
-            "Dog",
-            "Cat",
-            "Bird",
-            "Rodent"
-          ]
-        },
-        "breedCode": {
-          "type": "ref:Breed",
-          "optional": true
-        },
-        "birthDate": {
-          "type": "plainDate",
-          "optional": true
-        },
-        "sex": {
-          "type": "enum",
-          "enum": "PetSex",
-          "values": [
-            "Male",
-            "Female",
-            "Unknown"
-          ]
-        },
-        "chipNumber": {
-          "type": "string",
-          "optional": true
-        },
-        "allergies": {
-          "type": "list",
-          "of": {
-            "type": "string"
-          }
-        },
-        "color": {
-          "type": "string",
-          "optional": true
-        },
-        "specialMarks": {
-          "type": "string",
-          "optional": true
-        },
-        "extra": {
-          "type": "json"
-        },
-        "diedOn": {
-          "type": "plainDate",
-          "optional": true
-        }
-      },
-      "stateField": "status",
-      "initial": "Alive",
-      "terminal": [
-        "Deceased"
-      ],
-      "terminalError": "PetDeceased",
-      "relations": {
-        "owner": {
-          "aggregate": "Owner",
-          "field": "ownerId"
-        },
-        "speciesRow": {
-          "aggregate": "DictSpecies",
-          "field": "species",
-          "enum": "Species"
-        },
-        "breed": {
-          "aggregate": "Breed",
-          "field": "breedCode",
-          "optional": true
-        }
-      },
-      "unique": [
-        {
-          "field": "chipNumber",
-          "error": "ChipTaken"
-        }
-      ],
-      "rules": {
-        "ownPet": {
-          "expr": "actor.role != 'Owner' || self.ownerId == actor.id"
-        }
-      },
-      "examples": {
-        "base": {
-          "id": "1",
-          "ownerId": "1",
-          "name": "Рекс",
-          "species": "Dog",
-          "sex": "Male",
-          "allergies": [],
-          "extra": {}
-        },
-        "Deceased": {
-          "diedOn": "2026-10-01"
-        }
-      },
-      "invariants": [
-        {
-          "id": "pet-died-date",
-          "expr": "(self.status == 'Deceased') == has(self.diedOn)"
-        }
-      ],
-      "commands": {
-        "UpdatePet": {
-          "actors": [
-            "Owner",
-            "Receptionist",
-            "Vet"
-          ],
-          "from": [
-            "Alive"
-          ],
-          "keepStatus": true,
-          "guards": [
-            {
-              "expr": "size(input.name) > 0",
-              "error": "NameEmpty",
-              "param": "name"
-            },
-            {
-              "expr": "actor.role != 'Owner' || self.ownerId == actor.id",
-              "error": "NotYourPet"
-            }
-          ],
-          "set": {
-            "name": "input.name",
-            "birthDate": "input.birthDate",
-            "color": "input.color",
-            "specialMarks": "input.specialMarks"
-          },
-          "params": {
-            "name": {
-              "type": "string",
-              "normalize": [
-                "trim"
-              ],
-              "checks": [
-                {
-                  "kind": "nonEmpty",
-                  "error": "NameEmpty"
-                }
-              ]
-            },
-            "birthDate": {
-              "type": "plainDate",
-              "optional": true
-            },
-            "color": {
-              "type": "string",
-              "optional": true,
-              "normalize": [
-                "trim"
-              ]
-            },
-            "specialMarks": {
-              "type": "string",
-              "optional": true,
-              "normalize": [
-                "trim"
-              ]
-            }
-          }
-        },
-        "SetChip": {
-          "actors": [
-            "Vet",
-            "Nurse"
-          ],
-          "from": [
-            "Alive"
-          ],
-          "keepStatus": true,
-          "set": {
-            "chipNumber": "input.chipNumber"
-          },
-          "params": {
-            "chipNumber": {
-              "type": "string",
-              "checks": [
-                {
-                  "kind": "matches",
-                  "value": "^[0-9]{15}$",
-                  "error": "ChipInvalid"
-                }
-              ]
-            }
-          },
-          "guards": [
-            {
-              "expr": "input.chipNumber.matches(\"^[0-9]{15}$\")",
-              "error": "ChipInvalid",
-              "param": "chipNumber"
-            }
-          ]
-        },
-        "AddAllergy": {
-          "actors": [
-            "Vet",
-            "Nurse"
-          ],
-          "from": [
-            "Alive"
-          ],
-          "keepStatus": true,
-          "guards": [
-            {
-              "expr": "size(input.allergy) > 0",
-              "error": "NameEmpty",
-              "param": "allergy"
-            },
-            {
-              "expr": "!(input.allergy in self.allergies)",
-              "error": "AllergyKnown"
-            }
-          ],
-          "set": {
-            "allergies": "self.allergies + [input.allergy]"
-          },
-          "params": {
-            "allergy": {
-              "type": "string",
-              "normalize": [
-                "trim"
-              ],
-              "checks": [
-                {
-                  "kind": "nonEmpty",
-                  "error": "NameEmpty"
-                }
-              ]
-            }
-          }
-        },
-        "RemoveAllergy": {
-          "actors": [
-            "Vet"
-          ],
-          "from": [
-            "Alive"
-          ],
-          "keepStatus": true,
-          "guards": [
-            {
-              "expr": "input.allergy in self.allergies",
-              "error": "AllergyUnknown"
-            }
-          ],
-          "set": {
-            "allergies": "self.allergies.filter(a, a != input.allergy)"
-          },
-          "params": {
-            "allergy": {
-              "type": "string",
-              "normalize": [
-                "trim"
-              ]
-            }
-          }
-        },
-        "UpdateExtra": {
-          "actors": [
-            "Receptionist",
-            "Vet"
-          ],
-          "from": [
-            "Alive"
-          ],
-          "keepStatus": true,
-          "set": {
-            "extra": "merge(self.extra, input.extra)"
-          },
-          "params": {
-            "extra": {
-              "type": "json"
-            }
-          }
-        },
-        "MarkDeceased": {
-          "actors": [
-            "Vet",
-            "Receptionist"
-          ],
-          "from": [
-            "Alive"
-          ],
-          "to": "Deceased",
-          "emits": [
-            "PetDied"
-          ],
-          "set": {
-            "diedOn": "date(now)"
-          },
-          "params": {}
-        }
-      },
-      "read": {
-        "actors": [
-          "Owner",
-          "Receptionist",
-          "Vet",
-          "Nurse",
-          "Manager"
-        ],
-        "guards": [
-          "actor.role != 'Owner' || self.ownerId == actor.id"
-        ]
-      },
-      "noDelete": true,
-      "views": {
-        "PetsOfOwner": {
-          "actors": [
-            "Owner",
-            "Receptionist",
-            "Vet",
-            "Nurse",
-            "Manager"
-          ],
-          "params": {
-            "ownerId": {
-              "type": "string"
-            }
-          },
-          "guards": [
-            {
-              "expr": "actor.role != 'Owner' || input.ownerId == actor.id",
-              "error": "NotYourRecord"
-            }
-          ],
-          "filter": "self.ownerId == input.ownerId",
-          "order": [
-            {
-              "field": "name"
-            }
-          ]
-        },
-        "PetByChip": {
-          "actors": [
-            "Receptionist",
-            "Vet",
-            "Nurse"
-          ],
-          "params": {
-            "chipNumber": {
-              "type": "string"
-            }
-          },
-          "filter": "has(self.chipNumber) && self.chipNumber == input.chipNumber",
-          "order": []
-        }
-      }
-    },
     "Owner": {
       "fields": {
         "id": {
@@ -1811,6 +1068,1548 @@
         }
       }
     },
+    "Pet": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "PetStatus",
+          "values": [
+            "Alive",
+            "Deceased"
+          ]
+        },
+        "ownerId": {
+          "type": "ref:Owner"
+        },
+        "name": {
+          "type": "string"
+        },
+        "species": {
+          "type": "enum",
+          "enum": "Species",
+          "values": [
+            "Dog",
+            "Cat",
+            "Bird",
+            "Rodent"
+          ]
+        },
+        "breedCode": {
+          "type": "ref:Breed",
+          "optional": true
+        },
+        "birthDate": {
+          "type": "plainDate",
+          "optional": true
+        },
+        "sex": {
+          "type": "enum",
+          "enum": "PetSex",
+          "values": [
+            "Male",
+            "Female",
+            "Unknown"
+          ]
+        },
+        "chipNumber": {
+          "type": "string",
+          "optional": true
+        },
+        "allergies": {
+          "type": "list",
+          "of": {
+            "type": "string"
+          }
+        },
+        "color": {
+          "type": "string",
+          "optional": true
+        },
+        "specialMarks": {
+          "type": "string",
+          "optional": true
+        },
+        "extra": {
+          "type": "json"
+        },
+        "diedOn": {
+          "type": "plainDate",
+          "optional": true
+        }
+      },
+      "stateField": "status",
+      "initial": "Alive",
+      "terminal": [
+        "Deceased"
+      ],
+      "terminalError": "PetDeceased",
+      "relations": {
+        "owner": {
+          "aggregate": "Owner",
+          "field": "ownerId"
+        },
+        "speciesRow": {
+          "aggregate": "DictSpecies",
+          "field": "species",
+          "enum": "Species"
+        },
+        "breed": {
+          "aggregate": "Breed",
+          "field": "breedCode",
+          "optional": true
+        }
+      },
+      "unique": [
+        {
+          "field": "chipNumber",
+          "error": "ChipTaken"
+        }
+      ],
+      "rules": {
+        "ownPet": {
+          "expr": "actor.role != 'Owner' || self.ownerId == actor.id"
+        }
+      },
+      "examples": {
+        "base": {
+          "id": "1",
+          "ownerId": "1",
+          "name": "Рекс",
+          "species": "Dog",
+          "sex": "Male",
+          "allergies": [],
+          "extra": {}
+        },
+        "Deceased": {
+          "diedOn": "2026-10-01"
+        }
+      },
+      "invariants": [
+        {
+          "id": "pet-died-date",
+          "expr": "(self.status == 'Deceased') == has(self.diedOn)"
+        }
+      ],
+      "commands": {
+        "UpdatePet": {
+          "actors": [
+            "Owner",
+            "Receptionist",
+            "Vet"
+          ],
+          "from": [
+            "Alive"
+          ],
+          "keepStatus": true,
+          "guards": [
+            {
+              "expr": "size(input.name) > 0",
+              "error": "NameEmpty",
+              "param": "name"
+            },
+            {
+              "expr": "actor.role != 'Owner' || self.ownerId == actor.id",
+              "error": "NotYourPet"
+            }
+          ],
+          "set": {
+            "name": "input.name",
+            "birthDate": "input.birthDate",
+            "color": "input.color",
+            "specialMarks": "input.specialMarks"
+          },
+          "params": {
+            "name": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ],
+              "checks": [
+                {
+                  "kind": "nonEmpty",
+                  "error": "NameEmpty"
+                }
+              ]
+            },
+            "birthDate": {
+              "type": "plainDate",
+              "optional": true
+            },
+            "color": {
+              "type": "string",
+              "optional": true,
+              "normalize": [
+                "trim"
+              ]
+            },
+            "specialMarks": {
+              "type": "string",
+              "optional": true,
+              "normalize": [
+                "trim"
+              ]
+            }
+          }
+        },
+        "SetChip": {
+          "actors": [
+            "Vet",
+            "Nurse"
+          ],
+          "from": [
+            "Alive"
+          ],
+          "keepStatus": true,
+          "set": {
+            "chipNumber": "input.chipNumber"
+          },
+          "params": {
+            "chipNumber": {
+              "type": "string",
+              "checks": [
+                {
+                  "kind": "matches",
+                  "value": "^[0-9]{15}$",
+                  "error": "ChipInvalid"
+                }
+              ]
+            }
+          },
+          "guards": [
+            {
+              "expr": "input.chipNumber.matches(\"^[0-9]{15}$\")",
+              "error": "ChipInvalid",
+              "param": "chipNumber"
+            }
+          ]
+        },
+        "AddAllergy": {
+          "actors": [
+            "Vet",
+            "Nurse"
+          ],
+          "from": [
+            "Alive"
+          ],
+          "keepStatus": true,
+          "guards": [
+            {
+              "expr": "size(input.allergy) > 0",
+              "error": "NameEmpty",
+              "param": "allergy"
+            },
+            {
+              "expr": "!(input.allergy in self.allergies)",
+              "error": "AllergyKnown"
+            }
+          ],
+          "set": {
+            "allergies": "self.allergies + [input.allergy]"
+          },
+          "params": {
+            "allergy": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ],
+              "checks": [
+                {
+                  "kind": "nonEmpty",
+                  "error": "NameEmpty"
+                }
+              ]
+            }
+          }
+        },
+        "RemoveAllergy": {
+          "actors": [
+            "Vet"
+          ],
+          "from": [
+            "Alive"
+          ],
+          "keepStatus": true,
+          "guards": [
+            {
+              "expr": "input.allergy in self.allergies",
+              "error": "AllergyUnknown"
+            }
+          ],
+          "set": {
+            "allergies": "self.allergies.filter(a, a != input.allergy)"
+          },
+          "params": {
+            "allergy": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ]
+            }
+          }
+        },
+        "UpdateExtra": {
+          "actors": [
+            "Receptionist",
+            "Vet"
+          ],
+          "from": [
+            "Alive"
+          ],
+          "keepStatus": true,
+          "set": {
+            "extra": "merge(self.extra, input.extra)"
+          },
+          "params": {
+            "extra": {
+              "type": "json"
+            }
+          }
+        },
+        "MarkDeceased": {
+          "actors": [
+            "Vet",
+            "Receptionist"
+          ],
+          "from": [
+            "Alive"
+          ],
+          "consistency": "transaction",
+          "params": {},
+          "branches": [
+            {
+              "to": "Deceased",
+              "emits": [
+                "PetDied"
+              ],
+              "set": {
+                "diedOn": "date(now)"
+              },
+              "invokesEach": {
+                "relation": "appointments",
+                "command": "CancelForDeceased",
+                "args": {},
+                "when": "item.status in ['Requested', 'Confirmed']"
+              }
+            }
+          ]
+        }
+      },
+      "read": {
+        "actors": [
+          "Owner",
+          "Receptionist",
+          "Vet",
+          "Nurse",
+          "Manager"
+        ],
+        "guards": [
+          "actor.role != 'Owner' || self.ownerId == actor.id"
+        ]
+      },
+      "noDelete": true,
+      "hasMany": {
+        "appointments": {
+          "aggregate": "Appointment",
+          "field": "petId"
+        }
+      },
+      "views": {
+        "PetsOfOwner": {
+          "actors": [
+            "Owner",
+            "Receptionist",
+            "Vet",
+            "Nurse",
+            "Manager"
+          ],
+          "params": {
+            "ownerId": {
+              "type": "string"
+            }
+          },
+          "guards": [
+            {
+              "expr": "actor.role != 'Owner' || input.ownerId == actor.id",
+              "error": "NotYourRecord"
+            }
+          ],
+          "filter": "self.ownerId == input.ownerId",
+          "order": [
+            {
+              "field": "name"
+            }
+          ]
+        },
+        "PetByChip": {
+          "actors": [
+            "Receptionist",
+            "Vet",
+            "Nurse"
+          ],
+          "params": {
+            "chipNumber": {
+              "type": "string"
+            }
+          },
+          "filter": "has(self.chipNumber) && self.chipNumber == input.chipNumber",
+          "order": []
+        }
+      }
+    },
+    "Appointment": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "AppointmentStatus",
+          "values": [
+            "Requested",
+            "Confirmed",
+            "CheckedIn",
+            "Completed",
+            "Cancelled",
+            "NoShow"
+          ]
+        },
+        "number": {
+          "type": "string",
+          "number": "ПР-{yyyy}-{seq:5}"
+        },
+        "clinicId": {
+          "type": "ref:Clinic"
+        },
+        "petId": {
+          "type": "ref:Pet"
+        },
+        "ownerId": {
+          "type": "ref:Owner"
+        },
+        "vetId": {
+          "type": "ref:Staff"
+        },
+        "startsAt": {
+          "type": "utcDateTime"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "checkedInAt": {
+          "type": "utcDateTime",
+          "optional": true
+        },
+        "remindedAt": {
+          "type": "utcDateTime",
+          "optional": true
+        },
+        "cancelReason": {
+          "type": "string",
+          "optional": true
+        }
+      },
+      "stateField": "status",
+      "initial": "Requested",
+      "terminal": [
+        "Completed",
+        "Cancelled",
+        "NoShow"
+      ],
+      "terminalError": "AppointmentClosed",
+      "relations": {
+        "clinic": {
+          "aggregate": "Clinic",
+          "field": "clinicId"
+        },
+        "pet": {
+          "aggregate": "Pet",
+          "field": "petId"
+        },
+        "owner": {
+          "aggregate": "Owner",
+          "field": "ownerId"
+        },
+        "vet": {
+          "aggregate": "Staff",
+          "field": "vetId"
+        }
+      },
+      "unique": [
+        {
+          "field": "number",
+          "error": "AppointmentNumberTaken"
+        }
+      ],
+      "rules": {
+        "clinicStaff": {
+          "expr": "actor.id in clinic.vetIds || actor.id in clinic.nurseIds || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds"
+        },
+        "canSee": {
+          "expr": "actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || clinicStaff"
+        }
+      },
+      "examples": {
+        "base": {
+          "id": "1",
+          "number": "ПР-2026-00001",
+          "clinicId": "msk_center",
+          "petId": "1",
+          "ownerId": "1",
+          "vetId": "1001",
+          "startsAt": "2026-11-10T07:00:00Z",
+          "reason": "плановый осмотр"
+        },
+        "CheckedIn": {
+          "checkedInAt": "2026-11-10T06:55:00Z"
+        },
+        "Completed": {
+          "checkedInAt": "2026-11-10T06:55:00Z"
+        },
+        "Cancelled": {
+          "cancelReason": "владелец передумал"
+        }
+      },
+      "invariants": [
+        {
+          "id": "appt-cancel-reason",
+          "expr": "(self.status == 'Cancelled') == has(self.cancelReason)"
+        },
+        {
+          "id": "appt-checked-in",
+          "expr": "!(self.status in ['CheckedIn', 'Completed']) || has(self.checkedInAt)"
+        }
+      ],
+      "commands": {
+        "Request": {
+          "actors": [
+            "Owner"
+          ],
+          "from": [],
+          "guards": [
+            {
+              "expr": "size(input.reason) > 0",
+              "error": "ReasonEmpty",
+              "param": "reason"
+            },
+            {
+              "expr": "input.ownerId == actor.id",
+              "error": "NotYourRecord"
+            },
+            {
+              "expr": "pet.ownerId == input.ownerId",
+              "error": "NotYourPet"
+            },
+            {
+              "expr": "owner.status == 'Active'",
+              "error": "OwnerBlocked"
+            },
+            {
+              "expr": "pet.status == 'Alive'",
+              "error": "PetDeceased"
+            },
+            {
+              "expr": "clinic.status == 'Open'",
+              "error": "ClinicSuspended"
+            },
+            {
+              "expr": "input.vetId in clinic.vetIds",
+              "error": "NotClinicVet"
+            },
+            {
+              "expr": "input.startsAt > now",
+              "error": "StartsInPast"
+            }
+          ],
+          "factory": {},
+          "params": {
+            "clinicId": {
+              "type": "ref:Clinic"
+            },
+            "petId": {
+              "type": "ref:Pet"
+            },
+            "ownerId": {
+              "type": "ref:Owner"
+            },
+            "vetId": {
+              "type": "ref:Staff"
+            },
+            "startsAt": {
+              "type": "utcDateTime"
+            },
+            "reason": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ],
+              "checks": [
+                {
+                  "kind": "nonEmpty",
+                  "error": "ReasonEmpty"
+                }
+              ]
+            }
+          },
+          "relations": {
+            "clinic": {
+              "aggregate": "Clinic",
+              "param": "clinicId"
+            },
+            "pet": {
+              "aggregate": "Pet",
+              "param": "petId"
+            },
+            "owner": {
+              "aggregate": "Owner",
+              "param": "ownerId"
+            },
+            "vet": {
+              "aggregate": "Staff",
+              "param": "vetId"
+            }
+          },
+          "branches": [
+            {
+              "to": "Requested",
+              "emits": [
+                "AppointmentRequested"
+              ],
+              "set": {
+                "clinicId": "input.clinicId",
+                "petId": "input.petId",
+                "ownerId": "input.ownerId",
+                "vetId": "input.vetId",
+                "startsAt": "input.startsAt",
+                "reason": "input.reason"
+              }
+            }
+          ]
+        },
+        "Book": {
+          "actors": [
+            "Receptionist"
+          ],
+          "from": [],
+          "guards": [
+            {
+              "expr": "size(input.reason) > 0",
+              "error": "ReasonEmpty",
+              "param": "reason"
+            },
+            {
+              "expr": "actor.id in clinic.receptionistIds",
+              "error": "NotClinicStaff"
+            },
+            {
+              "expr": "pet.ownerId == input.ownerId",
+              "error": "NotYourPet"
+            },
+            {
+              "expr": "owner.status == 'Active'",
+              "error": "OwnerBlocked"
+            },
+            {
+              "expr": "pet.status == 'Alive'",
+              "error": "PetDeceased"
+            },
+            {
+              "expr": "clinic.status == 'Open'",
+              "error": "ClinicSuspended"
+            },
+            {
+              "expr": "input.vetId in clinic.vetIds",
+              "error": "NotClinicVet"
+            },
+            {
+              "expr": "input.startsAt > now",
+              "error": "StartsInPast"
+            }
+          ],
+          "factory": {},
+          "params": {
+            "clinicId": {
+              "type": "ref:Clinic"
+            },
+            "petId": {
+              "type": "ref:Pet"
+            },
+            "ownerId": {
+              "type": "ref:Owner"
+            },
+            "vetId": {
+              "type": "ref:Staff"
+            },
+            "startsAt": {
+              "type": "utcDateTime"
+            },
+            "reason": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ],
+              "checks": [
+                {
+                  "kind": "nonEmpty",
+                  "error": "ReasonEmpty"
+                }
+              ]
+            }
+          },
+          "relations": {
+            "clinic": {
+              "aggregate": "Clinic",
+              "param": "clinicId"
+            },
+            "pet": {
+              "aggregate": "Pet",
+              "param": "petId"
+            },
+            "owner": {
+              "aggregate": "Owner",
+              "param": "ownerId"
+            },
+            "vet": {
+              "aggregate": "Staff",
+              "param": "vetId"
+            }
+          },
+          "branches": [
+            {
+              "to": "Confirmed",
+              "emits": [
+                "AppointmentConfirmed"
+              ],
+              "set": {
+                "clinicId": "input.clinicId",
+                "petId": "input.petId",
+                "ownerId": "input.ownerId",
+                "vetId": "input.vetId",
+                "startsAt": "input.startsAt",
+                "reason": "input.reason"
+              }
+            }
+          ]
+        },
+        "WalkIn": {
+          "actors": [
+            "Receptionist"
+          ],
+          "from": [],
+          "guards": [
+            {
+              "expr": "size(input.reason) > 0",
+              "error": "ReasonEmpty",
+              "param": "reason"
+            },
+            {
+              "expr": "actor.id in clinic.receptionistIds",
+              "error": "NotClinicStaff"
+            },
+            {
+              "expr": "pet.ownerId == input.ownerId",
+              "error": "NotYourPet"
+            },
+            {
+              "expr": "owner.status == 'Active'",
+              "error": "OwnerBlocked"
+            },
+            {
+              "expr": "pet.status == 'Alive'",
+              "error": "PetDeceased"
+            },
+            {
+              "expr": "clinic.status == 'Open'",
+              "error": "ClinicSuspended"
+            },
+            {
+              "expr": "input.vetId in clinic.vetIds",
+              "error": "NotClinicVet"
+            }
+          ],
+          "factory": {},
+          "params": {
+            "clinicId": {
+              "type": "ref:Clinic"
+            },
+            "petId": {
+              "type": "ref:Pet"
+            },
+            "ownerId": {
+              "type": "ref:Owner"
+            },
+            "vetId": {
+              "type": "ref:Staff"
+            },
+            "reason": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ],
+              "checks": [
+                {
+                  "kind": "nonEmpty",
+                  "error": "ReasonEmpty"
+                }
+              ]
+            }
+          },
+          "relations": {
+            "clinic": {
+              "aggregate": "Clinic",
+              "param": "clinicId"
+            },
+            "pet": {
+              "aggregate": "Pet",
+              "param": "petId"
+            },
+            "owner": {
+              "aggregate": "Owner",
+              "param": "ownerId"
+            },
+            "vet": {
+              "aggregate": "Staff",
+              "param": "vetId"
+            }
+          },
+          "branches": [
+            {
+              "to": "CheckedIn",
+              "emits": [
+                "AppointmentCheckedIn"
+              ],
+              "set": {
+                "clinicId": "input.clinicId",
+                "petId": "input.petId",
+                "ownerId": "input.ownerId",
+                "vetId": "input.vetId",
+                "startsAt": "now",
+                "checkedInAt": "now",
+                "reason": "input.reason"
+              }
+            }
+          ]
+        },
+        "Confirm": {
+          "actors": [
+            "Receptionist"
+          ],
+          "from": [
+            "Requested"
+          ],
+          "to": "Confirmed",
+          "forbidden": {
+            "Confirmed": "AlreadyConfirmed",
+            "CheckedIn": "AlreadyCheckedIn"
+          },
+          "guards": [
+            {
+              "expr": "actor.id in clinic.vetIds || actor.id in clinic.nurseIds || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds",
+              "error": "NotClinicStaff"
+            }
+          ],
+          "emits": [
+            "AppointmentConfirmed"
+          ],
+          "params": {}
+        },
+        "Cancel": {
+          "actors": [
+            "Owner",
+            "Receptionist"
+          ],
+          "from": [
+            "Requested",
+            "Confirmed"
+          ],
+          "to": "Cancelled",
+          "forbidden": {
+            "CheckedIn": "AlreadyCheckedIn"
+          },
+          "guards": [
+            {
+              "expr": "size(input.reason) > 0",
+              "error": "ReasonEmpty",
+              "param": "reason"
+            },
+            {
+              "expr": "actor.role != 'Owner' || self.ownerId == actor.id",
+              "error": "NotYourAppointment"
+            },
+            {
+              "expr": "actor.role != 'Owner' || minutesBetween(now, self.startsAt) >= 120",
+              "error": "CancelTooLate"
+            },
+            {
+              "expr": "actor.role == 'Owner' || (actor.id in clinic.vetIds || actor.id in clinic.nurseIds || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds)",
+              "error": "NotClinicStaff"
+            }
+          ],
+          "emits": [
+            "AppointmentCancelled"
+          ],
+          "set": {
+            "cancelReason": "input.reason"
+          },
+          "params": {
+            "reason": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ],
+              "checks": [
+                {
+                  "kind": "nonEmpty",
+                  "error": "ReasonEmpty"
+                }
+              ]
+            }
+          }
+        },
+        "CheckIn": {
+          "actors": [
+            "Receptionist"
+          ],
+          "from": [
+            "Confirmed"
+          ],
+          "to": "CheckedIn",
+          "forbidden": {
+            "Requested": "NotConfirmed",
+            "CheckedIn": "AlreadyCheckedIn"
+          },
+          "guards": [
+            {
+              "expr": "actor.id in clinic.vetIds || actor.id in clinic.nurseIds || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds",
+              "error": "NotClinicStaff"
+            }
+          ],
+          "emits": [
+            "AppointmentCheckedIn"
+          ],
+          "set": {
+            "checkedInAt": "now"
+          },
+          "params": {}
+        },
+        "Reschedule": {
+          "actors": [
+            "Receptionist"
+          ],
+          "from": [
+            "Requested",
+            "Confirmed"
+          ],
+          "keepStatus": true,
+          "forbidden": {
+            "CheckedIn": "AlreadyCheckedIn"
+          },
+          "guards": [
+            {
+              "expr": "actor.id in clinic.vetIds || actor.id in clinic.nurseIds || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds",
+              "error": "NotClinicStaff"
+            },
+            {
+              "expr": "input.vetId in clinic.vetIds",
+              "error": "NotClinicVet"
+            },
+            {
+              "expr": "input.startsAt > now",
+              "error": "StartsInPast"
+            }
+          ],
+          "set": {
+            "startsAt": "input.startsAt",
+            "vetId": "input.vetId",
+            "remindedAt": "null"
+          },
+          "params": {
+            "startsAt": {
+              "type": "utcDateTime"
+            },
+            "vetId": {
+              "type": "string"
+            }
+          }
+        },
+        "Remind": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "Confirmed"
+          ],
+          "keepStatus": true,
+          "timer": true,
+          "forbidden": {
+            "Requested": "NotConfirmed",
+            "CheckedIn": "AlreadyCheckedIn"
+          },
+          "guards": [
+            {
+              "expr": "!has(self.remindedAt)",
+              "error": "AlreadyReminded"
+            },
+            {
+              "expr": "minutesBetween(now, self.startsAt) <= 1440",
+              "error": "TooEarlyToRemind"
+            }
+          ],
+          "emits": [
+            "AppointmentReminder"
+          ],
+          "set": {
+            "remindedAt": "now"
+          },
+          "params": {}
+        },
+        "MarkNoShow": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "Confirmed"
+          ],
+          "to": "NoShow",
+          "timer": true,
+          "forbidden": {
+            "CheckedIn": "AlreadyCheckedIn"
+          },
+          "guards": [
+            {
+              "expr": "minutesBetween(self.startsAt, now) >= 30",
+              "error": "TooEarlyForNoShow"
+            }
+          ],
+          "emits": [
+            "AppointmentMissed"
+          ],
+          "params": {}
+        },
+        "CancelForDeceased": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "Requested",
+            "Confirmed"
+          ],
+          "to": "Cancelled",
+          "internal": true,
+          "forbidden": {
+            "CheckedIn": "AlreadyCheckedIn"
+          },
+          "emits": [
+            "AppointmentCancelled"
+          ],
+          "set": {
+            "cancelReason": "'питомец умер'"
+          },
+          "params": {}
+        }
+      },
+      "read": {
+        "actors": [
+          "Owner",
+          "Receptionist",
+          "Vet",
+          "Nurse",
+          "Manager",
+          "Admin"
+        ],
+        "guards": [
+          "actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || (actor.id in clinic.vetIds || actor.id in clinic.nurseIds || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds)"
+        ]
+      },
+      "noDelete": true,
+      "uniqueBy": [
+        {
+          "fields": [
+            "vetId",
+            "startsAt"
+          ],
+          "error": "SlotTaken",
+          "when": "self.status in ['Requested', 'Confirmed', 'CheckedIn']"
+        }
+      ],
+      "indexes": [
+        {
+          "fields": [
+            {
+              "field": "clinicId"
+            },
+            {
+              "field": "startsAt"
+            }
+          ]
+        }
+      ],
+      "views": {
+        "AppointmentsOfOwner": {
+          "actors": [
+            "Owner",
+            "Receptionist"
+          ],
+          "params": {
+            "ownerId": {
+              "type": "string"
+            }
+          },
+          "guards": [
+            {
+              "expr": "actor.role != 'Owner' || input.ownerId == actor.id",
+              "error": "NotYourRecord"
+            }
+          ],
+          "filter": "self.ownerId == input.ownerId",
+          "order": [
+            {
+              "field": "startsAt"
+            }
+          ]
+        },
+        "ClinicDay": {
+          "actors": [
+            "Receptionist",
+            "Vet",
+            "Nurse",
+            "Manager"
+          ],
+          "params": {
+            "clinicId": {
+              "type": "string"
+            },
+            "day": {
+              "type": "plainDate"
+            }
+          },
+          "filter": "self.clinicId == input.clinicId && date(self.startsAt) == input.day && self.status != 'Cancelled'",
+          "order": [
+            {
+              "field": "startsAt"
+            }
+          ],
+          "projection": {
+            "model": "AppointmentSlot",
+            "fields": {
+              "number": "self.number",
+              "startsAt": "self.startsAt",
+              "status": "self.status",
+              "petName": "pet.name",
+              "vetName": "vet.name",
+              "ownerPhone": "owner.phone"
+            }
+          }
+        },
+        "DueReminders": {
+          "actors": [
+            "System"
+          ],
+          "params": {},
+          "filter": "self.status == 'Confirmed' && !has(self.remindedAt) && minutesBetween(now, self.startsAt) <= 1440",
+          "order": [
+            {
+              "field": "startsAt"
+            }
+          ]
+        },
+        "NoShowCandidates": {
+          "actors": [
+            "System"
+          ],
+          "params": {},
+          "filter": "self.status == 'Confirmed' && minutesBetween(self.startsAt, now) >= 30",
+          "order": [
+            {
+              "field": "startsAt"
+            }
+          ]
+        }
+      }
+    },
+    "Clinic": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "ClinicStatus",
+          "values": [
+            "Open",
+            "Suspended"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "phone": {
+          "type": "string"
+        },
+        "vetIds": {
+          "type": "list",
+          "of": {
+            "type": "ref:Staff"
+          }
+        },
+        "nurseIds": {
+          "type": "list",
+          "of": {
+            "type": "ref:Staff"
+          }
+        },
+        "receptionistIds": {
+          "type": "list",
+          "of": {
+            "type": "ref:Staff"
+          }
+        },
+        "managerIds": {
+          "type": "list",
+          "of": {
+            "type": "ref:Staff"
+          }
+        }
+      },
+      "stateField": "status",
+      "initial": "Open",
+      "terminal": [],
+      "relations": {
+        "vets": {
+          "aggregate": "Staff",
+          "field": "vetIds",
+          "many": true
+        },
+        "nurses": {
+          "aggregate": "Staff",
+          "field": "nurseIds",
+          "many": true
+        },
+        "receptionists": {
+          "aggregate": "Staff",
+          "field": "receptionistIds",
+          "many": true
+        },
+        "managers": {
+          "aggregate": "Staff",
+          "field": "managerIds",
+          "many": true
+        }
+      },
+      "rules": {
+        "onStaff": {
+          "expr": "input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds"
+        }
+      },
+      "examples": {
+        "base": {
+          "id": "msk_center",
+          "name": "Центральный",
+          "address": "Москва, ул. Лесная, 1",
+          "phone": "+74950000001",
+          "vetIds": [
+            "1001"
+          ],
+          "nurseIds": [],
+          "receptionistIds": [],
+          "managerIds": []
+        }
+      },
+      "invariants": [],
+      "commands": {
+        "OpenClinic": {
+          "actors": [
+            "Admin"
+          ],
+          "from": [],
+          "factory": {
+            "id": "input.code"
+          },
+          "params": {
+            "code": {
+              "type": "string",
+              "checks": [
+                {
+                  "kind": "matches",
+                  "value": "^[a-z][a-z0-9_]*$",
+                  "error": "ClinicCodeInvalid"
+                }
+              ]
+            },
+            "name": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ],
+              "checks": [
+                {
+                  "kind": "nonEmpty",
+                  "error": "NameEmpty"
+                }
+              ]
+            },
+            "address": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ]
+            },
+            "phone": {
+              "type": "string",
+              "checks": [
+                {
+                  "kind": "matches",
+                  "value": "^\\+7[0-9]{10}$",
+                  "error": "PhoneInvalid"
+                }
+              ]
+            }
+          },
+          "guards": [
+            {
+              "expr": "input.code.matches(\"^[a-z][a-z0-9_]*$\")",
+              "error": "ClinicCodeInvalid",
+              "param": "code"
+            },
+            {
+              "expr": "size(input.name) > 0",
+              "error": "NameEmpty",
+              "param": "name"
+            },
+            {
+              "expr": "input.phone.matches(\"^\\\\+7[0-9]{10}$\")",
+              "error": "PhoneInvalid",
+              "param": "phone"
+            }
+          ],
+          "branches": [
+            {
+              "to": "Open",
+              "emits": [],
+              "set": {
+                "name": "input.name",
+                "address": "input.address",
+                "phone": "input.phone",
+                "vetIds": "[]",
+                "nurseIds": "[]",
+                "receptionistIds": "[]",
+                "managerIds": "[]"
+              }
+            }
+          ]
+        },
+        "UpdateInfo": {
+          "actors": [
+            "Admin",
+            "Manager"
+          ],
+          "from": [
+            "Open",
+            "Suspended"
+          ],
+          "keepStatus": true,
+          "set": {
+            "name": "input.name",
+            "address": "input.address",
+            "phone": "input.phone"
+          },
+          "params": {
+            "name": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ],
+              "checks": [
+                {
+                  "kind": "nonEmpty",
+                  "error": "NameEmpty"
+                }
+              ]
+            },
+            "address": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ]
+            },
+            "phone": {
+              "type": "string",
+              "checks": [
+                {
+                  "kind": "matches",
+                  "value": "^\\+7[0-9]{10}$",
+                  "error": "PhoneInvalid"
+                }
+              ]
+            }
+          },
+          "guards": [
+            {
+              "expr": "size(input.name) > 0",
+              "error": "NameEmpty",
+              "param": "name"
+            },
+            {
+              "expr": "input.phone.matches(\"^\\\\+7[0-9]{10}$\")",
+              "error": "PhoneInvalid",
+              "param": "phone"
+            }
+          ]
+        },
+        "AssignStaff": {
+          "actors": [
+            "Admin",
+            "Manager"
+          ],
+          "from": [
+            "Open",
+            "Suspended"
+          ],
+          "keepStatus": true,
+          "guards": [
+            {
+              "expr": "staff.status == 'Active'",
+              "error": "StaffNotActive"
+            },
+            {
+              "expr": "!(input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds)",
+              "error": "AlreadyOnStaff"
+            }
+          ],
+          "set": {
+            "vetIds": "staff.position == 'Vet' ? self.vetIds + [input.staffId] : self.vetIds",
+            "nurseIds": "staff.position == 'Nurse' ? self.nurseIds + [input.staffId] : self.nurseIds",
+            "receptionistIds": "staff.position == 'Receptionist' ? self.receptionistIds + [input.staffId] : self.receptionistIds",
+            "managerIds": "staff.position == 'Manager' ? self.managerIds + [input.staffId] : self.managerIds"
+          },
+          "params": {
+            "staffId": {
+              "type": "ref:Staff"
+            }
+          },
+          "relations": {
+            "staff": {
+              "aggregate": "Staff",
+              "param": "staffId"
+            }
+          }
+        },
+        "UnassignStaff": {
+          "actors": [
+            "Admin",
+            "Manager"
+          ],
+          "from": [
+            "Open",
+            "Suspended"
+          ],
+          "keepStatus": true,
+          "guards": [
+            {
+              "expr": "input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds",
+              "error": "NotOnStaff"
+            }
+          ],
+          "set": {
+            "vetIds": "self.vetIds.filter(s, s != input.staffId)",
+            "nurseIds": "self.nurseIds.filter(s, s != input.staffId)",
+            "receptionistIds": "self.receptionistIds.filter(s, s != input.staffId)",
+            "managerIds": "self.managerIds.filter(s, s != input.staffId)"
+          },
+          "params": {
+            "staffId": {
+              "type": "string"
+            }
+          }
+        },
+        "Suspend": {
+          "actors": [
+            "Admin",
+            "Manager"
+          ],
+          "from": [
+            "Open"
+          ],
+          "to": "Suspended",
+          "forbidden": {
+            "Suspended": "ClinicSuspended"
+          },
+          "guards": [
+            {
+              "expr": "!appointments.exists(a, a.status in ['Requested', 'Confirmed'] && a.startsAt > now)",
+              "error": "HasFutureAppointments"
+            }
+          ],
+          "params": {}
+        },
+        "Resume": {
+          "actors": [
+            "Admin",
+            "Manager"
+          ],
+          "from": [
+            "Suspended"
+          ],
+          "to": "Open",
+          "forbidden": {
+            "Open": "ClinicNotSuspended"
+          },
+          "params": {}
+        }
+      },
+      "noDelete": true,
+      "key": {
+        "column": "code",
+        "kind": "text"
+      },
+      "hasMany": {
+        "appointments": {
+          "aggregate": "Appointment",
+          "field": "clinicId"
+        }
+      },
+      "views": {
+        "OpenClinics": {
+          "actors": [
+            "Owner",
+            "Receptionist",
+            "Vet",
+            "Nurse",
+            "Manager",
+            "Admin"
+          ],
+          "params": {},
+          "filter": "self.status == 'Open'",
+          "order": [
+            {
+              "field": "name"
+            }
+          ]
+        },
+        "ClinicsOfStaff": {
+          "actors": [
+            "Admin",
+            "Manager"
+          ],
+          "params": {
+            "staffId": {
+              "type": "string"
+            }
+          },
+          "filter": "input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds",
+          "order": [
+            {
+              "field": "name"
+            }
+          ]
+        }
+      }
+    },
     "DictSpecies": {
       "fields": {
         "id": {
@@ -2008,7 +2807,37 @@
       }
     }
   },
-  "types": {},
+  "types": {
+    "AppointmentSlot": {
+      "number": {
+        "type": "string"
+      },
+      "startsAt": {
+        "type": "utcDateTime"
+      },
+      "status": {
+        "type": "enum",
+        "enum": "AppointmentStatus",
+        "values": [
+          "Requested",
+          "Confirmed",
+          "CheckedIn",
+          "Completed",
+          "Cancelled",
+          "NoShow"
+        ]
+      },
+      "petName": {
+        "type": "string"
+      },
+      "vetName": {
+        "type": "string"
+      },
+      "ownerPhone": {
+        "type": "string"
+      }
+    }
+  },
   "enums": {
     "BreedStatus": [
       "Active",
@@ -2034,9 +2863,9 @@
       "Receptionist",
       "Manager"
     ],
-    "ClinicStatus": [
-      "Open",
-      "Suspended"
+    "OwnerStatus": [
+      "Active",
+      "Blocked"
     ],
     "PetStatus": [
       "Alive",
@@ -2047,9 +2876,17 @@
       "Female",
       "Unknown"
     ],
-    "OwnerStatus": [
-      "Active",
-      "Blocked"
+    "AppointmentStatus": [
+      "Requested",
+      "Confirmed",
+      "CheckedIn",
+      "Completed",
+      "Cancelled",
+      "NoShow"
+    ],
+    "ClinicStatus": [
+      "Open",
+      "Suspended"
     ],
     "DictSpeciesStatus": [
       "Active",
@@ -2088,14 +2925,6 @@
         "type": "string"
       }
     },
-    "PetDied": {
-      "petId": {
-        "type": "string"
-      },
-      "ownerId": {
-        "type": "string"
-      }
-    },
     "PetRegistered": {
       "petId": {
         "type": "string"
@@ -2116,12 +2945,125 @@
           "Rodent"
         ]
       }
+    },
+    "PetDied": {
+      "petId": {
+        "type": "string"
+      },
+      "ownerId": {
+        "type": "string"
+      }
+    },
+    "AppointmentConfirmed": {
+      "appointmentId": {
+        "type": "string"
+      },
+      "number": {
+        "type": "string"
+      },
+      "clinicId": {
+        "type": "string"
+      },
+      "petId": {
+        "type": "string"
+      },
+      "ownerId": {
+        "type": "string"
+      },
+      "startsAt": {
+        "type": "utcDateTime"
+      }
+    },
+    "AppointmentCancelled": {
+      "appointmentId": {
+        "type": "string"
+      },
+      "number": {
+        "type": "string"
+      },
+      "ownerId": {
+        "type": "string"
+      },
+      "cancelReason": {
+        "type": "string"
+      }
+    },
+    "AppointmentCheckedIn": {
+      "appointmentId": {
+        "type": "string"
+      },
+      "number": {
+        "type": "string"
+      },
+      "clinicId": {
+        "type": "string"
+      },
+      "petId": {
+        "type": "string"
+      },
+      "vetId": {
+        "type": "string"
+      }
+    },
+    "AppointmentReminder": {
+      "appointmentId": {
+        "type": "string"
+      },
+      "number": {
+        "type": "string"
+      },
+      "clinicId": {
+        "type": "string"
+      },
+      "ownerId": {
+        "type": "string"
+      },
+      "startsAt": {
+        "type": "utcDateTime"
+      }
+    },
+    "AppointmentMissed": {
+      "appointmentId": {
+        "type": "string"
+      },
+      "number": {
+        "type": "string"
+      },
+      "ownerId": {
+        "type": "string"
+      }
+    },
+    "AppointmentRequested": {
+      "appointmentId": {
+        "type": "string"
+      },
+      "number": {
+        "type": "string"
+      },
+      "clinicId": {
+        "type": "string"
+      },
+      "petId": {
+        "type": "string"
+      },
+      "ownerId": {
+        "type": "string"
+      },
+      "startsAt": {
+        "type": "utcDateTime"
+      }
     }
   },
   "errors": [
     "StaffIsDismissed",
     "EmployeeIdInvalid",
     "NameEmpty",
+    "AppointmentNumberTaken",
+    "PhoneTaken",
+    "ChipTaken",
+    "PetDeceased",
+    "AppointmentClosed",
+    "SlotTaken",
     "ClinicCodeInvalid",
     "StaffNotActive",
     "AlreadyOnStaff",
@@ -2129,9 +3071,7 @@
     "PhoneInvalid",
     "ClinicSuspended",
     "ClinicNotSuspended",
-    "PhoneTaken",
-    "ChipTaken",
-    "PetDeceased",
+    "HasFutureAppointments",
     "EmailInvalid",
     "NotYourRecord",
     "ReasonEmpty",
@@ -2142,10 +3082,76 @@
     "NotYourPet",
     "AllergyKnown",
     "AllergyUnknown",
+    "StartsInPast",
+    "NotClinicVet",
+    "NotClinicStaff",
+    "NotYourAppointment",
+    "AlreadyConfirmed",
+    "NotConfirmed",
+    "AlreadyCheckedIn",
+    "CancelTooLate",
+    "AlreadyReminded",
+    "TooEarlyToRemind",
+    "TooEarlyForNoShow",
     "DictionaryPeriodInvalid",
     "DictionaryCodeInvalid"
   ],
   "participant": "Staff",
+  "eventRelations": {
+    "AppointmentConfirmed": {
+      "clinic": {
+        "aggregate": "Clinic",
+        "field": "clinicId"
+      },
+      "pet": {
+        "aggregate": "Pet",
+        "field": "petId"
+      }
+    },
+    "AppointmentReminder": {
+      "clinic": {
+        "aggregate": "Clinic",
+        "field": "clinicId"
+      }
+    }
+  },
+  "notify": [
+    {
+      "event": "AppointmentConfirmed",
+      "to": "event.ownerId",
+      "text": "'Запись ' + event.number + ' подтверждена: ' + clinic.name + ', ' + pet.name",
+      "link": "'/appointments/' + event.appointmentId",
+      "key": "'appt:' + event.appointmentId"
+    },
+    {
+      "event": "AppointmentCancelled",
+      "to": "event.ownerId",
+      "text": "'Запись ' + event.number + ' отменена: ' + event.cancelReason",
+      "link": "'/appointments/' + event.appointmentId"
+    },
+    {
+      "event": "AppointmentReminder",
+      "to": "event.ownerId",
+      "text": "'Напоминание: приём по записи ' + event.number + ' — в течение суток, ' + clinic.name",
+      "link": "'/appointments/' + event.appointmentId",
+      "key": "'appt:' + event.appointmentId"
+    },
+    {
+      "event": "AppointmentMissed",
+      "to": "event.ownerId",
+      "text": "'Вы пропустили приём по записи ' + event.number + ' — запишитесь снова в приложении'"
+    }
+  ],
+  "unnotify": [
+    {
+      "event": "AppointmentCancelled",
+      "key": "'appt:' + event.appointmentId"
+    },
+    {
+      "event": "AppointmentCheckedIn",
+      "key": "'appt:' + event.appointmentId"
+    }
+  ],
   "roleEnum": "Actor",
   "roles": [
     "Owner",
@@ -2166,15 +3172,20 @@
     "System"
   ],
   "exprSrc": {
-    "Clinic": {
-      "!(input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds)": "!onStaff",
-      "input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds": "onStaff"
+    "Owner": {
+      "actor.role != 'Owner' || self.id == actor.id": "ownRecord"
     },
     "Pet": {
       "actor.role != 'Owner' || self.ownerId == actor.id": "ownPet"
     },
-    "Owner": {
-      "actor.role != 'Owner' || self.id == actor.id": "ownRecord"
+    "Appointment": {
+      "actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || (actor.id in clinic.vetIds || actor.id in clinic.nurseIds || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds)": "canSee",
+      "actor.id in clinic.vetIds || actor.id in clinic.nurseIds || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds": "clinicStaff",
+      "actor.role == 'Owner' || (actor.id in clinic.vetIds || actor.id in clinic.nurseIds || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds)": "actor.role == 'Owner' || clinicStaff"
+    },
+    "Clinic": {
+      "!(input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds)": "!onStaff",
+      "input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds": "onStaff"
     }
   },
   "docs": {
@@ -2186,34 +3197,51 @@
     "Staff.id": "Табельный номер.",
     "StaffStatus": "Сотрудник работает или уволен; уволенного не вернуть — принимают заново с новым табельным номером.",
     "Position": "Должность сотрудника: от неё зависит, в какой список персонала филиала он попадает.",
-    "Clinic": "Филиал сети: адрес, телефон и персонал по ролям. Код филиала задаёт администратор сети: msk_center.",
-    "ClinicStatus": "Филиал работает или временно закрыт (ремонт, санитарный день): в закрытый не записывают.",
+    "Owner": "Владелец питомцев: контакты для записи и напоминаний. Владелец видит и меняет только свою запись.",
+    "Owner.phone": "Телефон — по нему владельца находят в регистратуре; у двух владельцев одного номера не бывает.",
+    "OwnerStatus": "Владелец активен или заблокирован управляющим (например, за неоплаченные счета): заблокированный не записывается и не заводит питомцев.",
+    "Actor": "Кто действует в системе.",
     "Pet": "Питомец владельца: вид, порода, чип, аллергии. Владелец видит только своих питомцев.",
     "Pet.species": "Вид животного: от него зависит интервал прививок.",
     "Pet.chipNumber": "Номер чипа (15 цифр): у двух питомцев одного номера не бывает.",
     "Pet.allergies": "Аллергии со слов владельца и по результатам приёмов: на что — свободным текстом.",
     "Pet.extra": "Поля, которые клиника добавляет сама (настраиваемые): прививочный паспорт, кличка на выставках и т. п.",
     "PetStatus": "Питомец жив или умер; умерший остаётся в истории клиники.",
-    "Actor": "Кто действует в системе.",
-    "Owner": "Владелец питомцев: контакты для записи и напоминаний. Владелец видит и меняет только свою запись.",
-    "Owner.phone": "Телефон — по нему владельца находят в регистратуре; у двух владельцев одного номера не бывает.",
-    "OwnerStatus": "Владелец активен или заблокирован управляющим (например, за неоплаченные счета): заблокированный не записывается и не заводит питомцев.",
+    "Appointment": "Запись питомца на приём к врачу филиала. Номер — «ПР-год-номер». У врача на одно время — одна действующая запись. Владелец видит свои записи, персонал — записи своего филиала.",
+    "AppointmentStatus": "Запись: заявка владельца → подтверждена регистратурой → питомец пришёл → приём завершён; или отменена, или не пришёл.",
+    "Clinic": "Филиал сети: адрес, телефон и персонал по ролям. Код филиала задаёт администратор сети: msk_center.",
+    "ClinicStatus": "Филиал работает или временно закрыт (ремонт, санитарный день): в закрытый не записывают.",
     "DictSpecies.vaccinationIntervalDays": "Через сколько дней после прививки делается следующая. Значение модели — начальное, дальше его меняет администратор сети.",
     "DictSpecies": "Свойства вида животного.",
     "Staff.Hire": "Принять на работу: табельный номер — из кадровой системы.",
     "Staff.ChangePosition": "Перевести на другую должность. В списках персонала филиала сотрудник остаётся прежним — его переназначает управляющий.",
     "Staff.Dismiss": "Уволить: дата увольнения — сегодня.",
     "Clinic.AssignStaff": "Включить сотрудника в персонал: список — по его должности.",
+    "Clinic.Suspend": "Временно закрыть: только если на будущее нет записей — их сначала переносят или отменяют.",
     "Owner.Register": "Зарегистрировать владельца: в регистратуре или при входе в приложение (система).",
     "Owner.AddPet": "Завести питомца: порода — того же вида.",
     "Pet.SetChip": "Записать номер чипа после чипирования.",
     "Pet.UpdateExtra": "Настраиваемые поля клиники: новое — поверх прежнего, пустое значение (null) удаляет поле.",
+    "Pet.MarkDeceased": "Отметить смерть: будущие записи питомца отменяются в той же транзакции.",
+    "Appointment.Request": "Владелец оставляет заявку в приложении: её подтверждает регистратура.",
+    "Appointment.Book": "Регистратура записывает по телефону: запись сразу подтверждена.",
+    "Appointment.WalkIn": "Пришли без записи: регистратура оформляет запись на сейчас — питомец уже пришёл.",
+    "Appointment.Cancel": "Отменить: владелец — свою и не позже чем за 2 часа до начала; регистратура — в любое время до прихода.",
+    "Appointment.Reschedule": "Перенести на другое время или к другому врачу того же филиала.",
+    "Appointment.Remind": "Напоминание владельцу — за сутки до начала, один раз. Запускает таймер.",
+    "Appointment.MarkNoShow": "Не пришёл: через 30 минут после начала подтверждённой записи. Запускает таймер.",
+    "Appointment.CancelForDeceased": "Питомец умер — его будущие записи отменяются (вызывает «Отметить смерть»).",
     "Staff.StaffByPosition": "Действующие сотрудники по должности — для назначения в филиал.",
     "Clinic.OpenClinics": "Работающие филиалы — для записи на приём.",
     "Clinic.ClinicsOfStaff": "Филиалы, где работает сотрудник.",
     "Owner.OwnerByPhone": "Найти владельца по телефону — в регистратуре.",
     "Pet.PetsOfOwner": "Питомцы владельца: владелец — только свои.",
     "Pet.PetByChip": "Найти питомца по номеру чипа (потерявшееся животное).",
+    "Appointment.AppointmentsOfOwner": "Записи владельца — в приложении.",
+    "Appointment.ClinicDay": "Расписание филиала на день: время, питомец, врач, телефон владельца.",
+    "AppointmentSlot": "Строка расписания филиала на день.",
+    "Appointment.DueReminders": "Кому пора напомнить: подтверждённые записи, до начала которых меньше суток.",
+    "Appointment.NoShowCandidates": "Подтверждённые записи, по которым питомец не пришёл за 30 минут.",
     "DictionaryPeriodInvalid": "У значения справочника «действует по» раньше, чем «действует с».",
     "DictionaryCodeInvalid": "Код значения справочника не подходит под формат.",
     "Breed.CreateBreed": "Добавить значение справочника: код задаётся один раз и не меняется.",
@@ -2227,7 +3255,10 @@
     "DictSpecies.UpdateDictSpecies": "Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.",
     "DictSpecies.SetDictSpeciesActive": "Включить или отключить значение справочника (active: да — действует).",
     "DictSpecies.DictSpeciesList": "Все значения справочника — по порядку, затем по коду.",
-    "StaffIsDismissed": "Уволенного не меняют: если человек вернулся — его принимают заново."
+    "StaffIsDismissed": "Уволенного не меняют: если человек вернулся — его принимают заново.",
+    "AppointmentClosed": "Запись завершена, отменена или питомец не пришёл — она больше не меняется.",
+    "SlotTaken": "У врача на это время уже есть запись.",
+    "CancelTooLate": "Владелец отменяет запись не позже чем за 2 часа до начала; позже — только регистратура."
   },
   "labels": {
     "Breed": "Порода",
@@ -2271,20 +3302,23 @@
     "Position.Nurse": "медсестра",
     "Position.Receptionist": "администратор регистратуры",
     "Position.Manager": "управляющий",
-    "Clinic": "Филиал",
-    "Clinic.id": "код филиала",
-    "Clinic.status": "статус",
-    "Clinic.name": "название",
-    "Clinic.address": "адрес",
-    "Clinic.phone": "телефон",
-    "Clinic.vetIds": "врачи",
-    "Clinic.nurseIds": "медсёстры",
-    "Clinic.receptionistIds": "администраторы регистратуры",
-    "Clinic.managerIds": "управляющие",
-    "ClinicStatus": "Статус филиала",
-    "ClinicStatus.Open": "работает",
-    "ClinicStatus.Suspended": "временно закрыт",
-    "Clinic.onStaff": "сотрудник в персонале филиала",
+    "Owner": "Владелец",
+    "Owner.id": "номер владельца",
+    "Owner.status": "статус",
+    "Owner.name": "ФИО",
+    "Owner.phone": "телефон",
+    "Owner.email": "email",
+    "Owner.blockReason": "причина блокировки",
+    "OwnerStatus": "Статус владельца",
+    "OwnerStatus.Active": "активен",
+    "OwnerStatus.Blocked": "заблокирован",
+    "Owner.ownRecord": "своя запись владельца",
+    "Actor": "Роль",
+    "Actor.Owner": "владелец питомца",
+    "Actor.Receptionist": "администратор регистратуры",
+    "Actor.Vet": "врач",
+    "Actor.Nurse": "медсестра",
+    "Actor.Manager": "управляющий филиалом",
     "Pet": "Питомец",
     "Pet.id": "номер питомца",
     "Pet.status": "статус",
@@ -2308,23 +3342,43 @@
     "PetSex.Female": "самка",
     "PetSex.Unknown": "не указан",
     "Pet.ownPet": "свой питомец",
-    "Actor": "Роль",
-    "Actor.Owner": "владелец питомца",
-    "Actor.Receptionist": "администратор регистратуры",
-    "Actor.Vet": "врач",
-    "Actor.Nurse": "медсестра",
-    "Actor.Manager": "управляющий филиалом",
-    "Owner": "Владелец",
-    "Owner.id": "номер владельца",
-    "Owner.status": "статус",
-    "Owner.name": "ФИО",
-    "Owner.phone": "телефон",
-    "Owner.email": "email",
-    "Owner.blockReason": "причина блокировки",
-    "OwnerStatus": "Статус владельца",
-    "OwnerStatus.Active": "активен",
-    "OwnerStatus.Blocked": "заблокирован",
-    "Owner.ownRecord": "своя запись владельца",
+    "Appointment": "Запись на приём",
+    "Appointment.id": "запись",
+    "Appointment.status": "статус",
+    "Appointment.number": "номер",
+    "Appointment.clinicId": "филиал",
+    "Appointment.petId": "питомец",
+    "Appointment.ownerId": "владелец",
+    "Appointment.vetId": "врач",
+    "Appointment.startsAt": "начало",
+    "Appointment.reason": "причина обращения",
+    "Appointment.checkedInAt": "пришёл в",
+    "Appointment.remindedAt": "напоминание отправлено",
+    "Appointment.cancelReason": "причина отмены",
+    "AppointmentStatus": "Статус записи",
+    "AppointmentStatus.Requested": "заявка",
+    "AppointmentStatus.Confirmed": "подтверждена",
+    "AppointmentStatus.CheckedIn": "пришёл",
+    "AppointmentStatus.Completed": "завершена",
+    "AppointmentStatus.Cancelled": "отменена",
+    "AppointmentStatus.NoShow": "не пришёл",
+    "Appointment.clinicStaff": "сотрудник филиала",
+    "Appointment.canSee": "своя запись или персонал филиала",
+    "Actor.Admin": "администратор сети",
+    "Clinic": "Филиал",
+    "Clinic.id": "код филиала",
+    "Clinic.status": "статус",
+    "Clinic.name": "название",
+    "Clinic.address": "адрес",
+    "Clinic.phone": "телефон",
+    "Clinic.vetIds": "врачи",
+    "Clinic.nurseIds": "медсёстры",
+    "Clinic.receptionistIds": "администраторы регистратуры",
+    "Clinic.managerIds": "управляющие",
+    "ClinicStatus": "Статус филиала",
+    "ClinicStatus.Open": "работает",
+    "ClinicStatus.Suspended": "временно закрыт",
+    "Clinic.onStaff": "сотрудник в персонале филиала",
     "DictSpecies.vaccinationIntervalDays": "интервал прививок, дней",
     "DictSpecies": "Вид животного",
     "DictSpecies.id": "код",
@@ -2337,7 +3391,6 @@
     "DictSpeciesStatus.Active": "действует",
     "DictSpeciesStatus.Inactive": "не действует",
     "Staff.Hire": "Принять на работу",
-    "Actor.Admin": "администратор сети",
     "Staff.ChangePosition": "Сменить должность",
     "Staff.Dismiss": "Уволить",
     "Clinic.OpenClinic": "Открыть филиал",
@@ -2358,16 +3411,43 @@
     "Pet.RemoveAllergy": "Убрать аллергию",
     "Pet.UpdateExtra": "Изменить дополнительные сведения",
     "Pet.MarkDeceased": "Отметить смерть",
+    "Appointment.Request": "Записаться",
+    "Appointment.Book": "Записать",
+    "Appointment.WalkIn": "Принять без записи",
+    "Appointment.Confirm": "Подтвердить",
+    "Appointment.Cancel": "Отменить",
+    "Appointment.CheckIn": "Отметить приход",
+    "Appointment.Reschedule": "Перенести",
+    "Appointment.Remind": "Напомнить",
+    "Appointment.MarkNoShow": "Отметить неявку",
+    "Appointment.CancelForDeceased": "Отменить: питомец умер",
     "Staff.StaffByPosition": "Сотрудники по должности",
     "Clinic.OpenClinics": "Работающие филиалы",
     "Clinic.ClinicsOfStaff": "Филиалы сотрудника",
     "Owner.OwnerByPhone": "Владелец по телефону",
     "Pet.PetsOfOwner": "Питомцы владельца",
     "Pet.PetByChip": "Питомец по чипу",
+    "Appointment.AppointmentsOfOwner": "Мои записи",
+    "Appointment.ClinicDay": "Расписание филиала на день",
+    "AppointmentSlot": "Строка расписания",
+    "AppointmentSlot.number": "номер",
+    "AppointmentSlot.startsAt": "начало",
+    "AppointmentSlot.status": "статус",
+    "AppointmentSlot.petName": "питомец",
+    "AppointmentSlot.vetName": "врач",
+    "AppointmentSlot.ownerPhone": "телефон владельца",
+    "Appointment.DueReminders": "Пора напомнить",
+    "Appointment.NoShowCandidates": "Кандидаты в неявку",
     "StaffDismissed": "Сотрудник уволен",
     "StaffHired": "Сотрудник принят",
     "OwnerRegistered": "Владелец зарегистрирован",
+    "PetRegistered": "Питомец заведён",
     "PetDied": "Питомец умер",
-    "PetRegistered": "Питомец заведён"
+    "AppointmentConfirmed": "Запись подтверждена",
+    "AppointmentCancelled": "Запись отменена",
+    "AppointmentCheckedIn": "Питомец пришёл",
+    "AppointmentReminder": "Напоминание о приёме",
+    "AppointmentMissed": "Питомец не пришёл",
+    "AppointmentRequested": "Заявка на приём"
   }
 }

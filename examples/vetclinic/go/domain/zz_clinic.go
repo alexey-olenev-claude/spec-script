@@ -5,6 +5,7 @@ package domain
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -52,6 +53,9 @@ func (s *Service) OpenClinic(ctx context.Context, actor Actor, in OpenClinicInpu
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -147,6 +151,9 @@ func (s *Service) UpdateInfo(ctx context.Context, actor Actor, id string, in Upd
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -223,6 +230,9 @@ func (s *Service) AssignStaff(ctx context.Context, actor Actor, id string, in As
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -323,6 +333,9 @@ func (s *Service) UnassignStaff(ctx context.Context, actor Actor, id string, in 
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -394,6 +407,9 @@ func (s *Service) Suspend(ctx context.Context, actor Actor, id string, in Suspen
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -403,6 +419,7 @@ func (s *Service) Suspend(ctx context.Context, actor Actor, id string, in Suspen
 }
 
 func (s *Service) suspend(ctx context.Context, st Store, actor Actor, x *Clinic, in SuspendInput) (*specrt.Outcome, error) {
+	now := s.now() // время команды
 	if !specrt.OneOf(actor.Role, RoleAdmin, RoleManager) {
 		return nil, specrt.ErrActorNotAllowed
 	}
@@ -414,6 +431,16 @@ func (s *Service) suspend(ctx context.Context, st Store, actor Actor, x *Clinic,
 		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
+	appointments, err := st.Appointments().ByClinicID(ctx, x.ID) // @hasMany: Appointment.clinicId
+	if err != nil {
+		return nil, err
+	}
+	// !appointments.exists(a, a.status in ['Requested', 'Confirmed'] && a.startsAt > now)
+	if !(!specrt.Exists(appointments, func(a Appointment) bool {
+		return (a.Status == AppointmentStatusRequested || a.Status == AppointmentStatusConfirmed) && (a.StartsAt > now)
+	})) {
+		return nil, ErrHasFutureAppointments
+	}
 	out := &specrt.Outcome{}
 	var created []func() error
 
@@ -456,6 +483,9 @@ func (s *Service) Resume(ctx context.Context, actor Actor, id string, in ResumeI
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -524,6 +554,7 @@ func (s *Service) ReadClinic(ctx context.Context, actor Actor, id string) (*Clin
 //	UnassignStaff: input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds (NotOnStaff)
 func (s *Service) AllowedClinic(ctx context.Context, actor Actor, xs ...*Clinic) ([][]string, error) {
 	res := make([][]string, len(xs))
+	now := s.now() // время запроса
 	err := s.uow.Do(ctx, func(st Store) error {
 		for i, x := range xs {
 			ok := []string{}
@@ -536,8 +567,23 @@ func (s *Service) AllowedClinic(ctx context.Context, actor Actor, xs ...*Clinic)
 			if specrt.OneOf(actor.Role, RoleAdmin, RoleManager) && specrt.OneOf(x.Status, ClinicStatusOpen, ClinicStatusSuspended) {
 				ok = append(ok, "UnassignStaff")
 			}
+			// Suspend: !appointments.exists(a, a.status in ['Requested', 'Confirmed'] && a.startsAt > now)
 			if specrt.OneOf(actor.Role, RoleAdmin, RoleManager) && specrt.OneOf(x.Status, ClinicStatusOpen) {
-				ok = append(ok, "Suspend")
+				yes, err := func() (bool, error) {
+					appointments, err := st.Appointments().ByClinicID(ctx, x.ID) // @hasMany: Appointment.clinicId
+					if err != nil {
+						return false, err
+					}
+					return (!specrt.Exists(appointments, func(a Appointment) bool {
+						return (a.Status == AppointmentStatusRequested || a.Status == AppointmentStatusConfirmed) && (a.StartsAt > now)
+					})), nil
+				}()
+				if err != nil && !errors.Is(err, specrt.ErrNotFound) {
+					return err
+				}
+				if yes {
+					ok = append(ok, "Suspend")
+				}
 			}
 			if specrt.OneOf(actor.Role, RoleAdmin, RoleManager) && specrt.OneOf(x.Status, ClinicStatusSuspended) {
 				ok = append(ok, "Resume")

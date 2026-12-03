@@ -375,3 +375,37 @@ scenarios:
       PetByChip: { chipNumber: "643094100123456" }
       by: Receptionist
     then: { ids: [pet_1] }
+
+  - id: owner/read-self
+    section: access
+    title: Владелец открывает свою запись
+    given:
+      Owner: { id: owner_1, status: Active }
+    read: { Owner: owner_1, by: Owner, as: owner_1 }
+    then:
+      Owner: { id: owner_1, name: Петров Иван }
+
+  - id: owner/read-other
+    section: access
+    title: Чужая запись владельца для него не существует
+    given:
+      Owner: { id: owner_1, status: Active }
+    read: { Owner: owner_1, by: Owner, as: owner_2 }
+    then: { error: NotFound }
+
+  - id: pet/read-own
+    section: access
+    title: Владелец открывает своего питомца
+    given:
+      Pet: { id: pet_1, ownerId: owner_1, status: Alive }
+    read: { Pet: pet_1, by: Owner, as: owner_1 }
+    then:
+      Pet: { id: pet_1, name: Рекс }
+
+  - id: pet/read-other
+    section: access
+    title: Чужой питомец для владельца не существует
+    given:
+      Pet: { id: pet_1, ownerId: owner_1, status: Alive }
+    read: { Pet: pet_1, by: Owner, as: owner_2 }
+    then: { error: NotFound }

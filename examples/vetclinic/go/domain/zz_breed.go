@@ -61,6 +61,9 @@ func (s *Service) CreateBreed(ctx context.Context, actor Actor, in CreateBreedIn
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -154,6 +157,9 @@ func (s *Service) UpdateBreed(ctx context.Context, actor Actor, id string, in Up
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {
@@ -239,6 +245,9 @@ func (s *Service) SetBreedActive(ctx context.Context, actor Actor, id string, in
 			return err
 		}
 		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
 		return st.Outbox().Add(ctx, out.Events)
 	})
 	if err != nil {

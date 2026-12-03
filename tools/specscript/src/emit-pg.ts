@@ -528,11 +528,12 @@ if (rel.notifications) {
       `}\n\n`;
 }
 if (rel.journal) {
-  const JC = 'id, at, actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created';
+  const JC = "id, at, actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, COALESCE(request_key, '')";
   st += `func (t *txStore) Journal() domain.Journal { return journal{t.tx} }\n\ntype journal struct{ tx pgx.Tx }\n\n`;
   st += `// Add: запись журнала действий — в транзакции команды (откат команды откатывает и запись).\nfunc (j journal) Add(ctx context.Context, e specrt.JournalEntry) error {\n` +
-    `\t_, err := j.tx.Exec(ctx, "INSERT INTO journal (actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",\n` +
-    `\t\te.ActorID, e.ActorRole, e.Command, e.Aggregate, e.AggregateID, e.Outcome, toJSON(orEmpty(e.Changes)), toJSON(orEmptyList(e.Events)), toJSON(orEmptyList(e.Created)))\n\treturn err\n}\n\n`;
+    `\tif e.RequestKey == "" {\n\t\te.RequestKey = specrt.RequestKey(ctx) // ключ запроса (WithRequestKey)\n\t}\n` +
+    `\t_, err := j.tx.Exec(ctx, "INSERT INTO journal (actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, request_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''))",\n` +
+    `\t\te.ActorID, e.ActorRole, e.Command, e.Aggregate, e.AggregateID, e.Outcome, toJSON(orEmpty(e.Changes)), toJSON(orEmptyList(e.Events)), toJSON(orEmptyList(e.Created)), e.RequestKey)\n\treturn err\n}\n\n`;
   st += `func (j journal) After(ctx context.Context, after int64, limit int) ([]specrt.JournalEntry, error) {\n\tif limit <= 0 {\n\t\tlimit = 1000\n\t}\n` +
     `\trows, err := j.tx.Query(ctx, ${q(`SELECT ${JC} FROM journal WHERE id > $1 ORDER BY id LIMIT $2`)}, after, limit)\n` +
       `\tif err != nil {\n` +
@@ -541,7 +542,7 @@ if (rel.journal) {
       `\treturn pgx.CollectRows(rows, scanJournal)\n` +
       `}\n\n`;
   st += `func scanJournal(row pgx.CollectableRow) (e specrt.JournalEntry, err error) {\n\tvar changes, events, created []byte\n` +
-    `\tif err = row.Scan(&e.ID, &e.At, &e.ActorID, &e.ActorRole, &e.Command, &e.Aggregate, &e.AggregateID, &e.Outcome, &changes, &events, &created); err != nil {\n\t\treturn\n\t}\n` +
+    `\tif err = row.Scan(&e.ID, &e.At, &e.ActorID, &e.ActorRole, &e.Command, &e.Aggregate, &e.AggregateID, &e.Outcome, &changes, &events, &created, &e.RequestKey); err != nil {\n\t\treturn\n\t}\n` +
     `\tfromJSON(changes, &e.Changes)\n\tfromJSON(events, &e.Events)\n\tfromJSON(created, &e.Created)\n\treturn\n}\n\n` +
     `func orEmpty[K comparable, V any](m map[K]V) map[K]V {\n` +
       `\tif m == nil {\n` +

@@ -1137,8 +1137,11 @@ type journal struct{ tx pgx.Tx }
 
 // Add: запись журнала действий — в транзакции команды (откат команды откатывает и запись).
 func (j journal) Add(ctx context.Context, e specrt.JournalEntry) error {
-	_, err := j.tx.Exec(ctx, "INSERT INTO journal (actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
-		e.ActorID, e.ActorRole, e.Command, e.Aggregate, e.AggregateID, e.Outcome, toJSON(orEmpty(e.Changes)), toJSON(orEmptyList(e.Events)), toJSON(orEmptyList(e.Created)))
+	if e.RequestKey == "" {
+		e.RequestKey = specrt.RequestKey(ctx) // ключ запроса (WithRequestKey)
+	}
+	_, err := j.tx.Exec(ctx, "INSERT INTO journal (actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, request_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''))",
+		e.ActorID, e.ActorRole, e.Command, e.Aggregate, e.AggregateID, e.Outcome, toJSON(orEmpty(e.Changes)), toJSON(orEmptyList(e.Events)), toJSON(orEmptyList(e.Created)), e.RequestKey)
 	return err
 }
 
@@ -1146,7 +1149,7 @@ func (j journal) After(ctx context.Context, after int64, limit int) ([]specrt.Jo
 	if limit <= 0 {
 		limit = 1000
 	}
-	rows, err := j.tx.Query(ctx, "SELECT id, at, actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created FROM journal WHERE id > $1 ORDER BY id LIMIT $2", after, limit)
+	rows, err := j.tx.Query(ctx, "SELECT id, at, actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, COALESCE(request_key, '') FROM journal WHERE id > $1 ORDER BY id LIMIT $2", after, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -1155,7 +1158,7 @@ func (j journal) After(ctx context.Context, after int64, limit int) ([]specrt.Jo
 
 func scanJournal(row pgx.CollectableRow) (e specrt.JournalEntry, err error) {
 	var changes, events, created []byte
-	if err = row.Scan(&e.ID, &e.At, &e.ActorID, &e.ActorRole, &e.Command, &e.Aggregate, &e.AggregateID, &e.Outcome, &changes, &events, &created); err != nil {
+	if err = row.Scan(&e.ID, &e.At, &e.ActorID, &e.ActorRole, &e.Command, &e.Aggregate, &e.AggregateID, &e.Outcome, &changes, &events, &created, &e.RequestKey); err != nil {
 		return
 	}
 	fromJSON(changes, &e.Changes)

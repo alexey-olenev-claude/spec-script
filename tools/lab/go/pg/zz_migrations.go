@@ -477,6 +477,11 @@ COMMENT ON COLUMN task.parent_task_id IS 'parentTaskId';
 ALTER TABLE task ADD CONSTRAINT task_parent_task_id_fkey FOREIGN KEY (parent_task_id) REFERENCES task(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 CREATE INDEX idx_task_parent_task_id ON task (parent_task_id);
 `},
+	{Version: 6, Name: "journal_request_key", SQL: `-- Миграция 0006: journal_request_key. Сгенерирована specscript evolve; после записи — исходник, можно править руками.
+
+ALTER TABLE journal ADD COLUMN request_key text;
+CREATE INDEX journal_request_key_idx ON journal (request_key);
+`},
 }
 
 // ImplTables — таблицы миграций impl/ (первая строка «-- impl:»): их ведёт impl/, а не модель.

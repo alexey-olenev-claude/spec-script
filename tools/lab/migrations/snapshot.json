@@ -1,6 +1,6 @@
 {
   "_comment": "Состояние модели после последней миграции. Пишет specscript evolve --write.",
-  "migration": 5,
+  "migration": 6,
   "rel": {
     "tables": [
       {
@@ -1133,7 +1133,8 @@
     "onDelete": "restrict",
     "notificationsTable": "notification",
     "notifications": true,
-    "journal": true
+    "journal": true,
+    "journalRequestKey": true
   },
   "openapi": {
     "openapi": "3.1.0",

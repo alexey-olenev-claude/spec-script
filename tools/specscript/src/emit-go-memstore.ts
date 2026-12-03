@@ -71,8 +71,9 @@ export function emitMemstore(): void {
     `\tm.d.Numbers[key] = n\n` +
     `}\n\n`;
   if (JOURNAL) s += `func (t *memTx) Journal() Journal { return memJournal{t.d} }\n\ntype memJournal struct{ d *memData }\n\n` +
-    `func (j memJournal) Add(_ context.Context, e ${RT}.JournalEntry) error {\n` +
+    `func (j memJournal) Add(ctx context.Context, e ${RT}.JournalEntry) error {\n` +
       `\te.ID, e.At = int64(len(j.d.Journal)+1), time.Now().UTC()\n` +
+      `\tif e.RequestKey == "" {\n\t\te.RequestKey = ${RT}.RequestKey(ctx) // ключ запроса (WithRequestKey)\n\t}\n` +
       `\tj.d.Journal = append(j.d.Journal, e)\n` +
       `\treturn nil\n` +
       `}\n\n` +

@@ -397,10 +397,12 @@ CREATE TABLE journal (
   outcome text NOT NULL,
   changes jsonb NOT NULL,
   events jsonb NOT NULL,
-  created jsonb NOT NULL
+  created jsonb NOT NULL,
+  request_key text
 );
 CREATE INDEX journal_aggregate_aggregate_id_idx ON journal (aggregate, aggregate_id);
 CREATE INDEX journal_actor_id_idx ON journal (actor_id);
+CREATE INDEX journal_request_key_idx ON journal (request_key);
 CREATE OR REPLACE FUNCTION specscript_journal_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'журнал действий не меняется и не удаляется' USING ERRCODE = 'restrict_violation';

@@ -131,8 +131,11 @@ func (t *memTx) Journal() Journal { return memJournal{t.d} }
 
 type memJournal struct{ d *memData }
 
-func (j memJournal) Add(_ context.Context, e specrt.JournalEntry) error {
+func (j memJournal) Add(ctx context.Context, e specrt.JournalEntry) error {
 	e.ID, e.At = int64(len(j.d.Journal)+1), time.Now().UTC()
+	if e.RequestKey == "" {
+		e.RequestKey = specrt.RequestKey(ctx) // ключ запроса (WithRequestKey)
+	}
 	j.d.Journal = append(j.d.Journal, e)
 	return nil
 }

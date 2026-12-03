@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { loadProfile, upgradeRel, keyOf, pkColumn, type Column, type Rel, type Table, goPath } from './rel.ts';
-import { addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff, notificationsDDL, notificationClassDDL, notesTable, notesObjects, sqlName } from './ddl.ts';
+import { JOURNAL_REQUEST_KEY_INDEX, addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff, notificationsDDL, notificationClassDDL, notesTable, notesObjects, sqlName } from './ddl.ts';
 
 export type Decisions = {
   rename?: Record<string, string>;                    // "Агрегат": "Новое" | "Агрегат.поле[.поле]": "новоеИмя"
@@ -121,6 +121,8 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
   // служебная таблица уведомлений: появились @notify — создать; исчезли — удалить (только по решению: в ней данные)
   // журнал действий: включили — таблица с запретом правки; выключили — только по решению (в нём история)
   if (cur.journal && !old.journal) B.create.push(JOURNAL);
+  // ключ запроса в журнале (0.7.3): у прежнего журнала колонки нет
+  if (cur.journal && old.journal && !old.journalRequestKey) { B.add.push('ALTER TABLE journal ADD COLUMN request_key text;'); B.add2.push(JOURNAL_REQUEST_KEY_INDEX); }
   if (old.journal && !cur.journal) {
     if (allowDrop('journal')) B.removeTables.push('DROP TABLE journal;\nDROP FUNCTION specscript_journal_immutable();');
     else problems.push('журнал действий выключен (profile: journal): таблица journal с историей будет удалена → drop: [journal]');

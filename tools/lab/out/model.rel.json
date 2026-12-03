@@ -1131,5 +1131,6 @@
   "onDelete": "restrict",
   "notificationsTable": "notification",
   "notifications": true,
-  "journal": true
+  "journal": true,
+  "journalRequestKey": true
 }

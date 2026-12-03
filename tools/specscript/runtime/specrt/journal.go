@@ -1,6 +1,7 @@
 package specrt
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -20,8 +21,9 @@ type JournalEntry struct {
 	AggregateID string            `json:"aggregateId"`
 	Outcome     string            `json:"outcome"` // "ok" или код ошибки (отказ)
 	Changes     map[string]Change `json:"changes,omitempty"`
-	Events      []string          `json:"events,omitempty"`  // имена событий команды (и вызванных ею), по порядку
-	Created     []Ref             `json:"created,omitempty"` // созданные агрегаты
+	Events      []string          `json:"events,omitempty"`     // имена событий команды (и вызванных ею), по порядку
+	Created     []Ref             `json:"created,omitempty"`    // созданные агрегаты
+	RequestKey  string            `json:"requestKey,omitempty"` // ключ запроса (WithRequestKey): квитанция запроса ↔ запись журнала
 }
 
 // Change — значение поля до и после команды (нет значения — nil).
@@ -77,4 +79,20 @@ func Refusal(actorID, role, command, aggregate, id string, err error) *JournalEn
 		return nil
 	}
 	return &JournalEntry{ActorID: actorID, ActorRole: role, Command: command, Aggregate: aggregate, AggregateID: id, Outcome: de.Code}
+}
+
+// ---------- ключ запроса ----------
+
+type requestKeyCtx struct{}
+
+// WithRequestKey — ключ запроса в контексте: журнал действий пишет его в запись команды (и отказа), вызванные команды — тот же.
+// Ставит код сервиса: обработчик запросов (Idempotency-Key, квитанция), таймер или фоновая работа (daily:<день>:<команда>:<id>).
+func WithRequestKey(ctx context.Context, key string) context.Context {
+	return context.WithValue(ctx, requestKeyCtx{}, key)
+}
+
+// RequestKey — ключ запроса из контекста; нет — пусто.
+func RequestKey(ctx context.Context) string {
+	k, _ := ctx.Value(requestKeyCtx{}).(string)
+	return k
 }

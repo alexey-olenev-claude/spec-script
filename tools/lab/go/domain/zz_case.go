@@ -387,8 +387,6 @@ func (s *Service) close_(ctx context.Context, st Store, actor Actor, x *Case, in
 		}
 		eachIDs := specrt.Map(eachList, func(e Task) string { return e.ID })
 		var setClosedAt string = now // closedAt = now
-		x.ClosedAt = specrt.Ptr(setClosedAt)
-		x.Status = CaseStatusClosed
 		for _, rid := range eachIDs {
 			item, err := st.Tasks().Get(ctx, rid)
 			if err != nil {
@@ -404,6 +402,8 @@ func (s *Service) close_(ctx context.Context, st Store, actor Actor, x *Case, in
 			}
 			out.Add(sub)
 		}
+		x.ClosedAt = specrt.Ptr(setClosedAt)
+		x.Status = CaseStatusClosed
 		out.Events = append(out.Events, specrt.Event{Name: "CaseClosed", Aggregate: "Case", ID: x.ID, Data: CaseClosed{CaseID: x.ID}})
 	}
 
@@ -1044,6 +1044,11 @@ func (s *Service) updateExtra(ctx context.Context, st Store, actor Actor, x *Cas
 	if !specrt.OneOf(actor.Role, RoleClerk) {
 		return nil, specrt.ErrActorNotAllowed
 	}
+	for _, k := range CaseExtraKeys {
+		if _, ok := in.Extra[k]; ok {
+			return nil, specrt.ErrInvalidInput.With("extra: ключ «" + k + "» занят полем модели (storage.tables.Case.extra)")
+		}
+	}
 	switch x.Status {
 	case CaseStatusOpen:
 	default:
@@ -1064,6 +1069,94 @@ func (s *Service) updateExtra(ctx context.Context, st Store, actor Actor, x *Cas
 
 	var setExtra map[string]any = specrt.JSONMerge(x.Extra, in.Extra) // extra = merge(self.extra, input.extra)
 	x.Extra = setExtra
+
+	if err := checkCase(x); err != nil {
+		return nil, err
+	}
+	if err := st.Cases().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+type RetitleInput struct {
+	Title string `json:"title"`
+}
+
+// Retitle: Open → .
+func (s *Service) Retitle(ctx context.Context, actor Actor, id string, in RetitleInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
+		x, err := st.Cases().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.retitle(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Retitle", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.refused(ctx, actor, "Retitle", "Case", id, err)
+	}
+	return res, err
+}
+
+func (s *Service) retitle(ctx context.Context, st Store, actor Actor, x *Case, in RetitleInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor.Role, RoleClerk) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case CaseStatusOpen:
+	default:
+		return nil, specrt.ErrNotDecided
+	}
+
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	switch {
+	default:
+		eachList, err := st.Tasks().ByCaseID(ctx, x.ID)
+		if err != nil {
+			return nil, err
+		}
+		eachIDs := specrt.Map(eachList, func(e Task) string { return e.ID })
+		var setTitle string = in.Title // title = input.title
+		for _, rid := range eachIDs {
+			item, err := st.Tasks().Get(ctx, rid)
+			if err != nil {
+				return nil, err
+			}
+			// item.status == 'New'
+			if !(item.Status == TaskStatusNew) {
+				continue
+			}
+			sub, err := s.annotate(ctx, st, ActorSystem, item, AnnotateInput{Note: "было: " + x.Title})
+			if err != nil {
+				return nil, err
+			}
+			out.Add(sub)
+		}
+		x.Title = setTitle
+	}
 
 	if err := checkCase(x); err != nil {
 		return nil, err
@@ -1292,6 +1385,9 @@ func (s *Service) AllowedCase(ctx context.Context, actor Actor, xs ...*Case) ([]
 			}
 			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
 				ok = append(ok, "UpdateExtra")
+			}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
+				ok = append(ok, "Retitle")
 			}
 			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
 				ok = append(ok, "TakeCase")

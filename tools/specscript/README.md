@@ -327,6 +327,8 @@ CreateAccount(@trim @lowerAscii @matches("^[a-z0-9._-]{3,32}$", BadLogin) login:
 ```
 
 `when` вызова считается по состоянию до команды; `has(...)` в нём разрешает необязательную связь.
+Все выражения ветки — `set`, `creates.set`, `when` и `args` вызовов (`invokes`, `invokesEach`) — считаются по состоянию
+до команды; новые значения записываются в агрегат после вызовов. Так считают и симулятор, и Go.
 Так же — создание по условию: `creates: #{ when: "self.published && stageOpen", aggregate: "Message", … }`
 (события `creates.emits` — только если создан). `@creates` на команде вместе с `@branch` — создаётся в каждой ветке,
 перед собственными `creates` ветки.
@@ -536,6 +538,8 @@ UpdateExtra(extra: Record<unknown>): void;
   `ExtraValid(ctx, revision string, status CaseStatus, extra map[string]any) (ok bool, why string, err error)`.
   Вызывается только целиком в `@guard` (иное — ошибка модели); отказ — ошибкой guard с пояснением `why` (в ответе API — `detail`).
   `err` — сбой самой проверки, не отказ. Нет `Effects.Rules` — ошибка `specrt.ErrRulesMissing`.
+  Ключ настраиваемых полей, занятый полем модели (`storage.tables.<А>.extra`), — отказ команды `InvalidInput`
+  («ключ payout_currency занят полем модели payoutCurrency»), в `given` — ошибка сценария: иначе в базе значение тихо пропало бы.
   Параметр — любое значение модели, в том числе агрегат целиком: `op caseFieldsValid(c: KnoCase, fields: string[])`,
   в порте — `c *KnoCase` (`self` и связанные агрегаты передаются без копии); аргумент — любое выражение CEL:
   `@guard("caseFieldsValid(self, (has(self.a) ? ['a'] : []) + ['b'])", FieldsMissing)`. В фабрике `self` ещё нет.

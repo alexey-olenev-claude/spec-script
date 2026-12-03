@@ -36,13 +36,13 @@
    - [5.1. Поля](#task-fields)
    - [5.2. Статусы](#task-states)
    - [5.3. Что можно в каждом статусе](#task-matrix)
-   - [5.4. Команды](#task-commands): [Finish](#finish) · [Cancel](#cancel)
+   - [5.4. Команды](#task-commands): [Annotate](#annotate) · [Finish](#finish) · [Cancel](#cancel)
    - [5.5. Представления](#task-views): [TasksOfCase](#tasksofcase) · [TaskDues](#taskdues)
 - [6. Заявка](#case) — Заявка: её id получают другие системы.
    - [6.1. Поля](#case-fields)
    - [6.2. Статусы](#case-states)
    - [6.3. Что можно в каждом статусе](#case-matrix)
-   - [6.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [Remark](#remark) · [Close](#close) · [Plan](#plan) · [SetKind](#setkind) · [SetChannels](#setchannels) · [Escalate](#escalate) · [Split](#split) · [Archive](#archive) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [TakeCase](#takecase) · [GiveCase](#givecase)
+   - [6.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [Remark](#remark) · [Close](#close) · [Plan](#plan) · [SetKind](#setkind) · [SetChannels](#setchannels) · [Escalate](#escalate) · [Split](#split) · [Archive](#archive) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [Retitle](#retitle) · [TakeCase](#takecase) · [GiveCase](#givecase)
    - [6.5. Представления](#case-views): [Overdue](#overdue) · [HighPriority](#highpriority) · [ClosedSince](#closedsince) · [CasesOfUnit](#casesofunit)
 - [7. Link](#link) — Связь «повтор»: новая заявка — повтор прежней.
    - [7.1. Поля](#link-fields)
@@ -438,21 +438,33 @@ stateDiagram-v2
   Cancelled --> [*]
 ```
 
+Не меняют статус: [Annotate](#annotate).
+
 <a id="task-matrix"></a>
 
 ### 5.3. Что можно в каждом статусе
 
-| Статус | [Finish](#finish) | [Cancel](#cancel) |
-| --- | --- | --- |
-| New | → Done | → Cancelled |
-| Done | **?** | **?** |
-| Cancelled | **?** | **?** |
+| Статус | [Annotate](#annotate) | [Finish](#finish) | [Cancel](#cancel) |
+| --- | --- | --- | --- |
+| New | ✓ | → Done | → Cancelled |
+| Done | **?** | **?** | **?** |
+| Cancelled | **?** | **?** | **?** |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
 <a id="task-commands"></a>
 
 ### 5.4. Команды
+
+<a id="annotate"></a>
+
+#### Annotate
+
+- **Кто:** система (только из других команд).
+- **Параметры:** *note* (строка).
+- **Когда:** «New» — статус не меняется.
+- **Меняет:** `note` ← *note*.
+- **Примеров нет.**
 
 <a id="finish"></a>
 
@@ -565,10 +577,10 @@ stateDiagram-v2
 
 ### 6.3. Что можно в каждом статусе
 
-| Статус | [AddTask](#addtask) | [Remark](#remark) | [Close](#close) | [Plan](#plan) | [SetKind](#setkind) | [SetChannels](#setchannels) | [Escalate](#escalate) | [Split](#split) | [Archive](#archive) | [SetDeadline](#setdeadline) | [UpdateExtra](#updateextra) | [TakeCase](#takecase) | [GiveCase](#givecase) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Open | ✓ | ✓ | → Closed | ✓ | ✓ | ✓ | ✓ | ✓ | **?** | ✓ | ✓ | ✓ | ✓ |
-| Closed | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | ✓ | **?** | **?** | **?** | **?** |
+| Статус | [AddTask](#addtask) | [Remark](#remark) | [Close](#close) | [Plan](#plan) | [SetKind](#setkind) | [SetChannels](#setchannels) | [Escalate](#escalate) | [Split](#split) | [Archive](#archive) | [SetDeadline](#setdeadline) | [UpdateExtra](#updateextra) | [Retitle](#retitle) | [TakeCase](#takecase) | [GiveCase](#givecase) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Open | ✓ | ✓ | → Closed | ✓ | ✓ | ✓ | ✓ | ✓ | **?** | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Closed | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | ✓ | **?** | **?** | **?** | **?** | **?** |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
@@ -717,7 +729,17 @@ stateDiagram-v2
    1. extraValid(`status`, *extra*) — иначе [ExtraInvalid](#extrainvalid) *(только при вызове: кнопка может показаться, а команда — отказать)*
 - **Меняет:** `настраиваемые поля` ← merge(`настраиваемые поля`, *extra*).
 - **Примеры:** [Настраиваемые поля — слияние, null удаляет ключ](scenarios.md#sc-extra-update)
-- **Отказы:** [Профиль полей не выполнен — отказ (заглушка внешнего правила)](scenarios.md#sc-extra-invalid) (ExtraInvalid)
+- **Отказы:** [Профиль полей не выполнен — отказ (заглушка внешнего правила)](scenarios.md#sc-extra-invalid) (ExtraInvalid) · [Настраиваемое поле с ключом, занятым полем модели, — отказ](scenarios.md#sc-l56-extra-reserved) (InvalidInput)
+
+<a id="retitle"></a>
+
+#### Retitle
+
+- **Кто:** Clerk.
+- **Параметры:** *title* (строка).
+- **Когда:** «Open» — статус не меняется.
+- **Меняет:** `название` ← *title*; для каждого из `tasks`, где `task.status` = «New»: [Annotate](#annotate).
+- **Примеры:** [Новое название — в заявку, прежнее — в заметки подзадач (всё по состоянию до команды)](scenarios.md#sc-l57-retitle)
 
 <a id="takecase"></a>
 

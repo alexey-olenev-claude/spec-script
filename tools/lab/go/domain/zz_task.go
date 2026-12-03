@@ -31,6 +31,71 @@ func SampleTask(status TaskStatus) *Task {
 	return x
 }
 
+type AnnotateInput struct {
+	Note string `json:"note"`
+}
+
+// Annotate: New → статус не меняется. Внутренняя команда.
+func (s *Service) Annotate(ctx context.Context, actor Actor, id string, in AnnotateInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
+		x, err := st.Tasks().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.annotate(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Annotate", "Task", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.refused(ctx, actor, "Annotate", "Task", id, err)
+	}
+	return res, err
+}
+
+func (s *Service) annotate(ctx context.Context, st Store, actor Actor, x *Task, in AnnotateInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor.Role, RoleSystem) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case TaskStatusNew:
+	default:
+		return nil, specrt.ErrNotDecided
+	}
+
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	var setNote string = in.Note // note = input.note
+	x.Note = setNote
+
+	if err := checkTask(x); err != nil {
+		return nil, err
+	}
+	if err := st.Tasks().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 type FinishInput struct {
 }
 

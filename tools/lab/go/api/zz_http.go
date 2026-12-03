@@ -103,6 +103,7 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	POST /cases/{id}/archive
 //	POST /cases/{id}/set-deadline
 //	POST /cases/{id}/update-extra
+//	POST /cases/{id}/retitle
 //	POST /cases/{id}/take
 //	POST /cases/{id}/give
 //	POST /regions
@@ -164,6 +165,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("POST /cases/{id}/archive", cmdArchive(svc, c))
 	mux.HandleFunc("POST /cases/{id}/set-deadline", cmdSetDeadline(svc, c))
 	mux.HandleFunc("POST /cases/{id}/update-extra", cmdUpdateExtra(svc, c))
+	mux.HandleFunc("POST /cases/{id}/retitle", cmdRetitle(svc, c))
 	mux.HandleFunc("POST /cases/{id}/take", cmdTakeCase(svc, c))
 	mux.HandleFunc("POST /cases/{id}/give", cmdGiveCase(svc, c))
 	mux.HandleFunc("POST /regions", cmdCreateRegion(svc, c))
@@ -1695,6 +1697,44 @@ func cmdUpdateExtra(svc *domain.Service, c config) http.HandlerFunc {
 		}
 		id := r.PathValue("id")
 		_, err = svc.UpdateExtra(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetCase(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeCase(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// cmdRetitle: POST /cases/{id}/retitle -> Retitle.
+func cmdRetitle(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req RetitleRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		_, err = svc.Retitle(r.Context(), actor, id, in, opts...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return

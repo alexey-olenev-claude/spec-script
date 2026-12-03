@@ -393,6 +393,11 @@ func (s *Service) updateExtra(ctx context.Context, st Store, actor Actor, x *Pet
 	if !specrt.OneOf(actor.Role, RoleReceptionist, RoleVet) {
 		return nil, specrt.ErrActorNotAllowed
 	}
+	for _, k := range PetExtraKeys {
+		if _, ok := in.Extra[k]; ok {
+			return nil, specrt.ErrInvalidInput.With("extra: ключ «" + k + "» занят полем модели (storage.tables.Pet.extra)")
+		}
+	}
 	switch x.Status {
 	case PetStatusAlive:
 	case PetStatusDeceased:
@@ -479,8 +484,6 @@ func (s *Service) markDeceased(ctx context.Context, st Store, actor Actor, x *Pe
 		}
 		eachIDs := specrt.Map(eachList, func(e Appointment) string { return e.ID })
 		var setDiedOn string = specrt.DateOf(now, TimeZone) // diedOn = date(now)
-		x.DiedOn = specrt.Ptr(setDiedOn)
-		x.Status = PetStatusDeceased
 		for _, rid := range eachIDs {
 			item, err := st.Appointments().Get(ctx, rid)
 			if err != nil {
@@ -496,6 +499,8 @@ func (s *Service) markDeceased(ctx context.Context, st Store, actor Actor, x *Pe
 			}
 			out.Add(sub)
 		}
+		x.DiedOn = specrt.Ptr(setDiedOn)
+		x.Status = PetStatusDeceased
 		out.Events = append(out.Events, specrt.Event{Name: "PetDied", Aggregate: "Pet", ID: x.ID, Data: PetDied{PetID: x.ID, OwnerID: x.OwnerID}})
 	}
 

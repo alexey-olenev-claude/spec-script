@@ -287,6 +287,12 @@ interface CaseCommands {
   @effect("extra", "merge(self.extra, input.extra)")
   UpdateExtra(extra: Record<unknown>): void;
 
+  // L-57: set и аргумент вызова — по состоянию до команды: подзадачи получают прежнее название
+  @by(Actor.Clerk)
+  @from(CaseStatus.Open)
+  @branch(#{ emits: #[], set: #{ title: "input.title" }, invokesEach: #{ command: "tasks.Annotate", when: "item.status == 'New'", args: #{ note: "'было: ' + self.title" } } })
+  Retitle(title: string): void;
+
   @by(Actor.Clerk)
   @from(CaseStatus.Open)
   @keepStatus
@@ -302,6 +308,14 @@ interface CaseCommands {
 
 @commands(Task)
 interface TaskCommands {
+  // L-57: вызывает Case.Retitle — заметка из прежнего названия заявки
+  @by(Actor.System)
+  @internalCommand
+  @from(TaskStatus.New)
+  @keepStatus
+  @effect("note", "input.note")
+  Annotate(note: string): void;
+
   @by(Actor.Clerk)
   @from(TaskStatus.New)
   @guard("kase.status == 'Open'", CaseNotOpen)

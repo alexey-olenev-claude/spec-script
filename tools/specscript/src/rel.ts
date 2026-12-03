@@ -46,6 +46,17 @@ export const keyOf = (t: Table): KeySpec => t.id ?? DEFAULT_KEY;
 //              (@participant), агрегат со строковым суррогатным ключом, редактируемый справочник. Не агрегаты с UUID:
 //              их заготовка попала бы в представления;
 //   targets  — у кого есть заготовка (stub<A>, Ensure<A>): цели refs и ensure.
+// Ключи набора значений, занятые полями модели (storage.tables.<А>.extra, колонка — поле Record<unknown>): такой ключ
+// в настраиваемых полях при чтении из базы ушёл бы в поле модели — значение тихо пропало бы. Агрегат -> { поле набора, ключ -> поле }
+export function extraReserved(rel: Rel): Record<string, { field: string; keys: Record<string, string> }> {
+  const out: Record<string, { field: string; keys: Record<string, string> }> = {};
+  for (const t of rel.tables) if (t.jsonKeys) {
+    const store = t.columns.find(c => c.name === t.jsonKeys!.column);
+    if (store?.path.length) out[t.aggregate] = { field: store.path[0], keys: Object.fromEntries(t.jsonKeys.keys.map(k => [k.name, k.path.join('.')])) };
+  }
+  return out;
+}
+
 export function stubPlan(ir: any, rel: Rel) {
   const root = (a: string) => rel.tables.find(t => t.role === 'root' && t.aggregate === a);
   const stubbable = (a: string) => { const t = root(a); return !!t && (!!keyOf(t).surrogate || !!ir.aggregates[a].dictionary); };

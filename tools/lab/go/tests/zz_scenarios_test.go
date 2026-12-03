@@ -1708,3 +1708,59 @@ func TestScenario_l55_fields_missing(t *testing.T) {
 	h.journaled("SetChannels", "FieldsMissing", "", "Clerk")
 	h.isErr(err, domain.ErrFieldsMissing)
 }
+
+// Новое название — в заявку, прежнее — в заметки подзадач (всё по состоянию до команды)
+func TestScenario_l57_retitle(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","title":"Старое"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	task := domain.SampleTask(domain.TaskStatusNew)
+	h.patch(task, `{"id":"1","caseId":"00000000-0000-7000-8000-000000000001","note":"x"}`)
+	h.st.PutTask(task)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1, "Task": 1})
+	var in domain.RetitleInput
+	h.patch(&in, `{"title":"Новое"}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/retitle", `{"title":"Новое"}`, func() error {
+		_, err := h.svc.Retitle(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("Retitle", allowed, err, false)
+	h.journaled("Retitle", "ok", "", "Clerk")
+	h.ok(err)
+	h.expect(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","title":"Новое"}`)
+	h.view(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","title":"Новое"}`)
+	h.expect(h.st.Task("1"), `{"id":"1","note":"было: Старое"}`)
+	h.view(h.st.Task("1"), `{"id":"1","note":"было: Старое"}`)
+	h.events()
+}
+
+// Настраиваемое поле с ключом, занятым полем модели, — отказ
+func TestScenario_l56_extra_reserved(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1})
+	var in domain.UpdateExtraInput
+	h.patch(&in, `{"extra":{"closed_at":"2026-11-01T00:00:00Z"}}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/update-extra", `{"extra":{"closed_at":"2026-11-01T00:00:00Z"}}`, func() error {
+		_, err := h.svc.UpdateExtra(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("UpdateExtra", allowed, err, false)
+	h.isErr(err, specrt.ErrInvalidInput)
+}

@@ -271,6 +271,8 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
     function compare(op: string, l: any, r: any): Out {
       const a = l.op === 'value' && typeof l.args === 'string' ? null : go(l);
       const b = r.op === 'value' && typeof r.args === 'string' ? null : go(r);
+      // необязательное значение — и рядом с литералом: без has() Go сравнил бы указатель со строкой
+      if (a?.type.k === 'ptr' || b?.type.k === 'ptr') fail(`сравнение необязательного значения: сначала has()`);
       if (a && !b) return { code: `${wrap(a)} ${op} ${literalAs(r, a.type)}`, type: BOOL, binary: true };
       if (!a && b) return { code: `${literalAs(l, b.type)} ${op} ${wrap(b)}`, type: BOOL, binary: true };
       const x = a ?? go(l), y = b ?? go(r);

@@ -250,3 +250,11 @@ test('внешнее правило: аргументы в скобках и с�
   assert.deepEqual(ruleCall(ir, "!f(self, [] + (has(self.a) ? ['a'] : []))")?.args, ['self', "[] + (has(self.a) ? ['a'] : [])"]);
   assert.deepEqual(ruleCall(ir, "f(self, ['a, b)'])")?.args, ['self', "['a, b)']"]);   // запятая и скобка в строке
 });
+
+test('== необязательного поля с литералом — сначала has() (L-58)', () => {
+  const ir: any = { aggregates: { M: { fields: { id: { type: 'string' }, mediaType: { type: 'string', optional: true } }, stateField: 'status' } }, enums: {}, types: {} };
+  const cg = createCelGo(ir, pascal);
+  const sc: Scope = { self: { go: 'x', type: { k: 'model', name: 'M' } } };
+  assert.throws(() => cg.translate("self.mediaType == 'application/pdf'", sc), /сначала has\(\)/);
+  assert.match(cg.translate("has(self.mediaType) && self.mediaType == 'application/pdf'", sc).code, /\(\*x\.MediaType\) == "application\/pdf"/);
+});

@@ -1,7 +1,7 @@
 // Проверка модели и сценариев + матрица «состояние × команда».
 // Запуск: node src/check.ts [scenarios.yaml] [model.ir.json]
 
-import { loadProfile, buildRel, stubPlan } from './rel.ts';
+import { loadProfile, buildRel, stubPlan, extraReserved } from './rel.ts';
 import { readdirSync } from 'node:fs';
 import {
   loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, createsOf, intRange, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
@@ -34,6 +34,13 @@ const numbered = (type: string, state: Dict) => {
 };
 const KINDS = idKinds(ir);
 // цели заготовок Postgres-тестов — то же правило, что у стенда (rel.ts: stubPlan)
+// ключи настраиваемых полей, занятые полями модели (только с Postgres: в памяти ключи не делятся)
+const EXTRA_RESERVED = loadProfile().storage?.kind === 'postgres' ? extraReserved(buildRel(ir, loadProfile())) : {};
+const reservedIn = (agg: string, v: unknown): string[] => {
+  const r = EXTRA_RESERVED[agg];
+  return r && v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).filter(k => k in r.keys) : [];
+};
+const reservedText = (agg: string, k: string) => `ключ «${k}» занят полем модели ${EXTRA_RESERVED[agg].keys[k]} (storage.tables.${agg}.extra)`;
 const STUB_TARGETS = loadProfile().storage?.kind === 'postgres' ? stubPlan(ir, buildRel(ir, loadProfile())).targets : new Set<string>();   // вид id агрегата: строка, число из базы (storage.keys: bigint), UUID (@externalId)
 let errors = 0;
 const earlyRemarks: string[] = [];   // замечания, найденные при прогоне сценариев
@@ -157,6 +164,9 @@ function buildWorld(sc: Scenario): World | null {
     for (const [k, v] of Object.entries(data)) {
       const f = agg.fields[k];
       if (!f) { fail(sc.id, `given: у ${type} нет поля «${k}»`); ok = false; }
+      else if (f.type === 'json' && reservedIn(type, v).length) {
+        fail(sc.id, `given: ${type}.${k}: ${reservedIn(type, v).map(x => reservedText(type, x)).join('; ')} — в базе значение пропадёт: задайте поле модели`); ok = false;
+      }
       else if (f.type === 'enum' && k !== agg.stateField && v !== null && !f.values!.includes(v as string)) {
         fail(sc.id, `given: ${type}.${k} = «${v}» — не значение ${(f as any).enum} (${f.values!.join(', ')})`); ok = false;
       }
@@ -294,6 +304,8 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
   const factory = !!cmd.factory;
   // неуказанный параметр — нулевое значение по типу, как в Go (необязательный — отсутствует)
   args = normalized((cmd as any).params, args);
+  // настраиваемые поля: ключ, занятый полем модели, — отказ (в базе значение пропало бы)
+  for (const [p, pd] of Object.entries<any>((cmd as any).params ?? {})) if (pd.type === 'json' && reservedIn(type, args[p]).length) return { error: 'InvalidInput' };
   // целые int32, int16 — в своём диапазоне (как в Go: InvalidInput)
   for (const [p, pd] of Object.entries<any>((cmd as any).params ?? {})) {
     const r = pd.type === 'int' ? intRange(pd.bits) : undefined, v = args[p];
@@ -697,6 +709,8 @@ function checkScenario(sc: any, file: any) {
     const p = (cmd as any).params?.[k];
     if (!p) fail(sc.id, `у ${sc.when.command} нет параметра «${k}»`);
     else if (p.type === 'enum' && !p.values.includes(v)) fail(sc.id, `${sc.when.command}.${k} = «${v}» — не значение ${p.enum} (${p.values.join(', ')})`);
+    else if (p.type === 'json' && reservedIn(type, v).length && (!('error' in sc.then) || sc.then.error !== 'InvalidInput'))
+      fail(sc.id, `${sc.when.command}.${k}: ${reservedIn(type, v).map(x => reservedText(type, x)).join('; ')} — команда откажет InvalidInput: задайте поле модели`);
     else if (p.type === 'list' && p.of?.type === 'enum' && Array.isArray(v))
       for (const x of v) if (!p.of.values.includes(x)) fail(sc.id, `${sc.when.command}.${k}: «${x}» — не значение ${p.of.enum} (${p.of.values.join(', ')})`);
   }

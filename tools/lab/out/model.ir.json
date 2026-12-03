@@ -531,6 +531,24 @@
       },
       "invariants": [],
       "commands": {
+        "Annotate": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "New"
+          ],
+          "keepStatus": true,
+          "internal": true,
+          "set": {
+            "note": "input.note"
+          },
+          "params": {
+            "note": {
+              "type": "string"
+            }
+          }
+        },
         "Finish": {
           "actors": [
             "Clerk"
@@ -1235,6 +1253,35 @@
               "type": "json"
             }
           }
+        },
+        "Retitle": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "params": {
+            "title": {
+              "type": "string"
+            }
+          },
+          "branches": [
+            {
+              "emits": [],
+              "set": {
+                "title": "input.title"
+              },
+              "invokesEach": {
+                "relation": "tasks",
+                "command": "Annotate",
+                "args": {
+                  "note": "'было: ' + self.title"
+                },
+                "when": "item.status == 'New'"
+              }
+            }
+          ]
         },
         "TakeCase": {
           "actors": [

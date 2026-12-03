@@ -800,3 +800,28 @@ scenarios:
       SetChannels: { outChannels: [Sms] }
       by: Clerk
     then: { error: FieldsMissing }
+
+  - id: l57/retitle
+    section: main
+    title: Новое название — в заявку, прежнее — в заметки подзадач (всё по состоянию до команды)
+    given:
+      Case: { id: case_1, status: Open, title: Старое }
+      Task: { id: task_1, status: New, caseId: case_1, note: x }
+    when:
+      Retitle: { title: Новое }
+      by: Clerk
+      on: case_1
+    then:
+      Case: { id: case_1, title: Новое }
+      Task: { id: task_1, note: "было: Старое" }
+      events: []
+
+  - id: l56/extra-reserved
+    section: main
+    title: Настраиваемое поле с ключом, занятым полем модели, — отказ
+    given:
+      Case: { status: Open }
+    when:
+      UpdateExtra: { extra: { closed_at: 2026-11-01T00:00:00Z } }
+      by: Clerk
+    then: { error: InvalidInput }

@@ -643,6 +643,20 @@ func (r UpdateExtraRequest) input() (in domain.UpdateExtraInput, err error) {
 	return in, nil
 }
 
+// RetitleRequest — тело POST /cases/{id}/retitle.
+type RetitleRequest struct {
+	Title *string `json:"title"`
+}
+
+func (r RetitleRequest) input() (in domain.RetitleInput, err error) {
+	title, err := specrt.Required("title", r.Title)
+	if err != nil {
+		return in, err
+	}
+	in.Title = title
+	return in, nil
+}
+
 // TakeCaseRequest — тело POST /cases/{id}/take.
 type TakeCaseRequest struct {
 }

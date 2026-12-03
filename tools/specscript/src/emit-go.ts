@@ -7,7 +7,7 @@ import { MOD, ir, DRY, HEADER, RT, ALLOWED, ROUTES, NOTIFY, JOURNAL, NUMBERS, US
 import { branchesOf, createsOf, eachesOf, intRange, type Dict } from './lib.ts';
 import { pascal, goName, calScope, usesCalendar, relsOf, relOrMany, relScope, readScope, mentions, allOf, type Scope, ruleCall } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
-import { RUNTIME, goPath, projectOf, buildRel, loadProfile } from './rel.ts';
+import { RUNTIME, goPath, projectOf, buildRel, loadProfile, extraReserved } from './rel.ts';
 import { allowedPlan, SYSTEM } from './http.ts';
 import { writeTemplates } from './templates.ts';
 import { writeFileSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
@@ -15,6 +15,9 @@ import { execFileSync } from 'node:child_process';
 import { emitNotify } from './emit-go-notify.ts';
 import { emitMemstore } from './emit-go-memstore.ts';
 import { emitTests } from './emit-go-tests.ts';
+
+// ключи настраиваемых полей, занятые полями модели (Postgres: storage.tables.<А>.extra)
+const EXTRA_RES = loadProfile().storage?.kind === 'postgres' ? extraReserved(buildRel(ir, loadProfile())) : {};
 
 // параметр внешнего правила: агрегат — указателем (self и связанные в Go — указатели), остальное — по типу поля
 export const ruleParamGo = (pd: any) => (pd.type === 'model' && ir.aggregates[pd.model] ? `*${goType(pd)}` : goType(pd));
@@ -304,6 +307,10 @@ for (const [name, a] of aggs) {
     s += `\tif !${RT}.OneOf(actor.Role, ${c.actors.map((x: string) => `Role${x}`).join(', ')}) {\n\t\treturn nil, ${RT}.ErrActorNotAllowed\n\t}\n`;
 
     s += normalizeParams(c.params, '\t');
+    // настраиваемые поля: ключ, занятый полем модели (storage.tables.<А>.extra), — отказ, а не тихая потеря в базе
+    if (EXTRA_RES[name]) for (const [pn, pd] of params) if (pd.type === 'json')
+      s += `\tfor _, k := range ${name}ExtraKeys {\n\t\tif _, ok := in.${pascal(pn)}[k]; ok {\n` +
+        `\t\t\treturn nil, ${RT}.ErrInvalidInput.With("${pn}: ключ «" + k + "» занят полем модели (storage.tables.${name}.extra)")\n\t\t}\n\t}\n`;
     // целые int32, int16 — в своём диапазоне (параметр — ввод: InvalidInput)
     for (const [pn, pd] of params) {
       const r = pd.type === 'int' ? intRange(pd.bits) : undefined;
@@ -483,10 +490,6 @@ for (const [name, a] of aggs) {
         // у команды есть ветка с creates — порт принимает созданного: здесь его нет
         o += `${indent}if err := s.fx.${name}.${cn}(x, ${branchesOf(c).some((bb: any) => createsOf(bb).length) ? 'nil, ' : ''}in); err != nil {\n${indent}\treturn nil, err\n${indent}}\n`;
       }
-      if (!F) {
-        for (const [f] of sets) o += `${indent}x.${pascal(f)} = ${a.fields[f].optional && !ptrSet.has(f) ? `${RT}.Ptr(set${pascal(f)})` : `set${pascal(f)}`}\n`;
-        if (b.to) o += `${indent}x.${S} = ${enumConst(enumName, b.to)}\n`;
-      }
       // вызовы команд связанных агрегатов (по полю или @ref-параметру) — по порядку, в той же транзакции
       const many = (b.invokes ?? []).length > 1;
       for (const inv of b.invokes ?? []) {
@@ -518,6 +521,11 @@ for (const [name, a] of aggs) {
             `${indent}\t}\n` +
             `${indent}\tout.Add(sub)\n` +
             `${indent}}\n`;
+      }
+      // set и статус — в агрегат после вызовов: их аргументы и условия считаются по состоянию до команды (как в check)
+      if (!F) {
+        for (const [f] of sets) o += `${indent}x.${pascal(f)} = ${a.fields[f].optional && !ptrSet.has(f) ? `${RT}.Ptr(set${pascal(f)})` : `set${pascal(f)}`}\n`;
+        if (b.to) o += `${indent}x.${S} = ${enumConst(enumName, b.to)}\n`;
       }
       // порядок событий (и уведомлений по ним): вызванных команд (invokes, invokesEach), самого агрегата, созданного
       for (const e of b.emits ?? []) o += `${indent}out.Events = append(out.Events, ${eventLit(e, name, c, 'x')})\n`;

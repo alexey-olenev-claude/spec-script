@@ -657,8 +657,11 @@ stateDiagram-v2
 - **Кто:** Clerk.
 - **Параметры:** *outChannels* (список: [OutChannel](#outchannel)).
 - **Когда:** «Open» — статус не меняется.
+- **Проверки:**
+   1. fieldsFilled(self, (если `unitId` указан, то {«unitId»}, иначе пусто) + {«title»}) — иначе [FieldsMissing](#fieldsmissing) *(только при вызове: кнопка может показаться, а команда — отказать)*
 - **Меняет:** `каналы ответа` ← *outChannels*.
 - **Примеры:** [Каналы ответа — список значений, по порядку](scenarios.md#sc-l48-channels)
+- **Отказы:** [Внешнее правило по всей заявке не выполнено — отказ](scenarios.md#sc-l55-fields-missing) (FieldsMissing)
 
 <a id="escalate"></a>
 
@@ -1253,6 +1256,7 @@ stateDiagram-v2
 | <a id="tooearlytoarchive"></a>TooEarlyToArchive | `TooEarlyToArchive` | *пример:* [Раньше 30 дней после закрытия — в архив нельзя](scenarios.md#sc-l47-too-early) | [Archive](#archive) |
 | <a id="linkexists"></a>LinkExists | `LinkExists` |  |  |
 | <a id="extrainvalid"></a>ExtraInvalid | `ExtraInvalid` | Настраиваемые поля не соответствуют профилю своей версии. | [UpdateExtra](#updateextra) |
+| <a id="fieldsmissing"></a>FieldsMissing | `FieldsMissing` | *пример:* [Внешнее правило по всей заявке не выполнено — отказ](scenarios.md#sc-l55-fields-missing) | [SetChannels](#setchannels) |
 | <a id="dictionaryperiodinvalid"></a>DictionaryPeriodInvalid | `DictionaryPeriodInvalid` | У значения справочника «действует по» раньше, чем «действует с». | [CreateCaseType](#createcasetype), [UpdateCaseType](#updatecasetype), [UpdateDictCaseKind](#updatedictcasekind), [UpdateDictChannel](#updatedictchannel) |
 | <a id="dictionarycodeinvalid"></a>DictionaryCodeInvalid | `DictionaryCodeInvalid` | Код значения справочника не подходит под формат. | [CreateCaseType](#createcasetype) |
 

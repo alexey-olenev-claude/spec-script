@@ -600,5 +600,26 @@ export function ruleCall(ir: any, expr: string): { name: string; args: string[];
   const negated = n.op === '!_';
   if (negated) n = n.args;
   if (n.op !== 'call' || !ir.rules[n.args[0]]) return;
-  return { name: n.args[0], args: n.args[1].map((a: any) => expr.slice(a.start, a.end)), negated };
+  // аргументы — текстом между скобками вызова: позиция узла не включает скобки подвыражения ((…) + […])
+  const args = callArgs(expr, n.args[0]);
+  return { name: n.args[0], args: args?.length === n.args[1].length ? args : n.args[1].map((a: any) => expr.slice(a.start, a.end)), negated };
+}
+
+// аргументы вызова name(…) — по запятым верхнего уровня (вне строк, скобок и списков)
+function callArgs(expr: string, name: string): string[] | undefined {
+  const m = new RegExp(`(?<![\\w.])${name}\\s*\\(`).exec(expr);
+  if (!m) return;
+  const out: string[] = [];
+  let depth = 0, cur = '', quote = '';
+  for (let k = m.index + m[0].length; k < expr.length; k++) {
+    const ch = expr[k];
+    if (quote) { cur += ch; if (ch === '\\') cur += expr[++k] ?? ''; else if (ch === quote) quote = ''; continue; }
+    if (ch === '"' || ch === "'") { quote = ch; cur += ch; continue; }
+    if ('([{'.includes(ch)) depth++;
+    else if (')]}'.includes(ch)) {
+      if (!depth) { if (cur.trim() || out.length) out.push(cur.trim()); return out; }
+      depth--;
+    } else if (ch === ',' && !depth) { out.push(cur.trim()); cur = ''; continue; }
+    cur += ch;
+  }
 }

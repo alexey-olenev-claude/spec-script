@@ -639,6 +639,20 @@ func (s *Service) setChannels(ctx context.Context, st Store, actor Actor, x *Cas
 		return nil, specrt.ErrNotDecided
 	}
 
+	// fieldsFilled(self, (has(self.unitId) ? ['unitId'] : []) + ['title'])
+	if s.fx.Rules == nil {
+		return nil, specrt.ErrRulesMissing
+	}
+	if ok, why, err := s.fx.Rules.FieldsFilled(ctx, x, specrt.Concat(func() []string {
+		if x.UnitID != nil {
+			return []string{"unitId"}
+		}
+		return []string{}
+	}(), []string{"title"})); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, ErrFieldsMissing.With(why)
+	}
 	out := &specrt.Outcome{}
 	var created []func() error
 
@@ -1219,6 +1233,7 @@ func (s *Service) ReadCase(ctx context.Context, actor Actor, id string) (*Case, 
 // Проверки ввода (input.*) — только при вызове. Так же — проверки состояния с параметрами (команда из списка может отказать):
 //
 //	SetKind: target.level >= kindRow.level (KindLevelDown)
+//	SetChannels: fieldsFilled(self, (has(self.unitId) ? ['unitId'] : []) + ['title']) (FieldsMissing)
 //	UpdateExtra: extraValid(self.status, input.extra) (ExtraInvalid)
 func (s *Service) AllowedCase(ctx context.Context, actor Actor, xs ...*Case) ([][]string, error) {
 	res := make([][]string, len(xs))

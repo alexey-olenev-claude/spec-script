@@ -1684,3 +1684,27 @@ func TestScenario_l54_level_range(t *testing.T) {
 	h.allowedAgrees("UpdateDictCaseKind", allowed, err, false)
 	h.isErr(err, specrt.ErrInvalidInput)
 }
+
+// Внешнее правило по всей заявке не выполнено — отказ
+func TestScenario_l55_fields_missing(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{"fieldsFilled": false})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1})
+	var in domain.SetChannelsInput
+	h.patch(&in, `{"outChannels":["Sms"]}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/set-channels", `{"outChannels":["Sms"]}`, func() error {
+		_, err := h.svc.SetChannels(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("SetChannels", allowed, err, false)
+	h.journaled("SetChannels", "FieldsMissing", "", "Clerk")
+	h.isErr(err, domain.ErrFieldsMissing)
+}

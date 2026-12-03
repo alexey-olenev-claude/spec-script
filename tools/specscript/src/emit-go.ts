@@ -16,6 +16,9 @@ import { emitNotify } from './emit-go-notify.ts';
 import { emitMemstore } from './emit-go-memstore.ts';
 import { emitTests } from './emit-go-tests.ts';
 
+// параметр внешнего правила: агрегат — указателем (self и связанные в Go — указатели), остальное — по типу поля
+export const ruleParamGo = (pd: any) => (pd.type === 'model' && ir.aggregates[pd.model] ? `*${goType(pd)}` : goType(pd));
+
 // ---------- zz_types.go ----------
 {
   let s = `package domain\n\n`;
@@ -144,7 +147,7 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
   if (RULES.length) s += `// Rules — внешние правила модели (@externalRule): реализует impl/. Результат: выполнено ли и, если нет, почему\n` +
     `// (пояснение уходит в ответ с ошибкой). error — сбой самой проверки (нет связи и т. п.), а не отказ.\n` +
     `type Rules interface {\n` +
-    RULES.map(([rn, r]) => `\t${pascal(rn)}(ctx context.Context${Object.entries<any>(r.params).map(([pn, pd]) => `, ${goName(pn)} ${goType(pd)}`).join('')}) (ok bool, why string, err error)`).join('\n') + `\n` +
+    RULES.map(([rn, r]) => `\t${pascal(rn)}(ctx context.Context${Object.entries<any>(r.params).map(([pn, pd]) => `, ${goName(pn)} ${ruleParamGo(pd)}`).join('')}) (ok bool, why string, err error)`).join('\n') + `\n` +
       `}\n\n`;
   s += `type Effects struct {\n${fxAggs.map(n => `\t${n} ${n}Effects`).join('\n')}${RULES.length ? '\n\tRules Rules // внешние правила (@externalRule)' : ''}\n}\n\n`;
   if (RULES.length) s += `// SetRules — внешние правила (тесты из сценариев: заглушка given.rules).\nfunc (s *Service) SetRules(r Rules) { s.fx.Rules = r }\n\n`;

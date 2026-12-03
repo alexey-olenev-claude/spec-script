@@ -111,6 +111,11 @@ model Unit {
 @externalRule
 op extraValid(status: CaseStatus, extra: Record<unknown>): boolean;
 
+/** L-55: обязательные по профилю поля заполнены — правилу нужна вся заявка и список полей. */
+@externalRule
+op fieldsFilled(c: Case, fields: string[]): boolean;
+@error model FieldsMissing {}
+
 enum StaffStatus { Active }
 enum BoardStatus { Open }
 
@@ -239,6 +244,7 @@ interface CaseCommands {
   @by(Actor.Clerk)
   @from(CaseStatus.Open)
   @keepStatus
+  @guard("fieldsFilled(self, (has(self.unitId) ? ['unitId'] : []) + ['title'])", FieldsMissing)   // L-55: агрегат и список в скобках
   @effect("outChannels", "input.outChannels")
   SetChannels(outChannels: OutChannel[]): void;
 

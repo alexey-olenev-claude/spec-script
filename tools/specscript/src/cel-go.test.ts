@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createCelGo, pascal, relScope, guaranteedHas, eventScope, notifyRules, withInputs, type Scope } from './cel-go.ts';
+import { createCelGo, pascal, relScope, guaranteedHas, eventScope, notifyRules, withInputs, ruleCall, type Scope } from './cel-go.ts';
 
 const ir = {
   aggregates: { A: { fields: { due: { type: 'plainDate', optional: true }, last: { type: 'plainDate', optional: true }, n: { type: 'int' } }, derived: {} } },
@@ -242,4 +242,11 @@ test('связь как поле значения: элемент @hasMany и с
   assert.deepEqual(g.takeNeeds(), []);
   assert.throws(() => g.translate('tasks.exists(t, actor.id in t.unit.headIds)', sc), /только под has\(….unitId\)/);
   assert.throws(() => g.translate('size(self.tasks)', { self: sc.self }), /в @derived и @invariant связи недоступны/);
+});
+
+test('внешнее правило: аргументы в скобках и списки — текстом вызова (L-55)', () => {
+  const ir = { rules: { f: { params: { c: {}, xs: {} } } } };
+  assert.deepEqual(ruleCall(ir, "f(self, (has(self.a) ? ['a'] : []) + ['b'])")?.args, ['self', "(has(self.a) ? ['a'] : []) + ['b']"]);
+  assert.deepEqual(ruleCall(ir, "!f(self, [] + (has(self.a) ? ['a'] : []))")?.args, ['self', "[] + (has(self.a) ? ['a'] : [])"]);
+  assert.deepEqual(ruleCall(ir, "f(self, ['a, b)'])")?.args, ['self', "['a, b)']"]);   // запятая и скобка в строке
 });

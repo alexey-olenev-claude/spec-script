@@ -1063,6 +1063,12 @@
             "Open"
           ],
           "keepStatus": true,
+          "guards": [
+            {
+              "expr": "fieldsFilled(self, (has(self.unitId) ? ['unitId'] : []) + ['title'])",
+              "error": "FieldsMissing"
+            }
+          ],
           "set": {
             "outChannels": "input.outChannels"
           },
@@ -2048,6 +2054,7 @@
     "TooEarlyToArchive",
     "LinkExists",
     "ExtraInvalid",
+    "FieldsMissing",
     "DictionaryPeriodInvalid",
     "DictionaryCodeInvalid"
   ],
@@ -2065,6 +2072,20 @@
         },
         "extra": {
           "type": "json"
+        }
+      }
+    },
+    "fieldsFilled": {
+      "params": {
+        "c": {
+          "type": "model",
+          "model": "Case"
+        },
+        "fields": {
+          "type": "list",
+          "of": {
+            "type": "string"
+          }
         }
       }
     }
@@ -2099,6 +2120,7 @@
     "DictChannel": "Каналы связи с заявителем.",
     "TaskDue": "Подзадача заявки.",
     "rule.extraValid": "Значения настраиваемых полей соответствуют профилю: поля, виды, обязательность на этом этапе.",
+    "rule.fieldsFilled": "L-55: обязательные по профилю поля заполнены — правилу нужна вся заявка и список полей.",
     "DictionaryPeriodInvalid": "У значения справочника «действует по» раньше, чем «действует с».",
     "DictionaryCodeInvalid": "Код значения справочника не подходит под формат.",
     "CaseType.CreateCaseType": "Добавить значение справочника: код задаётся один раз и не меняется.",

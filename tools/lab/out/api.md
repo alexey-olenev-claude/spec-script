@@ -458,7 +458,7 @@
 - **Тело:** [SetChannelsRequest](#s-setchannelsrequest) (можно пустое).
 - **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`.
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [FieldsMissing](model.md#fieldsmissing) `FieldsMissing`.
 
 <a id="op-escalate"></a>
 

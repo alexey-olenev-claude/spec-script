@@ -536,6 +536,9 @@ UpdateExtra(extra: Record<unknown>): void;
   `ExtraValid(ctx, revision string, status CaseStatus, extra map[string]any) (ok bool, why string, err error)`.
   Вызывается только целиком в `@guard` (иное — ошибка модели); отказ — ошибкой guard с пояснением `why` (в ответе API — `detail`).
   `err` — сбой самой проверки, не отказ. Нет `Effects.Rules` — ошибка `specrt.ErrRulesMissing`.
+  Параметр — любое значение модели, в том числе агрегат целиком: `op caseFieldsValid(c: KnoCase, fields: string[])`,
+  в порте — `c *KnoCase` (`self` и связанные агрегаты передаются без копии); аргумент — любое выражение CEL:
+  `@guard("caseFieldsValid(self, (has(self.a) ? ['a'] : []) + ['b'])", FieldsMissing)`. В фабрике `self` ещё нет.
 - **В сценарии** правило — заглушка: `given: { rules: { extraValid: false } }`, по умолчанию выполнено. Так же в Go-тестах
   из сценариев (`Service.SetRules`); реализацию проверяют тесты `impl/`.
 - Доступность команды (`allowed`) правило не учитывает: отказ — при выполнении.

@@ -192,6 +192,7 @@ type CaseEffects interface {
 // (пояснение уходит в ответ с ошибкой). error — сбой самой проверки (нет связи и т. п.), а не отказ.
 type Rules interface {
 	ExtraValid(ctx context.Context, status CaseStatus, extra map[string]any) (ok bool, why string, err error)
+	FieldsFilled(ctx context.Context, c *Case, fields []string) (ok bool, why string, err error)
 }
 
 type Effects struct {

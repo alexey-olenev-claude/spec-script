@@ -76,6 +76,10 @@ func (r testRules) ExtraValid(context.Context, domain.CaseStatus, map[string]any
 	return r.ok("extraValid")
 }
 
+func (r testRules) FieldsFilled(context.Context, *domain.Case, []string) (bool, string, error) {
+	return r.ok("fieldsFilled")
+}
+
 // ensure — заготовки агрегата для id сценария (Postgres: Fixtures.Ensure<Агрегат>; в памяти не нужны).
 func (h *harness) ensure(aggregate string, ids ...string) {
 	h.t.Helper()

@@ -252,7 +252,7 @@ func (h *harness) journaled(command, outcome, actorID, role string) {
       `\t}\n` +
       `\treturn true, "", nil\n` +
       `}\n\n` +
-    RULES.map(([rn, r]) => `func (r testRules) ${pascal(rn)}(context.Context${Object.values<any>(r.params).map(pd => `, ${goType(pd).replace(/(?<![\w.])([A-Z]\w*)/g, 'domain.$1')}`).join('')}) (bool, string, error) {\n` +
+    RULES.map(([rn, r]) => `func (r testRules) ${pascal(rn)}(context.Context${Object.values<any>(r.params).map(pd => `, ${(pd.type === 'model' && ir.aggregates[pd.model] ? '*' : '') + goType(pd).replace(/(?<![\w.])([A-Z]\w*)/g, 'domain.$1')}`).join('')}) (bool, string, error) {\n` +
       `\treturn r.ok(${q(rn)})\n` +
       `}\n\n`).join('');
   if (ENSURE.length) st += `// ensure — заготовки агрегата для id сценария (Postgres: Fixtures.Ensure<Агрегат>; в памяти не нужны).\n` +

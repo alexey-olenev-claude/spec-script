@@ -4150,7 +4150,8 @@
                         "error": {
                           "enum": [
                             "CaseNotOpen",
-                            "DuplicateCase"
+                            "DuplicateCase",
+                            "FieldsMissing"
                           ]
                         }
                       }

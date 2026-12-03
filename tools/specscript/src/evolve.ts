@@ -443,6 +443,12 @@ export function planApi(old: any, cur: any): { breaking: string[]; compatible: s
     for (const [m, op] of Object.entries<any>(ops)) {
       const nop = cur.paths?.[p]?.[m];
       if (!nop) continue;
+      // коды ошибок ответа (error: enum): новый — клиент его не знает, но ответ того же вида
+      const codes = (o: any) => new Set<string>(Object.values<any>(o.responses ?? {}).flatMap((r: any) =>
+        [r.content?.['application/json']?.schema].flatMap((sc: any) => [sc, ...(sc?.allOf ?? [])]).flatMap((x: any) => x?.properties?.error?.enum ?? [])));
+      const was = codes(op), now = codes(nop);
+      for (const c of now) if (!was.has(c)) compatible.push(`${m.toUpperCase()} ${p}: новый код ошибки ${c}`);
+      for (const c of was) if (!now.has(c)) compatible.push(`${m.toUpperCase()} ${p}: код ошибки ${c} больше не возвращается`);
       const key = (x: any) => `${x.in}:${x.name}`;
       const params = (o: any) => (o.parameters ?? []).filter((x: any) => !(authChanged && actorParam(x)));
       const olds = new Map<string, any>(params(op).map((x: any) => [key(x), x]));

@@ -789,3 +789,14 @@ scenarios:
       by: Clerk
       on: Complaint
     then: { error: InvalidInput }
+
+  - id: l55/fields-missing
+    section: main
+    title: Внешнее правило по всей заявке не выполнено — отказ
+    given:
+      Case: { status: Open }
+      rules: { fieldsFilled: false }
+    when:
+      SetChannels: { outChannels: [Sms] }
+      by: Clerk
+    then: { error: FieldsMissing }

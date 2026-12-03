@@ -13,6 +13,7 @@ var (
 	ErrTooEarlyToArchive       = &specrt.DomainError{Code: "TooEarlyToArchive"}
 	ErrLinkExists              = &specrt.DomainError{Code: "LinkExists"}
 	ErrExtraInvalid            = &specrt.DomainError{Code: "ExtraInvalid"}
+	ErrFieldsMissing           = &specrt.DomainError{Code: "FieldsMissing"}
 	ErrDictionaryPeriodInvalid = &specrt.DomainError{Code: "DictionaryPeriodInvalid"}
 	ErrDictionaryCodeInvalid   = &specrt.DomainError{Code: "DictionaryCodeInvalid"}
 )

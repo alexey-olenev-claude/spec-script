@@ -197,11 +197,11 @@ scenarios:
     given:
       DictCaseKind: { id: Complaint, status: Active, title: Жалоба, sortOrder: 1, isExternal: true, level: 2 }
     when:
-      UpdateDictCaseKind: { title: Претензия, sortOrder: 9 }
+      UpdateDictCaseKind: { title: Претензия, sortOrder: 9, level: 4 }
       by: Clerk
       on: Complaint
     then:
-      DictCaseKind: { id: Complaint, status: Active, title: Претензия, sortOrder: 9, isExternal: true, level: 2 }
+      DictCaseKind: { id: Complaint, status: Active, title: Претензия, sortOrder: 9, isExternal: true, level: 4 }
       events: []
 
   - id: sysdict/deactivate
@@ -726,4 +726,39 @@ scenarios:
       by: Clerk
     then:
       Case: { status: Open, outChannels: [Sms, Mail] }
+      events: []
+
+  - id: l50/kind-up
+    section: main
+    title: Вид заявки — только на уровень не ниже (уровни из справочника)
+    given:
+      Case: { status: Open, kind: Request }
+    when:
+      SetKind: { kind: Complaint }
+      by: Clerk
+    then:
+      Case: { status: Open, kind: Complaint }
+      events: []
+
+  - id: l50/kind-down
+    section: main
+    title: Ниже по уровню — нельзя
+    given:
+      Case: { status: Open, kind: Complaint }
+    when:
+      SetKind: { kind: Request }
+      by: Clerk
+    then: { error: KindLevelDown }
+
+  - id: l50/kind-edited-level
+    section: main
+    title: Уровень, изменённый администратором, действует в правилах
+    given:
+      Case: { status: Open, kind: Complaint }
+      DictCaseKind: { id: Request, status: Active, title: Запрос, sortOrder: 2, isExternal: false, level: 5 }
+    when:
+      SetKind: { kind: Request }
+      by: Clerk
+    then:
+      Case: { status: Open, kind: Request }
       events: []

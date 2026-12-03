@@ -554,6 +554,20 @@ func (r CloseRequest) input() (in domain.CloseInput, err error) {
 	return in, nil
 }
 
+// SetKindRequest — тело POST /cases/{id}/set-kind.
+type SetKindRequest struct {
+	Kind *string `json:"kind"`
+}
+
+func (r SetKindRequest) input() (in domain.SetKindInput, err error) {
+	kind, err := specrt.Required("kind", r.Kind)
+	if err != nil {
+		return in, err
+	}
+	in.Kind = domain.CaseKind(kind)
+	return in, nil
+}
+
 // SetChannelsRequest — тело POST /cases/{id}/set-channels.
 type SetChannelsRequest struct {
 	OutChannels *[]string `json:"outChannels"`
@@ -706,6 +720,7 @@ type UpdateDictCaseKindRequest struct {
 	Description *string `json:"description"`
 	ValidFrom   *string `json:"validFrom"`
 	ValidTo     *string `json:"validTo"`
+	Level       *int64  `json:"level"`
 }
 
 func (r UpdateDictCaseKindRequest) input() (in domain.UpdateDictCaseKindInput, err error) {
@@ -732,6 +747,11 @@ func (r UpdateDictCaseKindRequest) input() (in domain.UpdateDictCaseKindInput, e
 			return in, err
 		}
 	}
+	level, err := specrt.Required("level", r.Level)
+	if err != nil {
+		return in, err
+	}
+	in.Level = level
 	return in, nil
 }
 

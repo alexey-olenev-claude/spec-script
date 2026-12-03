@@ -42,7 +42,7 @@
    - [6.1. Поля](#case-fields)
    - [6.2. Статусы](#case-states)
    - [6.3. Что можно в каждом статусе](#case-matrix)
-   - [6.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [Remark](#remark) · [Close](#close) · [SetChannels](#setchannels) · [Escalate](#escalate) · [Split](#split) · [Archive](#archive) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [TakeCase](#takecase) · [GiveCase](#givecase)
+   - [6.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [Remark](#remark) · [Close](#close) · [SetKind](#setkind) · [SetChannels](#setchannels) · [Escalate](#escalate) · [Split](#split) · [Archive](#archive) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [TakeCase](#takecase) · [GiveCase](#givecase)
    - [6.5. Представления](#case-views): [Overdue](#overdue) · [HighPriority](#highpriority) · [ClosedSince](#closedsince) · [CasesOfUnit](#casesofunit)
 - [7. Link](#link) — Связь «повтор»: новая заявка — повтор прежней.
    - [7.1. Поля](#link-fields)
@@ -558,16 +558,16 @@ stateDiagram-v2
   Closed --> [*]
 ```
 
-Не меняют статус: [AddTask](#addtask), [SetChannels](#setchannels), [Archive](#archive), [SetDeadline](#setdeadline), [UpdateExtra](#updateextra), [TakeCase](#takecase), [GiveCase](#givecase).
+Не меняют статус: [AddTask](#addtask), [SetKind](#setkind), [SetChannels](#setchannels), [Archive](#archive), [SetDeadline](#setdeadline), [UpdateExtra](#updateextra), [TakeCase](#takecase), [GiveCase](#givecase).
 
 <a id="case-matrix"></a>
 
 ### 6.3. Что можно в каждом статусе
 
-| Статус | [AddTask](#addtask) | [Remark](#remark) | [Close](#close) | [SetChannels](#setchannels) | [Escalate](#escalate) | [Split](#split) | [Archive](#archive) | [SetDeadline](#setdeadline) | [UpdateExtra](#updateextra) | [TakeCase](#takecase) | [GiveCase](#givecase) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Open | ✓ | ✓ | → Closed | ✓ | ✓ | ✓ | **?** | ✓ | ✓ | ✓ | ✓ |
-| Closed | **?** | **?** | **?** | **?** | **?** | **?** | ✓ | **?** | **?** | **?** | **?** |
+| Статус | [AddTask](#addtask) | [Remark](#remark) | [Close](#close) | [SetKind](#setkind) | [SetChannels](#setchannels) | [Escalate](#escalate) | [Split](#split) | [Archive](#archive) | [SetDeadline](#setdeadline) | [UpdateExtra](#updateextra) | [TakeCase](#takecase) | [GiveCase](#givecase) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Open | ✓ | ✓ | → Closed | ✓ | ✓ | ✓ | ✓ | **?** | ✓ | ✓ | ✓ | ✓ |
+| Closed | **?** | **?** | **?** | **?** | **?** | **?** | **?** | ✓ | **?** | **?** | **?** | **?** |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
@@ -625,6 +625,19 @@ stateDiagram-v2
 - **События:** [CaseClosed](#caseclosed).
 - **Примеры:** [Закрыть — новые подзадачи отменяются; момент закрытия — время команды](scenarios.md#sc-close-ok) · [Момент закрытия — время команды (в поясе сценария)](scenarios.md#sc-time-close-at)
 - **Отказы:** [Предыдущая заявка открыта — отказ](scenarios.md#sc-close-previous-open) (CaseNotOpen)
+
+<a id="setkind"></a>
+
+#### SetKind
+
+- **Кто:** Clerk.
+- **Параметры:** *kind* ([CaseKind](#casekind)).
+- **Когда:** «Open» — статус не меняется.
+- **Проверки:**
+   1. `kind.level` ≥ `kindRow.level` — иначе [KindLevelDown](#kindleveldown) *(только при вызове: кнопка может показаться, а команда — отказать)*
+- **Меняет:** `kind` ← *kind*.
+- **Примеры:** [Вид заявки — только на уровень не ниже (уровни из справочника)](scenarios.md#sc-l50-kind-up) · [Уровень, изменённый администратором, действует в правилах](scenarios.md#sc-l50-kind-edited-level)
+- **Отказы:** [Ниже по уровню — нельзя](scenarios.md#sc-l50-kind-down) (KindLevelDown)
 
 <a id="setchannels"></a>
 
@@ -1026,11 +1039,11 @@ stateDiagram-v2
 Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.
 
 - **Кто:** Clerk.
-- **Параметры:** *title* (строка), *sortOrder* (целое), *description* (строка, необязательное), *validFrom* (дата, необязательное), *validTo* (дата, необязательное).
+- **Параметры:** *title* (строка), *sortOrder* (целое), *description* (строка, необязательное), *validFrom* (дата, необязательное), *validTo* (дата, необязательное), *level* (целое).
 - **Когда:** «действует», «не действует» — статус не меняется.
 - **Проверки:**
    1. (*validFrom* не указан **или** *validTo* не указан) **или** *validFrom* ≤ *validTo* — иначе [DictionaryPeriodInvalid](#dictionaryperiodinvalid)
-- **Меняет:** `название` ← *title*; `порядок` ← *sortOrder*; `описание` ← *description*; `действует с` ← *validFrom*; `действует по` ← *validTo*.
+- **Меняет:** `название` ← *title*; `порядок` ← *sortOrder*; `описание` ← *description*; `действует с` ← *validFrom*; `действует по` ← *validTo*; `level` ← *level*.
 - **Примеры:** [У системного значения меняется название и порядок](scenarios.md#sc-sysdict-update)
 
 <a id="setdictcasekindactive"></a>
@@ -1224,6 +1237,7 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | <a id="casenotopen"></a>CaseNotOpen | `CaseNotOpen` | *пример:* [Предыдущая заявка открыта — отказ](scenarios.md#sc-close-previous-open) | [Finish](#finish), [Close](#close), [RenamePeriod](#renameperiod) |
 | <a id="duplicatecase"></a>DuplicateCase | `DuplicateCase` | *пример:* [Такая заявка подразделения уже есть — отказ (длинное имя индекса)](scenarios.md#sc-l34-duplicate) |  |
+| <a id="kindleveldown"></a>KindLevelDown | `KindLevelDown` | *пример:* [Ниже по уровню — нельзя](scenarios.md#sc-l50-kind-down) | [SetKind](#setkind) |
 | <a id="tooearlytoarchive"></a>TooEarlyToArchive | `TooEarlyToArchive` | *пример:* [Раньше 30 дней после закрытия — в архив нельзя](scenarios.md#sc-l47-too-early) | [Archive](#archive) |
 | <a id="linkexists"></a>LinkExists | `LinkExists` |  |  |
 | <a id="extrainvalid"></a>ExtraInvalid | `ExtraInvalid` | Настраиваемые поля не соответствуют профилю своей версии. | [UpdateExtra](#updateextra) |

@@ -801,6 +801,11 @@ enum CaseKind { @label("Жалоба") Complaint, @label("Запрос") Request
 - **Свои поля системного справочника** — модель третьим параметром, значения — у значений enum; их задаёт модель
   (в базе обновляются миграцией), приложение не меняет: `@dictionary("dict_status", Actor.Admin, StatusAttrs)`,
   `@dictionaryValue(#{ isTerminal: true }) Closed`. Поля — обязательные `string`, `int`, `boolean`.
+- **Поле, которое ведёт приложение** — `@editable` у поля модели (`@editable olaDays: int32`): оно в команде `Update<Справочник>`,
+  значение из `@dictionaryValue` — начальное (для новой строки), заполнение таблицы его правку не перезаписывает.
+- **Строка справочника в правилах** — `@ref` с enum на поле или параметре команды этого enum:
+  `CreateSubTask(@ref(SubTaskType, "taskType") subTaskType: SubTaskType)` и в CEL `taskType.olaDays` (агрегат справочника
+  строится сам — поэтому в `@ref` enum). Тип поля или параметра остаётся enum.
 - **Одна таблица на несколько enum** — тот же `@dictionary("dict_channel", …)` на каждом: один справочник
   (`DictChannel`), строки — объединение кодов, поля каждого enum ссылаются на него. Название и описание
   справочника — `@label` и описание модели полей (третий параметр; модель может быть пустой: `model Channel {}`).

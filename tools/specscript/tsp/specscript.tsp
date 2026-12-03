@@ -67,7 +67,7 @@ extern dec sampleFor(target: Model, state: EnumMember, value: valueof unknown);
  * Ссылка на агрегат своего вида (`@ref(Case, "previous") previousCaseId?: string` у Case) — тоже связь: другой агрегат
  * того же вида, читается в той же транзакции. has() в цепочке && / || действует на все следующие операнды.
  */
-extern dec ref(target: ModelProperty, aggregate: Model, name: valueof string);
+extern dec ref(target: ModelProperty, aggregate: Model | Enum, name: valueof string);
 
 /**
  * Ссылки на несколько агрегатов (поле или параметр команды — список id); name — имя связи в CEL:
@@ -125,12 +125,21 @@ extern dec ownKey(target: Model, column: valueof string, kind?: valueof "text" |
  * строки создаёт схема базы, поля этого enum получают внешний ключ на справочник. Агрегат назван по таблице
  * (dict_case_kind -> DictCaseKind). Несколько enum с одной таблицей — один справочник, строки — объединение кодов.
  * fields — модель со своими полями системного справочника (string, int, boolean); значения — @dictionaryValue у значений enum;
- * их задаёт модель, приложение не меняет. @label и описание этой модели (она может быть и пустой) — название и описание справочника.
+ * их задаёт модель, приложение не меняет (поле с @editable — меняет: значение модели — начальное).
+ * Строка справочника по значению enum — @ref с этим enum на поле или параметре команды: @ref(SubTaskType, "taskType") subTaskType: SubTaskType,
+ * в CEL — taskType.olaDays (агрегат справочника строится сам, поэтому в @ref — enum). @label и описание этой модели (она может быть и пустой) — название и описание справочника.
  */
 extern dec dictionary(target: Model | Enum, table: valueof string, by: EnumMember, fields?: Model);
 
 /** Значения своих полей системного справочника (fields в @dictionary) для значения enum: @dictionaryValue(#{ isTerminal: true }). */
 extern dec dictionaryValue(target: EnumMember, values: valueof unknown);
+
+/**
+ * Своё поле системного справочника, которое ведёт приложение: @editable olaDays: int32 в модели fields.
+ * Значение из @dictionaryValue — начальное (для новой строки); дальше его меняет команда Update<Справочник>,
+ * и заполнение таблицы справочника (схема, миграции, тесты) его не перезаписывает. Без @editable поле задаёт только модель.
+ */
+extern dec editable(target: ModelProperty);
 
 /**
  * Формат кода значения справочника (на модели с @dictionary): @codePattern("^[A-Za-z][A-Za-z0-9_]*$").

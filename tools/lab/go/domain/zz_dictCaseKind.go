@@ -33,6 +33,7 @@ type UpdateDictCaseKindInput struct {
 	Description *string `json:"description,omitempty"`
 	ValidFrom   *string `json:"validFrom,omitempty"`
 	ValidTo     *string `json:"validTo,omitempty"`
+	Level       int64   `json:"level"`
 }
 
 // UpdateDictCaseKind: Active, Inactive → статус не меняется.
@@ -90,11 +91,13 @@ func (s *Service) updateDictCaseKind(ctx context.Context, st Store, actor Actor,
 		var setDescription *string = in.Description // description = input.description
 		var setValidFrom *string = in.ValidFrom     // validFrom = input.validFrom
 		var setValidTo *string = in.ValidTo         // validTo = input.validTo
+		var setLevel int64 = in.Level               // level = input.level
 		x.Title = setTitle
 		x.SortOrder = setSortOrder
 		x.Description = setDescription
 		x.ValidFrom = setValidFrom
 		x.ValidTo = setValidTo
+		x.Level = setLevel
 	}
 
 	if err := checkDictCaseKind(x); err != nil {

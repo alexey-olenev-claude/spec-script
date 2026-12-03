@@ -432,17 +432,17 @@ func TestScenario_sysdict_update(t *testing.T) {
 	h.ensure("Staff", "exp-1")
 	testIDs.Start(nil)
 	var in domain.UpdateDictCaseKindInput
-	h.patch(&in, `{"title":"Претензия","sortOrder":9}`)
+	h.patch(&in, `{"title":"Претензия","sortOrder":9,"level":4}`)
 	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedDictCaseKind(h.ctx, domain.ActorClerk, dictCaseKind) })
-	err := h.call(domain.ActorClerk, "/dict-case-kinds/"+dictCaseKind.ID+"/update", `{"title":"Претензия","sortOrder":9}`, func() error {
+	err := h.call(domain.ActorClerk, "/dict-case-kinds/"+dictCaseKind.ID+"/update", `{"title":"Претензия","sortOrder":9,"level":4}`, func() error {
 		_, err := h.svc.UpdateDictCaseKind(h.ctx, domain.ActorClerk, dictCaseKind.ID, in)
 		return err
 	})
 	h.allowedAgrees("UpdateDictCaseKind", allowed, err, false)
 	h.journaled("UpdateDictCaseKind", "ok", "", "Clerk")
 	h.ok(err)
-	h.expect(h.st.DictCaseKind("Complaint"), `{"id":"Complaint","status":"Active","title":"Претензия","sortOrder":9,"isExternal":true,"level":2}`)
-	h.view(h.st.DictCaseKind("Complaint"), `{"id":"Complaint","status":"Active","title":"Претензия","sortOrder":9,"isExternal":true,"level":2}`)
+	h.expect(h.st.DictCaseKind("Complaint"), `{"id":"Complaint","status":"Active","title":"Претензия","sortOrder":9,"isExternal":true,"level":4}`)
+	h.view(h.st.DictCaseKind("Complaint"), `{"id":"Complaint","status":"Active","title":"Претензия","sortOrder":9,"isExternal":true,"level":4}`)
 	h.events()
 }
 
@@ -1546,5 +1546,89 @@ func TestScenario_l48_channels(t *testing.T) {
 	h.ok(err)
 	h.expect(h.st.Case(case_.ID), `{"status":"Open","outChannels":["Sms","Mail"]}`)
 	h.view(h.st.Case(case_.ID), `{"status":"Open","outChannels":["Sms","Mail"]}`)
+	h.events()
+}
+
+// Вид заявки — только на уровень не ниже (уровни из справочника)
+func TestScenario_l50_kind_up(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"kind":"Request"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1})
+	var in domain.SetKindInput
+	h.patch(&in, `{"kind":"Complaint"}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/set-kind", `{"kind":"Complaint"}`, func() error {
+		_, err := h.svc.SetKind(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("SetKind", allowed, err, false)
+	h.journaled("SetKind", "ok", "", "Clerk")
+	h.ok(err)
+	h.expect(h.st.Case(case_.ID), `{"status":"Open","kind":"Complaint"}`)
+	h.view(h.st.Case(case_.ID), `{"status":"Open","kind":"Complaint"}`)
+	h.events()
+}
+
+// Ниже по уровню — нельзя
+func TestScenario_l50_kind_down(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"kind":"Complaint"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1})
+	var in domain.SetKindInput
+	h.patch(&in, `{"kind":"Request"}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/set-kind", `{"kind":"Request"}`, func() error {
+		_, err := h.svc.SetKind(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("SetKind", allowed, err, false)
+	h.journaled("SetKind", "KindLevelDown", "", "Clerk")
+	h.isErr(err, domain.ErrKindLevelDown)
+}
+
+// Уровень, изменённый администратором, действует в правилах
+func TestScenario_l50_kind_edited_level(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"kind":"Complaint"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	dictCaseKind := domain.SampleDictCaseKind(domain.DictCaseKindStatusActive)
+	h.patch(dictCaseKind, `{"id":"Request","title":"Запрос","sortOrder":2,"isExternal":false,"level":5}`)
+	h.st.PutDictCaseKind(dictCaseKind)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1})
+	var in domain.SetKindInput
+	h.patch(&in, `{"kind":"Request"}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/set-kind", `{"kind":"Request"}`, func() error {
+		_, err := h.svc.SetKind(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("SetKind", allowed, err, false)
+	h.journaled("SetKind", "ok", "", "Clerk")
+	h.ok(err)
+	h.expect(h.st.Case(case_.ID), `{"status":"Open","kind":"Request"}`)
+	h.view(h.st.Case(case_.ID), `{"status":"Open","kind":"Request"}`)
 	h.events()
 }

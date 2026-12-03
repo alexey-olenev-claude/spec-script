@@ -1001,13 +1001,13 @@
         ],
         "indexes": [],
         "noDelete": true,
-        "seed": "INSERT INTO dict_case_kind (code, title, sort_order, is_active, is_external, level) VALUES\n  ('Complaint', 'Жалоба', 1, TRUE, TRUE, 2),\n  ('Request', 'Запрос', 2, TRUE, FALSE, 1)\nON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external, level = EXCLUDED.level;",
+        "seed": "INSERT INTO dict_case_kind (code, title, sort_order, is_active, is_external, level) VALUES\n  ('Complaint', 'Жалоба', 1, TRUE, TRUE, 2),\n  ('Request', 'Запрос', 2, TRUE, FALSE, 1)\nON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external;",
         "extras": [
           {
             "kind": "seed",
             "name": "dict_case_kind_seed",
             "def": "Complaint:true:2,Request:false:1",
-            "create": "INSERT INTO dict_case_kind (code, title, sort_order, is_active, is_external, level) VALUES\n  ('Complaint', 'Жалоба', 1, TRUE, TRUE, 2),\n  ('Request', 'Запрос', 2, TRUE, FALSE, 1)\nON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external, level = EXCLUDED.level;",
+            "create": "INSERT INTO dict_case_kind (code, title, sort_order, is_active, is_external, level) VALUES\n  ('Complaint', 'Жалоба', 1, TRUE, TRUE, 2),\n  ('Request', 'Запрос', 2, TRUE, FALSE, 1)\nON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external;",
             "drop": "-- строки справочника dict_case_kind остаются"
           }
         ]
@@ -4805,6 +4805,167 @@
           }
         }
       },
+      "/cases/{id}/set-kind": {
+        "post": {
+          "operationId": "setKind",
+          "summary": "SetKind: Open → статус не меняется",
+          "description": "Кто может: Clerk.",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            },
+            {
+              "name": "If-Match",
+              "in": "header",
+              "required": false,
+              "description": "ETag из GET: выполнить, только если агрегат не менялся",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "required": false,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetKindRequest"
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Case после команды",
+              "headers": {
+                "ETag": {
+                  "description": "версия агрегата",
+                  "schema": {
+                    "type": "string"
+                  }
+                }
+              },
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/CaseView"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "запрос не соответствует DTO или значение вне типа",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "команда не разрешена участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "изменён одновременно другим запросом",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "412": {
+              "description": "If-Match не совпал с версией",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "отказ по правилу модели",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Error"
+                      },
+                      {
+                        "properties": {
+                          "error": {
+                            "enum": [
+                              "CaseNotOpen",
+                              "DuplicateCase",
+                              "KindLevelDown"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "/cases/{id}/set-channels": {
         "post": {
           "operationId": "setChannels",
@@ -7612,6 +7773,7 @@
                   "AddTask",
                   "Remark",
                   "Close",
+                  "SetKind",
                   "SetChannels",
                   "Escalate",
                   "Split",
@@ -8163,6 +8325,22 @@
           "required": [],
           "properties": {}
         },
+        "SetKindRequest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "Complaint",
+                "Request"
+              ]
+            }
+          }
+        },
         "SetChannelsRequest": {
           "type": "object",
           "additionalProperties": false,
@@ -8308,7 +8486,8 @@
           "additionalProperties": false,
           "required": [
             "title",
-            "sortOrder"
+            "sortOrder",
+            "level"
           ],
           "properties": {
             "title": {
@@ -8337,6 +8516,10 @@
                 "null"
               ],
               "format": "date"
+            },
+            "level": {
+              "type": "integer",
+              "format": "int64"
             }
           }
         },

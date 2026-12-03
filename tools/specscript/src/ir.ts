@@ -15,6 +15,7 @@ export type Problem = { message: string; target: any };
 const oneOrList = <T>(xs: T[]): T | T[] => (xs.length === 1 ? xs[0] : xs);
 
 export function buildIR(program: Program, source = 'tsp') {
+  const dictEditable = new Set<unknown>();   // свойства моделей полей системных справочников (@editable — только у них)
   const key = (n: string) => Symbol.for(`specscript.${n}`);
   const get = (n: string, t: Type) => program.stateMap(key(n)).get(t);
   const all = (n: string) => [...program.stateMap(key(n)).entries()] as [Type, any][];
@@ -115,8 +116,12 @@ export function buildIR(program: Program, source = 'tsp') {
       }
       const ref = get('ref', p);
       if (ref) {
-        fields[pname].type = `ref:${ref.aggregate.name}`;
-        relations[ref.name] = { aggregate: ref.aggregate.name, field: pname, ...(p.optional ? { optional: true } : {}) };
+        // поле enum — @ref(<этот enum>): связь со строкой его системного справочника (тип поля остаётся enum; агрегат — ниже)
+        const isEnum = fields[pname].type === 'enum';
+        if (isEnum !== (ref.aggregate.kind === 'Enum')) report(`${m.name}.${pname}: @ref — ${isEnum ? `у поля enum — @ref(${fields[pname].enum}, …): строка его справочника` : 'агрегат (модель), а enum — только у поля этого enum'}`, p);
+        else if (isEnum && ref.aggregate.name !== fields[pname].enum) report(`${m.name}.${pname}: @ref(${ref.aggregate.name}) — поле ${fields[pname].enum}: нужен @ref(${fields[pname].enum}, …)`, p);
+        if (!isEnum) fields[pname].type = `ref:${ref.aggregate.name}`;
+        relations[ref.name] = { aggregate: ref.aggregate.name, field: pname, ...(p.optional ? { optional: true } : {}), ...(isEnum ? { enum: fields[pname].enum } : {}) };
       }
       const refs = get('refs', p);
       if (refs) {
@@ -244,11 +249,12 @@ export function buildIR(program: Program, source = 'tsp') {
       const fm = group.map(([, x]) => x.fields).find(Boolean);
       for (const [t2, d2] of group) if (d2.fields && d2.fields !== fm) report(`@dictionary("${table}"): у ${t2.name} другая модель полей — поля справочника задаются одной моделью`, t2);
       // свои поля: задаёт модель (@dictionaryValue у значений enum), приложение не меняет
-      const own: Record<string, any> = {};
+      const own: Record<string, any> = {}, editable: string[] = [];
       for (const [pname, p] of fm?.properties ?? []) {
+        dictEditable.add(p);
         const ft = fieldType(p.type);
         if (!['string', 'int', 'boolean'].includes(ft.type) || p.optional) report(`${fm.name}.${pname}: поле системного справочника — обязательное string, int или boolean`, p);
-        else { own[pname] = ft; doc(`${n}.${pname}`, p); }
+        else { own[pname] = ft; doc(`${n}.${pname}`, p); if (has('editable', p)) editable.push(pname); }
       }
       // название и описание справочника: у одного enum — его; модель полей (третий параметр, может быть пустой) — важнее;
       // у общего справочника без модели их нет (название одного из enum ввело бы в заблуждение)
@@ -281,7 +287,7 @@ export function buildIR(program: Program, source = 'tsp') {
       dictBy.push(d.by); dicts.push([n, t]);
       ir.aggregates[n] = {
         fields: { ...dictFields(n), ...own }, stateField: 'status', initial: 'Active', terminal: [], examples: { base: { ...values[0] } }, invariants: [], commands: {},
-        noDelete: true, key: { column: 'code', kind: 'text' }, dictionary: { table, enum: t.name, ...(group.length > 1 ? { enums: group.map(([x]) => x.name) } : {}), ...(Object.keys(own).length ? { system: Object.keys(own) } : {}), ...(conflicts.length ? { conflicts } : {}), values },
+        noDelete: true, key: { column: 'code', kind: 'text' }, dictionary: { table, enum: t.name, ...(group.length > 1 ? { enums: group.map(([x]) => x.name) } : {}), ...(Object.keys(own).some(f => !editable.includes(f)) ? { system: Object.keys(own).filter(f => !editable.includes(f)) } : {}), ...(editable.length ? { editable } : {}), ...(conflicts.length ? { conflicts } : {}), values },
       };
     }
   }
@@ -398,9 +404,13 @@ export function buildIR(program: Program, source = 'tsp') {
         const ref = get('ref', p);
         if (!ref) continue;
         // необязательный параметр — связь есть, только если он передан: в CEL — под has(input.<параметр>)
-        if (cmd.params[pname].type !== 'string') { report(`${aggModel.name}.${opName}.${pname}: @ref — параметр должен быть string`, p); continue; }
-        cmd.params[pname].type = `ref:${ref.aggregate.name}`;
-        (cmd.relations ??= {})[ref.name] = { aggregate: ref.aggregate.name, param: pname, ...(cmd.params[pname].optional ? { optional: true } : {}) };
+        const isEnum = cmd.params[pname].type === 'enum';   // параметр enum — @ref(<этот enum>): строка его системного справочника
+        if (cmd.params[pname].type !== 'string' && !isEnum) { report(`${aggModel.name}.${opName}.${pname}: @ref — параметр должен быть string (или enum системного справочника)`, p); continue; }
+        if (isEnum !== (ref.aggregate.kind === 'Enum') || (isEnum && ref.aggregate.name !== cmd.params[pname].enum)) {
+          report(`${aggModel.name}.${opName}.${pname}: @ref — ${isEnum ? `у параметра ${cmd.params[pname].enum} — @ref(${cmd.params[pname].enum}, …)` : 'агрегат (модель)'}`, p); continue;
+        }
+        if (!isEnum) cmd.params[pname].type = `ref:${ref.aggregate.name}`;
+        (cmd.relations ??= {})[ref.name] = { aggregate: ref.aggregate.name, param: pname, ...(cmd.params[pname].optional ? { optional: true } : {}), ...(isEnum ? { enum: cmd.params[pname].enum } : {}) };
       }
       // @refs на параметре: связь «выбранные агрегаты» в CEL команды
       for (const [pname, p] of op.parameters.properties) {
@@ -664,6 +674,17 @@ export function buildIR(program: Program, source = 'tsp') {
   }
   // участники — из @by команд и представлений и из @readBy (роль, которая только читает по id, — тоже участник)
   // (в конце, после ролей из @by: порядок ролей — часть контракта API, X-Actor)
+  // @ref на enum — только на системный справочник этого enum
+  for (const [an, a] of Object.entries<any>(ir.aggregates))
+    for (const [where, r] of [...Object.entries<any>(a.relations ?? {}).map(([rn, r]) => [`${an}.${r.field}`, r]),
+      ...Object.entries<any>(a.commands).flatMap(([cn, c]) => Object.values<any>(c.relations ?? {}).map(r => [`${an}.${cn}.${r.param}`, r]))] as [string, any][]) {
+      if (!r.enum) continue;
+      const dn = Object.keys(ir.aggregates).find(n => { const d = ir.aggregates[n].dictionary; return d?.enum && [d.enum, ...(d.enums ?? [])].includes(r.enum); });
+      if (!dn) problems.push({ message: `${where}: @ref(${r.enum}) — у ${r.enum} нет системного справочника (@dictionary на enum)`, target: undefined });
+      else r.aggregate = dn;
+    }
+  for (const [t] of all('editable')) if (![...dictEditable].includes(t)) report(`${(t as any).name}: @editable — только у поля модели fields системного справочника`, t);
+
   // actor.id — участник (@participant): пишется только в ссылку на него
   if (ir.participant) for (const [an, a] of Object.entries<any>(ir.aggregates)) for (const [cn, c] of Object.entries<any>(a.commands)) {
     const writes = (sets: Record<string, string> | undefined, T: string) => Object.entries(sets ?? {})

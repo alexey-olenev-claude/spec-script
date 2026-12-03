@@ -47,7 +47,7 @@ export const keyOf = (t: Table): KeySpec => t.id ?? DEFAULT_KEY;
 export function stubPlan(ir: any, rel: Rel) {
   const root = (a: string) => rel.tables.find(t => t.role === 'root' && t.aggregate === a);
   const stubbable = (a: string) => { const t = root(a); return !!t && (!!keyOf(t).surrogate || !!ir.aggregates[a].dictionary); };
-  const refs = (A: string): any[] => Object.values<any>(ir.aggregates[A].relations ?? {}).filter(r => r.field && stubbable(r.aggregate));
+  const refs = (A: string): any[] => Object.values<any>(ir.aggregates[A].relations ?? {}).filter(r => r.field && !r.enum && stubbable(r.aggregate));
   const ensure = Object.keys(ir.aggregates).filter(a => root(a) && (a === ir.participant
     || (ir.aggregates[a].key?.surrogate && ir.aggregates[a].key.kind === 'text') || (ir.aggregates[a].dictionary && !ir.aggregates[a].dictionary.enum)));
   const targets = new Set([...Object.keys(ir.aggregates).flatMap(A => root(A) ? refs(A).map(r => r.aggregate as string) : []), ...ensure]);
@@ -493,11 +493,12 @@ export function buildRel(ir: any, profile: Profile): Rel {
     if (a.dictionary?.enum && t === root) {
       const lit = (v: any) => (typeof v === 'boolean' ? String(v).toUpperCase() : typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`);
       const sys: string[] = a.dictionary.system ?? [];   // свои поля задаёт модель: при повторе строки обновляются
+      const ed: string[] = a.dictionary.editable ?? [];  // @editable: значение модели — для новой строки, правку приложения не трогаем
       const col = (f: string) => qid(colOf(f));
-      t.seed = `INSERT INTO ${t.name} (${[col('id'), col('title'), col('sortOrder'), col('status'), ...sys.map(col)].join(', ')}) VALUES\n` +
-        a.dictionary.values.map((v: any) => `  (${[lit(v.id), lit(v.title), v.sortOrder, 'TRUE', ...sys.map(f => lit(v[f]))].join(', ')})`).join(',\n') +
+      t.seed = `INSERT INTO ${t.name} (${[col('id'), col('title'), col('sortOrder'), col('status'), ...sys.map(col), ...ed.map(col)].join(', ')}) VALUES\n` +
+        a.dictionary.values.map((v: any) => `  (${[lit(v.id), lit(v.title), v.sortOrder, 'TRUE', ...sys.map(f => lit(v[f])), ...ed.map(f => lit(v[f]))].join(', ')})`).join(',\n') +
         `\nON CONFLICT (${col('id')}) DO ${sys.length ? `UPDATE SET ${sys.map(f => `${col(f)} = EXCLUDED.${col(f)}`).join(', ')}` : 'NOTHING'};`;
-      extras.push({ kind: 'seed', name: `${t.name}_seed`, def: a.dictionary.values.map((v: any) => [v.id, ...sys.map(f => v[f])].join(':')).join(','), create: t.seed, drop: `-- строки справочника ${t.name} остаются` });
+      extras.push({ kind: 'seed', name: `${t.name}_seed`, def: a.dictionary.values.map((v: any) => [v.id, ...sys.map(f => v[f]), ...ed.map(f => v[f])].join(':')).join(','), create: t.seed, drop: `-- строки справочника ${t.name} остаются` });
     }
     // два объекта базы с одним именем — ошибка здесь, а не «relation already exists» в миграции
     const taken = [...t.indexes.map(ix => indexName(t.name, ix)), ...(t.unique ?? []).map(u => uniqueName(t.name, u.columns)), ...extras.filter(x => x.kind !== 'seed').map(x => x.name)];

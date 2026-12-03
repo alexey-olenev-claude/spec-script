@@ -417,7 +417,7 @@ erDiagram
 - `dict_case_kind_seed` — поиск: `INSERT INTO dict_case_kind (code, title, sort_order, is_active, is_external, level) VALUES
   ('Complaint', 'Жалоба', 1, TRUE, TRUE, 2),
   ('Request', 'Запрос', 2, TRUE, FALSE, 1)
-ON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external, level = EXCLUDED.level`
+ON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external`
 
 **Строки не удаляются** (`@noDelete`): триггеры `specscript_no_delete` и `specscript_no_truncate` запрещают DELETE и TRUNCATE.
 

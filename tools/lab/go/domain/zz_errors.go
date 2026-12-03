@@ -9,6 +9,7 @@ import (
 var (
 	ErrCaseNotOpen             = &specrt.DomainError{Code: "CaseNotOpen"}
 	ErrDuplicateCase           = &specrt.DomainError{Code: "DuplicateCase"}
+	ErrKindLevelDown           = &specrt.DomainError{Code: "KindLevelDown"}
 	ErrTooEarlyToArchive       = &specrt.DomainError{Code: "TooEarlyToArchive"}
 	ErrLinkExists              = &specrt.DomainError{Code: "LinkExists"}
 	ErrExtraInvalid            = &specrt.DomainError{Code: "ExtraInvalid"}

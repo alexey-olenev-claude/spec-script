@@ -24,7 +24,7 @@ enum CaseKind {
 }
 model CaseKindAttrs {
   @label("внешний контроль") isExternal: boolean;
-  level: int32;
+  @editable level: int32;   // L-50: ведёт приложение, значение модели — начальное
 }
 
 /** Каналы связи с заявителем. */
@@ -64,7 +64,7 @@ model Case {
   @ref(Staff, "owner") ownerId?: string;
   @ref(CaseType, "caseType") caseTypeCode?: string;
   @ref(Task, "lastTask") lastTaskId?: string;
-  kind: CaseKind;
+  @ref(CaseKind, "kindRow") kind: CaseKind;   // L-50: строка справочника по значению enum
   inChannel: InChannel;
   outChannel?: OutChannel;
 }
@@ -100,6 +100,7 @@ model Unit {
 }
 
 @error model CaseNotOpen {}
+@error model KindLevelDown {}
 @error model TooEarlyToArchive {}
 @error model LinkExists {}
 /** Настраиваемые поля не соответствуют профилю своей версии. */
@@ -215,6 +216,14 @@ interface CaseCommands {
   @guard("!has(self.previousId) || previous.status == 'Closed'", CaseNotOpen)
   @branch(#{ to: CaseStatus.Closed, emits: #["CaseClosed"], set: #{ closedAt: "now" }, invokesEach: #{ command: "tasks.Cancel", when: "item.status == 'New'" } })
   Close(): void;
+
+  // L-50: параметр-enum — строка справочника; уровень вида — из справочника (его меняет приложение)
+  @by(Actor.Clerk)
+  @from(CaseStatus.Open)
+  @keepStatus
+  @guard("target.level >= kindRow.level", KindLevelDown)
+  @effect("kind", "input.kind")
+  SetKind(@ref(CaseKind, "target") kind: CaseKind): void;
 
   // L-48: список значений enum — колонкой-массивом
   @by(Actor.Clerk)

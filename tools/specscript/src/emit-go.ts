@@ -194,6 +194,8 @@ if (JOURNAL) files['domain/zz_journal.go'] = `package domain\n\n` +
 if (NOTIFY) emitNotify();
 
 // @number: поля нового агрегата v — очередными номерами из последовательностей
+// id связанного: у связи по значению enum (строка системного справочника) — string(значение)
+const idArg = (r: any, e: string) => (r.enum ? `string(${e})` : e);
 const numbersGo = (agg: string, v: string, t: string) => NUMBERS.filter(([a]) => a === agg).map(([a, f, tplN]) =>
   `${t}num${pascal(f)}, err := st.Numbers().Next(ctx, ${q(`${a}.${f}`)}, ${q(tplN)}) // @number\n` +
     `${t}if err != nil {\n` +
@@ -345,14 +347,14 @@ for (const [name, a] of aggs) {
       else if (r.optional) // необязательный @ref: без параметра — nil (в CEL — только под has())
         s += `\tvar ${goName(rn)} *${r.aggregate}\n` +
           `\tif ${src} != nil {\n` +
-          `\t\tr, err := ${repo(r.aggregate)}.${lockOf(rn)}(ctx, *${src})\n` +
+          `\t\tr, err := ${repo(r.aggregate)}.${lockOf(rn)}(ctx, ${idArg(r, `*${src}`)})\n` +
           `\t\tif err != nil {\n` +
           `\t\t\treturn nil, err\n` +
           `\t\t}\n` +
           `\t\t${goName(rn)} = r\n` +
           `\t}\n`;
       else
-        s += `\t${goName(rn)}, err := ${repo(r.aggregate)}.${lockOf(rn)}(ctx, ${src})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
+        s += `\t${goName(rn)}, err := ${repo(r.aggregate)}.${lockOf(rn)}(ctx, ${idArg(r, src)})\n\tif err != nil {\n\t\treturn nil, err\n\t}\n`;
     }
     // @hasMany: агрегаты, которые ссылаются на этот (только чтение, по состоянию до команды, в той же транзакции)
     // переменная — имя связи само по себе, не поле (self.wishes, input.wishes — не она)
@@ -536,14 +538,14 @@ for (const [name, a] of aggs) {
       else if (r.optional) // необязательный @ref: без значения — nil (в CEL — только под has())
         per += `${t}var ${goName(rn)} *${r.aggregate}\n` +
           `${t}if x.${pascal(r.field)} != nil {\n` +
-          `${t}\tr, err := ${rn}Of(*x.${pascal(r.field)})\n` +
+          `${t}\tr, err := ${rn}Of(${idArg(r, `*x.${pascal(r.field)}`)})\n` +
           `${t}\tif err != nil {\n` +
           `${t}\t\treturn err\n` +
           `${t}\t}\n` +
           `${t}\t${goName(rn)} = r\n` +
           `${t}}\n`;
       else
-        per += `${t}${goName(rn)}, err := ${rn}Of(x.${pascal(r.field)})\n${t}if err != nil {\n${t}\treturn err\n${t}}\n`;
+        per += `${t}${goName(rn)}, err := ${rn}Of(${idArg(r, `x.${pascal(r.field)}`)})\n${t}if err != nil {\n${t}\treturn err\n${t}}\n`;
     }
     for (const [hn, h] of Object.entries<any>(a.hasMany ?? {})) {
       if (!mentions(exprs, hn)) continue;
@@ -657,7 +659,7 @@ for (const [name, a] of aggs) {
           `\t\t\t${goName(rn)} = append(${goName(rn)}, *r)\n` +
           `\t\t}\n`;
       else
-        s += `\t\t${goName(rn)}, err := ${repo(r.aggregate)}.Peek(ctx, ${src})\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n`;
+        s += `\t\t${goName(rn)}, err := ${repo(r.aggregate)}.Peek(ctx, ${idArg(r, src)})\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n`;
     }
     for (const g of v.guards ?? []) s += `\t\t// ${g.expr}\n\t\tif !(${boolExpr(g.expr, gscope)}) {\n\t\t\treturn Err${g.error}\n\t\t}\n`;
     s += `\t\txs, err := ${repo(name)}.${vn}(ctx, in)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n`;

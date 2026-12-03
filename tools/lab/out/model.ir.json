@@ -743,6 +743,11 @@
           "aggregate": "Task",
           "field": "lastTaskId",
           "optional": true
+        },
+        "kindRow": {
+          "aggregate": "DictCaseKind",
+          "field": "kind",
+          "enum": "CaseKind"
         }
       },
       "unique": [
@@ -960,6 +965,41 @@
               }
             }
           ]
+        },
+        "SetKind": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "keepStatus": true,
+          "guards": [
+            {
+              "expr": "target.level >= kindRow.level",
+              "error": "KindLevelDown"
+            }
+          ],
+          "set": {
+            "kind": "input.kind"
+          },
+          "params": {
+            "kind": {
+              "type": "enum",
+              "enum": "CaseKind",
+              "values": [
+                "Complaint",
+                "Request"
+              ]
+            }
+          },
+          "relations": {
+            "target": {
+              "aggregate": "DictCaseKind",
+              "param": "kind",
+              "enum": "CaseKind"
+            }
+          }
         },
         "SetChannels": {
           "actors": [
@@ -1577,6 +1617,9 @@
             "validTo": {
               "type": "plainDate",
               "optional": true
+            },
+            "level": {
+              "type": "int"
             }
           },
           "branches": [
@@ -1587,7 +1630,8 @@
                 "sortOrder": "input.sortOrder",
                 "description": "input.description",
                 "validFrom": "input.validFrom",
-                "validTo": "input.validTo"
+                "validTo": "input.validTo",
+                "level": "input.level"
               }
             }
           ],
@@ -1630,7 +1674,9 @@
         "table": "dict_case_kind",
         "enum": "CaseKind",
         "system": [
-          "isExternal",
+          "isExternal"
+        ],
+        "editable": [
           "level"
         ],
         "values": [
@@ -1936,6 +1982,7 @@
   "errors": [
     "CaseNotOpen",
     "DuplicateCase",
+    "KindLevelDown",
     "TooEarlyToArchive",
     "LinkExists",
     "ExtraInvalid",

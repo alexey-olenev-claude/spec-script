@@ -82,6 +82,7 @@ export const $decorators = {
 
     workCalendar: set('workCalendar'),
     participant: set('participant'),
+    editable: set('editable'),
     noDelete: set('noDelete'),
     externalId: set('externalId'),
     externalRule: set('externalRule'),

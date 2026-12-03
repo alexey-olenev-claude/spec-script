@@ -418,6 +418,86 @@ func (s *Service) close_(ctx context.Context, st Store, actor Actor, x *Case, in
 	return out, nil
 }
 
+type SetKindInput struct {
+	Kind CaseKind `json:"kind"`
+}
+
+// SetKind: Open → статус не меняется.
+func (s *Service) SetKind(ctx context.Context, actor Actor, id string, in SetKindInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
+		x, err := st.Cases().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.setKind(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "SetKind", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.refused(ctx, actor, "SetKind", "Case", id, err)
+	}
+	return res, err
+}
+
+func (s *Service) setKind(ctx context.Context, st Store, actor Actor, x *Case, in SetKindInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor.Role, RoleClerk) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	if !(specrt.OneOf(in.Kind, CaseKindComplaint, CaseKindRequest)) {
+		return nil, specrt.ErrInvalidInput
+	}
+	switch x.Status {
+	case CaseStatusOpen:
+	default:
+		return nil, specrt.ErrNotDecided
+	}
+
+	kindRow, err := st.DictCaseKinds().Peek(ctx, string(x.Kind))
+	if err != nil {
+		return nil, err
+	}
+	target, err := st.DictCaseKinds().Peek(ctx, string(in.Kind))
+	if err != nil {
+		return nil, err
+	}
+	// target.level >= kindRow.level
+	if !(target.Level >= kindRow.Level) {
+		return nil, ErrKindLevelDown
+	}
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	var setKind CaseKind = in.Kind // kind = input.kind
+	x.Kind = setKind
+
+	if err := checkCase(x); err != nil {
+		return nil, err
+	}
+	if err := st.Cases().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 type SetChannelsInput struct {
 	OutChannels []OutChannel `json:"outChannels"`
 }
@@ -1044,6 +1124,7 @@ func (s *Service) ReadCase(ctx context.Context, actor Actor, id string) (*Case, 
 // Проверяется то же, что в команде: роль (@by), статус, @guard без параметров команды.
 // Проверки ввода (input.*) — только при вызове. Так же — проверки состояния с параметрами (команда из списка может отказать):
 //
+//	SetKind: target.level >= kindRow.level (KindLevelDown)
 //	UpdateExtra: extraValid(self.status, input.extra) (ExtraInvalid)
 func (s *Service) AllowedCase(ctx context.Context, actor Actor, xs ...*Case) ([][]string, error) {
 	res := make([][]string, len(xs))
@@ -1077,6 +1158,9 @@ func (s *Service) AllowedCase(ctx context.Context, actor Actor, xs ...*Case) ([]
 				if yes {
 					ok = append(ok, "Close")
 				}
+			}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
+				ok = append(ok, "SetKind")
 			}
 			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
 				ok = append(ok, "SetChannels")

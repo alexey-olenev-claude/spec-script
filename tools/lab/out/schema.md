@@ -40,11 +40,9 @@ erDiagram
   kno_case |o--o{ kno_case : "previous_id"
   board |o--o{ kno_case : "board_id"
   staff |o--o{ kno_case : "owner_id"
-  dict_case_type |o--o{ kno_case : "case_type_code"
   task |o--o{ kno_case : "last_task_id"
   dict_case_kind ||--o{ kno_case : "kind"
   dict_channel ||--o{ kno_case : "in_channel"
-  dict_channel |o--o{ kno_case : "out_channel"
   kno_case ||--o{ case_unit_ids : "unitIds"
   unit ||--o{ case_unit_ids : "value"
   kno_case ||--o{ link : "child_case_id"
@@ -89,11 +87,10 @@ erDiagram
     bigint id PK
     text status
     bigint case_id FK
-    text note
     text case_type_code FK
     timestamptz due_on
-    bigint version
     bigint parent_task_id FK
+    jsonb attrs
   }
   kno_case {
     uuid external_uuid
@@ -103,17 +100,12 @@ erDiagram
     bigint unit_id FK
     bigint previous_id FK
     uuid board_id FK
-    timestamptz closed_at
     timestamptz archived_at
-    bigint closed_minutes
     jsonb extra
-    timestamptz deadline_at
     bigint owner_id FK
-    text case_type_code FK
     bigint last_task_id FK
     text kind FK
     text in_channel FK
-    text out_channel FK
     text[] tags
     text[] out_channels
   }
@@ -263,11 +255,10 @@ erDiagram
 | `id` | bigint | нет | id `id` | **первичный ключ** |
 | `status` | text | нет | status `status` | одно из: «New» `New`, «Done» `Done`, «Cancelled» `Cancelled` — `task_status_check` |
 | `case_id` | bigint | нет | caseId `caseId` | ссылка → [kno_case](#t-kno_case) — `task_case_id_fkey` |
-| `note` | text | нет | note `note` |  |
 | `case_type_code` | text | да | caseTypeCode `caseTypeCode` | ссылка → [dict_case_type](#t-dict_case_type) — `task_case_type_code_fkey` |
 | `due_on` | timestamptz | нет | срок `dueOn` |  |
-| `version` | bigint | да | версия `versionNo` |  |
 | `parent_task_id` | bigint | да | parentTaskId `parentTaskId` | ссылка → [task](#t-task) — `task_parent_task_id_fkey` |
+| `attrs` | jsonb | нет | undefined `` |  |
 | `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
 
 **Индексы:**
@@ -292,17 +283,12 @@ erDiagram
 | `unit_id` | bigint | да | unitId `unitId` | ссылка → [unit](#t-unit) — `kno_case_unit_id_fkey` |
 | `previous_id` | bigint | да | previousId `previousId` | ссылка → [kno_case](#t-kno_case) — `kno_case_previous_id_fkey` |
 | `board_id` | uuid | да | boardId `boardId` | ссылка → [board](#t-board) — `kno_case_board_id_fkey` |
-| `closed_at` | timestamptz | да | закрыта `closedAt` |  |
 | `archived_at` | timestamptz | да | в архиве `archivedAt` |  |
-| `closed_minutes` | bigint | да | минут от закрытия до архива `closedMinutes` |  |
 | `extra` | jsonb | нет | настраиваемые поля `extra` |  |
-| `deadline_at` | timestamptz | да | срок ответа `deadlineAt` |  |
 | `owner_id` | bigint | да | ownerId `ownerId` | ссылка → [staff](#t-staff) — `kno_case_owner_id_fkey` |
-| `case_type_code` | text | да | caseTypeCode `caseTypeCode` | ссылка → [dict_case_type](#t-dict_case_type) — `kno_case_case_type_code_fkey` |
 | `last_task_id` | bigint | да | lastTaskId `lastTaskId` | ссылка → [task](#t-task) — `kno_case_last_task_id_fkey` |
 | `kind` | text | нет | kind `kind` | одно из: «Жалоба» `Complaint`, «Запрос» `Request` — `kno_case_kind_check`; ссылка → [dict_case_kind](#t-dict_case_kind) — `kno_case_kind_fkey` |
 | `in_channel` | text | нет | inChannel `inChannel` | одно из: «Почта» `Mail`, «Портал» `Portal` — `kno_case_in_channel_check`; ссылка → [dict_channel](#t-dict_channel) — `kno_case_in_channel_fkey` |
-| `out_channel` | text | да | outChannel `outChannel` | одно из: «Электронная почта» `Mail`, «СМС» `Sms` — `kno_case_out_channel_check`; ссылка → [dict_channel](#t-dict_channel) — `kno_case_out_channel_fkey` |
 | `tags` | text[] | нет | tags `tags` |  |
 | `out_channels` | text[] | нет | каналы ответа `outChannels` | одно из: «Электронная почта» `Mail`, «СМС» `Sms` — `kno_case_out_channels_check` |
 | `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
@@ -312,11 +298,10 @@ erDiagram
 - `idx_kno_case_previous_id` — поиск по `previous_id`
 - `idx_kno_case_board_id` — поиск по `board_id`
 - `idx_kno_case_owner_id` — поиск по `owner_id`
-- `idx_kno_case_case_type_code` — поиск по `case_type_code`
 - `idx_kno_case_last_task_id` — поиск по `last_task_id`
 - `idx_kno_case_kind` — поиск по `kind`
 - `idx_kno_case_in_channel` — поиск по `in_channel`
-- `idx_kno_case_out_channel` — поиск по `out_channel`
+- `idx_kno_case_deadline_at` — поиск по `(extra->>'deadline_at')`
 - `uidx_kno_case_number` — **уникально** `number`; нарушение — ошибка «CaseNotOpen»
 - `unique_partial_index_of_the_table_kno_case_on_title_in_3273b405` — **уникально** (нарушение — ошибка «DuplicateCase»): `(title, in_channel, kind, unit_id) WHERE unit_id IS NOT NULL`
 - `kno_case_number_seq` — поиск: `CREATE SEQUENCE kno_case_number_seq OWNED BY kno_case.number`

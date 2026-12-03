@@ -7,7 +7,7 @@ import { MOD, ir, DRY, HEADER, RT, ALLOWED, ROUTES, NOTIFY, JOURNAL, NUMBERS, US
 import { branchesOf, createsOf, eachesOf, type Dict } from './lib.ts';
 import { pascal, goName, calScope, usesCalendar, relsOf, relOrMany, relScope, readScope, mentions, allOf, type Scope, ruleCall } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
-import { RUNTIME, goPath, projectOf } from './rel.ts';
+import { RUNTIME, goPath, projectOf, buildRel, loadProfile } from './rel.ts';
 import { allowedPlan, SYSTEM } from './http.ts';
 import { writeTemplates } from './templates.ts';
 import { writeFileSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
@@ -159,6 +159,10 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
     `\treturn time.Now()\n` +
     `}\n\n`;
   if (USES_NOW) s += `// now — время команды: момент строкой домена (UTC, до секунды).\nfunc (s *Service) now() string { return ${RT}.Moment(s.Now()) }\n\n`;
+  // поля модели ключами в jsonb (storage.tables.<А>.extra): их ключи заняты — настраиваемое поле так называть нельзя
+  if (loadProfile().storage?.kind === 'postgres') for (const t of buildRel(ir, loadProfile()).tables) if (t.jsonKeys)
+    s += `// ${t.aggregate}ExtraKeys — ключи ${t.jsonKeys.column}, занятые полями модели (storage.tables.${t.aggregate}.extra): так настраиваемое поле называть нельзя.\n` +
+      `var ${t.aggregate}ExtraKeys = []string{${t.jsonKeys.keys.map(k => q(k.name)).join(', ')}}\n\n`;
   s += `func NewService(uow UnitOfWork, ids ${RT}.IDs, fx Effects) *Service {\n\treturn &Service{uow: uow, ids: ids, fx: fx}\n}\n`;
   for (const [n] of aggs)
     s += `\n` +

@@ -326,15 +326,6 @@
           "comment": "caseId"
         },
         {
-          "name": "note",
-          "path": [
-            "note"
-          ],
-          "nullable": false,
-          "kind": "text",
-          "comment": "note"
-        },
-        {
           "name": "case_type_code",
           "path": [
             "caseTypeCode"
@@ -355,15 +346,6 @@
           "comment": "срок"
         },
         {
-          "name": "version",
-          "path": [
-            "versionNo"
-          ],
-          "nullable": true,
-          "kind": "bigint",
-          "comment": "версия"
-        },
-        {
           "name": "parent_task_id",
           "path": [
             "parentTaskId"
@@ -373,6 +355,15 @@
           "references": "task",
           "idOf": "Task",
           "comment": "parentTaskId"
+        },
+        {
+          "name": "attrs",
+          "path": [],
+          "kind": "jsonb",
+          "json": true,
+          "nullable": false,
+          "jsonStore": true,
+          "comment": "поля агрегата ключами (значения — как в API)"
         }
       ],
       "indexes": [
@@ -385,7 +376,28 @@
         [
           "parent_task_id"
         ]
-      ]
+      ],
+      "jsonKeys": {
+        "column": "attrs",
+        "keys": [
+          {
+            "name": "version",
+            "path": [
+              "versionNo"
+            ],
+            "nullable": true,
+            "kind": "bigint"
+          },
+          {
+            "name": "note",
+            "path": [
+              "note"
+            ],
+            "nullable": false,
+            "kind": "text"
+          }
+        ]
+      }
     },
     {
       "name": "kno_case",
@@ -475,15 +487,6 @@
           "comment": "boardId"
         },
         {
-          "name": "closed_at",
-          "path": [
-            "closedAt"
-          ],
-          "nullable": true,
-          "kind": "timestamptz",
-          "comment": "закрыта"
-        },
-        {
           "name": "archived_at",
           "path": [
             "archivedAt"
@@ -491,15 +494,6 @@
           "nullable": true,
           "kind": "timestamptz",
           "comment": "в архиве"
-        },
-        {
-          "name": "closed_minutes",
-          "path": [
-            "closedMinutes"
-          ],
-          "nullable": true,
-          "kind": "bigint",
-          "comment": "минут от закрытия до архива"
         },
         {
           "name": "extra",
@@ -512,15 +506,6 @@
           "comment": "настраиваемые поля"
         },
         {
-          "name": "deadline_at",
-          "path": [
-            "deadlineAt"
-          ],
-          "nullable": true,
-          "kind": "timestamptz",
-          "comment": "срок ответа"
-        },
-        {
           "name": "owner_id",
           "path": [
             "ownerId"
@@ -530,17 +515,6 @@
           "references": "staff",
           "idOf": "Staff",
           "comment": "ownerId"
-        },
-        {
-          "name": "case_type_code",
-          "path": [
-            "caseTypeCode"
-          ],
-          "nullable": true,
-          "kind": "text",
-          "references": "dict_case_type",
-          "referencesColumn": "code",
-          "comment": "caseTypeCode"
         },
         {
           "name": "last_task_id",
@@ -586,22 +560,6 @@
           "comment": "inChannel"
         },
         {
-          "name": "out_channel",
-          "path": [
-            "outChannel"
-          ],
-          "nullable": true,
-          "kind": "text",
-          "check": [
-            "Mail",
-            "Sms"
-          ],
-          "enum": "OutChannel",
-          "references": "dict_channel",
-          "referencesColumn": "code",
-          "comment": "outChannel"
-        },
-        {
           "name": "tags",
           "path": [
             "tags"
@@ -641,9 +599,6 @@
           "owner_id"
         ],
         [
-          "case_type_code"
-        ],
-        [
           "last_task_id"
         ],
         [
@@ -653,7 +608,7 @@
           "in_channel"
         ],
         [
-          "out_channel"
+          "(extra->>'deadline_at')"
         ]
       ],
       "unique": [
@@ -664,6 +619,52 @@
           "error": "CaseNotOpen"
         }
       ],
+      "jsonKeys": {
+        "column": "extra",
+        "keys": [
+          {
+            "name": "closed_at",
+            "path": [
+              "closedAt"
+            ],
+            "nullable": true,
+            "kind": "timestamptz"
+          },
+          {
+            "name": "deadline_at",
+            "path": [
+              "deadlineAt"
+            ],
+            "nullable": true,
+            "kind": "timestamptz"
+          },
+          {
+            "name": "closed_minutes",
+            "path": [
+              "closedMinutes"
+            ],
+            "nullable": true,
+            "kind": "bigint"
+          },
+          {
+            "name": "case_type_code",
+            "path": [
+              "caseTypeCode"
+            ],
+            "nullable": true,
+            "kind": "text"
+          },
+          {
+            "name": "out_channel",
+            "path": [
+              "outChannel"
+            ],
+            "nullable": true,
+            "kind": "text",
+            "enum": "OutChannel"
+          }
+        ]
+      },
       "extras": [
         {
           "kind": "unique",

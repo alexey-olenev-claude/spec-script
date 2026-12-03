@@ -51,37 +51,31 @@ type TaskRow struct {
 	ID           string
 	Status       string
 	CaseID       string
-	Note         string
 	CaseTypeCode *string
 	DueOn        time.Time
-	Version      *int64
 	ParentTaskID *string
+	Attrs        []byte
 	RowVersion   int64
 }
 
 // CaseRow — строка таблицы kno_case.
 type CaseRow struct {
-	ExternalUuid  string
-	Status        string
-	Title         string
-	Number        string
-	UnitID        *string
-	PreviousID    *string
-	BoardID       *string
-	ClosedAt      *time.Time
-	ArchivedAt    *time.Time
-	ClosedMinutes *int64
-	Extra         []byte
-	DeadlineAt    *time.Time
-	OwnerID       *string
-	CaseTypeCode  *string
-	LastTaskID    *string
-	Kind          string
-	InChannel     string
-	OutChannel    *string
-	Tags          []string
-	OutChannels   []string
-	RowVersion    int64
+	ExternalUuid string
+	Status       string
+	Title        string
+	Number       string
+	UnitID       *string
+	PreviousID   *string
+	BoardID      *string
+	ArchivedAt   *time.Time
+	Extra        []byte
+	OwnerID      *string
+	LastTaskID   *string
+	Kind         string
+	InChannel    string
+	Tags         []string
+	OutChannels  []string
+	RowVersion   int64
 }
 
 // CaseUnitIdsRow — строка таблицы case_unit_ids.
@@ -206,7 +200,7 @@ func boardFromRows(r BoardRow) *domain.Board {
 }
 
 func taskToRows(x *domain.Task) (r TaskRow) {
-	r = TaskRow{ID: x.ID, Status: string(x.Status), CaseID: x.CaseID, Note: x.Note, CaseTypeCode: x.CaseTypeCode, DueOn: specrt.MomentTime(x.DueOn), Version: x.VersionNo, ParentTaskID: x.ParentTaskID, RowVersion: x.Version}
+	r = TaskRow{ID: x.ID, Status: string(x.Status), CaseID: x.CaseID, CaseTypeCode: x.CaseTypeCode, DueOn: specrt.MomentTime(x.DueOn), ParentTaskID: x.ParentTaskID, Attrs: taskKeys(x), RowVersion: x.Version}
 	return
 }
 
@@ -215,17 +209,26 @@ func taskFromRows(r TaskRow) *domain.Task {
 	x.ID = r.ID
 	x.Status = domain.TaskStatus(r.Status)
 	x.CaseID = r.CaseID
-	x.Note = r.Note
 	x.CaseTypeCode = r.CaseTypeCode
 	x.DueOn = specrt.Moment(r.DueOn)
-	x.VersionNo = r.Version
 	x.ParentTaskID = r.ParentTaskID
+	keys := specrt.JSONKeys(r.Attrs)
+	specrt.ExtraTake(keys, "version", &x.VersionNo, false)
+	specrt.ExtraTake(keys, "note", &x.Note, true)
 	x.Version = r.RowVersion
 	return x
 }
 
+// taskKeys — колонка attrs: поля модели ключами (storage.tables.Task.extra).
+func taskKeys(x *domain.Task) []byte {
+	m := map[string]any{}
+	specrt.ExtraSet(m, "version", x.VersionNo)
+	specrt.ExtraSet(m, "note", x.Note)
+	return toJSON(m)
+}
+
 func caseToRows(x *domain.Case) (r CaseRow, unitIds []CaseUnitIdsRow) {
-	r = CaseRow{ExternalUuid: x.ID, Status: string(x.Status), Title: x.Title, Number: x.Number, UnitID: x.UnitID, PreviousID: x.PreviousID, BoardID: x.BoardID, ClosedAt: momentPtr(x.ClosedAt), ArchivedAt: momentPtr(x.ArchivedAt), ClosedMinutes: x.ClosedMinutes, Extra: toJSON(x.Extra), DeadlineAt: momentPtr(x.DeadlineAt), OwnerID: x.OwnerID, CaseTypeCode: x.CaseTypeCode, LastTaskID: x.LastTaskID, Kind: string(x.Kind), InChannel: string(x.InChannel), OutChannel: textPtr(x.OutChannel), Tags: specrt.Strings(x.Tags), OutChannels: specrt.Strings(x.OutChannels), RowVersion: x.Version}
+	r = CaseRow{ExternalUuid: x.ID, Status: string(x.Status), Title: x.Title, Number: x.Number, UnitID: x.UnitID, PreviousID: x.PreviousID, BoardID: x.BoardID, ArchivedAt: momentPtr(x.ArchivedAt), Extra: caseKeys(x), OwnerID: x.OwnerID, LastTaskID: x.LastTaskID, Kind: string(x.Kind), InChannel: string(x.InChannel), Tags: specrt.Strings(x.Tags), OutChannels: specrt.Strings(x.OutChannels), RowVersion: x.Version}
 	for i, e := range x.UnitIds {
 		unitIds = append(unitIds, CaseUnitIdsRow{CaseID: x.ID, Pos: int32(i), Value: e})
 	}
@@ -241,17 +244,21 @@ func caseFromRows(r CaseRow, unitIds []CaseUnitIdsRow) *domain.Case {
 	x.UnitID = r.UnitID
 	x.PreviousID = r.PreviousID
 	x.BoardID = r.BoardID
-	x.ClosedAt = momentStrPtr(r.ClosedAt)
 	x.ArchivedAt = momentStrPtr(r.ArchivedAt)
-	x.ClosedMinutes = r.ClosedMinutes
 	fromJSON(r.Extra, &x.Extra)
-	x.DeadlineAt = momentStrPtr(r.DeadlineAt)
+	for _, k := range domain.CaseExtraKeys {
+		delete(x.Extra, k)
+	}
+	keys := specrt.JSONKeys(r.Extra)
+	specrt.ExtraTake(keys, "closed_at", &x.ClosedAt, false)
+	specrt.ExtraTake(keys, "deadline_at", &x.DeadlineAt, false)
+	specrt.ExtraTake(keys, "closed_minutes", &x.ClosedMinutes, false)
+	specrt.ExtraTake(keys, "case_type_code", &x.CaseTypeCode, false)
+	specrt.ExtraTake(keys, "out_channel", &x.OutChannel, false)
 	x.OwnerID = r.OwnerID
-	x.CaseTypeCode = r.CaseTypeCode
 	x.LastTaskID = r.LastTaskID
 	x.Kind = domain.CaseKind(r.Kind)
 	x.InChannel = domain.InChannel(r.InChannel)
-	x.OutChannel = enumPtr[domain.OutChannel](r.OutChannel)
 	x.Tags = specrt.FromStrings[string](r.Tags)
 	x.OutChannels = specrt.FromStrings[domain.OutChannel](r.OutChannels)
 	x.Version = r.RowVersion
@@ -260,6 +267,20 @@ func caseFromRows(r CaseRow, unitIds []CaseUnitIdsRow) *domain.Case {
 		x.UnitIds = append(x.UnitIds, e.Value)
 	}
 	return x
+}
+
+// caseKeys — колонка extra: настраиваемые поля и поля модели ключами (storage.tables.Case.extra).
+func caseKeys(x *domain.Case) []byte {
+	m := map[string]any{}
+	for k, v := range x.Extra {
+		m[k] = v
+	}
+	specrt.ExtraSet(m, "closed_at", x.ClosedAt)
+	specrt.ExtraSet(m, "deadline_at", x.DeadlineAt)
+	specrt.ExtraSet(m, "closed_minutes", x.ClosedMinutes)
+	specrt.ExtraSet(m, "case_type_code", x.CaseTypeCode)
+	specrt.ExtraSet(m, "out_channel", x.OutChannel)
+	return toJSON(m)
 }
 
 func linkToRows(x *domain.Link) (r LinkRow) {

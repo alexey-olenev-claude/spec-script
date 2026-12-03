@@ -27,6 +27,7 @@ export type Column = {
   referencesColumn?: string;    // внешний ключ не на id: справочник — на code
   partRef?: string;             // колонка корня со ссылкой на строку части (таблица части); в домене её нет
   array?: true;                 // список строк или значений enum — колонкой-массивом (text[]), а не таблицей (storage.tables.<А>.arrays)
+  jsonStore?: true;             // служебная колонка jsonb для полей модели ключами (storage.tables.<А>.extra), поля набора в модели нет
 };
 // Ключ агрегата в базе. sql — тип колонки с id домена; column — эта колонка; surrogate — первичный ключ отдельный
 // (id bigint identity), а колонка домена уникальна рядом; issued — кто выдаёт id: IDs проекта, база (identity),
@@ -83,7 +84,9 @@ export type Table = {
   elem?: { model?: string; scalar?: SqlKind; enum?: string };  // элемент списка
   parentColumn?: string;        // для list: колонка со ссылкой на корень
   columns: Column[];            // без служебных (version, parent, pos)
-  indexes: string[][];          // колонки
+  indexes: string[][];          // колонки; (extra->>'ключ') — выражение по ключу набора
+  // поля модели ключами в колонке jsonb (storage.tables.<А>.extra): колонки у них нет; name — ключ, path — поле
+  jsonKeys?: { column: string; keys: Column[] };
   unique?: { columns: string[]; error: string }[];  // @unique: уникальный индекс; нарушение — эта ошибка модели
   noDelete?: true;              // @noDelete: строки не удаляются (триггеры на DELETE и TRUNCATE)
   seed?: string;                // системный справочник: SQL со строками значений (повторяемый) — в схеме и после очистки в тестах
@@ -136,6 +139,7 @@ export type Profile = {
     // comment — свой текст COMMENT ON TABLE (storage.comments) вместо названия и описания из модели: у агрегата, списка, части, членства
     tables?: Record<string, { table?: string; comment?: string; columns?: Record<string, string>; indexes?: string[][]; members?: MembersProfile;
       arrays?: string[];   // поля-списки строк или значений enum — колонкой text[] у агрегата, а не таблицей
+      extra?: { column: string; fields: string[] | Record<string, string> };   // поля модели ключами в колонке jsonb (ключ — по правилу колонок или свой)
       part?: Record<string, { ref: string; fields: Record<string, string>; comment?: string; refComment?: string }> }>;   // часть: таблица -> ссылка корня и поля { поле: колонка }
   };
   events?: {
@@ -344,6 +348,37 @@ export function buildRel(ir: any, profile: Profile): Rel {
       cols.push({ name: o.columns?.[fname] ?? snake(fname), path: [fname], nullable: false, kind: 'text', array: true,
         ...(f.of.type === 'enum' ? { check: f.of.values, enum: f.of.enum } : {}), ...(st.comments ? { comment: about(`${agg}.${fname}`, fname) } : {}) });
     }
+    // поля модели ключами в jsonb (storage.tables.<А>.extra): колонки нет — значение в наборе, вид — как в API
+    let jsonKeys: Table['jsonKeys'];
+    if (o.extra !== undefined) {
+      const where = `профиль: storage.tables.${agg}.extra`, ex: any = o.extra;
+      if (x) problems.push(`${where} — агрегат описан явно (${x.model}): extra с явной таблицей не поддержан`);
+      else if (typeof ex?.column !== 'string' || !/^[a-z][a-z0-9_]*$/.test(ex.column)) problems.push(`${where}.column — колонка jsonb (латиница в нижнем регистре)`);
+      else {
+        const map: Record<string, string> = Array.isArray(ex.fields) ? Object.fromEntries(ex.fields.map((f: string) => [f, snake(f)])) : (ex.fields ?? {});
+        const partFields = new Set(Object.values<any>(o.part ?? {}).flatMap(pp => Object.keys(pp?.fields ?? {})));
+        const keys: Column[] = [];
+        for (const [f, key] of Object.entries(map)) {
+          const fd = a.fields[f], bad = (m: string) => problems.push(`${where}: ${f} — ${m}`);
+          if (!fd) { bad('нет такого поля'); continue; }
+          if (['list', 'model', 'json'].includes(fd.type) || f === 'id' || f === a.stateField) { bad('ключом — простое поле (строка, число, да/нет, дата, момент, enum, ссылка), не id и не статус'); continue; }
+          if (fd.number) { bad('@number — номер из последовательности базы: нужна колонка'); continue; }
+          if (partFields.has(f)) { bad('уже в части (part)'); continue; }
+          if (typeof key !== 'string' || !/^[a-z][a-z0-9_]*$/.test(key)) { bad(`ключ «${key}» — латиница в нижнем регистре, цифры, _`); continue; }
+          if (keys.some(k => k.name === key)) { bad(`ключ «${key}» уже занят`); continue; }
+          const i = cols.findIndex(c => c.path.length === 1 && c.path[0] === f);
+          if (i < 0) { bad('не колонка агрегата'); continue; }
+          // в наборе нет внешнего ключа и CHECK: ссылку и значение enum проверяет модель
+          const { references: _r, referencesColumn: _rc, check: _ch, comment: _cm, ...rest } = cols.splice(i, 1)[0] as any;
+          keys.push({ ...rest, name: key });
+        }
+        const store = cols.find(c => c.json && c.path.length === 1 && c.name === ex.column);
+        if (!store && cols.some(c => c.name === ex.column)) problems.push(`${where}.column «${ex.column}» — колонка другого поля: нужна колонка набора значений (Record<unknown>) или новое имя`);
+        else if (!store) cols.push({ name: ex.column, path: [], kind: 'jsonb', json: true, nullable: false, jsonStore: true,
+          ...(st.comments ? { comment: 'поля агрегата ключами (значения — как в API)' } : {}) });
+        if (keys.length) jsonKeys = { column: ex.column, keys };
+      }
+    }
     // части: поля — во второй таблице «один к одному»; корень хранит ссылку на её строку (уникальную)
     const partTables: Table[] = [];
     for (const [pname, pp] of Object.entries<any>(o.part ?? {})) {
@@ -373,17 +408,18 @@ export function buildRel(ir: any, profile: Profile): Rel {
     const indexes = [
       ...cols.filter(c => c.references && !c.partRef).map(c => [c.name]),   // ссылка на часть — уникальный индекс (ниже)
       ...(x?.indexes ?? []),
-      ...(o.indexes ?? []).map(ix => ix.map(byField)),
+      ...(o.indexes ?? []).map(ix => ix.map(f => { const k = jsonKeys?.keys.find(c => c.path.join('.') === f); return k ? `(${jsonKeys!.column}->>'${k.name}')` : byField(f); })),
     ];
     // @unique поля из части — на таблице части
     const inPart = (f: string) => partTables.find(p => p.columns.some(c => c.path[0] === f));
-    const unique = (a.unique ?? []).filter((u: any) => !inPart(u.field)).map((u: any) => ({ columns: [byField(u.field)], error: u.error }));
+    for (const u of a.unique ?? []) if (jsonKeys?.keys.some(k => k.path[0] === u.field)) problems.push(`${agg}: @unique на ${u.field} — поле хранится ключом в ${jsonKeys!.column} (storage.tables.${agg}.extra): для уникальности нужна колонка`);
+    const unique = (a.unique ?? []).filter((u: any) => !inPart(u.field) && !jsonKeys?.keys.some(k => k.path[0] === u.field)).map((u: any) => ({ columns: [byField(u.field)], error: u.error }));
     for (const u of (a.unique ?? []).filter((u: any) => inPart(u.field))) { const p = inPart(u.field)!; (p.unique ??= []).push({ columns: [p.columns.find(c => c.path[0] === u.field)!.name], error: u.error }); }
     if (st.comments && x) for (const c of cols) if (c.path.length && !c.comment) c.comment = about(`${agg}.${c.path.join('.')}`, c.path.join('.'));
     tables.push({
       name: x?.name ?? tableOf(agg), ...(st.comments ? { comment: o.comment ?? about(agg, agg) } : {}), aggregate: agg, role: 'root',
       ...(plainKey(agg) ? {} : { id: keySpec(agg) }), columns: cols, indexes,
-      ...(unique.length ? { unique } : {}), ...(a.noDelete ? { noDelete: true as const } : {}),
+      ...(unique.length ? { unique } : {}), ...(a.noDelete ? { noDelete: true as const } : {}), ...(jsonKeys ? { jsonKeys } : {}),
     });
 
     tables.push(...partTables);
@@ -466,7 +502,8 @@ export function buildRel(ir: any, profile: Profile): Rel {
       extras.push({ kind: 'index', name, def: `unique:${c.name}`, create: `CREATE UNIQUE INDEX ${name} ON ${t.name} (${qid(c.name)});`, drop: `DROP INDEX IF EXISTS ${name};` }); }
     const colOf = (f: string) => {
       const c = t.columns.find(c => c.path.length === 1 && c.path[0] === f && !c.json);
-      if (!c) problems.push(`${t.aggregate}: поле «${f}» хранится не колонкой таблицы ${t.name} — в ограничении или индексе базы его нет`);
+      if (!c && t.jsonKeys?.keys.some(k => k.path[0] === f)) problems.push(`${t.aggregate}: поле «${f}» хранится ключом в ${t.jsonKeys.column} (storage.tables.${t.aggregate}.extra) — для ограничения базы (@unique, @uniqueBy, @check, @indexBy) нужна колонка`);
+      else if (!c) problems.push(`${t.aggregate}: поле «${f}» хранится не колонкой таблицы ${t.name} — в ограничении или индексе базы его нет`);
       return c?.name ?? f;
     };
     const cond = (e: string | undefined, what: string) => { try { return e ? sqlCondition(e, t.aggregate, ir, t, what) : undefined; } catch (x: any) { problems.push(x.message); return undefined; } };

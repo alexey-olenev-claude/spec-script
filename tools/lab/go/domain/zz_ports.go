@@ -226,6 +226,12 @@ func (s *Service) Now() time.Time {
 // now — время команды: момент строкой домена (UTC, до секунды).
 func (s *Service) now() string { return specrt.Moment(s.Now()) }
 
+// TaskExtraKeys — ключи attrs, занятые полями модели (storage.tables.Task.extra): так настраиваемое поле называть нельзя.
+var TaskExtraKeys = []string{"version", "note"}
+
+// CaseExtraKeys — ключи extra, занятые полями модели (storage.tables.Case.extra): так настраиваемое поле называть нельзя.
+var CaseExtraKeys = []string{"closed_at", "deadline_at", "closed_minutes", "case_type_code", "out_channel"}
+
 func NewService(uow UnitOfWork, ids specrt.IDs, fx Effects) *Service {
 	return &Service{uow: uow, ids: ids, fx: fx}
 }

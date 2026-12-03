@@ -99,7 +99,8 @@ for (const t of roots) {
   const A = t.aggregate, lists = listsOf(A);
   // домен -> строки
   rows += `func ${lowerFirst(A)}ToRows(x *domain.${A}) (r ${A}Row${lists.map(l => `, ${goLocal(lowerFirst(pascal(l.field!)))} []${rowType(l)}`).join('')}) {\n`;
-  rows += `\tr = ${A}Row{${rowCols(t).map(c => `${goName(c.name)}: ${toRow(c, 'x')}`).join(', ')}, ${VG}: x.Version}\n`;
+  const store = (c: Column) => !!t.jsonKeys && c.name === t.jsonKeys.column;   // колонка набора с полями модели ключами
+  rows += `\tr = ${A}Row{${rowCols(t).map(c => `${goName(c.name)}: ${store(c) ? `${lowerFirst(A)}Keys(x)` : toRow(c, 'x')}`).join(', ')}, ${VG}: x.Version}\n`;
   for (const l of lists) {
     const v = goLocal(lowerFirst(pascal(l.field!)));
     rows += `\tfor i, e := range x.${pascal(l.field!)} {\n\t\t${v} = append(${v}, ${rowType(l)}{${goName(l.parentColumn!)}: x.ID, Pos: int32(i), ` +
@@ -108,8 +109,16 @@ for (const t of roots) {
   rows += `\treturn\n}\n\n`;
   // строки -> домен
   rows += `func ${lowerFirst(A)}FromRows(r ${A}Row${lists.map(l => `, ${goLocal(lowerFirst(pascal(l.field!)))} []${rowType(l)}`).join('')}) *domain.${A} {\n\tx := &domain.${A}{}\n`;
-  for (const c of rowCols(t))
+  for (const c of rowCols(t)) {
+    if (store(c)) {
+      // поля модели — из своих ключей; в наборе домена остаются только настраиваемые
+      if (c.path.length) rows += `\tfromJSON(r.${goName(c.name)}, &${access('x', c)})\n\tfor _, k := range domain.${A}ExtraKeys {\n\t\tdelete(${access('x', c)}, k)\n\t}\n`;
+      rows += `\tkeys := specrt.JSONKeys(r.${goName(c.name)})\n` +
+        t.jsonKeys!.keys.map(k => `\tspecrt.ExtraTake(keys, ${q(k.name)}, &${access('x', k)}, ${!k.nullable})\n`).join('');
+      continue;
+    }
     rows += c.json ? `\tfromJSON(r.${goName(c.name)}, &${access('x', c)})\n` : `\t${access('x', c)} = ${fromRow(c, 'r')}\n`;
+  }
   rows += `\tx.Version = r.${VG}\n`;
   for (const l of lists) {
     const v = goLocal(lowerFirst(pascal(l.field!))), F = pascal(l.field!);
@@ -118,6 +127,14 @@ for (const t of roots) {
     rows += `\tx.${F} = make([]${elemType}, 0, len(${v}))\n\tfor _, e := range ${v} {\n\t\tx.${F} = append(x.${F}, ${elem})\n\t}\n`;
   }
   rows += `\treturn x\n}\n\n`;
+  if (t.jsonKeys) {
+    const sc = rowCols(t).find(store)!;
+    rows += `// ${lowerFirst(A)}Keys — колонка ${sc.name}: ${sc.path.length ? 'настраиваемые поля и ' : ''}поля модели ключами (storage.tables.${A}.extra).\n` +
+      `func ${lowerFirst(A)}Keys(x *domain.${A}) []byte {\n\tm := map[string]any{}\n` +
+      (sc.path.length ? `\tfor k, v := range ${access('x', sc)} {\n\t\tm[k] = v\n\t}\n` : '') +
+      t.jsonKeys.keys.map(k => `\tspecrt.ExtraSet(m, ${q(k.name)}, ${access('x', k)})\n`).join('') +
+      `\treturn toJSON(m)\n}\n\n`;
+  }
 }
 function lowerFirst(s: string) { return s[0].toLowerCase() + s.slice(1); }
 
@@ -358,12 +375,14 @@ for (const t of roots) {
   const backs = [...new Set(Object.values<any>(ir.aggregates).flatMap((a: any) => Object.values<any>(a.hasMany ?? {}).filter(h => h.aggregate === A).map(h => h.field as string)))].sort();
   for (const f of backs) {
     const col = t.columns.find(c => c.path.length === 1 && c.path[0] === f && !c.json);
+    const jk = t.jsonKeys?.keys.find(k => k.path[0] === f);   // поле ключом в наборе: значение — id домена строкой
     const lt = listsOf(A).find(l => l.field === f), code = mt?.members!.fields[f];
     const pt = partsOf(A).find(p => p.columns.some(c => c.path.length === 1 && c.path[0] === f)), pcol = pt?.columns.find(c => c.path[0] === f);
     const sql = pt ? `SELECT ${t.name}.${idRd(t)} FROM ${t.name} JOIN ${pt.name} ON ${pt.name}.id = ${t.name}.${qid(partRefs(t).find(c => c.partRef === pt.name)!.name)} WHERE ${pt.name}.${qid(pcol!.name)} = ${rdArg(pt, pcol!, 1)} ORDER BY ${t.name}.${pkOf(t)}`
       : code !== undefined ? `SELECT DISTINCT ${memberParentRd(t, 'm')} FROM ${mt!.name} m JOIN ${mt!.members!.roleTable} r ON r.${qid(`${mt!.name}_id`)} = m.id`
         + ` WHERE m.${qid(mt!.members!.memberColumn)} = $1 AND r.${qid(mt!.members!.roleColumn)} = ${lit(code)} ORDER BY 1`
       : col ? `SELECT ${idRd(t)} FROM ${t.name} WHERE ${qid(col.name)} = ${rdArg(t, col, 1)} ORDER BY ${pkOf(t)}`
+      : jk ? `SELECT ${idRd(t)} FROM ${t.name} WHERE ${qid(t.jsonKeys!.column)}->>'${jk.name}' = $1 ORDER BY ${pkOf(t)}`
       : lt ? (KEYS || HAS_KEYS ? `SELECT DISTINCT ${parentRd(lt)} FROM ${lt.name} WHERE value = ${rdArg(lt, lt.columns[0], 1)} ORDER BY 1`
         : `SELECT DISTINCT ${lt.parentColumn} FROM ${lt.name} WHERE value = $1 ORDER BY ${lt.parentColumn}`) : undefined;
     if (!sql) throw new Error(`${A}.${f}: @hasMany по полю в jsonb не поддержан — храните его колонкой или дочерней таблицей`);

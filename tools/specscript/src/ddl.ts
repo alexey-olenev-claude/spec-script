@@ -12,7 +12,8 @@ const RESERVED = new Set(('all analyse analyze and any array as asc asymmetric a
   'intersect into is isnull join lateral leading left like limit localtime localtimestamp natural not notnull null offset on only or order ' +
   'outer overlaps placing primary references returning right select session_user similar some symmetric system_user table tablesample then ' +
   'to trailing true union unique user using variadic verbose when where window with').split(' '));
-export const qid = (n: string) => (RESERVED.has(n) ? `"${n}"` : n);
+// (extra->>'ключ') — выражение индекса по ключу набора (storage.tables.<А>.extra): как есть
+export const qid = (n: string) => (n.startsWith('(') ? n : RESERVED.has(n) ? `"${n}"` : n);
 export const isReserved = (n: string) => RESERVED.has(n);
 export const sqlType = (c: Column) => (c.kind === 'int' ? 'integer' : c.kind) + (c.array ? '[]' : '');
 // Настройки хранения из профиля (storage.naming, versionColumn, audit) — в реляционной модели: useRel() перед работой с её именами.
@@ -38,7 +39,7 @@ const tpl = (t: string, table: string, cols: string[]) => sqlName(t.replaceAll('
 export const pkName = (t: string) => tpl(N.primaryKey, t, []);
 export const checkName = (t: string, c: string) => tpl(N.check, t, [c]);
 export const fkName = (t: string, c: string) => tpl(N.foreignKey, t, [c]);
-export const indexName = (t: string, cols: string[]) => tpl(N.index, t, cols);
+export const indexName = (t: string, cols: string[]) => tpl(N.index, t, cols.map(c => (c.startsWith('(') ? c.match(/'([^']+)'/)?.[1] ?? c : c)));
 export const uniqueName = (t: string, cols: string[]) => tpl(N.unique, t, cols);
 // частичная уникальность (@uniqueBy с условием): свой шаблон naming.uniqueIndex, иначе — имя уникальности + _partial
 export const partialUniqueName = (t: string, cols: string[]) => (N.uniqueIndex ? tpl(N.uniqueIndex, t, cols) : tpl(N.unique + '_partial', t, cols));

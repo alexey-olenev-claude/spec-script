@@ -118,11 +118,10 @@ CREATE TABLE task (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   status text NOT NULL CONSTRAINT task_status_check CHECK (status IN ('New', 'Done', 'Cancelled')),
   case_id bigint NOT NULL,
-  note text NOT NULL,
   case_type_code text,
   due_on timestamptz NOT NULL,
-  version bigint,
   parent_task_id bigint,
+  attrs jsonb NOT NULL,
   row_version bigint NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
@@ -131,11 +130,10 @@ COMMENT ON TABLE task IS 'Task';
 COMMENT ON COLUMN task.id IS 'id';
 COMMENT ON COLUMN task.status IS 'status';
 COMMENT ON COLUMN task.case_id IS 'caseId';
-COMMENT ON COLUMN task.note IS 'note';
 COMMENT ON COLUMN task.case_type_code IS 'caseTypeCode';
 COMMENT ON COLUMN task.due_on IS 'срок';
-COMMENT ON COLUMN task.version IS 'версия';
 COMMENT ON COLUMN task.parent_task_id IS 'parentTaskId';
+COMMENT ON COLUMN task.attrs IS 'поля агрегата ключами (значения — как в API)';
 COMMENT ON COLUMN task.row_version IS 'номер изменения строки (оптимистичная блокировка)';
 COMMENT ON COLUMN task.created_at IS 'когда строка создана';
 COMMENT ON COLUMN task.updated_at IS 'когда строка изменена';
@@ -152,17 +150,12 @@ CREATE TABLE kno_case (
   unit_id bigint,
   previous_id bigint,
   board_id uuid,
-  closed_at timestamptz,
   archived_at timestamptz,
-  closed_minutes bigint,
   extra jsonb NOT NULL,
-  deadline_at timestamptz,
   owner_id bigint,
-  case_type_code text,
   last_task_id bigint,
   kind text NOT NULL CONSTRAINT kno_case_kind_check CHECK (kind IN ('Complaint', 'Request')),
   in_channel text NOT NULL CONSTRAINT kno_case_in_channel_check CHECK (in_channel IN ('Mail', 'Portal')),
-  out_channel text CONSTRAINT kno_case_out_channel_check CHECK (out_channel IN ('Mail', 'Sms')),
   tags text[] NOT NULL,
   out_channels text[] NOT NULL CONSTRAINT kno_case_out_channels_check CHECK (out_channels <@ ARRAY['Mail', 'Sms']::text[]),
   row_version bigint NOT NULL DEFAULT 0,
@@ -177,17 +170,12 @@ COMMENT ON COLUMN kno_case.number IS 'номер';
 COMMENT ON COLUMN kno_case.unit_id IS 'unitId';
 COMMENT ON COLUMN kno_case.previous_id IS 'previousId';
 COMMENT ON COLUMN kno_case.board_id IS 'boardId';
-COMMENT ON COLUMN kno_case.closed_at IS 'закрыта';
 COMMENT ON COLUMN kno_case.archived_at IS 'в архиве';
-COMMENT ON COLUMN kno_case.closed_minutes IS 'минут от закрытия до архива';
 COMMENT ON COLUMN kno_case.extra IS 'настраиваемые поля';
-COMMENT ON COLUMN kno_case.deadline_at IS 'срок ответа';
 COMMENT ON COLUMN kno_case.owner_id IS 'ownerId';
-COMMENT ON COLUMN kno_case.case_type_code IS 'caseTypeCode';
 COMMENT ON COLUMN kno_case.last_task_id IS 'lastTaskId';
 COMMENT ON COLUMN kno_case.kind IS 'kind';
 COMMENT ON COLUMN kno_case.in_channel IS 'inChannel';
-COMMENT ON COLUMN kno_case.out_channel IS 'outChannel';
 COMMENT ON COLUMN kno_case.tags IS 'tags';
 COMMENT ON COLUMN kno_case.out_channels IS 'каналы ответа';
 COMMENT ON COLUMN kno_case.row_version IS 'номер изменения строки (оптимистичная блокировка)';
@@ -206,11 +194,10 @@ CREATE INDEX idx_kno_case_unit_id ON kno_case (unit_id);
 CREATE INDEX idx_kno_case_previous_id ON kno_case (previous_id);
 CREATE INDEX idx_kno_case_board_id ON kno_case (board_id);
 CREATE INDEX idx_kno_case_owner_id ON kno_case (owner_id);
-CREATE INDEX idx_kno_case_case_type_code ON kno_case (case_type_code);
 CREATE INDEX idx_kno_case_last_task_id ON kno_case (last_task_id);
 CREATE INDEX idx_kno_case_kind ON kno_case (kind);
 CREATE INDEX idx_kno_case_in_channel ON kno_case (in_channel);
-CREATE INDEX idx_kno_case_out_channel ON kno_case (out_channel);
+CREATE INDEX idx_kno_case_deadline_at ON kno_case ((extra->>'deadline_at'));
 CREATE UNIQUE INDEX uidx_kno_case_external_uuid ON kno_case (external_uuid);
 CREATE UNIQUE INDEX uidx_kno_case_number ON kno_case (number);
 CREATE UNIQUE INDEX unique_partial_index_of_the_table_kno_case_on_title_in_3273b405 ON kno_case (title, in_channel, kind, unit_id) WHERE unit_id IS NOT NULL;
@@ -362,11 +349,9 @@ ALTER TABLE kno_case ADD CONSTRAINT kno_case_unit_id_fkey FOREIGN KEY (unit_id) 
 ALTER TABLE kno_case ADD CONSTRAINT kno_case_previous_id_fkey FOREIGN KEY (previous_id) REFERENCES kno_case(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE kno_case ADD CONSTRAINT kno_case_board_id_fkey FOREIGN KEY (board_id) REFERENCES board(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE kno_case ADD CONSTRAINT kno_case_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES staff(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
-ALTER TABLE kno_case ADD CONSTRAINT kno_case_case_type_code_fkey FOREIGN KEY (case_type_code) REFERENCES dict_case_type(code) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE kno_case ADD CONSTRAINT kno_case_last_task_id_fkey FOREIGN KEY (last_task_id) REFERENCES task(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE kno_case ADD CONSTRAINT kno_case_kind_fkey FOREIGN KEY (kind) REFERENCES dict_case_kind(code) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE kno_case ADD CONSTRAINT kno_case_in_channel_fkey FOREIGN KEY (in_channel) REFERENCES dict_channel(code) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
-ALTER TABLE kno_case ADD CONSTRAINT kno_case_out_channel_fkey FOREIGN KEY (out_channel) REFERENCES dict_channel(code) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE case_unit_ids ADD CONSTRAINT case_unit_ids_value_fkey FOREIGN KEY (value) REFERENCES unit(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE link ADD CONSTRAINT link_child_case_id_fkey FOREIGN KEY (child_case_id) REFERENCES kno_case(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE link ADD CONSTRAINT link_parent_case_id_fkey FOREIGN KEY (parent_case_id) REFERENCES kno_case(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;

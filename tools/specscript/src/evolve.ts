@@ -252,6 +252,19 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
       const k = `${key}.${colKey(c)}`, oc2 = oldCols.get(colKey(c));
       if (moved.has(k)) continue;   // перенос в часть (выше)
       if (!oc2) {
+        // ключ набора -> колонка: значение из ключа, ключ убирается
+        const ok = ot.jsonKeys?.keys.find(x => x.path.join('.') === colKey(c));
+        if (ok && !c.idOf) {
+          const col = qid(c.name), js = qid(ot.jsonKeys!.column), cast = { text: '', bigint: '::bigint', int: '::integer', boolean: '::boolean', date: '::date', timestamptz: '::timestamptz' }[c.kind as string];
+          B.add.push(`ALTER TABLE ${t.name} ADD COLUMN ${col} ${sqlType(c)};`);
+          B.data.push(`-- ${ot.jsonKeys!.column}->'${ok.name}' -> ${t.name}.${c.name} (поле — колонкой)\n` +
+            `UPDATE ${t.name} SET ${col} = (${js}->>'${ok.name}')${cast ?? ''}, ${js} = ${js} - '${ok.name}';`);
+          if (!c.nullable) B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${col} SET NOT NULL;`);
+          continue;
+        }
+        if (ok) { problems.push(`${k}: ключ ${ot.jsonKeys!.column}->'${ok.name}' -> колонка со ссылкой по ключу базы — перенос вручную (migrations/, после evolve --write)`); continue; }
+        // служебная колонка набора (поля модели ключами): пустой набор у существующих строк
+        if (c.jsonStore) { B.add.push(`ALTER TABLE ${t.name} ADD COLUMN ${qid(c.name)} jsonb NOT NULL DEFAULT '{}';`); B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} DROP DEFAULT;`); continue; }
         const ol = c.array ? oldBy.get(`${t.aggregate}.${c.path[0]}`) : undefined;
         if (ol?.role === 'list' && !curBy.has(`${t.aggregate}.${c.path[0]}`)) {
           const col = qid(c.name), val = qid(ol.columns[0].name);
@@ -295,9 +308,34 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
         }
       }
     }
+    if (t.jsonKeys) {
+      const js = qid(t.jsonKeys.column);
+      for (const nk of t.jsonKeys.keys) {
+        const f = nk.path.join('.'), was = ot.jsonKeys?.keys.find(x => x.path.join('.') === f);
+        if (was && was.name !== nk.name)
+          B.data.push(`UPDATE ${t.name} SET ${js} = (${js} - '${was.name}') || jsonb_build_object('${nk.name}', ${js}->'${was.name}') WHERE ${js} ? '${was.name}';`);
+        // поле новое (не из колонки и не из ключа) и обязательное — значение у существующих записей
+        if (!was && !ot.columns.some(c => colKey(c) === f) && !nk.nullable) {
+          const v = want('backfill', `${key}.${f}`);
+          if (v === undefined) problems.push(`новое обязательное поле ${key}.${f} (ключ ${t.jsonKeys.column}->'${nk.name}'): какое значение у существующих записей? → backfill: { ${key}.${f}: <SQL> }`);
+          else B.data.push(`UPDATE ${t.name} SET ${js} = ${js} || jsonb_build_object('${nk.name}', ${v}) WHERE NOT ${js} ? '${nk.name}';`);
+        }
+      }
+    }
     for (const [ck, c] of oldCols) {
       const k = `${key}.${ck}`;
       if (moved.has(k)) continue;   // перенесено в часть
+      // колонка -> ключ набора (storage.tables.<А>.extra): значение в виде домена, колонка удаляется
+      const nk = t.jsonKeys?.keys.find(x => x.path.join('.') === ck);
+      if (nk && !c.idOf) {
+        const col = qid(c.name), js = qid(t.jsonKeys!.column);
+        const v = c.kind === 'timestamptz' ? `to_char(${col} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')` : c.kind === 'date' ? `to_char(${col}, 'YYYY-MM-DD')` : col;
+        B.data.push(`-- ${ot.name}.${c.name} -> ${t.jsonKeys!.column}->'${nk.name}' (поле — ключом)\n` +
+          `UPDATE ${t.name} SET ${js} = ${js} || jsonb_build_object('${nk.name}', ${v}) WHERE ${col} IS NOT NULL;`);
+        B.removeCols.push(`ALTER TABLE ${t.name} DROP COLUMN ${col};`);
+        continue;
+      }
+      if (nk) { problems.push(`${k}: колонка ${ot.name}.${c.name} -> ключ ${t.jsonKeys!.column}->'${nk.name}' — ссылка по ключу базы: перенос вручную (migrations/, после evolve --write)`); continue; }
       const nl = c.array ? curBy.get(`${t.aggregate}.${c.path[0]}`) : undefined;
       if (nl?.role === 'list' && !oldBy.has(`${t.aggregate}.${c.path[0]}`)) {
         B.data.push(`-- ${t.name}.${c.name} -> ${nl.name} (колонка-массив — таблицей списка)\n` +

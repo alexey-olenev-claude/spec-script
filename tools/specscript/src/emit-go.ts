@@ -424,8 +424,10 @@ for (const [name, a] of aggs) {
         if (b.to) o += `${indent}x.${S} = ${enumConst(enumName, b.to)}\n`;
         o += doCreate;
       }
+      const crScope0 = crScope;
+      const named: Scope = {};   // созданные раньше в ветке — по имени (as)
       crs.forEach((cr, k) => {
-        const T = cr.aggregate, tgt = ir.aggregates[T], n = nv(k);
+        const T = cr.aggregate, tgt = ir.aggregates[T], n = nv(k), crScope = { ...crScope0, ...named };
         const outer = indent;
         if (cr.when) { o += `${outer}if ${dv(k)} {\n`; indent += '\t'; }
         o += `${indent}${n} := &${T}{${pascal(tgt.stateField)}: ${enumConst(tgt.fields[tgt.stateField].enum, cr.status)}}\n`;
@@ -450,6 +452,7 @@ for (const [name, a] of aggs) {
         o += `${indent}out.Created = append(out.Created, ${RT}.Ref{Aggregate: ${q(T)}, ID: ${n}.ID})\n`;
         // события о созданном — только если создан; копятся по порядку создания (после — события самого агрегата, как в симуляторе)
         if (buffered) for (const e of cr.emits ?? []) o += `${indent}createdEvents = append(createdEvents, ${eventLit(e, T, c, n)})\n`;
+        if (cr.as) named[cr.as] = { go: n, type: { k: 'model', name: T } };
         if (cr.when) {
           // не создан — эффект агента всё равно вызывается, с nil
           indent = outer; o += `${indent}}${needsHook(c) ? ` else if err := s.fx.${name}.${cn}(x, nil, in); err != nil {\n${indent}\treturn nil, err\n${indent}}` : ''}\n`;

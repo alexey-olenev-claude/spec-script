@@ -87,6 +87,7 @@ model Task {
   @ref(CaseType, "caseType") caseTypeCode?: string;
   @label("срок") dueOn: utcDateTime;
   @label("версия") versionNo?: int32;
+  @ref(Task, "parentTask") parentTaskId?: string;   // L-51.1: проверка — к своей работе
 }
 
 @aggregate
@@ -216,6 +217,15 @@ interface CaseCommands {
   @guard("!has(self.previousId) || previous.status == 'Closed'", CaseNotOpen)
   @branch(#{ to: CaseStatus.Closed, emits: #["CaseClosed"], set: #{ closedAt: "now" }, invokesEach: #{ command: "tasks.Cancel", when: "item.status == 'New'" } })
   Close(): void;
+
+  // L-51.1: созданные по имени — вторая подзадача ссылается на первую (один вид дважды — у каждого имя)
+  @by(Actor.Clerk)
+  @from(CaseStatus.Open)
+  @branch(#{ emits: #[], creates: #[
+    #{ as: "work", aggregate: "Task", status: TaskStatus.New, link: "caseId", set: #{ note: "'работа'", dueOn: "endOfDay(date(now))" }, emits: #["TaskAdded"] },
+    #{ as: "review", aggregate: "Task", status: TaskStatus.New, link: "caseId", set: #{ note: "'проверка'", dueOn: "endOfDay(date(now))", parentTaskId: "work.id" } }
+  ] })
+  Plan(): void;
 
   // L-50: параметр-enum — строка справочника; уровень вида — из справочника (его меняет приложение)
   @by(Actor.Clerk)

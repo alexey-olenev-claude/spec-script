@@ -95,6 +95,7 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	POST /cases/{id}/add-task
 //	POST /cases/{id}/remark
 //	POST /cases/{id}/close
+//	POST /cases/{id}/plan
 //	POST /cases/{id}/set-kind
 //	POST /cases/{id}/set-channels
 //	POST /cases/{id}/escalate
@@ -155,6 +156,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("POST /cases/{id}/add-task", cmdAddTask(svc, c))
 	mux.HandleFunc("POST /cases/{id}/remark", cmdRemark(svc, c))
 	mux.HandleFunc("POST /cases/{id}/close", cmdClose(svc, c))
+	mux.HandleFunc("POST /cases/{id}/plan", cmdPlan(svc, c))
 	mux.HandleFunc("POST /cases/{id}/set-kind", cmdSetKind(svc, c))
 	mux.HandleFunc("POST /cases/{id}/set-channels", cmdSetChannels(svc, c))
 	mux.HandleFunc("POST /cases/{id}/escalate", cmdEscalate(svc, c))
@@ -1389,6 +1391,44 @@ func cmdClose(svc *domain.Service, c config) http.HandlerFunc {
 		}
 		id := r.PathValue("id")
 		_, err = svc.Close(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetCase(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeCase(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// cmdPlan: POST /cases/{id}/plan -> Plan.
+func cmdPlan(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req PlanRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		_, err = svc.Plan(r.Context(), actor, id, in, opts...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return

@@ -42,7 +42,7 @@
    - [6.1. Поля](#case-fields)
    - [6.2. Статусы](#case-states)
    - [6.3. Что можно в каждом статусе](#case-matrix)
-   - [6.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [Remark](#remark) · [Close](#close) · [SetKind](#setkind) · [SetChannels](#setchannels) · [Escalate](#escalate) · [Split](#split) · [Archive](#archive) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [TakeCase](#takecase) · [GiveCase](#givecase)
+   - [6.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [Remark](#remark) · [Close](#close) · [Plan](#plan) · [SetKind](#setkind) · [SetChannels](#setchannels) · [Escalate](#escalate) · [Split](#split) · [Archive](#archive) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [TakeCase](#takecase) · [GiveCase](#givecase)
    - [6.5. Представления](#case-views): [Overdue](#overdue) · [HighPriority](#highpriority) · [ClosedSince](#closedsince) · [CasesOfUnit](#casesofunit)
 - [7. Link](#link) — Связь «повтор»: новая заявка — повтор прежней.
    - [7.1. Поля](#link-fields)
@@ -420,6 +420,7 @@ stateDiagram-v2
 | caseTypeCode | `caseTypeCode` | ссылка: casetype, необязательное |  |
 | срок | `dueOn` | момент (дата и время) |  |
 | версия | `versionNo` | целое, необязательное |  |
+| parentTaskId | `parentTaskId` | ссылка: task, необязательное |  |
 
 <a id="task-states"></a>
 
@@ -564,10 +565,10 @@ stateDiagram-v2
 
 ### 6.3. Что можно в каждом статусе
 
-| Статус | [AddTask](#addtask) | [Remark](#remark) | [Close](#close) | [SetKind](#setkind) | [SetChannels](#setchannels) | [Escalate](#escalate) | [Split](#split) | [Archive](#archive) | [SetDeadline](#setdeadline) | [UpdateExtra](#updateextra) | [TakeCase](#takecase) | [GiveCase](#givecase) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Open | ✓ | ✓ | → Closed | ✓ | ✓ | ✓ | ✓ | **?** | ✓ | ✓ | ✓ | ✓ |
-| Closed | **?** | **?** | **?** | **?** | **?** | **?** | **?** | ✓ | **?** | **?** | **?** | **?** |
+| Статус | [AddTask](#addtask) | [Remark](#remark) | [Close](#close) | [Plan](#plan) | [SetKind](#setkind) | [SetChannels](#setchannels) | [Escalate](#escalate) | [Split](#split) | [Archive](#archive) | [SetDeadline](#setdeadline) | [UpdateExtra](#updateextra) | [TakeCase](#takecase) | [GiveCase](#givecase) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Open | ✓ | ✓ | → Closed | ✓ | ✓ | ✓ | ✓ | ✓ | **?** | ✓ | ✓ | ✓ | ✓ |
+| Closed | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | ✓ | **?** | **?** | **?** | **?** |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
@@ -625,6 +626,16 @@ stateDiagram-v2
 - **События:** [CaseClosed](#caseclosed).
 - **Примеры:** [Закрыть — новые подзадачи отменяются; момент закрытия — время команды](scenarios.md#sc-close-ok) · [Момент закрытия — время команды (в поясе сценария)](scenarios.md#sc-time-close-at)
 - **Отказы:** [Предыдущая заявка открыта — отказ](scenarios.md#sc-close-previous-open) (CaseNotOpen)
+
+<a id="plan"></a>
+
+#### Plan
+
+- **Кто:** Clerk.
+- **Когда:** «Open» — статус не меняется.
+- **Меняет:** создаёт: task в статусе «New» (ссылка `caseId`; `note` ← «работа», `срок` ← endOfDay(date(now))); создаёт: task в статусе «New» (ссылка `caseId`; `note` ← «проверка», `срок` ← endOfDay(date(now)), `parentTaskId` ← work.`id`).
+- **События:** [TaskAdded](#taskadded) (о созданном).
+- **Примеры:** [Работа и её проверка — проверка ссылается на работу, созданную в той же ветке](scenarios.md#sc-l51-plan)
 
 <a id="setkind"></a>
 
@@ -1201,7 +1212,7 @@ stateDiagram-v2
 ### TaskAdded
 
 - **Поля:** task — `taskId` (строка), заявка — `caseId` (строка), note — `note` (строка).
-- **Публикуют:** [AddTask](#addtask), [Escalate](#escalate), [Split](#split).
+- **Публикуют:** [AddTask](#addtask), [Plan](#plan), [Escalate](#escalate), [Split](#split).
 
 <a id="taskcancelled"></a>
 

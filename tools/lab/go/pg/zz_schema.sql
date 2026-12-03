@@ -122,6 +122,7 @@ CREATE TABLE task (
   case_type_code text,
   due_on timestamptz NOT NULL,
   version bigint,
+  parent_task_id bigint,
   row_version bigint NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
@@ -134,11 +135,13 @@ COMMENT ON COLUMN task.note IS 'note';
 COMMENT ON COLUMN task.case_type_code IS 'caseTypeCode';
 COMMENT ON COLUMN task.due_on IS 'срок';
 COMMENT ON COLUMN task.version IS 'версия';
+COMMENT ON COLUMN task.parent_task_id IS 'parentTaskId';
 COMMENT ON COLUMN task.row_version IS 'номер изменения строки (оптимистичная блокировка)';
 COMMENT ON COLUMN task.created_at IS 'когда строка создана';
 COMMENT ON COLUMN task.updated_at IS 'когда строка изменена';
 CREATE INDEX idx_task_case_id ON task (case_id);
 CREATE INDEX idx_task_case_type_code ON task (case_type_code);
+CREATE INDEX idx_task_parent_task_id ON task (parent_task_id);
 
 CREATE TABLE kno_case (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -354,6 +357,7 @@ ON CONFLICT (code) DO NOTHING;
 ALTER TABLE board_member ADD CONSTRAINT board_member_staff_id_fkey FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE task ADD CONSTRAINT task_case_id_fkey FOREIGN KEY (case_id) REFERENCES kno_case(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE task ADD CONSTRAINT task_case_type_code_fkey FOREIGN KEY (case_type_code) REFERENCES dict_case_type(code) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE task ADD CONSTRAINT task_parent_task_id_fkey FOREIGN KEY (parent_task_id) REFERENCES task(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE kno_case ADD CONSTRAINT kno_case_unit_id_fkey FOREIGN KEY (unit_id) REFERENCES unit(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE kno_case ADD CONSTRAINT kno_case_previous_id_fkey FOREIGN KEY (previous_id) REFERENCES kno_case(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE kno_case ADD CONSTRAINT kno_case_board_id_fkey FOREIGN KEY (board_id) REFERENCES board(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;

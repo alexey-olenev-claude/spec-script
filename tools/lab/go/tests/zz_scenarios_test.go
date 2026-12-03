@@ -1632,3 +1632,33 @@ func TestScenario_l50_kind_edited_level(t *testing.T) {
 	h.view(h.st.Case(case_.ID), `{"status":"Open","kind":"Request"}`)
 	h.events()
 }
+
+// Работа и её проверка — проверка ссылается на работу, созданную в той же ветке
+func TestScenario_l51_plan(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1})
+	var in domain.PlanInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/plan", `{}`, func() error {
+		_, err := h.svc.Plan(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("Plan", allowed, err, false)
+	h.journaled("Plan", "ok", "", "Clerk")
+	h.ok(err)
+	h.expect(h.st.Case(case_.ID), `{"status":"Open"}`)
+	h.view(h.st.Case(case_.ID), `{"status":"Open"}`)
+	h.expect(h.st.Task("1"), `{"note":"работа"}`)
+	h.view(h.st.Task("1"), `{"note":"работа"}`)
+	h.expect(h.st.Task("2"), `{"note":"проверка","parentTaskId":"1"}`)
+	h.view(h.st.Task("2"), `{"note":"проверка","parentTaskId":"1"}`)
+	h.events("TaskAdded")
+}

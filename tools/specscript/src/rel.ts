@@ -232,6 +232,12 @@ export function buildRel(ir: any, profile: Profile): Rel {
     if (c.factory?.id) problems.push(`${an}.${cn}: @factory id — при storage.keys: bigint id задаёт база (или код — @externalId): уберите id (если вычисляемый id не давал создать второй такой же агрегат — замените его на @uniqueBy)`);
     for (const cr of branchesOf(c).flatMap(createsOf)) if (cr.id && !ownKey(cr.aggregate)) problems.push(`${an}.${cn}: creates.id — при storage.keys: bigint id задаёт база (или код — @externalId): уберите id (если вычисляемый id не давал создать второй такой же агрегат — замените его на @uniqueBy)`);
   }
+  // строковые id (тесты выводят id созданного из id агрегата команды): один вид несколько раз в ветке — с явным id
+  if (!KEYS) for (const [an, a] of Object.entries<any>(ir.aggregates)) for (const [cn, c] of Object.entries<any>(a.commands)) for (const b of branchesOf(c)) {
+    const crs = createsOf(b);
+    for (const cr of crs) if (!cr.id && !ir.aggregates[cr.aggregate]?.externalId && crs.filter(x => x.aggregate === cr.aggregate).length > 1)
+      problems.push(`${an}.${cn}: ${cr.aggregate} создаётся в ветке несколько раз — при строковых id задайте id каждому (creates.id)`);
+  }
   if (st.refsForeignKeys !== undefined && typeof st.refsForeignKeys !== 'boolean') problems.push('профиль: storage.refsForeignKeys — true или false');
   if ((st as any).autoTargets !== undefined) problems.push(`профиль: storage.autoTargets убран (0.7) — участник объявляется в модели: @participant у агрегата${(st as any).autoTargets?.[0] ? ` ${(st as any).autoTargets[0]}` : ''}`);
   if (st.onDelete !== undefined && st.onDelete !== 'restrict') problems.push('профиль: storage.onDelete — restrict (или не задавать)');

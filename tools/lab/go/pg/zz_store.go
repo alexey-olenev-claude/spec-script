@@ -464,11 +464,11 @@ func (r taskRepo) Get(ctx context.Context, id string) (*domain.Task, error) {
 
 func (r taskRepo) load(ctx context.Context, id string, lock bool) (*domain.Task, error) {
 	var x TaskRow
-	query := "SELECT id::text, status, (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = task.case_id), note, case_type_code, due_on, version, row_version FROM task WHERE id = $1::bigint"
+	query := "SELECT id::text, status, (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = task.case_id), note, case_type_code, due_on, version, parent_task_id::text, row_version FROM task WHERE id = $1::bigint"
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.CaseID, &x.Note, &x.CaseTypeCode, &x.DueOn, &x.Version, &x.RowVersion)
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.CaseID, &x.Note, &x.CaseTypeCode, &x.DueOn, &x.Version, &x.ParentTaskID, &x.RowVersion)
 	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
 		return nil, specrt.ErrNotFound
 	}
@@ -523,7 +523,7 @@ func (r taskRepo) list(ctx context.Context, query string, args ...any) ([]*domai
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r taskRepo) Save(ctx context.Context, x *domain.Task) error {
 	row := taskToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE task SET status = $2, case_id = kno_case_key($3::uuid), note = $4, case_type_code = $5, due_on = $6, version = $7, row_version = row_version + 1, updated_at = now() WHERE id = $1::bigint AND row_version = $8", x.ID, row.Status, row.CaseID, row.Note, row.CaseTypeCode, row.DueOn, row.Version, x.Version)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE task SET status = $2, case_id = kno_case_key($3::uuid), note = $4, case_type_code = $5, due_on = $6, version = $7, parent_task_id = $8::bigint, row_version = row_version + 1, updated_at = now() WHERE id = $1::bigint AND row_version = $9", x.ID, row.Status, row.CaseID, row.Note, row.CaseTypeCode, row.DueOn, row.Version, row.ParentTaskID, x.Version)
 	if err != nil {
 		return pgErr(err)
 	}
@@ -536,7 +536,7 @@ func (r taskRepo) Save(ctx context.Context, x *domain.Task) error {
 
 func (r taskRepo) Create(ctx context.Context, x *domain.Task) error {
 	row := taskToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO task (id, status, case_id, note, case_type_code, due_on, version, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, kno_case_key($3::uuid), $4, $5, $6, $7, $8)", row.ID, row.Status, row.CaseID, row.Note, row.CaseTypeCode, row.DueOn, row.Version, row.RowVersion); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO task (id, status, case_id, note, case_type_code, due_on, version, parent_task_id, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, kno_case_key($3::uuid), $4, $5, $6, $7, $8::bigint, $9)", row.ID, row.Status, row.CaseID, row.Note, row.CaseTypeCode, row.DueOn, row.Version, row.ParentTaskID, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
 	return insertTaskLists(ctx, r.t.tx)

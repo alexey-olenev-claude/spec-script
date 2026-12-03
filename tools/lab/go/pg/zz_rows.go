@@ -55,6 +55,7 @@ type TaskRow struct {
 	CaseTypeCode *string
 	DueOn        time.Time
 	Version      *int64
+	ParentTaskID *string
 	RowVersion   int64
 }
 
@@ -205,7 +206,7 @@ func boardFromRows(r BoardRow) *domain.Board {
 }
 
 func taskToRows(x *domain.Task) (r TaskRow) {
-	r = TaskRow{ID: x.ID, Status: string(x.Status), CaseID: x.CaseID, Note: x.Note, CaseTypeCode: x.CaseTypeCode, DueOn: specrt.MomentTime(x.DueOn), Version: x.VersionNo, RowVersion: x.Version}
+	r = TaskRow{ID: x.ID, Status: string(x.Status), CaseID: x.CaseID, Note: x.Note, CaseTypeCode: x.CaseTypeCode, DueOn: specrt.MomentTime(x.DueOn), Version: x.VersionNo, ParentTaskID: x.ParentTaskID, RowVersion: x.Version}
 	return
 }
 
@@ -218,6 +219,7 @@ func taskFromRows(r TaskRow) *domain.Task {
 	x.CaseTypeCode = r.CaseTypeCode
 	x.DueOn = specrt.Moment(r.DueOn)
 	x.VersionNo = r.Version
+	x.ParentTaskID = r.ParentTaskID
 	x.Version = r.RowVersion
 	return x
 }

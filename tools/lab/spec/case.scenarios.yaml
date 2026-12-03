@@ -762,3 +762,19 @@ scenarios:
     then:
       Case: { status: Open, kind: Request }
       events: []
+
+  - id: l51/plan
+    section: main
+    title: Работа и её проверка — проверка ссылается на работу, созданную в той же ветке
+    given:
+      Case: { status: Open }
+    when:
+      Plan: {}
+      by: Clerk
+    then:
+      Case: { status: Open }
+      created:
+        Task:
+          - { note: работа }
+          - { note: проверка, parentTaskId: task_1 }
+      events: [TaskAdded]

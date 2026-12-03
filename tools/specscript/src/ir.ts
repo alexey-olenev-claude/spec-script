@@ -505,9 +505,24 @@ export function buildIR(program: Program, source = 'tsp') {
         }
         for (const cr of createsOf(b)) if (!aggModels.has(cr.aggregate))
           report(`${where}: создаёт неизвестный агрегат ${cr.aggregate}`, branchNode(b));
-        // в then.created созданные различаются по виду: один вид — один раз в ветке
-        const kinds = createsOf(b).map(cr => cr.aggregate), twice = kinds.filter((k, i) => kinds.indexOf(k) !== i);
-        if (twice.length) report(`${where}: ветка создаёт ${[...new Set(twice)].join(', ')} дважды — один вид агрегата создаётся в ветке один раз`, branchNode(b));
+        // имена созданных (as): идентификатор, разные в ветке, не совпадают со связями и переменными CEL
+        const names = createsOf(b).map(cr => cr.as).filter((x): x is string => x !== undefined);
+        for (const nm of names) {
+          if (!/^[a-z][A-Za-z0-9]*$/.test(nm)) report(`${where}: creates.as «${nm}» — имя: латиница, с маленькой буквы`, branchNode(b));
+          else if (['self', 'input', 'actor', 'now', 'item', 'project'].includes(nm) || { ...(agg.relations ?? {}), ...(cmd.relations ?? {}) }[nm])
+            report(`${where}: creates.as «${nm}» — имя занято (переменная CEL или связь)`, branchNode(b));
+        }
+        if (new Set(names).size !== names.length) report(`${where}: creates.as — имена созданных в ветке повторяются`, branchNode(b));
+        // один вид несколько раз — у каждого имя (в then.created — списком, по порядку создания)
+        const kinds = createsOf(b).map(cr => cr.aggregate), twice = [...new Set(kinds.filter((k, i) => kinds.indexOf(k) !== i))];
+        for (const k of twice) if (createsOf(b).some(cr => cr.aggregate === k && !cr.as))
+          report(`${where}: ветка создаёт ${k} несколько раз — дайте каждому имя (as: "…"); в then.created — ${k}: [ … ] по порядку`, branchNode(b));
+        // на созданного по условию ссылаться нельзя: его может не быть
+        createsOf(b).forEach((cr, k) => {
+          const exprs = [cr.id, cr.when, ...Object.values(cr.set ?? {})].filter(Boolean).join(' ');
+          for (const prev of createsOf(b).slice(0, k)) if (prev.as && prev.when && new RegExp(`(?<![.\\w])${prev.as}\\.`).test(exprs))
+            report(`${where}: ${cr.aggregate} читает «${prev.as}», а он создаётся по условию (when) — его может не быть`, branchNode(b));
+        });
       }
       agg.commands[opName] = cmd;
     }
@@ -813,8 +828,11 @@ export function buildIR(program: Program, source = 'tsp') {
             for (const p of Object.keys(target.params ?? {}))
               if (!(p in (inv.args ?? {})) && !target.params[p].optional) report(`${aName}.${cName}: не передан параметр «${p}» в ${inv.command}`, node);
           }
+          // созданные раньше в ветке — по имени (as): risk.id в set, id, when следующих
+          const named: Scope = {}, csc0 = csc;
           for (const cr of createsOf(b)) {
             const cw = allOf(b.when, cr.when);
+            const csc = { ...csc0, ...named };
             for (const [f, e] of Object.entries<string>(cr.set ?? {})) {
               const field = ir.aggregates[cr.aggregate]?.fields[f];
               if (!field) report(`${aName}.${cName}: у ${cr.aggregate} нет поля «${f}»`, node);
@@ -829,6 +847,7 @@ export function buildIR(program: Program, source = 'tsp') {
               const bf = a.fields[cr.backlink], one = (f: any) => f?.type === 'string' || f?.type === `ref:${cr.aggregate}`;
               if (!(one(bf) || (bf.type === 'list' && one(bf.of)))) report(`${aName}.${cName}: creates.backlink «${cr.backlink}» — поле с id созданного: string, @ref(${cr.aggregate}) или их список`, node);
             }
+            if (cr.as) named[cr.as] = { go: cr.as, type: { k: 'model', name: cr.aggregate } };
           }
         }
         // эффект агента (порт в impl/) принимает одного созданного: виды созданных у команды — не больше одного

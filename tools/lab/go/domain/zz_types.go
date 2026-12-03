@@ -156,6 +156,7 @@ type Task struct {
 	CaseTypeCode *string    `json:"caseTypeCode,omitempty"`
 	DueOn        string     `json:"dueOn"`
 	VersionNo    *int64     `json:"versionNo,omitempty"`
+	ParentTaskID *string    `json:"parentTaskId,omitempty"`
 	Version      int64      `json:"version"`
 }
 

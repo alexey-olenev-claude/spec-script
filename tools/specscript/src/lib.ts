@@ -22,6 +22,7 @@ export type Creates = {
   set?: Record<string, string>;   // поля, вычисляемые CEL-выражением
   emits?: string[];               // события о созданном агрегате
   when?: string;                  // CEL: создать, только если истинно
+  as?: string;                    // имя созданного: следующие creates ветки читают его (risk.id)
 };
 
 // Ветка команды: первая ветка, чей `when` истинен (или без `when`), определяет результат.
@@ -281,7 +282,7 @@ export function nextId(kind: IdKind, existing: Iterable<string>, made = 0): stri
 
 // id созданного агрегата в сценарии без id в then.created — как в Go-тестах: по правилам модели (DerivedIDs, creates.id).
 // self — агрегат команды из given (с вычисляемыми полями); связи в выражении id — не вычислить: id нужен в then.created.
-export function createdIdOf(ir: IR, sc: CommandScenario, type: string, crType: string): string {
+export function createdIdOf(ir: IR, sc: CommandScenario, type: string, crType: string, nth = 0): string {
   const cmd: any = ir.aggregates[type].commands[sc.when.command], F = !!cmd.factory;
   const ctx: Dict = { input: sc.when.args, actor: { id: sc.when.as ?? '' } };
   const agg = ir.aggregates[type];
@@ -290,11 +291,12 @@ export function createdIdOf(ir: IR, sc: CommandScenario, type: string, crType: s
   const self = data ? withDerived(agg, instantiate(agg, data[agg.stateField], data)) : undefined;
   // id в given: заданный или из образца статуса
   const givenIds = (t: string) => (sc.given[t] ?? []).map(d => String(d.id ?? instantiate(ir.aggregates[t], d[ir.aggregates[t].stateField], d).id));
-  const auto = (t: string, source: string) => (idKind(ir, t) === 'text' ? derivedId(t, source) : nextId(idKind(ir, t), givenIds(t)));
+  const auto = (t: string, source: string, made = 0) => (idKind(ir, t) === 'text' ? derivedId(t, source) : nextId(idKind(ir, t), givenIds(t), made));
   const mainId: string = F ? (cmd.factory.id ? String(celValue(cmd.factory.id, ctx)) : auto(type, '')) : self!.id;
   if (F && crType === type) return mainId;
-  const def = branchesOf(cmd).flatMap(createsOf).find(x => x.aggregate === crType);
-  if (!def?.id) return auto(crType, mainId);
+  // n-й созданный этого вида — в ветке, где их не меньше n+1
+  const def = branchesOf(cmd).map(b => createsOf(b).filter(x => x.aggregate === crType)).find(l => l.length > nth)?.[nth];
+  if (!def?.id) return auto(crType, mainId, nth);
   try { return String(celValue(def.id, { ...ctx, self: F ? { id: mainId } : self })); }
   catch { throw new Error(`id созданного ${crType} не вычислить по given (${def.id}) — укажите id в then.created`); }
 }
@@ -306,7 +308,7 @@ export function createdIdOf(ir: IR, sc: CommandScenario, type: string, crType: s
 export type When = { command: string; args: Dict; actor: string; as?: string; on?: string; at?: string };
 export type Then =
   | { error: string }
-  | { states: Record<string, Dict[]>; created: { type: string; data: Dict }[]; events: EventExpect[];
+  | { states: Record<string, Dict[]>; created: { type: string; data: Dict; nth: number }[]; events: EventExpect[];   // nth — какой по счёту этого вида
       notified?: Dict[];       // уведомления (@notify) по порядку: { to, text, link?, key? }; нет ключа — не проверяются
       withdrawn?: string[] };  // ключи снятых уведомлений (@unnotify)
 // Событие в then: имя или { Имя: { поле: значение } } — проверяются только перечисленные поля.
@@ -352,8 +354,8 @@ export function parseWhen(o: Dict, id: string): When {
 
 export function parseThen(o: Dict, id: string): Then {
   if (o.error) return { error: o.error };
-  // created: { Account: {...}, Child: {...} } — созданные агрегаты (по одному каждого вида)
-  const created = Object.entries(typed(o.created ?? {})).map(([type, data]) => ({ type, data }));
+  // created: { Account: {...}, Child: {...} } — созданные агрегаты; несколько одного вида — списком в порядке создания
+  const created = Object.entries(typedList(o.created ?? {})).flatMap(([type, list]) => list.map((data, nth) => ({ type, data, nth })));
   if (o.created && !created.length) throw new Error(`${id}: в then.created нет агрегата`);
   const events = (o.events ?? []).map((e: any): EventExpect => {
     if (typeof e === 'string') return { name: e };

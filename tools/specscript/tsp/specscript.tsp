@@ -344,7 +344,9 @@ extern dec creates(target: Operation, aggregate: Model, state: EnumMember, opts:
  * creates по условию — when у creates (тоже по состоянию ДО команды): creates: #{ when: "self.published", aggregate: … }.
  * Несколько созданных — списком, по порядку записи, в той же транзакции; у каждого свои when, set, link, backlink, emits:
  *   creates: #[#{ aggregate: "AnswerDispatch", … }, #{ when: "self.kind == 'PNO'", aggregate: "CbNoticeTask", … }].
- * Один вид агрегата создаётся в ветке один раз (в then.created созданные различаются по виду).
+ * Имя у созданного — as: следующие creates ветки читают его (set, id, when): #[#{ as: "risk", aggregate: "Risk", … },
+ *   #{ aggregate: "Deviation", set: #{ riskId: "risk.id" } }]; только созданного раньше и без when (иначе его может не быть).
+ * Один вид несколько раз в ветке — у каждого имя (в сценарии then.created: Вид: [ … ] по порядку создания).
  * @creates на команде вместе с @branch — создаётся в каждой ветке, перед собственными creates ветки.
  */
 extern dec branch(target: Operation, opts: valueof unknown);

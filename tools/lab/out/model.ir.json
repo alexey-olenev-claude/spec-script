@@ -489,6 +489,10 @@
         "versionNo": {
           "type": "int",
           "optional": true
+        },
+        "parentTaskId": {
+          "type": "ref:Task",
+          "optional": true
         }
       },
       "stateField": "status",
@@ -505,6 +509,11 @@
         "caseType": {
           "aggregate": "CaseType",
           "field": "caseTypeCode",
+          "optional": true
+        },
+        "parentTask": {
+          "aggregate": "Task",
+          "field": "parentTaskId",
           "optional": true
         }
       },
@@ -963,6 +972,46 @@
                 "args": {},
                 "when": "item.status == 'New'"
               }
+            }
+          ]
+        },
+        "Plan": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "params": {},
+          "branches": [
+            {
+              "emits": [],
+              "creates": [
+                {
+                  "as": "work",
+                  "aggregate": "Task",
+                  "status": "New",
+                  "link": "caseId",
+                  "set": {
+                    "note": "'работа'",
+                    "dueOn": "endOfDay(date(now))"
+                  },
+                  "emits": [
+                    "TaskAdded"
+                  ]
+                },
+                {
+                  "as": "review",
+                  "aggregate": "Task",
+                  "status": "New",
+                  "link": "caseId",
+                  "set": {
+                    "note": "'проверка'",
+                    "dueOn": "endOfDay(date(now))",
+                    "parentTaskId": "work.id"
+                  }
+                }
+              ]
             }
           ]
         },

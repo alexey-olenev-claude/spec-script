@@ -110,6 +110,7 @@ type TaskView struct {
 	CaseTypeCode *string `json:"caseTypeCode"`
 	DueOn        string  `json:"dueOn"`
 	VersionNo    *int64  `json:"versionNo"`
+	ParentTaskID *string `json:"parentTaskId"`
 
 	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedTask); заполняет обработчик
 }
@@ -123,6 +124,7 @@ func taskView(x *domain.Task) TaskView {
 		CaseTypeCode: x.CaseTypeCode,
 		DueOn:        x.DueOn,
 		VersionNo:    x.VersionNo,
+		ParentTaskID: x.ParentTaskID,
 	}
 }
 
@@ -551,6 +553,14 @@ type CloseRequest struct {
 }
 
 func (r CloseRequest) input() (in domain.CloseInput, err error) {
+	return in, nil
+}
+
+// PlanRequest — тело POST /cases/{id}/plan.
+type PlanRequest struct {
+}
+
+func (r PlanRequest) input() (in domain.PlanInput, err error) {
 	return in, nil
 }
 

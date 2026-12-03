@@ -35,6 +35,7 @@ erDiagram
   board_member ||--o{ board_role : "роли"
   kno_case ||--o{ task : "case_id"
   dict_case_type |o--o{ task : "case_type_code"
+  task |o--o{ task : "parent_task_id"
   unit |o--o{ kno_case : "unit_id"
   kno_case |o--o{ kno_case : "previous_id"
   board |o--o{ kno_case : "board_id"
@@ -92,6 +93,7 @@ erDiagram
     text case_type_code FK
     timestamptz due_on
     bigint version
+    bigint parent_task_id FK
   }
   kno_case {
     uuid external_uuid
@@ -265,11 +267,13 @@ erDiagram
 | `case_type_code` | text | да | caseTypeCode `caseTypeCode` | ссылка → [dict_case_type](#t-dict_case_type) — `task_case_type_code_fkey` |
 | `due_on` | timestamptz | нет | срок `dueOn` |  |
 | `version` | bigint | да | версия `versionNo` |  |
+| `parent_task_id` | bigint | да | parentTaskId `parentTaskId` | ссылка → [task](#t-task) — `task_parent_task_id_fkey` |
 | `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
 
 **Индексы:**
 - `idx_task_case_id` — поиск по `case_id`
 - `idx_task_case_type_code` — поиск по `case_type_code`
+- `idx_task_parent_task_id` — поиск по `parent_task_id`
 
 [↑ к содержанию](#содержание)
 

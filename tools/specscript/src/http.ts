@@ -80,7 +80,7 @@ export function httpRoutes(ir: any): Routes {
       // создаёт несколько видов — ответ как у обычной команды (200, сам агрегат); 201 и Location — когда созданный один
       // своего creates нет — созданный вызванной командой (invokes, invokesEach), если тип один
       const viaInvoked = made.length ? [] : invokedCreates(ir, agg, cmd);
-      commands.push({ agg, cmd, path: `${base}/{id}/${seg}`, creates: made.length === 1 ? made[0] : !made.length && viaInvoked.length === 1 ? viaInvoked[0] : undefined, ...(c.httpImpl ? { impl: true } : {}) });
+      commands.push({ agg, cmd, path: `${base}/{id}/${seg}`, creates: made.length === 1 && branchesOf(c).every(b => createsOf(b).length <= 1) ? made[0] : !made.length && viaInvoked.length === 1 ? viaInvoked[0] : undefined, ...(c.httpImpl ? { impl: true } : {}) });
     }
     for (const [view, v] of Object.entries<any>(a.views ?? {}))
       if (v.actors.some((x: string) => x !== SYSTEM)) views.push({ agg, view, path: `${base}/views/${kebab(view)}` });

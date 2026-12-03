@@ -418,6 +418,94 @@ func (s *Service) close_(ctx context.Context, st Store, actor Actor, x *Case, in
 	return out, nil
 }
 
+type PlanInput struct {
+}
+
+// Plan: Open → .
+func (s *Service) Plan(ctx context.Context, actor Actor, id string, in PlanInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
+		x, err := st.Cases().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.plan(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Plan", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.refused(ctx, actor, "Plan", "Case", id, err)
+	}
+	return res, err
+}
+
+func (s *Service) plan(ctx context.Context, st Store, actor Actor, x *Case, in PlanInput) (*specrt.Outcome, error) {
+	now := s.now() // время команды
+	if !specrt.OneOf(actor.Role, RoleClerk) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case CaseStatusOpen:
+	default:
+		return nil, specrt.ErrNotDecided
+	}
+
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	switch {
+	default:
+		n := &Task{Status: TaskStatusNew}
+		n.ID = s.ids.New("Task", x.ID)
+		n.CaseID = x.ID
+		n.Note = "работа"                                                 // 'работа'
+		n.DueOn = specrt.EndOfDay(specrt.DateOf(now, TimeZone), TimeZone) // endOfDay(date(now))
+		if err := checkTask(n); err != nil {
+			return nil, err
+		}
+		created = append(created, func() error { return st.Tasks().Create(ctx, n) })
+		out.Created = append(out.Created, specrt.Ref{Aggregate: "Task", ID: n.ID})
+		n2 := &Task{Status: TaskStatusNew}
+		n2.ID = s.ids.New("Task", x.ID)
+		n2.CaseID = x.ID
+		n2.Note = "проверка"                                               // 'проверка'
+		n2.DueOn = specrt.EndOfDay(specrt.DateOf(now, TimeZone), TimeZone) // endOfDay(date(now))
+		n2.ParentTaskID = specrt.Ptr(n.ID)                                 // work.id
+		if err := checkTask(n2); err != nil {
+			return nil, err
+		}
+		created = append(created, func() error { return st.Tasks().Create(ctx, n2) })
+		out.Created = append(out.Created, specrt.Ref{Aggregate: "Task", ID: n2.ID})
+		out.Events = append(out.Events, specrt.Event{Name: "TaskAdded", Aggregate: "Task", ID: n.ID, Data: TaskAdded{TaskID: n.ID, CaseID: n.CaseID, Note: n.Note}})
+	}
+
+	if err := checkCase(x); err != nil {
+		return nil, err
+	}
+	if err := st.Cases().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 type SetKindInput struct {
 	Kind CaseKind `json:"kind"`
 }
@@ -1158,6 +1246,9 @@ func (s *Service) AllowedCase(ctx context.Context, actor Actor, xs ...*Case) ([]
 				if yes {
 					ok = append(ok, "Close")
 				}
+			}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
+				ok = append(ok, "Plan")
 			}
 			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
 				ok = append(ok, "SetKind")

@@ -392,12 +392,14 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
   if (!createsOf(branch).length || factory) for (const [k, v] of Object.entries(args)) if (agg.fields[k] && !(k in effects)) me[k] = v;
   const made: (Created & { emits: string[] })[] = [];
   // создаваемые — по порядку записи; creates.when — по состоянию до команды, у фабрики — по новому агрегату после set (cc)
+  const named: Dict = {}, cc0 = cc;   // созданные по имени (as): следующие creates читают их
   for (const cr of createsOf(branch)) {
+    const cc = { ...cc0, ...named };
     if (cr.when && !celValue(cr.when, cc)) continue;
     const target = ir.aggregates[cr.aggregate];
     const copied = Object.fromEntries((cr.copy ?? []).map(k => [k, state[k]]));
     const nid = cr.id ? String(celValue(cr.id, cc)) : KINDS[cr.aggregate] === 'text' ? derivedId(cr.aggregate, state.id)
-      : nextId(KINDS[cr.aggregate], Object.keys(next[cr.aggregate] ?? {}));
+      : nextId(KINDS[cr.aggregate], [...Object.keys(next[cr.aggregate] ?? {}), ...made.filter(m => m.type === cr.aggregate).map(m => String(m.state.id))]);
     // как в Go: нулевые значения, затем копия, ссылка, set (не образец)
     const s: Dict = { ...zeroState(target), ...structuredClone(copied), id: nid, [target.stateField]: cr.status, ...(cr.link ? { [cr.link]: state.id } : {}) };
     // необязательное поле из необязательного значения (self.executorId без значения) — поля нет, как nil в Go
@@ -413,6 +415,7 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
     if (cr.backlink) me[cr.backlink] = agg.fields[cr.backlink].type === 'list' ? [...(me[cr.backlink] as any[] ?? []), s.id] : s.id;
     if (next[cr.aggregate]?.[nid] || (cr.aggregate === type && nid === id)) return { error: 'AlreadyExists' };
     made.push({ type: cr.aggregate, state: numbered(cr.aggregate, s), emits: cr.emits ?? [] });
+    if (cr.as) named[cr.as] = made[made.length - 1].state;
   }
   for (const e of branch.emits) events.push({ name: e, data: eventData(e, type, cmd, me, c.input) });
   // события о созданных — после событий самого агрегата, по порядку создания
@@ -722,17 +725,23 @@ function checkScenario(sc: any, file: any) {
           else
             fail(sc.id, `then: ${name}.${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(got[k])}`);
       });
-      for (const m of out.created) if (!sc.then.created.some((x: { type: string }) => x.type === m.type)) fail(sc.id, `команда создаёт ${m.type}, но в then.created его нет`);
+      // созданные одного вида — по порядку: then.created: Вид: [ … ]
+      const nthOf = (t: string, n: number) => out.created.filter(y => y.type === t)[n];
+      for (const t of new Set(out.created.map(m => m.type))) {
+        const got = out.created.filter(m => m.type === t).length, want = sc.then.created.filter((x: { type: string }) => x.type === t).length;
+        if (!want) fail(sc.id, `команда создаёт ${t}, но в then.created его нет`);
+        else if (got !== want) fail(sc.id, `then.created: ${t} — ${want}, модель создаёт ${got}`);
+      }
       // id созданного без id в then.created — Go-тест вычислит его так же; не вычислить — ошибка здесь, а не в gen
       for (const x of sc.then.created) if (!x.data.id) {
         try {
-          const want = createdIdOf(ir, sc, type, x.type), m = out.created.find(y => y.type === x.type);
+          const want = createdIdOf(ir, sc, type, x.type, x.nth), m = nthOf(x.type, x.nth);
           if (m && m.state.id !== want) fail(sc.id, `then.created: id созданного ${x.type} — ${m.state.id}, а Go-тест ищет ${want}: укажите id в then.created`);
         } catch (e: any) { fail(sc.id, `then.created: ${e.message}`); }
       }
       for (const x of sc.then.created) {
-        const m = out.created.find(y => y.type === x.type);
-        if (!m) { fail(sc.id, `в then.created есть ${x.type}, но команда его не создаёт`); continue; }
+        const m = nthOf(x.type, x.nth);
+        if (!m) { if (!x.nth) fail(sc.id, `в then.created есть ${x.type}, но команда его не создаёт`); continue; }
         for (const [k, v] of Object.entries(x.data))
           if (same(m.state[k], v)) continue;
           else if (agentFx && !formal.created.has(k)) skip(`${type}.${sc.when.command}`, `created.${k}`, sc.id);

@@ -72,7 +72,7 @@ function ensureGo(sc: any, raw: unknown, owner: string): string {
   // то, что команда создаёт сама, — не заготовка (иначе AlreadyExists): id из then.created или предсказуемый
   const made = new Set<string>();
   if (!('error' in sc.then)) for (const cr of sc.then.created ?? []) {
-    try { made.add(`${cr.type}|${cr.data.id ?? createdIdOf(ir, sc, owner, cr.type)}`); } catch { /* id не вычислить — тогда он есть в then.created */ }
+    try { made.add(`${cr.type}|${cr.data.id ?? createdIdOf(ir, sc, owner, cr.type, cr.nth)}`); } catch { /* id не вычислить — тогда он есть в then.created */ }
   }
   const add = (t: string, v: unknown) => {
     if (v === undefined || v === null || v === '' || creates.has(t)) return;
@@ -200,7 +200,7 @@ export function emitTests(): void {
         for (const cr of sc.then.created) {
           let cid: string;
           if (cr.data.id) cid = String(cr.data.id);
-          else try { cid = createdIdOf(ir, sc, type, cr.type); } catch (e: any) { throw new Error(`${sc.id}: ${e.message}`); }
+          else try { cid = createdIdOf(ir, sc, type, cr.type, cr.nth); } catch (e: any) { throw new Error(`${sc.id}: ${e.message}`); }
           s += `\th.expect(h.st.${cr.type}(${q(cid)}), ${bq(JSON.stringify(cr.data))})\n`;
           if (http && routeOf(routes, sc.when.command)?.creates === cr.type && sc.when.actor !== SYSTEM)
             s += `\th.createdAt(${q(routes.bases[cr.type] + '/' + cid)})\n`;

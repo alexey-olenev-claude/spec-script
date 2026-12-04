@@ -128,6 +128,7 @@ export function emitTests(): void {
       if (sc.query) {
         s += givenGo(sc).code;
         const qv = sc.query, T = viewOwnerOf(ir, qv.view)!;
+        if (!T) throw new Error(`сценарий ${sc.id}: нет представления ${qv.view} — specscript check`);
         s += `\tvar in domain.${qv.view}Input\n`;
         if (Object.keys(qv.args).length) s += `\th.patch(&in, ${bq(JSON.stringify(qv.args))})\n`;
         const actorLit = qv.as !== undefined ? `domain.Actor{Role: domain.Role${qv.actor}, ID: ${q(qv.as)}}` : `domain.Actor${qv.actor}`;
@@ -166,6 +167,7 @@ export function emitTests(): void {
         continue;
       }
       const type = ownerOf(ir, sc.when.command)!;
+      if (!type) throw new Error(`сценарий ${sc.id}: нет команды ${sc.when.command} — specscript check`);
       // несколько агрегатов одного вида: переменные invoice, invoice2, ...; id — из given или образца
       const G = givenGo(sc), vars = G.vars;
       s += G.code;

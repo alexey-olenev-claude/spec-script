@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
-import { Environment } from '@marcbachmann/cel-js';
+import { Environment, parse as parseCel } from '@marcbachmann/cel-js';
 import { mentions } from './cel-go.ts';
 import { loadProfile } from './rel.ts';
 import { snake } from './storage-ir.ts';
@@ -566,7 +566,43 @@ const fromCel = (v: unknown): unknown =>
   : v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fromCel(x)]))
   : v;
 
-export const celValue = (expr: string, ctx: Dict): unknown => fromCel(env.evaluate(rewrite(expr), toCel(ctx) as Dict));
+export const celValue = (expr: string, ctx: Dict): unknown => fromCel(env.evaluate(rewrite(jsonRewrite(expr)), toCel(ctx) as Dict));
+
+// Набор значений (Record<unknown>): значение по ключу — строкой, как в Go (specrt.JSONString) и SQL (->>): self.extra.k,
+// self.extra[k] -> specJsonStr; k in self.extra -> specJsonHas (ключ есть и не null). Сам набор (merge, has) — как есть.
+let JSON_FIELDS = new Set<string>();
+const jsonRw = new Map<string, string>();
+export const setJsonFields = (names: string[]) => { JSON_FIELDS = new Set(names); jsonRw.clear(); };
+function jsonRewrite(expr: string): string {
+  if (!JSON_FIELDS.size || ![...JSON_FIELDS].some(f => expr.includes(f))) return expr;
+  if (jsonRw.has(expr)) return jsonRw.get(expr)!;
+  let ast: any;
+  try { ast = parseCel(expr).ast; } catch { return expr; }
+  const isJson = (n: any) => n?.op === '.' && JSON_FIELDS.has(n.args[1]) && n.args[0]?.op === 'id';
+  const kids = (x: any, acc: any[] = []): any[] => {
+    if (Array.isArray(x)) for (const y of x) kids(y, acc);
+    else if (x && typeof x === 'object' && x.op) acc.push(x);
+    return acc;
+  };
+  const rw = (n: any): string => {
+    if (n.op === 'call' && n.args[0] === 'has') return expr.slice(n.start, n.end);
+    if (n.op === '.' && isJson(n.args[0])) return `specJsonStr(${rw(n.args[0])}, ${JSON.stringify(n.args[1])})`;
+    if (n.op === '[]' && isJson(n.args[0])) return `specJsonStr(${rw(n.args[0])}, ${rw(n.args[1])})`;
+    if (n.op === 'in' && isJson(n.args[1])) return `specJsonHas(${rw(n.args[1])}, ${rw(n.args[0])})`;
+    let text = expr.slice(n.start, n.end);
+    for (const c of kids(n.args).filter(c => c.start >= n.start && c.end <= n.end).sort((a, b) => b.start - a.start))
+      text = text.slice(0, c.start - n.start) + rw(c) + text.slice(c.end - n.start);
+    return text;
+  };
+  const out = expr.slice(0, ast.start) + rw(ast) + expr.slice(ast.end);   // скобки вокруг корня — не в его границах
+  jsonRw.set(expr, out);
+  return out;
+}
+const jsonGet = (m: any, k: string) => (m instanceof Map ? m.get(k) : m?.[k]);
+const jsonStr = (v: unknown): string => v === null || v === undefined ? '' : typeof v === 'string' ? v
+  : typeof v === 'boolean' || typeof v === 'bigint' || typeof v === 'number' ? String(v) : JSON.stringify(fromCel(v));
+env.registerFunction('specJsonStr(dyn, string): string', (m: any, k: string) => jsonStr(jsonGet(m, k)))
+  .registerFunction('specJsonHas(dyn, string): bool', (m: any, k: string) => { const v = jsonGet(m, k); return v !== null && v !== undefined; });
 export const cel = (expr: string, ctx: Dict): boolean => celValue(expr, ctx) === true;
 
 // Состояние + вычисляемые поля

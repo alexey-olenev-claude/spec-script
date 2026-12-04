@@ -2601,3 +2601,53 @@ func TestScenario_l69_count_go(t *testing.T) {
 		t.Errorf("count: %d, ожидалось 1", n)
 	}
 }
+
+// Значение настраиваемого поля «да/нет» и число — строкой, как в Go и базе
+func TestScenario_l70_extra_bool_as_string(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","title":"А","extra":{"claimFiled":false,"sum":1000000}}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002","title":"Б","extra":{"claimFiled":true,"sum":5}}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	h.st.SeedNumber("Case.number", 2)
+	var in domain.SearchInput
+	h.patch(&in, `{"key":"claimFiled","value":"false"}`)
+	ids, cursor, err := h.page(domain.ActorClerk, "/cases/views/search?key=claimFiled&value=false", func() ([]string, string, error) {
+		p, err := h.svc.Search(h.ctx, domain.ActorClerk, in, specrt.Page{})
+		return specrt.Map(p.Items, func(x *domain.Case) string { return x.ID }), p.Cursor, err
+	})
+	h.ok(err)
+	h.ids(ids, "00000000-0000-7000-8000-000000000001")
+	h.more(cursor, false)
+}
+
+// Число в настраиваемом поле — без экспоненты
+func TestScenario_l70_extra_number_as_string(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","title":"А","extra":{"sum":1000000}}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002","title":"Б","extra":{"sum":5}}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	h.st.SeedNumber("Case.number", 2)
+	var in domain.SearchInput
+	h.patch(&in, `{"key":"sum","value":"1000000"}`)
+	ids, cursor, err := h.page(domain.ActorClerk, "/cases/views/search?key=sum&value=1000000", func() ([]string, string, error) {
+		p, err := h.svc.Search(h.ctx, domain.ActorClerk, in, specrt.Page{})
+		return specrt.Map(p.Items, func(x *domain.Case) string { return x.ID }), p.Cursor, err
+	})
+	h.ok(err)
+	h.ids(ids, "00000000-0000-7000-8000-000000000001")
+	h.more(cursor, false)
+}

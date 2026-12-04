@@ -972,7 +972,7 @@ stateDiagram-v2
 - **Порядок:** `название`, `id`.
 - **Страницами:** по 2 (не больше 500), следующая — после последней записи.
 - **Счётчик:** сколько записей подходит.
-- **Примеры:** [Поиск без учёта регистра (кириллица)](scenarios.md#sc-l69-search-ci) · [Отбор по ключу настраиваемых полей](scenarios.md#sc-l69-search-key) · [Отбор по значению настраиваемого поля](scenarios.md#sc-l69-search-key-value) · [Поиск по началу имени ответственного (необязательная ссылка)](scenarios.md#sc-l69-search-owner) · [Счётчик — без условия только для Go](scenarios.md#sc-l69-count-sql) · [Счётчик — с условием только для Go (срок)](scenarios.md#sc-l69-count-go)
+- **Примеры:** [Поиск без учёта регистра (кириллица)](scenarios.md#sc-l69-search-ci) · [Отбор по ключу настраиваемых полей](scenarios.md#sc-l69-search-key) · [Отбор по значению настраиваемого поля](scenarios.md#sc-l69-search-key-value) · [Поиск по началу имени ответственного (необязательная ссылка)](scenarios.md#sc-l69-search-owner) · [Счётчик — без условия только для Go](scenarios.md#sc-l69-count-sql) · [Счётчик — с условием только для Go (срок)](scenarios.md#sc-l69-count-go) · [Значение настраиваемого поля «да/нет» и число — строкой, как в Go и базе](scenarios.md#sc-l70-extra-bool-as-string) · [Число в настраиваемом поле — без экспоненты](scenarios.md#sc-l70-extra-number-as-string)
 
 <a id="notownedby"></a>
 

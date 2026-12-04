@@ -6,7 +6,7 @@ import { readdirSync } from 'node:fs';
 import {
   loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, createsOf, intRange, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
   type Aggregate, type Dict, type Scenario, type QueryScenario, type ReadScenario,
-  NORMALIZE, createdIdOf, eachesOf, idKinds, idLooksLike, derivedId, nextId, resolveScenarioIds, showIds, idPrefixes, idNumber, formatNumber, DEFAULT_AT, givenNumberSeq, type ScenarioIds, NoWorkCalendarError, setWorkCalendar,
+  NORMALIZE, setJsonFields, createdIdOf, eachesOf, idKinds, idLooksLike, derivedId, nextId, resolveScenarioIds, showIds, idPrefixes, idNumber, formatNumber, DEFAULT_AT, givenNumberSeq, type ScenarioIds, NoWorkCalendarError, setWorkCalendar,
 } from './lib.ts';
 import { eventSource } from './events.ts';
 import { notifyRules, relOrMany, mentions, hasNotify, ruleCall } from './cel-go.ts';
@@ -63,6 +63,8 @@ const dictRenamed = (msg: string): string => {
   if (was.length) return ` — системный справочник назван по таблице: прежнее имя в сценарии (${was.join(', ')}) замените на ${missing}`;
   return '';
 };
+// значения наборов (Record<unknown>) по ключу — строкой, как в Go
+setJsonFields([...new Set(Object.values<any>(ir.aggregates).flatMap(a => Object.entries<any>(a.fields).filter(([, f]) => f.type === 'json').map(([n]) => n)))]);
 const fail = (id: string, msg: string) => {
   errors++;
   msg += dictRenamed(msg);
@@ -70,8 +72,11 @@ const fail = (id: string, msg: string) => {
   const m = /(\w+)\.(\w+) = /.exec(msg), a = m && (ir.aggregates as any)[m[1]];
   const f = m && (a ? a.fields[m[2]] : (ir as any).events?.[m[1]]?.[m[2]]);
   const t = m && a && m[2] === 'id' ? m[1] : [f?.type, f?.of?.type].find((x: any) => typeof x === 'string' && x.startsWith('ref:'))?.slice(4);
-  console.log(`  ✖ ${id}: ${showIds(IDS.get(id)?.legend, msg, t ? PREFIX[t] : undefined)}`);
+  const line = `  ✖ ${id}: ${showIds(IDS.get(id)?.legend, msg, t ? PREFIX[t] : undefined)}`;
+  failed.push(line);
+  console.log(line);
 };
+const failed: string[] = [];   // ошибки ещё раз — в конце, рядом с итогом (вывод длинный)
 // null в сценарии — «поля нет» (необязательное поле без значения)
 // во вложенных объектах тоже: поле со значением null — то же, что его нет (как в Go-тестах через HTTP)
 const noNulls = (x: unknown): unknown => Array.isArray(x) ? x.map(noNulls)
@@ -991,5 +996,6 @@ for (const [an, a] of Object.entries<any>(ir.aggregates)) for (const [f, fd] of 
   if (keys.length) remarks.push(`${an}.${f}: правила читают ключи ${keys.join(', ')} — их состав задаёт конфигурация, а не модель: держите их «системными»`);
 }
 if (remarks.length) { console.log(`\nЗамечания (${remarks.length}):`); remarks.forEach(w => console.log(`  ! ${w}`)); }
+if (failed.length) console.log(`\nНе прошли:\n${failed.join('\n')}`);
 console.log(`\nОшибок: ${errors}\n`);
 process.exit(errors ? 1 : 0);

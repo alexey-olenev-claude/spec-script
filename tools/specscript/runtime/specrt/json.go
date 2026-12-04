@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strconv"
 )
 
 // Поле-набор значений (json): чтение ключа в правилах модели и слияние. Как в симуляторе (src/lib.ts).
@@ -21,6 +22,8 @@ func JSONString(m map[string]any, k string) string {
 		return ""
 	case string:
 		return v
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64) // 1000000, а не 1e+06 — как ->> в Postgres
 	default:
 		return fmt.Sprint(v)
 	}

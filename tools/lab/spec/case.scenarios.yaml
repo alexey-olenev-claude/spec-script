@@ -1186,3 +1186,27 @@ scenarios:
       count: true
       by: Clerk
     then: { count: 1 }
+
+  - id: l70/extra-bool-as-string
+    section: main
+    title: Значение настраиваемого поля «да/нет» и число — строкой, как в Go и базе
+    given:
+      Case:
+        - { id: case_1, status: Open, title: А, extra: { claimFiled: false, sum: 1000000 } }
+        - { id: case_2, status: Open, title: Б, extra: { claimFiled: true, sum: 5 } }
+    query:
+      Search: { key: claimFiled, value: "false" }
+      by: Clerk
+    then: { ids: [case_1], more: false }
+
+  - id: l70/extra-number-as-string
+    section: main
+    title: Число в настраиваемом поле — без экспоненты
+    given:
+      Case:
+        - { id: case_1, status: Open, title: А, extra: { sum: 1000000 } }
+        - { id: case_2, status: Open, title: Б, extra: { sum: 5 } }
+    query:
+      Search: { key: sum, value: "1000000" }
+      by: Clerk
+    then: { ids: [case_1], more: false }

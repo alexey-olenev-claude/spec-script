@@ -353,6 +353,15 @@ func (s *Service) AllowedPriceItem(ctx context.Context, actor Actor, xs ...*Pric
 type PriceItemListInput struct {
 }
 
+// PriceItemListQuery — запрос кандидатов PriceItemList у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type PriceItemListQuery struct {
+	In    PriceItemListInput
+	Args  []any
+	After *PriceItem
+	Limit int
+}
+
 // PriceItemList — представление: true; порядок: sortOrder, id.
 func (s *Service) PriceItemList(ctx context.Context, actor Actor, in PriceItemListInput) ([]*PriceItem, error) {
 	var res []*PriceItem
@@ -360,7 +369,7 @@ func (s *Service) PriceItemList(ctx context.Context, actor Actor, in PriceItemLi
 		if !specrt.OneOf(actor.Role, RoleOwner, RoleReceptionist, RoleVet, RoleNurse, RoleManager, RoleAdmin, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.PriceItems().PriceItemList(ctx, in)
+		xs, _, err := st.PriceItems().PriceItemList(ctx, PriceItemListQuery{In: in})
 		if err != nil {
 			return err
 		}

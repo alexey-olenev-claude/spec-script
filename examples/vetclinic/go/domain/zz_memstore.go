@@ -197,9 +197,9 @@ func (r memBreedRepo) Create(_ context.Context, x *Breed) error {
 	return nil
 }
 
-// BreedList: в памяти — все (фильтр и порядок — в Service).
-func (r memBreedRepo) BreedList(_ context.Context, _ BreedListInput) ([]*Breed, error) {
-	return r.all(), nil
+// BreedList: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memBreedRepo) BreedList(_ context.Context, _ BreedListQuery) ([]*Breed, bool, error) {
+	return r.all(), false, nil
 }
 
 func (r memBreedRepo) all() []*Breed {
@@ -253,9 +253,9 @@ func (r memPriceItemRepo) Create(_ context.Context, x *PriceItem) error {
 	return nil
 }
 
-// PriceItemList: в памяти — все (фильтр и порядок — в Service).
-func (r memPriceItemRepo) PriceItemList(_ context.Context, _ PriceItemListInput) ([]*PriceItem, error) {
-	return r.all(), nil
+// PriceItemList: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memPriceItemRepo) PriceItemList(_ context.Context, _ PriceItemListQuery) ([]*PriceItem, bool, error) {
+	return r.all(), false, nil
 }
 
 func (r memPriceItemRepo) all() []*PriceItem {
@@ -307,9 +307,9 @@ func (r memStaffRepo) Create(_ context.Context, x *Staff) error {
 	return nil
 }
 
-// StaffByPosition: в памяти — все (фильтр и порядок — в Service).
-func (r memStaffRepo) StaffByPosition(_ context.Context, _ StaffByPositionInput) ([]*Staff, error) {
-	return r.all(), nil
+// StaffByPosition: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memStaffRepo) StaffByPosition(_ context.Context, _ StaffByPositionQuery) ([]*Staff, bool, error) {
+	return r.all(), false, nil
 }
 
 func (r memStaffRepo) all() []*Staff {
@@ -379,9 +379,9 @@ func (r memOwnerRepo) unique(x *Owner) error {
 	return nil
 }
 
-// OwnerByPhone: в памяти — все (фильтр и порядок — в Service).
-func (r memOwnerRepo) OwnerByPhone(_ context.Context, _ OwnerByPhoneInput) ([]*Owner, error) {
-	return r.all(), nil
+// OwnerByPhone: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memOwnerRepo) OwnerByPhone(_ context.Context, _ OwnerByPhoneQuery) ([]*Owner, bool, error) {
+	return r.all(), false, nil
 }
 
 func (r memOwnerRepo) all() []*Owner {
@@ -451,14 +451,14 @@ func (r memPetRepo) unique(x *Pet) error {
 	return nil
 }
 
-// PetsOfOwner: в памяти — все (фильтр и порядок — в Service).
-func (r memPetRepo) PetsOfOwner(_ context.Context, _ PetsOfOwnerInput) ([]*Pet, error) {
-	return r.all(), nil
+// PetsOfOwner: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memPetRepo) PetsOfOwner(_ context.Context, _ PetsOfOwnerQuery) ([]*Pet, bool, error) {
+	return r.all(), false, nil
 }
 
-// PetByChip: в памяти — все (фильтр и порядок — в Service).
-func (r memPetRepo) PetByChip(_ context.Context, _ PetByChipInput) ([]*Pet, error) {
-	return r.all(), nil
+// PetByChip: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memPetRepo) PetByChip(_ context.Context, _ PetByChipQuery) ([]*Pet, bool, error) {
+	return r.all(), false, nil
 }
 
 func (r memPetRepo) ByOwnerID(_ context.Context, id string) ([]Pet, error) {
@@ -543,24 +543,24 @@ func (r memAppointmentRepo) unique(x *Appointment) error {
 	return nil
 }
 
-// AppointmentsOfOwner: в памяти — все (фильтр и порядок — в Service).
-func (r memAppointmentRepo) AppointmentsOfOwner(_ context.Context, _ AppointmentsOfOwnerInput) ([]*Appointment, error) {
-	return r.all(), nil
+// AppointmentsOfOwner: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memAppointmentRepo) AppointmentsOfOwner(_ context.Context, _ AppointmentsOfOwnerQuery) ([]*Appointment, bool, error) {
+	return r.all(), false, nil
 }
 
-// ClinicDay: в памяти — все (фильтр и порядок — в Service).
-func (r memAppointmentRepo) ClinicDay(_ context.Context, _ ClinicDayInput) ([]*Appointment, error) {
-	return r.all(), nil
+// ClinicDay: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memAppointmentRepo) ClinicDay(_ context.Context, _ ClinicDayQuery) ([]*Appointment, bool, error) {
+	return r.all(), false, nil
 }
 
-// DueReminders: в памяти — все (фильтр и порядок — в Service).
-func (r memAppointmentRepo) DueReminders(_ context.Context, _ DueRemindersInput) ([]*Appointment, error) {
-	return r.all(), nil
+// DueReminders: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memAppointmentRepo) DueReminders(_ context.Context, _ DueRemindersQuery) ([]*Appointment, bool, error) {
+	return r.all(), false, nil
 }
 
-// NoShowCandidates: в памяти — все (фильтр и порядок — в Service).
-func (r memAppointmentRepo) NoShowCandidates(_ context.Context, _ NoShowCandidatesInput) ([]*Appointment, error) {
-	return r.all(), nil
+// NoShowCandidates: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memAppointmentRepo) NoShowCandidates(_ context.Context, _ NoShowCandidatesQuery) ([]*Appointment, bool, error) {
+	return r.all(), false, nil
 }
 
 func (r memAppointmentRepo) ByClinicID(_ context.Context, id string) ([]Appointment, error) {
@@ -632,14 +632,14 @@ func (r memClinicRepo) Create(_ context.Context, x *Clinic) error {
 	return nil
 }
 
-// OpenClinics: в памяти — все (фильтр и порядок — в Service).
-func (r memClinicRepo) OpenClinics(_ context.Context, _ OpenClinicsInput) ([]*Clinic, error) {
-	return r.all(), nil
+// OpenClinics: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memClinicRepo) OpenClinics(_ context.Context, _ OpenClinicsQuery) ([]*Clinic, bool, error) {
+	return r.all(), false, nil
 }
 
-// ClinicsOfStaff: в памяти — все (фильтр и порядок — в Service).
-func (r memClinicRepo) ClinicsOfStaff(_ context.Context, _ ClinicsOfStaffInput) ([]*Clinic, error) {
-	return r.all(), nil
+// ClinicsOfStaff: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memClinicRepo) ClinicsOfStaff(_ context.Context, _ ClinicsOfStaffQuery) ([]*Clinic, bool, error) {
+	return r.all(), false, nil
 }
 
 func (r memClinicRepo) all() []*Clinic {
@@ -693,9 +693,9 @@ func (r memDictSpeciesRepo) Create(_ context.Context, x *DictSpecies) error {
 	return nil
 }
 
-// DictSpeciesList: в памяти — все (фильтр и порядок — в Service).
-func (r memDictSpeciesRepo) DictSpeciesList(_ context.Context, _ DictSpeciesListInput) ([]*DictSpecies, error) {
-	return r.all(), nil
+// DictSpeciesList: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memDictSpeciesRepo) DictSpeciesList(_ context.Context, _ DictSpeciesListQuery) ([]*DictSpecies, bool, error) {
+	return r.all(), false, nil
 }
 
 func (r memDictSpeciesRepo) all() []*DictSpecies {

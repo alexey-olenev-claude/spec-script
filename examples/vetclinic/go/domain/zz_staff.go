@@ -328,6 +328,15 @@ type StaffByPositionInput struct {
 	Position Position `json:"position"`
 }
 
+// StaffByPositionQuery — запрос кандидатов StaffByPosition у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type StaffByPositionQuery struct {
+	In    StaffByPositionInput
+	Args  []any
+	After *Staff
+	Limit int
+}
+
 // StaffByPosition — представление: self.status == 'Active' && self.position == input.position; порядок: name.
 func (s *Service) StaffByPosition(ctx context.Context, actor Actor, in StaffByPositionInput) ([]*Staff, error) {
 	var res []*Staff
@@ -338,7 +347,8 @@ func (s *Service) StaffByPosition(ctx context.Context, actor Actor, in StaffByPo
 		if !(specrt.OneOf(in.Position, PositionVet, PositionNurse, PositionReceptionist, PositionManager)) {
 			return specrt.ErrInvalidInput
 		}
-		xs, err := st.Staffs().StaffByPosition(ctx, in)
+		// значения условий для SQL (Postgres): input.position
+		xs, _, err := st.Staffs().StaffByPosition(ctx, StaffByPositionQuery{In: in, Args: []any{specrt.SQLArg(in.Position)}})
 		if err != nil {
 			return err
 		}

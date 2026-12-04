@@ -122,9 +122,10 @@ func (r breedRepo) load(ctx context.Context, id string, lock bool) (*domain.Bree
 	return breedFromRows(x), nil
 }
 
-// BreedList: все строки; остальное условие — в Service.
-func (r breedRepo) BreedList(ctx context.Context, in domain.BreedListInput) ([]*domain.Breed, error) {
-	return r.list(ctx, "SELECT code FROM dict_breed ORDER BY code")
+// BreedList: все строки; условие целиком — в Service.
+func (r breedRepo) BreedList(ctx context.Context, q domain.BreedListQuery) ([]*domain.Breed, bool, error) {
+	xs, err := r.list(ctx, "SELECT code FROM dict_breed ORDER BY code", q.Args...)
+	return xs, false, err
 }
 
 func (r breedRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Breed, error) {
@@ -202,9 +203,10 @@ func (r priceItemRepo) load(ctx context.Context, id string, lock bool) (*domain.
 	return priceItemFromRows(x), nil
 }
 
-// PriceItemList: все строки; остальное условие — в Service.
-func (r priceItemRepo) PriceItemList(ctx context.Context, in domain.PriceItemListInput) ([]*domain.PriceItem, error) {
-	return r.list(ctx, "SELECT code FROM dict_service ORDER BY code")
+// PriceItemList: все строки; условие целиком — в Service.
+func (r priceItemRepo) PriceItemList(ctx context.Context, q domain.PriceItemListQuery) ([]*domain.PriceItem, bool, error) {
+	xs, err := r.list(ctx, "SELECT code FROM dict_service ORDER BY code", q.Args...)
+	return xs, false, err
 }
 
 func (r priceItemRepo) list(ctx context.Context, query string, args ...any) ([]*domain.PriceItem, error) {
@@ -282,9 +284,10 @@ func (r staffRepo) load(ctx context.Context, id string, lock bool) (*domain.Staf
 	return staffFromRows(x), nil
 }
 
-// StaffByPosition: в SQL — status = 'Active' AND position = $1; остальное условие — в Service.
-func (r staffRepo) StaffByPosition(ctx context.Context, in domain.StaffByPositionInput) ([]*domain.Staff, error) {
-	return r.list(ctx, "SELECT employee_id FROM staff WHERE status = 'Active' AND position = $1 ORDER BY id", string(in.Position))
+// StaffByPosition: в SQL — всё условие; условие целиком — в Service.
+func (r staffRepo) StaffByPosition(ctx context.Context, q domain.StaffByPositionQuery) ([]*domain.Staff, bool, error) {
+	xs, err := r.list(ctx, "SELECT employee_id FROM staff WHERE status = 'Active' AND position = $1::text ORDER BY id", q.Args...)
+	return xs, false, err
 }
 
 func (r staffRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Staff, error) {
@@ -362,9 +365,10 @@ func (r ownerRepo) load(ctx context.Context, id string, lock bool) (*domain.Owne
 	return ownerFromRows(x), nil
 }
 
-// OwnerByPhone: в SQL — phone = $1; остальное условие — в Service.
-func (r ownerRepo) OwnerByPhone(ctx context.Context, in domain.OwnerByPhoneInput) ([]*domain.Owner, error) {
-	return r.list(ctx, "SELECT id::text FROM owner WHERE phone = $1 ORDER BY id", in.Phone)
+// OwnerByPhone: в SQL — всё условие; условие целиком — в Service.
+func (r ownerRepo) OwnerByPhone(ctx context.Context, q domain.OwnerByPhoneQuery) ([]*domain.Owner, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM owner WHERE phone = $1::text ORDER BY id", q.Args...)
+	return xs, false, err
 }
 
 func (r ownerRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Owner, error) {
@@ -442,14 +446,16 @@ func (r petRepo) load(ctx context.Context, id string, lock bool) (*domain.Pet, e
 	return petFromRows(x), nil
 }
 
-// PetsOfOwner: в SQL — owner_id::text = $1; остальное условие — в Service.
-func (r petRepo) PetsOfOwner(ctx context.Context, in domain.PetsOfOwnerInput) ([]*domain.Pet, error) {
-	return r.list(ctx, "SELECT id::text FROM pet WHERE owner_id::text = $1 ORDER BY id", in.OwnerID)
+// PetsOfOwner: в SQL — всё условие; условие целиком — в Service.
+func (r petRepo) PetsOfOwner(ctx context.Context, q domain.PetsOfOwnerQuery) ([]*domain.Pet, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM pet WHERE owner_id = (CASE WHEN $1::text ~ '^[0-9]{1,18}$' THEN $1::text::bigint END) ORDER BY id", q.Args...)
+	return xs, false, err
 }
 
-// PetByChip: все строки; остальное условие — в Service.
-func (r petRepo) PetByChip(ctx context.Context, in domain.PetByChipInput) ([]*domain.Pet, error) {
-	return r.list(ctx, "SELECT id::text FROM pet ORDER BY id")
+// PetByChip: в SQL — всё условие; условие целиком — в Service.
+func (r petRepo) PetByChip(ctx context.Context, q domain.PetByChipQuery) ([]*domain.Pet, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM pet WHERE (chip_number IS NOT NULL AND chip_number = $1::text) ORDER BY id", q.Args...)
+	return xs, false, err
 }
 
 func (r petRepo) ByOwnerID(ctx context.Context, id string) ([]domain.Pet, error) {
@@ -539,24 +545,28 @@ func (r appointmentRepo) load(ctx context.Context, id string, lock bool) (*domai
 	return appointmentFromRows(x), nil
 }
 
-// AppointmentsOfOwner: в SQL — owner_id::text = $1; остальное условие — в Service.
-func (r appointmentRepo) AppointmentsOfOwner(ctx context.Context, in domain.AppointmentsOfOwnerInput) ([]*domain.Appointment, error) {
-	return r.list(ctx, "SELECT id::text FROM appointment WHERE owner_id::text = $1 ORDER BY id", in.OwnerID)
+// AppointmentsOfOwner: в SQL — всё условие; условие целиком — в Service.
+func (r appointmentRepo) AppointmentsOfOwner(ctx context.Context, q domain.AppointmentsOfOwnerQuery) ([]*domain.Appointment, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM appointment WHERE owner_id = (CASE WHEN $1::text ~ '^[0-9]{1,18}$' THEN $1::text::bigint END) ORDER BY id", q.Args...)
+	return xs, false, err
 }
 
-// ClinicDay: в SQL — clinic_id = $1 AND status <> 'Cancelled'; остальное условие — в Service.
-func (r appointmentRepo) ClinicDay(ctx context.Context, in domain.ClinicDayInput) ([]*domain.Appointment, error) {
-	return r.list(ctx, "SELECT id::text FROM appointment WHERE clinic_id = $1 AND status <> 'Cancelled' ORDER BY id", in.ClinicID)
+// ClinicDay: в SQL — часть условия; условие целиком — в Service.
+func (r appointmentRepo) ClinicDay(ctx context.Context, q domain.ClinicDayQuery) ([]*domain.Appointment, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM appointment WHERE clinic_id = $1::text AND status <> 'Cancelled' ORDER BY id", q.Args...)
+	return xs, false, err
 }
 
-// DueReminders: в SQL — status = 'Confirmed'; остальное условие — в Service.
-func (r appointmentRepo) DueReminders(ctx context.Context, in domain.DueRemindersInput) ([]*domain.Appointment, error) {
-	return r.list(ctx, "SELECT id::text FROM appointment WHERE status = 'Confirmed' ORDER BY id")
+// DueReminders: в SQL — часть условия; условие целиком — в Service.
+func (r appointmentRepo) DueReminders(ctx context.Context, q domain.DueRemindersQuery) ([]*domain.Appointment, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM appointment WHERE status = 'Confirmed' AND NOT (reminded_at IS NOT NULL) ORDER BY id", q.Args...)
+	return xs, false, err
 }
 
-// NoShowCandidates: в SQL — status = 'Confirmed'; остальное условие — в Service.
-func (r appointmentRepo) NoShowCandidates(ctx context.Context, in domain.NoShowCandidatesInput) ([]*domain.Appointment, error) {
-	return r.list(ctx, "SELECT id::text FROM appointment WHERE status = 'Confirmed' ORDER BY id")
+// NoShowCandidates: в SQL — часть условия; условие целиком — в Service.
+func (r appointmentRepo) NoShowCandidates(ctx context.Context, q domain.NoShowCandidatesQuery) ([]*domain.Appointment, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM appointment WHERE status = 'Confirmed' ORDER BY id", q.Args...)
+	return xs, false, err
 }
 
 func (r appointmentRepo) ByClinicID(ctx context.Context, id string) ([]domain.Appointment, error) {
@@ -721,14 +731,16 @@ func (r clinicRepo) saveMembers(ctx context.Context, x *domain.Clinic) error {
 	return nil
 }
 
-// OpenClinics: в SQL — status = 'Open'; остальное условие — в Service.
-func (r clinicRepo) OpenClinics(ctx context.Context, in domain.OpenClinicsInput) ([]*domain.Clinic, error) {
-	return r.list(ctx, "SELECT code FROM clinic WHERE status = 'Open' ORDER BY code")
+// OpenClinics: в SQL — всё условие; условие целиком — в Service.
+func (r clinicRepo) OpenClinics(ctx context.Context, q domain.OpenClinicsQuery) ([]*domain.Clinic, bool, error) {
+	xs, err := r.list(ctx, "SELECT code FROM clinic WHERE status = 'Open' ORDER BY code", q.Args...)
+	return xs, false, err
 }
 
-// ClinicsOfStaff: все строки; остальное условие — в Service.
-func (r clinicRepo) ClinicsOfStaff(ctx context.Context, in domain.ClinicsOfStaffInput) ([]*domain.Clinic, error) {
-	return r.list(ctx, "SELECT code FROM clinic ORDER BY code")
+// ClinicsOfStaff: в SQL — всё условие; условие целиком — в Service.
+func (r clinicRepo) ClinicsOfStaff(ctx context.Context, q domain.ClinicsOfStaffQuery) ([]*domain.Clinic, bool, error) {
+	xs, err := r.list(ctx, "SELECT code FROM clinic WHERE (((EXISTS (SELECT 1 FROM clinic_staff m1 JOIN clinic_staff_role r1 ON r1.clinic_staff_id = m1.id WHERE m1.clinic_id = clinic.code AND m1.staff_id = (SELECT k.id FROM staff k WHERE k.employee_id = $1::text) AND r1.role_code = 'Vet') OR EXISTS (SELECT 1 FROM clinic_staff m2 JOIN clinic_staff_role r2 ON r2.clinic_staff_id = m2.id WHERE m2.clinic_id = clinic.code AND m2.staff_id = (SELECT k.id FROM staff k WHERE k.employee_id = $2::text) AND r2.role_code = 'Nurse')) OR EXISTS (SELECT 1 FROM clinic_staff m3 JOIN clinic_staff_role r3 ON r3.clinic_staff_id = m3.id WHERE m3.clinic_id = clinic.code AND m3.staff_id = (SELECT k.id FROM staff k WHERE k.employee_id = $3::text) AND r3.role_code = 'Receptionist')) OR EXISTS (SELECT 1 FROM clinic_staff m4 JOIN clinic_staff_role r4 ON r4.clinic_staff_id = m4.id WHERE m4.clinic_id = clinic.code AND m4.staff_id = (SELECT k.id FROM staff k WHERE k.employee_id = $4::text) AND r4.role_code = 'Manager')) ORDER BY code", q.Args...)
+	return xs, false, err
 }
 
 func (r clinicRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Clinic, error) {
@@ -812,9 +824,10 @@ func (r dictSpeciesRepo) load(ctx context.Context, id string, lock bool) (*domai
 	return dictSpeciesFromRows(x), nil
 }
 
-// DictSpeciesList: все строки; остальное условие — в Service.
-func (r dictSpeciesRepo) DictSpeciesList(ctx context.Context, in domain.DictSpeciesListInput) ([]*domain.DictSpecies, error) {
-	return r.list(ctx, "SELECT code FROM dict_species ORDER BY code")
+// DictSpeciesList: все строки; условие целиком — в Service.
+func (r dictSpeciesRepo) DictSpeciesList(ctx context.Context, q domain.DictSpeciesListQuery) ([]*domain.DictSpecies, bool, error) {
+	xs, err := r.list(ctx, "SELECT code FROM dict_species ORDER BY code", q.Args...)
+	return xs, false, err
 }
 
 func (r dictSpeciesRepo) list(ctx context.Context, query string, args ...any) ([]*domain.DictSpecies, error) {

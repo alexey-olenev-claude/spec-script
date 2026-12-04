@@ -354,6 +354,15 @@ func (s *Service) AllowedCaseType(ctx context.Context, actor Actor, xs ...*CaseT
 type CaseTypeListInput struct {
 }
 
+// CaseTypeListQuery — запрос кандидатов CaseTypeList у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type CaseTypeListQuery struct {
+	In    CaseTypeListInput
+	Args  []any
+	After *CaseType
+	Limit int
+}
+
 // CaseTypeList — представление: true; порядок: sortOrder, id.
 func (s *Service) CaseTypeList(ctx context.Context, actor Actor, in CaseTypeListInput) ([]*CaseType, error) {
 	var res []*CaseType
@@ -361,7 +370,7 @@ func (s *Service) CaseTypeList(ctx context.Context, actor Actor, in CaseTypeList
 		if !specrt.OneOf(actor.Role, RoleClerk, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.CaseTypes().CaseTypeList(ctx, in)
+		xs, _, err := st.CaseTypes().CaseTypeList(ctx, CaseTypeListQuery{In: in})
 		if err != nil {
 			return err
 		}

@@ -1,48 +1,68 @@
 // node --test src/sql-filter.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sqlFilter } from './sql-filter.ts';
+import { sqlFilter, sqlCondition, type SqlKeys } from './sql-filter.ts';
 
-const ir = { aggregates: { Hw: { fields: {
-  id: { type: 'string' }, status: { type: 'enum', enum: 'S', values: ['Open', 'Deleted'] }, childId: { type: 'ref:Child' },
-  title: { type: 'string' }, due: { type: 'plainDate' }, n: { type: 'int' }, published: { type: 'boolean' },
-  doneOn: { type: 'plainDate', optional: true }, tags: { type: 'list', of: { type: 'string' } },
-} } } };
+const ir = { aggregates: {
+  Hw: { fields: {
+    id: { type: 'string' }, status: { type: 'enum', enum: 'S', values: ['Open', 'Deleted'] }, childId: { type: 'ref:Child' },
+    title: { type: 'string' }, due: { type: 'plainDate' }, n: { type: 'int' }, published: { type: 'boolean' },
+    doneOn: { type: 'plainDate', optional: true }, tags: { type: 'list', of: { type: 'string' } }, labels: { type: 'list', of: { type: 'string' } },
+  }, relations: { child: { aggregate: 'Child', field: 'childId' } } },
+  Child: { fields: { id: { type: 'string' }, name: { type: 'string' }, parentIds: { type: 'list', of: { type: 'string' } } } },
+} };
 const col = (name: string, kind: string, extra: any = {}) => ({ name, path: [name.replace(/_(\w)/g, (_, c) => c.toUpperCase())], kind, nullable: false, ...extra });
 const table: any = { name: 'hws', aggregate: 'Hw', role: 'root', indexes: [], columns: [
-  col('id', 'text'), col('status', 'text', { enum: 'S', check: ['Open', 'Deleted'] }), col('child_id', 'text'), col('title', 'text'),
-  col('due', 'date'), col('n', 'bigint'), col('published', 'boolean'), { ...col('done_on', 'date'), nullable: true },
+  col('id', 'text'), col('status', 'text', { enum: 'S', check: ['Open', 'Deleted'] }), col('child_id', 'text', { references: 'children', idOf: 'Child' }), col('title', 'text'),
+  col('due', 'date'), col('n', 'bigint'), col('published', 'boolean'), { ...col('done_on', 'date'), nullable: true }, col('labels', 'text', { array: true }),
 ] };
-const view = { params: { childId: { type: 'ref:Child' }, today: { type: 'plainDate' }, title: { type: 'string' }, min: { type: 'int' }, opt: { type: 'string', optional: true } } };
-const f = (e: string) => sqlFilter(e, 'Hw', ir, table, view);
+const child: any = { name: 'children', aggregate: 'Child', role: 'root', indexes: [], columns: [col('id', 'text'), col('name', 'text')] };
+const parents: any = { name: 'child_parent_ids', aggregate: 'Child', role: 'list', field: 'parentIds', elem: { scalar: 'text' }, parentColumn: 'child_id', indexes: [], columns: [{ name: 'value', path: [], kind: 'text', nullable: false }] };
+const keys: SqlKeys = { rel: { tables: [table, child, parents] } as any, pk: () => 'id', key: (_t, _c, e) => `key(${e})` };
+const view = { params: { childId: { type: 'ref:Child' }, today: { type: 'plainDate' }, title: { type: 'string' }, min: { type: 'int' }, opt: { type: 'string', optional: true }, ids: { type: 'list', of: { type: 'string' } } } };
+const f = (e: string) => sqlFilter(e, 'Hw', ir, table, view, false, keys);
+const cels = (x: any) => ({ ...x, args: x.args.map((a: any) => a.cel) });
 
-test('простые части через && — в SQL, параметры по порядку', () => {
-  assert.deepEqual(f("self.childId == input.childId && self.status != 'Deleted' && !self.published && self.due < input.today && input.min <= self.n"),
-    { where: ['child_id = $1', "status <> 'Deleted'", 'NOT (published)', 'due < $2', 'n >= $3'], args: ['in.ChildID', 'date(in.Today)', 'in.Min'] });
+test('простые части — в SQL; выражения без self — параметрами по порядку', () => {
+  assert.deepEqual(cels(f("self.status != 'Deleted' && !self.published && self.due < input.today && input.min <= self.n")),
+    { where: ["status <> 'Deleted'", 'NOT (published)', 'due < $1::text::date', 'n >= $2::bigint'], args: ['input.today', 'input.min'], exact: true });
 });
 
-test('остальное — только в Go: связи, списки, has, необязательные, строки с <, необязательный параметр', () => {
-  assert.deepEqual(f("child.stages.exists(s, self.id in s.homeworkIds) && has(self.doneOn) && self.title < input.title && 'x' in self.tags && self.childId == input.opt"),
-    { where: [], args: [] });
+test('ключ — через перевод id домена; строка — побайтно (COLLATE "C")', () => {
+  assert.deepEqual(cels(f('self.childId == input.childId && self.title < input.title')),
+    { where: ['child_id = key($1::text)', 'title COLLATE "C" < $2::text'], args: ['input.childId', 'input.title'], exact: true });
 });
 
-test('|| и in со значениями — целиком или никак', () => {
-  assert.deepEqual(f("(self.status == 'Open' || self.published) && self.status in ['Open', 'Deleted']"),
-    { where: ["(status = 'Open' OR published)", "status IN ('Open', 'Deleted')"], args: [] });
-  assert.deepEqual(f("self.status == 'Open' || has(self.doneOn)"), { where: [], args: [] });
+test('необязательный параметр и необязательное поле', () => {
+  assert.deepEqual(cels(f('(!has(input.opt) || self.title == input.opt) && has(self.doneOn) && self.doneOn >= input.today')),
+    { where: ['($1::boolean OR title = $2::text)', '(done_on IS NOT NULL AND done_on >= $3::text::date)'], args: ['!has(input.opt)', 'input.opt', 'input.today'], exact: true });
 });
 
-test('строковый литерал — параметром, а не в тексте SQL', () => {
-  assert.deepEqual(f("self.title == \"o'k\""), { where: ['title = $1'], args: ['"o\'k"'] });
+test('in по списку-параметру, строки, массив', () => {
+  assert.deepEqual(cels(f("self.status in ['Open', 'Deleted'] && self.title in input.ids && self.title.startsWith(input.title) && input.title in self.labels")),
+    { where: ["status IN ('Open', 'Deleted')", 'title = ANY($1::text[])', 'starts_with(title, $2::text)', '$3::text = ANY(labels)'],
+      args: ['input.ids', 'input.title', 'input.title'], exact: true });
 });
 
-test('справочник: статус хранится как is_active; числовой ключ сравнивается как id-строка', () => {
-  const t: any = { ...table, columns: [
-    { ...col('is_active', 'boolean', { enum: 'S', flag: ['Open', 'Deleted'] }), path: ['status'] },
-    { ...col('child_id', 'bigint', { idOf: 'Child' }) },
-  ] };
-  assert.deepEqual(sqlFilter("self.status == 'Open' && self.childId == input.childId", 'Hw', ir, t, view, false, c => `${c.name}::text`),
-    { where: ["(CASE WHEN is_active THEN 'Open' ELSE 'Deleted' END) = 'Open'", 'child_id::text = $1'], args: ['in.ChildID'] });
-  // без способа прочитать ключ строкой сравнение остаётся в Go
-  assert.deepEqual(sqlFilter('self.childId == input.childId', 'Hw', ir, t, view), { where: [], args: [] });
+test('связанный агрегат и его список — EXISTS', () => {
+  assert.deepEqual(cels(f("child.name == input.title && input.title in child.parentIds")).where,
+    ['EXISTS (SELECT 1 FROM children p1 WHERE p1.id = child_id AND p1.name = $1::text)',
+     'EXISTS (SELECT 1 FROM children p2 WHERE p2.id = child_id AND EXISTS (SELECT 1 FROM child_parent_ids l3 WHERE l3.child_id = p2.id AND l3.value = $2::text))']);
+});
+
+test('не переводится — шире: TRUE в положительной позиции, FALSE под отрицанием; параметры не остаются', () => {
+  assert.deepEqual(cels(f("self.tags.exists(t, t == input.title) && !(self.tags.exists(t, t == 'x') && self.n > input.min)")),
+    { where: [], args: [], exact: false });
+  assert.deepEqual(cels(f("self.n > input.min || self.tags.exists(t, t == input.title)")), { where: [], args: [], exact: false });
+});
+
+test('условие базы (@check, @uniqueBy): без параметров, целиком', () => {
+  assert.equal(sqlCondition("self.status == 'Open' && has(self.doneOn) && self.title == \"o'k\"", 'Hw', ir, table, '@uniqueBy'),
+    "status = 'Open' AND done_on IS NOT NULL AND title = 'o''k'");
+  assert.throws(() => sqlCondition('self.n > input.min', 'Hw', ir, table, '@check'), /не переводится/);
+});
+
+test('справочник: статус хранится как is_active', () => {
+  const t: any = { ...table, columns: [{ ...col('is_active', 'boolean', { enum: 'S', flag: ['Open', 'Deleted'] }), path: ['status'] }] };
+  assert.deepEqual(sqlFilter("self.status == 'Open'", 'Hw', ir, t, view).where, ["(CASE WHEN is_active THEN 'Open' ELSE 'Deleted' END) = 'Open'"]);
 });

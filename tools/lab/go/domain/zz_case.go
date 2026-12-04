@@ -1837,6 +1837,15 @@ func (s *Service) AllowedCase(ctx context.Context, actor Actor, xs ...*Case) ([]
 type OverdueInput struct {
 }
 
+// OverdueQuery — запрос кандидатов Overdue у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type OverdueQuery struct {
+	In    OverdueInput
+	Args  []any
+	After *Case
+	Limit int
+}
+
 // Overdue — представление: has(self.deadlineAt) && self.deadlineAt < now.
 func (s *Service) Overdue(ctx context.Context, actor Actor, in OverdueInput) ([]*Case, error) {
 	now := s.now() // время запроса
@@ -1845,7 +1854,7 @@ func (s *Service) Overdue(ctx context.Context, actor Actor, in OverdueInput) ([]
 		if !specrt.OneOf(actor.Role, RoleClerk) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.Cases().Overdue(ctx, in)
+		xs, _, err := st.Cases().Overdue(ctx, OverdueQuery{In: in})
 		if err != nil {
 			return err
 		}
@@ -1871,6 +1880,15 @@ func (s *Service) Overdue(ctx context.Context, actor Actor, in OverdueInput) ([]
 type HighPriorityInput struct {
 }
 
+// HighPriorityQuery — запрос кандидатов HighPriority у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type HighPriorityQuery struct {
+	In    HighPriorityInput
+	Args  []any
+	After *Case
+	Limit int
+}
+
 // HighPriority — представление: has(self.extra.priority) && self.extra.priority == 'high'.
 func (s *Service) HighPriority(ctx context.Context, actor Actor, in HighPriorityInput) ([]*Case, error) {
 	var res []*Case
@@ -1878,7 +1896,7 @@ func (s *Service) HighPriority(ctx context.Context, actor Actor, in HighPriority
 		if !specrt.OneOf(actor.Role, RoleClerk) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.Cases().HighPriority(ctx, in)
+		xs, _, err := st.Cases().HighPriority(ctx, HighPriorityQuery{In: in})
 		if err != nil {
 			return err
 		}
@@ -1905,6 +1923,15 @@ type ClosedSinceInput struct {
 	Since string `json:"since"`
 }
 
+// ClosedSinceQuery — запрос кандидатов ClosedSince у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type ClosedSinceQuery struct {
+	In    ClosedSinceInput
+	Args  []any
+	After *Case
+	Limit int
+}
+
 // ClosedSince — представление: has(self.closedAt) && self.closedAt >= input.since.
 func (s *Service) ClosedSince(ctx context.Context, actor Actor, in ClosedSinceInput) ([]*Case, error) {
 	var res []*Case
@@ -1912,7 +1939,7 @@ func (s *Service) ClosedSince(ctx context.Context, actor Actor, in ClosedSinceIn
 		if !specrt.OneOf(actor.Role, RoleClerk) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.Cases().ClosedSince(ctx, in)
+		xs, _, err := st.Cases().ClosedSince(ctx, ClosedSinceQuery{In: in})
 		if err != nil {
 			return err
 		}
@@ -1939,6 +1966,15 @@ type CasesOfUnitInput struct {
 	UnitID string `json:"unitId"`
 }
 
+// CasesOfUnitQuery — запрос кандидатов CasesOfUnit у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type CasesOfUnitQuery struct {
+	In    CasesOfUnitInput
+	Args  []any
+	After *Case
+	Limit int
+}
+
 // CasesOfUnit — представление: has(self.unitId) && self.unitId == input.unitId && unit.name != ”.
 func (s *Service) CasesOfUnit(ctx context.Context, actor Actor, in CasesOfUnitInput) ([]*Case, error) {
 	var res []*Case
@@ -1946,7 +1982,8 @@ func (s *Service) CasesOfUnit(ctx context.Context, actor Actor, in CasesOfUnitIn
 		if !specrt.OneOf(actor.Role, RoleClerk) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.Cases().CasesOfUnit(ctx, in)
+		// значения условий для SQL (Postgres): input.unitId
+		xs, _, err := st.Cases().CasesOfUnit(ctx, CasesOfUnitQuery{In: in, Args: []any{specrt.SQLArg(in.UnitID)}})
 		if err != nil {
 			return err
 		}

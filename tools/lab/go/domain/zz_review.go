@@ -228,6 +228,15 @@ func (s *Service) AllowedReview(ctx context.Context, actor Actor, xs ...*Review)
 type ReviewsDoneInput struct {
 }
 
+// ReviewsDoneQuery — запрос кандидатов ReviewsDone у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type ReviewsDoneQuery struct {
+	In    ReviewsDoneInput
+	Args  []any
+	After *Review
+	Limit int
+}
+
 // ReviewsDone — представление: self.status == 'Done'; порядок: startedOn.
 func (s *Service) ReviewsDone(ctx context.Context, actor Actor, in ReviewsDoneInput) ([]*Review, error) {
 	var res []*Review
@@ -235,7 +244,7 @@ func (s *Service) ReviewsDone(ctx context.Context, actor Actor, in ReviewsDoneIn
 		if !specrt.OneOf(actor.Role, RoleClerk) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.Reviews().ReviewsDone(ctx, in)
+		xs, _, err := st.Reviews().ReviewsDone(ctx, ReviewsDoneQuery{In: in})
 		if err != nil {
 			return err
 		}

@@ -10,6 +10,7 @@ import { eventSource, branchEmissions } from './events.ts';
 import { RUNTIME, goPath, projectOf, buildRel, loadProfile, extraReserved } from './rel.ts';
 import { allowedPlan, SYSTEM } from './http.ts';
 import { writeTemplates } from './templates.ts';
+import { sqlFilter } from './sql-filter.ts';
 import { writeFileSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { emitNotify } from './emit-go-notify.ts';
@@ -17,7 +18,13 @@ import { emitMemstore } from './emit-go-memstore.ts';
 import { emitTests } from './emit-go-tests.ts';
 
 // ключи настраиваемых полей, занятые полями модели (Postgres: storage.tables.<А>.extra)
-const EXTRA_RES = loadProfile().storage?.kind === 'postgres' ? extraReserved(buildRel(ir, loadProfile())) : {};
+const PG_REL = loadProfile().storage?.kind === 'postgres' ? buildRel(ir, loadProfile()) : undefined;
+const EXTRA_RES = PG_REL ? extraReserved(PG_REL) : {};
+// значения условий представления для SQL (Postgres): выражения без self — их считает Service, по порядку $1, $2, … (src/sql-filter.ts)
+const viewSqlArgs = (A: string, v: any) => {
+  const t = PG_REL?.tables.find(x => x.role === 'root' && x.aggregate === A);
+  return t ? sqlFilter(v.filter, A, ir, t, v, false, { rel: PG_REL!, pk: () => 'id', key: (_t, _c, e) => e }).args : [];
+};
 
 // параметр внешнего правила: агрегат — указателем (self и связанные в Go — указатели), остальное — по типу поля
 export const ruleParamGo = (pd: any) => (pd.type === 'model' && ir.aggregates[pd.model] ? `*${goType(pd)}` : goType(pd));
@@ -105,7 +112,8 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
         `\tBy${pascal(f)}(ctx context.Context, id string) ([]${name}, error)\n`;
     for (const vn of Object.keys(a.views ?? {}))
       s += `\t// ${vn} — кандидаты для представления ${vn}: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.\n` +
-        `\t${vn}(ctx context.Context, in ${vn}Input) ([]*${name}, error)\n`;
+        `\t// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.\n` +
+        `\t${vn}(ctx context.Context, q ${vn}Query) ([]*${name}, bool, error)\n`;
     s += `}\n\n`;
   }
   s += `// Outbox — события пишутся в той же транзакции, что и изменения; доставкой занимается отдельный процесс.\n` +
@@ -671,6 +679,9 @@ for (const [name, a] of aggs) {
   // представления
   for (const [vn, v] of Object.entries<any>(a.views ?? {})) {
     s += `type ${vn}Input struct {\n${structFields(v.params)}\n}\n\n`;
+    s += `// ${vn}Query — запрос кандидатов ${vn} у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;\n` +
+      `// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).\n` +
+      `type ${vn}Query struct {\n\tIn    ${vn}Input\n\tArgs  []any\n\tAfter *${name}\n\tLimit int\n}\n\n`;
     const T = name, P = v.projection?.model;
     const R = P ?? `*${T}`;   // элемент результата: агрегат или проекция
     s += `// ${vn} — представление: ${v.filter ?? 'все'}${v.order.length ? `; порядок: ${v.order.map((o: any) => (o.desc ? '-' : '') + o.field).join(', ')}` : ''}${P ? `; проекция ${P}` : ''}.\n`;
@@ -712,7 +723,9 @@ for (const [name, a] of aggs) {
         s += `\t\t${goName(rn)}, err := ${repo(r.aggregate)}.Peek(ctx, ${idArg(r, src)})\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n`;
     }
     for (const g of v.guards ?? []) s += `\t\t// ${g.expr}\n\t\tif !(${boolExpr(g.expr, gscope)}) {\n\t\t\treturn Err${g.error}\n\t\t}\n`;
-    s += `\t\txs, err := ${repo(name)}.${vn}(ctx, in)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n`;
+    const sqlArgs = viewSqlArgs(name, v);
+    s += sqlArgs.length ? `\t\t// значения условий для SQL (Postgres): ${sqlArgs.map(a => a.cel).join('; ')}\n` : '';
+    s += `\t\txs, _, err := ${repo(name)}.${vn}(ctx, ${vn}Query{In: in${sqlArgs.length ? `, Args: []any{${sqlArgs.map(a => `${RT}.SQLArg(${cg.translate(a.cel, base).code})`).join(', ')}}` : ''}})\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n`;
     s += `\t\tvar picked []*${T}\n`;
     // загрузчики связей (кеш по id) — один раз на выборку: общие для фильтра и проекции
     const pf = (v.projection?.fields ?? {}) as Record<string, string>;

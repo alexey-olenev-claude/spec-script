@@ -259,6 +259,15 @@ func (s *Service) AllowedDictCaseKind(ctx context.Context, actor Actor, xs ...*D
 type DictCaseKindListInput struct {
 }
 
+// DictCaseKindListQuery — запрос кандидатов DictCaseKindList у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type DictCaseKindListQuery struct {
+	In    DictCaseKindListInput
+	Args  []any
+	After *DictCaseKind
+	Limit int
+}
+
 // DictCaseKindList — представление: true; порядок: sortOrder, id.
 func (s *Service) DictCaseKindList(ctx context.Context, actor Actor, in DictCaseKindListInput) ([]*DictCaseKind, error) {
 	var res []*DictCaseKind
@@ -266,7 +275,7 @@ func (s *Service) DictCaseKindList(ctx context.Context, actor Actor, in DictCase
 		if !specrt.OneOf(actor.Role, RoleClerk, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.DictCaseKinds().DictCaseKindList(ctx, in)
+		xs, _, err := st.DictCaseKinds().DictCaseKindList(ctx, DictCaseKindListQuery{In: in})
 		if err != nil {
 			return err
 		}

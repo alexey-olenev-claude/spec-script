@@ -250,6 +250,15 @@ func (s *Service) AllowedDictChannel(ctx context.Context, actor Actor, xs ...*Di
 type DictChannelListInput struct {
 }
 
+// DictChannelListQuery — запрос кандидатов DictChannelList у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type DictChannelListQuery struct {
+	In    DictChannelListInput
+	Args  []any
+	After *DictChannel
+	Limit int
+}
+
 // DictChannelList — представление: true; порядок: sortOrder, id.
 func (s *Service) DictChannelList(ctx context.Context, actor Actor, in DictChannelListInput) ([]*DictChannel, error) {
 	var res []*DictChannel
@@ -257,7 +266,7 @@ func (s *Service) DictChannelList(ctx context.Context, actor Actor, in DictChann
 		if !specrt.OneOf(actor.Role, RoleClerk, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.DictChannels().DictChannelList(ctx, in)
+		xs, _, err := st.DictChannels().DictChannelList(ctx, DictChannelListQuery{In: in})
 		if err != nil {
 			return err
 		}

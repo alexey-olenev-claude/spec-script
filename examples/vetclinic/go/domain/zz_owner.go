@@ -569,6 +569,15 @@ type OwnerByPhoneInput struct {
 	Phone string `json:"phone"`
 }
 
+// OwnerByPhoneQuery — запрос кандидатов OwnerByPhone у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type OwnerByPhoneQuery struct {
+	In    OwnerByPhoneInput
+	Args  []any
+	After *Owner
+	Limit int
+}
+
 // OwnerByPhone — представление: self.phone == input.phone.
 func (s *Service) OwnerByPhone(ctx context.Context, actor Actor, in OwnerByPhoneInput) ([]*Owner, error) {
 	var res []*Owner
@@ -576,7 +585,8 @@ func (s *Service) OwnerByPhone(ctx context.Context, actor Actor, in OwnerByPhone
 		if !specrt.OneOf(actor.Role, RoleReceptionist, RoleVet, RoleNurse, RoleManager) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.Owners().OwnerByPhone(ctx, in)
+		// значения условий для SQL (Postgres): input.phone
+		xs, _, err := st.Owners().OwnerByPhone(ctx, OwnerByPhoneQuery{In: in, Args: []any{specrt.SQLArg(in.Phone)}})
 		if err != nil {
 			return err
 		}

@@ -17,7 +17,8 @@ type BreedRepo interface {
 	Save(ctx context.Context, x *Breed) error
 	Create(ctx context.Context, x *Breed) error
 	// BreedList — кандидаты для представления BreedList: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	BreedList(ctx context.Context, in BreedListInput) ([]*Breed, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	BreedList(ctx context.Context, q BreedListQuery) ([]*Breed, bool, error)
 }
 
 type PriceItemRepo interface {
@@ -28,7 +29,8 @@ type PriceItemRepo interface {
 	Save(ctx context.Context, x *PriceItem) error
 	Create(ctx context.Context, x *PriceItem) error
 	// PriceItemList — кандидаты для представления PriceItemList: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	PriceItemList(ctx context.Context, in PriceItemListInput) ([]*PriceItem, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	PriceItemList(ctx context.Context, q PriceItemListQuery) ([]*PriceItem, bool, error)
 }
 
 type StaffRepo interface {
@@ -39,7 +41,8 @@ type StaffRepo interface {
 	Save(ctx context.Context, x *Staff) error
 	Create(ctx context.Context, x *Staff) error
 	// StaffByPosition — кандидаты для представления StaffByPosition: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	StaffByPosition(ctx context.Context, in StaffByPositionInput) ([]*Staff, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	StaffByPosition(ctx context.Context, q StaffByPositionQuery) ([]*Staff, bool, error)
 }
 
 type OwnerRepo interface {
@@ -50,7 +53,8 @@ type OwnerRepo interface {
 	Save(ctx context.Context, x *Owner) error
 	Create(ctx context.Context, x *Owner) error
 	// OwnerByPhone — кандидаты для представления OwnerByPhone: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	OwnerByPhone(ctx context.Context, in OwnerByPhoneInput) ([]*Owner, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	OwnerByPhone(ctx context.Context, q OwnerByPhoneQuery) ([]*Owner, bool, error)
 }
 
 type PetRepo interface {
@@ -63,9 +67,11 @@ type PetRepo interface {
 	// ByOwnerID — агрегаты, у которых ownerId = id (@hasMany; только чтение).
 	ByOwnerID(ctx context.Context, id string) ([]Pet, error)
 	// PetsOfOwner — кандидаты для представления PetsOfOwner: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	PetsOfOwner(ctx context.Context, in PetsOfOwnerInput) ([]*Pet, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	PetsOfOwner(ctx context.Context, q PetsOfOwnerQuery) ([]*Pet, bool, error)
 	// PetByChip — кандидаты для представления PetByChip: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	PetByChip(ctx context.Context, in PetByChipInput) ([]*Pet, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	PetByChip(ctx context.Context, q PetByChipQuery) ([]*Pet, bool, error)
 }
 
 type AppointmentRepo interface {
@@ -80,13 +86,17 @@ type AppointmentRepo interface {
 	// ByPetID — агрегаты, у которых petId = id (@hasMany; только чтение).
 	ByPetID(ctx context.Context, id string) ([]Appointment, error)
 	// AppointmentsOfOwner — кандидаты для представления AppointmentsOfOwner: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	AppointmentsOfOwner(ctx context.Context, in AppointmentsOfOwnerInput) ([]*Appointment, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	AppointmentsOfOwner(ctx context.Context, q AppointmentsOfOwnerQuery) ([]*Appointment, bool, error)
 	// ClinicDay — кандидаты для представления ClinicDay: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	ClinicDay(ctx context.Context, in ClinicDayInput) ([]*Appointment, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	ClinicDay(ctx context.Context, q ClinicDayQuery) ([]*Appointment, bool, error)
 	// DueReminders — кандидаты для представления DueReminders: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	DueReminders(ctx context.Context, in DueRemindersInput) ([]*Appointment, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	DueReminders(ctx context.Context, q DueRemindersQuery) ([]*Appointment, bool, error)
 	// NoShowCandidates — кандидаты для представления NoShowCandidates: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	NoShowCandidates(ctx context.Context, in NoShowCandidatesInput) ([]*Appointment, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	NoShowCandidates(ctx context.Context, q NoShowCandidatesQuery) ([]*Appointment, bool, error)
 }
 
 type ClinicRepo interface {
@@ -97,9 +107,11 @@ type ClinicRepo interface {
 	Save(ctx context.Context, x *Clinic) error
 	Create(ctx context.Context, x *Clinic) error
 	// OpenClinics — кандидаты для представления OpenClinics: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	OpenClinics(ctx context.Context, in OpenClinicsInput) ([]*Clinic, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	OpenClinics(ctx context.Context, q OpenClinicsQuery) ([]*Clinic, bool, error)
 	// ClinicsOfStaff — кандидаты для представления ClinicsOfStaff: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	ClinicsOfStaff(ctx context.Context, in ClinicsOfStaffInput) ([]*Clinic, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	ClinicsOfStaff(ctx context.Context, q ClinicsOfStaffQuery) ([]*Clinic, bool, error)
 }
 
 type DictSpeciesRepo interface {
@@ -110,7 +122,8 @@ type DictSpeciesRepo interface {
 	Save(ctx context.Context, x *DictSpecies) error
 	Create(ctx context.Context, x *DictSpecies) error
 	// DictSpeciesList — кандидаты для представления DictSpeciesList: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	DictSpeciesList(ctx context.Context, in DictSpeciesListInput) ([]*DictSpecies, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	DictSpeciesList(ctx context.Context, q DictSpeciesListQuery) ([]*DictSpecies, bool, error)
 }
 
 // Outbox — события пишутся в той же транзакции, что и изменения; доставкой занимается отдельный процесс.

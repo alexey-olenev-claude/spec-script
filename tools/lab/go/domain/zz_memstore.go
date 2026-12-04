@@ -205,9 +205,9 @@ func (r memCaseTypeRepo) Create(_ context.Context, x *CaseType) error {
 	return nil
 }
 
-// CaseTypeList: в памяти — все (фильтр и порядок — в Service).
-func (r memCaseTypeRepo) CaseTypeList(_ context.Context, _ CaseTypeListInput) ([]*CaseType, error) {
-	return r.all(), nil
+// CaseTypeList: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memCaseTypeRepo) CaseTypeList(_ context.Context, _ CaseTypeListQuery) ([]*CaseType, bool, error) {
+	return r.all(), false, nil
 }
 
 func (r memCaseTypeRepo) all() []*CaseType {
@@ -341,9 +341,9 @@ func (r memBoardRepo) Create(_ context.Context, x *Board) error {
 	return nil
 }
 
-// BoardsOfExpert: в памяти — все (фильтр и порядок — в Service).
-func (r memBoardRepo) BoardsOfExpert(_ context.Context, _ BoardsOfExpertInput) ([]*Board, error) {
-	return r.all(), nil
+// BoardsOfExpert: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memBoardRepo) BoardsOfExpert(_ context.Context, _ BoardsOfExpertQuery) ([]*Board, bool, error) {
+	return r.all(), false, nil
 }
 
 func (r memBoardRepo) all() []*Board {
@@ -413,9 +413,9 @@ func (r memReviewRepo) unique(x *Review) error {
 	return nil
 }
 
-// ReviewsDone: в памяти — все (фильтр и порядок — в Service).
-func (r memReviewRepo) ReviewsDone(_ context.Context, _ ReviewsDoneInput) ([]*Review, error) {
-	return r.all(), nil
+// ReviewsDone: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memReviewRepo) ReviewsDone(_ context.Context, _ ReviewsDoneQuery) ([]*Review, bool, error) {
+	return r.all(), false, nil
 }
 
 func (r memReviewRepo) all() []*Review {
@@ -467,14 +467,14 @@ func (r memTaskRepo) Create(_ context.Context, x *Task) error {
 	return nil
 }
 
-// TasksOfCase: в памяти — все (фильтр и порядок — в Service).
-func (r memTaskRepo) TasksOfCase(_ context.Context, _ TasksOfCaseInput) ([]*Task, error) {
-	return r.all(), nil
+// TasksOfCase: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memTaskRepo) TasksOfCase(_ context.Context, _ TasksOfCaseQuery) ([]*Task, bool, error) {
+	return r.all(), false, nil
 }
 
-// TaskDues: в памяти — все (фильтр и порядок — в Service).
-func (r memTaskRepo) TaskDues(_ context.Context, _ TaskDuesInput) ([]*Task, error) {
-	return r.all(), nil
+// TaskDues: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memTaskRepo) TaskDues(_ context.Context, _ TaskDuesQuery) ([]*Task, bool, error) {
+	return r.all(), false, nil
 }
 
 func (r memTaskRepo) ByCaseID(_ context.Context, id string) ([]Task, error) {
@@ -557,24 +557,24 @@ func (r memCaseRepo) unique(x *Case) error {
 	return nil
 }
 
-// Overdue: в памяти — все (фильтр и порядок — в Service).
-func (r memCaseRepo) Overdue(_ context.Context, _ OverdueInput) ([]*Case, error) {
-	return r.all(), nil
+// Overdue: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memCaseRepo) Overdue(_ context.Context, _ OverdueQuery) ([]*Case, bool, error) {
+	return r.all(), false, nil
 }
 
-// HighPriority: в памяти — все (фильтр и порядок — в Service).
-func (r memCaseRepo) HighPriority(_ context.Context, _ HighPriorityInput) ([]*Case, error) {
-	return r.all(), nil
+// HighPriority: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memCaseRepo) HighPriority(_ context.Context, _ HighPriorityQuery) ([]*Case, bool, error) {
+	return r.all(), false, nil
 }
 
-// ClosedSince: в памяти — все (фильтр и порядок — в Service).
-func (r memCaseRepo) ClosedSince(_ context.Context, _ ClosedSinceInput) ([]*Case, error) {
-	return r.all(), nil
+// ClosedSince: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memCaseRepo) ClosedSince(_ context.Context, _ ClosedSinceQuery) ([]*Case, bool, error) {
+	return r.all(), false, nil
 }
 
-// CasesOfUnit: в памяти — все (фильтр и порядок — в Service).
-func (r memCaseRepo) CasesOfUnit(_ context.Context, _ CasesOfUnitInput) ([]*Case, error) {
-	return r.all(), nil
+// CasesOfUnit: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memCaseRepo) CasesOfUnit(_ context.Context, _ CasesOfUnitQuery) ([]*Case, bool, error) {
+	return r.all(), false, nil
 }
 
 func (r memCaseRepo) all() []*Case {
@@ -769,9 +769,9 @@ func (r memPeriodRepo) Create(_ context.Context, x *Period) error {
 	return nil
 }
 
-// PeriodsOfRegion: в памяти — все (фильтр и порядок — в Service).
-func (r memPeriodRepo) PeriodsOfRegion(_ context.Context, _ PeriodsOfRegionInput) ([]*Period, error) {
-	return r.all(), nil
+// PeriodsOfRegion: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memPeriodRepo) PeriodsOfRegion(_ context.Context, _ PeriodsOfRegionQuery) ([]*Period, bool, error) {
+	return r.all(), false, nil
 }
 
 func (r memPeriodRepo) all() []*Period {
@@ -825,9 +825,9 @@ func (r memDictCaseKindRepo) Create(_ context.Context, x *DictCaseKind) error {
 	return nil
 }
 
-// DictCaseKindList: в памяти — все (фильтр и порядок — в Service).
-func (r memDictCaseKindRepo) DictCaseKindList(_ context.Context, _ DictCaseKindListInput) ([]*DictCaseKind, error) {
-	return r.all(), nil
+// DictCaseKindList: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memDictCaseKindRepo) DictCaseKindList(_ context.Context, _ DictCaseKindListQuery) ([]*DictCaseKind, bool, error) {
+	return r.all(), false, nil
 }
 
 func (r memDictCaseKindRepo) all() []*DictCaseKind {
@@ -881,9 +881,9 @@ func (r memDictChannelRepo) Create(_ context.Context, x *DictChannel) error {
 	return nil
 }
 
-// DictChannelList: в памяти — все (фильтр и порядок — в Service).
-func (r memDictChannelRepo) DictChannelList(_ context.Context, _ DictChannelListInput) ([]*DictChannel, error) {
-	return r.all(), nil
+// DictChannelList: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memDictChannelRepo) DictChannelList(_ context.Context, _ DictChannelListQuery) ([]*DictChannel, bool, error) {
+	return r.all(), false, nil
 }
 
 func (r memDictChannelRepo) all() []*DictChannel {

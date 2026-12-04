@@ -15,7 +15,7 @@ import { buildRel, loadProfile, projectOf, RUNTIME, keyOf, stubPlan, pkColumn, t
 const MOD = projectOf().module;
 import { goPlural } from './cel-go.ts';
 import { schemaSQL, uniqueName, pkName, versionColumn, useRel, keyFnName, flagRd, notesTable, sqlName, qid } from './ddl.ts';
-import { sqlFilter } from './sql-filter.ts';
+import { sqlFilter, type SqlKeys } from './sql-filter.ts';
 import { IMPL_MARK, implTables } from './evolve.ts';
 
 process.on('uncaughtException', e => { console.error(`✖ ${e.message}`); process.exit(1); });
@@ -271,6 +271,12 @@ const asNumber = (n: number) => `(CASE WHEN $${n}::text ~ '^[0-9]{1,18}$' THEN $
 const asKey = (k: KeySpec, n: number) => (k.sql === 'uuid' ? asUuid(n) : k.sql === 'bigint' ? asNumber(n) : `$${n}`);
 const keyArg = (target: Table, n: number) => { const k = keyOf(target);
   return k.surrogate ? `(SELECT k.id FROM ${target.name} k WHERE k.${qid(k.column)} = ${asKey(k, n)})` : asKey(k, n); };
+// то же для выражения SQL с id домена (условия представлений, src/sql-filter.ts)
+const asKeyE = (k: KeySpec, e: string) => (k.sql === 'uuid' ? `(CASE WHEN ${e} ~ '${UUID_RE}' THEN ${e}::uuid END)`
+  : k.sql === 'bigint' ? `(CASE WHEN ${e} ~ '^[0-9]{1,18}$' THEN ${e}::bigint END)` : e);
+const keyOfE = (target: Table, e: string) => { const k = keyOf(target);
+  return k.surrogate ? `(SELECT k.id FROM ${target.name} k WHERE k.${qid(k.column)} = ${asKeyE(k, e)})` : asKeyE(k, e); };
+const SQL_KEYS: SqlKeys = { rel, pk: t => pkColumn(t), key: (t, c, e) => (ownId(t, c) ? asKeyE(keyOf(t), e) : keyOfE(rootOfAgg(c.idOf!), e)) };
 const rdArg = (t: Table, c: Column, n: number): string => (c.idOf && !ownId(t, c) ? keyArg(rootOfAgg(c.idOf), n) : wr(t, c, n));
 const parentArg = (l: Table, n: number) => keyArg(rootOfAgg(l.aggregate), n);
 const parentWr = (l: Table, n: number) => toKey(rootOfAgg(l.aggregate), `$${n}`);
@@ -406,14 +412,14 @@ for (const t of roots) {
     `}\n\n`
     : `\treturn ${lowerFirst(A)}FromRows(x${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')}), nil\n}\n\n`;
   if (mt) st += membersGo(t, mt);
-  // представления: кандидаты по простой части @filter (src/sql-filter.ts), точный фильтр — в Service
+  // представления: кандидаты по @filter (src/sql-filter.ts; значения условий — q.Args, их считает Service), точный фильтр — в Service
   const views = Object.entries<any>(ir.aggregates[A].views ?? {});
   for (const [vn, v] of views) {
-    const f = sqlFilter(v.filter, A, ir, t, v, false, c => rd(t, c));
+    const f = sqlFilter(v.filter, A, ir, t, v, false, SQL_KEYS);
     const where = [...(t.hosted ? [`${qid(keyOf(t).column)} IS NOT NULL`] : []), ...f.where];   // гость: строки хозяина, где он есть
     const sql = `SELECT ${idRd(t)} FROM ${t.name}${where.length ? ' WHERE ' + where.join(' AND ') : ''} ORDER BY ${pkOf(t)}`;
-    st += `// ${vn}: ${f.where.length ? 'в SQL — ' + f.where.join(' AND ') : 'все строки'}; остальное условие — в Service.\n`;
-    st += `func (r ${R}) ${vn}(ctx context.Context, in domain.${vn}Input) ([]*domain.${A}, error) {\n\treturn r.list(ctx, ${q(sql)}${f.args.map(x => ', ' + x).join('')})\n}\n\n`;
+    st += `// ${vn}: ${f.where.length ? `в SQL — ${f.exact ? 'всё условие' : 'часть условия'}` : 'все строки'}; условие целиком — в Service.\n`;
+    st += `func (r ${R}) ${vn}(ctx context.Context, q domain.${vn}Query) ([]*domain.${A}, bool, error) {\n\txs, err := r.list(ctx, ${q(sql)}, q.Args...)\n\treturn xs, false, err\n}\n\n`;
   }
   // обратные связи (@hasMany): по колонке корневой таблицы или по дочерней таблице списка
   const backs = [...new Set(Object.values<any>(ir.aggregates).flatMap((a: any) => Object.values<any>(a.hasMany ?? {}).filter(h => h.aggregate === A).map(h => h.field as string)))].sort();

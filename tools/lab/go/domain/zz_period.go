@@ -259,6 +259,15 @@ type PeriodsOfRegionInput struct {
 	RegionID string `json:"regionId"`
 }
 
+// PeriodsOfRegionQuery — запрос кандидатов PeriodsOfRegion у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type PeriodsOfRegionQuery struct {
+	In    PeriodsOfRegionInput
+	Args  []any
+	After *Period
+	Limit int
+}
+
 // PeriodsOfRegion — представление: has(self.regionId) && self.regionId == input.regionId.
 func (s *Service) PeriodsOfRegion(ctx context.Context, actor Actor, in PeriodsOfRegionInput) ([]*Period, error) {
 	var res []*Period
@@ -266,7 +275,8 @@ func (s *Service) PeriodsOfRegion(ctx context.Context, actor Actor, in PeriodsOf
 		if !specrt.OneOf(actor.Role, RoleClerk) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.Periods().PeriodsOfRegion(ctx, in)
+		// значения условий для SQL (Postgres): input.regionId
+		xs, _, err := st.Periods().PeriodsOfRegion(ctx, PeriodsOfRegionQuery{In: in, Args: []any{specrt.SQLArg(in.RegionID)}})
 		if err != nil {
 			return err
 		}

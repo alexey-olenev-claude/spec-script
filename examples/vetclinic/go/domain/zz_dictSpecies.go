@@ -259,6 +259,15 @@ func (s *Service) AllowedDictSpecies(ctx context.Context, actor Actor, xs ...*Di
 type DictSpeciesListInput struct {
 }
 
+// DictSpeciesListQuery — запрос кандидатов DictSpeciesList у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type DictSpeciesListQuery struct {
+	In    DictSpeciesListInput
+	Args  []any
+	After *DictSpecies
+	Limit int
+}
+
 // DictSpeciesList — представление: true; порядок: sortOrder, id.
 func (s *Service) DictSpeciesList(ctx context.Context, actor Actor, in DictSpeciesListInput) ([]*DictSpecies, error) {
 	var res []*DictSpecies
@@ -266,7 +275,7 @@ func (s *Service) DictSpeciesList(ctx context.Context, actor Actor, in DictSpeci
 		if !specrt.OneOf(actor.Role, RoleOwner, RoleReceptionist, RoleVet, RoleNurse, RoleManager, RoleAdmin, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.DictSpeciess().DictSpeciesList(ctx, in)
+		xs, _, err := st.DictSpeciess().DictSpeciesList(ctx, DictSpeciesListQuery{In: in})
 		if err != nil {
 			return err
 		}

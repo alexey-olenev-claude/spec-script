@@ -17,7 +17,8 @@ type CaseTypeRepo interface {
 	Save(ctx context.Context, x *CaseType) error
 	Create(ctx context.Context, x *CaseType) error
 	// CaseTypeList — кандидаты для представления CaseTypeList: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	CaseTypeList(ctx context.Context, in CaseTypeListInput) ([]*CaseType, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	CaseTypeList(ctx context.Context, q CaseTypeListQuery) ([]*CaseType, bool, error)
 }
 
 type UnitRepo interface {
@@ -46,7 +47,8 @@ type BoardRepo interface {
 	Save(ctx context.Context, x *Board) error
 	Create(ctx context.Context, x *Board) error
 	// BoardsOfExpert — кандидаты для представления BoardsOfExpert: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	BoardsOfExpert(ctx context.Context, in BoardsOfExpertInput) ([]*Board, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	BoardsOfExpert(ctx context.Context, q BoardsOfExpertQuery) ([]*Board, bool, error)
 }
 
 type ReviewRepo interface {
@@ -57,7 +59,8 @@ type ReviewRepo interface {
 	Save(ctx context.Context, x *Review) error
 	Create(ctx context.Context, x *Review) error
 	// ReviewsDone — кандидаты для представления ReviewsDone: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	ReviewsDone(ctx context.Context, in ReviewsDoneInput) ([]*Review, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	ReviewsDone(ctx context.Context, q ReviewsDoneQuery) ([]*Review, bool, error)
 }
 
 type TaskRepo interface {
@@ -70,9 +73,11 @@ type TaskRepo interface {
 	// ByCaseID — агрегаты, у которых caseId = id (@hasMany; только чтение).
 	ByCaseID(ctx context.Context, id string) ([]Task, error)
 	// TasksOfCase — кандидаты для представления TasksOfCase: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	TasksOfCase(ctx context.Context, in TasksOfCaseInput) ([]*Task, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	TasksOfCase(ctx context.Context, q TasksOfCaseQuery) ([]*Task, bool, error)
 	// TaskDues — кандидаты для представления TaskDues: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	TaskDues(ctx context.Context, in TaskDuesInput) ([]*Task, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	TaskDues(ctx context.Context, q TaskDuesQuery) ([]*Task, bool, error)
 }
 
 type CaseRepo interface {
@@ -83,13 +88,17 @@ type CaseRepo interface {
 	Save(ctx context.Context, x *Case) error
 	Create(ctx context.Context, x *Case) error
 	// Overdue — кандидаты для представления Overdue: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	Overdue(ctx context.Context, in OverdueInput) ([]*Case, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	Overdue(ctx context.Context, q OverdueQuery) ([]*Case, bool, error)
 	// HighPriority — кандидаты для представления HighPriority: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	HighPriority(ctx context.Context, in HighPriorityInput) ([]*Case, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	HighPriority(ctx context.Context, q HighPriorityQuery) ([]*Case, bool, error)
 	// ClosedSince — кандидаты для представления ClosedSince: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	ClosedSince(ctx context.Context, in ClosedSinceInput) ([]*Case, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	ClosedSince(ctx context.Context, q ClosedSinceQuery) ([]*Case, bool, error)
 	// CasesOfUnit — кандидаты для представления CasesOfUnit: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	CasesOfUnit(ctx context.Context, in CasesOfUnitInput) ([]*Case, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	CasesOfUnit(ctx context.Context, q CasesOfUnitQuery) ([]*Case, bool, error)
 }
 
 type WorkCalendarRepo interface {
@@ -127,7 +136,8 @@ type PeriodRepo interface {
 	Save(ctx context.Context, x *Period) error
 	Create(ctx context.Context, x *Period) error
 	// PeriodsOfRegion — кандидаты для представления PeriodsOfRegion: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	PeriodsOfRegion(ctx context.Context, in PeriodsOfRegionInput) ([]*Period, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	PeriodsOfRegion(ctx context.Context, q PeriodsOfRegionQuery) ([]*Period, bool, error)
 }
 
 type DictCaseKindRepo interface {
@@ -138,7 +148,8 @@ type DictCaseKindRepo interface {
 	Save(ctx context.Context, x *DictCaseKind) error
 	Create(ctx context.Context, x *DictCaseKind) error
 	// DictCaseKindList — кандидаты для представления DictCaseKindList: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	DictCaseKindList(ctx context.Context, in DictCaseKindListInput) ([]*DictCaseKind, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	DictCaseKindList(ctx context.Context, q DictCaseKindListQuery) ([]*DictCaseKind, bool, error)
 }
 
 type DictChannelRepo interface {
@@ -149,7 +160,8 @@ type DictChannelRepo interface {
 	Save(ctx context.Context, x *DictChannel) error
 	Create(ctx context.Context, x *DictChannel) error
 	// DictChannelList — кандидаты для представления DictChannelList: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
-	DictChannelList(ctx context.Context, in DictChannelListInput) ([]*DictChannel, error)
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	DictChannelList(ctx context.Context, q DictChannelListQuery) ([]*DictChannel, bool, error)
 }
 
 // Outbox — события пишутся в той же транзакции, что и изменения; доставкой занимается отдельный процесс.

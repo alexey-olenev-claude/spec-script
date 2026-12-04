@@ -637,6 +637,15 @@ type PetsOfOwnerInput struct {
 	OwnerID string `json:"ownerId"`
 }
 
+// PetsOfOwnerQuery — запрос кандидатов PetsOfOwner у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type PetsOfOwnerQuery struct {
+	In    PetsOfOwnerInput
+	Args  []any
+	After *Pet
+	Limit int
+}
+
 // PetsOfOwner — представление: self.ownerId == input.ownerId; порядок: name.
 func (s *Service) PetsOfOwner(ctx context.Context, actor Actor, in PetsOfOwnerInput) ([]*Pet, error) {
 	var res []*Pet
@@ -648,7 +657,8 @@ func (s *Service) PetsOfOwner(ctx context.Context, actor Actor, in PetsOfOwnerIn
 		if !((actor.Role != RoleOwner) || (in.OwnerID == actor.ID)) {
 			return ErrNotYourRecord
 		}
-		xs, err := st.Pets().PetsOfOwner(ctx, in)
+		// значения условий для SQL (Postgres): input.ownerId
+		xs, _, err := st.Pets().PetsOfOwner(ctx, PetsOfOwnerQuery{In: in, Args: []any{specrt.SQLArg(in.OwnerID)}})
 		if err != nil {
 			return err
 		}
@@ -678,6 +688,15 @@ type PetByChipInput struct {
 	ChipNumber string `json:"chipNumber"`
 }
 
+// PetByChipQuery — запрос кандидатов PetByChip у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type PetByChipQuery struct {
+	In    PetByChipInput
+	Args  []any
+	After *Pet
+	Limit int
+}
+
 // PetByChip — представление: has(self.chipNumber) && self.chipNumber == input.chipNumber.
 func (s *Service) PetByChip(ctx context.Context, actor Actor, in PetByChipInput) ([]*Pet, error) {
 	var res []*Pet
@@ -685,7 +704,8 @@ func (s *Service) PetByChip(ctx context.Context, actor Actor, in PetByChipInput)
 		if !specrt.OneOf(actor.Role, RoleReceptionist, RoleVet, RoleNurse) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.Pets().PetByChip(ctx, in)
+		// значения условий для SQL (Postgres): input.chipNumber
+		xs, _, err := st.Pets().PetByChip(ctx, PetByChipQuery{In: in, Args: []any{specrt.SQLArg(in.ChipNumber)}})
 		if err != nil {
 			return err
 		}

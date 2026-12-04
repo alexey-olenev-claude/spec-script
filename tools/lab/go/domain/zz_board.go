@@ -223,6 +223,15 @@ type BoardsOfExpertInput struct {
 	StaffID string `json:"staffId"`
 }
 
+// BoardsOfExpertQuery — запрос кандидатов BoardsOfExpert у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type BoardsOfExpertQuery struct {
+	In    BoardsOfExpertInput
+	Args  []any
+	After *Board
+	Limit int
+}
+
 // BoardsOfExpert — представление: input.staffId in self.expertIds.
 func (s *Service) BoardsOfExpert(ctx context.Context, actor Actor, in BoardsOfExpertInput) ([]*Board, error) {
 	var res []*Board
@@ -230,7 +239,8 @@ func (s *Service) BoardsOfExpert(ctx context.Context, actor Actor, in BoardsOfEx
 		if !specrt.OneOf(actor.Role, RoleClerk) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.Boards().BoardsOfExpert(ctx, in)
+		// значения условий для SQL (Postgres): input.staffId
+		xs, _, err := st.Boards().BoardsOfExpert(ctx, BoardsOfExpertQuery{In: in, Args: []any{specrt.SQLArg(in.StaffID)}})
 		if err != nil {
 			return err
 		}

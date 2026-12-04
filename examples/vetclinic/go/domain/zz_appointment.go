@@ -1207,6 +1207,15 @@ type AppointmentsOfOwnerInput struct {
 	OwnerID string `json:"ownerId"`
 }
 
+// AppointmentsOfOwnerQuery — запрос кандидатов AppointmentsOfOwner у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type AppointmentsOfOwnerQuery struct {
+	In    AppointmentsOfOwnerInput
+	Args  []any
+	After *Appointment
+	Limit int
+}
+
 // AppointmentsOfOwner — представление: self.ownerId == input.ownerId; порядок: startsAt.
 func (s *Service) AppointmentsOfOwner(ctx context.Context, actor Actor, in AppointmentsOfOwnerInput) ([]*Appointment, error) {
 	var res []*Appointment
@@ -1218,7 +1227,8 @@ func (s *Service) AppointmentsOfOwner(ctx context.Context, actor Actor, in Appoi
 		if !((actor.Role != RoleOwner) || (in.OwnerID == actor.ID)) {
 			return ErrNotYourRecord
 		}
-		xs, err := st.Appointments().AppointmentsOfOwner(ctx, in)
+		// значения условий для SQL (Postgres): input.ownerId
+		xs, _, err := st.Appointments().AppointmentsOfOwner(ctx, AppointmentsOfOwnerQuery{In: in, Args: []any{specrt.SQLArg(in.OwnerID)}})
 		if err != nil {
 			return err
 		}
@@ -1249,6 +1259,15 @@ type ClinicDayInput struct {
 	Day      string `json:"day"`
 }
 
+// ClinicDayQuery — запрос кандидатов ClinicDay у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type ClinicDayQuery struct {
+	In    ClinicDayInput
+	Args  []any
+	After *Appointment
+	Limit int
+}
+
 // ClinicDay — представление: self.clinicId == input.clinicId && date(self.startsAt) == input.day && self.status != 'Cancelled'; порядок: startsAt; проекция AppointmentSlot.
 func (s *Service) ClinicDay(ctx context.Context, actor Actor, in ClinicDayInput) ([]AppointmentSlot, error) {
 	var res []AppointmentSlot
@@ -1257,7 +1276,8 @@ func (s *Service) ClinicDay(ctx context.Context, actor Actor, in ClinicDayInput)
 		if !specrt.OneOf(actor.Role, RoleReceptionist, RoleVet, RoleNurse, RoleManager) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.Appointments().ClinicDay(ctx, in)
+		// значения условий для SQL (Postgres): input.clinicId
+		xs, _, err := st.Appointments().ClinicDay(ctx, ClinicDayQuery{In: in, Args: []any{specrt.SQLArg(in.ClinicID)}})
 		if err != nil {
 			return err
 		}
@@ -1310,6 +1330,15 @@ func (s *Service) ClinicDay(ctx context.Context, actor Actor, in ClinicDayInput)
 type DueRemindersInput struct {
 }
 
+// DueRemindersQuery — запрос кандидатов DueReminders у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type DueRemindersQuery struct {
+	In    DueRemindersInput
+	Args  []any
+	After *Appointment
+	Limit int
+}
+
 // DueReminders — представление: self.status == 'Confirmed' && !has(self.remindedAt) && minutesBetween(now, self.startsAt) <= 1440; порядок: startsAt.
 func (s *Service) DueReminders(ctx context.Context, actor Actor, in DueRemindersInput) ([]*Appointment, error) {
 	now := s.now() // время запроса
@@ -1318,7 +1347,7 @@ func (s *Service) DueReminders(ctx context.Context, actor Actor, in DueReminders
 		if !specrt.OneOf(actor.Role, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.Appointments().DueReminders(ctx, in)
+		xs, _, err := st.Appointments().DueReminders(ctx, DueRemindersQuery{In: in})
 		if err != nil {
 			return err
 		}
@@ -1347,6 +1376,15 @@ func (s *Service) DueReminders(ctx context.Context, actor Actor, in DueReminders
 type NoShowCandidatesInput struct {
 }
 
+// NoShowCandidatesQuery — запрос кандидатов NoShowCandidates у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type NoShowCandidatesQuery struct {
+	In    NoShowCandidatesInput
+	Args  []any
+	After *Appointment
+	Limit int
+}
+
 // NoShowCandidates — представление: self.status == 'Confirmed' && minutesBetween(self.startsAt, now) >= 30; порядок: startsAt.
 func (s *Service) NoShowCandidates(ctx context.Context, actor Actor, in NoShowCandidatesInput) ([]*Appointment, error) {
 	now := s.now() // время запроса
@@ -1355,7 +1393,7 @@ func (s *Service) NoShowCandidates(ctx context.Context, actor Actor, in NoShowCa
 		if !specrt.OneOf(actor.Role, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.Appointments().NoShowCandidates(ctx, in)
+		xs, _, err := st.Appointments().NoShowCandidates(ctx, NoShowCandidatesQuery{In: in})
 		if err != nil {
 			return err
 		}

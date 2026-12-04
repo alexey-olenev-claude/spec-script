@@ -314,6 +314,15 @@ type TasksOfCaseInput struct {
 	CaseID string `json:"caseId"`
 }
 
+// TasksOfCaseQuery — запрос кандидатов TasksOfCase у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type TasksOfCaseQuery struct {
+	In    TasksOfCaseInput
+	Args  []any
+	After *Task
+	Limit int
+}
+
 // TasksOfCase — представление: self.caseId == input.caseId; порядок: note.
 func (s *Service) TasksOfCase(ctx context.Context, actor Actor, in TasksOfCaseInput) ([]*Task, error) {
 	var res []*Task
@@ -321,7 +330,8 @@ func (s *Service) TasksOfCase(ctx context.Context, actor Actor, in TasksOfCaseIn
 		if !specrt.OneOf(actor.Role, RoleClerk) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.Tasks().TasksOfCase(ctx, in)
+		// значения условий для SQL (Postgres): input.caseId
+		xs, _, err := st.Tasks().TasksOfCase(ctx, TasksOfCaseQuery{In: in, Args: []any{specrt.SQLArg(in.CaseID)}})
 		if err != nil {
 			return err
 		}
@@ -351,6 +361,15 @@ type TaskDuesInput struct {
 	CaseID string `json:"caseId"`
 }
 
+// TaskDuesQuery — запрос кандидатов TaskDues у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type TaskDuesQuery struct {
+	In    TaskDuesInput
+	Args  []any
+	After *Task
+	Limit int
+}
+
 // TaskDues — представление: self.caseId == input.caseId; порядок: note; проекция TaskDue.
 func (s *Service) TaskDues(ctx context.Context, actor Actor, in TaskDuesInput) ([]TaskDue, error) {
 	var res []TaskDue
@@ -359,7 +378,8 @@ func (s *Service) TaskDues(ctx context.Context, actor Actor, in TaskDuesInput) (
 		if !specrt.OneOf(actor.Role, RoleClerk) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.Tasks().TaskDues(ctx, in)
+		// значения условий для SQL (Postgres): input.caseId
+		xs, _, err := st.Tasks().TaskDues(ctx, TaskDuesQuery{In: in, Args: []any{specrt.SQLArg(in.CaseID)}})
 		if err != nil {
 			return err
 		}

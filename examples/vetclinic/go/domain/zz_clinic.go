@@ -652,6 +652,15 @@ func (s *Service) AllowedClinic(ctx context.Context, actor Actor, xs ...*Clinic)
 type OpenClinicsInput struct {
 }
 
+// OpenClinicsQuery — запрос кандидатов OpenClinics у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type OpenClinicsQuery struct {
+	In    OpenClinicsInput
+	Args  []any
+	After *Clinic
+	Limit int
+}
+
 // OpenClinics — представление: self.status == 'Open'; порядок: name.
 func (s *Service) OpenClinics(ctx context.Context, actor Actor, in OpenClinicsInput) ([]*Clinic, error) {
 	var res []*Clinic
@@ -659,7 +668,7 @@ func (s *Service) OpenClinics(ctx context.Context, actor Actor, in OpenClinicsIn
 		if !specrt.OneOf(actor.Role, RoleOwner, RoleReceptionist, RoleVet, RoleNurse, RoleManager, RoleAdmin) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.Clinics().OpenClinics(ctx, in)
+		xs, _, err := st.Clinics().OpenClinics(ctx, OpenClinicsQuery{In: in})
 		if err != nil {
 			return err
 		}
@@ -689,6 +698,15 @@ type ClinicsOfStaffInput struct {
 	StaffID string `json:"staffId"`
 }
 
+// ClinicsOfStaffQuery — запрос кандидатов ClinicsOfStaff у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type ClinicsOfStaffQuery struct {
+	In    ClinicsOfStaffInput
+	Args  []any
+	After *Clinic
+	Limit int
+}
+
 // ClinicsOfStaff — представление: input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds; порядок: name.
 func (s *Service) ClinicsOfStaff(ctx context.Context, actor Actor, in ClinicsOfStaffInput) ([]*Clinic, error) {
 	var res []*Clinic
@@ -696,7 +714,8 @@ func (s *Service) ClinicsOfStaff(ctx context.Context, actor Actor, in ClinicsOfS
 		if !specrt.OneOf(actor.Role, RoleAdmin, RoleManager) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, err := st.Clinics().ClinicsOfStaff(ctx, in)
+		// значения условий для SQL (Postgres): input.staffId; input.staffId; input.staffId; input.staffId
+		xs, _, err := st.Clinics().ClinicsOfStaff(ctx, ClinicsOfStaffQuery{In: in, Args: []any{specrt.SQLArg(in.StaffID), specrt.SQLArg(in.StaffID), specrt.SQLArg(in.StaffID), specrt.SQLArg(in.StaffID)}})
 		if err != nil {
 			return err
 		}

@@ -163,9 +163,10 @@ func (r caseTypeRepo) load(ctx context.Context, id string, lock bool) (*domain.C
 	return caseTypeFromRows(x), nil
 }
 
-// CaseTypeList: все строки; остальное условие — в Service.
-func (r caseTypeRepo) CaseTypeList(ctx context.Context, in domain.CaseTypeListInput) ([]*domain.CaseType, error) {
-	return r.list(ctx, "SELECT code FROM dict_case_type ORDER BY code")
+// CaseTypeList: все строки; условие целиком — в Service.
+func (r caseTypeRepo) CaseTypeList(ctx context.Context, q domain.CaseTypeListQuery) ([]*domain.CaseType, bool, error) {
+	xs, err := r.list(ctx, "SELECT code FROM dict_case_type ORDER BY code", q.Args...)
+	return xs, false, err
 }
 
 func (r caseTypeRepo) list(ctx context.Context, query string, args ...any) ([]*domain.CaseType, error) {
@@ -410,9 +411,10 @@ func (r boardRepo) saveMembers(ctx context.Context, x *domain.Board) error {
 	return nil
 }
 
-// BoardsOfExpert: все строки; остальное условие — в Service.
-func (r boardRepo) BoardsOfExpert(ctx context.Context, in domain.BoardsOfExpertInput) ([]*domain.Board, error) {
-	return r.list(ctx, "SELECT id::text FROM board ORDER BY id")
+// BoardsOfExpert: в SQL — всё условие; условие целиком — в Service.
+func (r boardRepo) BoardsOfExpert(ctx context.Context, q domain.BoardsOfExpertQuery) ([]*domain.Board, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM board WHERE EXISTS (SELECT 1 FROM board_member m1 JOIN board_role r1 ON r1.board_member_id = m1.id WHERE m1.board_id = board.id AND m1.staff_id = (SELECT k.id FROM staff k WHERE k.employee_id = $1::text) AND r1.role_code = 'Expert') ORDER BY id", q.Args...)
+	return xs, false, err
 }
 
 func (r boardRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Board, error) {
@@ -496,9 +498,10 @@ func (r reviewRepo) load(ctx context.Context, id string, lock bool) (*domain.Rev
 	return reviewFromRows(x), nil
 }
 
-// ReviewsDone: в SQL — review_status = 'Done'; остальное условие — в Service.
-func (r reviewRepo) ReviewsDone(ctx context.Context, in domain.ReviewsDoneInput) ([]*domain.Review, error) {
-	return r.list(ctx, "SELECT review_id::text FROM kno_case WHERE review_id IS NOT NULL AND review_status = 'Done' ORDER BY review_id")
+// ReviewsDone: в SQL — всё условие; условие целиком — в Service.
+func (r reviewRepo) ReviewsDone(ctx context.Context, q domain.ReviewsDoneQuery) ([]*domain.Review, bool, error) {
+	xs, err := r.list(ctx, "SELECT review_id::text FROM kno_case WHERE review_id IS NOT NULL AND review_status = 'Done' ORDER BY review_id", q.Args...)
+	return xs, false, err
 }
 
 func (r reviewRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Review, error) {
@@ -588,14 +591,16 @@ func (r taskRepo) load(ctx context.Context, id string, lock bool) (*domain.Task,
 	return taskFromRows(x), nil
 }
 
-// TasksOfCase: в SQL — (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = task.case_id) = $1; остальное условие — в Service.
-func (r taskRepo) TasksOfCase(ctx context.Context, in domain.TasksOfCaseInput) ([]*domain.Task, error) {
-	return r.list(ctx, "SELECT id::text FROM task WHERE (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = task.case_id) = $1 ORDER BY id", in.CaseID)
+// TasksOfCase: в SQL — всё условие; условие целиком — в Service.
+func (r taskRepo) TasksOfCase(ctx context.Context, q domain.TasksOfCaseQuery) ([]*domain.Task, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM task WHERE case_id = (SELECT k.id FROM kno_case k WHERE k.external_uuid = (CASE WHEN $1::text ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN $1::text::uuid END)) ORDER BY id", q.Args...)
+	return xs, false, err
 }
 
-// TaskDues: в SQL — (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = task.case_id) = $1; остальное условие — в Service.
-func (r taskRepo) TaskDues(ctx context.Context, in domain.TaskDuesInput) ([]*domain.Task, error) {
-	return r.list(ctx, "SELECT id::text FROM task WHERE (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = task.case_id) = $1 ORDER BY id", in.CaseID)
+// TaskDues: в SQL — всё условие; условие целиком — в Service.
+func (r taskRepo) TaskDues(ctx context.Context, q domain.TaskDuesQuery) ([]*domain.Task, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM task WHERE case_id = (SELECT k.id FROM kno_case k WHERE k.external_uuid = (CASE WHEN $1::text ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN $1::text::uuid END)) ORDER BY id", q.Args...)
+	return xs, false, err
 }
 
 func (r taskRepo) ByCaseID(ctx context.Context, id string) ([]domain.Task, error) {
@@ -696,24 +701,28 @@ func (r caseRepo) load(ctx context.Context, id string, lock bool) (*domain.Case,
 	return caseFromRows(x, unitIds), nil
 }
 
-// Overdue: все строки; остальное условие — в Service.
-func (r caseRepo) Overdue(ctx context.Context, in domain.OverdueInput) ([]*domain.Case, error) {
-	return r.list(ctx, "SELECT external_uuid::text FROM kno_case ORDER BY id")
+// Overdue: все строки; условие целиком — в Service.
+func (r caseRepo) Overdue(ctx context.Context, q domain.OverdueQuery) ([]*domain.Case, bool, error) {
+	xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case ORDER BY id", q.Args...)
+	return xs, false, err
 }
 
-// HighPriority: все строки; остальное условие — в Service.
-func (r caseRepo) HighPriority(ctx context.Context, in domain.HighPriorityInput) ([]*domain.Case, error) {
-	return r.list(ctx, "SELECT external_uuid::text FROM kno_case ORDER BY id")
+// HighPriority: все строки; условие целиком — в Service.
+func (r caseRepo) HighPriority(ctx context.Context, q domain.HighPriorityQuery) ([]*domain.Case, bool, error) {
+	xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case ORDER BY id", q.Args...)
+	return xs, false, err
 }
 
-// ClosedSince: все строки; остальное условие — в Service.
-func (r caseRepo) ClosedSince(ctx context.Context, in domain.ClosedSinceInput) ([]*domain.Case, error) {
-	return r.list(ctx, "SELECT external_uuid::text FROM kno_case ORDER BY id")
+// ClosedSince: все строки; условие целиком — в Service.
+func (r caseRepo) ClosedSince(ctx context.Context, q domain.ClosedSinceQuery) ([]*domain.Case, bool, error) {
+	xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case ORDER BY id", q.Args...)
+	return xs, false, err
 }
 
-// CasesOfUnit: все строки; остальное условие — в Service.
-func (r caseRepo) CasesOfUnit(ctx context.Context, in domain.CasesOfUnitInput) ([]*domain.Case, error) {
-	return r.list(ctx, "SELECT external_uuid::text FROM kno_case ORDER BY id")
+// CasesOfUnit: в SQL — часть условия; условие целиком — в Service.
+func (r caseRepo) CasesOfUnit(ctx context.Context, q domain.CasesOfUnitQuery) ([]*domain.Case, bool, error) {
+	xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case WHERE (unit_id IS NOT NULL AND unit_id = (CASE WHEN $1::text ~ '^[0-9]{1,18}$' THEN $1::text::bigint END)) ORDER BY id", q.Args...)
+	return xs, false, err
 }
 
 func (r caseRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Case, error) {
@@ -964,9 +973,10 @@ func (r periodRepo) load(ctx context.Context, id string, lock bool) (*domain.Per
 	return periodFromRows(x), nil
 }
 
-// PeriodsOfRegion: все строки; остальное условие — в Service.
-func (r periodRepo) PeriodsOfRegion(ctx context.Context, in domain.PeriodsOfRegionInput) ([]*domain.Period, error) {
-	return r.list(ctx, "SELECT year::text FROM period ORDER BY year")
+// PeriodsOfRegion: в SQL — всё условие; условие целиком — в Service.
+func (r periodRepo) PeriodsOfRegion(ctx context.Context, q domain.PeriodsOfRegionQuery) ([]*domain.Period, bool, error) {
+	xs, err := r.list(ctx, "SELECT year::text FROM period WHERE (region_id IS NOT NULL AND region_id = $1::text) ORDER BY year", q.Args...)
+	return xs, false, err
 }
 
 func (r periodRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Period, error) {
@@ -1044,9 +1054,10 @@ func (r dictCaseKindRepo) load(ctx context.Context, id string, lock bool) (*doma
 	return dictCaseKindFromRows(x), nil
 }
 
-// DictCaseKindList: все строки; остальное условие — в Service.
-func (r dictCaseKindRepo) DictCaseKindList(ctx context.Context, in domain.DictCaseKindListInput) ([]*domain.DictCaseKind, error) {
-	return r.list(ctx, "SELECT code FROM dict_case_kind ORDER BY code")
+// DictCaseKindList: все строки; условие целиком — в Service.
+func (r dictCaseKindRepo) DictCaseKindList(ctx context.Context, q domain.DictCaseKindListQuery) ([]*domain.DictCaseKind, bool, error) {
+	xs, err := r.list(ctx, "SELECT code FROM dict_case_kind ORDER BY code", q.Args...)
+	return xs, false, err
 }
 
 func (r dictCaseKindRepo) list(ctx context.Context, query string, args ...any) ([]*domain.DictCaseKind, error) {
@@ -1124,9 +1135,10 @@ func (r dictChannelRepo) load(ctx context.Context, id string, lock bool) (*domai
 	return dictChannelFromRows(x), nil
 }
 
-// DictChannelList: все строки; остальное условие — в Service.
-func (r dictChannelRepo) DictChannelList(ctx context.Context, in domain.DictChannelListInput) ([]*domain.DictChannel, error) {
-	return r.list(ctx, "SELECT code FROM dict_channel ORDER BY code")
+// DictChannelList: все строки; условие целиком — в Service.
+func (r dictChannelRepo) DictChannelList(ctx context.Context, q domain.DictChannelListQuery) ([]*domain.DictChannel, bool, error) {
+	xs, err := r.list(ctx, "SELECT code FROM dict_channel ORDER BY code", q.Args...)
+	return xs, false, err
 }
 
 func (r dictChannelRepo) list(ctx context.Context, query string, args ...any) ([]*domain.DictChannel, error) {

@@ -35,6 +35,15 @@ type CreateBoardInput struct {
 func (s *Service) CreateBoard(ctx context.Context, actor Actor, in CreateBoardInput) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "CreateBoard" || done.Aggregate != "Board" {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		out, err := s.createBoard(ctx, st, actor, in)
 		if err != nil {
 			return err
@@ -103,6 +112,15 @@ type AddExpertInput struct {
 func (s *Service) AddExpert(ctx context.Context, actor Actor, id string, in AddExpertInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "AddExpert" || done.Aggregate != "Board" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Boards().Get(ctx, id)
 		if err != nil {
 			return err

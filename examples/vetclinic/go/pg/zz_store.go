@@ -989,7 +989,26 @@ func (j journal) Add(ctx context.Context, e specrt.JournalEntry) error {
 	}
 	_, err := j.tx.Exec(ctx, "INSERT INTO journal (actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, request_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''))",
 		e.ActorID, e.ActorRole, e.Command, e.Aggregate, e.AggregateID, e.Outcome, toJSON(orEmpty(e.Changes)), toJSON(orEmptyList(e.Events)), toJSON(orEmptyList(e.Created)), e.RequestKey)
+	// тот же ключ успешно выполнила параллельная транзакция — повтор транзакции вернёт её итог
+	if pe := (*pgconn.PgError)(nil); errors.As(err, &pe) && pe.Code == "23505" && pe.ConstraintName == "journal_request_key_ok" {
+		return specrt.ErrRequestKeyRace
+	}
 	return err
+}
+
+func (j journal) Done(ctx context.Context, key string) (*specrt.JournalEntry, error) {
+	if key == "" {
+		return nil, nil
+	}
+	rows, err := j.tx.Query(ctx, "SELECT id, at, actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, COALESCE(request_key, '') FROM journal WHERE request_key = $1 AND outcome = 'ok'", key)
+	if err != nil {
+		return nil, err
+	}
+	xs, err := pgx.CollectRows(rows, scanJournal)
+	if err != nil || len(xs) == 0 {
+		return nil, err
+	}
+	return &xs[0], nil
 }
 
 func (j journal) After(ctx context.Context, after int64, limit int) ([]specrt.JournalEntry, error) {

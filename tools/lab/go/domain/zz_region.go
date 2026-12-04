@@ -34,6 +34,15 @@ type CreateRegionInput struct {
 func (s *Service) CreateRegion(ctx context.Context, actor Actor, in CreateRegionInput) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "CreateRegion" || done.Aggregate != "Region" {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		out, err := s.createRegion(ctx, st, actor, in)
 		if err != nil {
 			return err

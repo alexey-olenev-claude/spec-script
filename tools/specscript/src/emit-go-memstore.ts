@@ -77,6 +77,10 @@ export function emitMemstore(): void {
       `\tj.d.Journal = append(j.d.Journal, e)\n` +
       `\treturn nil\n` +
       `}\n\n` +
+    `func (j memJournal) Done(_ context.Context, key string) (*${RT}.JournalEntry, error) {\n` +
+      `\tif key == "" {\n\t\treturn nil, nil\n\t}\n` +
+      `\tfor i := range j.d.Journal {\n\t\tif e := j.d.Journal[i]; e.RequestKey == key && e.Outcome == ${RT}.JournalOK {\n\t\t\treturn &e, nil\n\t\t}\n\t}\n` +
+      `\treturn nil, nil\n}\n\n` +
     `func (j memJournal) After(_ context.Context, after int64, limit int) ([]${RT}.JournalEntry, error) {\n` +
       `\tvar out []${RT}.JournalEntry\n` +
       `\tfor _, e := range j.d.Journal {\n` +

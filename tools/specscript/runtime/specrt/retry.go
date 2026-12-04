@@ -13,6 +13,9 @@ const RetryAttempts = 3
 
 // Retryable — ошибка базы, после которой транзакцию стоит повторить.
 func Retryable(err error) bool {
+	if errors.Is(err, ErrRequestKeyRace) {
+		return true
+	}
 	var s interface{ SQLState() string }
 	if !errors.As(err, &s) {
 		return false

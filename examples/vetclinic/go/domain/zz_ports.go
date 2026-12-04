@@ -132,6 +132,8 @@ type Journal interface {
 	Add(ctx context.Context, e specrt.JournalEntry) error
 	// After — записи с номером больше after, по порядку, не больше limit.
 	After(ctx context.Context, after int64, limit int) ([]specrt.JournalEntry, error)
+	// Done — успешная команда, выполненная по этому ключу запроса (specrt.WithRequestKey); нет или ключ пуст — nil.
+	Done(ctx context.Context, requestKey string) (*specrt.JournalEntry, error)
 }
 
 // Numbers — номера из последовательностей (@number): очередной номер поля — в транзакции команды.

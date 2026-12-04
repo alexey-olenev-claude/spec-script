@@ -57,6 +57,15 @@ type OpenInput struct {
 func (s *Service) Open(ctx context.Context, actor Actor, in OpenInput) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Open" || done.Aggregate != "Case" {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		out, err := s.open(ctx, st, actor, in)
 		if err != nil {
 			return err
@@ -167,6 +176,15 @@ type AddTaskInput struct {
 func (s *Service) AddTask(ctx context.Context, actor Actor, id string, in AddTaskInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "AddTask" || done.Aggregate != "Case" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Cases().Get(ctx, id)
 		if err != nil {
 			return err
@@ -243,6 +261,15 @@ type RemarkInput struct {
 func (s *Service) Remark(ctx context.Context, actor Actor, id string, in RemarkInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Remark" || done.Aggregate != "Case" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Cases().Get(ctx, id)
 		if err != nil {
 			return err
@@ -326,6 +353,15 @@ type CloseInput struct {
 func (s *Service) Close(ctx context.Context, actor Actor, id string, in CloseInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Close" || done.Aggregate != "Case" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Cases().Get(ctx, id)
 		if err != nil {
 			return err
@@ -428,6 +464,15 @@ type PlanInput struct {
 func (s *Service) Plan(ctx context.Context, actor Actor, id string, in PlanInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Plan" || done.Aggregate != "Case" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Cases().Get(ctx, id)
 		if err != nil {
 			return err
@@ -516,6 +561,15 @@ type ForkInput struct {
 func (s *Service) Fork(ctx context.Context, actor Actor, id string, in ForkInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Fork" || done.Aggregate != "Case" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Cases().Get(ctx, id)
 		if err != nil {
 			return err
@@ -601,6 +655,15 @@ type RequestExtensionInput struct {
 func (s *Service) RequestExtension(ctx context.Context, actor Actor, id string, in RequestExtensionInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "RequestExtension" || done.Aggregate != "Case" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Cases().Get(ctx, id)
 		if err != nil {
 			return err
@@ -684,6 +747,15 @@ type SetKindInput struct {
 func (s *Service) SetKind(ctx context.Context, actor Actor, id string, in SetKindInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "SetKind" || done.Aggregate != "Case" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Cases().Get(ctx, id)
 		if err != nil {
 			return err
@@ -764,6 +836,15 @@ type SetChannelsInput struct {
 func (s *Service) SetChannels(ctx context.Context, actor Actor, id string, in SetChannelsInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "SetChannels" || done.Aggregate != "Case" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Cases().Get(ctx, id)
 		if err != nil {
 			return err
@@ -847,6 +928,15 @@ type EscalateInput struct {
 func (s *Service) Escalate(ctx context.Context, actor Actor, id string, in EscalateInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Escalate" || done.Aggregate != "Case" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Cases().Get(ctx, id)
 		if err != nil {
 			return err
@@ -945,6 +1035,15 @@ type SplitInput struct {
 func (s *Service) Split(ctx context.Context, actor Actor, id string, in SplitInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Split" || done.Aggregate != "Case" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Cases().Get(ctx, id)
 		if err != nil {
 			return err
@@ -1034,6 +1133,15 @@ type ArchiveInput struct {
 func (s *Service) Archive(ctx context.Context, actor Actor, id string, in ArchiveInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Archive" || done.Aggregate != "Case" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Cases().Get(ctx, id)
 		if err != nil {
 			return err
@@ -1111,6 +1219,15 @@ type SetDeadlineInput struct {
 func (s *Service) SetDeadline(ctx context.Context, actor Actor, id string, in SetDeadlineInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "SetDeadline" || done.Aggregate != "Case" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Cases().Get(ctx, id)
 		if err != nil {
 			return err
@@ -1180,6 +1297,15 @@ type UpdateExtraInput struct {
 func (s *Service) UpdateExtra(ctx context.Context, actor Actor, id string, in UpdateExtraInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "UpdateExtra" || done.Aggregate != "Case" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Cases().Get(ctx, id)
 		if err != nil {
 			return err
@@ -1259,6 +1385,15 @@ type RetitleInput struct {
 func (s *Service) Retitle(ctx context.Context, actor Actor, id string, in RetitleInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Retitle" || done.Aggregate != "Case" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Cases().Get(ctx, id)
 		if err != nil {
 			return err
@@ -1346,6 +1481,15 @@ type TakeCaseInput struct {
 func (s *Service) TakeCase(ctx context.Context, actor Actor, id string, in TakeCaseInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "TakeCase" || done.Aggregate != "Case" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Cases().Get(ctx, id)
 		if err != nil {
 			return err
@@ -1411,6 +1555,15 @@ type GiveCaseInput struct {
 func (s *Service) GiveCase(ctx context.Context, actor Actor, id string, in GiveCaseInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "GiveCase" || done.Aggregate != "Case" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Cases().Get(ctx, id)
 		if err != nil {
 			return err

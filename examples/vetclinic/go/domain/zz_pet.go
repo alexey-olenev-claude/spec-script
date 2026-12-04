@@ -53,6 +53,15 @@ type UpdatePetInput struct {
 func (s *Service) UpdatePet(ctx context.Context, actor Actor, id string, in UpdatePetInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "UpdatePet" || done.Aggregate != "Pet" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Pets().Get(ctx, id)
 		if err != nil {
 			return err
@@ -143,6 +152,15 @@ type SetChipInput struct {
 func (s *Service) SetChip(ctx context.Context, actor Actor, id string, in SetChipInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "SetChip" || done.Aggregate != "Pet" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Pets().Get(ctx, id)
 		if err != nil {
 			return err
@@ -214,6 +232,15 @@ type AddAllergyInput struct {
 func (s *Service) AddAllergy(ctx context.Context, actor Actor, id string, in AddAllergyInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "AddAllergy" || done.Aggregate != "Pet" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Pets().Get(ctx, id)
 		if err != nil {
 			return err
@@ -290,6 +317,15 @@ type RemoveAllergyInput struct {
 func (s *Service) RemoveAllergy(ctx context.Context, actor Actor, id string, in RemoveAllergyInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "RemoveAllergy" || done.Aggregate != "Pet" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Pets().Get(ctx, id)
 		if err != nil {
 			return err
@@ -362,6 +398,15 @@ type UpdateExtraInput struct {
 func (s *Service) UpdateExtra(ctx context.Context, actor Actor, id string, in UpdateExtraInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "UpdateExtra" || done.Aggregate != "Pet" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Pets().Get(ctx, id)
 		if err != nil {
 			return err
@@ -433,6 +478,15 @@ type MarkDeceasedInput struct {
 func (s *Service) MarkDeceased(ctx context.Context, actor Actor, id string, in MarkDeceasedInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "MarkDeceased" || done.Aggregate != "Pet" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Pets().Get(ctx, id)
 		if err != nil {
 			return err

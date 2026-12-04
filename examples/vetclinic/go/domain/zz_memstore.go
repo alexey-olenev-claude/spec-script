@@ -136,6 +136,18 @@ func (j memJournal) Add(ctx context.Context, e specrt.JournalEntry) error {
 	return nil
 }
 
+func (j memJournal) Done(_ context.Context, key string) (*specrt.JournalEntry, error) {
+	if key == "" {
+		return nil, nil
+	}
+	for i := range j.d.Journal {
+		if e := j.d.Journal[i]; e.RequestKey == key && e.Outcome == specrt.JournalOK {
+			return &e, nil
+		}
+	}
+	return nil, nil
+}
+
 func (j memJournal) After(_ context.Context, after int64, limit int) ([]specrt.JournalEntry, error) {
 	var out []specrt.JournalEntry
 	for _, e := range j.d.Journal {

@@ -46,6 +46,15 @@ type CreateCaseTypeInput struct {
 func (s *Service) CreateCaseType(ctx context.Context, actor Actor, in CreateCaseTypeInput) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "CreateCaseType" || done.Aggregate != "CaseType" {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		out, err := s.createCaseType(ctx, st, actor, in)
 		if err != nil {
 			return err
@@ -135,6 +144,15 @@ type UpdateCaseTypeInput struct {
 func (s *Service) UpdateCaseType(ctx context.Context, actor Actor, id string, in UpdateCaseTypeInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "UpdateCaseType" || done.Aggregate != "CaseType" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.CaseTypes().Get(ctx, id)
 		if err != nil {
 			return err
@@ -220,6 +238,15 @@ type SetCaseTypeActiveInput struct {
 func (s *Service) SetCaseTypeActive(ctx context.Context, actor Actor, id string, in SetCaseTypeActiveInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "SetCaseTypeActive" || done.Aggregate != "CaseType" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.CaseTypes().Get(ctx, id)
 		if err != nil {
 			return err

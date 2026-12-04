@@ -362,6 +362,10 @@ CREATE INDEX appointment_owner_id_idx ON appointment (owner_id);
 CREATE INDEX appointment_vet_id_idx ON appointment (vet_id);
 CREATE UNIQUE INDEX appointment_number_key ON appointment (number);
 `},
+	{Version: 3, Name: "replay", SQL: `-- Миграция 0003: replay. Сгенерирована specscript evolve; после записи — исходник, можно править руками.
+
+CREATE UNIQUE INDEX journal_request_key_ok ON journal (request_key) WHERE outcome = 'ok';
+`},
 }
 
 // ImplTables — таблицы миграций impl/ (первая строка «-- impl:»): их ведёт impl/, а не модель.

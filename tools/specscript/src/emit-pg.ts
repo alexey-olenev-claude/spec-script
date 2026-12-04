@@ -559,7 +559,14 @@ if (rel.journal) {
   st += `// Add: запись журнала действий — в транзакции команды (откат команды откатывает и запись).\nfunc (j journal) Add(ctx context.Context, e specrt.JournalEntry) error {\n` +
     `\tif e.RequestKey == "" {\n\t\te.RequestKey = specrt.RequestKey(ctx) // ключ запроса (WithRequestKey)\n\t}\n` +
     `\t_, err := j.tx.Exec(ctx, "INSERT INTO journal (actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, request_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''))",\n` +
-    `\t\te.ActorID, e.ActorRole, e.Command, e.Aggregate, e.AggregateID, e.Outcome, toJSON(orEmpty(e.Changes)), toJSON(orEmptyList(e.Events)), toJSON(orEmptyList(e.Created)), e.RequestKey)\n\treturn err\n}\n\n`;
+    `\t\te.ActorID, e.ActorRole, e.Command, e.Aggregate, e.AggregateID, e.Outcome, toJSON(orEmpty(e.Changes)), toJSON(orEmptyList(e.Events)), toJSON(orEmptyList(e.Created)), e.RequestKey)\n` +
+    `\t// тот же ключ успешно выполнила параллельная транзакция — повтор транзакции вернёт её итог\n` +
+    `\tif pe := (*pgconn.PgError)(nil); errors.As(err, &pe) && pe.Code == "23505" && pe.ConstraintName == "journal_request_key_ok" {\n\t\treturn specrt.ErrRequestKeyRace\n\t}\n` +
+    `\treturn err\n}\n\n` +
+    `func (j journal) Done(ctx context.Context, key string) (*specrt.JournalEntry, error) {\n\tif key == "" {\n\t\treturn nil, nil\n\t}\n` +
+    `\trows, err := j.tx.Query(ctx, ${q(`SELECT ${JC} FROM journal WHERE request_key = $1 AND outcome = 'ok'`)}, key)\n` +
+    `\tif err != nil {\n\t\treturn nil, err\n\t}\n\txs, err := pgx.CollectRows(rows, scanJournal)\n` +
+    `\tif err != nil || len(xs) == 0 {\n\t\treturn nil, err\n\t}\n\treturn &xs[0], nil\n}\n\n`;
   st += `func (j journal) After(ctx context.Context, after int64, limit int) ([]specrt.JournalEntry, error) {\n\tif limit <= 0 {\n\t\tlimit = 1000\n\t}\n` +
     `\trows, err := j.tx.Query(ctx, ${q(`SELECT ${JC} FROM journal WHERE id > $1 ORDER BY id LIMIT $2`)}, after, limit)\n` +
       `\tif err != nil {\n` +

@@ -41,6 +41,15 @@ type OpenClinicInput struct {
 func (s *Service) OpenClinic(ctx context.Context, actor Actor, in OpenClinicInput) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "OpenClinic" || done.Aggregate != "Clinic" {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		out, err := s.openClinic(ctx, st, actor, in)
 		if err != nil {
 			return err
@@ -135,6 +144,15 @@ type UpdateInfoInput struct {
 func (s *Service) UpdateInfo(ctx context.Context, actor Actor, id string, in UpdateInfoInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "UpdateInfo" || done.Aggregate != "Clinic" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Clinics().Get(ctx, id)
 		if err != nil {
 			return err
@@ -214,6 +232,15 @@ type AssignStaffInput struct {
 func (s *Service) AssignStaff(ctx context.Context, actor Actor, id string, in AssignStaffInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "AssignStaff" || done.Aggregate != "Clinic" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Clinics().Get(ctx, id)
 		if err != nil {
 			return err
@@ -317,6 +344,15 @@ type UnassignStaffInput struct {
 func (s *Service) UnassignStaff(ctx context.Context, actor Actor, id string, in UnassignStaffInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "UnassignStaff" || done.Aggregate != "Clinic" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Clinics().Get(ctx, id)
 		if err != nil {
 			return err
@@ -391,6 +427,15 @@ type SuspendInput struct {
 func (s *Service) Suspend(ctx context.Context, actor Actor, id string, in SuspendInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Suspend" || done.Aggregate != "Clinic" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Clinics().Get(ctx, id)
 		if err != nil {
 			return err
@@ -467,6 +512,15 @@ type ResumeInput struct {
 func (s *Service) Resume(ctx context.Context, actor Actor, id string, in ResumeInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Resume" || done.Aggregate != "Clinic" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Clinics().Get(ctx, id)
 		if err != nil {
 			return err

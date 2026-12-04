@@ -571,6 +571,10 @@ COMMENT ON COLUMN work_calendar_workdays.pos IS 'порядок в списке'
 COMMENT ON COLUMN work_calendar_workdays.created_at IS 'когда строка создана';
 COMMENT ON COLUMN work_calendar_workdays.updated_at IS 'когда строка изменена';
 `},
+	{Version: 10, Name: "replay", SQL: `-- Миграция 0010: replay. Сгенерирована specscript evolve; после записи — исходник, можно править руками.
+
+CREATE UNIQUE INDEX journal_request_key_ok ON journal (request_key) WHERE outcome = 'ok';
+`},
 }
 
 // ImplTables — таблицы миграций impl/ (первая строка «-- impl:»): их ведёт impl/, а не модель.

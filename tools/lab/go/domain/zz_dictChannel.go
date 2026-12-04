@@ -42,6 +42,15 @@ type UpdateDictChannelInput struct {
 func (s *Service) UpdateDictChannel(ctx context.Context, actor Actor, id string, in UpdateDictChannelInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "UpdateDictChannel" || done.Aggregate != "DictChannel" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.DictChannels().Get(ctx, id)
 		if err != nil {
 			return err
@@ -125,6 +134,15 @@ type SetDictChannelActiveInput struct {
 func (s *Service) SetDictChannelActive(ctx context.Context, actor Actor, id string, in SetDictChannelActiveInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "SetDictChannelActive" || done.Aggregate != "DictChannel" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.DictChannels().Get(ctx, id)
 		if err != nil {
 			return err

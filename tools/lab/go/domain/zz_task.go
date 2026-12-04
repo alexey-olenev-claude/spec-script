@@ -39,6 +39,15 @@ type AnnotateInput struct {
 func (s *Service) Annotate(ctx context.Context, actor Actor, id string, in AnnotateInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Annotate" || done.Aggregate != "Task" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Tasks().Get(ctx, id)
 		if err != nil {
 			return err
@@ -103,6 +112,15 @@ type FinishInput struct {
 func (s *Service) Finish(ctx context.Context, actor Actor, id string, in FinishInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Finish" || done.Aggregate != "Task" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Tasks().Get(ctx, id)
 		if err != nil {
 			return err
@@ -174,6 +192,15 @@ type CancelInput struct {
 func (s *Service) Cancel(ctx context.Context, actor Actor, id string, in CancelInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Cancel" || done.Aggregate != "Task" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Tasks().Get(ctx, id)
 		if err != nil {
 			return err

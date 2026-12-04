@@ -45,6 +45,15 @@ type CreatePriceItemInput struct {
 func (s *Service) CreatePriceItem(ctx context.Context, actor Actor, in CreatePriceItemInput) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "CreatePriceItem" || done.Aggregate != "PriceItem" {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		out, err := s.createPriceItem(ctx, st, actor, in)
 		if err != nil {
 			return err
@@ -134,6 +143,15 @@ type UpdatePriceItemInput struct {
 func (s *Service) UpdatePriceItem(ctx context.Context, actor Actor, id string, in UpdatePriceItemInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "UpdatePriceItem" || done.Aggregate != "PriceItem" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.PriceItems().Get(ctx, id)
 		if err != nil {
 			return err
@@ -219,6 +237,15 @@ type SetPriceItemActiveInput struct {
 func (s *Service) SetPriceItemActive(ctx context.Context, actor Actor, id string, in SetPriceItemActiveInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "SetPriceItemActive" || done.Aggregate != "PriceItem" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.PriceItems().Get(ctx, id)
 		if err != nil {
 			return err

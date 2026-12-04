@@ -122,6 +122,8 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
     `\tAdd(ctx context.Context, e ${RT}.JournalEntry) error\n` +
       `\t// After — записи с номером больше after, по порядку, не больше limit.\n` +
       `\tAfter(ctx context.Context, after int64, limit int) ([]${RT}.JournalEntry, error)\n` +
+      `\t// Done — успешная команда, выполненная по этому ключу запроса (specrt.WithRequestKey); нет или ключ пуст — nil.\n` +
+      `\tDone(ctx context.Context, requestKey string) (*${RT}.JournalEntry, error)\n` +
       `}\n\n`;
   if (NUMBERS.length) s += `// Numbers — номера из последовательностей (@number): очередной номер поля — в транзакции команды.\ntype Numbers interface {\n` +
     `\t// Next — номер по шаблону для поля key ("Агрегат.поле").\n\tNext(ctx context.Context, key, template string) (string, error)\n}\n\n`;
@@ -282,15 +284,21 @@ for (const [name, a] of aggs) {
     const jAdd = (before: string) => JOURNAL ? `\t\tif err := st.Journal().Add(ctx, ${RT}.Journaled(actor.ID, string(actor.Role), ${q(cn)}, ${q(name)}, x.ID, ${RT}.Changes(${before}, x), out)); err != nil {\n` +
       `\t\t\treturn err\n` +
       `\t\t}\n` : '';
+    // повтор запроса: этот ключ уже выполнила эта команда — её итог без повторного выполнения; ключ другой команды — Conflict
+    const replay = (idCheck: string) => JOURNAL ? `\t\tif done, err := st.Journal().Done(ctx, ${RT}.RequestKey(ctx)); err != nil {\n\t\t\treturn err\n` +
+      `\t\t} else if done != nil {\n` +
+      `\t\t\tif done.Command != ${q(cn)} || done.Aggregate != ${q(name)}${idCheck} {\n` +
+      `\t\t\t\treturn ${RT}.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)\n\t\t\t}\n` +
+      `\t\t\tres = ${RT}.Replayed(*done)\n\t\t\treturn nil\n\t\t}\n` : '';
     const jRefused = (id: string) => JOURNAL ? `\tif err != nil {\n\t\ts.refused(ctx, actor, ${q(cn)}, ${q(name)}, ${id}, err)\n\t}\n` : '';
     if (F) s += `func (s *Service) ${cn}(ctx context.Context, actor Actor, in ${cn}Input) (${RT}.Outcome, error) {\n` +
-      `\tvar res ${RT}.Outcome\n\terr := s.uow.Do(ctx, func(st Store) error {\n` +
+      `\tvar res ${RT}.Outcome\n\terr := s.uow.Do(ctx, func(st Store) error {\n` + replay('') +
       `\t\tout, err := s.${goName(lower(cn))}(ctx, st, actor, in)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
       (JOURNAL ? `\t\tx, err := ${repo(name)}.Peek(ctx, out.Created[0].ID)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` + jAdd('nil') : '') +
       `\t\tres = *out\n${NOTIFY_CALL}\t\treturn st.Outbox().Add(ctx, out.Events)\n\t})\n${jRefused('""')}\treturn res, err\n}\n\n`;
     else s += `func (s *Service) ${cn}(ctx context.Context, actor Actor, id string, in ${cn}Input, opts ...${RT}.CallOpt) (${RT}.Outcome, error) {\n` +
       `\tvar res ${RT}.Outcome\n` +
-      `\terr := s.uow.Do(ctx, func(st Store) error {\n` +
+      `\terr := s.uow.Do(ctx, func(st Store) error {\n` + replay(' || done.AggregateID != id') +
       `\t\tx, err := ${repo(name)}.Get(ctx, id)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
       `\t\tif err := ${RT}.CheckVersion(x.Version, opts); err != nil {\n\t\t\treturn err\n\t\t}\n` +
       (JOURNAL ? `\t\tbefore := ${RT}.Snapshot(x)\n` : '') +

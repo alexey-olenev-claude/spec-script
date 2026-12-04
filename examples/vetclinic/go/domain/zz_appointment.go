@@ -57,6 +57,15 @@ type RequestInput struct {
 func (s *Service) Request(ctx context.Context, actor Actor, in RequestInput) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Request" || done.Aggregate != "Appointment" {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		out, err := s.request(ctx, st, actor, in)
 		if err != nil {
 			return err
@@ -186,6 +195,15 @@ type BookInput struct {
 func (s *Service) Book(ctx context.Context, actor Actor, in BookInput) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Book" || done.Aggregate != "Appointment" {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		out, err := s.book(ctx, st, actor, in)
 		if err != nil {
 			return err
@@ -314,6 +332,15 @@ type WalkInInput struct {
 func (s *Service) WalkIn(ctx context.Context, actor Actor, in WalkInInput) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "WalkIn" || done.Aggregate != "Appointment" {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		out, err := s.walkIn(ctx, st, actor, in)
 		if err != nil {
 			return err
@@ -435,6 +462,15 @@ type ConfirmInput struct {
 func (s *Service) Confirm(ctx context.Context, actor Actor, id string, in ConfirmInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Confirm" || done.Aggregate != "Appointment" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Appointments().Get(ctx, id)
 		if err != nil {
 			return err
@@ -514,6 +550,15 @@ type CancelInput struct {
 func (s *Service) Cancel(ctx context.Context, actor Actor, id string, in CancelInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Cancel" || done.Aggregate != "Appointment" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Appointments().Get(ctx, id)
 		if err != nil {
 			return err
@@ -606,6 +651,15 @@ type CheckInInput struct {
 func (s *Service) CheckIn(ctx context.Context, actor Actor, id string, in CheckInInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "CheckIn" || done.Aggregate != "Appointment" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Appointments().Get(ctx, id)
 		if err != nil {
 			return err
@@ -689,6 +743,15 @@ type RescheduleInput struct {
 func (s *Service) Reschedule(ctx context.Context, actor Actor, id string, in RescheduleInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Reschedule" || done.Aggregate != "Appointment" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Appointments().Get(ctx, id)
 		if err != nil {
 			return err
@@ -778,6 +841,15 @@ type RemindInput struct {
 func (s *Service) Remind(ctx context.Context, actor Actor, id string, in RemindInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Remind" || done.Aggregate != "Appointment" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Appointments().Get(ctx, id)
 		if err != nil {
 			return err
@@ -858,6 +930,15 @@ type MarkNoShowInput struct {
 func (s *Service) MarkNoShow(ctx context.Context, actor Actor, id string, in MarkNoShowInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "MarkNoShow" || done.Aggregate != "Appointment" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Appointments().Get(ctx, id)
 		if err != nil {
 			return err
@@ -931,6 +1012,15 @@ type CancelForDeceasedInput struct {
 func (s *Service) CancelForDeceased(ctx context.Context, actor Actor, id string, in CancelForDeceasedInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "CancelForDeceased" || done.Aggregate != "Appointment" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Appointments().Get(ctx, id)
 		if err != nil {
 			return err

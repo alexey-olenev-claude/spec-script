@@ -46,6 +46,15 @@ type UpdateDictCaseKindInput struct {
 func (s *Service) UpdateDictCaseKind(ctx context.Context, actor Actor, id string, in UpdateDictCaseKindInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "UpdateDictCaseKind" || done.Aggregate != "DictCaseKind" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.DictCaseKinds().Get(ctx, id)
 		if err != nil {
 			return err
@@ -134,6 +143,15 @@ type SetDictCaseKindActiveInput struct {
 func (s *Service) SetDictCaseKindActive(ctx context.Context, actor Actor, id string, in SetDictCaseKindActiveInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "SetDictCaseKindActive" || done.Aggregate != "DictCaseKind" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.DictCaseKinds().Get(ctx, id)
 		if err != nil {
 			return err

@@ -96,3 +96,12 @@ func RequestKey(ctx context.Context) string {
 	k, _ := ctx.Value(requestKeyCtx{}).(string)
 	return k
 }
+
+// ---------- повтор запроса (ключ запроса в журнале) ----------
+
+// ErrRequestKeyRace — тот же ключ запроса одновременно выполняет другая транзакция: она зафиксировалась первой.
+// Транзакция повторяется (Retryable) — и на повторе получает итог той, первой.
+var ErrRequestKeyRace = errors.New("ключ запроса: параллельная транзакция уже выполнила эту команду")
+
+// Replayed — итог команды, уже выполненной по этому ключу запроса: созданные агрегаты (события повторно не публикуются).
+func Replayed(e JournalEntry) Outcome { return Outcome{Created: e.Created} }

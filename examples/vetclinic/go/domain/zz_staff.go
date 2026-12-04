@@ -48,6 +48,15 @@ type HireInput struct {
 func (s *Service) Hire(ctx context.Context, actor Actor, in HireInput) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Hire" || done.Aggregate != "Staff" {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		out, err := s.hire(ctx, st, actor, in)
 		if err != nil {
 			return err
@@ -125,6 +134,15 @@ type ChangePositionInput struct {
 func (s *Service) ChangePosition(ctx context.Context, actor Actor, id string, in ChangePositionInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "ChangePosition" || done.Aggregate != "Staff" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Staffs().Get(ctx, id)
 		if err != nil {
 			return err
@@ -194,6 +212,15 @@ type DismissInput struct {
 func (s *Service) Dismiss(ctx context.Context, actor Actor, id string, in DismissInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Dismiss" || done.Aggregate != "Staff" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Staffs().Get(ctx, id)
 		if err != nil {
 			return err

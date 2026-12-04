@@ -117,6 +117,7 @@ export type MembersProfile = { table: string; column: string; fields: Record<str
 export type Naming = { tables?: 'plural' | 'singular'; primaryKey?: string; foreignKey?: string; unique?: string; uniqueIndex?: string; check?: string; index?: string };
 export type Rel = { tables: Table[]; notificationsTable?: string; notifications?: true; notificationClass?: true; journal?: true;
   journalRequestKey?: true;     // у журнала есть request_key (0.7.3): у снимка прежних версий её нет — evolve добавит
+  journalReplay?: true;         // уникальный ключ успешной команды (0.7.8): повтор запроса возвращает её итог
   schema?: string;              // схема БД (storage.schema): объекты — в ней, подключение — с search_path
   audit?: true;                 // created_at, updated_at в каждой таблице (storage.audit)
   versionColumn?: string;       // имя колонки версии (storage.versionColumn), по умолчанию version
@@ -607,7 +608,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
     ...(notifications && notesT !== 'notifications' ? { notificationsTable: notesT } : {}),
     ...(notifications ? { notifications: true as const } : {}),
     ...(notifications && cls ? { notificationClass: true as const } : {}),
-    ...(profile.journal ? { journal: true as const, journalRequestKey: true as const } : {}),
+    ...(profile.journal ? { journal: true as const, journalRequestKey: true as const, journalReplay: true as const } : {}),
   };
 }
 

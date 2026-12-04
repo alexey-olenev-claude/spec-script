@@ -46,6 +46,15 @@ type UpdateDictSpeciesInput struct {
 func (s *Service) UpdateDictSpecies(ctx context.Context, actor Actor, id string, in UpdateDictSpeciesInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "UpdateDictSpecies" || done.Aggregate != "DictSpecies" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.DictSpeciess().Get(ctx, id)
 		if err != nil {
 			return err
@@ -134,6 +143,15 @@ type SetDictSpeciesActiveInput struct {
 func (s *Service) SetDictSpeciesActive(ctx context.Context, actor Actor, id string, in SetDictSpeciesActiveInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "SetDictSpeciesActive" || done.Aggregate != "DictSpecies" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.DictSpeciess().Get(ctx, id)
 		if err != nil {
 			return err

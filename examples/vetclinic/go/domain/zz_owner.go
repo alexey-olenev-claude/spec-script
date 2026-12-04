@@ -45,6 +45,15 @@ type RegisterInput struct {
 func (s *Service) Register(ctx context.Context, actor Actor, in RegisterInput) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Register" || done.Aggregate != "Owner" {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		out, err := s.register(ctx, st, actor, in)
 		if err != nil {
 			return err
@@ -131,6 +140,15 @@ type UpdateContactsInput struct {
 func (s *Service) UpdateContacts(ctx context.Context, actor Actor, id string, in UpdateContactsInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "UpdateContacts" || done.Aggregate != "Owner" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Owners().Get(ctx, id)
 		if err != nil {
 			return err
@@ -225,6 +243,15 @@ type AddPetInput struct {
 func (s *Service) AddPet(ctx context.Context, actor Actor, id string, in AddPetInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "AddPet" || done.Aggregate != "Owner" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Owners().Get(ctx, id)
 		if err != nil {
 			return err
@@ -333,6 +360,15 @@ type BlockInput struct {
 func (s *Service) Block(ctx context.Context, actor Actor, id string, in BlockInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Block" || done.Aggregate != "Owner" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Owners().Get(ctx, id)
 		if err != nil {
 			return err
@@ -405,6 +441,15 @@ type UnblockInput struct {
 func (s *Service) Unblock(ctx context.Context, actor Actor, id string, in UnblockInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Unblock" || done.Aggregate != "Owner" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Owners().Get(ctx, id)
 		if err != nil {
 			return err

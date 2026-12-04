@@ -1214,5 +1214,6 @@
   "notificationsTable": "notification",
   "notifications": true,
   "journal": true,
-  "journalRequestKey": true
+  "journalRequestKey": true,
+  "journalReplay": true
 }

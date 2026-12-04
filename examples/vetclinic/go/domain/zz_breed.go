@@ -49,6 +49,15 @@ type CreateBreedInput struct {
 func (s *Service) CreateBreed(ctx context.Context, actor Actor, in CreateBreedInput) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "CreateBreed" || done.Aggregate != "Breed" {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		out, err := s.createBreed(ctx, st, actor, in)
 		if err != nil {
 			return err
@@ -141,6 +150,15 @@ type UpdateBreedInput struct {
 func (s *Service) UpdateBreed(ctx context.Context, actor Actor, id string, in UpdateBreedInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "UpdateBreed" || done.Aggregate != "Breed" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Breeds().Get(ctx, id)
 		if err != nil {
 			return err
@@ -229,6 +247,15 @@ type SetBreedActiveInput struct {
 func (s *Service) SetBreedActive(ctx context.Context, actor Actor, id string, in SetBreedActiveInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome
 	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "SetBreedActive" || done.Aggregate != "Breed" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
 		x, err := st.Breeds().Get(ctx, id)
 		if err != nil {
 			return err

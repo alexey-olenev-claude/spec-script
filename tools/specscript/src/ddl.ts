@@ -166,10 +166,12 @@ export const notificationClassDDL = () => NOTIFICATION_CLASS.replaceAll('notific
 // Журнал действий (profile: journal): записи не меняются и не удаляются.
 // ключ запроса (specrt.WithRequestKey): квитанция запроса ↔ запись журнала; без ключа — NULL
 export const JOURNAL_REQUEST_KEY_INDEX = 'CREATE INDEX journal_request_key_idx ON journal (request_key);';
+// повтор запроса: успешная команда с этим ключом — одна (итог повтора — из её записи, L-60)
+export const JOURNAL_REQUEST_KEY_OK = "CREATE UNIQUE INDEX journal_request_key_ok ON journal (request_key) WHERE outcome = 'ok';";
 export const JOURNAL = `CREATE TABLE journal (\n  id bigserial PRIMARY KEY,\n  at timestamptz NOT NULL DEFAULT now(),\n  actor_id text NOT NULL,\n  actor_role text NOT NULL,\n` +
   `  command text NOT NULL,\n  aggregate text NOT NULL,\n  aggregate_id text NOT NULL,\n  outcome text NOT NULL,\n  changes jsonb NOT NULL,\n  events jsonb NOT NULL,\n  created jsonb NOT NULL,\n  request_key text\n);\n` +
   `CREATE INDEX journal_aggregate_aggregate_id_idx ON journal (aggregate, aggregate_id);\nCREATE INDEX journal_actor_id_idx ON journal (actor_id);\n` +
-  `${JOURNAL_REQUEST_KEY_INDEX}\n` +
+  `${JOURNAL_REQUEST_KEY_INDEX}\n${JOURNAL_REQUEST_KEY_OK}\n` +
   `CREATE OR REPLACE FUNCTION specscript_journal_immutable() RETURNS trigger LANGUAGE plpgsql AS $$\n` +
   `BEGIN\n  RAISE EXCEPTION 'журнал действий не меняется и не удаляется' USING ERRCODE = 'restrict_violation';\nEND\n$$;\n` +
   `CREATE TRIGGER specscript_journal_rows BEFORE UPDATE OR DELETE ON journal FOR EACH ROW EXECUTE FUNCTION specscript_journal_immutable();\n` +

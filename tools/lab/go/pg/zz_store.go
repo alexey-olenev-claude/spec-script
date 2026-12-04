@@ -1058,6 +1058,12 @@ func (r caseRepo) ByArchived(ctx context.Context, q domain.ByArchivedQuery) ([]*
 	return xs, len(xs) == q.Limit, err
 }
 
+// NotOwnedBy: в SQL — всё условие; условие целиком — в Service.
+func (r caseRepo) NotOwnedBy(ctx context.Context, q domain.NotOwnedByQuery) ([]*domain.Case, bool, error) {
+	xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case WHERE status = 'Open' AND (NOT (owner_id IS NOT NULL) OR (owner_id <> (SELECT k.id FROM staff k WHERE k.employee_id = $1::text)) IS NOT FALSE) ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
 // ByDeadline: в SQL — всё условие; условие целиком — в Service.
 func (r caseRepo) ByDeadline(ctx context.Context, q domain.ByDeadlineQuery) ([]*domain.Case, bool, error) {
 	xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case WHERE status = 'Open' ORDER BY id", q.Args...)

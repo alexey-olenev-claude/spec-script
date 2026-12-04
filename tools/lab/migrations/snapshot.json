@@ -3744,6 +3744,95 @@
           }
         }
       },
+      "/cases/views/not-owned-by": {
+        "get": {
+          "operationId": "notOwnedBy",
+          "summary": "NotOwnedBy: self.status == 'Open' && (!has(self.ownerId) || self.ownerId != input.who)",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "who",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Case по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/CaseList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "/cases/views/by-deadline": {
         "get": {
           "operationId": "byDeadline",

@@ -49,7 +49,7 @@
    - [7.2. Статусы](#case-states)
    - [7.3. Что можно в каждом статусе](#case-matrix)
    - [7.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [Remark](#remark) · [Close](#close) · [Plan](#plan) · [Fork](#fork) · [StartReview](#startreview) · [RequestExtension](#requestextension) · [SetKind](#setkind) · [SetChannels](#setchannels) · [Escalate](#escalate) · [Split](#split) · [Archive](#archive) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [Retitle](#retitle) · [TakeCase](#takecase) · [GiveCase](#givecase)
-   - [7.5. Представления](#case-views): [Overdue](#overdue) · [HighPriority](#highpriority) · [ClosedSince](#closedsince) · [CasesOfUnit](#casesofunit) · [Registry](#registry) · [ByArchived](#byarchived) · [ByDeadline](#bydeadline)
+   - [7.5. Представления](#case-views): [Overdue](#overdue) · [HighPriority](#highpriority) · [ClosedSince](#closedsince) · [CasesOfUnit](#casesofunit) · [Registry](#registry) · [ByArchived](#byarchived) · [NotOwnedBy](#notownedby) · [ByDeadline](#bydeadline)
 - [8. WorkCalendar](#workcalendar) — Производственный календарь года: id — год. L-61: правило с рабочими днями — и в allowed.
    - [8.1. Поля](#workcalendar-fields)
    - [8.2. Статусы](#workcalendar-states)
@@ -961,6 +961,16 @@ stateDiagram-v2
 - **Порядок:** `в архиве` по убыванию, `id`.
 - **Страницами:** по 2 (не больше 500), следующая — после последней записи.
 - **Примеры:** [По дате архива — пустые — в конце, страница после пустой](scenarios.md#sc-l67-archived)
+
+<a id="notownedby"></a>
+
+#### NotOwnedBy
+
+- **Кто:** Clerk.
+- **Параметры:** *who* (строка).
+- **Показывает:** заявка, где `status` = «Open» **и** (`ownerId` не указан **или** `ownerId` ≠ *who*).
+- **Порядок:** `id`.
+- **Примеры:** [Не принадлежащие сотруднику, которого нет, — все открытые](scenarios.md#sc-l68-not-owned-by-unknown) · [Не принадлежащие сотруднику — без его заявок](scenarios.md#sc-l68-not-owned-by)
 
 <a id="bydeadline"></a>
 

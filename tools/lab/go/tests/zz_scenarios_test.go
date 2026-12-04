@@ -2333,3 +2333,61 @@ func TestScenario_l67_deadline(t *testing.T) {
 	h.ids(ids, "00000000-0000-7000-8000-000000000005", "00000000-0000-7000-8000-000000000001")
 	h.more(cursor, true)
 }
+
+// Не принадлежащие сотруднику, которого нет, — все открытые
+func TestScenario_l68_not_owned_by_unknown(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	staff := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff, `{"id":"exp-1"}`)
+	h.st.PutStaff(staff)
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","ownerId":"exp-1"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	case3 := domain.SampleCase(domain.CaseStatusClosed)
+	h.patch(case3, `{"id":"00000000-0000-7000-8000-000000000003"}`)
+	case3.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 3)
+	h.st.PutCase(case3)
+	h.st.SeedNumber("Case.number", 3)
+	var in domain.NotOwnedByInput
+	h.patch(&in, `{"who":"nobody"}`)
+	ids, err := h.query(domain.ActorClerk, "/cases/views/not-owned-by?who=nobody", func() ([]string, error) {
+		xs, err := h.svc.NotOwnedBy(h.ctx, domain.ActorClerk, in)
+		return specrt.Map(xs, func(x *domain.Case) string { return x.ID }), err
+	})
+	h.ok(err)
+	h.ids(ids, "00000000-0000-7000-8000-000000000001", "00000000-0000-7000-8000-000000000002")
+}
+
+// Не принадлежащие сотруднику — без его заявок
+func TestScenario_l68_not_owned_by(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	staff := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff, `{"id":"exp-1"}`)
+	h.st.PutStaff(staff)
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","ownerId":"exp-1"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	h.st.SeedNumber("Case.number", 2)
+	var in domain.NotOwnedByInput
+	h.patch(&in, `{"who":"exp-1"}`)
+	ids, err := h.query(domain.ActorClerk, "/cases/views/not-owned-by?who=exp-1", func() ([]string, error) {
+		xs, err := h.svc.NotOwnedBy(h.ctx, domain.ActorClerk, in)
+		return specrt.Map(xs, func(x *domain.Case) string { return x.ID }), err
+	})
+	h.ok(err)
+	h.ids(ids, "00000000-0000-7000-8000-000000000002")
+}

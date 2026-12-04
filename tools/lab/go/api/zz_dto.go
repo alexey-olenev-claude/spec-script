@@ -1209,6 +1209,19 @@ func viewByArchivedInput(q *specrt.QueryParams) (in domain.ByArchivedInput, page
 	return in, page, q.Done()
 }
 
+// viewNotOwnedByInput — параметры GET /cases/views/not-owned-by.
+func viewNotOwnedByInput(q *specrt.QueryParams) (in domain.NotOwnedByInput, err error) {
+	who, err := q.String("who")
+	if err != nil {
+		return in, err
+	}
+	if who == nil {
+		return in, &specrt.InputError{Field: "who", Detail: "обязательный параметр"}
+	}
+	in.Who = *who
+	return in, q.Done()
+}
+
 // viewByDeadlineInput — параметры GET /cases/views/by-deadline; страница — after и limit.
 func viewByDeadlineInput(q *specrt.QueryParams) (in domain.ByDeadlineInput, page specrt.Page, err error) {
 	after, err := q.String("after")

@@ -2419,6 +2419,60 @@ func (s *Service) ByArchivedAll(ctx context.Context, actor Actor, in ByArchivedI
 	return res, err
 }
 
+type NotOwnedByInput struct {
+	Who string `json:"who"`
+}
+
+// NotOwnedByQuery — запрос кандидатов NotOwnedBy у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+type NotOwnedByQuery struct {
+	In    NotOwnedByInput
+	Args  []any
+	After *Case
+	Limit int
+}
+
+// NotOwnedBy — представление: self.status == 'Open' && (!has(self.ownerId) || self.ownerId != input.who).
+// cmpNotOwnedBy — порядок NotOwnedBy: id.
+func cmpNotOwnedBy(a, b *Case) int {
+	return cmp.Compare(a.ID, b.ID)
+}
+
+func (s *Service) NotOwnedBy(ctx context.Context, actor Actor, in NotOwnedByInput) ([]*Case, error) {
+	var res []*Case
+	err := s.uow.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		// значения условий для SQL (Postgres): input.who
+		q := NotOwnedByQuery{In: in, Args: []any{specrt.SQLArg(in.Who)}}
+		var picked []*Case
+		for {
+			xs, more, err := st.Cases().NotOwnedBy(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				// self.status == 'Open' && (!has(self.ownerId) || self.ownerId != input.who)
+				if (x.Status == CaseStatusOpen) && ((x.OwnerID == nil) || ((*x.OwnerID) != in.Who)) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpNotOwnedBy)
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*Case{}
+	}
+	return res, err
+}
+
 type ByDeadlineInput struct {
 }
 

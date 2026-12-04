@@ -1628,6 +1628,18 @@
             "max": 500
           }
         },
+        "NotOwnedBy": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "who": {
+              "type": "string"
+            }
+          },
+          "filter": "self.status == 'Open' && (!has(self.ownerId) || self.ownerId != input.who)",
+          "order": []
+        },
         "ByDeadline": {
           "actors": [
             "Clerk"

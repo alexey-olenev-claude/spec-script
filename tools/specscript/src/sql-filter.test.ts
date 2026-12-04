@@ -56,6 +56,11 @@ test('не переводится — шире: TRUE в положительно
   assert.deepEqual(cels(f("self.n > input.min || self.tags.exists(t, t == input.title)")), { where: [], args: [], exact: false });
 });
 
+test('L-68: != — разные, включая пустое; под отрицанием — строго истина', () => {
+  assert.deepEqual(cels(f("self.childId != input.childId && !(self.n > input.min) && !has(self.doneOn)")),
+    { where: ['(child_id <> key($1::text)) IS NOT FALSE', 'NOT ((n > $2::bigint) IS TRUE)', 'NOT (done_on IS NOT NULL)'], args: ['input.childId', 'input.min'], exact: true });
+});
+
 test('условие базы (@check, @uniqueBy): без параметров, целиком', () => {
   assert.equal(sqlCondition("self.status == 'Open' && has(self.doneOn) && self.title == \"o'k\"", 'Hw', ir, table, '@uniqueBy'),
     "status = 'Open' AND done_on IS NOT NULL AND title = 'o''k'");

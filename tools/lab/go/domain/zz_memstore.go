@@ -665,6 +665,11 @@ func (r memCaseRepo) ByArchived(_ context.Context, _ ByArchivedQuery) ([]*Case, 
 	return r.all(), false, nil
 }
 
+// NotOwnedBy: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memCaseRepo) NotOwnedBy(_ context.Context, _ NotOwnedByQuery) ([]*Case, bool, error) {
+	return r.all(), false, nil
+}
+
 // ByDeadline: в памяти — все (фильтр, порядок и страница — в Service).
 func (r memCaseRepo) ByDeadline(_ context.Context, _ ByDeadlineQuery) ([]*Case, bool, error) {
 	return r.all(), false, nil

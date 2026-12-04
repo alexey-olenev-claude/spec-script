@@ -87,6 +87,7 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /cases/views/registry
 //	GET  /cases/views/registry/count
 //	GET  /cases/views/by-archived
+//	GET  /cases/views/not-owned-by
 //	GET  /cases/views/by-deadline
 //	GET  /periods/views/periods-of-region
 //	GET  /dict-case-kinds/views/dict-case-kind-list
@@ -161,6 +162,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /cases/views/cases-of-unit", viewCasesOfUnit(svc, c))
 	mux.HandleFunc("GET /cases/views/registry", viewRegistry(svc, c))
 	mux.HandleFunc("GET /cases/views/by-archived", viewByArchived(svc, c))
+	mux.HandleFunc("GET /cases/views/not-owned-by", viewNotOwnedBy(svc, c))
 	mux.HandleFunc("GET /cases/views/by-deadline", viewByDeadline(svc, c))
 	mux.HandleFunc("GET /periods/views/periods-of-region", viewPeriodsOfRegion(svc, c))
 	mux.HandleFunc("GET /dict-case-kinds/views/dict-case-kind-list", viewDictCaseKindList(svc, c))
@@ -1011,6 +1013,37 @@ func viewByArchived(svc *domain.Service, c config) http.HandlerFunc {
 			items[i].Allowed = al[i]
 		}
 		specrt.WriteJSON(w, http.StatusOK, CaseList{Items: items, Cursor: p.Cursor})
+	}
+}
+
+// viewNotOwnedBy: GET /cases/views/not-owned-by -> NotOwnedBy.
+func viewNotOwnedBy(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewNotOwnedByInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.NotOwnedBy(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		items := specrt.Map(xs, caseView)
+		al, err := svc.AllowedCase(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, CaseList{Items: items})
 	}
 }
 

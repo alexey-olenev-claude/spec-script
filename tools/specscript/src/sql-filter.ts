@@ -153,7 +153,9 @@ export function sqlFilter(expr: string | undefined, aggName: string, ir: any, ta
 
   function cond(n: any, c: Ctx, pol: number): Out {
     const m0 = mark();
-    const ok = (m: number, sql: string | undefined, p: number): Out => (sql ? { sql, exact: true } : back(m, p));
+    // NULL в сравнении (пустое поле, id, которого нет в таблице ключей: подзапрос даёт NULL) — в CEL такого нет:
+    // под отрицанием условие — строго «истина» (IS TRUE), иначе NOT (NULL) отбросил бы строку, которую Go оставит
+    const ok = (m: number, sql: string | undefined, p: number): Out => (sql ? { sql: p < 0 && /\$\d/.test(sql) ? `(${sql}) IS TRUE` : sql, exact: true } : back(m, p));
     const rel = related(n, c, pol);
     if (rel) return rel;
     if (n.op === 'value' && typeof n.args === 'boolean') return { sql: n.args ? 'TRUE' : 'FALSE', exact: true };
@@ -201,6 +203,8 @@ export function sqlFilter(expr: string | undefined, aggName: string, ir: any, ta
         if (!['==', '!='].includes(op) && l.c.enum) return ok(m0, undefined, pol);
         const v = valueOf(b, l, c);
         const coll = ['==', '!='].includes(op) ? '' : textOrder(l);
+        // != — «разные», и пустое с непустым тоже разные (как в CEL): NULL в <> — истина (IS NOT FALSE)
+        if (op === '!=' && v && !inline && (l.c.nullable || /\$\d/.test(v))) return ok(m0, `(${l.sql} <> ${v}) IS NOT FALSE`, pol);
         return ok(m0, v && guard(l, `${l.sql}${coll} ${OPS[op]} ${v}`), pol);
       }
     }

@@ -1073,3 +1073,30 @@ scenarios:
       after: case_4
       by: Clerk
     then: { ids: [case_5, case_1], more: true }
+
+  - id: l68/not-owned-by-unknown
+    section: main
+    title: Не принадлежащие сотруднику, которого нет, — все открытые
+    given:
+      Staff: { id: exp-1, status: Active }
+      Case:
+        - { id: case_1, status: Open, ownerId: exp-1 }
+        - { id: case_2, status: Open }
+        - { id: case_3, status: Closed }
+    query:
+      NotOwnedBy: { who: nobody }
+      by: Clerk
+    then: { ids: [case_1, case_2] }
+
+  - id: l68/not-owned-by
+    section: main
+    title: Не принадлежащие сотруднику — без его заявок
+    given:
+      Staff: { id: exp-1, status: Active }
+      Case:
+        - { id: case_1, status: Open, ownerId: exp-1 }
+        - { id: case_2, status: Open }
+    query:
+      NotOwnedBy: { who: exp-1 }
+      by: Clerk
+    then: { ids: [case_2] }

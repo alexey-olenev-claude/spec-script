@@ -532,6 +532,11 @@ interface CaseViews {
   @page(2)
   ByArchived(): Case[];
 
+  // L-68: «не равно» по ссылке на сотрудника, которого нет в таблице, — в SQL не отбрасывает строки
+  @by(Actor.Clerk)
+  @filter("self.status == 'Open' && (!has(self.ownerId) || self.ownerId != input.who)")
+  NotOwnedBy(who: string): Case[];
+
   // L-67: порядок по ключу jsonb — страницу считает Go
   @by(Actor.Clerk)
   @filter("self.status == 'Open'")

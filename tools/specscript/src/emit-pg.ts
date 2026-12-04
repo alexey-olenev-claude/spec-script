@@ -212,7 +212,16 @@ const ownId = (t: Table, c: Column) => c.idOf === t.aggregate && t.role === 'roo
 //   toKey(T, e)   id домена (выражение e) -> значение ключа T для записи в ссылку (суррогат — функция <таблица>_key: нет — отказ);
 //   fromKey(T, e) значение ссылки на T -> id домена (суррогат — подзапрос по id строки).
 const cast = (k: KeySpec) => (k.sql === 'text' ? '' : `::${k.sql}`);
-const toKey = (T: Table, e: string) => { const k = keyOf(T); return k.surrogate ? `${keyFnName(T.name)}(${e}${cast(k)})` : `${e}${cast(k)}`; };
+// serverLogic: none — без функции: подзапрос; нет записи — приведение текста «нет записи …» к числу обрывает запись (NotFound в pgErr),
+// пустое значение — NULL (необязательная ссылка)
+const toKey = (T: Table, e: string) => { const k = keyOf(T);
+  if (!k.surrogate) return `${e}${cast(k)}`;
+  return rel.serverLogic === 'none'
+    // отказ — только когда записи нет: выражение зависит от результата подзапроса (count), иначе планировщик вычислил бы
+    // его заранее с подставленным значением и оборвал бы и удачную запись
+    ? `COALESCE((SELECT k.id FROM ${T.name} k WHERE k.${qid(k.column)} = ${e}${cast(k)}), ` +
+      `(SELECT ('нет записи ${T.name} ' || ${e}::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM ${T.name} k WHERE k.${qid(k.column)} = ${e}${cast(k)}) z WHERE z.n = 0))`
+    : `${keyFnName(T.name)}(${e}${cast(k)})`; };
 const fromKey = (T: Table, plain: string, qualified = plain) => { const k = keyOf(T);
   return k.surrogate ? `(SELECT k.${qid(k.column)}${k.sql === 'text' ? '' : '::text'} FROM ${T.name} k WHERE k.id = ${qualified})` : k.sql === 'text' ? plain : `${plain}::text`; };
 const rd = (t: Table, c: Column): string => {
@@ -267,6 +276,7 @@ let st = `package pg\n\n` +
   `import (\n` +
   `\t"context"\n` +
   `\t"encoding/json"\n` +
+  `\t"strings"\n` +
   `\t"errors"\n` +
   `\t"strconv"\n` +
   `\t"time"\n\n` +
@@ -475,7 +485,10 @@ for (const t of roots) {
   st += `// pgErr: нарушение уникального индекса (23505) — доменная ошибка: id занят или @unique.${SURR ? '\n// Ссылка на агрегат, которого нет (<таблица>_key: «нет записи …») — NotFound.' : ''}\n` +
     `func pgErr(err error) error {\n` +
     `\tvar pe *pgconn.PgError\n` +
-    (SURR ? `\tif errors.As(err, &pe) && pe.Code == "23503" && len(pe.Message) > len("нет записи ") && pe.Message[:len("нет записи ")] == "нет записи " {\n\t\treturn specrt.ErrNotFound\n\t}\n` : '') +
+    (SURR ? (rel.serverLogic === 'none'
+      // ключ подзапросом: нет записи — «invalid input syntax for type bigint: "нет записи …"»
+      ? `\tif errors.As(err, &pe) && pe.Code == "22P02" && strings.Contains(pe.Message, "нет записи ") {\n\t\treturn specrt.ErrNotFound\n\t}\n`
+      : `\tif errors.As(err, &pe) && pe.Code == "23503" && len(pe.Message) > len("нет записи ") && pe.Message[:len("нет записи ")] == "нет записи " {\n\t\treturn specrt.ErrNotFound\n\t}\n`) : '') +
     `\tif !errors.As(err, &pe) || pe.Code != "23505" {\n\t\treturn err\n\t}\n\tswitch pe.ConstraintName {\n${cases.join('\n')}\n\t}\n\treturn err\n}\n\n`;
 }
 st += `type outbox struct{ tx pgx.Tx }\n\n` +
@@ -678,6 +691,7 @@ fx += `// ForTest пересоздаёт схему при первом подк
   `\t\tif db, err = ${rel.schema ? 'Open' : 'pgxpool.New'}(ctx, url); err != nil {\n` +
   `\t\t\tt.Fatal(err)\n` +
   `\t\t}\n` +
+  `\t\tif err := EnsureTestRole(ctx, db); err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n` +
   `\t\tif _, err := db.Exec(ctx, "DROP SCHEMA ${rel.schema ?? 'public'} CASCADE; CREATE SCHEMA ${rel.schema ?? 'public'};\\n"+Schema); err != nil {\n` +
   `\t\t\tt.Fatal(err)\n` +
   `\t\t}\n` +
@@ -858,7 +872,26 @@ for (const t of roots) for (const u of ir.aggregates[t.aggregate].unique ?? []) 
       `\t}\n` +
     `\tif ok != 1 || taken != 1 {\n\t\tt.Fatalf("успешно %d, ${u.error} %d — ожидалось 1 и 1", ok, taken)\n\t}\n}\n\n`;
 }
+// рабочая учётная запись (storage.appRole): в тестах её создаёт стенд — миграции выдают ей права
+fx += `\n// AppRole — рабочая учётная запись сервиса (storage.appRole); пусто — права не выдаются.\nconst AppRole = ${q(rel.appRole ?? '')}\n\n` +
+  `// EnsureTestRole создаёт AppRole в тестовой базе (в работе её заводит эксплуатация до миграций).\n` +
+  `func EnsureTestRole(ctx context.Context, db *pgxpool.Pool) error {\n\tif AppRole == "" {\n\t\treturn nil\n\t}\n` +
+  `\t_, err := db.Exec(ctx, "DO $$ BEGIN CREATE ROLE "+AppRole+" NOLOGIN; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$")\n\treturn err\n}\n`;
 const goFiles: Record<string, string> = { 'zz_rows.go': rows, 'zz_store.go': st, 'zz_testing.go': fx, 'zz_migrations.go': mg };
+// права вместо триггеров: под рабочей учётной записью удалить запись @noDelete и изменить журнал нельзя
+if (rel.appRole) {
+  const nd = rel.tables.filter(t => t.noDelete).map(t => t.name);
+  const denied = [...nd.map(n => `DELETE FROM ${n}`), ...(rel.journal ? ['UPDATE journal SET outcome = outcome', 'DELETE FROM journal'] : [])];
+  goFiles['zz_grants_test.go'] = `package pg\n\nimport (\n\t"context"\n\t"errors"\n\t"os"\n\t"testing"\n\n\t"github.com/jackc/pgx/v5/pgconn"\n)\n\n` +
+    `// Под рабочей учётной записью (${rel.appRole}) запрещено: удалять записи @noDelete${rel.journal ? ', менять и удалять журнал' : ''}.\n` +
+    `func TestAppRoleDenied(t *testing.T) {\n\turl := os.Getenv("SPEC_PG_URL")\n\tif url == "" {\n\t\tt.Skip("нет SPEC_PG_URL")\n\t}\n` +
+    `\tf := ForTest(t, url)\n\tctx := context.Background()\n` +
+    `\tfor _, stmt := range []string{${denied.map(q).join(', ')}} {\n` +
+    `\t\ttx, err := f.db.Begin(ctx)\n\t\tif err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n` +
+    `\t\tif _, err := tx.Exec(ctx, "SET LOCAL ROLE "+AppRole); err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n` +
+    `\t\t_, err = tx.Exec(ctx, stmt+" WHERE false")\n\t\t_ = tx.Rollback(ctx)\n` +
+    `\t\tvar pe *pgconn.PgError\n\t\tif !errors.As(err, &pe) || pe.Code != "42501" {\n\t\t\tt.Errorf("%s под %s: %v, нужен отказ в правах (42501)", stmt, AppRole, err)\n\t\t}\n\t}\n}\n`;
+}
 {
   // агрегат для проверки: первый корень, у которого образец создаётся без связей с другими (на первом — достаточно)
   const strOK = (a: any) => (a.unique ?? []).every((u: any) => a.fields[u.field]?.type === 'string' && !a.fields[u.field].optional)

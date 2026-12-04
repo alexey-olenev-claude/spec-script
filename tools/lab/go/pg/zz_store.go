@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -377,13 +378,13 @@ func (r boardRepo) saveMembers(ctx context.Context, x *domain.Board) error {
 	}
 	add("Expert", x.ExpertIds)
 	add("Head", x.HeadIds)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO board_member (board_id, staff_id) SELECT $1::uuid, staff_key(w) FROM unnest($2::text[]) AS w ON CONFLICT (board_id, staff_id) DO NOTHING", x.ID, who); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO board_member (board_id, staff_id) SELECT $1::uuid, COALESCE((SELECT k.id FROM staff k WHERE k.employee_id = w), (SELECT ('нет записи staff ' || w::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM staff k WHERE k.employee_id = w) z WHERE z.n = 0)) FROM unnest($2::text[]) AS w ON CONFLICT (board_id, staff_id) DO NOTHING", x.ID, who); err != nil {
 		return pgErr(err)
 	}
-	if _, err := r.t.tx.Exec(ctx, "DELETE FROM board_role r USING board_member m WHERE r.board_member_id = m.id AND m.board_id = $1::uuid AND NOT EXISTS (SELECT 1 FROM unnest($2::text[], $3::text[]) AS w(who, role) WHERE staff_key(w.who) = m.staff_id AND w.role = r.role_code)", x.ID, who, roles); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "DELETE FROM board_role r USING board_member m WHERE r.board_member_id = m.id AND m.board_id = $1::uuid AND NOT EXISTS (SELECT 1 FROM unnest($2::text[], $3::text[]) AS w(who, role) WHERE COALESCE((SELECT k.id FROM staff k WHERE k.employee_id = w.who), (SELECT ('нет записи staff ' || w.who::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM staff k WHERE k.employee_id = w.who) z WHERE z.n = 0)) = m.staff_id AND w.role = r.role_code)", x.ID, who, roles); err != nil {
 		return pgErr(err)
 	}
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO board_role (board_member_id, role_code) SELECT m.id, w.role FROM unnest($2::text[], $3::text[]) AS w(who, role) JOIN board_member m ON m.board_id = $1::uuid AND m.staff_id = staff_key(w.who) ON CONFLICT (board_member_id, role_code) DO NOTHING", x.ID, who, roles); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO board_role (board_member_id, role_code) SELECT m.id, w.role FROM unnest($2::text[], $3::text[]) AS w(who, role) JOIN board_member m ON m.board_id = $1::uuid AND m.staff_id = COALESCE((SELECT k.id FROM staff k WHERE k.employee_id = w.who), (SELECT ('нет записи staff ' || w.who::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM staff k WHERE k.employee_id = w.who) z WHERE z.n = 0)) ON CONFLICT (board_member_id, role_code) DO NOTHING", x.ID, who, roles); err != nil {
 		return pgErr(err)
 	}
 	if _, err := r.t.tx.Exec(ctx, "DELETE FROM board_member m WHERE m.board_id = $1::uuid AND NOT EXISTS (SELECT 1 FROM board_role r WHERE r.board_member_id = m.id)", x.ID); err != nil {
@@ -523,7 +524,7 @@ func (r taskRepo) list(ctx context.Context, query string, args ...any) ([]*domai
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r taskRepo) Save(ctx context.Context, x *domain.Task) error {
 	row := taskToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE task SET status = $2, case_id = kno_case_key($3::uuid), case_type_code = $4, due_on = $5, parent_task_id = $6::bigint, attrs = $7, row_version = row_version + 1, updated_at = now() WHERE id = $1::bigint AND row_version = $8", x.ID, row.Status, row.CaseID, row.CaseTypeCode, row.DueOn, row.ParentTaskID, row.Attrs, x.Version)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE task SET status = $2, case_id = COALESCE((SELECT k.id FROM kno_case k WHERE k.external_uuid = $3::uuid), (SELECT ('нет записи kno_case ' || $3::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM kno_case k WHERE k.external_uuid = $3::uuid) z WHERE z.n = 0)), case_type_code = $4, due_on = $5, parent_task_id = $6::bigint, attrs = $7, row_version = row_version + 1, updated_at = now() WHERE id = $1::bigint AND row_version = $8", x.ID, row.Status, row.CaseID, row.CaseTypeCode, row.DueOn, row.ParentTaskID, row.Attrs, x.Version)
 	if err != nil {
 		return pgErr(err)
 	}
@@ -536,7 +537,7 @@ func (r taskRepo) Save(ctx context.Context, x *domain.Task) error {
 
 func (r taskRepo) Create(ctx context.Context, x *domain.Task) error {
 	row := taskToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO task (id, status, case_id, case_type_code, due_on, parent_task_id, attrs, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, kno_case_key($3::uuid), $4, $5, $6::bigint, $7, $8)", row.ID, row.Status, row.CaseID, row.CaseTypeCode, row.DueOn, row.ParentTaskID, row.Attrs, row.RowVersion); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO task (id, status, case_id, case_type_code, due_on, parent_task_id, attrs, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, COALESCE((SELECT k.id FROM kno_case k WHERE k.external_uuid = $3::uuid), (SELECT ('нет записи kno_case ' || $3::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM kno_case k WHERE k.external_uuid = $3::uuid) z WHERE z.n = 0)), $4, $5, $6::bigint, $7, $8)", row.ID, row.Status, row.CaseID, row.CaseTypeCode, row.DueOn, row.ParentTaskID, row.Attrs, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
 	return insertTaskLists(ctx, r.t.tx)
@@ -629,7 +630,7 @@ func (r caseRepo) list(ctx context.Context, query string, args ...any) ([]*domai
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r caseRepo) Save(ctx context.Context, x *domain.Case) error {
 	row, unitIds := caseToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE kno_case SET status = $2, title = $3, number = $4, unit_id = $5::bigint, previous_id = kno_case_key($6::uuid), board_id = $7::uuid, archived_at = $8, extra = $9, owner_id = staff_key($10), last_task_id = $11::bigint, kind = $12, in_channel = $13, tags = $14, out_channels = $15, row_version = row_version + 1, updated_at = now() WHERE external_uuid = $1::uuid AND row_version = $16", x.ID, row.Status, row.Title, row.Number, row.UnitID, row.PreviousID, row.BoardID, row.ArchivedAt, row.Extra, row.OwnerID, row.LastTaskID, row.Kind, row.InChannel, row.Tags, row.OutChannels, x.Version)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE kno_case SET status = $2, title = $3, number = $4, unit_id = $5::bigint, previous_id = COALESCE((SELECT k.id FROM kno_case k WHERE k.external_uuid = $6::uuid), (SELECT ('нет записи kno_case ' || $6::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM kno_case k WHERE k.external_uuid = $6::uuid) z WHERE z.n = 0)), board_id = $7::uuid, archived_at = $8, extra = $9, owner_id = COALESCE((SELECT k.id FROM staff k WHERE k.employee_id = $10), (SELECT ('нет записи staff ' || $10::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM staff k WHERE k.employee_id = $10) z WHERE z.n = 0)), last_task_id = $11::bigint, kind = $12, in_channel = $13, tags = $14, out_channels = $15, row_version = row_version + 1, updated_at = now() WHERE external_uuid = $1::uuid AND row_version = $16", x.ID, row.Status, row.Title, row.Number, row.UnitID, row.PreviousID, row.BoardID, row.ArchivedAt, row.Extra, row.OwnerID, row.LastTaskID, row.Kind, row.InChannel, row.Tags, row.OutChannels, x.Version)
 	if err != nil {
 		return pgErr(err)
 	}
@@ -637,7 +638,7 @@ func (r caseRepo) Save(ctx context.Context, x *domain.Case) error {
 		return specrt.ErrConflict
 	}
 	x.Version++
-	if _, err := r.t.tx.Exec(ctx, "DELETE FROM case_unit_ids WHERE case_id = kno_case_key($1::uuid)", x.ID); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "DELETE FROM case_unit_ids WHERE case_id = COALESCE((SELECT k.id FROM kno_case k WHERE k.external_uuid = $1::uuid), (SELECT ('нет записи kno_case ' || $1::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM kno_case k WHERE k.external_uuid = $1::uuid) z WHERE z.n = 0))", x.ID); err != nil {
 		return err
 	}
 	return insertCaseLists(ctx, r.t.tx, unitIds)
@@ -645,7 +646,7 @@ func (r caseRepo) Save(ctx context.Context, x *domain.Case) error {
 
 func (r caseRepo) Create(ctx context.Context, x *domain.Case) error {
 	row, unitIds := caseToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO kno_case (external_uuid, status, title, number, unit_id, previous_id, board_id, archived_at, extra, owner_id, last_task_id, kind, in_channel, tags, out_channels, row_version) VALUES ($1::uuid, $2, $3, $4, $5::bigint, kno_case_key($6::uuid), $7::uuid, $8, $9, staff_key($10), $11::bigint, $12, $13, $14, $15, $16)", row.ExternalUuid, row.Status, row.Title, row.Number, row.UnitID, row.PreviousID, row.BoardID, row.ArchivedAt, row.Extra, row.OwnerID, row.LastTaskID, row.Kind, row.InChannel, row.Tags, row.OutChannels, row.RowVersion); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO kno_case (external_uuid, status, title, number, unit_id, previous_id, board_id, archived_at, extra, owner_id, last_task_id, kind, in_channel, tags, out_channels, row_version) VALUES ($1::uuid, $2, $3, $4, $5::bigint, COALESCE((SELECT k.id FROM kno_case k WHERE k.external_uuid = $6::uuid), (SELECT ('нет записи kno_case ' || $6::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM kno_case k WHERE k.external_uuid = $6::uuid) z WHERE z.n = 0)), $7::uuid, $8, $9, COALESCE((SELECT k.id FROM staff k WHERE k.employee_id = $10), (SELECT ('нет записи staff ' || $10::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM staff k WHERE k.employee_id = $10) z WHERE z.n = 0)), $11::bigint, $12, $13, $14, $15, $16)", row.ExternalUuid, row.Status, row.Title, row.Number, row.UnitID, row.PreviousID, row.BoardID, row.ArchivedAt, row.Extra, row.OwnerID, row.LastTaskID, row.Kind, row.InChannel, row.Tags, row.OutChannels, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
 	return insertCaseLists(ctx, r.t.tx, unitIds)
@@ -653,7 +654,7 @@ func (r caseRepo) Create(ctx context.Context, x *domain.Case) error {
 
 func insertCaseLists(ctx context.Context, tx pgx.Tx, unitIds []CaseUnitIdsRow) error {
 	for _, e := range unitIds {
-		if _, err := tx.Exec(ctx, "INSERT INTO case_unit_ids (case_id, pos, value) VALUES (kno_case_key($1::uuid), $2, $3::bigint)", e.CaseID, e.Pos, e.Value); err != nil {
+		if _, err := tx.Exec(ctx, "INSERT INTO case_unit_ids (case_id, pos, value) VALUES (COALESCE((SELECT k.id FROM kno_case k WHERE k.external_uuid = $1::uuid), (SELECT ('нет записи kno_case ' || $1::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM kno_case k WHERE k.external_uuid = $1::uuid) z WHERE z.n = 0)), $2, $3::bigint)", e.CaseID, e.Pos, e.Value); err != nil {
 			return err
 		}
 	}
@@ -785,7 +786,7 @@ func (r linkRepo) load(ctx context.Context, id string, lock bool) (*domain.Link,
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r linkRepo) Save(ctx context.Context, x *domain.Link) error {
 	row := linkToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE link SET status = $2, child_case_id = kno_case_key($3::uuid), parent_case_id = kno_case_key($4::uuid), row_version = row_version + 1, updated_at = now() WHERE id = $1::bigint AND row_version = $5", x.ID, row.Status, row.ChildCaseID, row.ParentCaseID, x.Version)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE link SET status = $2, child_case_id = COALESCE((SELECT k.id FROM kno_case k WHERE k.external_uuid = $3::uuid), (SELECT ('нет записи kno_case ' || $3::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM kno_case k WHERE k.external_uuid = $3::uuid) z WHERE z.n = 0)), parent_case_id = COALESCE((SELECT k.id FROM kno_case k WHERE k.external_uuid = $4::uuid), (SELECT ('нет записи kno_case ' || $4::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM kno_case k WHERE k.external_uuid = $4::uuid) z WHERE z.n = 0)), row_version = row_version + 1, updated_at = now() WHERE id = $1::bigint AND row_version = $5", x.ID, row.Status, row.ChildCaseID, row.ParentCaseID, x.Version)
 	if err != nil {
 		return pgErr(err)
 	}
@@ -798,7 +799,7 @@ func (r linkRepo) Save(ctx context.Context, x *domain.Link) error {
 
 func (r linkRepo) Create(ctx context.Context, x *domain.Link) error {
 	row := linkToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO link (id, status, child_case_id, parent_case_id, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, kno_case_key($3::uuid), kno_case_key($4::uuid), $5)", row.ID, row.Status, row.ChildCaseID, row.ParentCaseID, row.RowVersion); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO link (id, status, child_case_id, parent_case_id, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, COALESCE((SELECT k.id FROM kno_case k WHERE k.external_uuid = $3::uuid), (SELECT ('нет записи kno_case ' || $3::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM kno_case k WHERE k.external_uuid = $3::uuid) z WHERE z.n = 0)), COALESCE((SELECT k.id FROM kno_case k WHERE k.external_uuid = $4::uuid), (SELECT ('нет записи kno_case ' || $4::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM kno_case k WHERE k.external_uuid = $4::uuid) z WHERE z.n = 0)), $5)", row.ID, row.Status, row.ChildCaseID, row.ParentCaseID, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
 	return insertLinkLists(ctx, r.t.tx)
@@ -1107,7 +1108,7 @@ func insertDictChannelLists(ctx context.Context, tx pgx.Tx) error {
 // Ссылка на агрегат, которого нет (<таблица>_key: «нет записи …») — NotFound.
 func pgErr(err error) error {
 	var pe *pgconn.PgError
-	if errors.As(err, &pe) && pe.Code == "23503" && len(pe.Message) > len("нет записи ") && pe.Message[:len("нет записи ")] == "нет записи " {
+	if errors.As(err, &pe) && pe.Code == "22P02" && strings.Contains(pe.Message, "нет записи ") {
 		return specrt.ErrNotFound
 	}
 	if !errors.As(err, &pe) || pe.Code != "23505" {

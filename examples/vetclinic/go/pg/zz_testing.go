@@ -44,6 +44,9 @@ func ForTest(t testing.TB, url string) *Fixtures {
 		if db, err = pgxpool.New(ctx, url); err != nil {
 			t.Fatal(err)
 		}
+		if err := EnsureTestRole(ctx, db); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := db.Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public;\n"+Schema); err != nil {
 			t.Fatal(err)
 		}
@@ -443,4 +446,16 @@ func (f *Fixtures) SeedNumber(key string, n int64) {
 	if _, err := f.db.Exec(context.Background(), "SELECT setval($1::regclass, $2)", seq, n); err != nil {
 		f.t.Fatal(err)
 	}
+}
+
+// AppRole — рабочая учётная запись сервиса (storage.appRole); пусто — права не выдаются.
+const AppRole = ""
+
+// EnsureTestRole создаёт AppRole в тестовой базе (в работе её заводит эксплуатация до миграций).
+func EnsureTestRole(ctx context.Context, db *pgxpool.Pool) error {
+	if AppRole == "" {
+		return nil
+	}
+	_, err := db.Exec(ctx, "DO $$ BEGIN CREATE ROLE "+AppRole+" NOLOGIN; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$")
+	return err
 }

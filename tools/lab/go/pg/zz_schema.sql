@@ -59,15 +59,6 @@ COMMENT ON COLUMN staff.name IS 'name';
 COMMENT ON COLUMN staff.row_version IS 'номер изменения строки (оптимистичная блокировка)';
 COMMENT ON COLUMN staff.created_at IS 'когда строка создана';
 COMMENT ON COLUMN staff.updated_at IS 'когда строка изменена';
-CREATE OR REPLACE FUNCTION staff_key(u text) RETURNS bigint LANGUAGE plpgsql STABLE AS $$
-DECLARE k bigint;
-BEGIN
-  IF u IS NULL THEN RETURN NULL; END IF;
-  SELECT id INTO k FROM staff WHERE employee_id = u;
-  IF k IS NULL THEN RAISE EXCEPTION 'нет записи staff с employee_id %', u USING ERRCODE = 'foreign_key_violation'; END IF;
-  RETURN k;
-END
-$$;
 CREATE UNIQUE INDEX uidx_staff_employee_id ON staff (employee_id);
 
 CREATE TABLE board (
@@ -181,15 +172,6 @@ COMMENT ON COLUMN kno_case.out_channels IS 'каналы ответа';
 COMMENT ON COLUMN kno_case.row_version IS 'номер изменения строки (оптимистичная блокировка)';
 COMMENT ON COLUMN kno_case.created_at IS 'когда строка создана';
 COMMENT ON COLUMN kno_case.updated_at IS 'когда строка изменена';
-CREATE OR REPLACE FUNCTION kno_case_key(u uuid) RETURNS bigint LANGUAGE plpgsql STABLE AS $$
-DECLARE k bigint;
-BEGIN
-  IF u IS NULL THEN RETURN NULL; END IF;
-  SELECT id INTO k FROM kno_case WHERE external_uuid = u;
-  IF k IS NULL THEN RAISE EXCEPTION 'нет записи kno_case с external_uuid %', u USING ERRCODE = 'foreign_key_violation'; END IF;
-  RETURN k;
-END
-$$;
 CREATE INDEX idx_kno_case_unit_id ON kno_case (unit_id);
 CREATE INDEX idx_kno_case_previous_id ON kno_case (previous_id);
 CREATE INDEX idx_kno_case_board_id ON kno_case (board_id);
@@ -402,19 +384,6 @@ ALTER TABLE link ADD CONSTRAINT link_parent_case_id_fkey FOREIGN KEY (parent_cas
 ALTER TABLE period ADD CONSTRAINT period_region_id_fkey FOREIGN KEY (region_id) REFERENCES region(code) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE period ADD CONSTRAINT period_previous_id_fkey FOREIGN KEY (previous_id) REFERENCES period(year) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 
--- @noDelete: записи не удаляются
-CREATE OR REPLACE FUNCTION specscript_no_delete() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  RAISE EXCEPTION 'записи таблицы % не удаляются (@noDelete)', TG_TABLE_NAME USING ERRCODE = 'restrict_violation';
-END
-$$;
-CREATE TRIGGER specscript_no_delete BEFORE DELETE ON dict_case_type FOR EACH ROW EXECUTE FUNCTION specscript_no_delete();
-CREATE TRIGGER specscript_no_truncate BEFORE TRUNCATE ON dict_case_type FOR EACH STATEMENT EXECUTE FUNCTION specscript_no_delete();
-CREATE TRIGGER specscript_no_delete BEFORE DELETE ON dict_case_kind FOR EACH ROW EXECUTE FUNCTION specscript_no_delete();
-CREATE TRIGGER specscript_no_truncate BEFORE TRUNCATE ON dict_case_kind FOR EACH STATEMENT EXECUTE FUNCTION specscript_no_delete();
-CREATE TRIGGER specscript_no_delete BEFORE DELETE ON dict_channel FOR EACH ROW EXECUTE FUNCTION specscript_no_delete();
-CREATE TRIGGER specscript_no_truncate BEFORE TRUNCATE ON dict_channel FOR EACH STATEMENT EXECUTE FUNCTION specscript_no_delete();
-
 CREATE TABLE journal (
   id bigserial PRIMARY KEY,
   at timestamptz NOT NULL DEFAULT now(),
@@ -433,13 +402,6 @@ CREATE INDEX journal_aggregate_aggregate_id_idx ON journal (aggregate, aggregate
 CREATE INDEX journal_actor_id_idx ON journal (actor_id);
 CREATE INDEX journal_request_key_idx ON journal (request_key);
 CREATE UNIQUE INDEX journal_request_key_ok ON journal (request_key) WHERE outcome = 'ok';
-CREATE OR REPLACE FUNCTION specscript_journal_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  RAISE EXCEPTION 'журнал действий не меняется и не удаляется' USING ERRCODE = 'restrict_violation';
-END
-$$;
-CREATE TRIGGER specscript_journal_rows BEFORE UPDATE OR DELETE ON journal FOR EACH ROW EXECUTE FUNCTION specscript_journal_immutable();
-CREATE TRIGGER specscript_journal_truncate BEFORE TRUNCATE ON journal FOR EACH STATEMENT EXECUTE FUNCTION specscript_journal_immutable();
 
 CREATE TABLE outbox (
   id bigserial PRIMARY KEY,
@@ -463,3 +425,12 @@ CREATE TABLE notification (
 );
 CREATE INDEX notification_recipient_seq_idx ON notification (recipient, seq);
 CREATE INDEX notification_key_idx ON notification (key);
+
+-- права рабочей учётной записи lab_app: удаление — кроме @noDelete, журнал — только чтение и добавление
+GRANT USAGE ON SCHEMA lab TO lab_app;
+GRANT SELECT, INSERT, UPDATE ON dict_case_type, unit, staff, board, board_member, board_role, task, kno_case, case_unit_ids, work_calendar, work_calendar_holidays, work_calendar_workdays, link, region, period, dict_case_kind, dict_channel, outbox, notification TO lab_app;
+GRANT DELETE ON unit, staff, board, board_member, board_role, task, kno_case, case_unit_ids, work_calendar, work_calendar_holidays, work_calendar_workdays, link, region, period, outbox, notification TO lab_app;
+REVOKE DELETE, TRUNCATE ON dict_case_type, dict_case_kind, dict_channel FROM lab_app;
+GRANT SELECT, INSERT ON journal TO lab_app;
+REVOKE UPDATE, DELETE, TRUNCATE ON journal FROM lab_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA lab TO lab_app;

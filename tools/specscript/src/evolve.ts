@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { loadProfile, upgradeRel, keyOf, pkColumn, type Column, type Rel, type Table, goPath } from './rel.ts';
-import { JOURNAL_REQUEST_KEY_INDEX, JOURNAL_REQUEST_KEY_OK, addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff, notificationsDDL, notificationClassDDL, notesTable, notesObjects, sqlName } from './ddl.ts';
+import { JOURNAL_REQUEST_KEY_INDEX, JOURNAL_REQUEST_KEY_OK, JOURNAL_GUARD, JOURNAL_GUARD_OFF, journalDDL, grantsSQL, keyFnOff, keyFnSQL, addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff, notificationsDDL, notificationClassDDL, notesTable, notesObjects, sqlName } from './ddl.ts';
 
 export type Decisions = {
   rename?: Record<string, string>;                    // "Агрегат": "Новое" | "Агрегат.поле[.поле]": "новоеИмя"
@@ -120,13 +120,30 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
     alter: [] as string[], add2: [] as string[], removeCols: [] as string[], removeTables: [] as string[] };
   // служебная таблица уведомлений: появились @notify — создать; исчезли — удалить (только по решению: в ней данные)
   // журнал действий: включили — таблица с запретом правки; выключили — только по решению (в нём история)
-  if (cur.journal && !old.journal) B.create.push(JOURNAL);
+  if (cur.journal && !old.journal) B.create.push(journalDDL(cur));
   // ключ запроса в журнале (0.7.3): у прежнего журнала колонки нет
+  // тонкая база (storage.serverLogic: none): функции ключей и триггеры генератора уходят; обратно — возвращаются
+  const roots = (r: Rel) => r.tables.filter(t => t.role === 'root' && keyOf(t).surrogate);
+  if (cur.serverLogic === 'none' && old.serverLogic !== 'none') {
+    for (const t of roots(old)) B.drop.push(keyFnOff(t));
+    for (const t of old.tables.filter(t => t.noDelete)) B.drop.push(`DROP TRIGGER IF EXISTS specscript_no_delete ON ${t.name};\nDROP TRIGGER IF EXISTS specscript_no_truncate ON ${t.name};`);
+    if (old.tables.some(t => t.noDelete)) B.removeCols.push('DROP FUNCTION IF EXISTS specscript_no_delete();');
+    if (old.journal) B.drop.push(JOURNAL_GUARD_OFF);
+  }
+  if (cur.serverLogic !== 'none' && old.serverLogic === 'none') {
+    for (const t of roots(cur).filter(t => old.tables.some(o => o.name === t.name))) B.add2.push(keyFnSQL(t));
+    const nd = cur.tables.filter(t => t.noDelete && old.tables.some(o => o.name === t.name));
+    if (nd.length) B.add2.push(NO_DELETE_FN, ...nd.map(t => noDeleteOn(t.name)));
+    if (cur.journal && old.journal) B.add2.push(JOURNAL_GUARD);
+  }
+  // права рабочей учётной записи: выдаются целиком, когда меняется что-то, от чего они зависят
+  const grantKey = (r: Rel) => JSON.stringify([r.appRole, r.serverLogic, r.journal, r.notifications, r.tables.map(t => [t.name, !!t.noDelete])]);
+  const grantsChanged = !!cur.appRole && grantKey(cur) !== grantKey(old);
   // повтор запроса (0.7.8): успешная команда с ключом — одна; повторы ключа в данных остановят миграцию — их разбирают вручную
   if (cur.journal && old.journal && !old.journalReplay) B.add2.push(JOURNAL_REQUEST_KEY_OK);
   if (cur.journal && old.journal && !old.journalRequestKey) { B.add.push('ALTER TABLE journal ADD COLUMN request_key text;'); B.add2.push(JOURNAL_REQUEST_KEY_INDEX); }
   if (old.journal && !cur.journal) {
-    if (allowDrop('journal')) B.removeTables.push('DROP TABLE journal;\nDROP FUNCTION specscript_journal_immutable();');
+    if (allowDrop('journal')) B.removeTables.push('DROP TABLE journal;\nDROP FUNCTION IF EXISTS specscript_journal_immutable();');
     else problems.push('журнал действий выключен (profile: journal): таблица journal с историей будет удалена → drop: [journal]');
   }
   if (cur.notifications && !old.notifications) B.create.push(notificationsDDL());
@@ -174,9 +191,10 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
   // @noDelete: добавлен — триггеры (после создания таблиц); снят — только по решению: защиту данных просто так не убирают
   for (const t of cur.tables) {
     const ot = oldBy.get(tableKey(t));
-    if (t.noDelete && !ot?.noDelete) B.add2.push(NO_DELETE_FN, noDeleteOn(t.name));
+    const trig = cur.serverLogic !== 'none';   // с serverLogic: none защита — правами (ниже)
+    if (t.noDelete && !ot?.noDelete && trig) B.add2.push(NO_DELETE_FN, noDeleteOn(t.name));
     if (ot?.noDelete && !t.noDelete) {
-      if ((d.allowDelete ?? []).includes(t.aggregate)) { used.add(`allowDelete:${t.aggregate}`); B.drop.push(noDeleteOff(ot.name)); }
+      if ((d.allowDelete ?? []).includes(t.aggregate)) { used.add(`allowDelete:${t.aggregate}`); if (old.serverLogic !== 'none') B.drop.push(noDeleteOff(ot.name)); }
       else problems.push(`${t.aggregate}: снят @noDelete — записи таблицы ${t.name} снова можно будет удалять; если так и нужно → allowDelete: [${t.aggregate}]`);
     }
   }
@@ -422,7 +440,8 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
       problems.push(`next.yaml: rename ${k} — в снимке нет такого агрегата или поля`);
   }
 
-  const sql = [...B.drop, ...B.rename, ...B.create, ...B.add, ...(d.sql ?? []), ...B.data, ...B.alter, ...B.add2, ...B.removeCols, ...B.removeTables];
+  const sql = [...B.drop, ...B.rename, ...B.create, ...B.add, ...(d.sql ?? []), ...B.data, ...B.alter, ...B.add2, ...B.removeCols, ...B.removeTables,
+    ...(grantsChanged ? [grantsSQL(cur)] : [])];
   return { sql, problems };
 }
 

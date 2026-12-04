@@ -118,6 +118,8 @@ export type Naming = { tables?: 'plural' | 'singular'; primaryKey?: string; fore
 export type Rel = { tables: Table[]; notificationsTable?: string; notifications?: true; notificationClass?: true; journal?: true;
   journalRequestKey?: true;     // у журнала есть request_key (0.7.3): у снимка прежних версий её нет — evolve добавит
   journalReplay?: true;         // уникальный ключ успешной команды (0.7.8): повтор запроса возвращает её итог
+  serverLogic?: 'none';         // без функций и триггеров генератора (storage.serverLogic)
+  appRole?: string;             // рабочая учётная запись: права — в миграциях (storage.appRole)
   schema?: string;              // схема БД (storage.schema): объекты — в ней, подключение — с search_path
   audit?: true;                 // created_at, updated_at в каждой таблице (storage.audit)
   versionColumn?: string;       // имя колонки версии (storage.versionColumn), по умолчанию version
@@ -144,6 +146,9 @@ export type Profile = {
     comments?: boolean;         // COMMENT ON TABLE / COLUMN из @label и описаний модели
     onDelete?: 'restrict';      // внешние ключи — с явным ON DELETE RESTRICT (по умолчанию — без ON DELETE)
     refsForeignKeys?: boolean;  // списки ссылок (@refs) — с внешним ключом на агрегат (по умолчанию — без: ссылки проверяет модель)
+    // none — «тонкая» база: без функций и триггеров генератора (ключи — подзапросом, защита от удаления и правки журнала — правами appRole)
+    serverLogic?: 'none';
+    appRole?: string;           // рабочая учётная запись сервиса: миграции выдают ей права (с serverLogic: none — обязательно)
     idPrefix?: Record<string, string>;   // префикс id агрегата в сценариях и образцах: { KnoCase: case } -> case_1 (по умолчанию — kno_case_1)
     keys?: 'bigint';            // числовые ключи: id bigint GENERATED ALWAYS AS IDENTITY, внешние ключи — bigint; id агрегата — это число
                                 // (у агрегата с @externalId — UUIDv7 в колонке external_uuid)
@@ -256,6 +261,10 @@ export function buildRel(ir: any, profile: Profile): Rel {
     for (const cr of crs) if (!cr.id && !ir.aggregates[cr.aggregate]?.externalId && crs.filter(x => x.aggregate === cr.aggregate).length > 1)
       problems.push(`${an}.${cn}: ${cr.aggregate} создаётся в ветке несколько раз — при строковых id задайте id каждому (creates.id)`);
   }
+  if (st.serverLogic !== undefined && st.serverLogic !== 'none') problems.push('профиль: storage.serverLogic — none (или не задавать: функции и триггеры генератора)');
+  if (st.appRole !== undefined && !/^[a-z][a-z0-9_]*$/.test(String(st.appRole))) problems.push('профиль: storage.appRole — имя роли Postgres (латиница в нижнем регистре)');
+  if (st.serverLogic === 'none' && !st.appRole && (profile.journal || Object.values<any>(ir.aggregates).some(a => a.noDelete)))
+    problems.push('профиль: storage.serverLogic: none — защиту @noDelete и журнала дают права: задайте storage.appRole (рабочая учётная запись сервиса)');
   if (st.refsForeignKeys !== undefined && typeof st.refsForeignKeys !== 'boolean') problems.push('профиль: storage.refsForeignKeys — true или false');
   if ((st as any).autoTargets !== undefined) problems.push(`профиль: storage.autoTargets убран (0.7) — участник объявляется в модели: @participant у агрегата${(st as any).autoTargets?.[0] ? ` ${(st as any).autoTargets[0]}` : ''}`);
   if (st.onDelete !== undefined && st.onDelete !== 'restrict') problems.push('профиль: storage.onDelete — restrict (или не задавать)');
@@ -609,6 +618,8 @@ export function buildRel(ir: any, profile: Profile): Rel {
     ...(notifications ? { notifications: true as const } : {}),
     ...(notifications && cls ? { notificationClass: true as const } : {}),
     ...(profile.journal ? { journal: true as const, journalRequestKey: true as const, journalReplay: true as const } : {}),
+    ...(st.serverLogic === 'none' ? { serverLogic: 'none' as const } : {}),
+    ...(st.appRole ? { appRole: st.appRole } : {}),
   };
 }
 

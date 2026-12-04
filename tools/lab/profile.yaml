@@ -13,6 +13,8 @@ storage:
   comments: true
   onDelete: restrict
   refsForeignKeys: true
+  serverLogic: none           # L-63: тонкая база — без функций и триггеров генератора
+  appRole: lab_app            # рабочая учётная запись: права вместо триггеров
   naming:
     tables: singular
     foreignKey: "{table}_{column}_fkey"

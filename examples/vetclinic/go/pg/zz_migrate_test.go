@@ -98,6 +98,9 @@ func catalog(t *testing.T, ctx context.Context, url, schema string, fresh func(*
 		t.Fatal(err)
 	}
 	defer db.Close()
+	if err := EnsureTestRole(ctx, db); err != nil {
+		t.Fatal(err)
+	}
 	if fresh != nil {
 		if _, err := db.Exec(ctx, "DROP SCHEMA IF EXISTS "+schema+" CASCADE; CREATE SCHEMA "+schema); err != nil {
 			t.Fatal(err)
@@ -129,6 +132,11 @@ UNION ALL
 SELECT 'trigger ' || c.relname || ' ' || t.tgname
   FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = $1 AND NOT t.tgisinternal
+UNION ALL
+SELECT 'function ' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = $1
+UNION ALL
+SELECT 'grant ' || table_name || ' ' || grantee || ' ' || privilege_type
+  FROM information_schema.role_table_grants WHERE table_schema = $1 AND grantee <> current_user
 ORDER BY 1`, schema)
 	if err != nil {
 		t.Fatal(err)

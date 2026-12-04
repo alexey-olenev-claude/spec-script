@@ -1215,5 +1215,7 @@
   "notifications": true,
   "journal": true,
   "journalRequestKey": true,
-  "journalReplay": true
+  "journalReplay": true,
+  "serverLogic": "none",
+  "appRole": "lab_app"
 }

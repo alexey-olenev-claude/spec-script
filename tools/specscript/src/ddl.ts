@@ -66,6 +66,8 @@ export const rootOf = (rel: Rel, t: Table) => rel.tables.find(r => r.role === 'r
 // ключ строки по внешнему идентификатору: ссылки на агрегат с @externalId хранятся числом. Нет такого агрегата — ошибка
 // (как нарушение внешнего ключа), а не пустая ссылка.
 export const keyFnName = (t: string) => sqlName(`${t}_key`);
+export const keyFnOff = (t: Table) => `DROP FUNCTION IF EXISTS ${keyFnName(t.name)}(${keyOf(t).sql});`;
+export const keyFnSQL = (t: Table) => keyFn(t);
 const keyFn = (t: Table) => { const k = keyOf(t);
   return `CREATE OR REPLACE FUNCTION ${keyFnName(t.name)}(u ${k.sql}) RETURNS bigint LANGUAGE plpgsql STABLE AS $$\nDECLARE k bigint;\nBEGIN\n` +
   `  IF u IS NULL THEN RETURN NULL; END IF;\n  SELECT id INTO k FROM ${t.name} WHERE ${k.column} = u;\n` +
@@ -109,7 +111,7 @@ export function createTable(rel: Rel, t: Table): string {
     if (AUDIT) lines.push(...AUDIT_COLS);
     lines.push(`${pkName(t.name) === `${t.name}_pkey` ? '' : `CONSTRAINT ${pkName(t.name)} `}PRIMARY KEY (${t.parentColumn}, pos)`);
   }
-  return `CREATE TABLE ${t.name} (\n${lines.map(l => '  ' + l).join(',\n')}\n);` + commentsSQL(t).map(c => '\n' + c).join('') + (t.role === 'root' && keyOf(t).surrogate ? '\n' + keyFn(t) : '');
+  return `CREATE TABLE ${t.name} (\n${lines.map(l => '  ' + l).join(',\n')}\n);` + commentsSQL(t).map(c => '\n' + c).join('') + (t.role === 'root' && keyOf(t).surrogate && rel.serverLogic !== 'none' ? '\n' + keyFn(t) : '');
 }
 
 // COMMENT ON TABLE / COLUMN (storage.comments): тексты — из @label и описаний модели, служебные колонки — стандартные
@@ -171,11 +173,14 @@ export const JOURNAL_REQUEST_KEY_OK = "CREATE UNIQUE INDEX journal_request_key_o
 export const JOURNAL = `CREATE TABLE journal (\n  id bigserial PRIMARY KEY,\n  at timestamptz NOT NULL DEFAULT now(),\n  actor_id text NOT NULL,\n  actor_role text NOT NULL,\n` +
   `  command text NOT NULL,\n  aggregate text NOT NULL,\n  aggregate_id text NOT NULL,\n  outcome text NOT NULL,\n  changes jsonb NOT NULL,\n  events jsonb NOT NULL,\n  created jsonb NOT NULL,\n  request_key text\n);\n` +
   `CREATE INDEX journal_aggregate_aggregate_id_idx ON journal (aggregate, aggregate_id);\nCREATE INDEX journal_actor_id_idx ON journal (actor_id);\n` +
-  `${JOURNAL_REQUEST_KEY_INDEX}\n${JOURNAL_REQUEST_KEY_OK}\n` +
-  `CREATE OR REPLACE FUNCTION specscript_journal_immutable() RETURNS trigger LANGUAGE plpgsql AS $$\n` +
+  `${JOURNAL_REQUEST_KEY_INDEX}\n${JOURNAL_REQUEST_KEY_OK}`;
+// неизменяемость журнала триггерами (по умолчанию); с serverLogic: none — правами (grantsSQL)
+export const JOURNAL_GUARD = `CREATE OR REPLACE FUNCTION specscript_journal_immutable() RETURNS trigger LANGUAGE plpgsql AS $$\n` +
   `BEGIN\n  RAISE EXCEPTION 'журнал действий не меняется и не удаляется' USING ERRCODE = 'restrict_violation';\nEND\n$$;\n` +
   `CREATE TRIGGER specscript_journal_rows BEFORE UPDATE OR DELETE ON journal FOR EACH ROW EXECUTE FUNCTION specscript_journal_immutable();\n` +
   `CREATE TRIGGER specscript_journal_truncate BEFORE TRUNCATE ON journal FOR EACH STATEMENT EXECUTE FUNCTION specscript_journal_immutable();`;
+export const JOURNAL_GUARD_OFF = 'DROP TRIGGER IF EXISTS specscript_journal_rows ON journal;\nDROP TRIGGER IF EXISTS specscript_journal_truncate ON journal;\nDROP FUNCTION IF EXISTS specscript_journal_immutable();';
+export const journalDDL = (rel: Rel) => JOURNAL + (rel.serverLogic === 'none' ? '' : '\n' + JOURNAL_GUARD);
 
 // @noDelete: строки таблицы агрегата не удаляются — ни DELETE, ни TRUNCATE (имена триггеров не зависят от имени таблицы)
 export const NO_DELETE_FN = `CREATE OR REPLACE FUNCTION specscript_no_delete() RETURNS trigger LANGUAGE plpgsql AS $$\n` +
@@ -205,8 +210,25 @@ export function schemaSQL(rel: Rel): string {
   }
   sql += `-- внешние ключи — после всех таблиц; отложенные: агрегаты в транзакции сохраняются в любом порядке\n${fks.join('\n')}\n\n`;
   const nd = rel.tables.filter(t => t.noDelete);
-  if (nd.length) sql += `-- @noDelete: записи не удаляются\n${NO_DELETE_FN}\n${nd.map(t => noDeleteOn(t.name)).join('\n')}\n\n`;
-  if (rel.journal) sql += JOURNAL + '\n\n';
+  if (nd.length && rel.serverLogic !== 'none') sql += `-- @noDelete: записи не удаляются\n${NO_DELETE_FN}\n${nd.map(t => noDeleteOn(t.name)).join('\n')}\n\n`;
+  if (rel.journal) sql += journalDDL(rel) + '\n\n';
   sql += extraSQL(rel);
-  return sql + OUTBOX + '\n' + (rel.notifications ? '\n' + notificationsDDL() + '\n' + (rel.notificationClass ? notificationClassDDL() + '\n' : '') : '');
+  sql += OUTBOX + '\n' + (rel.notifications ? '\n' + notificationsDDL() + '\n' + (rel.notificationClass ? notificationClassDDL() + '\n' : '') : '');
+  return sql + (rel.appRole ? '\n' + grantsSQL(rel) + '\n' : '');
+}
+
+// Права рабочей учётной записи (storage.appRole): читает, добавляет и меняет всё; удаляет — кроме таблиц @noDelete;
+// журнал — только читает и дополняет. TRUNCATE не выдаётся. С serverLogic: none это и есть защита (вместо триггеров).
+// Повторяемо: GRANT/REVOKE можно выполнять снова — миграция выдаёт права целиком.
+export function grantsSQL(rel: Rel): string {
+  const r = rel.appRole!, all = [...rel.tables.map(t => t.name), 'outbox', ...(rel.notifications ? [NOTES] : [])];
+  const del = all.filter(n => !rel.tables.find(t => t.name === n)?.noDelete);
+  const nd = rel.tables.filter(t => t.noDelete).map(t => t.name);
+  return `-- права рабочей учётной записи ${r}: удаление — кроме @noDelete${rel.journal ? ', журнал — только чтение и добавление' : ''}\n` +
+    (rel.schema ? `GRANT USAGE ON SCHEMA ${rel.schema} TO ${r};\n` : '') +
+    `GRANT SELECT, INSERT, UPDATE ON ${all.join(', ')} TO ${r};\n` +
+    (del.length ? `GRANT DELETE ON ${del.join(', ')} TO ${r};\n` : '') +
+    (nd.length ? `REVOKE DELETE, TRUNCATE ON ${nd.join(', ')} FROM ${r};\n` : '') +
+    (rel.journal ? `GRANT SELECT, INSERT ON journal TO ${r};\nREVOKE UPDATE, DELETE, TRUNCATE ON journal FROM ${r};\n` : '') +
+    `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA ${rel.schema ?? 'public'} TO ${r};`;
 }

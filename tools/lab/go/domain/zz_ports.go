@@ -14,6 +14,8 @@ type CaseTypeRepo interface {
 	Get(ctx context.Context, id string) (*CaseType, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*CaseType, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*CaseType, error)
 	Save(ctx context.Context, x *CaseType) error
 	Create(ctx context.Context, x *CaseType) error
 	// CaseTypeList — кандидаты для представления CaseTypeList: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
@@ -26,6 +28,8 @@ type UnitRepo interface {
 	Get(ctx context.Context, id string) (*Unit, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*Unit, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Unit, error)
 	Save(ctx context.Context, x *Unit) error
 	Create(ctx context.Context, x *Unit) error
 }
@@ -35,6 +39,8 @@ type StaffRepo interface {
 	Get(ctx context.Context, id string) (*Staff, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*Staff, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Staff, error)
 	Save(ctx context.Context, x *Staff) error
 	Create(ctx context.Context, x *Staff) error
 }
@@ -44,6 +50,8 @@ type BoardRepo interface {
 	Get(ctx context.Context, id string) (*Board, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*Board, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Board, error)
 	Save(ctx context.Context, x *Board) error
 	Create(ctx context.Context, x *Board) error
 	// BoardsOfExpert — кандидаты для представления BoardsOfExpert: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
@@ -56,6 +64,8 @@ type ReviewRepo interface {
 	Get(ctx context.Context, id string) (*Review, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*Review, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Review, error)
 	Save(ctx context.Context, x *Review) error
 	Create(ctx context.Context, x *Review) error
 	// ReviewsDone — кандидаты для представления ReviewsDone: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
@@ -68,6 +78,8 @@ type TaskRepo interface {
 	Get(ctx context.Context, id string) (*Task, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*Task, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Task, error)
 	Save(ctx context.Context, x *Task) error
 	Create(ctx context.Context, x *Task) error
 	// ByCaseID — агрегаты, у которых caseId = id (@hasMany; только чтение).
@@ -85,6 +97,8 @@ type CaseRepo interface {
 	Get(ctx context.Context, id string) (*Case, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*Case, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Case, error)
 	Save(ctx context.Context, x *Case) error
 	Create(ctx context.Context, x *Case) error
 	// Overdue — кандидаты для представления Overdue: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
@@ -106,6 +120,8 @@ type WorkCalendarRepo interface {
 	Get(ctx context.Context, id string) (*WorkCalendar, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*WorkCalendar, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*WorkCalendar, error)
 	Save(ctx context.Context, x *WorkCalendar) error
 	Create(ctx context.Context, x *WorkCalendar) error
 }
@@ -115,6 +131,8 @@ type LinkRepo interface {
 	Get(ctx context.Context, id string) (*Link, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*Link, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Link, error)
 	Save(ctx context.Context, x *Link) error
 	Create(ctx context.Context, x *Link) error
 }
@@ -124,6 +142,8 @@ type RegionRepo interface {
 	Get(ctx context.Context, id string) (*Region, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*Region, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Region, error)
 	Save(ctx context.Context, x *Region) error
 	Create(ctx context.Context, x *Region) error
 }
@@ -133,6 +153,8 @@ type PeriodRepo interface {
 	Get(ctx context.Context, id string) (*Period, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*Period, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Period, error)
 	Save(ctx context.Context, x *Period) error
 	Create(ctx context.Context, x *Period) error
 	// PeriodsOfRegion — кандидаты для представления PeriodsOfRegion: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
@@ -145,6 +167,8 @@ type DictCaseKindRepo interface {
 	Get(ctx context.Context, id string) (*DictCaseKind, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*DictCaseKind, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*DictCaseKind, error)
 	Save(ctx context.Context, x *DictCaseKind) error
 	Create(ctx context.Context, x *DictCaseKind) error
 	// DictCaseKindList — кандидаты для представления DictCaseKindList: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
@@ -157,6 +181,8 @@ type DictChannelRepo interface {
 	Get(ctx context.Context, id string) (*DictChannel, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*DictChannel, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*DictChannel, error)
 	Save(ctx context.Context, x *DictChannel) error
 	Create(ctx context.Context, x *DictChannel) error
 	// DictChannelList — кандидаты для представления DictChannelList: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.

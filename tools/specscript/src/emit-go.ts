@@ -105,6 +105,8 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
       `\tGet(ctx context.Context, id string) (*${name}, error)\n` +
       `\t// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)\n` +
       `\tPeek(ctx context.Context, id string) (*${name}, error)\n` +
+      `\t// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.\n` +
+      `\tPeekMany(ctx context.Context, ids []string) ([]*${name}, error)\n` +
       `\tSave(ctx context.Context, x *${name}) error\n` +
       `\tCreate(ctx context.Context, x *${name}) error\n`;
     for (const f of backFields(name))
@@ -575,14 +577,22 @@ for (const [name, a] of aggs) {
     const scope: Scope = { ...selfScope };
     const irs = readScope(a, name);
     let pre = '', per = '';
+    const primes: ((xs: string) => string)[] = [];
     for (const [rn, r] of Object.entries<any>(relsOf(a))) {
       if (!irs[rn] || !mentions(exprs, rn)) continue;
       scope[rn] = irs[rn];
-      pre += `${t}${rn}Of := ${RT}.Cached(func(id string) (*${r.aggregate}, error) { return ${repo(r.aggregate)}.Peek(ctx, id) })\n`;
+      pre += `${t}${rn}Of := ${RT}.NewRelated(func(id string) (*${r.aggregate}, error) { return ${repo(r.aggregate)}.Peek(ctx, id) },\n` +
+        `${t}\tfunc(ids []string) ([]*${r.aggregate}, error) { return ${repo(r.aggregate)}.PeekMany(ctx, ids) }, func(x *${r.aggregate}) string { return x.ID })\n`;
+      // заранее, пачкой: id связанных у всех кандидатов
+      primes.push(xs => `${t}{\n${t}\tvar ids []string\n${t}\tfor _, x := range ${xs} {\n` +
+        (r.many ? `${t}\t\tids = append(ids, x.${pascal(r.field)}...)\n`
+          : r.optional ? `${t}\t\tif x.${pascal(r.field)} != nil {\n${t}\t\t\tids = append(ids, ${idArg(r, `*x.${pascal(r.field)}`)})\n${t}\t\t}\n`
+          : `${t}\t\tids = append(ids, ${idArg(r, `x.${pascal(r.field)}`)})\n`) +
+        `${t}\t}\n${t}\tif err := ${rn}Of.Prime(ids); err != nil {\n${t}\t\treturn err\n${t}\t}\n${t}}\n`);
       if (r.many)
         per += `${t}${goName(rn)} := make([]${r.aggregate}, 0, len(x.${pascal(r.field)}))\n` +
           `${t}for _, rid := range x.${pascal(r.field)} {\n` +
-          `${t}\tr, err := ${rn}Of(rid)\n` +
+          `${t}\tr, err := ${rn}Of.Get(rid)\n` +
           `${t}\tif err != nil {\n` +
           `${t}\t\treturn err\n` +
           `${t}\t}\n` +
@@ -591,21 +601,21 @@ for (const [name, a] of aggs) {
       else if (r.optional) // необязательный @ref: без значения — nil (в CEL — только под has())
         per += `${t}var ${goName(rn)} *${r.aggregate}\n` +
           `${t}if x.${pascal(r.field)} != nil {\n` +
-          `${t}\tr, err := ${rn}Of(${idArg(r, `*x.${pascal(r.field)}`)})\n` +
+          `${t}\tr, err := ${rn}Of.Get(${idArg(r, `*x.${pascal(r.field)}`)})\n` +
           `${t}\tif err != nil {\n` +
           `${t}\t\treturn err\n` +
           `${t}\t}\n` +
           `${t}\t${goName(rn)} = r\n` +
           `${t}}\n`;
       else
-        per += `${t}${goName(rn)}, err := ${rn}Of(${idArg(r, `x.${pascal(r.field)}`)})\n${t}if err != nil {\n${t}\treturn err\n${t}}\n`;
+        per += `${t}${goName(rn)}, err := ${rn}Of.Get(${idArg(r, `x.${pascal(r.field)}`)})\n${t}if err != nil {\n${t}\treturn err\n${t}}\n`;
     }
     for (const [hn, h] of Object.entries<any>(a.hasMany ?? {})) {
       if (!mentions(exprs, hn)) continue;
       scope[hn] = irs[hn];
       per += `${t}${goName(hn)}, err := ${repo(h.aggregate)}.By${pascal(h.field)}(ctx, x.ID) // @hasMany: ${h.aggregate}.${h.field}\n${t}if err != nil {\n${t}\treturn err\n${t}}\n`;
     }
-    return { pre, per, scope };
+    return { pre, per, scope, prime: (xs: string) => primes.map(f => f(xs)).join('') };
   };
 
   // чтение по id: роль (@readBy) и условие (@readGuard); условие ложно — NotFound (чужое неотличимо от несуществующего)
@@ -729,7 +739,8 @@ for (const [name, a] of aggs) {
     s += `\t\tvar picked []*${T}\n`;
     // загрузчики связей (кеш по id) — один раз на выборку: общие для фильтра и проекции
     const pf = (v.projection?.fields ?? {}) as Record<string, string>;
-    s += readLoads([v.filter ?? '', ...Object.values(pf)].join(' '), '\t\t\t').pre.replace(/^\t/gm, '');
+    const LV = readLoads([v.filter ?? '', ...Object.values(pf)].join(' '), '\t\t\t');
+    s += LV.pre.replace(/^\t/gm, '') + LV.prime('xs').replace(/^\t/gm, '');
     if (v.filter) {
       const L = readLoads(v.filter, '\t\t\t');
       s += `\t\tfor _, x := range xs {\n` + L.per;

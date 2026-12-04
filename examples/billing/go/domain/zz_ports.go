@@ -14,6 +14,8 @@ type InvoiceRepo interface {
 	Get(ctx context.Context, id string) (*Invoice, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*Invoice, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Invoice, error)
 	Save(ctx context.Context, x *Invoice) error
 	Create(ctx context.Context, x *Invoice) error
 }
@@ -23,6 +25,8 @@ type PaymentRepo interface {
 	Get(ctx context.Context, id string) (*Payment, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*Payment, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Payment, error)
 	Save(ctx context.Context, x *Payment) error
 	Create(ctx context.Context, x *Payment) error
 }
@@ -32,6 +36,8 @@ type RefundRepo interface {
 	Get(ctx context.Context, id string) (*Refund, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*Refund, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Refund, error)
 	Save(ctx context.Context, x *Refund) error
 	Create(ctx context.Context, x *Refund) error
 }

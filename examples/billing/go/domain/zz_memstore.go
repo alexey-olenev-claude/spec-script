@@ -51,6 +51,16 @@ type memInvoiceRepo struct{ m map[string]*Invoice }
 
 func (r memInvoiceRepo) Peek(ctx context.Context, id string) (*Invoice, error) { return r.Get(ctx, id) }
 
+func (r memInvoiceRepo) PeekMany(ctx context.Context, ids []string) ([]*Invoice, error) {
+	out := []*Invoice{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
 func (r memInvoiceRepo) Get(_ context.Context, id string) (*Invoice, error) {
 	x, ok := r.m[id]
 	if !ok {
@@ -92,6 +102,16 @@ type memPaymentRepo struct{ m map[string]*Payment }
 
 func (r memPaymentRepo) Peek(ctx context.Context, id string) (*Payment, error) { return r.Get(ctx, id) }
 
+func (r memPaymentRepo) PeekMany(ctx context.Context, ids []string) ([]*Payment, error) {
+	out := []*Payment{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
 func (r memPaymentRepo) Get(_ context.Context, id string) (*Payment, error) {
 	x, ok := r.m[id]
 	if !ok {
@@ -132,6 +152,16 @@ func (t *memTx) Refunds() RefundRepo { return memRefundRepo{t.d.Refunds} }
 type memRefundRepo struct{ m map[string]*Refund }
 
 func (r memRefundRepo) Peek(ctx context.Context, id string) (*Refund, error) { return r.Get(ctx, id) }
+
+func (r memRefundRepo) PeekMany(ctx context.Context, ids []string) ([]*Refund, error) {
+	out := []*Refund{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
 
 func (r memRefundRepo) Get(_ context.Context, id string) (*Refund, error) {
 	x, ok := r.m[id]

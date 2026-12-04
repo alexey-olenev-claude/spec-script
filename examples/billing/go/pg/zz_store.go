@@ -88,6 +88,46 @@ func (r invoiceRepo) load(ctx context.Context, id string, lock bool) (*domain.In
 	return invoiceFromRows(x), nil
 }
 
+func (r invoiceRepo) loadMany(ctx context.Context, ids []string) ([]*domain.Invoice, error) {
+	if len(ids) == 0 {
+		return []*domain.Invoice{}, nil
+	}
+	rows, err := r.t.tx.Query(ctx, "SELECT id, status, lines, due_date, allow_partial, paid_amount, discount_kind, discount_value, email, mail_status, mail_error, penalty, penalty_last, penalty_date, penalty_carried, cancel_reason, replaces, replaced_by, version, id FROM invoices WHERE id = ANY($1::text[])", ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]*InvoiceRow{}
+	for rows.Next() {
+		var x InvoiceRow
+		var id string
+		if err := rows.Scan(&x.ID, &x.Status, &x.Lines, &x.DueDate, &x.AllowPartial, &x.PaidAmount, &x.DiscountKind, &x.DiscountValue, &x.Email, &x.MailStatus, &x.MailError, &x.Penalty, &x.PenaltyLast, &x.PenaltyDate, &x.PenaltyCarried, &x.CancelReason, &x.Replaces, &x.ReplacedBy, &x.Version, &id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		byID[id] = &x
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]*domain.Invoice, 0, len(byID))
+	found := map[string]*domain.Invoice{}
+	for _, id := range ids {
+		x := byID[id]
+		if x == nil || found[id] != nil {
+			continue
+		}
+		a := invoiceFromRows(*x)
+		found[id] = a
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+func (r invoiceRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Invoice, error) {
+	return r.loadMany(ctx, specrt.OnlyKeys(ids, "text"))
+}
+
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r invoiceRepo) Save(ctx context.Context, x *domain.Invoice) error {
 	row := invoiceToRows(x)
@@ -143,6 +183,46 @@ func (r paymentRepo) load(ctx context.Context, id string, lock bool) (*domain.Pa
 	return paymentFromRows(x), nil
 }
 
+func (r paymentRepo) loadMany(ctx context.Context, ids []string) ([]*domain.Payment, error) {
+	if len(ids) == 0 {
+		return []*domain.Payment{}, nil
+	}
+	rows, err := r.t.tx.Query(ctx, "SELECT id, status, invoice_id, amount, version, id FROM payments WHERE id = ANY($1::text[])", ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]*PaymentRow{}
+	for rows.Next() {
+		var x PaymentRow
+		var id string
+		if err := rows.Scan(&x.ID, &x.Status, &x.InvoiceID, &x.Amount, &x.Version, &id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		byID[id] = &x
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]*domain.Payment, 0, len(byID))
+	found := map[string]*domain.Payment{}
+	for _, id := range ids {
+		x := byID[id]
+		if x == nil || found[id] != nil {
+			continue
+		}
+		a := paymentFromRows(*x)
+		found[id] = a
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+func (r paymentRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Payment, error) {
+	return r.loadMany(ctx, specrt.OnlyKeys(ids, "text"))
+}
+
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r paymentRepo) Save(ctx context.Context, x *domain.Payment) error {
 	row := paymentToRows(x)
@@ -196,6 +276,46 @@ func (r refundRepo) load(ctx context.Context, id string, lock bool) (*domain.Ref
 		return nil, err
 	}
 	return refundFromRows(x), nil
+}
+
+func (r refundRepo) loadMany(ctx context.Context, ids []string) ([]*domain.Refund, error) {
+	if len(ids) == 0 {
+		return []*domain.Refund{}, nil
+	}
+	rows, err := r.t.tx.Query(ctx, "SELECT id, status, payment_id, amount, version, id FROM refunds WHERE id = ANY($1::text[])", ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]*RefundRow{}
+	for rows.Next() {
+		var x RefundRow
+		var id string
+		if err := rows.Scan(&x.ID, &x.Status, &x.PaymentID, &x.Amount, &x.Version, &id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		byID[id] = &x
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]*domain.Refund, 0, len(byID))
+	found := map[string]*domain.Refund{}
+	for _, id := range ids {
+		x := byID[id]
+		if x == nil || found[id] != nil {
+			continue
+		}
+		a := refundFromRows(*x)
+		found[id] = a
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+func (r refundRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Refund, error) {
+	return r.loadMany(ctx, specrt.OnlyKeys(ids, "text"))
 }
 
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.

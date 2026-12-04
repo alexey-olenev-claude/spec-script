@@ -284,13 +284,14 @@ func (s *Service) ReadTask(ctx context.Context, actor Actor, id string) (*Task, 
 func (s *Service) AllowedTask(ctx context.Context, actor Actor, xs ...*Task) ([][]string, error) {
 	res := make([][]string, len(xs))
 	err := s.uow.Do(ctx, func(st Store) error {
-		kaseOf := specrt.Cached(func(id string) (*Case, error) { return st.Cases().Peek(ctx, id) })
+		kaseOf := specrt.NewRelated(func(id string) (*Case, error) { return st.Cases().Peek(ctx, id) },
+			func(ids []string) ([]*Case, error) { return st.Cases().PeekMany(ctx, ids) }, func(x *Case) string { return x.ID })
 		for i, x := range xs {
 			ok := []string{}
 			// Finish: kase.status == 'Open'
 			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, TaskStatusNew) {
 				yes, err := func() (bool, error) {
-					kase, err := kaseOf(x.CaseID)
+					kase, err := kaseOf.Get(x.CaseID)
 					if err != nil {
 						return false, err
 					}

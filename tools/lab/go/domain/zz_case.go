@@ -1745,7 +1745,8 @@ func (s *Service) AllowedCase(ctx context.Context, actor Actor, xs ...*Case) ([]
 			}
 			return &specrt.CalendarYear{Holidays: c.Holidays, Workdays: c.Workdays}, nil
 		})
-		previousOf := specrt.Cached(func(id string) (*Case, error) { return st.Cases().Peek(ctx, id) })
+		previousOf := specrt.NewRelated(func(id string) (*Case, error) { return st.Cases().Peek(ctx, id) },
+			func(ids []string) ([]*Case, error) { return st.Cases().PeekMany(ctx, ids) }, func(x *Case) string { return x.ID })
 		for i, x := range xs {
 			ok := []string{}
 			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
@@ -1759,7 +1760,7 @@ func (s *Service) AllowedCase(ctx context.Context, actor Actor, xs ...*Case) ([]
 				yes, err := func() (bool, error) {
 					var previous *Case
 					if x.PreviousID != nil {
-						r, err := previousOf(*x.PreviousID)
+						r, err := previousOf.Get(*x.PreviousID)
 						if err != nil {
 							return false, err
 						}
@@ -1988,11 +1989,23 @@ func (s *Service) CasesOfUnit(ctx context.Context, actor Actor, in CasesOfUnitIn
 			return err
 		}
 		var picked []*Case
-		unitOf := specrt.Cached(func(id string) (*Unit, error) { return st.Units().Peek(ctx, id) })
+		unitOf := specrt.NewRelated(func(id string) (*Unit, error) { return st.Units().Peek(ctx, id) },
+			func(ids []string) ([]*Unit, error) { return st.Units().PeekMany(ctx, ids) }, func(x *Unit) string { return x.ID })
+		{
+			var ids []string
+			for _, x := range xs {
+				if x.UnitID != nil {
+					ids = append(ids, *x.UnitID)
+				}
+			}
+			if err := unitOf.Prime(ids); err != nil {
+				return err
+			}
+		}
 		for _, x := range xs {
 			var unit *Unit
 			if x.UnitID != nil {
-				r, err := unitOf(*x.UnitID)
+				r, err := unitOf.Get(*x.UnitID)
 				if err != nil {
 					return err
 				}

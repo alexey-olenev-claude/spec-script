@@ -175,6 +175,16 @@ func (r memCaseTypeRepo) Peek(ctx context.Context, id string) (*CaseType, error)
 	return r.Get(ctx, id)
 }
 
+func (r memCaseTypeRepo) PeekMany(ctx context.Context, ids []string) ([]*CaseType, error) {
+	out := []*CaseType{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
 func (r memCaseTypeRepo) Get(_ context.Context, id string) (*CaseType, error) {
 	x, ok := r.m[id]
 	if !ok {
@@ -229,6 +239,16 @@ type memUnitRepo struct{ m map[string]*Unit }
 
 func (r memUnitRepo) Peek(ctx context.Context, id string) (*Unit, error) { return r.Get(ctx, id) }
 
+func (r memUnitRepo) PeekMany(ctx context.Context, ids []string) ([]*Unit, error) {
+	out := []*Unit{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
 func (r memUnitRepo) Get(_ context.Context, id string) (*Unit, error) {
 	x, ok := r.m[id]
 	if !ok {
@@ -270,6 +290,16 @@ type memStaffRepo struct{ m map[string]*Staff }
 
 func (r memStaffRepo) Peek(ctx context.Context, id string) (*Staff, error) { return r.Get(ctx, id) }
 
+func (r memStaffRepo) PeekMany(ctx context.Context, ids []string) ([]*Staff, error) {
+	out := []*Staff{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
 func (r memStaffRepo) Get(_ context.Context, id string) (*Staff, error) {
 	x, ok := r.m[id]
 	if !ok {
@@ -310,6 +340,16 @@ func (t *memTx) Boards() BoardRepo { return memBoardRepo{t.d.Boards} }
 type memBoardRepo struct{ m map[string]*Board }
 
 func (r memBoardRepo) Peek(ctx context.Context, id string) (*Board, error) { return r.Get(ctx, id) }
+
+func (r memBoardRepo) PeekMany(ctx context.Context, ids []string) ([]*Board, error) {
+	out := []*Board{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
 
 func (r memBoardRepo) Get(_ context.Context, id string) (*Board, error) {
 	x, ok := r.m[id]
@@ -364,6 +404,16 @@ func (t *memTx) Reviews() ReviewRepo { return memReviewRepo{t.d.Reviews} }
 type memReviewRepo struct{ m map[string]*Review }
 
 func (r memReviewRepo) Peek(ctx context.Context, id string) (*Review, error) { return r.Get(ctx, id) }
+
+func (r memReviewRepo) PeekMany(ctx context.Context, ids []string) ([]*Review, error) {
+	out := []*Review{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
 
 func (r memReviewRepo) Get(_ context.Context, id string) (*Review, error) {
 	x, ok := r.m[id]
@@ -437,6 +487,16 @@ type memTaskRepo struct{ m map[string]*Task }
 
 func (r memTaskRepo) Peek(ctx context.Context, id string) (*Task, error) { return r.Get(ctx, id) }
 
+func (r memTaskRepo) PeekMany(ctx context.Context, ids []string) ([]*Task, error) {
+	out := []*Task{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
 func (r memTaskRepo) Get(_ context.Context, id string) (*Task, error) {
 	x, ok := r.m[id]
 	if !ok {
@@ -505,6 +565,16 @@ func (t *memTx) Cases() CaseRepo { return memCaseRepo{t.d.Cases} }
 type memCaseRepo struct{ m map[string]*Case }
 
 func (r memCaseRepo) Peek(ctx context.Context, id string) (*Case, error) { return r.Get(ctx, id) }
+
+func (r memCaseRepo) PeekMany(ctx context.Context, ids []string) ([]*Case, error) {
+	out := []*Case{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
 
 func (r memCaseRepo) Get(_ context.Context, id string) (*Case, error) {
 	x, ok := r.m[id]
@@ -598,6 +668,16 @@ func (r memWorkCalendarRepo) Peek(ctx context.Context, id string) (*WorkCalendar
 	return r.Get(ctx, id)
 }
 
+func (r memWorkCalendarRepo) PeekMany(ctx context.Context, ids []string) ([]*WorkCalendar, error) {
+	out := []*WorkCalendar{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
 func (r memWorkCalendarRepo) Get(_ context.Context, id string) (*WorkCalendar, error) {
 	x, ok := r.m[id]
 	if !ok {
@@ -638,6 +718,16 @@ func (t *memTx) Links() LinkRepo { return memLinkRepo{t.d.Links} }
 type memLinkRepo struct{ m map[string]*Link }
 
 func (r memLinkRepo) Peek(ctx context.Context, id string) (*Link, error) { return r.Get(ctx, id) }
+
+func (r memLinkRepo) PeekMany(ctx context.Context, ids []string) ([]*Link, error) {
+	out := []*Link{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
 
 func (r memLinkRepo) Get(_ context.Context, id string) (*Link, error) {
 	x, ok := r.m[id]
@@ -698,6 +788,16 @@ type memRegionRepo struct{ m map[string]*Region }
 
 func (r memRegionRepo) Peek(ctx context.Context, id string) (*Region, error) { return r.Get(ctx, id) }
 
+func (r memRegionRepo) PeekMany(ctx context.Context, ids []string) ([]*Region, error) {
+	out := []*Region{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
 func (r memRegionRepo) Get(_ context.Context, id string) (*Region, error) {
 	x, ok := r.m[id]
 	if !ok {
@@ -738,6 +838,16 @@ func (t *memTx) Periods() PeriodRepo { return memPeriodRepo{t.d.Periods} }
 type memPeriodRepo struct{ m map[string]*Period }
 
 func (r memPeriodRepo) Peek(ctx context.Context, id string) (*Period, error) { return r.Get(ctx, id) }
+
+func (r memPeriodRepo) PeekMany(ctx context.Context, ids []string) ([]*Period, error) {
+	out := []*Period{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
 
 func (r memPeriodRepo) Get(_ context.Context, id string) (*Period, error) {
 	x, ok := r.m[id]
@@ -795,6 +905,16 @@ func (r memDictCaseKindRepo) Peek(ctx context.Context, id string) (*DictCaseKind
 	return r.Get(ctx, id)
 }
 
+func (r memDictCaseKindRepo) PeekMany(ctx context.Context, ids []string) ([]*DictCaseKind, error) {
+	out := []*DictCaseKind{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
 func (r memDictCaseKindRepo) Get(_ context.Context, id string) (*DictCaseKind, error) {
 	x, ok := r.m[id]
 	if !ok {
@@ -849,6 +969,16 @@ type memDictChannelRepo struct{ m map[string]*DictChannel }
 
 func (r memDictChannelRepo) Peek(ctx context.Context, id string) (*DictChannel, error) {
 	return r.Get(ctx, id)
+}
+
+func (r memDictChannelRepo) PeekMany(ctx context.Context, ids []string) ([]*DictChannel, error) {
+	out := []*DictChannel{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
 }
 
 func (r memDictChannelRepo) Get(_ context.Context, id string) (*DictChannel, error) {

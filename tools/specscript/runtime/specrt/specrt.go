@@ -324,3 +324,52 @@ func AddDays(date string, n int64) string {
 	}
 	return t.AddDate(0, 0, int(n)).Format(time.DateOnly)
 }
+
+// Related — связанные агрегаты для представления: каждый читается один раз (кеш по id), Prime — заранее, пачкой
+// (одним запросом на таблицу вместо запроса на каждую запись).
+type Related[T any] struct {
+	seen map[string]*T
+	get  func(id string) (*T, error)
+	many func(ids []string) ([]*T, error)
+	id   func(x *T) string
+}
+
+func NewRelated[T any](get func(id string) (*T, error), many func(ids []string) ([]*T, error), id func(x *T) string) *Related[T] {
+	return &Related[T]{seen: map[string]*T{}, get: get, many: many, id: id}
+}
+
+// Get — из кеша или по одному.
+func (l *Related[T]) Get(id string) (*T, error) {
+	if x, ok := l.seen[id]; ok {
+		return x, nil
+	}
+	x, err := l.get(id)
+	if err != nil {
+		return nil, err
+	}
+	l.seen[id] = x
+	return x, nil
+}
+
+// Prime — прочитать пачкой те, которых ещё нет в кеше; отсутствующие не ошибка (Get скажет NotFound).
+func (l *Related[T]) Prime(ids []string) error {
+	var need []string
+	asked := map[string]bool{}
+	for _, id := range ids {
+		if _, ok := l.seen[id]; !ok && !asked[id] {
+			asked[id] = true
+			need = append(need, id)
+		}
+	}
+	if len(need) == 0 {
+		return nil
+	}
+	xs, err := l.many(need)
+	if err != nil {
+		return err
+	}
+	for _, x := range xs {
+		l.seen[l.id(x)] = x
+	}
+	return nil
+}

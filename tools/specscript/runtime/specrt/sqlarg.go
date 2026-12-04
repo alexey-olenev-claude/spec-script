@@ -1,6 +1,9 @@
 package specrt
 
-import "reflect"
+import (
+	"reflect"
+	"regexp"
+)
 
 // SQLArg — значение домена параметром SQL (условия представления, src/sql-filter.ts): enum и другие именованные строки —
 // string, целые — int64, указатель — значение или NULL, списки — []string, []int64, []bool.
@@ -42,4 +45,25 @@ func SQLArg(v any) any {
 		}
 	}
 	return r.Interface()
+}
+
+var (
+	numberKey = regexp.MustCompile(`^[0-9]{1,18}$`)
+	uuidKey   = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+)
+
+// OnlyKeys — id, похожие на ключ таблицы (bigint — число, uuid — UUID): остальных строк нет, а приведение их
+// к типу ключа в запросе оборвало бы транзакцию.
+func OnlyKeys(ids []string, sql string) []string {
+	re := map[string]*regexp.Regexp{"bigint": numberKey, "uuid": uuidKey}[sql]
+	if re == nil {
+		return ids
+	}
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if re.MatchString(id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }

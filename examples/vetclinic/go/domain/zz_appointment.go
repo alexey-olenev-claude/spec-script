@@ -1096,8 +1096,9 @@ func (s *Service) ReadAppointment(ctx context.Context, actor Actor, id string) (
 		if x, err = st.Appointments().Peek(ctx, id); err != nil {
 			return err
 		}
-		clinicOf := specrt.Cached(func(id string) (*Clinic, error) { return st.Clinics().Peek(ctx, id) })
-		clinic, err := clinicOf(x.ClinicID)
+		clinicOf := specrt.NewRelated(func(id string) (*Clinic, error) { return st.Clinics().Peek(ctx, id) },
+			func(ids []string) ([]*Clinic, error) { return st.Clinics().PeekMany(ctx, ids) }, func(x *Clinic) string { return x.ID })
+		clinic, err := clinicOf.Get(x.ClinicID)
 		if err != nil {
 			return err
 		}
@@ -1127,13 +1128,14 @@ func (s *Service) AllowedAppointment(ctx context.Context, actor Actor, xs ...*Ap
 	res := make([][]string, len(xs))
 	now := s.now() // время запроса
 	err := s.uow.Do(ctx, func(st Store) error {
-		clinicOf := specrt.Cached(func(id string) (*Clinic, error) { return st.Clinics().Peek(ctx, id) })
+		clinicOf := specrt.NewRelated(func(id string) (*Clinic, error) { return st.Clinics().Peek(ctx, id) },
+			func(ids []string) ([]*Clinic, error) { return st.Clinics().PeekMany(ctx, ids) }, func(x *Clinic) string { return x.ID })
 		for i, x := range xs {
 			ok := []string{}
 			// Confirm: actor.id in clinic.vetIds || actor.id in clinic.nurseIds || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds
 			if specrt.OneOf(actor.Role, RoleReceptionist) && specrt.OneOf(x.Status, AppointmentStatusRequested) {
 				yes, err := func() (bool, error) {
-					clinic, err := clinicOf(x.ClinicID)
+					clinic, err := clinicOf.Get(x.ClinicID)
 					if err != nil {
 						return false, err
 					}
@@ -1151,7 +1153,7 @@ func (s *Service) AllowedAppointment(ctx context.Context, actor Actor, xs ...*Ap
 			// Cancel: actor.role == 'Owner' || (actor.id in clinic.vetIds || actor.id in clinic.nurseIds || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds)
 			if specrt.OneOf(actor.Role, RoleOwner, RoleReceptionist) && specrt.OneOf(x.Status, AppointmentStatusRequested, AppointmentStatusConfirmed) {
 				yes, err := func() (bool, error) {
-					clinic, err := clinicOf(x.ClinicID)
+					clinic, err := clinicOf.Get(x.ClinicID)
 					if err != nil {
 						return false, err
 					}
@@ -1167,7 +1169,7 @@ func (s *Service) AllowedAppointment(ctx context.Context, actor Actor, xs ...*Ap
 			// CheckIn: actor.id in clinic.vetIds || actor.id in clinic.nurseIds || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds
 			if specrt.OneOf(actor.Role, RoleReceptionist) && specrt.OneOf(x.Status, AppointmentStatusConfirmed) {
 				yes, err := func() (bool, error) {
-					clinic, err := clinicOf(x.ClinicID)
+					clinic, err := clinicOf.Get(x.ClinicID)
 					if err != nil {
 						return false, err
 					}
@@ -1183,7 +1185,7 @@ func (s *Service) AllowedAppointment(ctx context.Context, actor Actor, xs ...*Ap
 			// Reschedule: actor.id in clinic.vetIds || actor.id in clinic.nurseIds || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds
 			if specrt.OneOf(actor.Role, RoleReceptionist) && specrt.OneOf(x.Status, AppointmentStatusRequested, AppointmentStatusConfirmed) {
 				yes, err := func() (bool, error) {
-					clinic, err := clinicOf(x.ClinicID)
+					clinic, err := clinicOf.Get(x.ClinicID)
 					if err != nil {
 						return false, err
 					}
@@ -1282,9 +1284,39 @@ func (s *Service) ClinicDay(ctx context.Context, actor Actor, in ClinicDayInput)
 			return err
 		}
 		var picked []*Appointment
-		petOf := specrt.Cached(func(id string) (*Pet, error) { return st.Pets().Peek(ctx, id) })
-		ownerOf := specrt.Cached(func(id string) (*Owner, error) { return st.Owners().Peek(ctx, id) })
-		vetOf := specrt.Cached(func(id string) (*Staff, error) { return st.Staffs().Peek(ctx, id) })
+		petOf := specrt.NewRelated(func(id string) (*Pet, error) { return st.Pets().Peek(ctx, id) },
+			func(ids []string) ([]*Pet, error) { return st.Pets().PeekMany(ctx, ids) }, func(x *Pet) string { return x.ID })
+		ownerOf := specrt.NewRelated(func(id string) (*Owner, error) { return st.Owners().Peek(ctx, id) },
+			func(ids []string) ([]*Owner, error) { return st.Owners().PeekMany(ctx, ids) }, func(x *Owner) string { return x.ID })
+		vetOf := specrt.NewRelated(func(id string) (*Staff, error) { return st.Staffs().Peek(ctx, id) },
+			func(ids []string) ([]*Staff, error) { return st.Staffs().PeekMany(ctx, ids) }, func(x *Staff) string { return x.ID })
+		{
+			var ids []string
+			for _, x := range xs {
+				ids = append(ids, x.PetID)
+			}
+			if err := petOf.Prime(ids); err != nil {
+				return err
+			}
+		}
+		{
+			var ids []string
+			for _, x := range xs {
+				ids = append(ids, x.OwnerID)
+			}
+			if err := ownerOf.Prime(ids); err != nil {
+				return err
+			}
+		}
+		{
+			var ids []string
+			for _, x := range xs {
+				ids = append(ids, x.VetID)
+			}
+			if err := vetOf.Prime(ids); err != nil {
+				return err
+			}
+		}
 		for _, x := range xs {
 			// self.clinicId == input.clinicId && date(self.startsAt) == input.day && self.status != 'Cancelled'
 			if ((x.ClinicID == in.ClinicID) && (specrt.DateOf(x.StartsAt, TimeZone) == in.Day)) && (x.Status != AppointmentStatusCancelled) {
@@ -1298,15 +1330,15 @@ func (s *Service) ClinicDay(ctx context.Context, actor Actor, in ClinicDayInput)
 			return cmp.Compare(a.ID, b.ID)
 		})
 		for _, x := range picked {
-			pet, err := petOf(x.PetID)
+			pet, err := petOf.Get(x.PetID)
 			if err != nil {
 				return err
 			}
-			owner, err := ownerOf(x.OwnerID)
+			owner, err := ownerOf.Get(x.OwnerID)
 			if err != nil {
 				return err
 			}
-			vet, err := vetOf(x.VetID)
+			vet, err := vetOf.Get(x.VetID)
 			if err != nil {
 				return err
 			}

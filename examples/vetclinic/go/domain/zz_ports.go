@@ -14,6 +14,8 @@ type BreedRepo interface {
 	Get(ctx context.Context, id string) (*Breed, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*Breed, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Breed, error)
 	Save(ctx context.Context, x *Breed) error
 	Create(ctx context.Context, x *Breed) error
 	// BreedList — кандидаты для представления BreedList: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
@@ -26,6 +28,8 @@ type PriceItemRepo interface {
 	Get(ctx context.Context, id string) (*PriceItem, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*PriceItem, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*PriceItem, error)
 	Save(ctx context.Context, x *PriceItem) error
 	Create(ctx context.Context, x *PriceItem) error
 	// PriceItemList — кандидаты для представления PriceItemList: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
@@ -38,6 +42,8 @@ type StaffRepo interface {
 	Get(ctx context.Context, id string) (*Staff, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*Staff, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Staff, error)
 	Save(ctx context.Context, x *Staff) error
 	Create(ctx context.Context, x *Staff) error
 	// StaffByPosition — кандидаты для представления StaffByPosition: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
@@ -50,6 +56,8 @@ type OwnerRepo interface {
 	Get(ctx context.Context, id string) (*Owner, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*Owner, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Owner, error)
 	Save(ctx context.Context, x *Owner) error
 	Create(ctx context.Context, x *Owner) error
 	// OwnerByPhone — кандидаты для представления OwnerByPhone: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
@@ -62,6 +70,8 @@ type PetRepo interface {
 	Get(ctx context.Context, id string) (*Pet, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*Pet, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Pet, error)
 	Save(ctx context.Context, x *Pet) error
 	Create(ctx context.Context, x *Pet) error
 	// ByOwnerID — агрегаты, у которых ownerId = id (@hasMany; только чтение).
@@ -79,6 +89,8 @@ type AppointmentRepo interface {
 	Get(ctx context.Context, id string) (*Appointment, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*Appointment, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Appointment, error)
 	Save(ctx context.Context, x *Appointment) error
 	Create(ctx context.Context, x *Appointment) error
 	// ByClinicID — агрегаты, у которых clinicId = id (@hasMany; только чтение).
@@ -104,6 +116,8 @@ type ClinicRepo interface {
 	Get(ctx context.Context, id string) (*Clinic, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*Clinic, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Clinic, error)
 	Save(ctx context.Context, x *Clinic) error
 	Create(ctx context.Context, x *Clinic) error
 	// OpenClinics — кандидаты для представления OpenClinics: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
@@ -119,6 +133,8 @@ type DictSpeciesRepo interface {
 	Get(ctx context.Context, id string) (*DictSpecies, error)
 	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
 	Peek(ctx context.Context, id string) (*DictSpecies, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*DictSpecies, error)
 	Save(ctx context.Context, x *DictSpecies) error
 	Create(ctx context.Context, x *DictSpecies) error
 	// DictSpeciesList — кандидаты для представления DictSpeciesList: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.

@@ -173,6 +173,55 @@ const memberParentRd = (root: Table, alias: string) => { const col = `${alias}.$
 // Членство (storage.tables.<Агрегат>.members): поля-списки агрегата — строки «член + роль».
 // Чтение — одним запросом, по ролям; запись — разницей: новые члены и роли добавляются, лишние роли снимаются,
 // член без ролей удаляется. Строка члена (и её id) живёт, пока у него есть хоть одна роль.
+// loadMany — агрегаты по списку id (представления, @hasMany): корень — одним запросом, каждая часть, список и членство —
+// ещё одним; порядок — как в ids. Без блокировки (как Peek).
+function loadManyGo(t: Table): string {
+  const A = t.aggregate, R = `${lowerFirst(A)}Repo`, k = keyOf(t), lists = listsOf(A), mt = memberOf(A);
+  const ids = k.sql === 'text' ? '$1::text[]' : `$1::text[]::${k.sql}[]`;   // id — из базы (запрос кандидатов): вида ключа
+  const inRoots = `(SELECT ${pkOf(t)} FROM ${t.name} WHERE ${qid(k.column)} = ANY(${ids}))`;
+  const fail = `\t\treturn nil, err\n\t}\n`;
+  let o = `func (r ${R}) loadMany(ctx context.Context, ids []string) ([]*domain.${A}, error) {\n` +
+    `\tif len(ids) == 0 {\n\t\treturn []*domain.${A}{}, nil\n\t}\n`;
+  o += `\trows, err := r.t.tx.Query(ctx, ${q(`SELECT ${[...selCols(t), ...partRefs(t).map(c => qid(c.name)), idRd(t)].join(', ')} FROM ${t.name} WHERE ${qid(k.column)} = ANY(${ids})`)}, ids)\n\tif err != nil {\n${fail}`;
+  o += `\tbyID := map[string]*${A}Row{}\n\tfor rows.Next() {\n\t\tvar x ${A}Row\n\t\tvar id string\n` +
+    `\t\tif err := rows.Scan(${[...allGo(t), ...partRefs(t).map(c => goName(c.name))].map(f => `&x.${f}`).join(', ')}, &id); err != nil {\n\t\t\trows.Close()\n\t\t\treturn nil, err\n\t\t}\n` +
+    `\t\tbyID[id] = &x\n\t}\n\trows.Close()\n\tif err := rows.Err(); err != nil {\n${fail}`;
+  for (const p of partsOf(A)) {
+    const ref = partRefs(t).find(c => c.partRef === p.name)!, R2 = goName(ref.name), pc = mapped(p);
+    o += `\t// часть ${p.name}: строка по ссылке корня\n\t{\n\t\tby := map[int64]*${A}Row{}\n\t\trefs := make([]int64, 0, len(byID))\n` +
+      `\t\tfor _, x := range byID {\n\t\t\tby[x.${R2}] = x\n\t\t\trefs = append(refs, x.${R2})\n\t\t}\n` +
+      `\t\tprows, err := r.t.tx.Query(ctx, ${q(`SELECT id, ${pc.map(c => rd(p, c)).join(', ')} FROM ${p.name} WHERE id = ANY($1::bigint[])`)}, refs)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n` +
+      `\t\tfor prows.Next() {\n\t\t\tvar pid int64\n\t\t\tvar y ${A}Row\n` +
+      `\t\t\tif err := prows.Scan(&pid, ${pc.map(c => `&y.${goName(c.name)}`).join(', ')}); err != nil {\n\t\t\t\tprows.Close()\n\t\t\t\treturn nil, err\n\t\t\t}\n` +
+      `\t\t\tif x := by[pid]; x != nil {\n${pc.map(c => `\t\t\t\tx.${goName(c.name)} = y.${goName(c.name)}\n`).join('')}\t\t\t}\n\t\t}\n` +
+      `\t\tprows.Close()\n\t\tif err := prows.Err(); err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t}\n`;
+  }
+  for (const l of lists) {
+    const v = goLocal(lowerFirst(pascal(l.field!)));
+    o += `\t${v}Rows, err := r.t.tx.Query(ctx, ${q(`SELECT ${selCols(l).join(', ')} FROM ${l.name} WHERE ${l.parentColumn} IN ${inRoots} ORDER BY ${l.parentColumn}, pos`)}, ids)\n\tif err != nil {\n${fail}` +
+      `\t${v}All, err := pgx.CollectRows(${v}Rows, func(row pgx.CollectableRow) (e ${rowType(l)}, err error) {\n` +
+      `\t\terr = row.Scan(${allGo(l).map(f => `&e.${f}`).join(', ')})\n\t\treturn\n\t})\n\tif err != nil {\n${fail}` +
+      `\t${v} := map[string][]${rowType(l)}{}\n\tfor _, e := range ${v}All {\n\t\t${v}[e.${goName(l.parentColumn!)}] = append(${v}[e.${goName(l.parentColumn!)}], e)\n\t}\n`;
+  }
+  o += `\tout := make([]*domain.${A}, 0, len(byID))\n\tfound := map[string]*domain.${A}{}\n\tfor _, id := range ids {\n` +
+    `\t\tx := byID[id]\n\t\tif x == nil || found[id] != nil {\n\t\t\tcontinue\n\t\t}\n` +
+    `\t\ta := ${lowerFirst(A)}FromRows(*x${lists.map(l => `, ${goLocal(lowerFirst(pascal(l.field!)))}[id]`).join('')})\n` +
+    `\t\tfound[id] = a\n\t\tout = append(out, a)\n\t}\n`;
+  if (mt) {
+    const m = mt.members!, rt = m.roleTable, P = mt.parentColumn!, who = qid(m.memberColumn), role = qid(m.roleColumn), rp = qid(`${mt.name}_id`);
+    const T = mt.columns[0].idOf ? rootOfAgg(mt.columns[0].idOf) : undefined;
+    const whoOut = (e: string) => (T ? fromKey(T, e) : e);
+    const fields = Object.entries(m.fields);
+    o += `\t// членство: ${fields.map(([f]) => f).join(', ')}\n\tfor _, a := range out {\n\t\t${fields.map(([f]) => `a.${pascal(f)}`).join(', ')} = ${fields.map(() => '[]string{}').join(', ')}\n\t}\n` +
+      `\tmrows, err := r.t.tx.Query(ctx, ${q(`SELECT ${fromKey(t, `m.${P}`)}, ${whoOut(`m.${who}`)}, r.${role} FROM ${mt.name} m JOIN ${rt} r ON r.${rp} = m.id WHERE m.${P} IN ${inRoots} ORDER BY m.${P}, ${m.pos ? 'r.pos, ' : ''}m.id`)}, ids)\n\tif err != nil {\n${fail}` +
+      `\tdefer mrows.Close()\n\tfor mrows.Next() {\n\t\tvar of, who, role string\n\t\tif err := mrows.Scan(&of, &who, &role); err != nil {\n\t\t\treturn nil, err\n\t\t}\n` +
+      `\t\ta := found[of]\n\t\tif a == nil {\n\t\t\tcontinue\n\t\t}\n\t\tswitch role {\n` +
+      fields.map(([f, code]) => `\t\tcase ${q(code)}:\n\t\t\ta.${pascal(f)} = append(a.${pascal(f)}, who)\n`).join('') +
+      `\t\t}\n\t}\n\tif err := mrows.Err(); err != nil {\n${fail}`;
+  }
+  return o + `\treturn out, nil\n}\n\n`;
+}
+
 function membersGo(root: Table, mt: Table): string {
   const A = root.aggregate, R = `${lowerFirst(A)}Repo`, m = mt.members!, rt = m.roleTable, P = mt.parentColumn!;
   const who = qid(m.memberColumn), role = qid(m.roleColumn), rp = qid(`${mt.name}_id`);
@@ -404,6 +453,8 @@ for (const t of roots) {
       `\t}\n`;
   }
   const mt = memberOf(A);
+  const views = Object.entries<any>(ir.aggregates[A].views ?? {});
+  const backs = [...new Set(Object.values<any>(ir.aggregates).flatMap((a: any) => Object.values<any>(a.hasMany ?? {}).filter(h => h.aggregate === A).map(h => h.field as string)))].sort();
   st += mt ? `\tout := ${lowerFirst(A)}FromRows(x${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')})\n` +
     `\tif err := r.loadMembers(ctx, id, out); err != nil {\n` +
     `\t\treturn nil, err\n` +
@@ -412,8 +463,9 @@ for (const t of roots) {
     `}\n\n`
     : `\treturn ${lowerFirst(A)}FromRows(x${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')}), nil\n}\n\n`;
   if (mt) st += membersGo(t, mt);
+  st += loadManyGo(t);
+  st += `func (r ${R}) PeekMany(ctx context.Context, ids []string) ([]*domain.${A}, error) {\n\treturn r.loadMany(ctx, specrt.OnlyKeys(ids, ${q(keyOf(t).sql)}))\n}\n\n`;
   // представления: кандидаты по @filter (src/sql-filter.ts; значения условий — q.Args, их считает Service), точный фильтр — в Service
-  const views = Object.entries<any>(ir.aggregates[A].views ?? {});
   for (const [vn, v] of views) {
     const f = sqlFilter(v.filter, A, ir, t, v, false, SQL_KEYS);
     const where = [...(t.hosted ? [`${qid(keyOf(t).column)} IS NOT NULL`] : []), ...f.where];   // гость: строки хозяина, где он есть
@@ -422,7 +474,6 @@ for (const t of roots) {
     st += `func (r ${R}) ${vn}(ctx context.Context, q domain.${vn}Query) ([]*domain.${A}, bool, error) {\n\txs, err := r.list(ctx, ${q(sql)}, q.Args...)\n\treturn xs, false, err\n}\n\n`;
   }
   // обратные связи (@hasMany): по колонке корневой таблицы или по дочерней таблице списка
-  const backs = [...new Set(Object.values<any>(ir.aggregates).flatMap((a: any) => Object.values<any>(a.hasMany ?? {}).filter(h => h.aggregate === A).map(h => h.field as string)))].sort();
   for (const f of backs) {
     const col = t.columns.find(c => c.path.length === 1 && c.path[0] === f && !c.json);
     const jk = t.jsonKeys?.keys.find(k => k.path[0] === f);   // поле ключом в наборе: значение — id домена строкой
@@ -456,16 +507,8 @@ for (const t of roots) {
       `\t\treturn nil, err\n` +
       `\t}\n` +
       `\tids, err := pgx.CollectRows(rows, pgx.RowTo[string])\n\tif err != nil {\n\t\treturn nil, err\n\t}\n` +
-      `\tout := make([]*domain.${A}, 0, len(ids))\n` +
-        `\tfor _, id := range ids {\n` +
-        `\t\tx, err := r.load(ctx, id, false)\n` +
-        `\t\tif err != nil {\n` +
-        `\t\t\treturn nil, err\n` +
-        `\t\t}\n` +
-        `\t\tout = append(out, x)\n` +
-        `\t}\n` +
-        `\treturn out, nil\n` +
-        `}\n\n`;
+      `\treturn r.loadMany(ctx, ids)\n` +
+      `}\n\n`;
   // Save
   st += `// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.\nfunc (r ${R}) Save(ctx context.Context, x *domain.${A}) error {\n`;
   st += `\trow${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;

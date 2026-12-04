@@ -122,6 +122,46 @@ func (r breedRepo) load(ctx context.Context, id string, lock bool) (*domain.Bree
 	return breedFromRows(x), nil
 }
 
+func (r breedRepo) loadMany(ctx context.Context, ids []string) ([]*domain.Breed, error) {
+	if len(ids) == 0 {
+		return []*domain.Breed{}, nil
+	}
+	rows, err := r.t.tx.Query(ctx, "SELECT code, (CASE WHEN is_active THEN 'Active' ELSE 'Inactive' END), title, sort_order, description, valid_from, valid_to, species, version, code FROM dict_breed WHERE code = ANY($1::text[])", ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]*BreedRow{}
+	for rows.Next() {
+		var x BreedRow
+		var id string
+		if err := rows.Scan(&x.Code, &x.IsActive, &x.Title, &x.SortOrder, &x.Description, &x.ValidFrom, &x.ValidTo, &x.Species, &x.Version, &id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		byID[id] = &x
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]*domain.Breed, 0, len(byID))
+	found := map[string]*domain.Breed{}
+	for _, id := range ids {
+		x := byID[id]
+		if x == nil || found[id] != nil {
+			continue
+		}
+		a := breedFromRows(*x)
+		found[id] = a
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+func (r breedRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Breed, error) {
+	return r.loadMany(ctx, specrt.OnlyKeys(ids, "text"))
+}
+
 // BreedList: все строки; условие целиком — в Service.
 func (r breedRepo) BreedList(ctx context.Context, q domain.BreedListQuery) ([]*domain.Breed, bool, error) {
 	xs, err := r.list(ctx, "SELECT code FROM dict_breed ORDER BY code", q.Args...)
@@ -137,15 +177,7 @@ func (r breedRepo) list(ctx context.Context, query string, args ...any) ([]*doma
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*domain.Breed, 0, len(ids))
-	for _, id := range ids {
-		x, err := r.load(ctx, id, false)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, x)
-	}
-	return out, nil
+	return r.loadMany(ctx, ids)
 }
 
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
@@ -203,6 +235,46 @@ func (r priceItemRepo) load(ctx context.Context, id string, lock bool) (*domain.
 	return priceItemFromRows(x), nil
 }
 
+func (r priceItemRepo) loadMany(ctx context.Context, ids []string) ([]*domain.PriceItem, error) {
+	if len(ids) == 0 {
+		return []*domain.PriceItem{}, nil
+	}
+	rows, err := r.t.tx.Query(ctx, "SELECT code, (CASE WHEN is_active THEN 'Active' ELSE 'Inactive' END), title, sort_order, description, valid_from, valid_to, price, version, code FROM dict_service WHERE code = ANY($1::text[])", ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]*PriceItemRow{}
+	for rows.Next() {
+		var x PriceItemRow
+		var id string
+		if err := rows.Scan(&x.Code, &x.IsActive, &x.Title, &x.SortOrder, &x.Description, &x.ValidFrom, &x.ValidTo, &x.Price, &x.Version, &id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		byID[id] = &x
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]*domain.PriceItem, 0, len(byID))
+	found := map[string]*domain.PriceItem{}
+	for _, id := range ids {
+		x := byID[id]
+		if x == nil || found[id] != nil {
+			continue
+		}
+		a := priceItemFromRows(*x)
+		found[id] = a
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+func (r priceItemRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.PriceItem, error) {
+	return r.loadMany(ctx, specrt.OnlyKeys(ids, "text"))
+}
+
 // PriceItemList: все строки; условие целиком — в Service.
 func (r priceItemRepo) PriceItemList(ctx context.Context, q domain.PriceItemListQuery) ([]*domain.PriceItem, bool, error) {
 	xs, err := r.list(ctx, "SELECT code FROM dict_service ORDER BY code", q.Args...)
@@ -218,15 +290,7 @@ func (r priceItemRepo) list(ctx context.Context, query string, args ...any) ([]*
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*domain.PriceItem, 0, len(ids))
-	for _, id := range ids {
-		x, err := r.load(ctx, id, false)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, x)
-	}
-	return out, nil
+	return r.loadMany(ctx, ids)
 }
 
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
@@ -284,6 +348,46 @@ func (r staffRepo) load(ctx context.Context, id string, lock bool) (*domain.Staf
 	return staffFromRows(x), nil
 }
 
+func (r staffRepo) loadMany(ctx context.Context, ids []string) ([]*domain.Staff, error) {
+	if len(ids) == 0 {
+		return []*domain.Staff{}, nil
+	}
+	rows, err := r.t.tx.Query(ctx, "SELECT employee_id, status, name, position, dismissed_on, version, employee_id FROM staff WHERE employee_id = ANY($1::text[])", ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]*StaffRow{}
+	for rows.Next() {
+		var x StaffRow
+		var id string
+		if err := rows.Scan(&x.EmployeeID, &x.Status, &x.Name, &x.Position, &x.DismissedOn, &x.Version, &id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		byID[id] = &x
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]*domain.Staff, 0, len(byID))
+	found := map[string]*domain.Staff{}
+	for _, id := range ids {
+		x := byID[id]
+		if x == nil || found[id] != nil {
+			continue
+		}
+		a := staffFromRows(*x)
+		found[id] = a
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+func (r staffRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Staff, error) {
+	return r.loadMany(ctx, specrt.OnlyKeys(ids, "text"))
+}
+
 // StaffByPosition: в SQL — всё условие; условие целиком — в Service.
 func (r staffRepo) StaffByPosition(ctx context.Context, q domain.StaffByPositionQuery) ([]*domain.Staff, bool, error) {
 	xs, err := r.list(ctx, "SELECT employee_id FROM staff WHERE status = 'Active' AND position = $1::text ORDER BY id", q.Args...)
@@ -299,15 +403,7 @@ func (r staffRepo) list(ctx context.Context, query string, args ...any) ([]*doma
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*domain.Staff, 0, len(ids))
-	for _, id := range ids {
-		x, err := r.load(ctx, id, false)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, x)
-	}
-	return out, nil
+	return r.loadMany(ctx, ids)
 }
 
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
@@ -365,6 +461,46 @@ func (r ownerRepo) load(ctx context.Context, id string, lock bool) (*domain.Owne
 	return ownerFromRows(x), nil
 }
 
+func (r ownerRepo) loadMany(ctx context.Context, ids []string) ([]*domain.Owner, error) {
+	if len(ids) == 0 {
+		return []*domain.Owner{}, nil
+	}
+	rows, err := r.t.tx.Query(ctx, "SELECT id::text, status, name, phone, email, block_reason, version, id::text FROM owner WHERE id = ANY($1::text[]::bigint[])", ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]*OwnerRow{}
+	for rows.Next() {
+		var x OwnerRow
+		var id string
+		if err := rows.Scan(&x.ID, &x.Status, &x.Name, &x.Phone, &x.Email, &x.BlockReason, &x.Version, &id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		byID[id] = &x
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]*domain.Owner, 0, len(byID))
+	found := map[string]*domain.Owner{}
+	for _, id := range ids {
+		x := byID[id]
+		if x == nil || found[id] != nil {
+			continue
+		}
+		a := ownerFromRows(*x)
+		found[id] = a
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+func (r ownerRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Owner, error) {
+	return r.loadMany(ctx, specrt.OnlyKeys(ids, "bigint"))
+}
+
 // OwnerByPhone: в SQL — всё условие; условие целиком — в Service.
 func (r ownerRepo) OwnerByPhone(ctx context.Context, q domain.OwnerByPhoneQuery) ([]*domain.Owner, bool, error) {
 	xs, err := r.list(ctx, "SELECT id::text FROM owner WHERE phone = $1::text ORDER BY id", q.Args...)
@@ -380,15 +516,7 @@ func (r ownerRepo) list(ctx context.Context, query string, args ...any) ([]*doma
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*domain.Owner, 0, len(ids))
-	for _, id := range ids {
-		x, err := r.load(ctx, id, false)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, x)
-	}
-	return out, nil
+	return r.loadMany(ctx, ids)
 }
 
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
@@ -446,6 +574,46 @@ func (r petRepo) load(ctx context.Context, id string, lock bool) (*domain.Pet, e
 	return petFromRows(x), nil
 }
 
+func (r petRepo) loadMany(ctx context.Context, ids []string) ([]*domain.Pet, error) {
+	if len(ids) == 0 {
+		return []*domain.Pet{}, nil
+	}
+	rows, err := r.t.tx.Query(ctx, "SELECT id::text, status, owner_id::text, name, species, breed_code, birth_date, sex, chip_number, extra, died_on, allergies, version, id::text FROM pet WHERE id = ANY($1::text[]::bigint[])", ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]*PetRow{}
+	for rows.Next() {
+		var x PetRow
+		var id string
+		if err := rows.Scan(&x.ID, &x.Status, &x.OwnerID, &x.Name, &x.Species, &x.BreedCode, &x.BirthDate, &x.Sex, &x.ChipNumber, &x.Extra, &x.DiedOn, &x.Allergies, &x.Version, &id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		byID[id] = &x
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]*domain.Pet, 0, len(byID))
+	found := map[string]*domain.Pet{}
+	for _, id := range ids {
+		x := byID[id]
+		if x == nil || found[id] != nil {
+			continue
+		}
+		a := petFromRows(*x)
+		found[id] = a
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+func (r petRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Pet, error) {
+	return r.loadMany(ctx, specrt.OnlyKeys(ids, "bigint"))
+}
+
 // PetsOfOwner: в SQL — всё условие; условие целиком — в Service.
 func (r petRepo) PetsOfOwner(ctx context.Context, q domain.PetsOfOwnerQuery) ([]*domain.Pet, bool, error) {
 	xs, err := r.list(ctx, "SELECT id::text FROM pet WHERE owner_id = (CASE WHEN $1::text ~ '^[0-9]{1,18}$' THEN $1::text::bigint END) ORDER BY id", q.Args...)
@@ -479,15 +647,7 @@ func (r petRepo) list(ctx context.Context, query string, args ...any) ([]*domain
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*domain.Pet, 0, len(ids))
-	for _, id := range ids {
-		x, err := r.load(ctx, id, false)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, x)
-	}
-	return out, nil
+	return r.loadMany(ctx, ids)
 }
 
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
@@ -543,6 +703,46 @@ func (r appointmentRepo) load(ctx context.Context, id string, lock bool) (*domai
 		return nil, err
 	}
 	return appointmentFromRows(x), nil
+}
+
+func (r appointmentRepo) loadMany(ctx context.Context, ids []string) ([]*domain.Appointment, error) {
+	if len(ids) == 0 {
+		return []*domain.Appointment{}, nil
+	}
+	rows, err := r.t.tx.Query(ctx, "SELECT id::text, status, number, clinic_id, pet_id::text, owner_id::text, (SELECT k.employee_id FROM staff k WHERE k.id = appointment.vet_id), starts_at, reason, checked_in_at, reminded_at, cancel_reason, version, id::text FROM appointment WHERE id = ANY($1::text[]::bigint[])", ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]*AppointmentRow{}
+	for rows.Next() {
+		var x AppointmentRow
+		var id string
+		if err := rows.Scan(&x.ID, &x.Status, &x.Number, &x.ClinicID, &x.PetID, &x.OwnerID, &x.VetID, &x.StartsAt, &x.Reason, &x.CheckedInAt, &x.RemindedAt, &x.CancelReason, &x.Version, &id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		byID[id] = &x
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]*domain.Appointment, 0, len(byID))
+	found := map[string]*domain.Appointment{}
+	for _, id := range ids {
+		x := byID[id]
+		if x == nil || found[id] != nil {
+			continue
+		}
+		a := appointmentFromRows(*x)
+		found[id] = a
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+func (r appointmentRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Appointment, error) {
+	return r.loadMany(ctx, specrt.OnlyKeys(ids, "bigint"))
 }
 
 // AppointmentsOfOwner: в SQL — всё условие; условие целиком — в Service.
@@ -602,15 +802,7 @@ func (r appointmentRepo) list(ctx context.Context, query string, args ...any) ([
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*domain.Appointment, 0, len(ids))
-	for _, id := range ids {
-		x, err := r.load(ctx, id, false)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, x)
-	}
-	return out, nil
+	return r.loadMany(ctx, ids)
 }
 
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
@@ -731,6 +923,78 @@ func (r clinicRepo) saveMembers(ctx context.Context, x *domain.Clinic) error {
 	return nil
 }
 
+func (r clinicRepo) loadMany(ctx context.Context, ids []string) ([]*domain.Clinic, error) {
+	if len(ids) == 0 {
+		return []*domain.Clinic{}, nil
+	}
+	rows, err := r.t.tx.Query(ctx, "SELECT code, status, name, address, phone, version, code FROM clinic WHERE code = ANY($1::text[])", ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]*ClinicRow{}
+	for rows.Next() {
+		var x ClinicRow
+		var id string
+		if err := rows.Scan(&x.Code, &x.Status, &x.Name, &x.Address, &x.Phone, &x.Version, &id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		byID[id] = &x
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]*domain.Clinic, 0, len(byID))
+	found := map[string]*domain.Clinic{}
+	for _, id := range ids {
+		x := byID[id]
+		if x == nil || found[id] != nil {
+			continue
+		}
+		a := clinicFromRows(*x)
+		found[id] = a
+		out = append(out, a)
+	}
+	// членство: vetIds, nurseIds, receptionistIds, managerIds
+	for _, a := range out {
+		a.VetIds, a.NurseIds, a.ReceptionistIds, a.ManagerIds = []string{}, []string{}, []string{}, []string{}
+	}
+	mrows, err := r.t.tx.Query(ctx, "SELECT m.clinic_id, (SELECT k.employee_id FROM staff k WHERE k.id = m.staff_id), r.role_code FROM clinic_staff m JOIN clinic_staff_role r ON r.clinic_staff_id = m.id WHERE m.clinic_id IN (SELECT code FROM clinic WHERE code = ANY($1::text[])) ORDER BY m.clinic_id, m.id", ids)
+	if err != nil {
+		return nil, err
+	}
+	defer mrows.Close()
+	for mrows.Next() {
+		var of, who, role string
+		if err := mrows.Scan(&of, &who, &role); err != nil {
+			return nil, err
+		}
+		a := found[of]
+		if a == nil {
+			continue
+		}
+		switch role {
+		case "Vet":
+			a.VetIds = append(a.VetIds, who)
+		case "Nurse":
+			a.NurseIds = append(a.NurseIds, who)
+		case "Receptionist":
+			a.ReceptionistIds = append(a.ReceptionistIds, who)
+		case "Manager":
+			a.ManagerIds = append(a.ManagerIds, who)
+		}
+	}
+	if err := mrows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (r clinicRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Clinic, error) {
+	return r.loadMany(ctx, specrt.OnlyKeys(ids, "text"))
+}
+
 // OpenClinics: в SQL — всё условие; условие целиком — в Service.
 func (r clinicRepo) OpenClinics(ctx context.Context, q domain.OpenClinicsQuery) ([]*domain.Clinic, bool, error) {
 	xs, err := r.list(ctx, "SELECT code FROM clinic WHERE status = 'Open' ORDER BY code", q.Args...)
@@ -752,15 +1016,7 @@ func (r clinicRepo) list(ctx context.Context, query string, args ...any) ([]*dom
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*domain.Clinic, 0, len(ids))
-	for _, id := range ids {
-		x, err := r.load(ctx, id, false)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, x)
-	}
-	return out, nil
+	return r.loadMany(ctx, ids)
 }
 
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
@@ -824,6 +1080,46 @@ func (r dictSpeciesRepo) load(ctx context.Context, id string, lock bool) (*domai
 	return dictSpeciesFromRows(x), nil
 }
 
+func (r dictSpeciesRepo) loadMany(ctx context.Context, ids []string) ([]*domain.DictSpecies, error) {
+	if len(ids) == 0 {
+		return []*domain.DictSpecies{}, nil
+	}
+	rows, err := r.t.tx.Query(ctx, "SELECT code, (CASE WHEN is_active THEN 'Active' ELSE 'Inactive' END), title, sort_order, description, valid_from, valid_to, vaccination_interval_days, version, code FROM dict_species WHERE code = ANY($1::text[])", ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]*DictSpeciesRow{}
+	for rows.Next() {
+		var x DictSpeciesRow
+		var id string
+		if err := rows.Scan(&x.Code, &x.IsActive, &x.Title, &x.SortOrder, &x.Description, &x.ValidFrom, &x.ValidTo, &x.VaccinationIntervalDays, &x.Version, &id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		byID[id] = &x
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]*domain.DictSpecies, 0, len(byID))
+	found := map[string]*domain.DictSpecies{}
+	for _, id := range ids {
+		x := byID[id]
+		if x == nil || found[id] != nil {
+			continue
+		}
+		a := dictSpeciesFromRows(*x)
+		found[id] = a
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+func (r dictSpeciesRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.DictSpecies, error) {
+	return r.loadMany(ctx, specrt.OnlyKeys(ids, "text"))
+}
+
 // DictSpeciesList: все строки; условие целиком — в Service.
 func (r dictSpeciesRepo) DictSpeciesList(ctx context.Context, q domain.DictSpeciesListQuery) ([]*domain.DictSpecies, bool, error) {
 	xs, err := r.list(ctx, "SELECT code FROM dict_species ORDER BY code", q.Args...)
@@ -839,15 +1135,7 @@ func (r dictSpeciesRepo) list(ctx context.Context, query string, args ...any) ([
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*domain.DictSpecies, 0, len(ids))
-	for _, id := range ids {
-		x, err := r.load(ctx, id, false)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, x)
-	}
-	return out, nil
+	return r.loadMany(ctx, ids)
 }
 
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.

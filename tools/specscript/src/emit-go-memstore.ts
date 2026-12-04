@@ -95,6 +95,8 @@ export function emitMemstore(): void {
     s += `func (t *memTx) ${plural(n)}() ${n}Repo { return mem${n}Repo{t.d.${plural(n)}} }\n\n`;
     s += `type mem${n}Repo struct{ m map[string]*${n} }\n\n`;
     s += `func (r mem${n}Repo) Peek(ctx context.Context, id string) (*${n}, error) { return r.Get(ctx, id) }\n\n`;
+    s += `func (r mem${n}Repo) PeekMany(ctx context.Context, ids []string) ([]*${n}, error) {\n\tout := []*${n}{}\n\tfor _, id := range ids {\n` +
+      `\t\tif x, err := r.Get(ctx, id); err == nil {\n\t\t\tout = append(out, x)\n\t\t}\n\t}\n\treturn out, nil\n}\n\n`;
     s += `func (r mem${n}Repo) Get(_ context.Context, id string) (*${n}, error) {\n\tx, ok := r.m[id]\n\tif !ok {\n\t\treturn nil, ${RT}.ErrNotFound\n\t}\n\treturn ${RT}.Clone(x), nil\n}\n\n`;
     const uq = ir.aggregates[n].unique ?? [], ub = ir.aggregates[n].uniqueBy ?? [];
     const uqCheck = uq.length || ub.length ? `\tif err := r.unique(x); err != nil {\n\t\treturn err\n\t}\n` : '';

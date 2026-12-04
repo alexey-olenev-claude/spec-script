@@ -225,7 +225,8 @@ func (s *Service) ReadPeriod(ctx context.Context, actor Actor, id string) (*Peri
 func (s *Service) AllowedPeriod(ctx context.Context, actor Actor, xs ...*Period) ([][]string, error) {
 	res := make([][]string, len(xs))
 	err := s.uow.Do(ctx, func(st Store) error {
-		previousOf := specrt.Cached(func(id string) (*Period, error) { return st.Periods().Peek(ctx, id) })
+		previousOf := specrt.NewRelated(func(id string) (*Period, error) { return st.Periods().Peek(ctx, id) },
+			func(ids []string) ([]*Period, error) { return st.Periods().PeekMany(ctx, ids) }, func(x *Period) string { return x.ID })
 		for i, x := range xs {
 			ok := []string{}
 			// RenamePeriod: !has(self.previousId) || previous.note != ''
@@ -233,7 +234,7 @@ func (s *Service) AllowedPeriod(ctx context.Context, actor Actor, xs ...*Period)
 				yes, err := func() (bool, error) {
 					var previous *Period
 					if x.PreviousID != nil {
-						r, err := previousOf(*x.PreviousID)
+						r, err := previousOf.Get(*x.PreviousID)
 						if err != nil {
 							return false, err
 						}

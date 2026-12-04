@@ -167,6 +167,16 @@ type memBreedRepo struct{ m map[string]*Breed }
 
 func (r memBreedRepo) Peek(ctx context.Context, id string) (*Breed, error) { return r.Get(ctx, id) }
 
+func (r memBreedRepo) PeekMany(ctx context.Context, ids []string) ([]*Breed, error) {
+	out := []*Breed{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
 func (r memBreedRepo) Get(_ context.Context, id string) (*Breed, error) {
 	x, ok := r.m[id]
 	if !ok {
@@ -223,6 +233,16 @@ func (r memPriceItemRepo) Peek(ctx context.Context, id string) (*PriceItem, erro
 	return r.Get(ctx, id)
 }
 
+func (r memPriceItemRepo) PeekMany(ctx context.Context, ids []string) ([]*PriceItem, error) {
+	out := []*PriceItem{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
 func (r memPriceItemRepo) Get(_ context.Context, id string) (*PriceItem, error) {
 	x, ok := r.m[id]
 	if !ok {
@@ -277,6 +297,16 @@ type memStaffRepo struct{ m map[string]*Staff }
 
 func (r memStaffRepo) Peek(ctx context.Context, id string) (*Staff, error) { return r.Get(ctx, id) }
 
+func (r memStaffRepo) PeekMany(ctx context.Context, ids []string) ([]*Staff, error) {
+	out := []*Staff{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
 func (r memStaffRepo) Get(_ context.Context, id string) (*Staff, error) {
 	x, ok := r.m[id]
 	if !ok {
@@ -330,6 +360,16 @@ func (t *memTx) Owners() OwnerRepo { return memOwnerRepo{t.d.Owners} }
 type memOwnerRepo struct{ m map[string]*Owner }
 
 func (r memOwnerRepo) Peek(ctx context.Context, id string) (*Owner, error) { return r.Get(ctx, id) }
+
+func (r memOwnerRepo) PeekMany(ctx context.Context, ids []string) ([]*Owner, error) {
+	out := []*Owner{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
 
 func (r memOwnerRepo) Get(_ context.Context, id string) (*Owner, error) {
 	x, ok := r.m[id]
@@ -402,6 +442,16 @@ func (t *memTx) Pets() PetRepo { return memPetRepo{t.d.Pets} }
 type memPetRepo struct{ m map[string]*Pet }
 
 func (r memPetRepo) Peek(ctx context.Context, id string) (*Pet, error) { return r.Get(ctx, id) }
+
+func (r memPetRepo) PeekMany(ctx context.Context, ids []string) ([]*Pet, error) {
+	out := []*Pet{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
 
 func (r memPetRepo) Get(_ context.Context, id string) (*Pet, error) {
 	x, ok := r.m[id]
@@ -490,6 +540,16 @@ type memAppointmentRepo struct{ m map[string]*Appointment }
 
 func (r memAppointmentRepo) Peek(ctx context.Context, id string) (*Appointment, error) {
 	return r.Get(ctx, id)
+}
+
+func (r memAppointmentRepo) PeekMany(ctx context.Context, ids []string) ([]*Appointment, error) {
+	out := []*Appointment{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
 }
 
 func (r memAppointmentRepo) Get(_ context.Context, id string) (*Appointment, error) {
@@ -602,6 +662,16 @@ type memClinicRepo struct{ m map[string]*Clinic }
 
 func (r memClinicRepo) Peek(ctx context.Context, id string) (*Clinic, error) { return r.Get(ctx, id) }
 
+func (r memClinicRepo) PeekMany(ctx context.Context, ids []string) ([]*Clinic, error) {
+	out := []*Clinic{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
 func (r memClinicRepo) Get(_ context.Context, id string) (*Clinic, error) {
 	x, ok := r.m[id]
 	if !ok {
@@ -661,6 +731,16 @@ type memDictSpeciesRepo struct{ m map[string]*DictSpecies }
 
 func (r memDictSpeciesRepo) Peek(ctx context.Context, id string) (*DictSpecies, error) {
 	return r.Get(ctx, id)
+}
+
+func (r memDictSpeciesRepo) PeekMany(ctx context.Context, ids []string) ([]*DictSpecies, error) {
+	out := []*DictSpecies{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
 }
 
 func (r memDictSpeciesRepo) Get(_ context.Context, id string) (*DictSpecies, error) {

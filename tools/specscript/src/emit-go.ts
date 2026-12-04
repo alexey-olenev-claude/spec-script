@@ -623,7 +623,9 @@ for (const [name, a] of aggs) {
     else {
       const L = readLoads(plan.flatMap(p => p.guards.map(g => g.expr)).join(' '), '\t\t\t');
       // now — время запроса чтения (часы сервиса), как в @filter представлений
-      const sc: Scope = { ...L.scope, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } }, ...NOW_SCOPE };
+      // календарь (@workCalendar) — если его читают правила: в той же транзакции, как у команды
+      const calA = usesCalendar(plan.flatMap(p => p.guards.map(g => g.expr)).join(' '));
+      const sc: Scope = { ...L.scope, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } }, ...NOW_SCOPE, ...(calA ? calScope(ir) : {}) };
       cg.takeNeeds();
       const allowedStart = s.length, allNeeds: string[] = [];
       if (usesNow(plan.map(p => p.guards.map(g => g.expr)))) s += `\tnow := s.now() // время запроса\n`;
@@ -637,16 +639,19 @@ for (const [name, a] of aggs) {
         const per = readLoads(p.guards.map(g => g.expr).join(' '), '\t\t\t\t').per;
         const add = `ok = append(ok, ${q(p.cmd)})`;
         s += p.guards.map(g => `\t\t\t// ${p.cmd}: ${g.expr}\n`).join('');
-        if (!per && !nested.length) s += `\t\t\tif ${[head, ...gs].join(' && ')} {\n\t\t\t\t${add}\n\t\t\t}\n`;
+        // правило с календарём может прервать вычисление (нет календаря на год) — тоже в своей функции
+        const calP = usesCalendar(p.guards.map(g => g.expr).join(' '));
+        if (!per && !nested.length && !calP) s += `\t\t\tif ${[head, ...gs].join(' && ')} {\n\t\t\t\t${add}\n\t\t\t}\n`;
         // связанного нет (NotFound) — команда тоже отказала бы: не в списке
         else s += `\t\t\tif ${head} {\n` +
-          `\t\t\t\tyes, err := func() (${nested.length ? '_ bool, err_ error' : 'bool, error'}) {\n` +
-          `${nested.length ? `\t\t\t\t\tdefer ${RT}.Recover(&err_)\n` : ''}${per.replace(/^/gm, '\t').replace(/return err\n/g, 'return false, err\n')}` +
+          `\t\t\t\tyes, err := func() (${nested.length || calP ? '_ bool, err_ error' : 'bool, error'}) {\n` +
+          `${nested.length || calP ? `\t\t\t\t\tdefer ${RT}.Recover(&err_)\n` : ''}${per.replace(/^/gm, '\t').replace(/return err\n/g, 'return false, err\n')}` +
           `\t\t\t\t\treturn ${gs.join(' && ')}, nil\n\t\t\t\t}()\n` +
-          `\t\t\t\tif err != nil && !errors.Is(err, ${RT}.ErrNotFound) {\n\t\t\t\t\treturn err\n\t\t\t\t}\n\t\t\t\tif yes {\n\t\t\t\t\t${add}\n\t\t\t\t}\n\t\t\t}\n`;
+          // нет календаря на год — команда тоже отказала бы: не в списке, а не ошибка всего ответа
+          `\t\t\t\tif err != nil && !errors.Is(err, ${RT}.ErrNotFound)${calP ? ` && !errors.Is(err, ${RT}.ErrNoWorkCalendar)` : ''} {\n\t\t\t\t\treturn err\n\t\t\t\t}\n\t\t\t\tif yes {\n\t\t\t\t\t${add}\n\t\t\t\t}\n\t\t\t}\n`;
       }
       s += `\t\t\tres[i] = ok\n\t\t}\n\t\treturn nil\n\t})\n\treturn res, err\n}\n\n`;
-      s = s.slice(0, allowedStart) + s.slice(allowedStart).replace(LOAD, loadersGo('\t\t', [...new Set(allNeeds)].sort()));
+      s = s.slice(0, allowedStart) + s.slice(allowedStart).replace(LOAD, (calA ? calendarDecl('\t\t') : '') + loadersGo('\t\t', [...new Set(allNeeds)].sort()));
     }
   }
 

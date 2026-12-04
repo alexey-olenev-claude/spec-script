@@ -116,6 +116,32 @@ op extraValid(status: CaseStatus, extra: Record<unknown>): boolean;
 op fieldsFilled(c: Case, fields: string[]): boolean;
 @error model FieldsMissing {}
 
+enum CalendarStatus { Active }
+
+/** Производственный календарь года: id — год. L-61: правило с рабочими днями — и в allowed. */
+@aggregate
+@workCalendar
+@initial(CalendarStatus.Active)
+@terminal()
+@sample(#{ id: "2026", holidays: #[], workdays: #[] })
+@ownKey("year")
+model WorkCalendar {
+  id: string;
+  @status status: CalendarStatus;
+  holidays: plainDate[];
+  workdays: plainDate[];
+}
+
+@commands(WorkCalendar)
+interface CalendarCommands {
+  @by(Actor.Clerk)
+  @factory(#{ id: "input.year" })
+  @branch(#{ set: #{ holidays: "input.holidays", workdays: "input.workdays" }, emits: #[] })
+  PublishYear(year: string, holidays: plainDate[], workdays: plainDate[]): void;
+}
+
+@error model ExtensionTooLate {}
+
 enum StaffStatus { Active }
 enum BoardStatus { Open }
 
@@ -231,6 +257,21 @@ interface CaseCommands {
     #{ as: "review", aggregate: "Task", status: TaskStatus.New, link: "caseId", set: #{ note: "'проверка'", dueOn: "endOfDay(date(now))", parentTaskId: "work.id" } }
   ] })
   Plan(): void;
+
+  // L-59: два @creates на команде — складываются по порядку
+  @by(Actor.Clerk)
+  @from(CaseStatus.Open)
+  @keepStatus
+  @creates(Task, TaskStatus.New, #{ link: "caseId", set: #{ note: "'ответвление'", dueOn: "endOfDay(date(now))" } })
+  @creates(Link, LinkStatus.Active, #{ when: "has(self.previousId)", set: #{ childCaseId: "self.id", parentCaseId: "self.previousId" } })
+  Fork(): void;
+
+  // L-61: правило с рабочими днями — продление не позже чем за рабочий день до срока
+  @by(Actor.Clerk)
+  @from(CaseStatus.Open)
+  @guard("has(self.deadlineAt) && date(now) <= addWorkDays(date(self.deadlineAt), -1)", ExtensionTooLate)
+  @branch(#{ when: "has(self.deadlineAt)", emits: #[], set: #{ deadlineAt: "endOfDay(addWorkDays(date(self.deadlineAt), 10))" } })
+  RequestExtension(): void;
 
   // L-50: параметр-enum — строка справочника; уровень вида — из справочника (его меняет приложение)
   @by(Actor.Clerk)

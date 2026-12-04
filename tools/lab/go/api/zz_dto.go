@@ -187,6 +187,25 @@ func caseView(x *domain.Case) CaseView {
 	}
 }
 
+// WorkCalendarView — ответ GET /work-calendars/{id}: поля и вычисляемые значения.
+type WorkCalendarView struct {
+	ID       string   `json:"id"`
+	Status   string   `json:"status"`
+	Holidays []string `json:"holidays"`
+	Workdays []string `json:"workdays"`
+
+	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedWorkCalendar); заполняет обработчик
+}
+
+func workCalendarView(x *domain.WorkCalendar) WorkCalendarView {
+	return WorkCalendarView{
+		ID:       x.ID,
+		Status:   string(x.Status),
+		Holidays: specrt.Map(x.Holidays, func(e string) string { return e }),
+		Workdays: specrt.Map(x.Workdays, func(e string) string { return e }),
+	}
+}
+
 // LinkView — ответ GET /links/{id}: поля и вычисляемые значения.
 type LinkView struct {
 	ID           string `json:"id"`
@@ -564,6 +583,22 @@ func (r PlanRequest) input() (in domain.PlanInput, err error) {
 	return in, nil
 }
 
+// ForkRequest — тело POST /cases/{id}/fork.
+type ForkRequest struct {
+}
+
+func (r ForkRequest) input() (in domain.ForkInput, err error) {
+	return in, nil
+}
+
+// RequestExtensionRequest — тело POST /cases/{id}/request-extension.
+type RequestExtensionRequest struct {
+}
+
+func (r RequestExtensionRequest) input() (in domain.RequestExtensionInput, err error) {
+	return in, nil
+}
+
 // SetKindRequest — тело POST /cases/{id}/set-kind.
 type SetKindRequest struct {
 	Kind *string `json:"kind"`
@@ -676,6 +711,42 @@ func (r GiveCaseRequest) input() (in domain.GiveCaseInput, err error) {
 		return in, err
 	}
 	in.OwnerID = ownerID
+	return in, nil
+}
+
+// PublishYearRequest — тело POST /work-calendars.
+type PublishYearRequest struct {
+	Year     *string   `json:"year"`
+	Holidays *[]string `json:"holidays"`
+	Workdays *[]string `json:"workdays"`
+}
+
+func (r PublishYearRequest) input() (in domain.PublishYearInput, err error) {
+	year, err := specrt.Required("year", r.Year)
+	if err != nil {
+		return in, err
+	}
+	in.Year = year
+	holidays, err := specrt.Required("holidays", r.Holidays)
+	if err != nil {
+		return in, err
+	}
+	in.Holidays = holidays
+	for _, d := range in.Holidays {
+		if err = specrt.Date("holidays", d); err != nil {
+			return in, err
+		}
+	}
+	workdays, err := specrt.Required("workdays", r.Workdays)
+	if err != nil {
+		return in, err
+	}
+	in.Workdays = workdays
+	for _, d := range in.Workdays {
+		if err = specrt.Date("workdays", d); err != nil {
+			return in, err
+		}
+	}
 	return in, nil
 }
 
@@ -890,6 +961,8 @@ func View(x any) any {
 		return taskView(v)
 	case *domain.Case:
 		return caseView(v)
+	case *domain.WorkCalendar:
+		return workCalendarView(v)
 	case *domain.Link:
 		return linkView(v)
 	case *domain.Region:

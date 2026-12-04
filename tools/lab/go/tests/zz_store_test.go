@@ -31,6 +31,8 @@ type store interface {
 	Task(id string) *domain.Task
 	PutCase(*domain.Case)
 	Case(id string) *domain.Case
+	PutWorkCalendar(*domain.WorkCalendar)
+	WorkCalendar(id string) *domain.WorkCalendar
 	PutLink(*domain.Link)
 	Link(id string) *domain.Link
 	PutRegion(*domain.Region)

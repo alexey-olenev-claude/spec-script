@@ -37,8 +37,8 @@ func TestScenario_appt_request(t *testing.T) {
 		_, err := h.svc.Request(h.ctx, domain.Actor{Role: domain.RoleOwner, ID: "1"}, in)
 		return err
 	})
-	h.journaled("Request", "ok", "1", "Owner")
 	h.ok(err)
+	h.journaled("Request", "ok", "1", "Owner")
 	h.expect(h.st.Appointment("1"), `{"status":"Requested","number":"ПР-2026-00001","petId":"1","vetId":"1001","startsAt":"2026-11-10T07:00:00Z","reason":"хромает"}`)
 	h.createdAt("/appointments/1")
 	h.view(h.st.Appointment("1"), `{"status":"Requested","number":"ПР-2026-00001","petId":"1","vetId":"1001","startsAt":"2026-11-10T07:00:00Z","reason":"хромает"}`)
@@ -74,8 +74,8 @@ func TestScenario_appt_request_other_pet(t *testing.T) {
 		_, err := h.svc.Request(h.ctx, domain.Actor{Role: domain.RoleOwner, ID: "1"}, in)
 		return err
 	})
-	h.journaled("Request", "NotYourPet", "1", "Owner")
 	h.isErr(err, domain.ErrNotYourPet)
+	h.journaled("Request", "NotYourPet", "1", "Owner")
 }
 
 // Владелец записывает только от своего имени
@@ -103,8 +103,8 @@ func TestScenario_appt_request_as_other(t *testing.T) {
 		_, err := h.svc.Request(h.ctx, domain.Actor{Role: domain.RoleOwner, ID: "2"}, in)
 		return err
 	})
-	h.journaled("Request", "NotYourRecord", "2", "Owner")
 	h.isErr(err, domain.ErrNotYourRecord)
+	h.journaled("Request", "NotYourRecord", "2", "Owner")
 }
 
 // Заблокированный владелец не записывается
@@ -132,8 +132,8 @@ func TestScenario_appt_request_blocked(t *testing.T) {
 		_, err := h.svc.Request(h.ctx, domain.Actor{Role: domain.RoleOwner, ID: "1"}, in)
 		return err
 	})
-	h.journaled("Request", "OwnerBlocked", "1", "Owner")
 	h.isErr(err, domain.ErrOwnerBlocked)
+	h.journaled("Request", "OwnerBlocked", "1", "Owner")
 }
 
 // Умершего питомца не записать
@@ -161,8 +161,8 @@ func TestScenario_appt_request_deceased(t *testing.T) {
 		_, err := h.svc.Request(h.ctx, domain.Actor{Role: domain.RoleOwner, ID: "1"}, in)
 		return err
 	})
-	h.journaled("Request", "PetDeceased", "1", "Owner")
 	h.isErr(err, domain.ErrPetDeceased)
+	h.journaled("Request", "PetDeceased", "1", "Owner")
 }
 
 // В закрытый филиал не записать
@@ -190,8 +190,8 @@ func TestScenario_appt_request_suspended(t *testing.T) {
 		_, err := h.svc.Request(h.ctx, domain.Actor{Role: domain.RoleOwner, ID: "1"}, in)
 		return err
 	})
-	h.journaled("Request", "ClinicSuspended", "1", "Owner")
 	h.isErr(err, domain.ErrClinicSuspended)
+	h.journaled("Request", "ClinicSuspended", "1", "Owner")
 }
 
 // Врач — из этого филиала
@@ -220,8 +220,8 @@ func TestScenario_appt_request_not_clinic_vet(t *testing.T) {
 		_, err := h.svc.Request(h.ctx, domain.Actor{Role: domain.RoleOwner, ID: "1"}, in)
 		return err
 	})
-	h.journaled("Request", "NotClinicVet", "1", "Owner")
 	h.isErr(err, domain.ErrNotClinicVet)
+	h.journaled("Request", "NotClinicVet", "1", "Owner")
 }
 
 // На прошедшее время не записать
@@ -250,8 +250,8 @@ func TestScenario_appt_request_past(t *testing.T) {
 		_, err := h.svc.Request(h.ctx, domain.Actor{Role: domain.RoleOwner, ID: "1"}, in)
 		return err
 	})
-	h.journaled("Request", "StartsInPast", "1", "Owner")
 	h.isErr(err, domain.ErrStartsInPast)
+	h.journaled("Request", "StartsInPast", "1", "Owner")
 }
 
 // У врача на это время уже есть запись
@@ -285,8 +285,8 @@ func TestScenario_appt_request_slot_taken(t *testing.T) {
 		_, err := h.svc.Request(h.ctx, domain.Actor{Role: domain.RoleOwner, ID: "1"}, in)
 		return err
 	})
-	h.journaled("Request", "SlotTaken", "1", "Owner")
 	h.isErr(err, domain.ErrSlotTaken)
+	h.journaled("Request", "SlotTaken", "1", "Owner")
 }
 
 // Время отменённой записи снова свободно
@@ -320,8 +320,8 @@ func TestScenario_appt_request_slot_freed(t *testing.T) {
 		_, err := h.svc.Request(h.ctx, domain.Actor{Role: domain.RoleOwner, ID: "1"}, in)
 		return err
 	})
-	h.journaled("Request", "ok", "1", "Owner")
 	h.ok(err)
+	h.journaled("Request", "ok", "1", "Owner")
 	h.expect(h.st.Appointment("2"), `{"id":"2","status":"Requested"}`)
 	h.createdAt("/appointments/2")
 	h.view(h.st.Appointment("2"), `{"id":"2","status":"Requested"}`)
@@ -354,8 +354,8 @@ func TestScenario_appt_book(t *testing.T) {
 		_, err := h.svc.Book(h.ctx, domain.Actor{Role: domain.RoleReceptionist, ID: "1003"}, in)
 		return err
 	})
-	h.journaled("Book", "ok", "1003", "Receptionist")
 	h.ok(err)
+	h.journaled("Book", "ok", "1003", "Receptionist")
 	h.expect(h.st.Appointment("1"), `{"status":"Confirmed","number":"ПР-2026-00001"}`)
 	h.createdAt("/appointments/1")
 	h.view(h.st.Appointment("1"), `{"status":"Confirmed","number":"ПР-2026-00001"}`)
@@ -389,8 +389,8 @@ func TestScenario_appt_book_other_clinic(t *testing.T) {
 		_, err := h.svc.Book(h.ctx, domain.Actor{Role: domain.RoleReceptionist, ID: "1099"}, in)
 		return err
 	})
-	h.journaled("Book", "NotClinicStaff", "1099", "Receptionist")
 	h.isErr(err, domain.ErrNotClinicStaff)
+	h.journaled("Book", "NotClinicStaff", "1099", "Receptionist")
 }
 
 // Пришли без записи — сразу «пришёл»
@@ -419,8 +419,8 @@ func TestScenario_appt_walk_in(t *testing.T) {
 		_, err := h.svc.WalkIn(h.ctx, domain.Actor{Role: domain.RoleReceptionist, ID: "1003"}, in)
 		return err
 	})
-	h.journaled("WalkIn", "ok", "1003", "Receptionist")
 	h.ok(err)
+	h.journaled("WalkIn", "ok", "1003", "Receptionist")
 	h.expect(h.st.Appointment("1"), `{"status":"CheckedIn","startsAt":"2026-11-05T09:00:00Z","checkedInAt":"2026-11-05T09:00:00Z"}`)
 	h.createdAt("/appointments/1")
 	h.view(h.st.Appointment("1"), `{"status":"CheckedIn","startsAt":"2026-11-05T09:00:00Z","checkedInAt":"2026-11-05T09:00:00Z"}`)
@@ -455,8 +455,8 @@ func TestScenario_appt_confirm(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Confirm", allowed, err, false)
-	h.journaled("Confirm", "ok", "1003", "Receptionist")
 	h.ok(err)
+	h.journaled("Confirm", "ok", "1003", "Receptionist")
 	h.expect(h.st.Appointment(appointment.ID), `{"status":"Confirmed"}`)
 	h.view(h.st.Appointment(appointment.ID), `{"status":"Confirmed"}`)
 	h.events("AppointmentConfirmed")
@@ -487,8 +487,8 @@ func TestScenario_appt_confirm_twice(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Confirm", allowed, err, true)
-	h.journaled("Confirm", "AlreadyConfirmed", "1003", "Receptionist")
 	h.isErr(err, domain.ErrAlreadyConfirmed)
+	h.journaled("Confirm", "AlreadyConfirmed", "1003", "Receptionist")
 }
 
 // Подтверждает регистратура своего филиала
@@ -515,8 +515,8 @@ func TestScenario_appt_confirm_other_clinic(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Confirm", allowed, err, false)
-	h.journaled("Confirm", "NotClinicStaff", "1099", "Receptionist")
 	h.isErr(err, domain.ErrNotClinicStaff)
+	h.journaled("Confirm", "NotClinicStaff", "1099", "Receptionist")
 }
 
 // Регистратура отмечает приход — напоминание снимается
@@ -545,8 +545,8 @@ func TestScenario_appt_check_in(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("CheckIn", allowed, err, false)
-	h.journaled("CheckIn", "ok", "1003", "Receptionist")
 	h.ok(err)
+	h.journaled("CheckIn", "ok", "1003", "Receptionist")
 	h.expect(h.st.Appointment(appointment.ID), `{"status":"CheckedIn","checkedInAt":"2026-11-10T06:55:00Z"}`)
 	h.view(h.st.Appointment(appointment.ID), `{"status":"CheckedIn","checkedInAt":"2026-11-10T06:55:00Z"}`)
 	h.events("AppointmentCheckedIn")
@@ -577,8 +577,8 @@ func TestScenario_appt_check_in_unconfirmed(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("CheckIn", allowed, err, true)
-	h.journaled("CheckIn", "NotConfirmed", "1003", "Receptionist")
 	h.isErr(err, domain.ErrNotConfirmed)
+	h.journaled("CheckIn", "NotConfirmed", "1003", "Receptionist")
 }
 
 // Приход отмечают один раз
@@ -605,8 +605,8 @@ func TestScenario_appt_check_in_twice(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("CheckIn", allowed, err, true)
-	h.journaled("CheckIn", "AlreadyCheckedIn", "1003", "Receptionist")
 	h.isErr(err, domain.ErrAlreadyCheckedIn)
+	h.journaled("CheckIn", "AlreadyCheckedIn", "1003", "Receptionist")
 }
 
 // Владелец отменяет за сутки — уведомление о записи снимается
@@ -635,8 +635,8 @@ func TestScenario_appt_cancel_owner(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Cancel", allowed, err, false)
-	h.journaled("Cancel", "ok", "1", "Owner")
 	h.ok(err)
+	h.journaled("Cancel", "ok", "1", "Owner")
 	h.expect(h.st.Appointment(appointment.ID), `{"status":"Cancelled","cancelReason":"уезжаем"}`)
 	h.view(h.st.Appointment(appointment.ID), `{"status":"Cancelled","cancelReason":"уезжаем"}`)
 	h.events("AppointmentCancelled")
@@ -669,8 +669,8 @@ func TestScenario_appt_cancel_owner_late(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Cancel", allowed, err, false)
-	h.journaled("Cancel", "CancelTooLate", "1", "Owner")
 	h.isErr(err, domain.ErrCancelTooLate)
+	h.journaled("Cancel", "CancelTooLate", "1", "Owner")
 }
 
 // Чужую запись владелец не отменяет
@@ -698,8 +698,8 @@ func TestScenario_appt_cancel_owner_other(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Cancel", allowed, err, false)
-	h.journaled("Cancel", "NotYourAppointment", "2", "Owner")
 	h.isErr(err, domain.ErrNotYourAppointment)
+	h.journaled("Cancel", "NotYourAppointment", "2", "Owner")
 }
 
 // Регистратура отменяет и в последний момент
@@ -727,8 +727,8 @@ func TestScenario_appt_cancel_reception_late(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Cancel", allowed, err, false)
-	h.journaled("Cancel", "ok", "1003", "Receptionist")
 	h.ok(err)
+	h.journaled("Cancel", "ok", "1003", "Receptionist")
 	h.expect(h.st.Appointment(appointment.ID), `{"status":"Cancelled","cancelReason":"врач заболел"}`)
 	h.view(h.st.Appointment(appointment.ID), `{"status":"Cancelled","cancelReason":"врач заболел"}`)
 	h.events("AppointmentCancelled")
@@ -759,8 +759,8 @@ func TestScenario_appt_cancel_checked_in(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Cancel", allowed, err, true)
-	h.journaled("Cancel", "AlreadyCheckedIn", "1003", "Receptionist")
 	h.isErr(err, domain.ErrAlreadyCheckedIn)
+	h.journaled("Cancel", "AlreadyCheckedIn", "1003", "Receptionist")
 }
 
 // Закрытая запись не меняется
@@ -785,8 +785,8 @@ func TestScenario_appt_cancel_closed(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Cancel", allowed, err, true)
-	h.journaled("Cancel", "AppointmentClosed", "1", "Owner")
 	h.isErr(err, domain.ErrAppointmentClosed)
+	h.journaled("Cancel", "AppointmentClosed", "1", "Owner")
 }
 
 // Перенос к другому врачу — напоминание придёт заново
@@ -815,8 +815,8 @@ func TestScenario_appt_reschedule(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Reschedule", allowed, err, false)
-	h.journaled("Reschedule", "ok", "1003", "Receptionist")
 	h.ok(err)
+	h.journaled("Reschedule", "ok", "1003", "Receptionist")
 	h.expect(h.st.Appointment(appointment.ID), `{"status":"Confirmed","vetId":"1002","startsAt":"2026-11-12T12:00:00Z","remindedAt":null}`)
 	h.view(h.st.Appointment(appointment.ID), `{"status":"Confirmed","vetId":"1002","startsAt":"2026-11-12T12:00:00Z","remindedAt":null}`)
 	h.events()
@@ -847,8 +847,8 @@ func TestScenario_appt_reschedule_other_vet(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Reschedule", allowed, err, false)
-	h.journaled("Reschedule", "NotClinicVet", "1003", "Receptionist")
 	h.isErr(err, domain.ErrNotClinicVet)
+	h.journaled("Reschedule", "NotClinicVet", "1003", "Receptionist")
 }
 
 // Напоминание — за сутки до начала
@@ -868,8 +868,8 @@ func TestScenario_appt_remind(t *testing.T) {
 	testIDs.Start(map[string]int64{"Appointment": 1})
 	var in domain.RemindInput
 	_, err := h.svc.Remind(h.ctx, domain.ActorSystem, appointment.ID, in)
-	h.journaled("Remind", "ok", "", "System")
 	h.ok(err)
+	h.journaled("Remind", "ok", "", "System")
 	h.expect(h.st.Appointment(appointment.ID), `{"remindedAt":"2026-11-09T08:00:00Z"}`)
 	h.view(h.st.Appointment(appointment.ID), `{"remindedAt":"2026-11-09T08:00:00Z"}`)
 	h.events("AppointmentReminder")
@@ -890,8 +890,8 @@ func TestScenario_appt_remind_early(t *testing.T) {
 	testIDs.Start(map[string]int64{"Appointment": 1})
 	var in domain.RemindInput
 	_, err := h.svc.Remind(h.ctx, domain.ActorSystem, appointment.ID, in)
-	h.journaled("Remind", "TooEarlyToRemind", "", "System")
 	h.isErr(err, domain.ErrTooEarlyToRemind)
+	h.journaled("Remind", "TooEarlyToRemind", "", "System")
 }
 
 // Напоминают один раз
@@ -909,8 +909,8 @@ func TestScenario_appt_remind_twice(t *testing.T) {
 	testIDs.Start(map[string]int64{"Appointment": 1})
 	var in domain.RemindInput
 	_, err := h.svc.Remind(h.ctx, domain.ActorSystem, appointment.ID, in)
-	h.journaled("Remind", "AlreadyReminded", "", "System")
 	h.isErr(err, domain.ErrAlreadyReminded)
+	h.journaled("Remind", "AlreadyReminded", "", "System")
 }
 
 // Неподтверждённой заявке не напоминают
@@ -927,8 +927,8 @@ func TestScenario_appt_remind_requested(t *testing.T) {
 	testIDs.Start(map[string]int64{"Appointment": 1})
 	var in domain.RemindInput
 	_, err := h.svc.Remind(h.ctx, domain.ActorSystem, appointment.ID, in)
-	h.journaled("Remind", "NotConfirmed", "", "System")
 	h.isErr(err, domain.ErrNotConfirmed)
+	h.journaled("Remind", "NotConfirmed", "", "System")
 }
 
 // Не пришёл за 30 минут — неявка
@@ -945,8 +945,8 @@ func TestScenario_appt_no_show(t *testing.T) {
 	testIDs.Start(map[string]int64{"Appointment": 1})
 	var in domain.MarkNoShowInput
 	_, err := h.svc.MarkNoShow(h.ctx, domain.ActorSystem, appointment.ID, in)
-	h.journaled("MarkNoShow", "ok", "", "System")
 	h.ok(err)
+	h.journaled("MarkNoShow", "ok", "", "System")
 	h.expect(h.st.Appointment(appointment.ID), `{"status":"NoShow"}`)
 	h.view(h.st.Appointment(appointment.ID), `{"status":"NoShow"}`)
 	h.events("AppointmentMissed")
@@ -967,8 +967,8 @@ func TestScenario_appt_no_show_early(t *testing.T) {
 	testIDs.Start(map[string]int64{"Appointment": 1})
 	var in domain.MarkNoShowInput
 	_, err := h.svc.MarkNoShow(h.ctx, domain.ActorSystem, appointment.ID, in)
-	h.journaled("MarkNoShow", "TooEarlyForNoShow", "", "System")
 	h.isErr(err, domain.ErrTooEarlyForNoShow)
+	h.journaled("MarkNoShow", "TooEarlyForNoShow", "", "System")
 }
 
 // Пришедшего неявкой не отметить
@@ -985,8 +985,8 @@ func TestScenario_appt_no_show_checked_in(t *testing.T) {
 	testIDs.Start(map[string]int64{"Appointment": 1})
 	var in domain.MarkNoShowInput
 	_, err := h.svc.MarkNoShow(h.ctx, domain.ActorSystem, appointment.ID, in)
-	h.journaled("MarkNoShow", "AlreadyCheckedIn", "", "System")
 	h.isErr(err, domain.ErrAlreadyCheckedIn)
+	h.journaled("MarkNoShow", "AlreadyCheckedIn", "", "System")
 }
 
 // Кому пора напомнить
@@ -1076,8 +1076,8 @@ func TestScenario_appt_pet_died(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("MarkDeceased", allowed, err, false)
-	h.journaled("MarkDeceased", "ok", "", "Vet")
 	h.ok(err)
+	h.journaled("MarkDeceased", "ok", "", "Vet")
 	h.expect(h.st.Pet("1"), `{"id":"1","status":"Deceased"}`)
 	h.view(h.st.Pet("1"), `{"id":"1","status":"Deceased"}`)
 	h.expect(h.st.Appointment("1"), `{"id":"1","status":"Cancelled","cancelReason":"питомец умер"}`)
@@ -1173,8 +1173,8 @@ func TestScenario_appt_suspend_with_future(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Suspend", allowed, err, false)
-	h.journaled("Suspend", "HasFutureAppointments", "", "Manager")
 	h.isErr(err, domain.ErrHasFutureAppointments)
+	h.journaled("Suspend", "HasFutureAppointments", "", "Manager")
 }
 
 // Прошедшие записи закрыть филиал не мешают
@@ -1200,8 +1200,8 @@ func TestScenario_appt_suspend_past_only(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Suspend", allowed, err, false)
-	h.journaled("Suspend", "ok", "", "Manager")
 	h.ok(err)
+	h.journaled("Suspend", "ok", "", "Manager")
 	h.expect(h.st.Clinic(clinic.ID), `{"status":"Suspended"}`)
 	h.view(h.st.Clinic(clinic.ID), `{"status":"Suspended"}`)
 	h.events()
@@ -1232,8 +1232,8 @@ func TestScenario_appt_reschedule_request(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Reschedule", allowed, err, false)
-	h.journaled("Reschedule", "ok", "1003", "Receptionist")
 	h.ok(err)
+	h.journaled("Reschedule", "ok", "1003", "Receptionist")
 	h.expect(h.st.Appointment(appointment.ID), `{"status":"Requested","startsAt":"2026-11-12T12:00:00Z"}`)
 	h.view(h.st.Appointment(appointment.ID), `{"status":"Requested","startsAt":"2026-11-12T12:00:00Z"}`)
 	h.events()
@@ -1263,8 +1263,8 @@ func TestScenario_appt_confirm_checked_in(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Confirm", allowed, err, true)
-	h.journaled("Confirm", "AlreadyCheckedIn", "1003", "Receptionist")
 	h.isErr(err, domain.ErrAlreadyCheckedIn)
+	h.journaled("Confirm", "AlreadyCheckedIn", "1003", "Receptionist")
 }
 
 // После прихода не переносят
@@ -1292,8 +1292,8 @@ func TestScenario_appt_reschedule_checked_in(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Reschedule", allowed, err, true)
-	h.journaled("Reschedule", "AlreadyCheckedIn", "1003", "Receptionist")
 	h.isErr(err, domain.ErrAlreadyCheckedIn)
+	h.journaled("Reschedule", "AlreadyCheckedIn", "1003", "Receptionist")
 }
 
 // Запись, по которой питомец уже пришёл, при его смерти не отменяется
@@ -1319,8 +1319,8 @@ func TestScenario_appt_pet_died_in_visit(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("MarkDeceased", allowed, err, false)
-	h.journaled("MarkDeceased", "ok", "", "Vet")
 	h.ok(err)
+	h.journaled("MarkDeceased", "ok", "", "Vet")
 	h.expect(h.st.Pet("1"), `{"id":"1","status":"Deceased"}`)
 	h.view(h.st.Pet("1"), `{"id":"1","status":"Deceased"}`)
 	h.expect(h.st.Appointment("1"), `{"id":"1","status":"CheckedIn"}`)
@@ -1413,8 +1413,8 @@ func TestScenario_appt_cancel_deceased_checked_in(t *testing.T) {
 	testIDs.Start(map[string]int64{"Appointment": 1})
 	var in domain.CancelForDeceasedInput
 	_, err := h.svc.CancelForDeceased(h.ctx, domain.ActorSystem, appointment.ID, in)
-	h.journaled("CancelForDeceased", "AlreadyCheckedIn", "", "System")
 	h.isErr(err, domain.ErrAlreadyCheckedIn)
+	h.journaled("CancelForDeceased", "AlreadyCheckedIn", "", "System")
 }
 
 // ---------- spec/clinic.scenarios.yaml ----------
@@ -1438,8 +1438,8 @@ func TestScenario_dict_species_interval(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("UpdateDictSpecies", allowed, err, false)
-	h.journaled("UpdateDictSpecies", "ok", "", "Admin")
 	h.ok(err)
+	h.journaled("UpdateDictSpecies", "ok", "", "Admin")
 	h.expect(h.st.DictSpecies("Cat"), `{"id":"Cat","vaccinationIntervalDays":300}`)
 	h.view(h.st.DictSpecies("Cat"), `{"id":"Cat","vaccinationIntervalDays":300}`)
 	h.events()
@@ -1480,8 +1480,8 @@ func TestScenario_dict_breed_create(t *testing.T) {
 		_, err := h.svc.CreateBreed(h.ctx, domain.ActorAdmin, in)
 		return err
 	})
-	h.journaled("CreateBreed", "ok", "", "Admin")
 	h.ok(err)
+	h.journaled("CreateBreed", "ok", "", "Admin")
 	h.expect(h.st.Breed("maine_coon"), `{"id":"maine_coon","status":"Active","title":"Мейн-кун","species":"Cat"}`)
 	h.createdAt("/breeds/maine_coon")
 	h.view(h.st.Breed("maine_coon"), `{"id":"maine_coon","status":"Active","title":"Мейн-кун","species":"Cat"}`)
@@ -1501,8 +1501,8 @@ func TestScenario_dict_breed_code(t *testing.T) {
 		_, err := h.svc.CreateBreed(h.ctx, domain.ActorAdmin, in)
 		return err
 	})
-	h.journaled("CreateBreed", "DictionaryCodeInvalid", "", "Admin")
 	h.isErr(err, domain.ErrDictionaryCodeInvalid)
+	h.journaled("CreateBreed", "DictionaryCodeInvalid", "", "Admin")
 }
 
 // Услуга прейскуранта — с ценой в копейках
@@ -1518,8 +1518,8 @@ func TestScenario_dict_service_price(t *testing.T) {
 		_, err := h.svc.CreatePriceItem(h.ctx, domain.ActorAdmin, in)
 		return err
 	})
-	h.journaled("CreatePriceItem", "ok", "", "Admin")
 	h.ok(err)
+	h.journaled("CreatePriceItem", "ok", "", "Admin")
 	h.expect(h.st.PriceItem("exam"), `{"id":"exam","title":"Осмотр","price":150000}`)
 	h.createdAt("/price-items/exam")
 	h.view(h.st.PriceItem("exam"), `{"id":"exam","title":"Осмотр","price":150000}`)
@@ -1539,8 +1539,8 @@ func TestScenario_staff_hire(t *testing.T) {
 		_, err := h.svc.Hire(h.ctx, domain.ActorAdmin, in)
 		return err
 	})
-	h.journaled("Hire", "ok", "", "Admin")
 	h.ok(err)
+	h.journaled("Hire", "ok", "", "Admin")
 	h.expect(h.st.Staff("2001"), `{"id":"2001","status":"Active","name":"Сидоров Пётр","position":"Vet"}`)
 	h.createdAt("/staffs/2001")
 	h.view(h.st.Staff("2001"), `{"id":"2001","status":"Active","name":"Сидоров Пётр","position":"Vet"}`)
@@ -1561,8 +1561,8 @@ func TestScenario_staff_hire_id(t *testing.T) {
 		_, err := h.svc.Hire(h.ctx, domain.ActorAdmin, in)
 		return err
 	})
-	h.journaled("Hire", "EmployeeIdInvalid", "", "Admin")
 	h.isErr(err, domain.ErrEmployeeIdInvalid)
+	h.journaled("Hire", "EmployeeIdInvalid", "", "Admin")
 }
 
 // Табельный номер занят
@@ -1603,8 +1603,8 @@ func TestScenario_staff_position(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("ChangePosition", allowed, err, false)
-	h.journaled("ChangePosition", "ok", "", "Admin")
 	h.ok(err)
+	h.journaled("ChangePosition", "ok", "", "Admin")
 	h.expect(h.st.Staff("1001"), `{"id":"1001","status":"Active","position":"Vet"}`)
 	h.view(h.st.Staff("1001"), `{"id":"1001","status":"Active","position":"Vet"}`)
 	h.events()
@@ -1628,8 +1628,8 @@ func TestScenario_staff_dismiss(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Dismiss", allowed, err, false)
-	h.journaled("Dismiss", "ok", "", "Admin")
 	h.ok(err)
+	h.journaled("Dismiss", "ok", "", "Admin")
 	h.expect(h.st.Staff("1001"), `{"id":"1001","status":"Dismissed","dismissedOn":"2026-11-05"}`)
 	h.view(h.st.Staff("1001"), `{"id":"1001","status":"Dismissed","dismissedOn":"2026-11-05"}`)
 	h.events("StaffDismissed")
@@ -1654,8 +1654,8 @@ func TestScenario_staff_dismissed_position(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("ChangePosition", allowed, err, true)
-	h.journaled("ChangePosition", "StaffIsDismissed", "", "Admin")
 	h.isErr(err, domain.ErrStaffIsDismissed)
+	h.journaled("ChangePosition", "StaffIsDismissed", "", "Admin")
 }
 
 // Уволенного не уволить снова
@@ -1676,8 +1676,8 @@ func TestScenario_staff_dismissed_again(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Dismiss", allowed, err, true)
-	h.journaled("Dismiss", "StaffIsDismissed", "", "Admin")
 	h.isErr(err, domain.ErrStaffIsDismissed)
+	h.journaled("Dismiss", "StaffIsDismissed", "", "Admin")
 }
 
 // Действующие врачи — по алфавиту
@@ -1720,8 +1720,8 @@ func TestScenario_clinic_open(t *testing.T) {
 		_, err := h.svc.OpenClinic(h.ctx, domain.ActorAdmin, in)
 		return err
 	})
-	h.journaled("OpenClinic", "ok", "", "Admin")
 	h.ok(err)
+	h.journaled("OpenClinic", "ok", "", "Admin")
 	h.expect(h.st.Clinic("spb_nevsky"), `{"id":"spb_nevsky","status":"Open","name":"Невский","vetIds":[],"managerIds":[]}`)
 	h.createdAt("/clinics/spb_nevsky")
 	h.view(h.st.Clinic("spb_nevsky"), `{"id":"spb_nevsky","status":"Open","name":"Невский","vetIds":[],"managerIds":[]}`)
@@ -1742,8 +1742,8 @@ func TestScenario_clinic_open_phone(t *testing.T) {
 		_, err := h.svc.OpenClinic(h.ctx, domain.ActorAdmin, in)
 		return err
 	})
-	h.journaled("OpenClinic", "PhoneInvalid", "", "Admin")
 	h.isErr(err, domain.ErrPhoneInvalid)
+	h.journaled("OpenClinic", "PhoneInvalid", "", "Admin")
 }
 
 // Управляющий меняет сведения филиала
@@ -1764,8 +1764,8 @@ func TestScenario_clinic_update(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("UpdateInfo", allowed, err, false)
-	h.journaled("UpdateInfo", "ok", "", "Manager")
 	h.ok(err)
+	h.journaled("UpdateInfo", "ok", "", "Manager")
 	h.expect(h.st.Clinic(clinic.ID), `{"status":"Open","name":"Центральный-2","phone":"+74950000003"}`)
 	h.view(h.st.Clinic(clinic.ID), `{"status":"Open","name":"Центральный-2","phone":"+74950000003"}`)
 	h.events()
@@ -1793,8 +1793,8 @@ func TestScenario_clinic_assign_vet(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("AssignStaff", allowed, err, false)
-	h.journaled("AssignStaff", "ok", "", "Manager")
 	h.ok(err)
+	h.journaled("AssignStaff", "ok", "", "Manager")
 	h.expect(h.st.Clinic(clinic.ID), `{"vetIds":["1001"],"nurseIds":[]}`)
 	h.view(h.st.Clinic(clinic.ID), `{"vetIds":["1001"],"nurseIds":[]}`)
 	h.events()
@@ -1822,8 +1822,8 @@ func TestScenario_clinic_assign_manager(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("AssignStaff", allowed, err, false)
-	h.journaled("AssignStaff", "ok", "", "Admin")
 	h.ok(err)
+	h.journaled("AssignStaff", "ok", "", "Admin")
 	h.expect(h.st.Clinic(clinic.ID), `{"status":"Suspended","managerIds":["1009"],"vetIds":[]}`)
 	h.view(h.st.Clinic(clinic.ID), `{"status":"Suspended","managerIds":["1009"],"vetIds":[]}`)
 	h.events()
@@ -1851,8 +1851,8 @@ func TestScenario_clinic_assign_dismissed(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("AssignStaff", allowed, err, false)
-	h.journaled("AssignStaff", "StaffNotActive", "", "Manager")
 	h.isErr(err, domain.ErrStaffNotActive)
+	h.journaled("AssignStaff", "StaffNotActive", "", "Manager")
 }
 
 // Сотрудник уже в персонале
@@ -1877,8 +1877,8 @@ func TestScenario_clinic_assign_twice(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("AssignStaff", allowed, err, false)
-	h.journaled("AssignStaff", "AlreadyOnStaff", "", "Manager")
 	h.isErr(err, domain.ErrAlreadyOnStaff)
+	h.journaled("AssignStaff", "AlreadyOnStaff", "", "Manager")
 }
 
 // Нет такого сотрудника
@@ -1922,8 +1922,8 @@ func TestScenario_clinic_unassign(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("UnassignStaff", allowed, err, false)
-	h.journaled("UnassignStaff", "ok", "", "Manager")
 	h.ok(err)
+	h.journaled("UnassignStaff", "ok", "", "Manager")
 	h.expect(h.st.Clinic(clinic.ID), `{"vetIds":["1002"]}`)
 	h.view(h.st.Clinic(clinic.ID), `{"vetIds":["1002"]}`)
 	h.events()
@@ -1948,8 +1948,8 @@ func TestScenario_clinic_unassign_absent(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("UnassignStaff", allowed, err, false)
-	h.journaled("UnassignStaff", "NotOnStaff", "", "Manager")
 	h.isErr(err, domain.ErrNotOnStaff)
+	h.journaled("UnassignStaff", "NotOnStaff", "", "Manager")
 }
 
 // Временно закрыть филиал
@@ -1969,8 +1969,8 @@ func TestScenario_clinic_suspend(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Suspend", allowed, err, false)
-	h.journaled("Suspend", "ok", "", "Manager")
 	h.ok(err)
+	h.journaled("Suspend", "ok", "", "Manager")
 	h.expect(h.st.Clinic(clinic.ID), `{"status":"Suspended"}`)
 	h.view(h.st.Clinic(clinic.ID), `{"status":"Suspended"}`)
 	h.events()
@@ -1993,8 +1993,8 @@ func TestScenario_clinic_suspend_twice(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Suspend", allowed, err, true)
-	h.journaled("Suspend", "ClinicSuspended", "", "Manager")
 	h.isErr(err, domain.ErrClinicSuspended)
+	h.journaled("Suspend", "ClinicSuspended", "", "Manager")
 }
 
 // Открыть снова
@@ -2014,8 +2014,8 @@ func TestScenario_clinic_resume(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Resume", allowed, err, false)
-	h.journaled("Resume", "ok", "", "Manager")
 	h.ok(err)
+	h.journaled("Resume", "ok", "", "Manager")
 	h.expect(h.st.Clinic(clinic.ID), `{"status":"Open"}`)
 	h.view(h.st.Clinic(clinic.ID), `{"status":"Open"}`)
 	h.events()
@@ -2038,8 +2038,8 @@ func TestScenario_clinic_resume_open(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Resume", allowed, err, true)
-	h.journaled("Resume", "ClinicNotSuspended", "", "Manager")
 	h.isErr(err, domain.ErrClinicNotSuspended)
+	h.journaled("Resume", "ClinicNotSuspended", "", "Manager")
 }
 
 // Регистратура персонал не меняет
@@ -2127,8 +2127,8 @@ func TestScenario_owner_register(t *testing.T) {
 		_, err := h.svc.Register(h.ctx, domain.Actor{Role: domain.RoleReceptionist, ID: "1003"}, in)
 		return err
 	})
-	h.journaled("Register", "ok", "1003", "Receptionist")
 	h.ok(err)
+	h.journaled("Register", "ok", "1003", "Receptionist")
 	h.expect(h.st.Owner("1"), `{"status":"Active","name":"Петров Иван","phone":"+79160000001","email":"petrov@example.com"}`)
 	h.createdAt("/owners/1")
 	h.view(h.st.Owner("1"), `{"status":"Active","name":"Петров Иван","phone":"+79160000001","email":"petrov@example.com"}`)
@@ -2147,8 +2147,8 @@ func TestScenario_owner_register_no_email(t *testing.T) {
 	var in domain.RegisterInput
 	h.patch(&in, `{"name":"Петров Иван","phone":"+79160000001"}`)
 	_, err := h.svc.Register(h.ctx, domain.ActorSystem, in)
-	h.journaled("Register", "ok", "", "System")
 	h.ok(err)
+	h.journaled("Register", "ok", "", "System")
 	h.expect(h.st.Owner("1"), `{"status":"Active","phone":"+79160000001","email":null}`)
 	h.view(h.st.Owner("1"), `{"status":"Active","phone":"+79160000001","email":null}`)
 	h.events("OwnerRegistered")
@@ -2171,8 +2171,8 @@ func TestScenario_owner_register_phone_taken(t *testing.T) {
 		_, err := h.svc.Register(h.ctx, domain.ActorReceptionist, in)
 		return err
 	})
-	h.journaled("Register", "PhoneTaken", "", "Receptionist")
 	h.isErr(err, domain.ErrPhoneTaken)
+	h.journaled("Register", "PhoneTaken", "", "Receptionist")
 }
 
 // Email — с @ и доменом
@@ -2189,8 +2189,8 @@ func TestScenario_owner_register_email(t *testing.T) {
 		_, err := h.svc.Register(h.ctx, domain.ActorReceptionist, in)
 		return err
 	})
-	h.journaled("Register", "EmailInvalid", "", "Receptionist")
 	h.isErr(err, domain.ErrEmailInvalid)
+	h.journaled("Register", "EmailInvalid", "", "Receptionist")
 }
 
 // Владелец меняет свои контакты
@@ -2214,8 +2214,8 @@ func TestScenario_owner_contacts_self(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("UpdateContacts", allowed, err, false)
-	h.journaled("UpdateContacts", "ok", "1", "Owner")
 	h.ok(err)
+	h.journaled("UpdateContacts", "ok", "1", "Owner")
 	h.expect(h.st.Owner("1"), `{"id":"1","name":"Петров Иван Сергеевич","phone":"+79160000009","email":null}`)
 	h.view(h.st.Owner("1"), `{"id":"1","name":"Петров Иван Сергеевич","phone":"+79160000009","email":null}`)
 	h.events()
@@ -2242,8 +2242,8 @@ func TestScenario_owner_contacts_other(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("UpdateContacts", allowed, err, false)
-	h.journaled("UpdateContacts", "NotYourRecord", "2", "Owner")
 	h.isErr(err, domain.ErrNotYourRecord)
+	h.journaled("UpdateContacts", "NotYourRecord", "2", "Owner")
 }
 
 // Управляющий блокирует владельца
@@ -2264,8 +2264,8 @@ func TestScenario_owner_block(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Block", allowed, err, false)
-	h.journaled("Block", "ok", "", "Manager")
 	h.ok(err)
+	h.journaled("Block", "ok", "", "Manager")
 	h.expect(h.st.Owner(owner.ID), `{"status":"Blocked","blockReason":"долг за приём"}`)
 	h.view(h.st.Owner(owner.ID), `{"status":"Blocked","blockReason":"долг за приём"}`)
 	h.events()
@@ -2289,8 +2289,8 @@ func TestScenario_owner_block_twice(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Block", allowed, err, true)
-	h.journaled("Block", "OwnerBlocked", "", "Manager")
 	h.isErr(err, domain.ErrOwnerBlocked)
+	h.journaled("Block", "OwnerBlocked", "", "Manager")
 }
 
 // Разблокировать — причина снимается
@@ -2310,8 +2310,8 @@ func TestScenario_owner_unblock(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Unblock", allowed, err, false)
-	h.journaled("Unblock", "ok", "", "Manager")
 	h.ok(err)
+	h.journaled("Unblock", "ok", "", "Manager")
 	h.expect(h.st.Owner(owner.ID), `{"status":"Active","blockReason":null}`)
 	h.view(h.st.Owner(owner.ID), `{"status":"Active","blockReason":null}`)
 	h.events()
@@ -2334,8 +2334,8 @@ func TestScenario_owner_unblock_active(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Unblock", allowed, err, true)
-	h.journaled("Unblock", "OwnerNotBlocked", "", "Manager")
 	h.isErr(err, domain.ErrOwnerNotBlocked)
+	h.journaled("Unblock", "OwnerNotBlocked", "", "Manager")
 }
 
 // Регистратура находит владельца по телефону
@@ -2382,8 +2382,8 @@ func TestScenario_pet_add(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("AddPet", allowed, err, false)
-	h.journaled("AddPet", "ok", "1", "Owner")
 	h.ok(err)
+	h.journaled("AddPet", "ok", "1", "Owner")
 	h.expect(h.st.Owner("1"), `{"id":"1","status":"Active"}`)
 	h.view(h.st.Owner("1"), `{"id":"1","status":"Active"}`)
 	h.expect(h.st.Pet("1"), `{"status":"Alive","ownerId":"1","name":"Рекс","species":"Dog","breedCode":"labrador","birthDate":"2024-03-01","allergies":[]}`)
@@ -2415,8 +2415,8 @@ func TestScenario_pet_add_breed_species(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("AddPet", allowed, err, false)
-	h.journaled("AddPet", "BreedOfOtherSpecies", "", "Receptionist")
 	h.isErr(err, domain.ErrBreedOfOtherSpecies)
+	h.journaled("AddPet", "BreedOfOtherSpecies", "", "Receptionist")
 }
 
 // Заблокированный владелец питомцев не заводит
@@ -2438,8 +2438,8 @@ func TestScenario_pet_add_blocked(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("AddPet", allowed, err, true)
-	h.journaled("AddPet", "OwnerBlocked", "", "Receptionist")
 	h.isErr(err, domain.ErrOwnerBlocked)
+	h.journaled("AddPet", "OwnerBlocked", "", "Receptionist")
 }
 
 // Владелец не заводит питомца другому
@@ -2463,8 +2463,8 @@ func TestScenario_pet_add_other(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("AddPet", allowed, err, false)
-	h.journaled("AddPet", "NotYourRecord", "2", "Owner")
 	h.isErr(err, domain.ErrNotYourRecord)
+	h.journaled("AddPet", "NotYourRecord", "2", "Owner")
 }
 
 // Владелец уточняет сведения о питомце
@@ -2488,8 +2488,8 @@ func TestScenario_pet_update(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("UpdatePet", allowed, err, false)
-	h.journaled("UpdatePet", "ok", "1", "Owner")
 	h.ok(err)
+	h.journaled("UpdatePet", "ok", "1", "Owner")
 	h.expect(h.st.Pet("1"), `{"id":"1","birthDate":"2024-02-20","color":"палевый","specialMarks":"белое пятно на груди"}`)
 	h.view(h.st.Pet("1"), `{"id":"1","birthDate":"2024-02-20","color":"палевый","specialMarks":"белое пятно на груди"}`)
 	h.events()
@@ -2516,8 +2516,8 @@ func TestScenario_pet_update_other(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("UpdatePet", allowed, err, false)
-	h.journaled("UpdatePet", "NotYourPet", "2", "Owner")
 	h.isErr(err, domain.ErrNotYourPet)
+	h.journaled("UpdatePet", "NotYourPet", "2", "Owner")
 }
 
 // Врач записывает номер чипа
@@ -2540,8 +2540,8 @@ func TestScenario_pet_chip(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("SetChip", allowed, err, false)
-	h.journaled("SetChip", "ok", "1001", "Vet")
 	h.ok(err)
+	h.journaled("SetChip", "ok", "1001", "Vet")
 	h.expect(h.st.Pet(pet.ID), `{"chipNumber":"643094100123456"}`)
 	h.view(h.st.Pet(pet.ID), `{"chipNumber":"643094100123456"}`)
 	h.events()
@@ -2569,8 +2569,8 @@ func TestScenario_pet_chip_taken(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("SetChip", allowed, err, false)
-	h.journaled("SetChip", "ChipTaken", "", "Vet")
 	h.isErr(err, domain.ErrChipTaken)
+	h.journaled("SetChip", "ChipTaken", "", "Vet")
 }
 
 // Номер чипа — 15 цифр
@@ -2591,8 +2591,8 @@ func TestScenario_pet_chip_invalid(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("SetChip", allowed, err, false)
-	h.journaled("SetChip", "ChipInvalid", "", "Nurse")
 	h.isErr(err, domain.ErrChipInvalid)
+	h.journaled("SetChip", "ChipInvalid", "", "Nurse")
 }
 
 // Медсестра добавляет аллергию
@@ -2614,8 +2614,8 @@ func TestScenario_pet_allergy(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("AddAllergy", allowed, err, false)
-	h.journaled("AddAllergy", "ok", "", "Nurse")
 	h.ok(err)
+	h.journaled("AddAllergy", "ok", "", "Nurse")
 	h.expect(h.st.Pet(pet.ID), `{"allergies":["пенициллин","курица"]}`)
 	h.view(h.st.Pet(pet.ID), `{"allergies":["пенициллин","курица"]}`)
 	h.events()
@@ -2640,8 +2640,8 @@ func TestScenario_pet_allergy_known(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("AddAllergy", allowed, err, false)
-	h.journaled("AddAllergy", "AllergyKnown", "", "Vet")
 	h.isErr(err, domain.ErrAllergyKnown)
+	h.journaled("AddAllergy", "AllergyKnown", "", "Vet")
 }
 
 // Врач убирает аллергию
@@ -2663,8 +2663,8 @@ func TestScenario_pet_allergy_remove(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("RemoveAllergy", allowed, err, false)
-	h.journaled("RemoveAllergy", "ok", "", "Vet")
 	h.ok(err)
+	h.journaled("RemoveAllergy", "ok", "", "Vet")
 	h.expect(h.st.Pet(pet.ID), `{"allergies":["курица"]}`)
 	h.view(h.st.Pet(pet.ID), `{"allergies":["курица"]}`)
 	h.events()
@@ -2689,8 +2689,8 @@ func TestScenario_pet_allergy_remove_unknown(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("RemoveAllergy", allowed, err, false)
-	h.journaled("RemoveAllergy", "AllergyUnknown", "", "Vet")
 	h.isErr(err, domain.ErrAllergyUnknown)
+	h.journaled("RemoveAllergy", "AllergyUnknown", "", "Vet")
 }
 
 // Дополнительные сведения — поверх прежних, пустое удаляет
@@ -2712,8 +2712,8 @@ func TestScenario_pet_extra(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("UpdateExtra", allowed, err, false)
-	h.journaled("UpdateExtra", "ok", "", "Receptionist")
 	h.ok(err)
+	h.journaled("UpdateExtra", "ok", "", "Receptionist")
 	h.expect(h.st.Pet(pet.ID), `{"extra":{"passport":"RU-456","diet":"беззерновой"}}`)
 	h.view(h.st.Pet(pet.ID), `{"extra":{"passport":"RU-456","diet":"беззерновой"}}`)
 	h.events()
@@ -2737,8 +2737,8 @@ func TestScenario_pet_died(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("MarkDeceased", allowed, err, false)
-	h.journaled("MarkDeceased", "ok", "", "Vet")
 	h.ok(err)
+	h.journaled("MarkDeceased", "ok", "", "Vet")
 	h.expect(h.st.Pet("1"), `{"id":"1","status":"Deceased","diedOn":"2026-11-05"}`)
 	h.view(h.st.Pet("1"), `{"id":"1","status":"Deceased","diedOn":"2026-11-05"}`)
 	h.events("PetDied")
@@ -2763,8 +2763,8 @@ func TestScenario_pet_deceased_update(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("AddAllergy", allowed, err, true)
-	h.journaled("AddAllergy", "PetDeceased", "", "Vet")
 	h.isErr(err, domain.ErrPetDeceased)
+	h.journaled("AddAllergy", "PetDeceased", "", "Vet")
 }
 
 // Владелец видит своих питомцев

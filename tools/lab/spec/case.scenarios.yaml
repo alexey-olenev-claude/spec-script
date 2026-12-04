@@ -825,3 +825,45 @@ scenarios:
       UpdateExtra: { extra: { closed_at: 2026-11-01T00:00:00Z } }
       by: Clerk
     then: { error: InvalidInput }
+
+  - id: l59/fork
+    section: main
+    title: Два @creates — создаются оба, по порядку
+    given:
+      Case: [ { id: case_1, status: Open, previousId: case_2 }, { id: case_2, status: Closed } ]
+    when:
+      Fork: {}
+      by: Clerk
+      on: case_1
+    then:
+      Case: [ { id: case_1, status: Open } ]
+      created:
+        Task: { note: ответвление }
+        Link: { childCaseId: case_1, parentCaseId: case_2 }
+      events: []
+
+  - id: l61/extension
+    section: main
+    title: Продление — за рабочий день до срока; срок +10 рабочих дней
+    given:
+      Case: { status: Open, deadlineAt: 2026-11-13T20:59:59Z }
+      WorkCalendar: { id: "2026", status: Active, holidays: [2026-11-04] }
+    when:
+      RequestExtension: {}
+      by: Clerk
+      at: 2026-11-12T10:00:00+03:00
+    then:
+      Case: { deadlineAt: 2026-11-27T20:59:59Z }
+      events: []
+
+  - id: l61/extension-late
+    section: main
+    title: В последний рабочий день продлить нельзя
+    given:
+      Case: { status: Open, deadlineAt: 2026-11-13T20:59:59Z }
+      WorkCalendar: { id: "2026", status: Active, holidays: [2026-11-04] }
+    when:
+      RequestExtension: {}
+      by: Clerk
+      at: 2026-11-13T10:00:00+03:00
+    then: { error: ExtensionTooLate }

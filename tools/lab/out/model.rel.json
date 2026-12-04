@@ -712,6 +712,84 @@
       "comment": "Заявка: unitIds"
     },
     {
+      "name": "work_calendar",
+      "comment": "Производственный календарь года: id — год. L-61: правило с рабочими днями — и в allowed.",
+      "aggregate": "WorkCalendar",
+      "role": "root",
+      "id": {
+        "sql": "text",
+        "column": "year",
+        "issued": "model"
+      },
+      "columns": [
+        {
+          "name": "year",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "год"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Active"
+          ],
+          "enum": "CalendarStatus",
+          "comment": "status"
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "work_calendar_holidays",
+      "aggregate": "WorkCalendar",
+      "role": "list",
+      "field": "holidays",
+      "elem": {
+        "scalar": "date"
+      },
+      "parentColumn": "work_calendar_id",
+      "columns": [
+        {
+          "name": "value",
+          "path": [],
+          "nullable": false,
+          "kind": "date",
+          "comment": "holidays"
+        }
+      ],
+      "indexes": [],
+      "comment": "WorkCalendar: holidays"
+    },
+    {
+      "name": "work_calendar_workdays",
+      "aggregate": "WorkCalendar",
+      "role": "list",
+      "field": "workdays",
+      "elem": {
+        "scalar": "date"
+      },
+      "parentColumn": "work_calendar_id",
+      "columns": [
+        {
+          "name": "value",
+          "path": [],
+          "nullable": false,
+          "kind": "date",
+          "comment": "workdays"
+        }
+      ],
+      "indexes": [],
+      "comment": "WorkCalendar: workdays"
+    },
+    {
       "name": "link",
       "comment": "Связь «повтор»: новая заявка — повтор прежней.",
       "aggregate": "Link",

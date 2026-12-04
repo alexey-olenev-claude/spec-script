@@ -81,6 +81,15 @@ type CaseRepo interface {
 	CasesOfUnit(ctx context.Context, in CasesOfUnitInput) ([]*Case, error)
 }
 
+type WorkCalendarRepo interface {
+	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
+	Get(ctx context.Context, id string) (*WorkCalendar, error)
+	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
+	Peek(ctx context.Context, id string) (*WorkCalendar, error)
+	Save(ctx context.Context, x *WorkCalendar) error
+	Create(ctx context.Context, x *WorkCalendar) error
+}
+
 type LinkRepo interface {
 	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
 	Get(ctx context.Context, id string) (*Link, error)
@@ -167,6 +176,7 @@ type Store interface {
 	Boards() BoardRepo
 	Tasks() TaskRepo
 	Cases() CaseRepo
+	WorkCalendars() WorkCalendarRepo
 	Links() LinkRepo
 	Regions() RegionRepo
 	Periods() PeriodRepo
@@ -298,6 +308,17 @@ func (s *Service) GetCase(ctx context.Context, id string) (*Case, error) {
 	err := s.uow.Do(ctx, func(st Store) error {
 		var err error
 		x, err = st.Cases().Peek(ctx, id)
+		return err
+	})
+	return x, err
+}
+
+// GetWorkCalendar читает агрегат (для API).
+func (s *Service) GetWorkCalendar(ctx context.Context, id string) (*WorkCalendar, error) {
+	var x *WorkCalendar
+	err := s.uow.Do(ctx, func(st Store) error {
+		var err error
+		x, err = st.WorkCalendars().Peek(ctx, id)
 		return err
 	})
 	return x, err

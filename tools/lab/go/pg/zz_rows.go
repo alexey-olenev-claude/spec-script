@@ -85,6 +85,27 @@ type CaseUnitIdsRow struct {
 	Value  string
 }
 
+// WorkCalendarRow — строка таблицы work_calendar.
+type WorkCalendarRow struct {
+	Year       string
+	Status     string
+	RowVersion int64
+}
+
+// WorkCalendarHolidaysRow — строка таблицы work_calendar_holidays.
+type WorkCalendarHolidaysRow struct {
+	WorkCalendarID string
+	Pos            int32
+	Value          time.Time
+}
+
+// WorkCalendarWorkdaysRow — строка таблицы work_calendar_workdays.
+type WorkCalendarWorkdaysRow struct {
+	WorkCalendarID string
+	Pos            int32
+	Value          time.Time
+}
+
 // LinkRow — строка таблицы link.
 type LinkRow struct {
 	ID           string
@@ -281,6 +302,33 @@ func caseKeys(x *domain.Case) []byte {
 	specrt.ExtraSet(m, "case_type_code", x.CaseTypeCode)
 	specrt.ExtraSet(m, "out_channel", x.OutChannel)
 	return toJSON(m)
+}
+
+func workCalendarToRows(x *domain.WorkCalendar) (r WorkCalendarRow, holidays []WorkCalendarHolidaysRow, workdays []WorkCalendarWorkdaysRow) {
+	r = WorkCalendarRow{Year: x.ID, Status: string(x.Status), RowVersion: x.Version}
+	for i, e := range x.Holidays {
+		holidays = append(holidays, WorkCalendarHolidaysRow{WorkCalendarID: x.ID, Pos: int32(i), Value: date(e)})
+	}
+	for i, e := range x.Workdays {
+		workdays = append(workdays, WorkCalendarWorkdaysRow{WorkCalendarID: x.ID, Pos: int32(i), Value: date(e)})
+	}
+	return
+}
+
+func workCalendarFromRows(r WorkCalendarRow, holidays []WorkCalendarHolidaysRow, workdays []WorkCalendarWorkdaysRow) *domain.WorkCalendar {
+	x := &domain.WorkCalendar{}
+	x.ID = r.Year
+	x.Status = domain.CalendarStatus(r.Status)
+	x.Version = r.RowVersion
+	x.Holidays = make([]string, 0, len(holidays))
+	for _, e := range holidays {
+		x.Holidays = append(x.Holidays, dateStr(e.Value))
+	}
+	x.Workdays = make([]string, 0, len(workdays))
+	for _, e := range workdays {
+		x.Workdays = append(x.Workdays, dateStr(e.Value))
+	}
+	return x
 }
 
 func linkToRows(x *domain.Link) (r LinkRow) {

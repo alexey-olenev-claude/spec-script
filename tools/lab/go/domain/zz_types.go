@@ -83,6 +83,12 @@ const (
 	InChannelPortal InChannel = "Portal"
 )
 
+type CalendarStatus string
+
+const (
+	CalendarStatusActive CalendarStatus = "Active"
+)
+
 type LinkStatus string
 
 const (
@@ -184,6 +190,15 @@ type Case struct {
 	InChannel     InChannel      `json:"inChannel"`
 	OutChannel    *OutChannel    `json:"outChannel,omitempty"`
 	Version       int64          `json:"version"`
+}
+
+// WorkCalendar — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
+type WorkCalendar struct {
+	ID       string         `json:"id"`
+	Status   CalendarStatus `json:"status"`
+	Holidays []string       `json:"holidays"`
+	Workdays []string       `json:"workdays"`
+	Version  int64          `json:"version"`
 }
 
 // Link — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).

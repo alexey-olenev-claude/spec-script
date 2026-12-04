@@ -187,10 +187,12 @@ export function emitTests(): void {
       s += (sc as any)._allowed ?? '';
       // журнал действий: успешная команда и отказ по правилу модели — последней записью (встроенные ошибки могут не дойти до сервиса)
       const model = 'error' in sc.then && ir.errors.includes(sc.then.error);
-      if (JOURNAL && (!('error' in sc.then) || model)) s += `\th.journaled(${q(sc.when.command)}, ${q('error' in sc.then ? sc.then.error : 'ok')}, ${q(sc.when.as ?? '')}, ${q(sc.when.actor)})\n`;
-      if ('error' in sc.then) s += `\th.isErr(err, ${errGo(sc.then.error)})\n`;
+      const journal = JOURNAL && (!('error' in sc.then) || model)
+        ? `\th.journaled(${q(sc.when.command)}, ${q('error' in sc.then ? sc.then.error : 'ok')}, ${q(sc.when.as ?? '')}, ${q(sc.when.actor)})\n` : '';
+      // сначала итог команды (её ошибка — самая точная причина), потом журнал
+      if ('error' in sc.then) s += `\th.isErr(err, ${errGo(sc.then.error)})\n` + journal;
       else {
-        s += `\th.ok(err)\n`;
+        s += `\th.ok(err)\n` + journal;
         for (const [t, list] of Object.entries(sc.then.states)) list.forEach((data, i) => {
           const ref = data.id ? q(data.id) : `${vars[t]?.[i]?.v ?? goName(lower(t))}.ID`;
           s += `\th.expect(h.st.${t}(${ref}), ${bq(JSON.stringify(data))})\n`;

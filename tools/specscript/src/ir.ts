@@ -425,8 +425,9 @@ export function buildIR(program: Program, source = 'tsp') {
       for (const [pname, p] of op.parameters.properties) doc(`${aggModel.name}.${opName}.${pname}`, p);
       paramRules(`${aggModel.name}.${opName}`, op, cmd);
       for (const a of get('by', op) ?? []) { doc(a.enum.name, a.enum); doc(`${a.enum.name}.${a.name}`, a); }
-      const cr = get('creates', op);
-      if (cr) cmd.creates = { aggregate: cr.aggregate.name, status: cr.state.name, ...cr.opts };
+      // @creates — один или несколько (по порядку записи)
+      const crs: any[] = get('creates', op) ?? [];
+      if (crs.length) cmd.creates = oneOrList(crs.map((cr: any) => ({ aggregate: cr.aggregate.name, status: cr.state.name, ...cr.opts })));
       const branches = get('branch', op);
       if (branches) cmd.branches = branches.map((b: any) => ({
         ...(b.when ? { when: b.when } : {}),
@@ -467,7 +468,7 @@ export function buildIR(program: Program, source = 'tsp') {
       if (cmd.to && cmd.branches) report(`${where}: одновременно @to и @branch`, decNode(op, 'to'));
       // @creates вместе с @branch — создаётся в каждой ветке, перед её собственными creates
       if (cmd.branches && cmd.creates) {
-        for (const b of cmd.branches) b.creates = oneOrList([structuredClone(cmd.creates), ...createsOf(b)]);
+        for (const b of cmd.branches) b.creates = oneOrList([...structuredClone(createsOf(cmd)), ...createsOf(b)]);
         delete cmd.creates;
       }
       // @effect и @emits вместе с @branch — общие для всех веток: set ветки важнее, события ветки — после общих
@@ -707,6 +708,17 @@ export function buildIR(program: Program, source = 'tsp') {
     }
   for (const [t] of all('editable')) if (![...dictEditable].includes(t)) report(`${(t as any).name}: @editable — только у поля модели fields системного справочника`, t);
 
+  // creates задаёт обязательные поля без нулевого значения: enum и ссылку ("" — не значение enum и не id) —
+  // через set, link, copy или одноимённый параметр команды (не фабрики); иначе Go откажет на проверке созданного
+  for (const [an, a] of Object.entries<any>(ir.aggregates)) for (const [cn, c] of Object.entries<any>(a.commands)) for (const b of branchesOf(c)) for (const cr of createsOf(b)) {
+    const t = ir.aggregates[cr.aggregate];
+    if (!t) continue;
+    for (const [f, fd] of Object.entries<any>(t.fields)) {
+      if (fd.optional || f === 'id' || f === t.stateField || !(fd.type === 'enum' || String(fd.type).startsWith('ref:'))) continue;
+      const given = f in (cr.set ?? {}) || cr.link === f || (cr.copy ?? []).includes(f) || (!c.factory && c.params?.[f]);
+      if (!given) problems.push({ message: `${an}.${cn}: ${cr.aggregate} создаётся без обязательного поля «${f}» (${fd.type === 'enum' ? `значение ${fd.enum}` : 'ссылка'}) — задайте его в set: пустого значения у него нет`, target: ops.get(`${an}.${cn}`) });
+    }
+  }
   // actor.id — участник (@participant): пишется только в ссылку на него
   if (ir.participant) for (const [an, a] of Object.entries<any>(ir.aggregates)) for (const [cn, c] of Object.entries<any>(a.commands)) {
     const writes = (sets: Record<string, string> | undefined, T: string) => Object.entries(sets ?? {})

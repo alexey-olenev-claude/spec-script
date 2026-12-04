@@ -77,7 +77,8 @@ export const $decorators = {
     guard: (ctx, t, expr, error) => push(ctx, 'guard', t, { expr, error }),
     effect: (ctx, t, field, expr) => push(ctx, 'effect', t, { field, expr }),
     emits: (ctx, t, ...events) => ctx.program.stateMap(key('emits')).set(t, events),
-    creates: (ctx, t, aggregate, state, opts) => ctx.program.stateMap(key('creates')).set(t, { aggregate, state, opts }),
+    // несколько @creates на команде — складываются по порядку записи (как список creates в ветке)
+    creates: (ctx, t, aggregate, state, opts) => push(ctx, 'creates', t, { aggregate, state, opts }),
     branch: (ctx, t, opts) => push(ctx, 'branch', t, opts),
 
     workCalendar: set('workCalendar'),

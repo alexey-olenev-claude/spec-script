@@ -509,6 +509,173 @@ func (s *Service) plan(ctx context.Context, st Store, actor Actor, x *Case, in P
 	return out, nil
 }
 
+type ForkInput struct {
+}
+
+// Fork: Open → статус не меняется.
+func (s *Service) Fork(ctx context.Context, actor Actor, id string, in ForkInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
+		x, err := st.Cases().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.fork(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Fork", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.refused(ctx, actor, "Fork", "Case", id, err)
+	}
+	return res, err
+}
+
+func (s *Service) fork(ctx context.Context, st Store, actor Actor, x *Case, in ForkInput) (*specrt.Outcome, error) {
+	now := s.now() // время команды
+	if !specrt.OneOf(actor.Role, RoleClerk) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case CaseStatusOpen:
+	default:
+		return nil, specrt.ErrNotDecided
+	}
+
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	doCreate2 := x.PreviousID != nil // создать Link, если has(self.previousId)
+	n := &Task{Status: TaskStatusNew}
+	n.ID = s.ids.New("Task", x.ID)
+	n.CaseID = x.ID
+	n.Note = "ответвление"                                            // 'ответвление'
+	n.DueOn = specrt.EndOfDay(specrt.DateOf(now, TimeZone), TimeZone) // endOfDay(date(now))
+	if err := checkTask(n); err != nil {
+		return nil, err
+	}
+	created = append(created, func() error { return st.Tasks().Create(ctx, n) })
+	out.Created = append(out.Created, specrt.Ref{Aggregate: "Task", ID: n.ID})
+	if doCreate2 {
+		n2 := &Link{Status: LinkStatusActive}
+		n2.ID = s.ids.New("Link", x.ID)
+		n2.ChildCaseID = x.ID             // self.id
+		n2.ParentCaseID = (*x.PreviousID) // self.previousId
+		if err := checkLink(n2); err != nil {
+			return nil, err
+		}
+		created = append(created, func() error { return st.Links().Create(ctx, n2) })
+		out.Created = append(out.Created, specrt.Ref{Aggregate: "Link", ID: n2.ID})
+	}
+
+	if err := checkCase(x); err != nil {
+		return nil, err
+	}
+	if err := st.Cases().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+type RequestExtensionInput struct {
+}
+
+// RequestExtension: Open → .
+func (s *Service) RequestExtension(ctx context.Context, actor Actor, id string, in RequestExtensionInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
+		x, err := st.Cases().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.requestExtension(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "RequestExtension", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.refused(ctx, actor, "RequestExtension", "Case", id, err)
+	}
+	return res, err
+}
+
+func (s *Service) requestExtension(ctx context.Context, st Store, actor Actor, x *Case, in RequestExtensionInput) (res_ *specrt.Outcome, err_ error) {
+	defer specrt.Recover(&err_)
+	wcal := specrt.NewWorkCalendar(func(y int) (*specrt.CalendarYear, error) {
+		c, err := st.WorkCalendars().Peek(ctx, specrt.CalendarID(y))
+		if err != nil {
+			return nil, err
+		}
+		return &specrt.CalendarYear{Holidays: c.Holidays, Workdays: c.Workdays}, nil
+	})
+	now := s.now() // время команды
+	if !specrt.OneOf(actor.Role, RoleClerk) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case CaseStatusOpen:
+	default:
+		return nil, specrt.ErrNotDecided
+	}
+
+	// has(self.deadlineAt) && date(now) <= addWorkDays(date(self.deadlineAt), -1)
+	if !((x.DeadlineAt != nil) && (specrt.DateOf(now, TimeZone) <= wcal.AddWorkDays(specrt.DateOf((*x.DeadlineAt), TimeZone), -1))) {
+		return nil, ErrExtensionTooLate
+	}
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	switch {
+	case x.DeadlineAt != nil: // has(self.deadlineAt)
+		var setDeadlineAt string = specrt.EndOfDay(wcal.AddWorkDays(specrt.DateOf((*x.DeadlineAt), TimeZone), 10), TimeZone) // deadlineAt = endOfDay(addWorkDays(date(self.deadlineAt), 10))
+		x.DeadlineAt = specrt.Ptr(setDeadlineAt)
+	default:
+		return nil, specrt.ErrNoBranch
+	}
+
+	if err := checkCase(x); err != nil {
+		return nil, err
+	}
+	if err := st.Cases().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 type SetKindInput struct {
 	Kind CaseKind `json:"kind"`
 }
@@ -1332,6 +1499,13 @@ func (s *Service) AllowedCase(ctx context.Context, actor Actor, xs ...*Case) ([]
 	res := make([][]string, len(xs))
 	now := s.now() // время запроса
 	err := s.uow.Do(ctx, func(st Store) error {
+		wcal := specrt.NewWorkCalendar(func(y int) (*specrt.CalendarYear, error) {
+			c, err := st.WorkCalendars().Peek(ctx, specrt.CalendarID(y))
+			if err != nil {
+				return nil, err
+			}
+			return &specrt.CalendarYear{Holidays: c.Holidays, Workdays: c.Workdays}, nil
+		})
 		previousOf := specrt.Cached(func(id string) (*Case, error) { return st.Cases().Peek(ctx, id) })
 		for i, x := range xs {
 			ok := []string{}
@@ -1363,6 +1537,22 @@ func (s *Service) AllowedCase(ctx context.Context, actor Actor, xs ...*Case) ([]
 			}
 			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
 				ok = append(ok, "Plan")
+			}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
+				ok = append(ok, "Fork")
+			}
+			// RequestExtension: has(self.deadlineAt) && date(now) <= addWorkDays(date(self.deadlineAt), -1)
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
+				yes, err := func() (_ bool, err_ error) {
+					defer specrt.Recover(&err_)
+					return ((x.DeadlineAt != nil) && (specrt.DateOf(now, TimeZone) <= wcal.AddWorkDays(specrt.DateOf((*x.DeadlineAt), TimeZone), -1))), nil
+				}()
+				if err != nil && !errors.Is(err, specrt.ErrNotFound) && !errors.Is(err, specrt.ErrNoWorkCalendar) {
+					return err
+				}
+				if yes {
+					ok = append(ok, "RequestExtension")
+				}
 			}
 			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
 				ok = append(ok, "SetKind")

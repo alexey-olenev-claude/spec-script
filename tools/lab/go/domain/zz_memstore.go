@@ -19,6 +19,7 @@ type memData struct {
 	Boards        map[string]*Board
 	Tasks         map[string]*Task
 	Cases         map[string]*Case
+	WorkCalendars map[string]*WorkCalendar
 	Links         map[string]*Link
 	Regions       map[string]*Region
 	Periods       map[string]*Period
@@ -35,7 +36,7 @@ type memData struct {
 type MemStore struct{ d memData }
 
 func NewMemStore() *MemStore {
-	m := &MemStore{d: memData{CaseTypes: map[string]*CaseType{}, Units: map[string]*Unit{}, Staffs: map[string]*Staff{}, Boards: map[string]*Board{}, Tasks: map[string]*Task{}, Cases: map[string]*Case{}, Links: map[string]*Link{}, Regions: map[string]*Region{}, Periods: map[string]*Period{}, DictCaseKinds: map[string]*DictCaseKind{}, DictChannels: map[string]*DictChannel{}}}
+	m := &MemStore{d: memData{CaseTypes: map[string]*CaseType{}, Units: map[string]*Unit{}, Staffs: map[string]*Staff{}, Boards: map[string]*Board{}, Tasks: map[string]*Task{}, Cases: map[string]*Case{}, WorkCalendars: map[string]*WorkCalendar{}, Links: map[string]*Link{}, Regions: map[string]*Region{}, Periods: map[string]*Period{}, DictCaseKinds: map[string]*DictCaseKind{}, DictChannels: map[string]*DictChannel{}}}
 	m.d.DictCaseKinds["Complaint"] = &DictCaseKind{ID: "Complaint", Status: DictCaseKindStatusActive, Title: "Жалоба", SortOrder: 1, IsExternal: true, Level: 2}
 	m.d.DictCaseKinds["Request"] = &DictCaseKind{ID: "Request", Status: DictCaseKindStatusActive, Title: "Запрос", SortOrder: 2, IsExternal: false, Level: 1}
 	m.d.DictChannels["Mail"] = &DictChannel{ID: "Mail", Status: DictChannelStatusActive, Title: "Почта", SortOrder: 1}
@@ -503,6 +504,49 @@ func (r memCaseRepo) all() []*Case {
 func (m *MemStore) PutCase(x *Case) { m.d.Cases[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Case(id string) *Case { return m.d.Cases[id] }
+
+func (t *memTx) WorkCalendars() WorkCalendarRepo { return memWorkCalendarRepo{t.d.WorkCalendars} }
+
+type memWorkCalendarRepo struct{ m map[string]*WorkCalendar }
+
+func (r memWorkCalendarRepo) Peek(ctx context.Context, id string) (*WorkCalendar, error) {
+	return r.Get(ctx, id)
+}
+
+func (r memWorkCalendarRepo) Get(_ context.Context, id string) (*WorkCalendar, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
+
+// Save записывает, только если версия не менялась с чтения, и увеличивает её.
+func (r memWorkCalendarRepo) Save(_ context.Context, x *WorkCalendar) error {
+	cur, ok := r.m[x.ID]
+	if !ok {
+		return specrt.ErrNotFound
+	}
+	if cur.Version != x.Version {
+		return specrt.ErrConflict
+	}
+	x.Version++
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+func (r memWorkCalendarRepo) Create(_ context.Context, x *WorkCalendar) error {
+	if _, ok := r.m[x.ID]; ok {
+		return specrt.ErrAlreadyExists
+	}
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+// PutWorkCalendar кладёт агрегат напрямую (для тестов). WorkCalendar читает его обратно.
+func (m *MemStore) PutWorkCalendar(x *WorkCalendar) { m.d.WorkCalendars[x.ID] = specrt.Clone(x) }
+
+func (m *MemStore) WorkCalendar(id string) *WorkCalendar { return m.d.WorkCalendars[id] }
 
 func (t *memTx) Links() LinkRepo { return memLinkRepo{t.d.Links} }
 

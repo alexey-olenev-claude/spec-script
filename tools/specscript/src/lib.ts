@@ -43,7 +43,7 @@ export type Command = {
   branches?: Branch[];                             // или команда с ветками
   guards?: { expr: string; error: string }[];
   forbidden?: Record<string, string>;
-  creates?: Creates;
+  creates?: Creates | Creates[];                    // @creates: один или несколько
   consistency?: 'transaction' | 'saga';
   relations?: Record<string, { aggregate: string; param: string; many?: true; optional?: true }>; // @refs/@ref на параметрах (optional — необязательный @ref)
   factory?: { id?: string };                       // фабрика: создаёт агрегат своего вида, self нет

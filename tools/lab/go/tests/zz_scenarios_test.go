@@ -27,8 +27,8 @@ func TestScenario_open_ok(t *testing.T) {
 		_, err := h.svc.Open(h.ctx, domain.ActorClerk, in)
 		return err
 	})
-	h.journaled("Open", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("Open", "ok", "", "Clerk")
 	h.expect(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"status":"Open","number":"КНО-2026-00001","title":"Новая","unitId":"5","unitIds":["5"],"tags":["срочно","банк"]}`)
 	h.createdAt("/cases/00000000-0000-7000-8000-000000000001")
 	h.view(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"status":"Open","number":"КНО-2026-00001","title":"Новая","unitId":"5","unitIds":["5"],"tags":["срочно","банк"]}`)
@@ -55,8 +55,8 @@ func TestScenario_add_task_ok(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("AddTask", allowed, err, false)
-	h.journaled("AddTask", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("AddTask", "ok", "", "Clerk")
 	h.expect(h.st.Task("1"), `{"id":"1","status":"New","caseId":"00000000-0000-7000-8000-000000000001","note":"позвонить"}`)
 	h.createdAt("/tasks/1")
 	h.view(h.st.Task("1"), `{"id":"1","status":"New","caseId":"00000000-0000-7000-8000-000000000001","note":"позвонить"}`)
@@ -90,8 +90,8 @@ func TestScenario_close_ok(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Close", allowed, err, false)
-	h.journaled("Close", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("Close", "ok", "", "Clerk")
 	h.expect(h.st.Case(case_.ID), `{"status":"Closed"}`)
 	h.view(h.st.Case(case_.ID), `{"status":"Closed"}`)
 	h.expect(h.st.Task("11"), `{"id":"11","status":"Cancelled"}`)
@@ -125,8 +125,8 @@ func TestScenario_close_previous_open(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Close", allowed, err, false)
-	h.journaled("Close", "CaseNotOpen", "", "Clerk")
 	h.isErr(err, domain.ErrCaseNotOpen)
+	h.journaled("Close", "CaseNotOpen", "", "Clerk")
 }
 
 // Завершить подзадачу открытой заявки
@@ -150,8 +150,8 @@ func TestScenario_finish_ok(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Finish", allowed, err, false)
-	h.journaled("Finish", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("Finish", "ok", "", "Clerk")
 	h.expect(h.st.Task(task.ID), `{"status":"Done"}`)
 	h.view(h.st.Task(task.ID), `{"status":"Done"}`)
 	h.events()
@@ -178,8 +178,8 @@ func TestScenario_finish_closed(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Finish", allowed, err, false)
-	h.journaled("Finish", "CaseNotOpen", "", "Clerk")
 	h.isErr(err, domain.ErrCaseNotOpen)
+	h.journaled("Finish", "CaseNotOpen", "", "Clerk")
 }
 
 // Создать подразделение
@@ -196,8 +196,8 @@ func TestScenario_unit_create(t *testing.T) {
 		_, err := h.svc.CreateUnit(h.ctx, domain.ActorClerk, in)
 		return err
 	})
-	h.journaled("CreateUnit", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("CreateUnit", "ok", "", "Clerk")
 	h.expect(h.st.Unit("1"), `{"status":"Active","name":"Новый"}`)
 	h.createdAt("/units/1")
 	h.view(h.st.Unit("1"), `{"status":"Active","name":"Новый"}`)
@@ -284,8 +284,8 @@ func TestScenario_given_bad_id(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Finish", allowed, err, false)
-	h.journaled("Finish", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("Finish", "ok", "", "Clerk")
 	h.expect(h.st.Task(task.ID), `{"status":"Done"}`)
 	h.view(h.st.Task(task.ID), `{"status":"Done"}`)
 	h.events()
@@ -304,8 +304,8 @@ func TestScenario_dict_create(t *testing.T) {
 		_, err := h.svc.CreateCaseType(h.ctx, domain.ActorClerk, in)
 		return err
 	})
-	h.journaled("CreateCaseType", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("CreateCaseType", "ok", "", "Clerk")
 	h.expect(h.st.CaseType("complaint"), `{"id":"complaint","status":"Active","title":"Жалоба","sortOrder":2,"region":"Москва"}`)
 	h.createdAt("/case-types/complaint")
 	h.view(h.st.CaseType("complaint"), `{"id":"complaint","status":"Active","title":"Жалоба","sortOrder":2,"region":"Москва"}`)
@@ -350,8 +350,8 @@ func TestScenario_dict_update(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("UpdateCaseType", allowed, err, false)
-	h.journaled("UpdateCaseType", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("UpdateCaseType", "ok", "", "Clerk")
 	h.expect(h.st.CaseType(caseType.ID), `{"status":"Inactive","title":"Жалоба клиента","sortOrder":5,"validFrom":"2026-01-01","region":null}`)
 	h.view(h.st.CaseType(caseType.ID), `{"status":"Inactive","title":"Жалоба клиента","sortOrder":5,"validFrom":"2026-01-01","region":null}`)
 	h.events()
@@ -376,8 +376,8 @@ func TestScenario_dict_deactivate(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("SetCaseTypeActive", allowed, err, false)
-	h.journaled("SetCaseTypeActive", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("SetCaseTypeActive", "ok", "", "Clerk")
 	h.expect(h.st.CaseType(caseType.ID), `{"status":"Inactive"}`)
 	h.view(h.st.CaseType(caseType.ID), `{"status":"Inactive"}`)
 	h.events()
@@ -439,8 +439,8 @@ func TestScenario_sysdict_update(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("UpdateDictCaseKind", allowed, err, false)
-	h.journaled("UpdateDictCaseKind", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("UpdateDictCaseKind", "ok", "", "Clerk")
 	h.expect(h.st.DictCaseKind("Complaint"), `{"id":"Complaint","status":"Active","title":"Претензия","sortOrder":9,"isExternal":true,"level":4}`)
 	h.view(h.st.DictCaseKind("Complaint"), `{"id":"Complaint","status":"Active","title":"Претензия","sortOrder":9,"isExternal":true,"level":4}`)
 	h.events()
@@ -465,8 +465,8 @@ func TestScenario_sysdict_deactivate(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("SetDictCaseKindActive", allowed, err, false)
-	h.journaled("SetDictCaseKindActive", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("SetDictCaseKindActive", "ok", "", "Clerk")
 	h.expect(h.st.DictCaseKind("Request"), `{"id":"Request","status":"Active"}`)
 	h.view(h.st.DictCaseKind("Request"), `{"id":"Request","status":"Active"}`)
 	h.events()
@@ -485,8 +485,8 @@ func TestScenario_dict_bad_code(t *testing.T) {
 		_, err := h.svc.CreateCaseType(h.ctx, domain.ActorClerk, in)
 		return err
 	})
-	h.journaled("CreateCaseType", "DictionaryCodeInvalid", "", "Clerk")
 	h.isErr(err, domain.ErrDictionaryCodeInvalid)
+	h.journaled("CreateCaseType", "DictionaryCodeInvalid", "", "Clerk")
 }
 
 // «Действует по» раньше «действует с» — отказ
@@ -508,8 +508,8 @@ func TestScenario_dict_bad_period(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("UpdateCaseType", allowed, err, false)
-	h.journaled("UpdateCaseType", "DictionaryPeriodInvalid", "", "Clerk")
 	h.isErr(err, domain.ErrDictionaryPeriodInvalid)
+	h.journaled("UpdateCaseType", "DictionaryPeriodInvalid", "", "Clerk")
 }
 
 // Общий справочник каналов — объединение кодов двух перечислений
@@ -540,8 +540,8 @@ func TestScenario_own_region(t *testing.T) {
 		_, err := h.svc.CreateRegion(h.ctx, domain.ActorClerk, in)
 		return err
 	})
-	h.journaled("CreateRegion", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("CreateRegion", "ok", "", "Clerk")
 	h.expect(h.st.Region("spb"), `{"id":"spb","status":"Active","name":"Петербург"}`)
 	h.createdAt("/regions/spb")
 	h.view(h.st.Region("spb"), `{"id":"spb","status":"Active","name":"Петербург"}`)
@@ -566,8 +566,8 @@ func TestScenario_own_period(t *testing.T) {
 		_, err := h.svc.OpenPeriod(h.ctx, domain.ActorClerk, in)
 		return err
 	})
-	h.journaled("OpenPeriod", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("OpenPeriod", "ok", "", "Clerk")
 	h.expect(h.st.Period("2027"), `{"id":"2027","status":"Active","note":"следующий","regionId":"msk","previousId":"2026"}`)
 	h.createdAt("/periods/2027")
 	h.view(h.st.Period("2027"), `{"id":"2027","status":"Active","note":"следующий","regionId":"msk","previousId":"2026"}`)
@@ -615,8 +615,8 @@ func TestScenario_own_period_rename(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("RenamePeriod", allowed, err, false)
-	h.journaled("RenamePeriod", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("RenamePeriod", "ok", "", "Clerk")
 	h.expect(h.st.Period("2026"), `{"id":"2026","note":"новый"}`)
 	h.view(h.st.Period("2026"), `{"id":"2026","note":"новый"}`)
 	h.events()
@@ -667,8 +667,8 @@ func TestScenario_l34_cycle(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Finish", allowed, err, false)
-	h.journaled("Finish", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("Finish", "ok", "", "Clerk")
 	h.expect(h.st.Task(task.ID), `{"status":"Done","caseId":"00000000-0000-7000-8000-000000000001"}`)
 	h.view(h.st.Task(task.ID), `{"status":"Done","caseId":"00000000-0000-7000-8000-000000000001"}`)
 	h.expect(h.st.Case(case_.ID), `{"status":"Open","lastTaskId":"11"}`)
@@ -689,8 +689,8 @@ func TestScenario_l34_dangling(t *testing.T) {
 	testIDs.Start(map[string]int64{"Task": 11})
 	var in domain.CancelInput
 	_, err := h.svc.Cancel(h.ctx, domain.ActorSystem, task.ID, in)
-	h.journaled("Cancel", "ok", "", "System")
 	h.ok(err)
+	h.journaled("Cancel", "ok", "", "System")
 	h.expect(h.st.Task(task.ID), `{"status":"Cancelled","caseId":"00000000-0000-7000-8000-000000000009"}`)
 	h.view(h.st.Task(task.ID), `{"status":"Cancelled","caseId":"00000000-0000-7000-8000-000000000009"}`)
 	h.events("TaskCancelled")
@@ -726,8 +726,8 @@ func TestScenario_l34_dangling_then_given(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Finish", allowed, err, false)
-	h.journaled("Finish", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("Finish", "ok", "", "Clerk")
 	h.expect(h.st.Task("12"), `{"id":"12","status":"Done"}`)
 	h.view(h.st.Task("12"), `{"id":"12","status":"Done"}`)
 	h.expect(h.st.Case("00000000-0000-7000-8000-000000000002"), `{"id":"00000000-0000-7000-8000-000000000002","status":"Open","title":"Вторая","number":"КНО-2026-00002"}`)
@@ -759,8 +759,8 @@ func TestScenario_l34_number_next(t *testing.T) {
 		_, err := h.svc.Open(h.ctx, domain.ActorClerk, in)
 		return err
 	})
-	h.journaled("Open", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("Open", "ok", "", "Clerk")
 	h.expect(h.st.Case("00000000-0000-7000-8000-000000000003"), `{"id":"00000000-0000-7000-8000-000000000003","status":"Open","title":"Третья"}`)
 	h.createdAt("/cases/00000000-0000-7000-8000-000000000003")
 	h.view(h.st.Case("00000000-0000-7000-8000-000000000003"), `{"id":"00000000-0000-7000-8000-000000000003","status":"Open","title":"Третья"}`)
@@ -788,8 +788,8 @@ func TestScenario_l34_duplicate(t *testing.T) {
 		_, err := h.svc.Open(h.ctx, domain.ActorClerk, in)
 		return err
 	})
-	h.journaled("Open", "DuplicateCase", "", "Clerk")
 	h.isErr(err, domain.ErrDuplicateCase)
+	h.journaled("Open", "DuplicateCase", "", "Clerk")
 }
 
 // Подзадача получает тип заявки — значения справочника в given нет
@@ -813,8 +813,8 @@ func TestScenario_l35_dict_copy(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("AddTask", allowed, err, false)
-	h.journaled("AddTask", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("AddTask", "ok", "", "Clerk")
 	h.expect(h.st.Task("1"), `{"status":"New","caseId":"00000000-0000-7000-8000-000000000001","caseTypeCode":"complaint"}`)
 	h.createdAt("/tasks/1")
 	h.view(h.st.Task("1"), `{"status":"New","caseId":"00000000-0000-7000-8000-000000000001","caseTypeCode":"complaint"}`)
@@ -842,8 +842,8 @@ func TestScenario_l36_repeat(t *testing.T) {
 		_, err := h.svc.Open(h.ctx, domain.ActorClerk, in)
 		return err
 	})
-	h.journaled("Open", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("Open", "ok", "", "Clerk")
 	h.expect(h.st.Case("00000000-0000-7000-8000-000000000006"), `{"id":"00000000-0000-7000-8000-000000000006","status":"Open","previousId":"00000000-0000-7000-8000-000000000005"}`)
 	h.createdAt("/cases/00000000-0000-7000-8000-000000000006")
 	h.view(h.st.Case("00000000-0000-7000-8000-000000000006"), `{"id":"00000000-0000-7000-8000-000000000006","status":"Open","previousId":"00000000-0000-7000-8000-000000000005"}`)
@@ -868,8 +868,8 @@ func TestScenario_l36_no_repeat(t *testing.T) {
 		_, err := h.svc.Open(h.ctx, domain.ActorClerk, in)
 		return err
 	})
-	h.journaled("Open", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("Open", "ok", "", "Clerk")
 	h.expect(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","status":"Open"}`)
 	h.createdAt("/cases/00000000-0000-7000-8000-000000000001")
 	h.view(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","status":"Open"}`)
@@ -889,8 +889,8 @@ func TestScenario_key_staff_create(t *testing.T) {
 		_, err := h.svc.CreateStaff(h.ctx, domain.ActorClerk, in)
 		return err
 	})
-	h.journaled("CreateStaff", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("CreateStaff", "ok", "", "Clerk")
 	h.expect(h.st.Staff("exp-7"), `{"id":"exp-7","status":"Active","name":"Петров"}`)
 	h.createdAt("/staffs/exp-7")
 	h.view(h.st.Staff("exp-7"), `{"id":"exp-7","status":"Active","name":"Петров"}`)
@@ -911,8 +911,8 @@ func TestScenario_key_board_create(t *testing.T) {
 		_, err := h.svc.CreateBoard(h.ctx, domain.ActorClerk, in)
 		return err
 	})
-	h.journaled("CreateBoard", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("CreateBoard", "ok", "", "Clerk")
 	h.expect(h.st.Board("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","status":"Open","name":"Новый","expertIds":[]}`)
 	h.createdAt("/boards/00000000-0000-7000-8000-000000000001")
 	h.view(h.st.Board("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","status":"Open","name":"Новый","expertIds":[]}`)
@@ -940,8 +940,8 @@ func TestScenario_key_board_add_expert(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("AddExpert", allowed, err, false)
-	h.journaled("AddExpert", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("AddExpert", "ok", "", "Clerk")
 	h.expect(h.st.Board(board.ID), `{"expertIds":["exp-1","exp-2"]}`)
 	h.view(h.st.Board(board.ID), `{"expertIds":["exp-1","exp-2"]}`)
 	h.events()
@@ -989,8 +989,8 @@ func TestScenario_key_case_refs(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Finish", allowed, err, false)
-	h.journaled("Finish", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("Finish", "ok", "", "Clerk")
 	h.expect(h.st.Task(task.ID), `{"status":"Done"}`)
 	h.view(h.st.Task(task.ID), `{"status":"Done"}`)
 	h.expect(h.st.Case(case_.ID), `{"boardId":"00000000-0000-7000-8000-000000000001","ownerId":"exp-1"}`)
@@ -1017,8 +1017,8 @@ func TestScenario_time_close_at(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Close", allowed, err, false)
-	h.journaled("Close", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("Close", "ok", "", "Clerk")
 	h.expect(h.st.Case(case_.ID), `{"status":"Closed","closedAt":"2026-11-03T07:00:00Z"}`)
 	h.view(h.st.Case(case_.ID), `{"status":"Closed","closedAt":"2026-11-03T07:00:00Z"}`)
 	h.events("CaseClosed")
@@ -1044,8 +1044,8 @@ func TestScenario_time_deadline(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("SetDeadline", allowed, err, false)
-	h.journaled("SetDeadline", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("SetDeadline", "ok", "", "Clerk")
 	h.expect(h.st.Case(case_.ID), `{"deadlineAt":"2026-11-23T20:59:59Z"}`)
 	h.view(h.st.Case(case_.ID), `{"deadlineAt":"2026-11-23T20:59:59Z"}`)
 	h.events()
@@ -1123,8 +1123,8 @@ func TestScenario_extra_update(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("UpdateExtra", allowed, err, false)
-	h.journaled("UpdateExtra", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("UpdateExtra", "ok", "", "Clerk")
 	h.expect(h.st.Case(case_.ID), `{"extra":{"region":"msk","pages":3}}`)
 	h.view(h.st.Case(case_.ID), `{"extra":{"region":"msk","pages":3}}`)
 	h.events()
@@ -1150,8 +1150,8 @@ func TestScenario_extra_invalid(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("UpdateExtra", allowed, err, false)
-	h.journaled("UpdateExtra", "ExtraInvalid", "", "Clerk")
 	h.isErr(err, domain.ErrExtraInvalid)
+	h.journaled("UpdateExtra", "ExtraInvalid", "", "Clerk")
 }
 
 // Отбор по «системному» ключу настраиваемых полей
@@ -1202,8 +1202,8 @@ func TestScenario_l44_take(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("TakeCase", allowed, err, false)
-	h.journaled("TakeCase", "ok", "emp-5", "Clerk")
 	h.ok(err)
+	h.journaled("TakeCase", "ok", "emp-5", "Clerk")
 	h.expect(h.st.Case(case_.ID), `{"status":"Open"}`)
 	h.view(h.st.Case(case_.ID), `{"status":"Open"}`)
 	h.events()
@@ -1229,8 +1229,8 @@ func TestScenario_l44_give(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("GiveCase", allowed, err, false)
-	h.journaled("GiveCase", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("GiveCase", "ok", "", "Clerk")
 	h.expect(h.st.Case(case_.ID), `{"ownerId":"exp-8"}`)
 	h.view(h.st.Case(case_.ID), `{"ownerId":"exp-8"}`)
 	h.events()
@@ -1256,8 +1256,8 @@ func TestScenario_l46_create_set(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("AddTask", allowed, err, false)
-	h.journaled("AddTask", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("AddTask", "ok", "", "Clerk")
 	h.expect(h.st.Case(case_.ID), `{"status":"Open"}`)
 	h.view(h.st.Case(case_.ID), `{"status":"Open"}`)
 	h.expect(h.st.Task("1"), `{"note":"сверить","dueOn":"2026-11-12T20:59:59Z"}`)
@@ -1307,8 +1307,8 @@ func TestScenario_l46_remark_urgent(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Remark", allowed, err, false)
-	h.journaled("Remark", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("Remark", "ok", "", "Clerk")
 	h.expect(h.st.Case(case_.ID), `{"status":"Open"}`)
 	h.view(h.st.Case(case_.ID), `{"status":"Open"}`)
 	h.expect(h.st.Task("1"), `{"status":"New","note":"срочно"}`)
@@ -1337,8 +1337,8 @@ func TestScenario_l46_remark_plain(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Remark", allowed, err, false)
-	h.journaled("Remark", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("Remark", "ok", "", "Clerk")
 	h.expect(h.st.Case(case_.ID), `{"status":"Open"}`)
 	h.view(h.st.Case(case_.ID), `{"status":"Open"}`)
 	h.events()
@@ -1364,8 +1364,8 @@ func TestScenario_l47_archive(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Archive", allowed, err, false)
-	h.journaled("Archive", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("Archive", "ok", "", "Clerk")
 	h.expect(h.st.Case(case_.ID), `{"status":"Closed","archivedAt":"2026-11-05T09:00:00Z","closedMinutes":50400}`)
 	h.view(h.st.Case(case_.ID), `{"status":"Closed","archivedAt":"2026-11-05T09:00:00Z","closedMinutes":50400}`)
 	h.events()
@@ -1391,8 +1391,8 @@ func TestScenario_l47_too_early(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Archive", allowed, err, false)
-	h.journaled("Archive", "TooEarlyToArchive", "", "Clerk")
 	h.isErr(err, domain.ErrTooEarlyToArchive)
+	h.journaled("Archive", "TooEarlyToArchive", "", "Clerk")
 }
 
 // Эскалация связанной заявки — подзадача и связь с прежней
@@ -1419,8 +1419,8 @@ func TestScenario_l49_escalate_linked(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Escalate", allowed, err, false)
-	h.journaled("Escalate", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("Escalate", "ok", "", "Clerk")
 	h.expect(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","status":"Open"}`)
 	h.view(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","status":"Open"}`)
 	h.expect(h.st.Task("1"), `{"status":"New","caseId":"00000000-0000-7000-8000-000000000001","note":"эскалация","dueOn":"2026-11-05T20:59:59Z"}`)
@@ -1450,8 +1450,8 @@ func TestScenario_l49_escalate(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Escalate", allowed, err, false)
-	h.journaled("Escalate", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("Escalate", "ok", "", "Clerk")
 	h.expect(h.st.Case(case_.ID), `{"status":"Open"}`)
 	h.view(h.st.Case(case_.ID), `{"status":"Open"}`)
 	h.expect(h.st.Task("1"), `{"status":"New","note":"эскалация"}`)
@@ -1483,8 +1483,8 @@ func TestScenario_l49_split_linked(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Split", allowed, err, false)
-	h.journaled("Split", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("Split", "ok", "", "Clerk")
 	h.expect(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","status":"Open"}`)
 	h.view(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","status":"Open"}`)
 	h.expect(h.st.Task("1"), `{"status":"New","note":"копия"}`)
@@ -1513,8 +1513,8 @@ func TestScenario_l49_split(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Split", allowed, err, false)
-	h.journaled("Split", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("Split", "ok", "", "Clerk")
 	h.expect(h.st.Case(case_.ID), `{"status":"Open"}`)
 	h.view(h.st.Case(case_.ID), `{"status":"Open"}`)
 	h.expect(h.st.Task("1"), `{"status":"New","note":"копия"}`)
@@ -1542,8 +1542,8 @@ func TestScenario_l48_channels(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("SetChannels", allowed, err, false)
-	h.journaled("SetChannels", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("SetChannels", "ok", "", "Clerk")
 	h.expect(h.st.Case(case_.ID), `{"status":"Open","outChannels":["Sms","Mail"]}`)
 	h.view(h.st.Case(case_.ID), `{"status":"Open","outChannels":["Sms","Mail"]}`)
 	h.events()
@@ -1570,8 +1570,8 @@ func TestScenario_l50_kind_up(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("SetKind", allowed, err, false)
-	h.journaled("SetKind", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("SetKind", "ok", "", "Clerk")
 	h.expect(h.st.Case(case_.ID), `{"status":"Open","kind":"Complaint"}`)
 	h.view(h.st.Case(case_.ID), `{"status":"Open","kind":"Complaint"}`)
 	h.events()
@@ -1598,8 +1598,8 @@ func TestScenario_l50_kind_down(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("SetKind", allowed, err, false)
-	h.journaled("SetKind", "KindLevelDown", "", "Clerk")
 	h.isErr(err, domain.ErrKindLevelDown)
+	h.journaled("SetKind", "KindLevelDown", "", "Clerk")
 }
 
 // Уровень, изменённый администратором, действует в правилах
@@ -1626,8 +1626,8 @@ func TestScenario_l50_kind_edited_level(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("SetKind", allowed, err, false)
-	h.journaled("SetKind", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("SetKind", "ok", "", "Clerk")
 	h.expect(h.st.Case(case_.ID), `{"status":"Open","kind":"Request"}`)
 	h.view(h.st.Case(case_.ID), `{"status":"Open","kind":"Request"}`)
 	h.events()
@@ -1652,8 +1652,8 @@ func TestScenario_l51_plan(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Plan", allowed, err, false)
-	h.journaled("Plan", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("Plan", "ok", "", "Clerk")
 	h.expect(h.st.Case(case_.ID), `{"status":"Open"}`)
 	h.view(h.st.Case(case_.ID), `{"status":"Open"}`)
 	h.expect(h.st.Task("1"), `{"note":"работа"}`)
@@ -1705,8 +1705,8 @@ func TestScenario_l55_fields_missing(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("SetChannels", allowed, err, false)
-	h.journaled("SetChannels", "FieldsMissing", "", "Clerk")
 	h.isErr(err, domain.ErrFieldsMissing)
+	h.journaled("SetChannels", "FieldsMissing", "", "Clerk")
 }
 
 // Новое название — в заявку, прежнее — в заметки подзадач (всё по состоянию до команды)
@@ -1733,8 +1733,8 @@ func TestScenario_l57_retitle(t *testing.T) {
 		return err
 	})
 	h.allowedAgrees("Retitle", allowed, err, false)
-	h.journaled("Retitle", "ok", "", "Clerk")
 	h.ok(err)
+	h.journaled("Retitle", "ok", "", "Clerk")
 	h.expect(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","title":"Новое"}`)
 	h.view(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","title":"Новое"}`)
 	h.expect(h.st.Task("1"), `{"id":"1","note":"было: Старое"}`)
@@ -1763,4 +1763,96 @@ func TestScenario_l56_extra_reserved(t *testing.T) {
 	})
 	h.allowedAgrees("UpdateExtra", allowed, err, false)
 	h.isErr(err, specrt.ErrInvalidInput)
+}
+
+// Два @creates — создаются оба, по порядку
+func TestScenario_l59_fork(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","previousId":"00000000-0000-7000-8000-000000000002"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	case2 := domain.SampleCase(domain.CaseStatusClosed)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	h.st.PutCase(case_)
+	h.st.SeedNumber("Case.number", 2)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 2})
+	var in domain.ForkInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/fork", `{}`, func() error {
+		_, err := h.svc.Fork(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("Fork", allowed, err, false)
+	h.ok(err)
+	h.journaled("Fork", "ok", "", "Clerk")
+	h.expect(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","status":"Open"}`)
+	h.view(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","status":"Open"}`)
+	h.expect(h.st.Task("1"), `{"note":"ответвление"}`)
+	h.view(h.st.Task("1"), `{"note":"ответвление"}`)
+	h.expect(h.st.Link("1"), `{"childCaseId":"00000000-0000-7000-8000-000000000001","parentCaseId":"00000000-0000-7000-8000-000000000002"}`)
+	h.view(h.st.Link("1"), `{"childCaseId":"00000000-0000-7000-8000-000000000001","parentCaseId":"00000000-0000-7000-8000-000000000002"}`)
+	h.events()
+}
+
+// Продление — за рабочий день до срока; срок +10 рабочих дней
+func TestScenario_l61_extension(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-11-12T07:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"deadlineAt":"2026-11-13T20:59:59Z"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	workCalendar := domain.SampleWorkCalendar(domain.CalendarStatusActive)
+	h.patch(workCalendar, `{"id":"2026","holidays":["2026-11-04"]}`)
+	h.st.PutWorkCalendar(workCalendar)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1})
+	var in domain.RequestExtensionInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/request-extension", `{}`, func() error {
+		_, err := h.svc.RequestExtension(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("RequestExtension", allowed, err, false)
+	h.ok(err)
+	h.journaled("RequestExtension", "ok", "", "Clerk")
+	h.expect(h.st.Case(case_.ID), `{"deadlineAt":"2026-11-27T20:59:59Z"}`)
+	h.view(h.st.Case(case_.ID), `{"deadlineAt":"2026-11-27T20:59:59Z"}`)
+	h.events()
+}
+
+// В последний рабочий день продлить нельзя
+func TestScenario_l61_extension_late(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-11-13T07:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"deadlineAt":"2026-11-13T20:59:59Z"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	workCalendar := domain.SampleWorkCalendar(domain.CalendarStatusActive)
+	h.patch(workCalendar, `{"id":"2026","holidays":["2026-11-04"]}`)
+	h.st.PutWorkCalendar(workCalendar)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1})
+	var in domain.RequestExtensionInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/request-extension", `{}`, func() error {
+		_, err := h.svc.RequestExtension(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("RequestExtension", allowed, err, false)
+	h.isErr(err, domain.ErrExtensionTooLate)
+	h.journaled("RequestExtension", "ExtensionTooLate", "", "Clerk")
 }

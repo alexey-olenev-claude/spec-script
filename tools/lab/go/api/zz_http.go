@@ -67,6 +67,7 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /boards/{id}
 //	GET  /tasks/{id}
 //	GET  /cases/{id}
+//	GET  /work-calendars/{id}
 //	GET  /links/{id}
 //	GET  /regions/{id}
 //	GET  /periods/{id}
@@ -96,6 +97,8 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	POST /cases/{id}/remark
 //	POST /cases/{id}/close
 //	POST /cases/{id}/plan
+//	POST /cases/{id}/fork
+//	POST /cases/{id}/request-extension
 //	POST /cases/{id}/set-kind
 //	POST /cases/{id}/set-channels
 //	POST /cases/{id}/escalate
@@ -106,6 +109,7 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	POST /cases/{id}/retitle
 //	POST /cases/{id}/take
 //	POST /cases/{id}/give
+//	POST /work-calendars
 //	POST /regions
 //	POST /periods
 //	POST /periods/{id}/rename
@@ -129,6 +133,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /boards/{id}", getBoard(svc, c))
 	mux.HandleFunc("GET /tasks/{id}", getTask(svc, c))
 	mux.HandleFunc("GET /cases/{id}", getCase(svc, c))
+	mux.HandleFunc("GET /work-calendars/{id}", getWorkCalendar(svc, c))
 	mux.HandleFunc("GET /links/{id}", getLink(svc, c))
 	mux.HandleFunc("GET /regions/{id}", getRegion(svc, c))
 	mux.HandleFunc("GET /periods/{id}", getPeriod(svc, c))
@@ -158,6 +163,8 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("POST /cases/{id}/remark", cmdRemark(svc, c))
 	mux.HandleFunc("POST /cases/{id}/close", cmdClose(svc, c))
 	mux.HandleFunc("POST /cases/{id}/plan", cmdPlan(svc, c))
+	mux.HandleFunc("POST /cases/{id}/fork", cmdFork(svc, c))
+	mux.HandleFunc("POST /cases/{id}/request-extension", cmdRequestExtension(svc, c))
 	mux.HandleFunc("POST /cases/{id}/set-kind", cmdSetKind(svc, c))
 	mux.HandleFunc("POST /cases/{id}/set-channels", cmdSetChannels(svc, c))
 	mux.HandleFunc("POST /cases/{id}/escalate", cmdEscalate(svc, c))
@@ -168,6 +175,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("POST /cases/{id}/retitle", cmdRetitle(svc, c))
 	mux.HandleFunc("POST /cases/{id}/take", cmdTakeCase(svc, c))
 	mux.HandleFunc("POST /cases/{id}/give", cmdGiveCase(svc, c))
+	mux.HandleFunc("POST /work-calendars", cmdPublishYear(svc, c))
 	mux.HandleFunc("POST /regions", cmdCreateRegion(svc, c))
 	mux.HandleFunc("POST /periods", cmdOpenPeriod(svc, c))
 	mux.HandleFunc("POST /periods/{id}/rename", cmdRenamePeriod(svc, c))
@@ -395,6 +403,36 @@ func getCase(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		writeCase(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// writeWorkCalendar — представление с версией в ETag и командами, доступными участнику (allowed).
+func writeWorkCalendar(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.WorkCalendar) {
+	al, err := svc.AllowedWorkCalendar(r.Context(), actor, x)
+	if err != nil {
+		specrt.WriteError(w, err)
+		return
+	}
+	v := workCalendarView(x)
+	v.Allowed = al[0]
+	w.Header().Set("ETag", specrt.ETag(x.Version))
+	specrt.WriteJSON(w, code, v)
+}
+
+// getWorkCalendar: GET /work-calendars/{id} -> ReadWorkCalendar: правило чтения модели; чужой — 404, роль не та — 403.
+func getWorkCalendar(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.ReadWorkCalendar(r.Context(), actor, r.PathValue("id"))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeWorkCalendar(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -1050,6 +1088,40 @@ func cmdOpen(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
+// cmdPublishYear: POST /work-calendars -> PublishYear (создаёт WorkCalendar): 201, Location и представление созданного.
+func cmdPublishYear(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req PublishYearRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		out, err := svc.PublishYear(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := out.Created[0].ID
+		x, err := svc.GetWorkCalendar(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		w.Header().Set("Location", "/work-calendars/"+id)
+		writeWorkCalendar(w, r, svc, actor, http.StatusCreated, x)
+	}
+}
+
 // cmdCreateRegion: POST /regions -> CreateRegion (создаёт Region): 201, Location и представление созданного.
 func cmdCreateRegion(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -1431,6 +1503,82 @@ func cmdPlan(svc *domain.Service, c config) http.HandlerFunc {
 		}
 		id := r.PathValue("id")
 		_, err = svc.Plan(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetCase(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeCase(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// cmdFork: POST /cases/{id}/fork -> Fork.
+func cmdFork(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req ForkRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		_, err = svc.Fork(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetCase(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeCase(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// cmdRequestExtension: POST /cases/{id}/request-extension -> RequestExtension.
+func cmdRequestExtension(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req RequestExtensionRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		_, err = svc.RequestExtension(r.Context(), actor, id, in, opts...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return

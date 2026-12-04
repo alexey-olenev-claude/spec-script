@@ -42,41 +42,46 @@
    - [6.1. Поля](#case-fields)
    - [6.2. Статусы](#case-states)
    - [6.3. Что можно в каждом статусе](#case-matrix)
-   - [6.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [Remark](#remark) · [Close](#close) · [Plan](#plan) · [SetKind](#setkind) · [SetChannels](#setchannels) · [Escalate](#escalate) · [Split](#split) · [Archive](#archive) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [Retitle](#retitle) · [TakeCase](#takecase) · [GiveCase](#givecase)
+   - [6.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [Remark](#remark) · [Close](#close) · [Plan](#plan) · [Fork](#fork) · [RequestExtension](#requestextension) · [SetKind](#setkind) · [SetChannels](#setchannels) · [Escalate](#escalate) · [Split](#split) · [Archive](#archive) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [Retitle](#retitle) · [TakeCase](#takecase) · [GiveCase](#givecase)
    - [6.5. Представления](#case-views): [Overdue](#overdue) · [HighPriority](#highpriority) · [ClosedSince](#closedsince) · [CasesOfUnit](#casesofunit)
-- [7. Link](#link) — Связь «повтор»: новая заявка — повтор прежней.
-   - [7.1. Поля](#link-fields)
-   - [7.2. Статусы](#link-states)
-   - [7.3. Что можно в каждом статусе](#link-matrix)
-   - [7.4. Команды](#link-commands): 
-   - [7.5. Инварианты](#link-invariants)
-- [8. Region](#region) — Регион: ключ — код, его задаёт сотрудник.
-   - [8.1. Поля](#region-fields)
-   - [8.2. Статусы](#region-states)
-   - [8.3. Что можно в каждом статусе](#region-matrix)
-   - [8.4. Команды](#region-commands): [CreateRegion](#createregion)
-- [9. Period](#period) — Отчётный период: ключ — год (колонка `year`).
-   - [9.1. Поля](#period-fields)
-   - [9.2. Статусы](#period-states)
-   - [9.3. Что можно в каждом статусе](#period-matrix)
-   - [9.4. Команды](#period-commands): [OpenPeriod](#openperiod) · [RenamePeriod](#renameperiod)
-   - [9.5. Представления](#period-views): [PeriodsOfRegion](#periodsofregion)
-- [10. DictCaseKind](#dictcasekind) — Виды заявок — системный справочник.
-   - [10.1. Поля](#dictcasekind-fields)
-   - [10.2. Статусы](#dictcasekind-states)
-   - [10.3. Что можно в каждом статусе](#dictcasekind-matrix)
-   - [10.4. Команды](#dictcasekind-commands): [UpdateDictCaseKind](#updatedictcasekind) · [SetDictCaseKindActive](#setdictcasekindactive)
-   - [10.5. Представления](#dictcasekind-views): [DictCaseKindList](#dictcasekindlist)
-- [11. Канал](#dictchannel) — Каналы связи с заявителем.
-   - [11.1. Поля](#dictchannel-fields)
-   - [11.2. Статусы](#dictchannel-states)
-   - [11.3. Что можно в каждом статусе](#dictchannel-matrix)
-   - [11.4. Команды](#dictchannel-commands): [UpdateDictChannel](#updatedictchannel) · [SetDictChannelActive](#setdictchannelactive)
-   - [11.5. Представления](#dictchannel-views): [DictChannelList](#dictchannellist)
-- [12. События](#события): [CaseOpened](#caseopened) · [TaskAdded](#taskadded) · [TaskCancelled](#taskcancelled) · [CaseClosed](#caseclosed)
-- [13. Уведомления](#уведомления)
-- [14. Ошибки](#ошибки)
-- [15. Перечисления](#перечисления): [CaseTypeStatus](#casetypestatus) · [UnitStatus](#unitstatus) · [StaffStatus](#staffstatus) · [BoardStatus](#boardstatus) · [TaskStatus](#taskstatus) · [CaseStatus](#casestatus) · [OutChannel](#outchannel) · [CaseKind](#casekind) · [InChannel](#inchannel) · [LinkStatus](#linkstatus) · [DictCaseKindStatus](#dictcasekindstatus) · [DictChannelStatus](#dictchannelstatus)
+- [7. WorkCalendar](#workcalendar) — Производственный календарь года: id — год. L-61: правило с рабочими днями — и в allowed.
+   - [7.1. Поля](#workcalendar-fields)
+   - [7.2. Статусы](#workcalendar-states)
+   - [7.3. Что можно в каждом статусе](#workcalendar-matrix)
+   - [7.4. Команды](#workcalendar-commands): [PublishYear](#publishyear)
+- [8. Link](#link) — Связь «повтор»: новая заявка — повтор прежней.
+   - [8.1. Поля](#link-fields)
+   - [8.2. Статусы](#link-states)
+   - [8.3. Что можно в каждом статусе](#link-matrix)
+   - [8.4. Команды](#link-commands): 
+   - [8.5. Инварианты](#link-invariants)
+- [9. Region](#region) — Регион: ключ — код, его задаёт сотрудник.
+   - [9.1. Поля](#region-fields)
+   - [9.2. Статусы](#region-states)
+   - [9.3. Что можно в каждом статусе](#region-matrix)
+   - [9.4. Команды](#region-commands): [CreateRegion](#createregion)
+- [10. Period](#period) — Отчётный период: ключ — год (колонка `year`).
+   - [10.1. Поля](#period-fields)
+   - [10.2. Статусы](#period-states)
+   - [10.3. Что можно в каждом статусе](#period-matrix)
+   - [10.4. Команды](#period-commands): [OpenPeriod](#openperiod) · [RenamePeriod](#renameperiod)
+   - [10.5. Представления](#period-views): [PeriodsOfRegion](#periodsofregion)
+- [11. DictCaseKind](#dictcasekind) — Виды заявок — системный справочник.
+   - [11.1. Поля](#dictcasekind-fields)
+   - [11.2. Статусы](#dictcasekind-states)
+   - [11.3. Что можно в каждом статусе](#dictcasekind-matrix)
+   - [11.4. Команды](#dictcasekind-commands): [UpdateDictCaseKind](#updatedictcasekind) · [SetDictCaseKindActive](#setdictcasekindactive)
+   - [11.5. Представления](#dictcasekind-views): [DictCaseKindList](#dictcasekindlist)
+- [12. Канал](#dictchannel) — Каналы связи с заявителем.
+   - [12.1. Поля](#dictchannel-fields)
+   - [12.2. Статусы](#dictchannel-states)
+   - [12.3. Что можно в каждом статусе](#dictchannel-matrix)
+   - [12.4. Команды](#dictchannel-commands): [UpdateDictChannel](#updatedictchannel) · [SetDictChannelActive](#setdictchannelactive)
+   - [12.5. Представления](#dictchannel-views): [DictChannelList](#dictchannellist)
+- [13. События](#события): [CaseOpened](#caseopened) · [TaskAdded](#taskadded) · [TaskCancelled](#taskcancelled) · [CaseClosed](#caseclosed)
+- [14. Уведомления](#уведомления)
+- [15. Ошибки](#ошибки)
+- [16. Перечисления](#перечисления): [CaseTypeStatus](#casetypestatus) · [UnitStatus](#unitstatus) · [StaffStatus](#staffstatus) · [BoardStatus](#boardstatus) · [TaskStatus](#taskstatus) · [CaseStatus](#casestatus) · [OutChannel](#outchannel) · [CaseKind](#casekind) · [InChannel](#inchannel) · [CalendarStatus](#calendarstatus) · [LinkStatus](#linkstatus) · [DictCaseKindStatus](#dictcasekindstatus) · [DictChannelStatus](#dictchannelstatus)
 
 <a id="casetype"></a>
 
@@ -571,16 +576,16 @@ stateDiagram-v2
   Closed --> [*]
 ```
 
-Не меняют статус: [AddTask](#addtask), [SetKind](#setkind), [SetChannels](#setchannels), [Archive](#archive), [SetDeadline](#setdeadline), [UpdateExtra](#updateextra), [TakeCase](#takecase), [GiveCase](#givecase).
+Не меняют статус: [AddTask](#addtask), [Fork](#fork), [SetKind](#setkind), [SetChannels](#setchannels), [Archive](#archive), [SetDeadline](#setdeadline), [UpdateExtra](#updateextra), [TakeCase](#takecase), [GiveCase](#givecase).
 
 <a id="case-matrix"></a>
 
 ### 6.3. Что можно в каждом статусе
 
-| Статус | [AddTask](#addtask) | [Remark](#remark) | [Close](#close) | [Plan](#plan) | [SetKind](#setkind) | [SetChannels](#setchannels) | [Escalate](#escalate) | [Split](#split) | [Archive](#archive) | [SetDeadline](#setdeadline) | [UpdateExtra](#updateextra) | [Retitle](#retitle) | [TakeCase](#takecase) | [GiveCase](#givecase) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Open | ✓ | ✓ | → Closed | ✓ | ✓ | ✓ | ✓ | ✓ | **?** | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Closed | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | ✓ | **?** | **?** | **?** | **?** | **?** |
+| Статус | [AddTask](#addtask) | [Remark](#remark) | [Close](#close) | [Plan](#plan) | [Fork](#fork) | [RequestExtension](#requestextension) | [SetKind](#setkind) | [SetChannels](#setchannels) | [Escalate](#escalate) | [Split](#split) | [Archive](#archive) | [SetDeadline](#setdeadline) | [UpdateExtra](#updateextra) | [Retitle](#retitle) | [TakeCase](#takecase) | [GiveCase](#givecase) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Open | ✓ | ✓ | → Closed | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | **?** | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Closed | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | ✓ | **?** | **?** | **?** | **?** | **?** |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
@@ -648,6 +653,28 @@ stateDiagram-v2
 - **Меняет:** создаёт: task в статусе «New» (ссылка `caseId`; `note` ← «работа», `срок` ← endOfDay(date(now))); создаёт: task в статусе «New» (ссылка `caseId`; `note` ← «проверка», `срок` ← endOfDay(date(now)), `parentTaskId` ← work.`id`).
 - **События:** [TaskAdded](#taskadded) (о созданном).
 - **Примеры:** [Работа и её проверка — проверка ссылается на работу, созданную в той же ветке](scenarios.md#sc-l51-plan)
+
+<a id="fork"></a>
+
+#### Fork
+
+- **Кто:** Clerk.
+- **Когда:** «Open» — статус не меняется.
+- **Меняет:** создаёт: task в статусе «New» (ссылка `caseId`; `note` ← «ответвление», `срок` ← endOfDay(date(now))); создаёт: link в статусе «Active» (`childCaseId` ← `id`, `parentCaseId` ← `previousId`) — если `previousId` указан.
+- **Примеры:** [Два @creates — создаются оба, по порядку](scenarios.md#sc-l59-fork)
+
+<a id="requestextension"></a>
+
+#### RequestExtension
+
+- **Кто:** Clerk.
+- **Когда:** «Open».
+- **Проверки:**
+   1. `срок ответа` указан **и** date(now) ≤ date(`срок ответа`) − 1 рабочих дней — иначе [ExtensionTooLate](#extensiontoolate)
+- **Варианты** (первый подходящий):
+   1. если `срок ответа` указан → статус не меняется: `срок ответа` ← endOfDay(date(`срок ответа`) + 10 рабочих дней)
+- **Примеры:** [Продление — за рабочий день до срока; срок +10 рабочих дней](scenarios.md#sc-l61-extension)
+- **Отказы:** [В последний рабочий день продлить нельзя](scenarios.md#sc-l61-extension-late) (ExtensionTooLate)
 
 <a id="setkind"></a>
 
@@ -806,9 +833,67 @@ stateDiagram-v2
 
 [↑ к содержанию](#содержание)
 
+<a id="workcalendar"></a>
+
+## 7. WorkCalendar
+
+Производственный календарь года: id — год. L-61: правило с рабочими днями — и в allowed.
+
+Статус — `status`: начальный «Active».
+
+**Кто видит по id:** Clerk (правила чтения нет).
+
+<a id="workcalendar-fields"></a>
+
+### 7.1. Поля
+
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| id | `id` | строка |  |
+| holidays | `holidays` | список: дата |  |
+| workdays | `workdays` | список: дата |  |
+
+<a id="workcalendar-states"></a>
+
+### 7.2. Статусы
+
+```mermaid
+stateDiagram-v2
+  state "Active" as Active
+  [*] --> Active
+```
+
+<a id="workcalendar-matrix"></a>
+
+### 7.3. Что можно в каждом статусе
+
+| Статус |  |
+| --- |
+| Active |  |
+
+✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
+
+**Создание** (статуса до команды нет): [PublishYear](#publishyear) → «Active».
+
+<a id="workcalendar-commands"></a>
+
+### 7.4. Команды
+
+<a id="publishyear"></a>
+
+#### PublishYear
+
+- **Кто:** Clerk.
+- **Параметры:** *year* (строка), *holidays* (список: дата), *workdays* (список: дата).
+- **Создаёт:** «WorkCalendar»; id — *year*.
+- **Меняет:** `holidays` ← *holidays*; `workdays` ← *workdays*.
+- **Примеров нет.**
+
+[↑ к содержанию](#содержание)
+
 <a id="link"></a>
 
-## 7. Link
+## 8. Link
 
 Связь «повтор»: новая заявка — повтор прежней.
 
@@ -820,7 +905,7 @@ stateDiagram-v2
 
 <a id="link-fields"></a>
 
-### 7.1. Поля
+### 8.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
@@ -830,7 +915,7 @@ stateDiagram-v2
 
 <a id="link-states"></a>
 
-### 7.2. Статусы
+### 8.2. Статусы
 
 ```mermaid
 stateDiagram-v2
@@ -840,7 +925,7 @@ stateDiagram-v2
 
 <a id="link-matrix"></a>
 
-### 7.3. Что можно в каждом статусе
+### 8.3. Что можно в каждом статусе
 
 | Статус |  |
 | --- |
@@ -850,11 +935,11 @@ stateDiagram-v2
 
 <a id="link-commands"></a>
 
-### 7.4. Команды
+### 8.4. Команды
 
 <a id="link-invariants"></a>
 
-### 7.5. Инварианты
+### 8.5. Инварианты
 
 | Всегда верно | В коде |
 | --- | --- |
@@ -864,7 +949,7 @@ stateDiagram-v2
 
 <a id="region"></a>
 
-## 8. Region
+## 9. Region
 
 Регион: ключ — код, его задаёт сотрудник.
 
@@ -874,7 +959,7 @@ stateDiagram-v2
 
 <a id="region-fields"></a>
 
-### 8.1. Поля
+### 9.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
@@ -883,7 +968,7 @@ stateDiagram-v2
 
 <a id="region-states"></a>
 
-### 8.2. Статусы
+### 9.2. Статусы
 
 ```mermaid
 stateDiagram-v2
@@ -893,7 +978,7 @@ stateDiagram-v2
 
 <a id="region-matrix"></a>
 
-### 8.3. Что можно в каждом статусе
+### 9.3. Что можно в каждом статусе
 
 | Статус |  |
 | --- |
@@ -905,7 +990,7 @@ stateDiagram-v2
 
 <a id="region-commands"></a>
 
-### 8.4. Команды
+### 9.4. Команды
 
 <a id="createregion"></a>
 
@@ -921,7 +1006,7 @@ stateDiagram-v2
 
 <a id="period"></a>
 
-## 9. Period
+## 10. Period
 
 Отчётный период: ключ — год (колонка `year`).
 
@@ -931,7 +1016,7 @@ stateDiagram-v2
 
 <a id="period-fields"></a>
 
-### 9.1. Поля
+### 10.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
@@ -942,7 +1027,7 @@ stateDiagram-v2
 
 <a id="period-states"></a>
 
-### 9.2. Статусы
+### 10.2. Статусы
 
 ```mermaid
 stateDiagram-v2
@@ -952,7 +1037,7 @@ stateDiagram-v2
 
 <a id="period-matrix"></a>
 
-### 9.3. Что можно в каждом статусе
+### 10.3. Что можно в каждом статусе
 
 | Статус | [RenamePeriod](#renameperiod) |
 | --- | --- |
@@ -964,7 +1049,7 @@ stateDiagram-v2
 
 <a id="period-commands"></a>
 
-### 9.4. Команды
+### 10.4. Команды
 
 <a id="openperiod"></a>
 
@@ -991,7 +1076,7 @@ stateDiagram-v2
 
 <a id="period-views"></a>
 
-### 9.5. Представления
+### 10.5. Представления
 
 Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
 
@@ -1009,7 +1094,7 @@ stateDiagram-v2
 
 <a id="dictcasekind"></a>
 
-## 10. DictCaseKind
+## 11. DictCaseKind
 
 Виды заявок — системный справочник.
 
@@ -1023,7 +1108,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-fields"></a>
 
-### 10.1. Поля
+### 11.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
@@ -1038,7 +1123,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-states"></a>
 
-### 10.2. Статусы
+### 11.2. Статусы
 
 ```mermaid
 stateDiagram-v2
@@ -1055,7 +1140,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-matrix"></a>
 
-### 10.3. Что можно в каждом статусе
+### 11.3. Что можно в каждом статусе
 
 | Статус | [UpdateDictCaseKind](#updatedictcasekind) | [SetDictCaseKindActive](#setdictcasekindactive) |
 | --- | --- | --- |
@@ -1066,7 +1151,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-commands"></a>
 
-### 10.4. Команды
+### 11.4. Команды
 
 <a id="updatedictcasekind"></a>
 
@@ -1099,7 +1184,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-views"></a>
 
-### 10.5. Представления
+### 11.5. Представления
 
 Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
 
@@ -1118,7 +1203,7 @@ stateDiagram-v2
 
 <a id="dictchannel"></a>
 
-## 11. Канал · `DictChannel`
+## 12. Канал · `DictChannel`
 
 Каналы связи с заявителем.
 
@@ -1132,7 +1217,7 @@ stateDiagram-v2
 
 <a id="dictchannel-fields"></a>
 
-### 11.1. Поля
+### 12.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
@@ -1145,7 +1230,7 @@ stateDiagram-v2
 
 <a id="dictchannel-states"></a>
 
-### 11.2. Статусы
+### 12.2. Статусы
 
 ```mermaid
 stateDiagram-v2
@@ -1162,7 +1247,7 @@ stateDiagram-v2
 
 <a id="dictchannel-matrix"></a>
 
-### 11.3. Что можно в каждом статусе
+### 12.3. Что можно в каждом статусе
 
 | Статус | [UpdateDictChannel](#updatedictchannel) | [SetDictChannelActive](#setdictchannelactive) |
 | --- | --- | --- |
@@ -1173,7 +1258,7 @@ stateDiagram-v2
 
 <a id="dictchannel-commands"></a>
 
-### 11.4. Команды
+### 12.4. Команды
 
 <a id="updatedictchannel"></a>
 
@@ -1205,7 +1290,7 @@ stateDiagram-v2
 
 <a id="dictchannel-views"></a>
 
-### 11.5. Представления
+### 12.5. Представления
 
 Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
 
@@ -1224,7 +1309,7 @@ stateDiagram-v2
 
 <a id="события"></a>
 
-## 12. События
+## 13. События
 
 <a id="caseopened"></a>
 
@@ -1256,7 +1341,7 @@ stateDiagram-v2
 
 <a id="уведомления"></a>
 
-## 13. Уведомления
+## 14. Уведомления
 
 Кому и о чём сообщить, когда произошло событие. Уведомление записывается вместе с изменениями команды (та же транзакция); значения — по состоянию после команды. Участник получает свои уведомления запросом `GET /notifications?after=<курсор>`.
 
@@ -1268,7 +1353,7 @@ stateDiagram-v2
 
 <a id="ошибки"></a>
 
-## 14. Ошибки
+## 15. Ошибки
 
 | Ошибка | В коде | Описание | Где |
 | --- | --- | --- | --- |
@@ -1279,12 +1364,13 @@ stateDiagram-v2
 | <a id="linkexists"></a>LinkExists | `LinkExists` |  |  |
 | <a id="extrainvalid"></a>ExtraInvalid | `ExtraInvalid` | Настраиваемые поля не соответствуют профилю своей версии. | [UpdateExtra](#updateextra) |
 | <a id="fieldsmissing"></a>FieldsMissing | `FieldsMissing` | *пример:* [Внешнее правило по всей заявке не выполнено — отказ](scenarios.md#sc-l55-fields-missing) | [SetChannels](#setchannels) |
+| <a id="extensiontoolate"></a>ExtensionTooLate | `ExtensionTooLate` | *пример:* [В последний рабочий день продлить нельзя](scenarios.md#sc-l61-extension-late) | [RequestExtension](#requestextension) |
 | <a id="dictionaryperiodinvalid"></a>DictionaryPeriodInvalid | `DictionaryPeriodInvalid` | У значения справочника «действует по» раньше, чем «действует с». | [CreateCaseType](#createcasetype), [UpdateCaseType](#updatecasetype), [UpdateDictCaseKind](#updatedictcasekind), [UpdateDictChannel](#updatedictchannel) |
 | <a id="dictionarycodeinvalid"></a>DictionaryCodeInvalid | `DictionaryCodeInvalid` | Код значения справочника не подходит под формат. | [CreateCaseType](#createcasetype) |
 
 <a id="перечисления"></a>
 
-## 15. Перечисления
+## 16. Перечисления
 
 <a id="casetypestatus"></a>
 
@@ -1350,6 +1436,12 @@ stateDiagram-v2
 
 - «Почта» — `Mail`
 - «Портал» — `Portal`
+
+<a id="calendarstatus"></a>
+
+### CalendarStatus
+
+- «Active» — `Active`
 
 <a id="linkstatus"></a>
 

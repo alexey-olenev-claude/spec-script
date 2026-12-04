@@ -660,6 +660,99 @@ func insertCaseLists(ctx context.Context, tx pgx.Tx, unitIds []CaseUnitIdsRow) e
 	return nil
 }
 
+func (t *txStore) WorkCalendars() domain.WorkCalendarRepo { return workCalendarRepo{t} }
+
+type workCalendarRepo struct{ t *txStore }
+
+// Peek — без блокировки: чтение (API, представления, связанные агрегаты для правил).
+func (r workCalendarRepo) Peek(ctx context.Context, id string) (*domain.WorkCalendar, error) {
+	return r.load(ctx, id, false)
+}
+
+func (r workCalendarRepo) Get(ctx context.Context, id string) (*domain.WorkCalendar, error) {
+	return r.load(ctx, id, true)
+}
+
+func (r workCalendarRepo) load(ctx context.Context, id string, lock bool) (*domain.WorkCalendar, error) {
+	var x WorkCalendarRow
+	query := "SELECT year, status, row_version FROM work_calendar WHERE year = $1"
+	if lock {
+		query += " FOR UPDATE"
+	}
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.Year, &x.Status, &x.RowVersion)
+	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
+		return nil, specrt.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	holidaysRows, err := r.t.tx.Query(ctx, "SELECT work_calendar_id, pos, value FROM work_calendar_holidays WHERE work_calendar_id = $1 ORDER BY pos", id)
+	if err != nil {
+		return nil, err
+	}
+	holidays, err := pgx.CollectRows(holidaysRows, func(row pgx.CollectableRow) (e WorkCalendarHolidaysRow, err error) {
+		err = row.Scan(&e.WorkCalendarID, &e.Pos, &e.Value)
+		return
+	})
+	if err != nil {
+		return nil, err
+	}
+	workdaysRows, err := r.t.tx.Query(ctx, "SELECT work_calendar_id, pos, value FROM work_calendar_workdays WHERE work_calendar_id = $1 ORDER BY pos", id)
+	if err != nil {
+		return nil, err
+	}
+	workdays, err := pgx.CollectRows(workdaysRows, func(row pgx.CollectableRow) (e WorkCalendarWorkdaysRow, err error) {
+		err = row.Scan(&e.WorkCalendarID, &e.Pos, &e.Value)
+		return
+	})
+	if err != nil {
+		return nil, err
+	}
+	return workCalendarFromRows(x, holidays, workdays), nil
+}
+
+// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
+func (r workCalendarRepo) Save(ctx context.Context, x *domain.WorkCalendar) error {
+	row, holidays, workdays := workCalendarToRows(x)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE work_calendar SET status = $2, row_version = row_version + 1, updated_at = now() WHERE year = $1 AND row_version = $3", x.ID, row.Status, x.Version)
+	if err != nil {
+		return pgErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return specrt.ErrConflict
+	}
+	x.Version++
+	if _, err := r.t.tx.Exec(ctx, "DELETE FROM work_calendar_holidays WHERE work_calendar_id = $1", x.ID); err != nil {
+		return err
+	}
+	if _, err := r.t.tx.Exec(ctx, "DELETE FROM work_calendar_workdays WHERE work_calendar_id = $1", x.ID); err != nil {
+		return err
+	}
+	return insertWorkCalendarLists(ctx, r.t.tx, holidays, workdays)
+}
+
+func (r workCalendarRepo) Create(ctx context.Context, x *domain.WorkCalendar) error {
+	row, holidays, workdays := workCalendarToRows(x)
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO work_calendar (year, status, row_version) VALUES ($1, $2, $3)", row.Year, row.Status, row.RowVersion); err != nil {
+		return pgErr(err)
+	}
+	return insertWorkCalendarLists(ctx, r.t.tx, holidays, workdays)
+}
+
+func insertWorkCalendarLists(ctx context.Context, tx pgx.Tx, holidays []WorkCalendarHolidaysRow, workdays []WorkCalendarWorkdaysRow) error {
+	for _, e := range holidays {
+		if _, err := tx.Exec(ctx, "INSERT INTO work_calendar_holidays (work_calendar_id, pos, value) VALUES ($1, $2, $3)", e.WorkCalendarID, e.Pos, e.Value); err != nil {
+			return err
+		}
+	}
+	for _, e := range workdays {
+		if _, err := tx.Exec(ctx, "INSERT INTO work_calendar_workdays (work_calendar_id, pos, value) VALUES ($1, $2, $3)", e.WorkCalendarID, e.Pos, e.Value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (t *txStore) Links() domain.LinkRepo { return linkRepo{t} }
 
 type linkRepo struct{ t *txStore }
@@ -1041,6 +1134,8 @@ func pgErr(err error) error {
 		return domain.ErrCaseNotOpen
 	case "unique_partial_index_of_the_table_kno_case_on_title_in_3273b405":
 		return domain.ErrDuplicateCase
+	case "work_calendar_pkey":
+		return specrt.ErrAlreadyExists
 	case "link_pkey":
 		return specrt.ErrAlreadyExists
 	case "uidx_link_child_case_id_parent_case_id":

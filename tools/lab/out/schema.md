@@ -17,14 +17,17 @@
 - [7. task](#t-task) — Task — `Task`
 - [8. kno_case](#t-kno_case) — Заявка — `Case`
 - [9. case_unit_ids](#t-case_unit_ids) — Заявка: список «unitIds» — `Case.unitIds`
-- [10. link](#t-link) — Link — `Link`
-- [11. region](#t-region) — Region — `Region`
-- [12. period](#t-period) — Period — `Period`
-- [13. dict_case_kind](#t-dict_case_kind) — DictCaseKind — `DictCaseKind`
-- [14. dict_channel](#t-dict_channel) — Канал — `DictChannel`
-- [15. outbox](#t-outbox) — служебная: события до отправки
+- [10. work_calendar](#t-work_calendar) — WorkCalendar — `WorkCalendar`
+- [11. work_calendar_holidays](#t-work_calendar_holidays) — WorkCalendar: список «holidays» — `WorkCalendar.holidays`
+- [12. work_calendar_workdays](#t-work_calendar_workdays) — WorkCalendar: список «workdays» — `WorkCalendar.workdays`
+- [13. link](#t-link) — Link — `Link`
+- [14. region](#t-region) — Region — `Region`
+- [15. period](#t-period) — Period — `Period`
+- [16. dict_case_kind](#t-dict_case_kind) — DictCaseKind — `DictCaseKind`
+- [17. dict_channel](#t-dict_channel) — Канал — `DictChannel`
+- [18. outbox](#t-outbox) — служебная: события до отправки
 - [journal](#t-journal) — служебная: журнал действий
-- [16. notifications](#t-notifications) — служебная: уведомления участникам
+- [19. notifications](#t-notifications) — служебная: уведомления участникам
 
 **Связи:**
 
@@ -45,6 +48,8 @@ erDiagram
   dict_channel ||--o{ kno_case : "in_channel"
   kno_case ||--o{ case_unit_ids : "unitIds"
   unit ||--o{ case_unit_ids : "value"
+  work_calendar ||--o{ work_calendar_holidays : "holidays"
+  work_calendar ||--o{ work_calendar_workdays : "workdays"
   kno_case ||--o{ link : "child_case_id"
   kno_case ||--o{ link : "parent_case_id"
   region |o--o{ period : "region_id"
@@ -113,6 +118,20 @@ erDiagram
     text case_id FK
     integer pos
     bigint value FK
+  }
+  work_calendar {
+    text year
+    text status
+  }
+  work_calendar_holidays {
+    text work_calendar_id FK
+    integer pos
+    date value
+  }
+  work_calendar_workdays {
+    text work_calendar_id FK
+    integer pos
+    date value
   }
   link {
     bigint id PK
@@ -325,9 +344,51 @@ erDiagram
 
 [↑ к содержанию](#содержание)
 
+<a id="t-work_calendar"></a>
+
+## 10. `work_calendar` — WorkCalendar — `WorkCalendar`
+
+Строка — один агрегат «WorkCalendar» ([в модели](model.md#workcalendar)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `year` | text | нет | id `id` |  |
+| `status` | text | нет | status `status` | одно из: «Active» `Active` — `work_calendar_status_check` |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+[↑ к содержанию](#содержание)
+
+<a id="t-work_calendar_holidays"></a>
+
+## 11. `work_calendar_holidays` — WorkCalendar: список «holidays» — `WorkCalendar.holidays`
+
+Строка — элемент списка, по порядку `pos`; удаляется вместе с агрегатом ([work_calendar](#t-work_calendar)).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `value` | date | нет | holidays (значение) |  |
+| `work_calendar_id` | text | нет | — | ссылка → [work_calendar](#t-work_calendar), удаление каскадом; первичный ключ вместе с `pos` |
+| `pos` | integer | нет | — | порядок в списке |
+
+[↑ к содержанию](#содержание)
+
+<a id="t-work_calendar_workdays"></a>
+
+## 12. `work_calendar_workdays` — WorkCalendar: список «workdays» — `WorkCalendar.workdays`
+
+Строка — элемент списка, по порядку `pos`; удаляется вместе с агрегатом ([work_calendar](#t-work_calendar)).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `value` | date | нет | workdays (значение) |  |
+| `work_calendar_id` | text | нет | — | ссылка → [work_calendar](#t-work_calendar), удаление каскадом; первичный ключ вместе с `pos` |
+| `pos` | integer | нет | — | порядок в списке |
+
+[↑ к содержанию](#содержание)
+
 <a id="t-link"></a>
 
-## 10. `link` — Link — `Link`
+## 13. `link` — Link — `Link`
 
 Строка — один агрегат «Link» ([в модели](model.md#link)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -349,7 +410,7 @@ erDiagram
 
 <a id="t-region"></a>
 
-## 11. `region` — Region — `Region`
+## 14. `region` — Region — `Region`
 
 Строка — один агрегат «Region» ([в модели](model.md#region)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -364,7 +425,7 @@ erDiagram
 
 <a id="t-period"></a>
 
-## 12. `period` — Period — `Period`
+## 15. `period` — Period — `Period`
 
 Строка — один агрегат «Period» ([в модели](model.md#period)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -385,7 +446,7 @@ erDiagram
 
 <a id="t-dict_case_kind"></a>
 
-## 13. `dict_case_kind` — DictCaseKind — `DictCaseKind`
+## 16. `dict_case_kind` — DictCaseKind — `DictCaseKind`
 
 Строка — один агрегат «DictCaseKind» ([в модели](model.md#dictcasekind)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -414,7 +475,7 @@ ON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external`
 
 <a id="t-dict_channel"></a>
 
-## 14. `dict_channel` — Канал — `DictChannel`
+## 17. `dict_channel` — Канал — `DictChannel`
 
 Строка — один агрегат «Канал» ([в модели](model.md#dictchannel)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -442,7 +503,7 @@ ON CONFLICT (code) DO NOTHING`
 
 <a id="t-outbox"></a>
 
-## 15. `outbox` — служебная
+## 18. `outbox` — служебная
 
 События команд записываются в той же транзакции, что и агрегат, и потом отправляются (outbox). Колонки: `id` bigserial, `name` — имя события, `aggregate`, `aggregate_id`, `data` jsonb, `created_at`. Ещё одна служебная — `schema_migrations` (применённые миграции). Таблицы `impl/` — в миграциях с `-- impl:`, модель их не описывает.
 
@@ -458,7 +519,7 @@ ON CONFLICT (code) DO NOTHING`
 
 <a id="t-notifications"></a>
 
-## 16. `notifications` — служебная
+## 19. `notifications` — служебная
 
 Уведомления участникам ([правила](model.md#уведомления)) записываются в той же транзакции, что и изменения команды. Колонки: `id` bigserial — постоянный номер, `seq` — курсор (растёт при записи и при снятии), `recipient` — id участника, `event` — имя события, `text`, `link`, `key` — ключ для снятия, `withdrawn` — снято, `created_at`. Индексы: (`recipient`, `seq`) — «мои после курсора», (`key`) — снятие.
 

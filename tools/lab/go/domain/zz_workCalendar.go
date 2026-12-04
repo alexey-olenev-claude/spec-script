@@ -9,6 +9,11 @@ import (
 )
 
 func checkWorkCalendar(x *WorkCalendar) error {
+	for _, v := range x.ShortHours {
+		if v < -2147483648 || v > 2147483647 {
+			return &specrt.InvariantError{Aggregate: "WorkCalendar", ID: "range-shortHours"}
+		}
+	}
 	if !(specrt.OneOf(x.Status, CalendarStatusActive)) {
 		return &specrt.InvariantError{Aggregate: "WorkCalendar", ID: "enum-status"}
 	}
@@ -26,9 +31,10 @@ func SampleWorkCalendar(status CalendarStatus) *WorkCalendar {
 }
 
 type PublishYearInput struct {
-	Year     string   `json:"year"`
-	Holidays []string `json:"holidays"`
-	Workdays []string `json:"workdays"`
+	Year       string   `json:"year"`
+	Holidays   []string `json:"holidays"`
+	Workdays   []string `json:"workdays"`
+	ShortHours []int64  `json:"shortHours"`
 }
 
 // PublishYear: создаёт WorkCalendar → Active. Созданный — первый в Outcome.Created.
@@ -77,14 +83,17 @@ func (s *Service) publishYear(ctx context.Context, st Store, actor Actor, in Pub
 	x.ID = in.Year // input.year
 	x.Holidays = []string{}
 	x.Workdays = []string{}
+	x.ShortHours = []int64{}
 	out.Created = append(out.Created, specrt.Ref{Aggregate: "WorkCalendar", ID: x.ID})
 
 	switch {
 	default:
-		var setHolidays []string = in.Holidays // holidays = input.holidays
-		var setWorkdays []string = in.Workdays // workdays = input.workdays
+		var setHolidays []string = in.Holidays    // holidays = input.holidays
+		var setWorkdays []string = in.Workdays    // workdays = input.workdays
+		var setShortHours []int64 = in.ShortHours // shortHours = input.shortHours
 		x.Holidays = setHolidays
 		x.Workdays = setWorkdays
+		x.ShortHours = setShortHours
 		x.Status = CalendarStatusActive
 	}
 

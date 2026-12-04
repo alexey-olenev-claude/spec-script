@@ -7533,6 +7533,7 @@
           "status",
           "holidays",
           "workdays",
+          "shortHours",
           "allowed"
         ],
         "properties": {
@@ -7557,6 +7558,13 @@
             "items": {
               "type": "string",
               "format": "date"
+            }
+          },
+          "shortHours": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
             }
           },
           "allowed": {
@@ -8241,7 +8249,8 @@
         "required": [
           "year",
           "holidays",
-          "workdays"
+          "workdays",
+          "shortHours"
         ],
         "properties": {
           "year": {
@@ -8259,6 +8268,13 @@
             "items": {
               "type": "string",
               "format": "date"
+            }
+          },
+          "shortHours": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
             }
           }
         }

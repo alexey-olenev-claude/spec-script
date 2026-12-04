@@ -189,20 +189,22 @@ func caseView(x *domain.Case) CaseView {
 
 // WorkCalendarView — ответ GET /work-calendars/{id}: поля и вычисляемые значения.
 type WorkCalendarView struct {
-	ID       string   `json:"id"`
-	Status   string   `json:"status"`
-	Holidays []string `json:"holidays"`
-	Workdays []string `json:"workdays"`
+	ID         string   `json:"id"`
+	Status     string   `json:"status"`
+	Holidays   []string `json:"holidays"`
+	Workdays   []string `json:"workdays"`
+	ShortHours []int64  `json:"shortHours"`
 
 	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedWorkCalendar); заполняет обработчик
 }
 
 func workCalendarView(x *domain.WorkCalendar) WorkCalendarView {
 	return WorkCalendarView{
-		ID:       x.ID,
-		Status:   string(x.Status),
-		Holidays: specrt.Map(x.Holidays, func(e string) string { return e }),
-		Workdays: specrt.Map(x.Workdays, func(e string) string { return e }),
+		ID:         x.ID,
+		Status:     string(x.Status),
+		Holidays:   specrt.Map(x.Holidays, func(e string) string { return e }),
+		Workdays:   specrt.Map(x.Workdays, func(e string) string { return e }),
+		ShortHours: specrt.Map(x.ShortHours, func(e int64) int64 { return e }),
 	}
 }
 
@@ -716,9 +718,10 @@ func (r GiveCaseRequest) input() (in domain.GiveCaseInput, err error) {
 
 // PublishYearRequest — тело POST /work-calendars.
 type PublishYearRequest struct {
-	Year     *string   `json:"year"`
-	Holidays *[]string `json:"holidays"`
-	Workdays *[]string `json:"workdays"`
+	Year       *string   `json:"year"`
+	Holidays   *[]string `json:"holidays"`
+	Workdays   *[]string `json:"workdays"`
+	ShortHours *[]int64  `json:"shortHours"`
 }
 
 func (r PublishYearRequest) input() (in domain.PublishYearInput, err error) {
@@ -747,6 +750,11 @@ func (r PublishYearRequest) input() (in domain.PublishYearInput, err error) {
 			return in, err
 		}
 	}
+	shortHours, err := specrt.Required("shortHours", r.ShortHours)
+	if err != nil {
+		return in, err
+	}
+	in.ShortHours = shortHours
 	return in, nil
 }
 

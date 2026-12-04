@@ -89,21 +89,10 @@ type CaseUnitIdsRow struct {
 type WorkCalendarRow struct {
 	Year       string
 	Status     string
+	Holidays   []time.Time
+	Workdays   []time.Time
+	ShortHours []int32
 	RowVersion int64
-}
-
-// WorkCalendarHolidaysRow — строка таблицы work_calendar_holidays.
-type WorkCalendarHolidaysRow struct {
-	WorkCalendarID string
-	Pos            int32
-	Value          time.Time
-}
-
-// WorkCalendarWorkdaysRow — строка таблицы work_calendar_workdays.
-type WorkCalendarWorkdaysRow struct {
-	WorkCalendarID string
-	Pos            int32
-	Value          time.Time
 }
 
 // LinkRow — строка таблицы link.
@@ -304,30 +293,19 @@ func caseKeys(x *domain.Case) []byte {
 	return toJSON(m)
 }
 
-func workCalendarToRows(x *domain.WorkCalendar) (r WorkCalendarRow, holidays []WorkCalendarHolidaysRow, workdays []WorkCalendarWorkdaysRow) {
-	r = WorkCalendarRow{Year: x.ID, Status: string(x.Status), RowVersion: x.Version}
-	for i, e := range x.Holidays {
-		holidays = append(holidays, WorkCalendarHolidaysRow{WorkCalendarID: x.ID, Pos: int32(i), Value: date(e)})
-	}
-	for i, e := range x.Workdays {
-		workdays = append(workdays, WorkCalendarWorkdaysRow{WorkCalendarID: x.ID, Pos: int32(i), Value: date(e)})
-	}
+func workCalendarToRows(x *domain.WorkCalendar) (r WorkCalendarRow) {
+	r = WorkCalendarRow{Year: x.ID, Status: string(x.Status), Holidays: specrt.Dates(x.Holidays), Workdays: specrt.Dates(x.Workdays), ShortHours: specrt.Ints[int32](x.ShortHours), RowVersion: x.Version}
 	return
 }
 
-func workCalendarFromRows(r WorkCalendarRow, holidays []WorkCalendarHolidaysRow, workdays []WorkCalendarWorkdaysRow) *domain.WorkCalendar {
+func workCalendarFromRows(r WorkCalendarRow) *domain.WorkCalendar {
 	x := &domain.WorkCalendar{}
 	x.ID = r.Year
 	x.Status = domain.CalendarStatus(r.Status)
+	x.Holidays = specrt.FromDates(r.Holidays)
+	x.Workdays = specrt.FromDates(r.Workdays)
+	x.ShortHours = specrt.FromInts(r.ShortHours)
 	x.Version = r.RowVersion
-	x.Holidays = make([]string, 0, len(holidays))
-	for _, e := range holidays {
-		x.Holidays = append(x.Holidays, dateStr(e.Value))
-	}
-	x.Workdays = make([]string, 0, len(workdays))
-	for _, e := range workdays {
-		x.Workdays = append(x.Workdays, dateStr(e.Value))
-	}
 	return x
 }
 

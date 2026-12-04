@@ -204,6 +204,9 @@ CREATE INDEX idx_case_unit_ids_value ON case_unit_ids (value);
 CREATE TABLE work_calendar (
   year text PRIMARY KEY,
   status text NOT NULL CONSTRAINT work_calendar_status_check CHECK (status IN ('Active')),
+  holidays date[] NOT NULL,
+  workdays date[] NOT NULL,
+  short_hours integer[] NOT NULL,
   row_version bigint NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
@@ -211,39 +214,12 @@ CREATE TABLE work_calendar (
 COMMENT ON TABLE work_calendar IS 'Производственный календарь года: id — год. L-61: правило с рабочими днями — и в allowed.';
 COMMENT ON COLUMN work_calendar.year IS 'год';
 COMMENT ON COLUMN work_calendar.status IS 'status';
+COMMENT ON COLUMN work_calendar.holidays IS 'holidays';
+COMMENT ON COLUMN work_calendar.workdays IS 'workdays';
+COMMENT ON COLUMN work_calendar.short_hours IS 'часы сокращённых дней';
 COMMENT ON COLUMN work_calendar.row_version IS 'номер изменения строки (оптимистичная блокировка)';
 COMMENT ON COLUMN work_calendar.created_at IS 'когда строка создана';
 COMMENT ON COLUMN work_calendar.updated_at IS 'когда строка изменена';
-
-CREATE TABLE work_calendar_holidays (
-  work_calendar_id text NOT NULL REFERENCES work_calendar(year) ON DELETE CASCADE,
-  pos integer NOT NULL,
-  value date NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (work_calendar_id, pos)
-);
-COMMENT ON TABLE work_calendar_holidays IS 'WorkCalendar: holidays';
-COMMENT ON COLUMN work_calendar_holidays.value IS 'holidays';
-COMMENT ON COLUMN work_calendar_holidays.work_calendar_id IS 'агрегат, которому принадлежит строка списка';
-COMMENT ON COLUMN work_calendar_holidays.pos IS 'порядок в списке';
-COMMENT ON COLUMN work_calendar_holidays.created_at IS 'когда строка создана';
-COMMENT ON COLUMN work_calendar_holidays.updated_at IS 'когда строка изменена';
-
-CREATE TABLE work_calendar_workdays (
-  work_calendar_id text NOT NULL REFERENCES work_calendar(year) ON DELETE CASCADE,
-  pos integer NOT NULL,
-  value date NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (work_calendar_id, pos)
-);
-COMMENT ON TABLE work_calendar_workdays IS 'WorkCalendar: workdays';
-COMMENT ON COLUMN work_calendar_workdays.value IS 'workdays';
-COMMENT ON COLUMN work_calendar_workdays.work_calendar_id IS 'агрегат, которому принадлежит строка списка';
-COMMENT ON COLUMN work_calendar_workdays.pos IS 'порядок в списке';
-COMMENT ON COLUMN work_calendar_workdays.created_at IS 'когда строка создана';
-COMMENT ON COLUMN work_calendar_workdays.updated_at IS 'когда строка изменена';
 
 CREATE TABLE link (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -427,10 +403,10 @@ CREATE INDEX notification_recipient_seq_idx ON notification (recipient, seq);
 CREATE INDEX notification_key_idx ON notification (key);
 
 -- права рабочей учётной записи lab_app: удаление — кроме @noDelete, журнал — только чтение и добавление
-GRANT USAGE ON SCHEMA lab TO lab_app;
-GRANT SELECT, INSERT, UPDATE ON dict_case_type, unit, staff, board, board_member, board_role, task, kno_case, case_unit_ids, work_calendar, work_calendar_holidays, work_calendar_workdays, link, region, period, dict_case_kind, dict_channel, outbox, notification TO lab_app;
-GRANT DELETE ON unit, staff, board, board_member, board_role, task, kno_case, case_unit_ids, work_calendar, work_calendar_holidays, work_calendar_workdays, link, region, period, outbox, notification TO lab_app;
+DO $$ BEGIN EXECUTE format('GRANT USAGE ON SCHEMA %I TO lab_app', current_schema()); END $$;
+GRANT SELECT, INSERT, UPDATE ON dict_case_type, unit, staff, board, board_member, board_role, task, kno_case, case_unit_ids, work_calendar, link, region, period, dict_case_kind, dict_channel, outbox, notification TO lab_app;
+GRANT DELETE ON unit, staff, board, board_member, board_role, task, kno_case, case_unit_ids, work_calendar, link, region, period, outbox, notification TO lab_app;
 REVOKE DELETE, TRUNCATE ON dict_case_type, dict_case_kind, dict_channel FROM lab_app;
 GRANT SELECT, INSERT ON journal TO lab_app;
 REVOKE UPDATE, DELETE, TRUNCATE ON journal FROM lab_app;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA lab TO lab_app;
+DO $$ BEGIN EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO lab_app', current_schema()); END $$;

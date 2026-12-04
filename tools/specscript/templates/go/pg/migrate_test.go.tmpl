@@ -76,7 +76,7 @@ func TestMigrationsMatchModel(t *testing.T) {
 // ofImpl — объект таблицы из миграций impl/ (ImplTables): модель о них не знает.
 func ofImpl(s string) bool {
 	for _, t := range ImplTables {
-		if strings.HasPrefix(s, "column "+t+".") || strings.HasPrefix(s, "trigger "+t+" ") || strings.HasPrefix(s, "comment "+t+" ") || strings.HasPrefix(s, "comment "+t+".") || strings.HasPrefix(s, "constraint "+t+" ") || strings.HasPrefix(s, "index ") && strings.Contains(s, " ON "+t+" ") {
+		if strings.HasPrefix(s, "column "+t+".") || strings.HasPrefix(s, "trigger "+t+" ") || strings.HasPrefix(s, "grant "+t+" ") || strings.HasPrefix(s, "comment "+t+" ") || strings.HasPrefix(s, "comment "+t+".") || strings.HasPrefix(s, "constraint "+t+" ") || strings.HasPrefix(s, "index ") && strings.Contains(s, " ON "+t+" ") {
 			return true
 		}
 	}

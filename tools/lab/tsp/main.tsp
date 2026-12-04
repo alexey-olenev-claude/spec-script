@@ -130,14 +130,15 @@ model WorkCalendar {
   @status status: CalendarStatus;
   holidays: plainDate[];
   workdays: plainDate[];
+  @label("часы сокращённых дней") shortHours: int32[];
 }
 
 @commands(WorkCalendar)
 interface CalendarCommands {
   @by(Actor.Clerk)
   @factory(#{ id: "input.year" })
-  @branch(#{ set: #{ holidays: "input.holidays", workdays: "input.workdays" }, emits: #[] })
-  PublishYear(year: string, holidays: plainDate[], workdays: plainDate[]): void;
+  @branch(#{ set: #{ holidays: "input.holidays", workdays: "input.workdays", shortHours: "input.shortHours" }, emits: #[] })
+  PublishYear(year: string, holidays: plainDate[], workdays: plainDate[], shortHours: int32[]): void;
 }
 
 @error model ExtensionTooLate {}

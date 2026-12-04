@@ -743,51 +743,39 @@
           ],
           "enum": "CalendarStatus",
           "comment": "status"
+        },
+        {
+          "name": "holidays",
+          "path": [
+            "holidays"
+          ],
+          "nullable": false,
+          "kind": "date",
+          "array": true,
+          "comment": "holidays"
+        },
+        {
+          "name": "workdays",
+          "path": [
+            "workdays"
+          ],
+          "nullable": false,
+          "kind": "date",
+          "array": true,
+          "comment": "workdays"
+        },
+        {
+          "name": "short_hours",
+          "path": [
+            "shortHours"
+          ],
+          "nullable": false,
+          "kind": "int",
+          "array": true,
+          "comment": "часы сокращённых дней"
         }
       ],
       "indexes": []
-    },
-    {
-      "name": "work_calendar_holidays",
-      "aggregate": "WorkCalendar",
-      "role": "list",
-      "field": "holidays",
-      "elem": {
-        "scalar": "date"
-      },
-      "parentColumn": "work_calendar_id",
-      "columns": [
-        {
-          "name": "value",
-          "path": [],
-          "nullable": false,
-          "kind": "date",
-          "comment": "holidays"
-        }
-      ],
-      "indexes": [],
-      "comment": "WorkCalendar: holidays"
-    },
-    {
-      "name": "work_calendar_workdays",
-      "aggregate": "WorkCalendar",
-      "role": "list",
-      "field": "workdays",
-      "elem": {
-        "scalar": "date"
-      },
-      "parentColumn": "work_calendar_id",
-      "columns": [
-        {
-          "name": "value",
-          "path": [],
-          "nullable": false,
-          "kind": "date",
-          "comment": "workdays"
-        }
-      ],
-      "indexes": [],
-      "comment": "WorkCalendar: workdays"
     },
     {
       "name": "link",

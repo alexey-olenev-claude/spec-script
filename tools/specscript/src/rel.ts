@@ -27,7 +27,7 @@ export type Column = {
   referencesColumn?: string;    // внешний ключ не на id: справочник — на code
   partRef?: string;             // колонка корня со ссылкой на строку части (таблица части); в домене её нет
   sqlDefault?: string;          // DEFAULT колонки домена — для вставок мимо сервиса (порядок справочника: 0, как в регламенте)
-  array?: true;                 // список строк или значений enum — колонкой-массивом (text[]), а не таблицей (storage.tables.<А>.arrays)
+  array?: true;                 // список — колонкой-массивом (text[], date[], bigint[]…), а не таблицей (storage.tables.<А>.arrays)
   jsonStore?: true;             // служебная колонка jsonb для полей модели ключами (storage.tables.<А>.extra), поля набора в модели нет
 };
 // Ключ агрегата в базе. sql — тип колонки с id домена; column — эта колонка; surrogate — первичный ключ отдельный
@@ -366,9 +366,11 @@ export function buildRel(ir: any, profile: Profile): Rel {
     for (const fname of arrays) {
       const f = a.fields[fname], where = `профиль: storage.tables.${agg}.arrays`;
       if (x) { problems.push(`${where} — агрегат описан явно (${x.model}): массив с явной таблицей не поддержан`); continue; }
-      if (f?.type !== 'list' || !['string', 'enum'].includes(f.of?.type)) { problems.push(`${where}: ${fname} — список строк или значений enum (string[], Enum[])`); continue; }
+      if (f?.type !== 'list' || !['string', 'enum', 'plainDate', 'int'].includes(f.of?.type)) { problems.push(`${where}: ${fname} — список строк, значений enum, дат или целых (string[], Enum[], plainDate[], int32[])`); continue; }
       if (Object.keys(o.members?.fields ?? {}).includes(fname)) { problems.push(`${where}: ${fname} — уже в членстве (members)`); continue; }
-      cols.push({ name: o.columns?.[fname] ?? snake(fname), path: [fname], nullable: false, kind: 'text', array: true,
+      // элемент: строка и enum — text, дата — date, целое — по ширине (bigint, integer, smallint)
+      const elemKind: SqlKind = f.of.type === 'plainDate' ? 'date' : f.of.type === 'int' ? (f.of.bits === 32 ? 'int' : f.of.bits === 16 ? 'smallint' : 'bigint') : 'text';
+      cols.push({ name: o.columns?.[fname] ?? snake(fname), path: [fname], nullable: false, kind: elemKind, array: true,
         ...(f.of.type === 'enum' ? { check: f.of.values, enum: f.of.enum } : {}), ...(st.comments ? { comment: about(`${agg}.${fname}`, fname) } : {}) });
     }
     // поля модели ключами в jsonb (storage.tables.<А>.extra): колонки нет — значение в наборе, вид — как в API

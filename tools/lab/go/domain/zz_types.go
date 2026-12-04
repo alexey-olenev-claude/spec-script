@@ -194,11 +194,12 @@ type Case struct {
 
 // WorkCalendar — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type WorkCalendar struct {
-	ID       string         `json:"id"`
-	Status   CalendarStatus `json:"status"`
-	Holidays []string       `json:"holidays"`
-	Workdays []string       `json:"workdays"`
-	Version  int64          `json:"version"`
+	ID         string         `json:"id"`
+	Status     CalendarStatus `json:"status"`
+	Holidays   []string       `json:"holidays"`
+	Workdays   []string       `json:"workdays"`
+	ShortHours []int64        `json:"shortHours"`
+	Version    int64          `json:"version"`
 }
 
 // Link — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).

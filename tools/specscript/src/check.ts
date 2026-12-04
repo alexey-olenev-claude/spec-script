@@ -772,8 +772,8 @@ function checkScenario(sc: any, file: any) {
         for (const inv of violated(ir.aggregates[t], s)) fail(sc.id, `после команды ${t} ${s.id} нарушает ${inv.id}`);
       for (const [t, byId] of Object.entries(out.world)) for (const s of Object.values(byId))
         for (const [f, fd] of Object.entries<any>(ir.aggregates[t].fields)) {
-          const r = fd.type === 'int' ? intRange(fd.bits) : undefined, v = s[f];
-          if (r && v != null && (Number(v) < r[0] || Number(v) > r[1])) fail(sc.id, `после команды ${t} ${s.id}: ${f} = ${v} — вне диапазона int${fd.bits} (колонка ${fd.bits === 32 ? 'integer' : 'smallint'})`);
+          const r = fd.type === 'int' ? intRange(fd.bits) : fd.type === 'list' && fd.of?.type === 'int' ? intRange(fd.of.bits) : undefined, v = s[f];
+          if (r && v != null && [v].flat().some((x: unknown) => Number(x) < r[0] || Number(x) > r[1])) fail(sc.id, `после команды ${t} ${s.id}: ${f} = ${v} — вне диапазона int${fd.bits} (колонка ${fd.bits === 32 ? 'integer' : 'smallint'})`);
         }
       for (const m of out.created)
         for (const inv of violated(ir.aggregates[m.type], m.state))

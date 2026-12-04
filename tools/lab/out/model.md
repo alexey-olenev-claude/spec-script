@@ -852,6 +852,7 @@ stateDiagram-v2
 | id | `id` | строка |  |
 | holidays | `holidays` | список: дата |  |
 | workdays | `workdays` | список: дата |  |
+| часы сокращённых дней | `shortHours` | список: целое |  |
 
 <a id="workcalendar-states"></a>
 
@@ -884,10 +885,10 @@ stateDiagram-v2
 #### PublishYear
 
 - **Кто:** Clerk.
-- **Параметры:** *year* (строка), *holidays* (список: дата), *workdays* (список: дата).
+- **Параметры:** *year* (строка), *holidays* (список: дата), *workdays* (список: дата), *shortHours* (список: целое).
 - **Создаёт:** «WorkCalendar»; id — *year*.
-- **Меняет:** `holidays` ← *holidays*; `workdays` ← *workdays*.
-- **Примеров нет.**
+- **Меняет:** `holidays` ← *holidays*; `workdays` ← *workdays*; `часы сокращённых дней` ← *shortHours*.
+- **Примеры:** [Календарь года — даты и целые колонками-массивами, по порядку](scenarios.md#sc-l65-publish-year)
 
 [↑ к содержанию](#содержание)
 

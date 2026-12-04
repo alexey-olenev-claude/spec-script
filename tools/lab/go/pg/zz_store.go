@@ -36,7 +36,8 @@ func (s *Store) DB() *pgxpool.Pool { return s.db }
 // SchemaName — схема БД (profile: storage.schema): все таблицы, и служебные, — в ней.
 const SchemaName = "lab"
 
-// Open — пул соединений со схемой в пути поиска (search_path); схема создаётся, если её нет. Так подключаются сервис, миграции и тесты.
+// Open — пул соединений со схемой в пути поиска (search_path). Схемы нет — создаётся (это делает владелец при первой миграции);
+// есть — не трогается: рабочая учётная запись без права CREATE подключается так же. Так подключаются сервис, миграции и тесты.
 func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
@@ -47,9 +48,16 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := db.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+SchemaName); err != nil {
+	var exists bool
+	if err := db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $1)", SchemaName).Scan(&exists); err != nil {
 		db.Close()
 		return nil, err
+	}
+	if !exists {
+		if _, err := db.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+SchemaName); err != nil {
+			db.Close()
+			return nil, err
+		}
 	}
 	return db, nil
 }
@@ -676,46 +684,24 @@ func (r workCalendarRepo) Get(ctx context.Context, id string) (*domain.WorkCalen
 
 func (r workCalendarRepo) load(ctx context.Context, id string, lock bool) (*domain.WorkCalendar, error) {
 	var x WorkCalendarRow
-	query := "SELECT year, status, row_version FROM work_calendar WHERE year = $1"
+	query := "SELECT year, status, holidays, workdays, short_hours, row_version FROM work_calendar WHERE year = $1"
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.Year, &x.Status, &x.RowVersion)
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.Year, &x.Status, &x.Holidays, &x.Workdays, &x.ShortHours, &x.RowVersion)
 	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
 		return nil, specrt.ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
-	holidaysRows, err := r.t.tx.Query(ctx, "SELECT work_calendar_id, pos, value FROM work_calendar_holidays WHERE work_calendar_id = $1 ORDER BY pos", id)
-	if err != nil {
-		return nil, err
-	}
-	holidays, err := pgx.CollectRows(holidaysRows, func(row pgx.CollectableRow) (e WorkCalendarHolidaysRow, err error) {
-		err = row.Scan(&e.WorkCalendarID, &e.Pos, &e.Value)
-		return
-	})
-	if err != nil {
-		return nil, err
-	}
-	workdaysRows, err := r.t.tx.Query(ctx, "SELECT work_calendar_id, pos, value FROM work_calendar_workdays WHERE work_calendar_id = $1 ORDER BY pos", id)
-	if err != nil {
-		return nil, err
-	}
-	workdays, err := pgx.CollectRows(workdaysRows, func(row pgx.CollectableRow) (e WorkCalendarWorkdaysRow, err error) {
-		err = row.Scan(&e.WorkCalendarID, &e.Pos, &e.Value)
-		return
-	})
-	if err != nil {
-		return nil, err
-	}
-	return workCalendarFromRows(x, holidays, workdays), nil
+	return workCalendarFromRows(x), nil
 }
 
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r workCalendarRepo) Save(ctx context.Context, x *domain.WorkCalendar) error {
-	row, holidays, workdays := workCalendarToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE work_calendar SET status = $2, row_version = row_version + 1, updated_at = now() WHERE year = $1 AND row_version = $3", x.ID, row.Status, x.Version)
+	row := workCalendarToRows(x)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE work_calendar SET status = $2, holidays = $3, workdays = $4, short_hours = $5, row_version = row_version + 1, updated_at = now() WHERE year = $1 AND row_version = $6", x.ID, row.Status, row.Holidays, row.Workdays, row.ShortHours, x.Version)
 	if err != nil {
 		return pgErr(err)
 	}
@@ -723,34 +709,18 @@ func (r workCalendarRepo) Save(ctx context.Context, x *domain.WorkCalendar) erro
 		return specrt.ErrConflict
 	}
 	x.Version++
-	if _, err := r.t.tx.Exec(ctx, "DELETE FROM work_calendar_holidays WHERE work_calendar_id = $1", x.ID); err != nil {
-		return err
-	}
-	if _, err := r.t.tx.Exec(ctx, "DELETE FROM work_calendar_workdays WHERE work_calendar_id = $1", x.ID); err != nil {
-		return err
-	}
-	return insertWorkCalendarLists(ctx, r.t.tx, holidays, workdays)
+	return insertWorkCalendarLists(ctx, r.t.tx)
 }
 
 func (r workCalendarRepo) Create(ctx context.Context, x *domain.WorkCalendar) error {
-	row, holidays, workdays := workCalendarToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO work_calendar (year, status, row_version) VALUES ($1, $2, $3)", row.Year, row.Status, row.RowVersion); err != nil {
+	row := workCalendarToRows(x)
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO work_calendar (year, status, holidays, workdays, short_hours, row_version) VALUES ($1, $2, $3, $4, $5, $6)", row.Year, row.Status, row.Holidays, row.Workdays, row.ShortHours, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
-	return insertWorkCalendarLists(ctx, r.t.tx, holidays, workdays)
+	return insertWorkCalendarLists(ctx, r.t.tx)
 }
 
-func insertWorkCalendarLists(ctx context.Context, tx pgx.Tx, holidays []WorkCalendarHolidaysRow, workdays []WorkCalendarWorkdaysRow) error {
-	for _, e := range holidays {
-		if _, err := tx.Exec(ctx, "INSERT INTO work_calendar_holidays (work_calendar_id, pos, value) VALUES ($1, $2, $3)", e.WorkCalendarID, e.Pos, e.Value); err != nil {
-			return err
-		}
-	}
-	for _, e := range workdays {
-		if _, err := tx.Exec(ctx, "INSERT INTO work_calendar_workdays (work_calendar_id, pos, value) VALUES ($1, $2, $3)", e.WorkCalendarID, e.Pos, e.Value); err != nil {
-			return err
-		}
-	}
+func insertWorkCalendarLists(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 

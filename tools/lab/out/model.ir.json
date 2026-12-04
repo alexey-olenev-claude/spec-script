@@ -1453,6 +1453,13 @@
           "of": {
             "type": "plainDate"
           }
+        },
+        "shortHours": {
+          "type": "list",
+          "of": {
+            "type": "int",
+            "bits": 32
+          }
         }
       },
       "stateField": "status",
@@ -1490,6 +1497,13 @@
               "of": {
                 "type": "plainDate"
               }
+            },
+            "shortHours": {
+              "type": "list",
+              "of": {
+                "type": "int",
+                "bits": 32
+              }
             }
           },
           "branches": [
@@ -1498,7 +1512,8 @@
               "emits": [],
               "set": {
                 "holidays": "input.holidays",
-                "workdays": "input.workdays"
+                "workdays": "input.workdays",
+                "shortHours": "input.shortHours"
               }
             }
           ]
@@ -2349,6 +2364,7 @@
     "CaseKind.Request": "Запрос",
     "InChannel.Mail": "Почта",
     "InChannel.Portal": "Портал",
+    "WorkCalendar.shortHours": "часы сокращённых дней",
     "DictCaseKind.isExternal": "внешний контроль",
     "DictCaseKind.id": "код",
     "DictCaseKind.status": "действует",

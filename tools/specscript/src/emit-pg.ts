@@ -58,7 +58,7 @@ const sql = `-- Сгенерировано из out/model.ir.json + profile.yaml
 // ---------- строки и маппинг ----------
 const rowGo = (c: Column) => {
   if (c.json) return '[]byte';
-  if (c.array) return '[]string';
+  if (c.array) return c.kind === 'date' ? '[]time.Time' : c.kind === 'bigint' ? '[]int64' : c.kind === 'int' ? '[]int32' : c.kind === 'smallint' ? '[]int16' : '[]string';
   const base = c.kind === 'text' || c.idOf || c.flag ? 'string' : c.kind === 'bigint' ? 'int64' : c.kind === 'boolean' ? 'bool' : c.kind === 'date' || c.kind === 'timestamptz' ? 'time.Time' : c.kind === 'smallint' ? 'int16' : 'int32';
   return c.nullable ? '*' + base : base;
 };
@@ -66,7 +66,9 @@ const access = (v: string, c: Column) => [v, ...c.path.map(pascal)].join('.');
 function toRow(c: Column, v: string): string {
   const x = c.path.length ? access(v, c) : v;
   if (c.json) return `toJSON(${x})`;
-  if (c.array) return `specrt.Strings(${x})`;   // не nil: колонка NOT NULL, пустой — '{}'
+  // массив: не nil (колонка NOT NULL, пустой — '{}'); даты — time.Time, целые — по ширине колонки
+  if (c.array) return c.kind === 'date' ? `specrt.Dates(${x})` : c.kind === 'bigint' ? `specrt.Ints[int64](${x})` : c.kind === 'int' ? `specrt.Ints[int32](${x})`
+    : c.kind === 'smallint' ? `specrt.Ints[int16](${x})` : `specrt.Strings(${x})`;
   if (c.kind === 'date') return c.nullable ? `datePtr(${x})` : `date(${x})`;
   if (c.kind === 'timestamptz') return c.nullable ? `momentPtr(${x})` : `specrt.MomentTime(${x})`;
   if (c.enum) return c.nullable ? `textPtr(${x})` : `string(${x})`;
@@ -76,7 +78,8 @@ function toRow(c: Column, v: string): string {
 }
 function fromRow(c: Column, r: string): string {
   const x = `${r}.${goName(c.name)}`;
-  if (c.array) return c.enum ? `specrt.FromStrings[domain.${goEnum(ir, c.enum)}](${x})` : `specrt.FromStrings[string](${x})`;
+  if (c.array) return c.kind === 'date' ? `specrt.FromDates(${x})` : ['bigint', 'int', 'smallint'].includes(c.kind) ? `specrt.FromInts(${x})`
+    : c.enum ? `specrt.FromStrings[domain.${goEnum(ir, c.enum)}](${x})` : `specrt.FromStrings[string](${x})`;
   if (c.kind === 'date') return c.nullable ? `dateStrPtr(${x})` : `dateStr(${x})`;
   if (c.kind === 'timestamptz') return c.nullable ? `momentStrPtr(${x})` : `specrt.Moment(${x})`;
   if (c.enum) return c.nullable ? `enumPtr[domain.${goEnum(ir, c.enum)}](${x})` : `domain.${goEnum(ir, c.enum)}(${x})`;
@@ -296,10 +299,13 @@ st += `// Store — UnitOfWork на Postgres: одна команда — одн
   `// DB — пул соединений (для Relay и миграций).\n` +
   `func (s *Store) DB() *pgxpool.Pool { return s.db }\n\n`;
 if (rel.schema) st += `// SchemaName — схема БД (profile: storage.schema): все таблицы, и служебные, — в ней.\nconst SchemaName = ${q(rel.schema)}\n\n` +
-  `// Open — пул соединений со схемой в пути поиска (search_path); схема создаётся, если её нет. Так подключаются сервис, миграции и тесты.\n` +
+  `// Open — пул соединений со схемой в пути поиска (search_path). Схемы нет — создаётся (это делает владелец при первой миграции);\n` +
+  `// есть — не трогается: рабочая учётная запись без права CREATE подключается так же. Так подключаются сервис, миграции и тесты.\n` +
   `func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {\n\tcfg, err := pgxpool.ParseConfig(url)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n` +
   `\tcfg.ConnConfig.RuntimeParams["search_path"] = SchemaName\n\tdb, err := pgxpool.NewWithConfig(ctx, cfg)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n` +
-  `\tif _, err := db.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+SchemaName); err != nil {\n\t\tdb.Close()\n\t\treturn nil, err\n\t}\n\treturn db, nil\n}\n\n`;
+  `\tvar exists bool\n` +
+  `\tif err := db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $1)", SchemaName).Scan(&exists); err != nil {\n\t\tdb.Close()\n\t\treturn nil, err\n\t}\n` +
+  `\tif !exists {\n\t\tif _, err := db.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+SchemaName); err != nil {\n\t\t\tdb.Close()\n\t\t\treturn nil, err\n\t\t}\n\t}\n\treturn db, nil\n}\n\n`;
 if (KEYS) {
   const num = roots.filter(t => keyOf(t).issued === 'db'), uu = roots.filter(t => keyOf(t).issued === 'code');
   st += `// IDs — id новых агрегатов (storage.keys: bigint): число — из последовательности таблицы (оно же первичный ключ),\n` +

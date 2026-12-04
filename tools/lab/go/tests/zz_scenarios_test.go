@@ -1856,3 +1856,25 @@ func TestScenario_l61_extension_late(t *testing.T) {
 	h.isErr(err, domain.ErrExtensionTooLate)
 	h.journaled("RequestExtension", "ExtensionTooLate", "", "Clerk")
 }
+
+// Календарь года — даты и целые колонками-массивами, по порядку
+func TestScenario_l65_publish_year(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(nil)
+	var in domain.PublishYearInput
+	h.patch(&in, `{"year":"2027","holidays":["2027-01-01","2027-01-07"],"workdays":["2027-11-06"],"shortHours":[7,7]}`)
+	err := h.call(domain.ActorClerk, "/work-calendars", `{"year":"2027","holidays":["2027-01-01","2027-01-07"],"workdays":["2027-11-06"],"shortHours":[7,7]}`, func() error {
+		_, err := h.svc.PublishYear(h.ctx, domain.ActorClerk, in)
+		return err
+	})
+	h.ok(err)
+	h.journaled("PublishYear", "ok", "", "Clerk")
+	h.expect(h.st.WorkCalendar("2027"), `{"id":"2027","holidays":["2027-01-01","2027-01-07"],"workdays":["2027-11-06"],"shortHours":[7,7]}`)
+	h.createdAt("/work-calendars/2027")
+	h.view(h.st.WorkCalendar("2027"), `{"id":"2027","holidays":["2027-01-01","2027-01-07"],"workdays":["2027-11-06"],"shortHours":[7,7]}`)
+	h.events()
+}

@@ -225,10 +225,11 @@ export function grantsSQL(rel: Rel): string {
   const del = all.filter(n => !rel.tables.find(t => t.name === n)?.noDelete);
   const nd = rel.tables.filter(t => t.noDelete).map(t => t.name);
   return `-- права рабочей учётной записи ${r}: удаление — кроме @noDelete${rel.journal ? ', журнал — только чтение и добавление' : ''}\n` +
-    (rel.schema ? `GRANT USAGE ON SCHEMA ${rel.schema} TO ${r};\n` : '') +
+    // схема — текущая (в которой идут миграции): рабочая, тестовая, impl/ — имя из профиля сюда не вшивается
+    `DO $$ BEGIN EXECUTE format('GRANT USAGE ON SCHEMA %I TO ${r}', current_schema()); END $$;\n` +
     `GRANT SELECT, INSERT, UPDATE ON ${all.join(', ')} TO ${r};\n` +
     (del.length ? `GRANT DELETE ON ${del.join(', ')} TO ${r};\n` : '') +
     (nd.length ? `REVOKE DELETE, TRUNCATE ON ${nd.join(', ')} FROM ${r};\n` : '') +
     (rel.journal ? `GRANT SELECT, INSERT ON journal TO ${r};\nREVOKE UPDATE, DELETE, TRUNCATE ON journal FROM ${r};\n` : '') +
-    `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA ${rel.schema ?? 'public'} TO ${r};`;
+    `DO $$ BEGIN EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO ${r}', current_schema()); END $$;`;
 }

@@ -22,6 +22,7 @@ storage:
     uniqueIndex: "unique_partial_index_of_the_table_{table}_on_{columns}"
     index: "idx_{table}_{columns}"
   tables:
+    WorkCalendar: { arrays: [holidays, workdays, shortHours] }   # L-65: даты и целые — колонками-массивами
     Board:
       members:
         table: board_member

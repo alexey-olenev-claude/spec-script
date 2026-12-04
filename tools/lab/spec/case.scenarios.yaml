@@ -867,3 +867,15 @@ scenarios:
       by: Clerk
       at: 2026-11-13T10:00:00+03:00
     then: { error: ExtensionTooLate }
+
+  - id: l65/publish-year
+    section: main
+    title: Календарь года — даты и целые колонками-массивами, по порядку
+    given: {}
+    when:
+      PublishYear: { year: "2027", holidays: [2027-01-01, 2027-01-07], workdays: [2027-11-06], shortHours: [7, 7] }
+      by: Clerk
+    then:
+      created:
+        WorkCalendar: { id: "2027", holidays: [2027-01-01, 2027-01-07], workdays: [2027-11-06], shortHours: [7, 7] }
+      events: []

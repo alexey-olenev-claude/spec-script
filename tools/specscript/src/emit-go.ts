@@ -251,6 +251,11 @@ for (const [name, a] of aggs) {
     const v = fd.optional ? `*x.${pascal(f)}` : `x.${pascal(f)}`;
     s += `\tif ${fd.optional ? `x.${pascal(f)} != nil && ` : ''}(${v} < ${r[0]} || ${v} > ${r[1]}) {\n\t\treturn &${RT}.InvariantError{Aggregate: ${q(name)}, ID: ${q(`range-${f}`)}}\n\t}\n`;
   }
+  // список целых int32, int16 — каждый элемент в диапазоне (колонка-массив integer[], smallint[])
+  for (const [f, fd] of Object.entries<any>(a.fields)) {
+    const r = fd.type === 'list' && fd.of?.type === 'int' ? intRange(fd.of.bits) : undefined;
+    if (r) s += `\tfor _, v := range x.${pascal(f)} {\n\t\tif v < ${r[0]} || v > ${r[1]} {\n\t\t\treturn &${RT}.InvariantError{Aggregate: ${q(name)}, ID: ${q(`range-${f}`)}}\n\t\t}\n\t}\n`;
+  }
   // значение enum-поля — из списка (нулевое значение Go "" сюда не проходит)
   for (const [f, fd] of Object.entries<any>(a.fields)) {
     if (fd.type !== 'enum') continue;

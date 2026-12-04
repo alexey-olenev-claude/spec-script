@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"specdev/lab/domain"
@@ -40,5 +41,28 @@ func TestThinDBMissingRefPostgres(t *testing.T) {
 	}
 	if c := f.Case(id); c == nil || c.OwnerID == nil || *c.OwnerID != "emp-7" {
 		t.Fatalf("ответственный не записан: %+v", c)
+	}
+}
+
+// L-64: pg.Open под рабочей учётной записью (без права CREATE на базу) подключается к существующей схеме и читает таблицы.
+func TestOpenAsAppRolePostgres(t *testing.T) {
+	url := os.Getenv("SPEC_PG_URL")
+	if url == "" {
+		t.Skip("нет SPEC_PG_URL")
+	}
+	pg.ForTest(t, url) // схема и роль есть
+	sep := "?"
+	if strings.Contains(url, "?") {
+		sep = "&"
+	}
+	ctx := context.Background()
+	db, err := pg.Open(ctx, url+sep+"options=-c%20role%3D"+pg.AppRole)
+	if err != nil {
+		t.Fatalf("pg.Open под %s: %v", pg.AppRole, err)
+	}
+	defer db.Close()
+	var n int
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM kno_case").Scan(&n); err != nil {
+		t.Fatalf("чтение под %s: %v", pg.AppRole, err)
 	}
 }

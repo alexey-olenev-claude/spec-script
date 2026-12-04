@@ -133,7 +133,8 @@ SELECT 'trigger ' || c.relname || ' ' || t.tgname
   FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = $1 AND NOT t.tgisinternal
 UNION ALL
-SELECT 'function ' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = $1
+SELECT 'function ' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = $1 AND (p.proname LIKE 'specscript\_%' OR p.proname LIKE '%\_key') -- функции генератора (свои функции impl/ — не сверяются)
 UNION ALL
 SELECT 'grant ' || table_name || ' ' || grantee || ' ' || privilege_type
   FROM information_schema.role_table_grants WHERE table_schema = $1 AND grantee <> current_user

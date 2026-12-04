@@ -22,10 +22,11 @@ const PG_REL = loadProfile().storage?.kind === 'postgres' ? buildRel(ir, loadPro
 const ID_KINDS = idKinds(ir, loadProfile());   // числовые id сравниваются как числа (порядок представлений)
 const EXTRA_RES = PG_REL ? extraReserved(PG_REL) : {};
 // значения условий представления для SQL (Postgres): выражения без self — их считает Service, по порядку $1, $2, … (src/sql-filter.ts)
-const viewSqlArgs = (A: string, v: any) => {
+const viewSql = (A: string, v: any) => {
   const t = PG_REL?.tables.find(x => x.role === 'root' && x.aggregate === A);
-  return t ? sqlFilter(v.filter, A, ir, t, v, false, { rel: PG_REL!, pk: () => 'id', key: (_t, _c, e) => e }).args : [];
+  return t ? sqlFilter(v.filter, A, ir, t, v, false, { rel: PG_REL!, pk: () => 'id', key: (_t, _c, e) => e }) : undefined;
 };
+const viewSqlArgs = (A: string, v: any) => viewSql(A, v)?.args ?? [];
 
 // параметр внешнего правила: агрегат — указателем (self и связанные в Go — указатели), остальное — по типу поля
 export const ruleParamGo = (pd: any) => (pd.type === 'model' && ir.aggregates[pd.model] ? `*${goType(pd)}` : goType(pd));
@@ -693,7 +694,8 @@ for (const [name, a] of aggs) {
     s += `type ${vn}Input struct {\n${structFields(v.params)}\n}\n\n`;
     s += `// ${vn}Query — запрос кандидатов ${vn} у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;\n` +
       `// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).\n` +
-      `type ${vn}Query struct {\n\tIn    ${vn}Input\n\tArgs  []any\n\tAfter *${name}\n\tLimit int\n}\n\n`;
+      `// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.\n` +
+      `type ${vn}Query struct {\n\tIn    ${vn}Input\n\tArgs  []any\n\tAfter *${name}\n\tLimit int\n\tExact bool\n}\n\n`;
     const T = name, P = v.projection?.model;
     const R = P ?? `*${T}`;   // элемент результата: агрегат или проекция
     s += `// ${vn} — представление: ${v.filter ?? 'все'}${v.order.length ? `; порядок: ${v.order.map((o: any) => (o.desc ? '-' : '') + o.field).join(', ')}` : ''}${P ? `; проекция ${P}` : ''}.\n`;
@@ -757,7 +759,15 @@ for (const [name, a] of aggs) {
       for (const g of v.guards ?? []) s += `\t\t// ${g.expr}\n\t\tif !(${boolExpr(g.expr, gscope)}) {\n\t\t\treturn Err${g.error}\n\t\t}\n`;
       const sqlArgs = viewSqlArgs(name, v);
       s += sqlArgs.length ? `\t\t// значения условий для SQL (Postgres): ${sqlArgs.map(a => a.cel).join('; ')}\n` : '';
-      s += `\t\tq := ${vn}Query{In: in${sqlArgs.length ? `, Args: []any{${sqlArgs.map(a => `${RT}.SQLArg(${cg.translate(a.cel, base).code})`).join(', ')}}` : ''}}\n`;
+      const vf = viewSql(name, v);
+    // точность SQL для этого запроса: всегда, никогда или при условии на параметры (необязательные части только для Go)
+    const exactGo = !vf ? '' : vf.exact ? ', Exact: true' : vf.exactIf ? `, Exact: ${boolExpr(vf.exactIf, base)}` : '';
+    s += vf?.exactIf ? `\t\t// SQL точен, когда ${vf.exactIf}\n` : '';
+    // значение нужно только при условии (when) — иначе NULL: необязательный параметр не разыменовывается
+    const argGo = (a: { cel: string; when?: string }) => a.when
+      ? `${RT}.SQLArg(func() any {\n\t\t\tif ${boolExpr(a.when, base)} {\n\t\t\t\treturn ${cg.translate(a.cel, base, undefined, a.when).code}\n\t\t\t}\n\t\t\treturn nil\n\t\t}())`
+      : `${RT}.SQLArg(${cg.translate(a.cel, base).code})`;
+    s += `\t\tq := ${vn}Query{In: in${sqlArgs.length ? `, Args: []any{${sqlArgs.map(argGo).join(', ')}}` : ''}${exactGo}}\n`;
       const pre = s.slice(preStart);
       if (PG) s += `\t\t// страница: после записи из курсора, не больше limit; кандидатов — на одного больше (есть ли следующая)\n` +
         `\t\tafter, err := ${vn[0].toLowerCase() + vn.slice(1)}After(page.After)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +

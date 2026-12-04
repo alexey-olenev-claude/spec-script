@@ -2391,3 +2391,213 @@ func TestScenario_l68_not_owned_by(t *testing.T) {
 	h.ok(err)
 	h.ids(ids, "00000000-0000-7000-8000-000000000002")
 }
+
+// Поиск без учёта регистра (кириллица)
+func TestScenario_l69_search_ci(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	staff := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff, `{"id":"exp-1","name":"Иванов"}`)
+	h.st.PutStaff(staff)
+	staff2 := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff2, `{"id":"exp-2","name":"Петров"}`)
+	h.st.PutStaff(staff2)
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","title":"Бета списание","ownerId":"exp-1","extra":{"color":"red"},"deadlineAt":"2026-11-10T10:00:00Z"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002","title":"Альфа","ownerId":"exp-2","extra":{"color":"blue"}}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	case3 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case3, `{"id":"00000000-0000-7000-8000-000000000003","title":"СПИСАНИЕ долга","extra":{"size":3},"deadlineAt":"2026-11-20T10:00:00Z"}`)
+	case3.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 3)
+	h.st.PutCase(case3)
+	h.st.SeedNumber("Case.number", 3)
+	var in domain.SearchInput
+	h.patch(&in, `{"q":"списание"}`)
+	ids, cursor, err := h.page(domain.ActorClerk, "/cases/views/search?q=%D1%81%D0%BF%D0%B8%D1%81%D0%B0%D0%BD%D0%B8%D0%B5", func() ([]string, string, error) {
+		p, err := h.svc.Search(h.ctx, domain.ActorClerk, in, specrt.Page{})
+		return specrt.Map(p.Items, func(x *domain.Case) string { return x.ID }), p.Cursor, err
+	})
+	h.ok(err)
+	h.ids(ids, "00000000-0000-7000-8000-000000000001", "00000000-0000-7000-8000-000000000003")
+	h.more(cursor, false)
+}
+
+// Отбор по ключу настраиваемых полей
+func TestScenario_l69_search_key(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	staff := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff, `{"id":"exp-1","name":"Иванов"}`)
+	h.st.PutStaff(staff)
+	staff2 := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff2, `{"id":"exp-2","name":"Петров"}`)
+	h.st.PutStaff(staff2)
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","title":"Бета списание","ownerId":"exp-1","extra":{"color":"red"},"deadlineAt":"2026-11-10T10:00:00Z"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002","title":"Альфа","ownerId":"exp-2","extra":{"color":"blue"}}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	case3 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case3, `{"id":"00000000-0000-7000-8000-000000000003","title":"СПИСАНИЕ долга","extra":{"size":3},"deadlineAt":"2026-11-20T10:00:00Z"}`)
+	case3.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 3)
+	h.st.PutCase(case3)
+	h.st.SeedNumber("Case.number", 3)
+	var in domain.SearchInput
+	h.patch(&in, `{"key":"color"}`)
+	ids, cursor, err := h.page(domain.ActorClerk, "/cases/views/search?key=color", func() ([]string, string, error) {
+		p, err := h.svc.Search(h.ctx, domain.ActorClerk, in, specrt.Page{})
+		return specrt.Map(p.Items, func(x *domain.Case) string { return x.ID }), p.Cursor, err
+	})
+	h.ok(err)
+	h.ids(ids, "00000000-0000-7000-8000-000000000002", "00000000-0000-7000-8000-000000000001")
+	h.more(cursor, false)
+}
+
+// Отбор по значению настраиваемого поля
+func TestScenario_l69_search_key_value(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	staff := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff, `{"id":"exp-1","name":"Иванов"}`)
+	h.st.PutStaff(staff)
+	staff2 := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff2, `{"id":"exp-2","name":"Петров"}`)
+	h.st.PutStaff(staff2)
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","title":"Бета списание","ownerId":"exp-1","extra":{"color":"red"},"deadlineAt":"2026-11-10T10:00:00Z"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002","title":"Альфа","ownerId":"exp-2","extra":{"color":"blue"}}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	case3 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case3, `{"id":"00000000-0000-7000-8000-000000000003","title":"СПИСАНИЕ долга","extra":{"size":3},"deadlineAt":"2026-11-20T10:00:00Z"}`)
+	case3.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 3)
+	h.st.PutCase(case3)
+	h.st.SeedNumber("Case.number", 3)
+	var in domain.SearchInput
+	h.patch(&in, `{"key":"color","value":"red"}`)
+	ids, cursor, err := h.page(domain.ActorClerk, "/cases/views/search?key=color&value=red", func() ([]string, string, error) {
+		p, err := h.svc.Search(h.ctx, domain.ActorClerk, in, specrt.Page{})
+		return specrt.Map(p.Items, func(x *domain.Case) string { return x.ID }), p.Cursor, err
+	})
+	h.ok(err)
+	h.ids(ids, "00000000-0000-7000-8000-000000000001")
+	h.more(cursor, false)
+}
+
+// Поиск по началу имени ответственного (необязательная ссылка)
+func TestScenario_l69_search_owner(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	staff := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff, `{"id":"exp-1","name":"Иванов"}`)
+	h.st.PutStaff(staff)
+	staff2 := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff2, `{"id":"exp-2","name":"Петров"}`)
+	h.st.PutStaff(staff2)
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","title":"Бета списание","ownerId":"exp-1","extra":{"color":"red"},"deadlineAt":"2026-11-10T10:00:00Z"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002","title":"Альфа","ownerId":"exp-2","extra":{"color":"blue"}}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	case3 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case3, `{"id":"00000000-0000-7000-8000-000000000003","title":"СПИСАНИЕ долга","extra":{"size":3},"deadlineAt":"2026-11-20T10:00:00Z"}`)
+	case3.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 3)
+	h.st.PutCase(case3)
+	h.st.SeedNumber("Case.number", 3)
+	var in domain.SearchInput
+	h.patch(&in, `{"owner":"ИВ"}`)
+	ids, cursor, err := h.page(domain.ActorClerk, "/cases/views/search?owner=%D0%98%D0%92", func() ([]string, string, error) {
+		p, err := h.svc.Search(h.ctx, domain.ActorClerk, in, specrt.Page{})
+		return specrt.Map(p.Items, func(x *domain.Case) string { return x.ID }), p.Cursor, err
+	})
+	h.ok(err)
+	h.ids(ids, "00000000-0000-7000-8000-000000000001")
+	h.more(cursor, false)
+}
+
+// Счётчик — без условия только для Go
+func TestScenario_l69_count_sql(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	staff := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff, `{"id":"exp-1","name":"Иванов"}`)
+	h.st.PutStaff(staff)
+	staff2 := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff2, `{"id":"exp-2","name":"Петров"}`)
+	h.st.PutStaff(staff2)
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","title":"Бета списание","ownerId":"exp-1","extra":{"color":"red"},"deadlineAt":"2026-11-10T10:00:00Z"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002","title":"Альфа","ownerId":"exp-2","extra":{"color":"blue"}}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	case3 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case3, `{"id":"00000000-0000-7000-8000-000000000003","title":"СПИСАНИЕ долга","extra":{"size":3},"deadlineAt":"2026-11-20T10:00:00Z"}`)
+	case3.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 3)
+	h.st.PutCase(case3)
+	h.st.SeedNumber("Case.number", 3)
+	var in domain.SearchInput
+	h.patch(&in, `{"q":"СПИС"}`)
+	n, err := h.count(domain.ActorClerk, "/cases/views/search/count?q=%D0%A1%D0%9F%D0%98%D0%A1", func() (int, error) {
+		return h.svc.SearchCount(h.ctx, domain.ActorClerk, in)
+	})
+	h.ok(err)
+	if n != 2 {
+		t.Errorf("count: %d, ожидалось 2", n)
+	}
+}
+
+// Счётчик — с условием только для Go (срок)
+func TestScenario_l69_count_go(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	staff := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff, `{"id":"exp-1","name":"Иванов"}`)
+	h.st.PutStaff(staff)
+	staff2 := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff2, `{"id":"exp-2","name":"Петров"}`)
+	h.st.PutStaff(staff2)
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","title":"Бета списание","ownerId":"exp-1","extra":{"color":"red"},"deadlineAt":"2026-11-10T10:00:00Z"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002","title":"Альфа","ownerId":"exp-2","extra":{"color":"blue"}}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	case3 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case3, `{"id":"00000000-0000-7000-8000-000000000003","title":"СПИСАНИЕ долга","extra":{"size":3},"deadlineAt":"2026-11-20T10:00:00Z"}`)
+	case3.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 3)
+	h.st.PutCase(case3)
+	h.st.SeedNumber("Case.number", 3)
+	var in domain.SearchInput
+	h.patch(&in, `{"dueBefore":"2026-11-15T00:00:00Z"}`)
+	n, err := h.count(domain.ActorClerk, "/cases/views/search/count?dueBefore=2026-11-15T00%3A00%3A00Z", func() (int, error) {
+		return h.svc.SearchCount(h.ctx, domain.ActorClerk, in)
+	})
+	h.ok(err)
+	if n != 1 {
+		t.Errorf("count: %d, ожидалось 1", n)
+	}
+}

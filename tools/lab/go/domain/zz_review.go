@@ -230,11 +230,13 @@ type ReviewsDoneInput struct {
 
 // ReviewsDoneQuery — запрос кандидатов ReviewsDone у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type ReviewsDoneQuery struct {
 	In    ReviewsDoneInput
 	Args  []any
 	After *Review
 	Limit int
+	Exact bool
 }
 
 // ReviewsDone — представление: self.status == 'Done'; порядок: startedOn.
@@ -252,7 +254,7 @@ func (s *Service) ReviewsDone(ctx context.Context, actor Actor, in ReviewsDoneIn
 		if !specrt.OneOf(actor.Role, RoleClerk) {
 			return specrt.ErrActorNotAllowed
 		}
-		q := ReviewsDoneQuery{In: in}
+		q := ReviewsDoneQuery{In: in, Exact: true}
 		var picked []*Review
 		for {
 			xs, more, err := st.Reviews().ReviewsDone(ctx, q)

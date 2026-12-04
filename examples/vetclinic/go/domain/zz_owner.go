@@ -570,11 +570,13 @@ type OwnerByPhoneInput struct {
 
 // OwnerByPhoneQuery — запрос кандидатов OwnerByPhone у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type OwnerByPhoneQuery struct {
 	In    OwnerByPhoneInput
 	Args  []any
 	After *Owner
 	Limit int
+	Exact bool
 }
 
 // OwnerByPhone — представление: self.phone == input.phone.
@@ -590,7 +592,7 @@ func (s *Service) OwnerByPhone(ctx context.Context, actor Actor, in OwnerByPhone
 			return specrt.ErrActorNotAllowed
 		}
 		// значения условий для SQL (Postgres): input.phone
-		q := OwnerByPhoneQuery{In: in, Args: []any{specrt.SQLArg(in.Phone)}}
+		q := OwnerByPhoneQuery{In: in, Args: []any{specrt.SQLArg(in.Phone)}, Exact: true}
 		var picked []*Owner
 		for {
 			xs, more, err := st.Owners().OwnerByPhone(ctx, q)

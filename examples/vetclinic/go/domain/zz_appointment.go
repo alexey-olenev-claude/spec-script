@@ -1211,11 +1211,13 @@ type AppointmentsOfOwnerInput struct {
 
 // AppointmentsOfOwnerQuery — запрос кандидатов AppointmentsOfOwner у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type AppointmentsOfOwnerQuery struct {
 	In    AppointmentsOfOwnerInput
 	Args  []any
 	After *Appointment
 	Limit int
+	Exact bool
 }
 
 // AppointmentsOfOwner — представление: self.ownerId == input.ownerId; порядок: startsAt.
@@ -1238,7 +1240,7 @@ func (s *Service) AppointmentsOfOwner(ctx context.Context, actor Actor, in Appoi
 			return ErrNotYourRecord
 		}
 		// значения условий для SQL (Postgres): input.ownerId
-		q := AppointmentsOfOwnerQuery{In: in, Args: []any{specrt.SQLArg(in.OwnerID)}}
+		q := AppointmentsOfOwnerQuery{In: in, Args: []any{specrt.SQLArg(in.OwnerID)}, Exact: true}
 		var picked []*Appointment
 		for {
 			xs, more, err := st.Appointments().AppointmentsOfOwner(ctx, q)
@@ -1273,11 +1275,13 @@ type ClinicDayInput struct {
 
 // ClinicDayQuery — запрос кандидатов ClinicDay у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type ClinicDayQuery struct {
 	In    ClinicDayInput
 	Args  []any
 	After *Appointment
 	Limit int
+	Exact bool
 }
 
 // ClinicDay — представление: self.clinicId == input.clinicId && date(self.startsAt) == input.day && self.status != 'Cancelled'; порядок: startsAt; проекция AppointmentSlot.
@@ -1384,11 +1388,13 @@ type DueRemindersInput struct {
 
 // DueRemindersQuery — запрос кандидатов DueReminders у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type DueRemindersQuery struct {
 	In    DueRemindersInput
 	Args  []any
 	After *Appointment
 	Limit int
+	Exact bool
 }
 
 // DueReminders — представление: self.status == 'Confirmed' && !has(self.remindedAt) && minutesBetween(now, self.startsAt) <= 1440; порядок: startsAt.
@@ -1440,11 +1446,13 @@ type NoShowCandidatesInput struct {
 
 // NoShowCandidatesQuery — запрос кандидатов NoShowCandidates у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type NoShowCandidatesQuery struct {
 	In    NoShowCandidatesInput
 	Args  []any
 	After *Appointment
 	Limit int
+	Exact bool
 }
 
 // NoShowCandidates — представление: self.status == 'Confirmed' && minutesBetween(self.startsAt, now) >= 30; порядок: startsAt.

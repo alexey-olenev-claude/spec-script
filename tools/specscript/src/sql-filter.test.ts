@@ -8,13 +8,15 @@ const ir = { aggregates: {
     id: { type: 'string' }, status: { type: 'enum', enum: 'S', values: ['Open', 'Deleted'] }, childId: { type: 'ref:Child' },
     title: { type: 'string' }, due: { type: 'plainDate' }, n: { type: 'int' }, published: { type: 'boolean' },
     doneOn: { type: 'plainDate', optional: true }, tags: { type: 'list', of: { type: 'string' } }, labels: { type: 'list', of: { type: 'string' } },
-  }, relations: { child: { aggregate: 'Child', field: 'childId' } } },
+    extra: { type: 'json' }, otherId: { type: 'ref:Child', optional: true },
+  }, relations: { child: { aggregate: 'Child', field: 'childId' }, other: { aggregate: 'Child', field: 'otherId' } } },
   Child: { fields: { id: { type: 'string' }, name: { type: 'string' }, parentIds: { type: 'list', of: { type: 'string' } } } },
 } };
 const col = (name: string, kind: string, extra: any = {}) => ({ name, path: [name.replace(/_(\w)/g, (_, c) => c.toUpperCase())], kind, nullable: false, ...extra });
 const table: any = { name: 'hws', aggregate: 'Hw', role: 'root', indexes: [], columns: [
   col('id', 'text'), col('status', 'text', { enum: 'S', check: ['Open', 'Deleted'] }), col('child_id', 'text', { references: 'children', idOf: 'Child' }), col('title', 'text'),
   col('due', 'date'), col('n', 'bigint'), col('published', 'boolean'), { ...col('done_on', 'date'), nullable: true }, col('labels', 'text', { array: true }),
+  { ...col('extra', 'jsonb'), json: true }, { ...col('other_id', 'text', { references: 'children', idOf: 'Child' }), nullable: true },
 ] };
 const child: any = { name: 'children', aggregate: 'Child', role: 'root', indexes: [], columns: [col('id', 'text'), col('name', 'text')] };
 const parents: any = { name: 'child_parent_ids', aggregate: 'Child', role: 'list', field: 'parentIds', elem: { scalar: 'text' }, parentColumn: 'child_id', indexes: [], columns: [{ name: 'value', path: [], kind: 'text', nullable: false }] };
@@ -70,4 +72,18 @@ test('условие базы (@check, @uniqueBy): без параметров, 
 test('справочник: статус хранится как is_active', () => {
   const t: any = { ...table, columns: [{ ...col('is_active', 'boolean', { enum: 'S', flag: ['Open', 'Deleted'] }), path: ['status'] }] };
   assert.deepEqual(sqlFilter("self.status == 'Open'", 'Hw', ir, t, view).where, ["(CASE WHEN is_active THEN 'Open' ELSE 'Deleted' END) = 'Open'"]);
+});
+
+test('L-69: lower() — по Unicode (ICU), ключи набора значений, необязательная ссылка', () => {
+  assert.deepEqual(cels(f("self.title.lower().contains(input.title.lower()) && input.title in self.extra && self.extra[input.title] == 'да' && self.extra.kind == input.title")),
+    { where: ['strpos(lower(title COLLATE "und-x-icu"), $1::text) > 0', "COALESCE(jsonb_typeof(extra->$2::text), 'null') <> 'null'",
+      "COALESCE(extra->>$3::text, '') = 'да'", "COALESCE(extra->>'kind', '') = $4::text"],
+      args: ['input.title.lower()', 'input.title', 'input.title', 'input.title'], exact: true });
+  assert.deepEqual(cels(f("has(self.otherId) && other.name == input.title")).where,
+    ['other_id IS NOT NULL', 'EXISTS (SELECT 1 FROM children p1 WHERE p1.id = other_id AND p1.name = $1::text)']);
+});
+
+test('L-69: точность по запросу — необязательное условие только для Go', () => {
+  const r = f("(!has(input.opt) || self.tags.exists(t, t == input.opt)) && self.n > input.min");
+  assert.deepEqual(cels(r), { where: ['n > $1::bigint'], args: ['input.min'], exact: false, exactIf: '!has(input.opt)' });
 });

@@ -1628,6 +1628,44 @@
             "max": 500
           }
         },
+        "Search": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "q": {
+              "type": "string",
+              "optional": true
+            },
+            "key": {
+              "type": "string",
+              "optional": true
+            },
+            "value": {
+              "type": "string",
+              "optional": true
+            },
+            "owner": {
+              "type": "string",
+              "optional": true
+            },
+            "dueBefore": {
+              "type": "utcDateTime",
+              "optional": true
+            }
+          },
+          "filter": "(!has(input.q) || self.title.lower().contains(input.q.lower())) && (!has(input.key) || (input.key in self.extra && (!has(input.value) || self.extra[input.key] == input.value))) && (!has(input.owner) || (has(self.ownerId) && owner.name.lower().startsWith(input.owner.lower()))) && (!has(input.dueBefore) || (has(self.deadlineAt) && self.deadlineAt < input.dueBefore))",
+          "order": [
+            {
+              "field": "title"
+            }
+          ],
+          "page": {
+            "size": 2,
+            "max": 500
+          },
+          "count": true
+        },
         "NotOwnedBy": {
           "actors": [
             "Clerk"

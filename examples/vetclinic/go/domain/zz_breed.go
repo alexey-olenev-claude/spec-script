@@ -365,11 +365,13 @@ type BreedListInput struct {
 
 // BreedListQuery — запрос кандидатов BreedList у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type BreedListQuery struct {
 	In    BreedListInput
 	Args  []any
 	After *Breed
 	Limit int
+	Exact bool
 }
 
 // BreedList — представление: true; порядок: sortOrder, id.
@@ -390,7 +392,7 @@ func (s *Service) BreedList(ctx context.Context, actor Actor, in BreedListInput)
 		if !specrt.OneOf(actor.Role, RoleOwner, RoleReceptionist, RoleVet, RoleNurse, RoleManager, RoleAdmin, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		q := BreedListQuery{In: in}
+		q := BreedListQuery{In: in, Exact: true}
 		var picked []*Breed
 		for {
 			xs, more, err := st.Breeds().BreedList(ctx, q)

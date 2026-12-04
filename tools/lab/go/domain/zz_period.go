@@ -261,11 +261,13 @@ type PeriodsOfRegionInput struct {
 
 // PeriodsOfRegionQuery — запрос кандидатов PeriodsOfRegion у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type PeriodsOfRegionQuery struct {
 	In    PeriodsOfRegionInput
 	Args  []any
 	After *Period
 	Limit int
+	Exact bool
 }
 
 // PeriodsOfRegion — представление: has(self.regionId) && self.regionId == input.regionId.
@@ -281,7 +283,7 @@ func (s *Service) PeriodsOfRegion(ctx context.Context, actor Actor, in PeriodsOf
 			return specrt.ErrActorNotAllowed
 		}
 		// значения условий для SQL (Postgres): input.regionId
-		q := PeriodsOfRegionQuery{In: in, Args: []any{specrt.SQLArg(in.RegionID)}}
+		q := PeriodsOfRegionQuery{In: in, Args: []any{specrt.SQLArg(in.RegionID)}, Exact: true}
 		var picked []*Period
 		for {
 			xs, more, err := st.Periods().PeriodsOfRegion(ctx, q)

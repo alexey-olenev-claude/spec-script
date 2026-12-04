@@ -654,11 +654,13 @@ type OpenClinicsInput struct {
 
 // OpenClinicsQuery — запрос кандидатов OpenClinics у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type OpenClinicsQuery struct {
 	In    OpenClinicsInput
 	Args  []any
 	After *Clinic
 	Limit int
+	Exact bool
 }
 
 // OpenClinics — представление: self.status == 'Open'; порядок: name.
@@ -676,7 +678,7 @@ func (s *Service) OpenClinics(ctx context.Context, actor Actor, in OpenClinicsIn
 		if !specrt.OneOf(actor.Role, RoleOwner, RoleReceptionist, RoleVet, RoleNurse, RoleManager, RoleAdmin) {
 			return specrt.ErrActorNotAllowed
 		}
-		q := OpenClinicsQuery{In: in}
+		q := OpenClinicsQuery{In: in, Exact: true}
 		var picked []*Clinic
 		for {
 			xs, more, err := st.Clinics().OpenClinics(ctx, q)
@@ -710,11 +712,13 @@ type ClinicsOfStaffInput struct {
 
 // ClinicsOfStaffQuery — запрос кандидатов ClinicsOfStaff у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type ClinicsOfStaffQuery struct {
 	In    ClinicsOfStaffInput
 	Args  []any
 	After *Clinic
 	Limit int
+	Exact bool
 }
 
 // ClinicsOfStaff — представление: input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds; порядок: name.
@@ -733,7 +737,7 @@ func (s *Service) ClinicsOfStaff(ctx context.Context, actor Actor, in ClinicsOfS
 			return specrt.ErrActorNotAllowed
 		}
 		// значения условий для SQL (Postgres): input.staffId; input.staffId; input.staffId; input.staffId
-		q := ClinicsOfStaffQuery{In: in, Args: []any{specrt.SQLArg(in.StaffID), specrt.SQLArg(in.StaffID), specrt.SQLArg(in.StaffID), specrt.SQLArg(in.StaffID)}}
+		q := ClinicsOfStaffQuery{In: in, Args: []any{specrt.SQLArg(in.StaffID), specrt.SQLArg(in.StaffID), specrt.SQLArg(in.StaffID), specrt.SQLArg(in.StaffID)}, Exact: true}
 		var picked []*Clinic
 		for {
 			xs, more, err := st.Clinics().ClinicsOfStaff(ctx, q)

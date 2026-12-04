@@ -4,18 +4,23 @@
 //   - поля агрегата колонками корневой таблицы (необязательные — тоже: сравнение в модели — под has());
 //   - части без self (параметры, actor, now, has(input.x)) — вычисляет Go и передаёт параметром ($n);
 //   - ==, !=, <, <=, >, >= (строки — побайтно, COLLATE "C", как в Go), in [..], in input.список, has(self.x),
-//     startsWith / endsWith / contains по строковой колонке;
+//     startsWith / endsWith / contains по строковой колонке, lower() (Unicode, ICU — как strings.ToLower);
+//   - набор значений (Record<unknown>, jsonb): self.extra.ключ, self.extra[k] — строкой (нет ключа — пусто),
+//     k in self.extra и has(self.extra.ключ) — ключ есть и не null;
 //   - x in self.список — массив (= ANY), таблица списка и членство (EXISTS);
-//   - условия по связанному агрегату (обязательная ссылка) — EXISTS по его таблице.
-// Что не переводится — в положительной позиции заменяется на TRUE (шире), под отрицанием — на FALSE (тоже шире);
-// exact — всё условие переведено точно (тогда SQL отбирает ровно то же, что Go: счётчик — count(*) в базе).
+//   - условия по связанному агрегату (ссылка, в том числе необязательная) — EXISTS по его таблице.
+// Что не переводится — в положительной позиции заменяется на TRUE (шире), под отрицанием — на FALSE (тоже шире).
+// exact — всё условие переведено точно (SQL отбирает ровно то же, что Go: счётчик — count(*) в базе);
+// exactIf — условие на параметры (CEL без self), при котором SQL точен: `!has(input.term) || <только Go>` — когда срок не задан.
 
 import { parse } from '@marcbachmann/cel-js';
 import type { Table, Column, Rel } from './rel.ts';
 import { qid, flagRd } from './ddl.ts';
 
-export type SqlArg = { cel: string };   // выражение CEL без self: Go вычисляет его в Service и передаёт параметром
-export type SqlFilter = { where: string[]; args: SqlArg[]; exact: boolean };
+// выражение CEL без self: Go вычисляет его в Service и передаёт параметром; when — при каком условии оно нужно
+// (`!has(input.q) || …input.q…`: только когда q задан — иначе NULL)
+export type SqlArg = { cel: string; when?: string };
+export type SqlFilter = { where: string[]; args: SqlArg[]; exact: boolean; exactIf?: string };
 // ключи: id домена (текст SQL e) -> значение колонки ключа или ссылки (числовой ключ, UUID, суррогатный)
 export type SqlKeys = {
   rel: Rel;
@@ -32,13 +37,19 @@ export function sqlCondition(expr: string, aggName: string, ir: any, table: Tabl
   return f.where.join(' AND ');
 }
 
-type Ctx = { agg: string; t: Table; me: string; q: string; outer: string };   // me — имя строки в CEL (self, project); q — префикс колонок
-type Out = { sql: string; exact: boolean };
-const T: Out = { sql: 'TRUE', exact: false }, F: Out = { sql: 'FALSE', exact: false };
+// me — имя строки в CEL (self, project); q — префикс колонок; g — что известно о параметрах здесь (CEL без self)
+type Ctx = { agg: string; t: Table; me: string; q: string; outer: string; g?: string };
+// ex — когда перевод точен (CEL без self: 'true', 'false' или условие на параметры); cl — часть без self (её значение знает Go)
+type Out = { sql: string; ex: string; cl?: string };
+const T: Out = { sql: 'TRUE', ex: 'false' }, F: Out = { sql: 'FALSE', ex: 'false' };
+const cAnd = (a: string, b: string) => (a === 'false' || b === 'false' ? 'false' : a === 'true' ? b : b === 'true' ? a : `(${a}) && (${b})`);
+const cOr = (a: string, b: string) => (a === 'true' || b === 'true' ? 'true' : a === 'false' ? b : b === 'false' ? a : `(${a}) || (${b})`);
 // параметр из Go: строка, int64, bool — своим типом; дата, момент, UUID — строкой домена с приведением
 const scalar = (p: string, st: string) => (['text', 'bigint', 'boolean'].includes(st) ? `${p}::${st}` : `${p}::text::${st}`);
 const array = (p: string, st: string) => (['text', 'bigint', 'boolean'].includes(st) ? `${p}::${st}[]` : `${p}::text[]::${st}[]`);
 const SQL_TYPE: Record<string, string> = { text: 'text', bigint: 'bigint', int: 'bigint', smallint: 'bigint', boolean: 'boolean', date: 'date', timestamptz: 'timestamptz', uuid: 'uuid' };
+// нижний регистр как strings.ToLower в Go: по Unicode (ICU), а не по правилам базы (с локалью C кириллица не меняется)
+const LOWER = (e: string) => `lower(${e} COLLATE "und-x-icu")`;
 
 export function sqlFilter(expr: string | undefined, aggName: string, ir: any, table: Table, view: any, inline = false, keys?: SqlKeys): SqlFilter {
   const out: SqlFilter = { where: [], args: [], exact: true };
@@ -46,7 +57,8 @@ export function sqlFilter(expr: string | undefined, aggName: string, ir: any, ta
   const root = parse(expr).ast;
   let alias = 0;
   const src = (n: any) => expr.slice(n.start, n.end);
-  const param = (n: any) => { out.args.push({ cel: src(n) }); return `$${out.args.length}`; };
+  let G: string | undefined;   // условие текущей части (Ctx.g) — для param
+  const param = (n: any) => { out.args.push({ cel: src(n), ...(G && G !== 'true' ? { when: G } : {}) }); return `$${out.args.length}`; };
 
   // имена в выражении: self, связи, переменные макросов — всё, что не вычислить без строки
   const ids = (n: any, acc = new Set<string>()): Set<string> => {
@@ -60,8 +72,30 @@ export function sqlFilter(expr: string | undefined, aggName: string, ir: any, ta
   const rowNames = (agg: string) => new Set(['self', ...Object.keys(ir.aggregates[agg]?.relations ?? {}), ...Object.keys(ir.aggregates[agg]?.hasMany ?? {})]);
   const closed = (n: any, c: Ctx) => !inline && [...ids(n)].every(x => !rowNames(c.agg).has(x) && x !== c.me);
 
+  // набор значений (Record<unknown>) — колонка jsonb агрегата: self.extra
+  const jsonCol = (n: any, c: Ctx): Column | undefined => {
+    if (inline || n?.op !== '.' || n.args[0].op !== 'id' || n.args[0].args !== c.me) return;
+    if (ir.aggregates[c.agg].fields[n.args[1]]?.type !== 'json') return;
+    return c.t.columns.find(x => x.path.length === 1 && x.path[0] === n.args[1] && x.json);
+  };
+  // ключ набора: литерал — в тексте, выражение без строки — параметром
+  const jsonKey = (n: any, c: Ctx): string | undefined => {
+    if (n.op === 'value' && typeof n.args === 'string') return `'${n.args.replace(/'/g, "''")}'`;
+    return closed(n, c) ? `${param(n)}::text` : undefined;
+  };
+
   type Col = { c: Column; sql: string; kind: string };
   const colOf = (n: any, c: Ctx): Col | undefined => {
+    // s.lower() — по Unicode, как в Go
+    if (n.op === 'rcall' && n.args[0] === 'lower' && !n.args[2]?.length) {
+      const x = colOf(n.args[1], c);
+      return x && x.kind === 'text' && !x.c.enum && !inline ? { c: x.c, sql: LOWER(x.sql), kind: 'text' } : undefined;
+    }
+    // значение по ключу набора — строкой, нет ключа — пусто (specrt.JSONString)
+    if ((n.op === '.' && jsonCol(n.args[0], c)) || (n.op === '[]' && jsonCol(n.args[0], c))) {
+      const jc = jsonCol(n.args[0], c)!, k = n.op === '.' ? jsonKey({ op: 'value', args: n.args[1] }, c) : jsonKey(n.args[1], c);
+      return k ? { c: { ...jc, nullable: false, json: undefined }, sql: `COALESCE(${c.q}${qid(jc.name)}->>${k}, '')`, kind: 'text' } : undefined;
+    }
     if (n.op !== '.' || n.args[0].op !== 'id' || n.args[0].args !== c.me) return;
     const f = ir.aggregates[c.agg].fields[n.args[1]];
     if (!f || f.type === 'list' || f.type === 'model') return;
@@ -70,6 +104,8 @@ export function sqlFilter(expr: string | undefined, aggName: string, ir: any, ta
     if (col.flag) return { c: col, sql: flagRd(col, c.q + qid(col.name)), kind: 'text' };
     return { c: col, sql: c.q + qid(col.name), kind: col.idOf ? `key:${col.idOf}` : col.kind };
   };
+  // ключ есть в наборе и не null (specrt.JSONHas)
+  const jsonHas = (jc: Column, k: string, c: Ctx) => `COALESCE(jsonb_typeof(${c.q}${qid(jc.name)}->${k}), 'null') <> 'null'`;
   // значение для сравнения с колонкой: другая колонка, литерал или выражение без строки (параметр)
   const valueOf = (n: any, l: Col, c: Ctx): string | undefined => {
     const o = colOf(n, c);
@@ -93,17 +129,27 @@ export function sqlFilter(expr: string | undefined, aggName: string, ir: any, ta
 
   const OPS: Record<string, string> = { '==': '=', '!=': '<>', '<': '<', '<=': '<=', '>': '>', '>=': '>=' };
   const FLIP: Record<string, string> = { '<': '>', '<=': '>=', '>': '<', '>=': '<=', '==': '==', '!=': '!=' };
-  const and = (a: Out, b: Out): Out => a.sql === 'FALSE' || b.sql === 'FALSE' ? { sql: 'FALSE', exact: a.exact && b.exact }
-    : a.sql === 'TRUE' ? { sql: b.sql, exact: a.exact && b.exact } : b.sql === 'TRUE' ? { sql: a.sql, exact: a.exact && b.exact }
-    : { sql: `(${a.sql} AND ${b.sql})`, exact: a.exact && b.exact };
-  const or = (a: Out, b: Out): Out => a.sql === 'TRUE' || b.sql === 'TRUE' ? { sql: 'TRUE', exact: a.exact && b.exact }
-    : a.sql === 'FALSE' ? { sql: b.sql, exact: a.exact && b.exact } : b.sql === 'FALSE' ? { sql: a.sql, exact: a.exact && b.exact }
-    : { sql: `(${a.sql} OR ${b.sql})`, exact: a.exact && b.exact };
-  const not = (a: Out): Out => a.sql === 'TRUE' ? { sql: 'FALSE', exact: a.exact } : a.sql === 'FALSE' ? { sql: 'TRUE', exact: a.exact } : { sql: `NOT (${a.sql})`, exact: a.exact };
+  // точность составного условия: обе части точны — или часть без self решает всё сама (… || true, … && false)
+  const and = (a: Out, b: Out): Out => {
+    const ex = cOr(cAnd(a.ex, b.ex), cOr(a.cl ? `!(${a.cl})` : 'false', b.cl ? `!(${b.cl})` : 'false'));
+    const cl = a.cl && b.cl ? `(${a.cl}) && (${b.cl})` : undefined;
+    return a.sql === 'FALSE' || b.sql === 'FALSE' ? { sql: 'FALSE', ex, cl }
+      : a.sql === 'TRUE' ? { sql: b.sql, ex, cl } : b.sql === 'TRUE' ? { sql: a.sql, ex, cl }
+      : { sql: `(${a.sql} AND ${b.sql})`, ex, cl };
+  };
+  const or = (a: Out, b: Out): Out => {
+    const ex = cOr(cAnd(a.ex, b.ex), cOr(a.cl ?? 'false', b.cl ?? 'false'));
+    const cl = a.cl && b.cl ? `(${a.cl}) || (${b.cl})` : undefined;
+    return a.sql === 'TRUE' || b.sql === 'TRUE' ? { sql: 'TRUE', ex, cl }
+      : a.sql === 'FALSE' ? { sql: b.sql, ex, cl } : b.sql === 'FALSE' ? { sql: a.sql, ex, cl }
+      : { sql: `(${a.sql} OR ${b.sql})`, ex, cl };
+  };
+  const not = (a: Out): Out => ({ sql: a.sql === 'TRUE' ? 'FALSE' : a.sql === 'FALSE' ? 'TRUE' : `NOT (${a.sql})`, ex: a.ex, ...(a.cl ? { cl: `!(${a.cl})` } : {}) });
   // не перевелось — параметры этой части не нужны (неиспользованный $n Postgres не примет)
   const mark = () => out.args.length;
   const back = (m: number, pol: number): Out => { out.args.length = m; return pol > 0 ? T : F; };
 
+  const under = (c: Ctx, g: string | undefined): Ctx => (g ? { ...c, g: cAnd(c.g ?? 'true', g) } : c);
   // необязательная колонка: сравнение — только когда значение есть (как has() в модели)
   const guard = (l: Col, sql: string) => (l.c.nullable ? `(${l.sql} IS NOT NULL AND ${sql})` : sql);
   const textOrder = (l: Col) => (l.kind === 'text' && !l.c.enum ? ' COLLATE "C"' : '');
@@ -133,42 +179,48 @@ export function sqlFilter(expr: string | undefined, aggName: string, ir: any, ta
     return;
   };
 
-  // условие по связанному агрегату (обязательная ссылка по полю): EXISTS по его таблице
+  // условие по связанному агрегату (ссылка по полю): EXISTS по его таблице. Необязательная ссылка пуста — строки нет
+  // (EXISTS ложно): в модели такое условие — под has(self.ссылка)
   const related = (n: any, c: Ctx, pol: number): Out | undefined => {
     if (!keys || inline) return;
     const m = mark();
     const used = [...ids(n)].filter(x => rowNames(c.agg).has(x) || x === c.me);
     if (used.length !== 1 || used[0] === c.me || used[0] === 'self') return;
     const r = ir.aggregates[c.agg].relations?.[used[0]];
-    if (!r?.field || r.many || r.enum || ir.aggregates[c.agg].fields[r.field]?.optional) return;
+    if (!r?.field || r.many || r.enum) return;
     const rt = keys.rel.tables.find(t => t.role === 'root' && t.aggregate === r.aggregate);
     const ref = c.t.columns.find(k => k.path.length === 1 && k.path[0] === r.field && !k.json);
     if (!rt || !ref?.references) return;
     const a = `p${++alias}`;
-    const inner = cond(n, { agg: r.aggregate, t: rt, me: used[0], q: `${a}.`, outer: a }, 1);
-    if ((inner.sql === 'TRUE' && !inner.exact) || (!inner.exact && pol < 0)) return back(m, pol);
+    const inner = cond(n, { agg: r.aggregate, t: rt, me: used[0], q: `${a}.`, outer: a, g: c.g }, 1);
+    if ((inner.sql === 'TRUE' && inner.ex !== 'true') || (inner.ex !== 'true' && pol < 0)) return back(m, pol);
     const key = ref.referencesColumn ? qid(ref.referencesColumn) : qid(keys.pk(rt));
-    return { sql: `EXISTS (SELECT 1 FROM ${rt.name} ${a} WHERE ${a}.${key} = ${c.q}${qid(ref.name)}${inner.sql === 'TRUE' ? '' : ` AND ${inner.sql}`})`, exact: inner.exact };
+    return { sql: `EXISTS (SELECT 1 FROM ${rt.name} ${a} WHERE ${a}.${key} = ${c.q}${qid(ref.name)}${inner.sql === 'TRUE' ? '' : ` AND ${inner.sql}`})`, ex: inner.ex };
   };
 
   function cond(n: any, c: Ctx, pol: number): Out {
+    G = c.g;
     const m0 = mark();
     // NULL в сравнении (пустое поле, id, которого нет в таблице ключей: подзапрос даёт NULL) — в CEL такого нет:
     // под отрицанием условие — строго «истина» (IS TRUE), иначе NOT (NULL) отбросил бы строку, которую Go оставит
-    const ok = (m: number, sql: string | undefined, p: number): Out => (sql ? { sql: p < 0 && /\$\d/.test(sql) ? `(${sql}) IS TRUE` : sql, exact: true } : back(m, p));
+    const ok = (m: number, sql: string | undefined, p: number): Out => (sql ? { sql: p < 0 && /\$\d/.test(sql) ? `(${sql}) IS TRUE` : sql, ex: 'true' } : back(m, p));
     const rel = related(n, c, pol);
     if (rel) return rel;
-    if (n.op === 'value' && typeof n.args === 'boolean') return { sql: n.args ? 'TRUE' : 'FALSE', exact: true };
-    if (closed(n, c)) return { sql: `${param(n)}::boolean`, exact: true };
+    if (n.op === 'value' && typeof n.args === 'boolean') return { sql: n.args ? 'TRUE' : 'FALSE', ex: 'true' };
+    if (closed(n, c)) return { sql: `${param(n)}::boolean`, ex: 'true', cl: src(n) };
     const l0 = colOf(n, c);
     if (l0) return ok(m0, l0.kind === 'boolean' ? (l0.c.nullable ? `COALESCE(${l0.sql}, FALSE)` : l0.sql) : undefined, pol);
     switch (n.op) {
       case '!_': return not(cond(n.args, c, -pol));
-      case '&&': return and(cond(n.args[0], c, pol), cond(n.args[1], c, pol));
-      case '||': return or(cond(n.args[0], c, pol), cond(n.args[1], c, pol));
+      // вторая часть вычисляется, когда первая (без self) это допускает: a && b — при a, a || b — при !a
+      case '&&': { const a = cond(n.args[0], c, pol), b = cond(n.args[1], under(c, closed(n.args[0], c) ? src(n.args[0]) : undefined), pol); return and(a, b); }
+      case '||': { const a = cond(n.args[0], c, pol), b = cond(n.args[1], under(c, closed(n.args[0], c) ? `!(${src(n.args[0])})` : undefined), pol); return or(a, b); }
       case 'call': {
         const x = n.args[1]?.[0];
-        if (n.args[0] !== 'has' || x?.op !== '.' || x.args[0].op !== 'id' || x.args[0].args !== c.me) return ok(m0, undefined, pol);
+        if (n.args[0] !== 'has' || x?.op !== '.') return ok(m0, undefined, pol);
+        const jc = jsonCol(x.args[0], c);   // has(self.extra.ключ)
+        if (jc) return ok(m0, jsonHas(jc, jsonKey({ op: 'value', args: x.args[1] }, c)!, c), pol);
+        if (x.args[0].op !== 'id' || x.args[0].args !== c.me) return ok(m0, undefined, pol);
         const col = c.t.columns.find(k => k.path.length === 1 && k.path[0] === x.args[1] && !k.json && k.default === undefined && !k.array);
         return ok(m0, col && ir.aggregates[c.agg].fields[x.args[1]]?.optional ? `${c.q}${qid(col.name)} IS NOT NULL` : undefined, pol);
       }
@@ -181,10 +233,13 @@ export function sqlFilter(expr: string | undefined, aggName: string, ir: any, ta
         return ok(m0, sql && guard(l, sql), pol);
       }
       case 'in': {
-        const [x, r] = n.args, l = colOf(x, c);
+        const [x, r] = n.args;
+        const jc = jsonCol(r, c);   // k in self.extra
+        if (jc) { const k = jsonKey(x, c); return ok(m0, k && jsonHas(jc, k, c), pol); }
+        const l = colOf(x, c);
         if (!l) return ok(m0, memberOf(x, r, c), pol);
         if (r.op === 'list') {
-          if (!r.args.length) return { sql: 'FALSE', exact: true };
+          if (!r.args.length) return { sql: 'FALSE', ex: 'true' };
           const vs = r.args.map((v: any) => valueOf(v, l, c));
           return ok(m0, vs.every(Boolean) ? guard(l, `${l.sql} IN (${vs.join(', ')})`) : undefined, pol);
         }
@@ -212,11 +267,15 @@ export function sqlFilter(expr: string | undefined, aggName: string, ir: any, ta
 
   const conj = (n: any): any[] => (n.op === '&&' ? [...conj(n.args[0]), ...conj(n.args[1])] : [n]);
   const top: Ctx = { agg: aggName, t: table, me: 'self', q: '', outer: table.name };
+  let ex = 'true';
   for (const part of conj(root)) {
     const r = cond(part, top, 1);
-    if (!r.exact) out.exact = false;
+    // часть без self, которая ложна, — ничего не подходит ни в SQL, ни в Go
+    ex = r.cl ? cOr(cAnd(ex, r.ex), `!(${r.cl})`) : cAnd(ex, r.ex);
     if (r.sql !== 'TRUE') out.where.push(r.sql);
   }
+  out.exact = ex === 'true';
+  if (ex !== 'true' && ex !== 'false') out.exactIf = ex;
   // has(self.x) && self.x == … — проверка заполненности уже в сравнении
   out.where = out.where.filter(w => !(/^\S+ IS NOT NULL$/.test(w) && out.where.some(o => o.startsWith(`(${w} AND `))));
   // параметры, которые после упрощения (… OR TRUE) не остались в тексте, — убрать и перенумеровать

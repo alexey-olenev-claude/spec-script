@@ -159,7 +159,7 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
         // строки: «*логин* без пробелов по краям в нижнем регистре подходит под `^[a-z]+$`»
         const [, tgt, sargs] = n.args;
         if (name === 'trim') return `${go(tgt, 7)} без пробелов по краям`;
-        if (name === 'lowerAscii') return `${go(tgt, 7)} в нижнем регистре`;
+        if (name === 'lowerAscii' || name === 'lower') return `${go(tgt, 7)} в нижнем регистре`;
         if (name === 'matches') return wrap(`${go(tgt, 7)} подходит под \`${sargs[0]?.args}\``, 4);
         if (name === 'startsWith') return wrap(`${go(tgt, 7)} начинается с ${go(sargs[0], 7)}`, 4);
         if (name === 'endsWith') return wrap(`${go(tgt, 7)} заканчивается на ${go(sargs[0], 7)}`, 4);

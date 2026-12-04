@@ -116,6 +116,7 @@ const RTP = 'specrt';
 const STRING_METHODS: Record<string, [number, T, string]> = {
   trim: [0, { k: 'string' }, 'strings.TrimSpace'],
   lowerAscii: [0, { k: 'string' }, `${RTP}.LowerASCII`],
+  lower: [0, { k: 'string' }, 'strings.ToLower'],   // Unicode (кириллица): поиск без учёта регистра
   startsWith: [1, { k: 'bool' }, 'strings.HasPrefix'],
   endsWith: [1, { k: 'bool' }, 'strings.HasSuffix'],
   contains: [1, { k: 'bool' }, 'strings.Contains'],
@@ -335,6 +336,11 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
         case '[]': {
           // xs[i]: вне границ в Go — нулевое значение, в CEL — ошибка; пишите size(xs) > i ? xs[i]… : …
           const xs = go(n.args[0]), i = go(n.args[1]);
+          // набор значений (Record<unknown>) по ключу-выражению: строкой, как self.extra.ключ (нет ключа — пусто)
+          if (xs.type.k === 'json') {
+            if (i.type.k !== 'string') fail(`ключ набора значений — строка`);
+            return { code: `specrt.JSONString(${xs.code}, ${i.code})`, type: STR };
+          }
           if (xs.type.k !== 'list') fail(`[] — у списка, а не у ${show(xs.type)}`);
           if (i.type.k !== 'int') fail(`индекс списка — int`);
           return { code: `specrt.At(${xs.code}, ${i.code})`, type: (xs.type as any).of };
@@ -411,6 +417,11 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
             return { code: alts.join(' || '), type: BOOL, binary: true };
           }
           const right = go(r);
+          // ключ в наборе значений (Record<unknown>): есть и не null — как has(self.extra.ключ)
+          if (right.type.k === 'json') {
+            if (left.type.k !== 'string') fail(`in: ключ набора значений — строка, получено ${show(left.type)}`);
+            return { code: `specrt.JSONHas(${right.code}, ${left.code})`, type: BOOL };
+          }
           // 'Student' in input.roles: строковый литерал в списке enum — значение enum
           if (right.type.k === 'list' && right.type.of.k === 'enum' && l.op === 'value' && typeof l.args === 'string')
             return { code: `slices.Contains(${right.code}, ${literalAs(l, right.type.of)})`, type: BOOL };

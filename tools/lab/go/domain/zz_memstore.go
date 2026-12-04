@@ -665,6 +665,15 @@ func (r memCaseRepo) ByArchived(_ context.Context, _ ByArchivedQuery) ([]*Case, 
 	return r.all(), false, nil
 }
 
+// Search: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memCaseRepo) Search(_ context.Context, _ SearchQuery) ([]*Case, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memCaseRepo) SearchCount(_ context.Context, _ SearchQuery) (int, bool, error) {
+	return 0, false, nil // считает Service
+}
+
 // NotOwnedBy: в памяти — все (фильтр, порядок и страница — в Service).
 func (r memCaseRepo) NotOwnedBy(_ context.Context, _ NotOwnedByQuery) ([]*Case, bool, error) {
 	return r.all(), false, nil

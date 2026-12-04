@@ -330,11 +330,13 @@ type StaffByPositionInput struct {
 
 // StaffByPositionQuery — запрос кандидатов StaffByPosition у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type StaffByPositionQuery struct {
 	In    StaffByPositionInput
 	Args  []any
 	After *Staff
 	Limit int
+	Exact bool
 }
 
 // StaffByPosition — представление: self.status == 'Active' && self.position == input.position; порядок: name.
@@ -356,7 +358,7 @@ func (s *Service) StaffByPosition(ctx context.Context, actor Actor, in StaffByPo
 			return specrt.ErrInvalidInput
 		}
 		// значения условий для SQL (Postgres): input.position
-		q := StaffByPositionQuery{In: in, Args: []any{specrt.SQLArg(in.Position)}}
+		q := StaffByPositionQuery{In: in, Args: []any{specrt.SQLArg(in.Position)}, Exact: true}
 		var picked []*Staff
 		for {
 			xs, more, err := st.Staffs().StaffByPosition(ctx, q)

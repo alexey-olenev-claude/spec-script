@@ -123,6 +123,11 @@ type CaseRepo interface {
 	// ByArchived — кандидаты для представления ByArchived: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	ByArchived(ctx context.Context, q ByArchivedQuery) ([]*Case, bool, error)
+	// Search — кандидаты для представления Search: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	Search(ctx context.Context, q SearchQuery) ([]*Case, bool, error)
+	// SearchCount — сколько подходит, если условие целиком считает хранилище (второй результат — true); иначе считает Service.
+	SearchCount(ctx context.Context, q SearchQuery) (int, bool, error)
 	// NotOwnedBy — кандидаты для представления NotOwnedBy: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	NotOwnedBy(ctx context.Context, q NotOwnedByQuery) ([]*Case, bool, error)

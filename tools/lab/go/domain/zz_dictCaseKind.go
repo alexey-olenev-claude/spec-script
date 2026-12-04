@@ -261,11 +261,13 @@ type DictCaseKindListInput struct {
 
 // DictCaseKindListQuery — запрос кандидатов DictCaseKindList у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type DictCaseKindListQuery struct {
 	In    DictCaseKindListInput
 	Args  []any
 	After *DictCaseKind
 	Limit int
+	Exact bool
 }
 
 // DictCaseKindList — представление: true; порядок: sortOrder, id.
@@ -286,7 +288,7 @@ func (s *Service) DictCaseKindList(ctx context.Context, actor Actor, in DictCase
 		if !specrt.OneOf(actor.Role, RoleClerk, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		q := DictCaseKindListQuery{In: in}
+		q := DictCaseKindListQuery{In: in, Exact: true}
 		var picked []*DictCaseKind
 		for {
 			xs, more, err := st.DictCaseKinds().DictCaseKindList(ctx, q)

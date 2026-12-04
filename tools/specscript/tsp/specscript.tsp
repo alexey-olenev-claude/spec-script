@@ -392,7 +392,8 @@ extern dec views(target: Interface, aggregate: Model);
 /**
  * Какие агрегаты показывает представление — условие на CEL (bool). Нет @filter — все.
  * Postgres проверяет условие сам (WHERE): сравнения полей, has(self.поле), in [..] и in input.список, startsWith / endsWith /
- * contains, x in self.список (массив, таблица списка, членство), условия по связанному агрегату (обязательная ссылка — EXISTS);
+ * contains, lower() (без учёта регистра, Unicode), ключи набора значений (self.extra.ключ, self.extra[k], k in self.extra),
+ * x in self.список (массив, таблица списка, членство), условия по связанному агрегату (ссылка — EXISTS);
  * части без self (input, actor, now, has(input.x)) считает Go и передаёт параметром — так необязательные фильтры
  * `(!has(input.status) || self.status == input.status)` и права `self.executorId == actor.id` работают в базе.
  * Что не переводится (макросы exists/all, функции дат над полями) — проверяет только Go; всё условие целиком всегда

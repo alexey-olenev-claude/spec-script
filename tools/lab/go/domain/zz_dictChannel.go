@@ -252,11 +252,13 @@ type DictChannelListInput struct {
 
 // DictChannelListQuery — запрос кандидатов DictChannelList у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type DictChannelListQuery struct {
 	In    DictChannelListInput
 	Args  []any
 	After *DictChannel
 	Limit int
+	Exact bool
 }
 
 // DictChannelList — представление: true; порядок: sortOrder, id.
@@ -277,7 +279,7 @@ func (s *Service) DictChannelList(ctx context.Context, actor Actor, in DictChann
 		if !specrt.OneOf(actor.Role, RoleClerk, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		q := DictChannelListQuery{In: in}
+		q := DictChannelListQuery{In: in, Exact: true}
 		var picked []*DictChannel
 		for {
 			xs, more, err := st.DictChannels().DictChannelList(ctx, q)

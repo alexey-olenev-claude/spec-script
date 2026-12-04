@@ -1100,3 +1100,89 @@ scenarios:
       NotOwnedBy: { who: exp-1 }
       by: Clerk
     then: { ids: [case_2] }
+
+  - id: l69/search-ci
+    section: main
+    title: Поиск без учёта регистра (кириллица)
+    given:
+      Staff: [{ id: exp-1, status: Active, name: Иванов }, { id: exp-2, status: Active, name: Петров }]
+      Case:
+        - { id: case_1, status: Open, title: Бета списание, ownerId: exp-1, extra: { color: red }, deadlineAt: 2026-11-10T10:00:00Z }
+        - { id: case_2, status: Open, title: Альфа, ownerId: exp-2, extra: { color: blue } }
+        - { id: case_3, status: Open, title: СПИСАНИЕ долга, extra: { size: 3 }, deadlineAt: 2026-11-20T10:00:00Z }
+    query:
+      Search: { q: списание }
+      by: Clerk
+    then: { ids: [case_1, case_3], more: false }
+
+  - id: l69/search-key
+    section: main
+    title: Отбор по ключу настраиваемых полей
+    given:
+      Staff: [{ id: exp-1, status: Active, name: Иванов }, { id: exp-2, status: Active, name: Петров }]
+      Case:
+        - { id: case_1, status: Open, title: Бета списание, ownerId: exp-1, extra: { color: red }, deadlineAt: 2026-11-10T10:00:00Z }
+        - { id: case_2, status: Open, title: Альфа, ownerId: exp-2, extra: { color: blue } }
+        - { id: case_3, status: Open, title: СПИСАНИЕ долга, extra: { size: 3 }, deadlineAt: 2026-11-20T10:00:00Z }
+    query:
+      Search: { key: color }
+      by: Clerk
+    then: { ids: [case_2, case_1], more: false }
+
+  - id: l69/search-key-value
+    section: main
+    title: Отбор по значению настраиваемого поля
+    given:
+      Staff: [{ id: exp-1, status: Active, name: Иванов }, { id: exp-2, status: Active, name: Петров }]
+      Case:
+        - { id: case_1, status: Open, title: Бета списание, ownerId: exp-1, extra: { color: red }, deadlineAt: 2026-11-10T10:00:00Z }
+        - { id: case_2, status: Open, title: Альфа, ownerId: exp-2, extra: { color: blue } }
+        - { id: case_3, status: Open, title: СПИСАНИЕ долга, extra: { size: 3 }, deadlineAt: 2026-11-20T10:00:00Z }
+    query:
+      Search: { key: color, value: red }
+      by: Clerk
+    then: { ids: [case_1], more: false }
+
+  - id: l69/search-owner
+    section: main
+    title: Поиск по началу имени ответственного (необязательная ссылка)
+    given:
+      Staff: [{ id: exp-1, status: Active, name: Иванов }, { id: exp-2, status: Active, name: Петров }]
+      Case:
+        - { id: case_1, status: Open, title: Бета списание, ownerId: exp-1, extra: { color: red }, deadlineAt: 2026-11-10T10:00:00Z }
+        - { id: case_2, status: Open, title: Альфа, ownerId: exp-2, extra: { color: blue } }
+        - { id: case_3, status: Open, title: СПИСАНИЕ долга, extra: { size: 3 }, deadlineAt: 2026-11-20T10:00:00Z }
+    query:
+      Search: { owner: ИВ }
+      by: Clerk
+    then: { ids: [case_1], more: false }
+
+  - id: l69/count-sql
+    section: main
+    title: Счётчик — без условия только для Go
+    given:
+      Staff: [{ id: exp-1, status: Active, name: Иванов }, { id: exp-2, status: Active, name: Петров }]
+      Case:
+        - { id: case_1, status: Open, title: Бета списание, ownerId: exp-1, extra: { color: red }, deadlineAt: 2026-11-10T10:00:00Z }
+        - { id: case_2, status: Open, title: Альфа, ownerId: exp-2, extra: { color: blue } }
+        - { id: case_3, status: Open, title: СПИСАНИЕ долга, extra: { size: 3 }, deadlineAt: 2026-11-20T10:00:00Z }
+    query:
+      Search: { q: СПИС }
+      count: true
+      by: Clerk
+    then: { count: 2 }
+
+  - id: l69/count-go
+    section: main
+    title: Счётчик — с условием только для Go (срок)
+    given:
+      Staff: [{ id: exp-1, status: Active, name: Иванов }, { id: exp-2, status: Active, name: Петров }]
+      Case:
+        - { id: case_1, status: Open, title: Бета списание, ownerId: exp-1, extra: { color: red }, deadlineAt: 2026-11-10T10:00:00Z }
+        - { id: case_2, status: Open, title: Альфа, ownerId: exp-2, extra: { color: blue } }
+        - { id: case_3, status: Open, title: СПИСАНИЕ долга, extra: { size: 3 }, deadlineAt: 2026-11-20T10:00:00Z }
+    query:
+      Search: { dueBefore: 2026-11-15T00:00:00Z }
+      count: true
+      by: Clerk
+    then: { count: 1 }

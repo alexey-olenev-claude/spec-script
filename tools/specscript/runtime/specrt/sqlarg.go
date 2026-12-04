@@ -9,6 +9,9 @@ import (
 // string, целые — int64, указатель — значение или NULL, списки — []string, []int64, []bool.
 func SQLArg(v any) any {
 	r := reflect.ValueOf(v)
+	if !r.IsValid() {
+		return nil
+	}
 	for r.Kind() == reflect.Pointer || r.Kind() == reflect.Interface {
 		if r.IsNil() {
 			return nil

@@ -497,6 +497,7 @@ const env = new Environment({ unlistedVariablesAreDyn: true, homogeneousAggregat
   .registerFunction('minutesBetween(string, string): int', (a: string, b: string) => BigInt(Math.trunc((Date.parse(b) - Date.parse(a)) / 60000)))
   .registerFunction('string.specTrim(): string', (x: string) => x.replace(trimRe, ''))
   .registerFunction('string.specLowerAscii(): string', (x: string) => x.replace(/[A-Z]/g, c => c.toLowerCase()))
+  .registerFunction('string.lower(): string', (x: string) => x.toLowerCase())   // как strings.ToLower (Unicode)
   .registerFunction('string.specMatches(string): bool', (x: string, re: string) => {
     if (!reCache.has(re)) reCache.set(re, new RegExp(re, 'u'));
     return reCache.get(re)!.test(x);

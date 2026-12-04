@@ -998,9 +998,9 @@ func (r caseRepo) Overdue(ctx context.Context, q domain.OverdueQuery) ([]*domain
 	return xs, false, err
 }
 
-// HighPriority: все строки; условие целиком — в Service.
+// HighPriority: в SQL — всё условие; условие целиком — в Service.
 func (r caseRepo) HighPriority(ctx context.Context, q domain.HighPriorityQuery) ([]*domain.Case, bool, error) {
-	xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case ORDER BY id", q.Args...)
+	xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case WHERE COALESCE(jsonb_typeof(extra->'priority'), 'null') <> 'null' AND COALESCE(extra->>'priority', '') = 'high' ORDER BY id", q.Args...)
 	return xs, false, err
 }
 
@@ -1010,14 +1010,16 @@ func (r caseRepo) ClosedSince(ctx context.Context, q domain.ClosedSinceQuery) ([
 	return xs, false, err
 }
 
-// CasesOfUnit: в SQL — часть условия; условие целиком — в Service.
-// CasesOfUnitCount: условие не целиком в SQL — считает Service.
+// CasesOfUnit: в SQL — всё условие; условие целиком — в Service.
+// CasesOfUnitCount: всё условие — в SQL.
 func (r caseRepo) CasesOfUnitCount(ctx context.Context, q domain.CasesOfUnitQuery) (int, bool, error) {
-	return 0, false, nil
+	var n int
+	err := r.t.tx.QueryRow(ctx, "SELECT count(*) FROM kno_case WHERE (unit_id IS NOT NULL AND unit_id = (CASE WHEN $1::text ~ '^[0-9]{1,18}$' THEN $1::text::bigint END)) AND EXISTS (SELECT 1 FROM unit p1 WHERE p1.id = unit_id AND p1.name <> '')", q.Args...).Scan(&n)
+	return n, err == nil, err
 }
 
 func (r caseRepo) CasesOfUnit(ctx context.Context, q domain.CasesOfUnitQuery) ([]*domain.Case, bool, error) {
-	xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case WHERE (unit_id IS NOT NULL AND unit_id = (CASE WHEN $1::text ~ '^[0-9]{1,18}$' THEN $1::text::bigint END)) ORDER BY id", q.Args...)
+	xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case WHERE (unit_id IS NOT NULL AND unit_id = (CASE WHEN $1::text ~ '^[0-9]{1,18}$' THEN $1::text::bigint END)) AND EXISTS (SELECT 1 FROM unit p1 WHERE p1.id = unit_id AND p1.name <> '') ORDER BY id", q.Args...)
 	return xs, false, err
 }
 
@@ -1053,6 +1055,31 @@ func (r caseRepo) ByArchived(ctx context.Context, q domain.ByArchivedQuery) ([]*
 	if q.After != nil {
 		query = "SELECT external_uuid::text FROM kno_case WHERE (($1::text::timestamptz IS NOT NULL AND (archived_at IS NULL OR archived_at < $1::text::timestamptz)) OR (archived_at IS NOT DISTINCT FROM $1::text::timestamptz AND external_uuid > (CASE WHEN $2::text ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN $2::text::uuid END))) ORDER BY archived_at DESC NULLS LAST, external_uuid LIMIT $3"
 		args = append(args, specrt.SQLArg(q.After.ArchivedAt), specrt.SQLArg(q.After.ID))
+	}
+	xs, err := r.list(ctx, query, append(args, q.Limit)...)
+	return xs, len(xs) == q.Limit, err
+}
+
+// Search: в SQL — всё условие, когда !has(input.dueBefore); условие целиком — в Service.
+// SearchCount: в SQL — всё условие, когда !has(input.dueBefore); иначе считает Service.
+func (r caseRepo) SearchCount(ctx context.Context, q domain.SearchQuery) (int, bool, error) {
+	if !q.Exact {
+		return 0, false, nil
+	}
+	var n int
+	err := r.t.tx.QueryRow(ctx, "SELECT count(*) FROM kno_case WHERE ($1::boolean OR strpos(lower(title COLLATE \"und-x-icu\"), $2::text) > 0) AND ($3::boolean OR (COALESCE(jsonb_typeof(extra->$4::text), 'null') <> 'null' AND ($5::boolean OR COALESCE(extra->>$6::text, '') = $7::text))) AND ($8::boolean OR (owner_id IS NOT NULL AND EXISTS (SELECT 1 FROM staff p1 WHERE p1.id = owner_id AND starts_with(lower(p1.name COLLATE \"und-x-icu\"), $9::text))))", q.Args...).Scan(&n)
+	return n, err == nil, err
+}
+
+func (r caseRepo) Search(ctx context.Context, q domain.SearchQuery) ([]*domain.Case, bool, error) {
+	if q.Limit == 0 {
+		xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case WHERE ($1::boolean OR strpos(lower(title COLLATE \"und-x-icu\"), $2::text) > 0) AND ($3::boolean OR (COALESCE(jsonb_typeof(extra->$4::text), 'null') <> 'null' AND ($5::boolean OR COALESCE(extra->>$6::text, '') = $7::text))) AND ($8::boolean OR (owner_id IS NOT NULL AND EXISTS (SELECT 1 FROM staff p1 WHERE p1.id = owner_id AND starts_with(lower(p1.name COLLATE \"und-x-icu\"), $9::text)))) ORDER BY id", q.Args...)
+		return xs, false, err
+	}
+	args, query := append([]any{}, q.Args...), "SELECT external_uuid::text FROM kno_case WHERE ($1::boolean OR strpos(lower(title COLLATE \"und-x-icu\"), $2::text) > 0) AND ($3::boolean OR (COALESCE(jsonb_typeof(extra->$4::text), 'null') <> 'null' AND ($5::boolean OR COALESCE(extra->>$6::text, '') = $7::text))) AND ($8::boolean OR (owner_id IS NOT NULL AND EXISTS (SELECT 1 FROM staff p1 WHERE p1.id = owner_id AND starts_with(lower(p1.name COLLATE \"und-x-icu\"), $9::text)))) ORDER BY title COLLATE \"C\", external_uuid LIMIT $10"
+	if q.After != nil {
+		query = "SELECT external_uuid::text FROM kno_case WHERE ($1::boolean OR strpos(lower(title COLLATE \"und-x-icu\"), $2::text) > 0) AND ($3::boolean OR (COALESCE(jsonb_typeof(extra->$4::text), 'null') <> 'null' AND ($5::boolean OR COALESCE(extra->>$6::text, '') = $7::text))) AND ($8::boolean OR (owner_id IS NOT NULL AND EXISTS (SELECT 1 FROM staff p1 WHERE p1.id = owner_id AND starts_with(lower(p1.name COLLATE \"und-x-icu\"), $9::text)))) AND (title COLLATE \"C\" > $10::text OR (title COLLATE \"C\" = $10::text AND external_uuid > (CASE WHEN $11::text ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN $11::text::uuid END))) ORDER BY title COLLATE \"C\", external_uuid LIMIT $12"
+		args = append(args, specrt.SQLArg(q.After.Title), specrt.SQLArg(q.After.ID))
 	}
 	xs, err := r.list(ctx, query, append(args, q.Limit)...)
 	return xs, len(xs) == q.Limit, err

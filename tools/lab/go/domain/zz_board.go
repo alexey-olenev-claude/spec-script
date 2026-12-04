@@ -225,11 +225,13 @@ type BoardsOfExpertInput struct {
 
 // BoardsOfExpertQuery — запрос кандидатов BoardsOfExpert у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type BoardsOfExpertQuery struct {
 	In    BoardsOfExpertInput
 	Args  []any
 	After *Board
 	Limit int
+	Exact bool
 }
 
 // BoardsOfExpert — представление: input.staffId in self.expertIds.
@@ -245,7 +247,7 @@ func (s *Service) BoardsOfExpert(ctx context.Context, actor Actor, in BoardsOfEx
 			return specrt.ErrActorNotAllowed
 		}
 		// значения условий для SQL (Postgres): input.staffId
-		q := BoardsOfExpertQuery{In: in, Args: []any{specrt.SQLArg(in.StaffID)}}
+		q := BoardsOfExpertQuery{In: in, Args: []any{specrt.SQLArg(in.StaffID)}, Exact: true}
 		var picked []*Board
 		for {
 			xs, more, err := st.Boards().BoardsOfExpert(ctx, q)

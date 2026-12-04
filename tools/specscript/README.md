@@ -589,13 +589,16 @@ interface HomeworkViews {
 - `@page(50, 500)` — страницами: параметры `after` (курсор из прошлого ответа) и `limit` (по умолчанию 50, не больше 500),
   ответ `{ items, cursor }` (пустой `cursor` — дальше нет); `Service.X(ctx, actor, in, specrt.Page{After, Limit})`,
   целиком без страниц — `Service.XAll` (выгрузка в `impl/`). Курсор записи — `domain.XCursor(x)`.
-- `@count` — счётчик: `GET …/count` → `{ count }`, `Service.XCount`.
+- `@count` — счётчик: `GET …/count` → `{ count }`, `Service.XCount`. Условие целиком в SQL — `count(*)` в базе; часть только для Go
+  под необязательным параметром (`!has(input.term) || <Go>`) — в базе, когда параметр не задан (решается на каждый запрос).
 
 Генерация: метод `HomeworkRepo.ChildHomework` (кандидаты), `Service.ChildHomework(ctx, actor, in)` — участник, проверки,
 фильтр и порядок; HTTP — `GET /homeworks/views/child-homework?childId=…` → `{ "items": [...] }` (только `System` — без HTTP).
 Postgres проверяет `@filter` сам: сравнения полей (строки — побайтно), `has(self.поле)`, `in [...]` и `in input.список`,
-`startsWith`/`endsWith`/`contains`, `x in self.список` (массив, таблица списка, членство), условия по связанному агрегату
-(обязательная ссылка — `EXISTS`); части без `self` (`input`, `actor`, `now`, `has(input.x)`) считает Go и передаёт параметром —
+`startsWith`/`endsWith`/`contains`, `lower()` (без учёта регистра, по Unicode: `self.title.lower().contains(input.q.lower())`;
+в базе — ICU, `und-x-icu`), набор значений `Record<unknown>` (`self.extra.ключ`, `self.extra[input.k]` — строкой, нет ключа —
+пусто; `input.k in self.extra`), `x in self.список` (массив, таблица списка, членство), условия по связанному агрегату
+(ссылка, в том числе необязательная под `has` — `EXISTS`); части без `self` (`input`, `actor`, `now`, `has(input.x)`) считает Go и передаёт параметром —
 необязательные фильтры `(!has(input.status) || self.status == input.status)` и права `self.executorId == actor.id` идут
 в базу. Сколько переведено — в комментарии к методу в `go/pg/zz_store.go` («всё условие» / «часть условия»); остальное
 (макросы `exists`, функции дат над полями) проверяет только Go. Фильтр целиком всегда проверяется в Go, поэтому в памяти

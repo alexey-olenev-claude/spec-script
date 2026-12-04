@@ -1209,6 +1209,60 @@ func viewByArchivedInput(q *specrt.QueryParams) (in domain.ByArchivedInput, page
 	return in, page, q.Done()
 }
 
+// viewSearchInput — параметры GET /cases/views/search; страница — after и limit.
+func viewSearchInput(q *specrt.QueryParams) (in domain.SearchInput, page specrt.Page, err error) {
+	after, err := q.String("after")
+	if err != nil {
+		return in, page, err
+	}
+	if after != nil {
+		page.After = *after
+	}
+	limit, err := q.Int("limit")
+	if err != nil {
+		return in, page, err
+	}
+	if limit != nil {
+		if *limit < 1 {
+			return in, page, &specrt.InputError{Field: "limit", Detail: "не меньше 1"}
+		}
+		page.Limit = int(min(*limit, 500))
+	}
+	qV, err := q.String("q")
+	if err != nil {
+		return in, page, err
+	}
+	in.Q = qV
+	key, err := q.String("key")
+	if err != nil {
+		return in, page, err
+	}
+	in.Key = key
+	value, err := q.String("value")
+	if err != nil {
+		return in, page, err
+	}
+	in.Value = value
+	owner, err := q.String("owner")
+	if err != nil {
+		return in, page, err
+	}
+	in.Owner = owner
+	dueBefore, err := q.String("dueBefore")
+	if err != nil {
+		return in, page, err
+	}
+	in.DueBefore = dueBefore
+	if in.DueBefore != nil {
+		m, err := specrt.ParseMoment("dueBefore", *in.DueBefore)
+		if err != nil {
+			return in, page, err
+		}
+		in.DueBefore = &m
+	}
+	return in, page, q.Done()
+}
+
 // viewNotOwnedByInput — параметры GET /cases/views/not-owned-by.
 func viewNotOwnedByInput(q *specrt.QueryParams) (in domain.NotOwnedByInput, err error) {
 	who, err := q.String("who")

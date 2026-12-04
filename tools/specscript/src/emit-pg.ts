@@ -494,9 +494,11 @@ for (const t of roots) {
     const f = sqlFilter(v.filter, A, ir, t, v, false, SQL_KEYS);
     const where = [...(t.hosted ? [`${qid(keyOf(t).column)} IS NOT NULL`] : []), ...f.where];   // гость: строки хозяина, где он есть
     const sql = `SELECT ${idRd(t)} FROM ${t.name}${where.length ? ' WHERE ' + where.join(' AND ') : ''} ORDER BY ${pkOf(t)}`;
-    st += `// ${vn}: ${f.where.length ? `в SQL — ${f.exact ? 'всё условие' : 'часть условия'}` : 'все строки'}; условие целиком — в Service.\n`;
-    if (v.count) st += f.exact
-      ? `// ${vn}Count: всё условие — в SQL.\nfunc (r ${R}) ${vn}Count(ctx context.Context, q domain.${vn}Query) (int, bool, error) {\n\tvar n int\n` +
+    st += `// ${vn}: ${f.where.length ? `в SQL — ${f.exact ? 'всё условие' : f.exactIf ? `всё условие, когда ${f.exactIf}` : 'часть условия'}` : 'все строки'}; условие целиком — в Service.\n`;
+    if (v.count) st += f.exact || f.exactIf
+      ? `// ${vn}Count: ${f.exact ? 'всё условие — в SQL' : `в SQL — всё условие, когда ${f.exactIf}; иначе считает Service`}.\n` +
+        `func (r ${R}) ${vn}Count(ctx context.Context, q domain.${vn}Query) (int, bool, error) {\n` +
+        (f.exact ? '' : `\tif !q.Exact {\n\t\treturn 0, false, nil\n\t}\n`) + `\tvar n int\n` +
         `\terr := r.t.tx.QueryRow(ctx, ${q(`SELECT count(*) FROM ${t.name}${where.length ? ' WHERE ' + where.join(' AND ') : ''}`)}, q.Args...).Scan(&n)\n\treturn n, err == nil, err\n}\n\n`
       : `// ${vn}Count: условие не целиком в SQL — считает Service.\nfunc (r ${R}) ${vn}Count(ctx context.Context, q domain.${vn}Query) (int, bool, error) {\n\treturn 0, false, nil\n}\n\n`;
     const pg = v.page ? pageSql(t, v, where, f.args.length) : undefined;

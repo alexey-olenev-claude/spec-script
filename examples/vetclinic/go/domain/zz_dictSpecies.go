@@ -261,11 +261,13 @@ type DictSpeciesListInput struct {
 
 // DictSpeciesListQuery — запрос кандидатов DictSpeciesList у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type DictSpeciesListQuery struct {
 	In    DictSpeciesListInput
 	Args  []any
 	After *DictSpecies
 	Limit int
+	Exact bool
 }
 
 // DictSpeciesList — представление: true; порядок: sortOrder, id.
@@ -286,7 +288,7 @@ func (s *Service) DictSpeciesList(ctx context.Context, actor Actor, in DictSpeci
 		if !specrt.OneOf(actor.Role, RoleOwner, RoleReceptionist, RoleVet, RoleNurse, RoleManager, RoleAdmin, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		q := DictSpeciesListQuery{In: in}
+		q := DictSpeciesListQuery{In: in, Exact: true}
 		var picked []*DictSpecies
 		for {
 			xs, more, err := st.DictSpeciess().DictSpeciesList(ctx, q)

@@ -49,7 +49,7 @@
    - [7.2. Статусы](#case-states)
    - [7.3. Что можно в каждом статусе](#case-matrix)
    - [7.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [Remark](#remark) · [Close](#close) · [Plan](#plan) · [Fork](#fork) · [StartReview](#startreview) · [RequestExtension](#requestextension) · [SetKind](#setkind) · [SetChannels](#setchannels) · [Escalate](#escalate) · [Split](#split) · [Archive](#archive) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [Retitle](#retitle) · [TakeCase](#takecase) · [GiveCase](#givecase)
-   - [7.5. Представления](#case-views): [Overdue](#overdue) · [HighPriority](#highpriority) · [ClosedSince](#closedsince) · [CasesOfUnit](#casesofunit) · [Registry](#registry) · [ByArchived](#byarchived) · [NotOwnedBy](#notownedby) · [ByDeadline](#bydeadline)
+   - [7.5. Представления](#case-views): [Overdue](#overdue) · [HighPriority](#highpriority) · [ClosedSince](#closedsince) · [CasesOfUnit](#casesofunit) · [Registry](#registry) · [ByArchived](#byarchived) · [Search](#search) · [NotOwnedBy](#notownedby) · [ByDeadline](#bydeadline)
 - [8. WorkCalendar](#workcalendar) — Производственный календарь года: id — год. L-61: правило с рабочими днями — и в allowed.
    - [8.1. Поля](#workcalendar-fields)
    - [8.2. Статусы](#workcalendar-states)
@@ -961,6 +961,18 @@ stateDiagram-v2
 - **Порядок:** `в архиве` по убыванию, `id`.
 - **Страницами:** по 2 (не больше 500), следующая — после последней записи.
 - **Примеры:** [По дате архива — пустые — в конце, страница после пустой](scenarios.md#sc-l67-archived)
+
+<a id="search"></a>
+
+#### Search
+
+- **Кто:** Clerk.
+- **Параметры:** *q* (строка, необязательное), *key* (строка, необязательное), *value* (строка, необязательное), *owner* (строка, необязательное), *dueBefore* (момент (дата и время), необязательное).
+- **Показывает:** заявка, где (*q* не указан **или** `название` в нижнем регистре содержит *q* в нижнем регистре) **и** (*key* не указан **или** (*key* ∈ `настраиваемые поля` **и** (*value* не указан **или** `настраиваемые поля`[*key*] = *value*))) **и** (*owner* не указан **или** (`ownerId` указан **и** `owner.name` в нижнем регистре начинается с *owner* в нижнем регистре)) **и** (*dueBefore* не указан **или** (`срок ответа` указан **и** `срок ответа` < *dueBefore*)).
+- **Порядок:** `название`, `id`.
+- **Страницами:** по 2 (не больше 500), следующая — после последней записи.
+- **Счётчик:** сколько записей подходит.
+- **Примеры:** [Поиск без учёта регистра (кириллица)](scenarios.md#sc-l69-search-ci) · [Отбор по ключу настраиваемых полей](scenarios.md#sc-l69-search-key) · [Отбор по значению настраиваемого поля](scenarios.md#sc-l69-search-key-value) · [Поиск по началу имени ответственного (необязательная ссылка)](scenarios.md#sc-l69-search-owner) · [Счётчик — без условия только для Go](scenarios.md#sc-l69-count-sql) · [Счётчик — с условием только для Go (срок)](scenarios.md#sc-l69-count-go)
 
 <a id="notownedby"></a>
 

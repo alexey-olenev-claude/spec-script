@@ -1841,11 +1841,13 @@ type OverdueInput struct {
 
 // OverdueQuery — запрос кандидатов Overdue у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type OverdueQuery struct {
 	In    OverdueInput
 	Args  []any
 	After *Case
 	Limit int
+	Exact bool
 }
 
 // Overdue — представление: has(self.deadlineAt) && self.deadlineAt < now.
@@ -1894,11 +1896,13 @@ type HighPriorityInput struct {
 
 // HighPriorityQuery — запрос кандидатов HighPriority у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type HighPriorityQuery struct {
 	In    HighPriorityInput
 	Args  []any
 	After *Case
 	Limit int
+	Exact bool
 }
 
 // HighPriority — представление: has(self.extra.priority) && self.extra.priority == 'high'.
@@ -1913,7 +1917,7 @@ func (s *Service) HighPriority(ctx context.Context, actor Actor, in HighPriority
 		if !specrt.OneOf(actor.Role, RoleClerk) {
 			return specrt.ErrActorNotAllowed
 		}
-		q := HighPriorityQuery{In: in}
+		q := HighPriorityQuery{In: in, Exact: true}
 		var picked []*Case
 		for {
 			xs, more, err := st.Cases().HighPriority(ctx, q)
@@ -1947,11 +1951,13 @@ type ClosedSinceInput struct {
 
 // ClosedSinceQuery — запрос кандидатов ClosedSince у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type ClosedSinceQuery struct {
 	In    ClosedSinceInput
 	Args  []any
 	After *Case
 	Limit int
+	Exact bool
 }
 
 // ClosedSince — представление: has(self.closedAt) && self.closedAt >= input.since.
@@ -2000,11 +2006,13 @@ type CasesOfUnitInput struct {
 
 // CasesOfUnitQuery — запрос кандидатов CasesOfUnit у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type CasesOfUnitQuery struct {
 	In    CasesOfUnitInput
 	Args  []any
 	After *Case
 	Limit int
+	Exact bool
 }
 
 // CasesOfUnit — представление: has(self.unitId) && self.unitId == input.unitId && unit.name != ”.
@@ -2020,7 +2028,7 @@ func (s *Service) CasesOfUnit(ctx context.Context, actor Actor, in CasesOfUnitIn
 			return specrt.ErrActorNotAllowed
 		}
 		// значения условий для SQL (Postgres): input.unitId
-		q := CasesOfUnitQuery{In: in, Args: []any{specrt.SQLArg(in.UnitID)}}
+		q := CasesOfUnitQuery{In: in, Args: []any{specrt.SQLArg(in.UnitID)}, Exact: true}
 		unitOf := specrt.NewRelated(func(id string) (*Unit, error) { return st.Units().Peek(ctx, id) },
 			func(ids []string) ([]*Unit, error) { return st.Units().PeekMany(ctx, ids) }, func(x *Unit) string { return x.ID })
 		var picked []*Case
@@ -2077,7 +2085,7 @@ func (s *Service) CasesOfUnitCount(ctx context.Context, actor Actor, in CasesOfU
 			return specrt.ErrActorNotAllowed
 		}
 		// значения условий для SQL (Postgres): input.unitId
-		q := CasesOfUnitQuery{In: in, Args: []any{specrt.SQLArg(in.UnitID)}}
+		q := CasesOfUnitQuery{In: in, Args: []any{specrt.SQLArg(in.UnitID)}, Exact: true}
 		if c, exact, err := st.Cases().CasesOfUnitCount(ctx, q); err != nil {
 			return err
 		} else if exact {
@@ -2135,11 +2143,13 @@ type RegistryInput struct {
 
 // RegistryQuery — запрос кандидатов Registry у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type RegistryQuery struct {
 	In    RegistryInput
 	Args  []any
 	After *Case
 	Limit int
+	Exact bool
 }
 
 // Registry — представление: (!has(input.status) || self.status == input.status) && (!has(input.q) || self.title.contains(input.q)); порядок: -title.
@@ -2178,7 +2188,17 @@ func (s *Service) Registry(ctx context.Context, actor Actor, in RegistryInput, p
 			return specrt.ErrInvalidInput
 		}
 		// значения условий для SQL (Postgres): !has(input.status); input.status; !has(input.q); input.q
-		q := RegistryQuery{In: in, Args: []any{specrt.SQLArg(in.Status == nil), specrt.SQLArg(in.Status), specrt.SQLArg(in.Q == nil), specrt.SQLArg(in.Q)}}
+		q := RegistryQuery{In: in, Args: []any{specrt.SQLArg(in.Status == nil), specrt.SQLArg(func() any {
+			if !(in.Status == nil) {
+				return (*in.Status)
+			}
+			return nil
+		}()), specrt.SQLArg(in.Q == nil), specrt.SQLArg(func() any {
+			if !(in.Q == nil) {
+				return (*in.Q)
+			}
+			return nil
+		}())}, Exact: true}
 		// страница: после записи из курсора, не больше limit; кандидатов — на одного больше (есть ли следующая)
 		after, err := registryAfter(page.After)
 		if err != nil {
@@ -2232,7 +2252,17 @@ func (s *Service) RegistryAll(ctx context.Context, actor Actor, in RegistryInput
 			return specrt.ErrInvalidInput
 		}
 		// значения условий для SQL (Postgres): !has(input.status); input.status; !has(input.q); input.q
-		q := RegistryQuery{In: in, Args: []any{specrt.SQLArg(in.Status == nil), specrt.SQLArg(in.Status), specrt.SQLArg(in.Q == nil), specrt.SQLArg(in.Q)}}
+		q := RegistryQuery{In: in, Args: []any{specrt.SQLArg(in.Status == nil), specrt.SQLArg(func() any {
+			if !(in.Status == nil) {
+				return (*in.Status)
+			}
+			return nil
+		}()), specrt.SQLArg(in.Q == nil), specrt.SQLArg(func() any {
+			if !(in.Q == nil) {
+				return (*in.Q)
+			}
+			return nil
+		}())}, Exact: true}
 		var picked []*Case
 		for {
 			xs, more, err := st.Cases().Registry(ctx, q)
@@ -2271,7 +2301,17 @@ func (s *Service) RegistryCount(ctx context.Context, actor Actor, in RegistryInp
 			return specrt.ErrInvalidInput
 		}
 		// значения условий для SQL (Postgres): !has(input.status); input.status; !has(input.q); input.q
-		q := RegistryQuery{In: in, Args: []any{specrt.SQLArg(in.Status == nil), specrt.SQLArg(in.Status), specrt.SQLArg(in.Q == nil), specrt.SQLArg(in.Q)}}
+		q := RegistryQuery{In: in, Args: []any{specrt.SQLArg(in.Status == nil), specrt.SQLArg(func() any {
+			if !(in.Status == nil) {
+				return (*in.Status)
+			}
+			return nil
+		}()), specrt.SQLArg(in.Q == nil), specrt.SQLArg(func() any {
+			if !(in.Q == nil) {
+				return (*in.Q)
+			}
+			return nil
+		}())}, Exact: true}
 		if c, exact, err := st.Cases().RegistryCount(ctx, q); err != nil {
 			return err
 		} else if exact {
@@ -2306,11 +2346,13 @@ type ByArchivedInput struct {
 
 // ByArchivedQuery — запрос кандидатов ByArchived у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type ByArchivedQuery struct {
 	In    ByArchivedInput
 	Args  []any
 	After *Case
 	Limit int
+	Exact bool
 }
 
 // ByArchived — представление: все; порядок: -archivedAt.
@@ -2345,7 +2387,7 @@ func (s *Service) ByArchived(ctx context.Context, actor Actor, in ByArchivedInpu
 		if !specrt.OneOf(actor.Role, RoleClerk) {
 			return specrt.ErrActorNotAllowed
 		}
-		q := ByArchivedQuery{In: in}
+		q := ByArchivedQuery{In: in, Exact: true}
 		// страница: после записи из курсора, не больше limit; кандидатов — на одного больше (есть ли следующая)
 		after, err := byArchivedAfter(page.After)
 		if err != nil {
@@ -2394,7 +2436,7 @@ func (s *Service) ByArchivedAll(ctx context.Context, actor Actor, in ByArchivedI
 		if !specrt.OneOf(actor.Role, RoleClerk) {
 			return specrt.ErrActorNotAllowed
 		}
-		q := ByArchivedQuery{In: in}
+		q := ByArchivedQuery{In: in, Exact: true}
 		var picked []*Case
 		for {
 			xs, more, err := st.Cases().ByArchived(ctx, q)
@@ -2419,17 +2461,344 @@ func (s *Service) ByArchivedAll(ctx context.Context, actor Actor, in ByArchivedI
 	return res, err
 }
 
+type SearchInput struct {
+	Q         *string `json:"q,omitempty"`
+	Key       *string `json:"key,omitempty"`
+	Value     *string `json:"value,omitempty"`
+	Owner     *string `json:"owner,omitempty"`
+	DueBefore *string `json:"dueBefore,omitempty"`
+}
+
+// SearchQuery — запрос кандидатов Search у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
+type SearchQuery struct {
+	In    SearchInput
+	Args  []any
+	After *Case
+	Limit int
+	Exact bool
+}
+
+// Search — представление: (!has(input.q) || self.title.lower().contains(input.q.lower())) && (!has(input.key) || (input.key in self.extra && (!has(input.value) || self.extra[input.key] == input.value))) && (!has(input.owner) || (has(self.ownerId) && owner.name.lower().startsWith(input.owner.lower()))) && (!has(input.dueBefore) || (has(self.deadlineAt) && self.deadlineAt < input.dueBefore)); порядок: title.
+// cmpSearch — порядок Search: title, id.
+func cmpSearch(a, b *Case) int {
+	if c := cmp.Compare(a.Title, b.Title); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.ID, b.ID)
+}
+
+// SearchCursor — курсор страницы Search после записи x (ключи порядка и id): specrt.Page.After.
+func SearchCursor(x *Case) string {
+	return specrt.Cursor(x.Title, x.ID)
+}
+
+func searchAfter(s string) (*Case, error) {
+	if s == "" {
+		return nil, nil
+	}
+	x := &Case{}
+	if err := specrt.FromCursor(s, &x.Title, &x.ID); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+func (s *Service) Search(ctx context.Context, actor Actor, in SearchInput, page specrt.Page) (specrt.PageOf[*Case], error) {
+	var res []*Case
+	var next string
+	err := s.uow.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		// значения условий для SQL (Postgres): !has(input.q); input.q.lower(); !has(input.key); input.key; !has(input.value); input.key; input.value; !has(input.owner); input.owner.lower()
+		// SQL точен, когда !has(input.dueBefore)
+		q := SearchQuery{In: in, Args: []any{specrt.SQLArg(in.Q == nil), specrt.SQLArg(func() any {
+			if !(in.Q == nil) {
+				return strings.ToLower((*in.Q))
+			}
+			return nil
+		}()), specrt.SQLArg(in.Key == nil), specrt.SQLArg(func() any {
+			if !(in.Key == nil) {
+				return (*in.Key)
+			}
+			return nil
+		}()), specrt.SQLArg(func() any {
+			if !(in.Key == nil) {
+				return in.Value == nil
+			}
+			return nil
+		}()), specrt.SQLArg(func() any {
+			if !(in.Key == nil) && !(in.Value == nil) {
+				return (*in.Key)
+			}
+			return nil
+		}()), specrt.SQLArg(func() any {
+			if !(in.Key == nil) && !(in.Value == nil) {
+				return (*in.Value)
+			}
+			return nil
+		}()), specrt.SQLArg(in.Owner == nil), specrt.SQLArg(func() any {
+			if !(in.Owner == nil) {
+				return strings.ToLower((*in.Owner))
+			}
+			return nil
+		}())}, Exact: in.DueBefore == nil}
+		// страница: после записи из курсора, не больше limit; кандидатов — на одного больше (есть ли следующая)
+		after, err := searchAfter(page.After)
+		if err != nil {
+			return err
+		}
+		limit, err := specrt.PageLimit(page.Limit, 2, 500)
+		if err != nil {
+			return err
+		}
+		q.After, q.Limit = after, limit+1
+		ownerOf := specrt.NewRelated(func(id string) (*Staff, error) { return st.Staffs().Peek(ctx, id) },
+			func(ids []string) ([]*Staff, error) { return st.Staffs().PeekMany(ctx, ids) }, func(x *Staff) string { return x.ID })
+		var picked []*Case
+		for {
+			xs, more, err := st.Cases().Search(ctx, q)
+			if err != nil {
+				return err
+			}
+			{
+				var ids []string
+				for _, x := range xs {
+					if x.OwnerID != nil {
+						ids = append(ids, *x.OwnerID)
+					}
+				}
+				if err := ownerOf.Prime(ids); err != nil {
+					return err
+				}
+			}
+			for _, x := range xs {
+				var owner *Staff
+				if x.OwnerID != nil {
+					r, err := ownerOf.Get(*x.OwnerID)
+					if err != nil {
+						return err
+					}
+					owner = r
+				}
+				// (!has(input.q) || self.title.lower().contains(input.q.lower())) && (!has(input.key) || (input.key in self.extra && (!has(input.value) || self.extra[input.key] == input.value))) && (!has(input.owner) || (has(self.ownerId) && owner.name.lower().startsWith(input.owner.lower()))) && (!has(input.dueBefore) || (has(self.deadlineAt) && self.deadlineAt < input.dueBefore))
+				if ((((in.Q == nil) || strings.Contains(strings.ToLower(x.Title), strings.ToLower((*in.Q)))) && ((in.Key == nil) || (specrt.JSONHas(x.Extra, (*in.Key)) && ((in.Value == nil) || (specrt.JSONString(x.Extra, (*in.Key)) == (*in.Value)))))) && ((in.Owner == nil) || ((x.OwnerID != nil) && strings.HasPrefix(strings.ToLower(owner.Name), strings.ToLower((*in.Owner)))))) && ((in.DueBefore == nil) || ((x.DeadlineAt != nil) && ((*x.DeadlineAt) < (*in.DueBefore)))) && (after == nil || cmpSearch(x, after) > 0) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 || len(picked) > limit {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpSearch)
+		next = ""
+		if len(picked) > limit {
+			picked = picked[:limit]
+			next = SearchCursor(picked[limit-1])
+		}
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*Case{}
+	}
+	return specrt.PageOf[*Case]{Items: res, Cursor: next}, err
+}
+
+// SearchAll — Search целиком, без страниц (выгрузка в impl/).
+func (s *Service) SearchAll(ctx context.Context, actor Actor, in SearchInput) ([]*Case, error) {
+	var res []*Case
+	err := s.uow.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		// значения условий для SQL (Postgres): !has(input.q); input.q.lower(); !has(input.key); input.key; !has(input.value); input.key; input.value; !has(input.owner); input.owner.lower()
+		// SQL точен, когда !has(input.dueBefore)
+		q := SearchQuery{In: in, Args: []any{specrt.SQLArg(in.Q == nil), specrt.SQLArg(func() any {
+			if !(in.Q == nil) {
+				return strings.ToLower((*in.Q))
+			}
+			return nil
+		}()), specrt.SQLArg(in.Key == nil), specrt.SQLArg(func() any {
+			if !(in.Key == nil) {
+				return (*in.Key)
+			}
+			return nil
+		}()), specrt.SQLArg(func() any {
+			if !(in.Key == nil) {
+				return in.Value == nil
+			}
+			return nil
+		}()), specrt.SQLArg(func() any {
+			if !(in.Key == nil) && !(in.Value == nil) {
+				return (*in.Key)
+			}
+			return nil
+		}()), specrt.SQLArg(func() any {
+			if !(in.Key == nil) && !(in.Value == nil) {
+				return (*in.Value)
+			}
+			return nil
+		}()), specrt.SQLArg(in.Owner == nil), specrt.SQLArg(func() any {
+			if !(in.Owner == nil) {
+				return strings.ToLower((*in.Owner))
+			}
+			return nil
+		}())}, Exact: in.DueBefore == nil}
+		ownerOf := specrt.NewRelated(func(id string) (*Staff, error) { return st.Staffs().Peek(ctx, id) },
+			func(ids []string) ([]*Staff, error) { return st.Staffs().PeekMany(ctx, ids) }, func(x *Staff) string { return x.ID })
+		var picked []*Case
+		for {
+			xs, more, err := st.Cases().Search(ctx, q)
+			if err != nil {
+				return err
+			}
+			{
+				var ids []string
+				for _, x := range xs {
+					if x.OwnerID != nil {
+						ids = append(ids, *x.OwnerID)
+					}
+				}
+				if err := ownerOf.Prime(ids); err != nil {
+					return err
+				}
+			}
+			for _, x := range xs {
+				var owner *Staff
+				if x.OwnerID != nil {
+					r, err := ownerOf.Get(*x.OwnerID)
+					if err != nil {
+						return err
+					}
+					owner = r
+				}
+				// (!has(input.q) || self.title.lower().contains(input.q.lower())) && (!has(input.key) || (input.key in self.extra && (!has(input.value) || self.extra[input.key] == input.value))) && (!has(input.owner) || (has(self.ownerId) && owner.name.lower().startsWith(input.owner.lower()))) && (!has(input.dueBefore) || (has(self.deadlineAt) && self.deadlineAt < input.dueBefore))
+				if ((((in.Q == nil) || strings.Contains(strings.ToLower(x.Title), strings.ToLower((*in.Q)))) && ((in.Key == nil) || (specrt.JSONHas(x.Extra, (*in.Key)) && ((in.Value == nil) || (specrt.JSONString(x.Extra, (*in.Key)) == (*in.Value)))))) && ((in.Owner == nil) || ((x.OwnerID != nil) && strings.HasPrefix(strings.ToLower(owner.Name), strings.ToLower((*in.Owner)))))) && ((in.DueBefore == nil) || ((x.DeadlineAt != nil) && ((*x.DeadlineAt) < (*in.DueBefore)))) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpSearch)
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*Case{}
+	}
+	return res, err
+}
+
+// SearchCount — сколько записей в Search (@count), без страниц.
+func (s *Service) SearchCount(ctx context.Context, actor Actor, in SearchInput) (int, error) {
+	var n int
+	err := s.uow.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		// значения условий для SQL (Postgres): !has(input.q); input.q.lower(); !has(input.key); input.key; !has(input.value); input.key; input.value; !has(input.owner); input.owner.lower()
+		// SQL точен, когда !has(input.dueBefore)
+		q := SearchQuery{In: in, Args: []any{specrt.SQLArg(in.Q == nil), specrt.SQLArg(func() any {
+			if !(in.Q == nil) {
+				return strings.ToLower((*in.Q))
+			}
+			return nil
+		}()), specrt.SQLArg(in.Key == nil), specrt.SQLArg(func() any {
+			if !(in.Key == nil) {
+				return (*in.Key)
+			}
+			return nil
+		}()), specrt.SQLArg(func() any {
+			if !(in.Key == nil) {
+				return in.Value == nil
+			}
+			return nil
+		}()), specrt.SQLArg(func() any {
+			if !(in.Key == nil) && !(in.Value == nil) {
+				return (*in.Key)
+			}
+			return nil
+		}()), specrt.SQLArg(func() any {
+			if !(in.Key == nil) && !(in.Value == nil) {
+				return (*in.Value)
+			}
+			return nil
+		}()), specrt.SQLArg(in.Owner == nil), specrt.SQLArg(func() any {
+			if !(in.Owner == nil) {
+				return strings.ToLower((*in.Owner))
+			}
+			return nil
+		}())}, Exact: in.DueBefore == nil}
+		if c, exact, err := st.Cases().SearchCount(ctx, q); err != nil {
+			return err
+		} else if exact {
+			n = c
+			return nil
+		}
+		ownerOf := specrt.NewRelated(func(id string) (*Staff, error) { return st.Staffs().Peek(ctx, id) },
+			func(ids []string) ([]*Staff, error) { return st.Staffs().PeekMany(ctx, ids) }, func(x *Staff) string { return x.ID })
+		var picked []*Case
+		for {
+			xs, more, err := st.Cases().Search(ctx, q)
+			if err != nil {
+				return err
+			}
+			{
+				var ids []string
+				for _, x := range xs {
+					if x.OwnerID != nil {
+						ids = append(ids, *x.OwnerID)
+					}
+				}
+				if err := ownerOf.Prime(ids); err != nil {
+					return err
+				}
+			}
+			for _, x := range xs {
+				var owner *Staff
+				if x.OwnerID != nil {
+					r, err := ownerOf.Get(*x.OwnerID)
+					if err != nil {
+						return err
+					}
+					owner = r
+				}
+				// (!has(input.q) || self.title.lower().contains(input.q.lower())) && (!has(input.key) || (input.key in self.extra && (!has(input.value) || self.extra[input.key] == input.value))) && (!has(input.owner) || (has(self.ownerId) && owner.name.lower().startsWith(input.owner.lower()))) && (!has(input.dueBefore) || (has(self.deadlineAt) && self.deadlineAt < input.dueBefore))
+				if ((((in.Q == nil) || strings.Contains(strings.ToLower(x.Title), strings.ToLower((*in.Q)))) && ((in.Key == nil) || (specrt.JSONHas(x.Extra, (*in.Key)) && ((in.Value == nil) || (specrt.JSONString(x.Extra, (*in.Key)) == (*in.Value)))))) && ((in.Owner == nil) || ((x.OwnerID != nil) && strings.HasPrefix(strings.ToLower(owner.Name), strings.ToLower((*in.Owner)))))) && ((in.DueBefore == nil) || ((x.DeadlineAt != nil) && ((*x.DeadlineAt) < (*in.DueBefore)))) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		n = len(picked)
+		return nil
+	})
+	return n, err
+}
+
 type NotOwnedByInput struct {
 	Who string `json:"who"`
 }
 
 // NotOwnedByQuery — запрос кандидатов NotOwnedBy у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type NotOwnedByQuery struct {
 	In    NotOwnedByInput
 	Args  []any
 	After *Case
 	Limit int
+	Exact bool
 }
 
 // NotOwnedBy — представление: self.status == 'Open' && (!has(self.ownerId) || self.ownerId != input.who).
@@ -2445,7 +2814,7 @@ func (s *Service) NotOwnedBy(ctx context.Context, actor Actor, in NotOwnedByInpu
 			return specrt.ErrActorNotAllowed
 		}
 		// значения условий для SQL (Postgres): input.who
-		q := NotOwnedByQuery{In: in, Args: []any{specrt.SQLArg(in.Who)}}
+		q := NotOwnedByQuery{In: in, Args: []any{specrt.SQLArg(in.Who)}, Exact: true}
 		var picked []*Case
 		for {
 			xs, more, err := st.Cases().NotOwnedBy(ctx, q)
@@ -2478,11 +2847,13 @@ type ByDeadlineInput struct {
 
 // ByDeadlineQuery — запрос кандидатов ByDeadline у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type ByDeadlineQuery struct {
 	In    ByDeadlineInput
 	Args  []any
 	After *Case
 	Limit int
+	Exact bool
 }
 
 // ByDeadline — представление: self.status == 'Open'; порядок: deadlineAt.
@@ -2517,7 +2888,7 @@ func (s *Service) ByDeadline(ctx context.Context, actor Actor, in ByDeadlineInpu
 		if !specrt.OneOf(actor.Role, RoleClerk) {
 			return specrt.ErrActorNotAllowed
 		}
-		q := ByDeadlineQuery{In: in}
+		q := ByDeadlineQuery{In: in, Exact: true}
 		// страница: после записи из курсора, не больше limit; кандидатов — на одного больше (есть ли следующая)
 		after, err := byDeadlineAfter(page.After)
 		if err != nil {
@@ -2567,7 +2938,7 @@ func (s *Service) ByDeadlineAll(ctx context.Context, actor Actor, in ByDeadlineI
 		if !specrt.OneOf(actor.Role, RoleClerk) {
 			return specrt.ErrActorNotAllowed
 		}
-		q := ByDeadlineQuery{In: in}
+		q := ByDeadlineQuery{In: in, Exact: true}
 		var picked []*Case
 		for {
 			xs, more, err := st.Cases().ByDeadline(ctx, q)

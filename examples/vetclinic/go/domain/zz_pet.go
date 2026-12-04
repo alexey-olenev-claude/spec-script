@@ -639,11 +639,13 @@ type PetsOfOwnerInput struct {
 
 // PetsOfOwnerQuery — запрос кандидатов PetsOfOwner у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type PetsOfOwnerQuery struct {
 	In    PetsOfOwnerInput
 	Args  []any
 	After *Pet
 	Limit int
+	Exact bool
 }
 
 // PetsOfOwner — представление: self.ownerId == input.ownerId; порядок: name.
@@ -666,7 +668,7 @@ func (s *Service) PetsOfOwner(ctx context.Context, actor Actor, in PetsOfOwnerIn
 			return ErrNotYourRecord
 		}
 		// значения условий для SQL (Postgres): input.ownerId
-		q := PetsOfOwnerQuery{In: in, Args: []any{specrt.SQLArg(in.OwnerID)}}
+		q := PetsOfOwnerQuery{In: in, Args: []any{specrt.SQLArg(in.OwnerID)}, Exact: true}
 		var picked []*Pet
 		for {
 			xs, more, err := st.Pets().PetsOfOwner(ctx, q)
@@ -700,11 +702,13 @@ type PetByChipInput struct {
 
 // PetByChipQuery — запрос кандидатов PetByChip у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type PetByChipQuery struct {
 	In    PetByChipInput
 	Args  []any
 	After *Pet
 	Limit int
+	Exact bool
 }
 
 // PetByChip — представление: has(self.chipNumber) && self.chipNumber == input.chipNumber.
@@ -720,7 +724,7 @@ func (s *Service) PetByChip(ctx context.Context, actor Actor, in PetByChipInput)
 			return specrt.ErrActorNotAllowed
 		}
 		// значения условий для SQL (Postgres): input.chipNumber
-		q := PetByChipQuery{In: in, Args: []any{specrt.SQLArg(in.ChipNumber)}}
+		q := PetByChipQuery{In: in, Args: []any{specrt.SQLArg(in.ChipNumber)}, Exact: true}
 		var picked []*Pet
 		for {
 			xs, more, err := st.Pets().PetByChip(ctx, q)

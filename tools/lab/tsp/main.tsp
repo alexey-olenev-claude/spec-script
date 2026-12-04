@@ -532,6 +532,14 @@ interface CaseViews {
   @page(2)
   ByArchived(): Case[];
 
+  // L-69: поиск без учёта регистра, ключ настраиваемых полей, необязательная ссылка, условие только для Go — при параметре
+  @by(Actor.Clerk)
+  @filter("(!has(input.q) || self.title.lower().contains(input.q.lower())) && (!has(input.key) || (input.key in self.extra && (!has(input.value) || self.extra[input.key] == input.value))) && (!has(input.owner) || (has(self.ownerId) && owner.name.lower().startsWith(input.owner.lower()))) && (!has(input.dueBefore) || (has(self.deadlineAt) && self.deadlineAt < input.dueBefore))")
+  @orderBy("title")
+  @page(2)
+  @count
+  Search(q?: string, key?: string, value?: string, owner?: string, dueBefore?: utcDateTime): Case[];
+
   // L-68: «не равно» по ссылке на сотрудника, которого нет в таблице, — в SQL не отбрасывает строки
   @by(Actor.Clerk)
   @filter("self.status == 'Open' && (!has(self.ownerId) || self.ownerId != input.who)")

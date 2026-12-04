@@ -355,11 +355,13 @@ type PriceItemListInput struct {
 
 // PriceItemListQuery — запрос кандидатов PriceItemList у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type PriceItemListQuery struct {
 	In    PriceItemListInput
 	Args  []any
 	After *PriceItem
 	Limit int
+	Exact bool
 }
 
 // PriceItemList — представление: true; порядок: sortOrder, id.
@@ -380,7 +382,7 @@ func (s *Service) PriceItemList(ctx context.Context, actor Actor, in PriceItemLi
 		if !specrt.OneOf(actor.Role, RoleOwner, RoleReceptionist, RoleVet, RoleNurse, RoleManager, RoleAdmin, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		q := PriceItemListQuery{In: in}
+		q := PriceItemListQuery{In: in, Exact: true}
 		var picked []*PriceItem
 		for {
 			xs, more, err := st.PriceItems().PriceItemList(ctx, q)

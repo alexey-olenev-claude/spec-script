@@ -356,11 +356,13 @@ type CaseTypeListInput struct {
 
 // CaseTypeListQuery — запрос кандидатов CaseTypeList у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
 // After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type CaseTypeListQuery struct {
 	In    CaseTypeListInput
 	Args  []any
 	After *CaseType
 	Limit int
+	Exact bool
 }
 
 // CaseTypeList — представление: true; порядок: sortOrder, id.
@@ -381,7 +383,7 @@ func (s *Service) CaseTypeList(ctx context.Context, actor Actor, in CaseTypeList
 		if !specrt.OneOf(actor.Role, RoleClerk, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		q := CaseTypeListQuery{In: in}
+		q := CaseTypeListQuery{In: in, Exact: true}
 		var picked []*CaseType
 		for {
 			xs, more, err := st.CaseTypes().CaseTypeList(ctx, q)

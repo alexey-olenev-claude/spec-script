@@ -879,3 +879,58 @@ scenarios:
       created:
         WorkCalendar: { id: "2027", holidays: [2027-01-01, 2027-01-07], workdays: [2027-11-06], shortHours: [7, 7] }
       events: []
+
+  - id: l66/start-review
+    section: main
+    title: Проверка заявки — одна на заявку
+    given:
+      Case: { id: case_1, status: Open }
+    when:
+      StartReview: { score: 5 }
+      by: Clerk
+      on: case_1
+      at: 2026-11-05T10:00:00+03:00
+    then:
+      Case: { id: case_1, status: Open }
+      created:
+        Review: { status: Open, caseId: case_1, score: 5, startedOn: 2026-11-05 }
+      events: []
+
+  - id: l66/start-review-twice
+    section: main
+    title: Вторую проверку той же заявки не начать
+    given:
+      Case: { id: case_1, status: Open }
+      Review: { id: review_1, status: Open, caseId: case_1 }
+    when:
+      StartReview: { score: 3 }
+      by: Clerk
+      on: case_1
+    then: { error: ReviewExists }
+
+  - id: l66/finish-review
+    section: main
+    title: Завершить проверку
+    given:
+      Case: { id: case_1, status: Open }
+      Review: { id: review_1, status: Open, caseId: case_1 }
+    when:
+      FinishReview: { note: замечаний нет }
+      by: Clerk
+    then:
+      Review: { id: review_1, status: Done, note: замечаний нет }
+      events: []
+
+  - id: l66/reviews-done
+    section: main
+    title: Завершённые проверки
+    given:
+      Case: [ { id: case_1, status: Open }, { id: case_2, status: Open }, { id: case_3, status: Open } ]
+      Review:
+        - { id: review_1, status: Done, caseId: case_1, startedOn: 2026-11-03 }
+        - { id: review_2, status: Open, caseId: case_2, startedOn: 2026-11-01 }
+        - { id: review_3, status: Done, caseId: case_3, startedOn: 2026-11-02 }
+    query:
+      ReviewsDone: {}
+      by: Clerk
+    then: { ids: [review_3, review_1] }

@@ -648,6 +648,92 @@ func (s *Service) fork(ctx context.Context, st Store, actor Actor, x *Case, in F
 	return out, nil
 }
 
+type StartReviewInput struct {
+	Score int64 `json:"score"`
+}
+
+// StartReview: Open → статус не меняется.
+func (s *Service) StartReview(ctx context.Context, actor Actor, id string, in StartReviewInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.uow.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "StartReview" || done.Aggregate != "Case" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
+		x, err := st.Cases().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.startReview(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "StartReview", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.refused(ctx, actor, "StartReview", "Case", id, err)
+	}
+	return res, err
+}
+
+func (s *Service) startReview(ctx context.Context, st Store, actor Actor, x *Case, in StartReviewInput) (*specrt.Outcome, error) {
+	now := s.now() // время команды
+	if !specrt.OneOf(actor.Role, RoleClerk) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	if in.Score < -2147483648 || in.Score > 2147483647 {
+		return nil, specrt.ErrInvalidInput.With("score: вне диапазона int32")
+	}
+	switch x.Status {
+	case CaseStatusOpen:
+	default:
+		return nil, specrt.ErrNotDecided
+	}
+
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	n := &Review{Status: ReviewStatusOpen}
+	n.ID = s.ids.New("Review", x.ID)
+	n.CaseID = x.ID
+	n.Score = in.Score                         // input.score
+	n.StartedOn = specrt.DateOf(now, TimeZone) // date(now)
+	if err := checkReview(n); err != nil {
+		return nil, err
+	}
+	created = append(created, func() error { return st.Reviews().Create(ctx, n) })
+	out.Created = append(out.Created, specrt.Ref{Aggregate: "Review", ID: n.ID})
+
+	if err := checkCase(x); err != nil {
+		return nil, err
+	}
+	if err := st.Cases().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 type RequestExtensionInput struct {
 }
 
@@ -1693,6 +1779,9 @@ func (s *Service) AllowedCase(ctx context.Context, actor Actor, xs ...*Case) ([]
 			}
 			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
 				ok = append(ok, "Fork")
+			}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
+				ok = append(ok, "StartReview")
 			}
 			// RequestExtension: has(self.deadlineAt) && date(now) <= addWorkDays(date(self.deadlineAt), -1)
 			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {

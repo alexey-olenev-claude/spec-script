@@ -280,6 +280,137 @@
       "comment": "Board: роли членов"
     },
     {
+      "name": "kno_case",
+      "aggregate": "Review",
+      "role": "root",
+      "id": {
+        "sql": "bigint",
+        "column": "review_id",
+        "issued": "db"
+      },
+      "columns": [
+        {
+          "name": "review_id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "idOf": "Review",
+          "comment": "id"
+        },
+        {
+          "name": "review_status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Open",
+            "Done"
+          ],
+          "enum": "ReviewStatus",
+          "comment": "status"
+        },
+        {
+          "name": "id",
+          "path": [
+            "caseId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "idOf": "Case",
+          "hostKey": true
+        },
+        {
+          "name": "review_score",
+          "path": [
+            "score"
+          ],
+          "nullable": false,
+          "kind": "int",
+          "comment": "оценка",
+          "hostRequired": true
+        },
+        {
+          "name": "review_started_on",
+          "path": [
+            "startedOn"
+          ],
+          "nullable": false,
+          "kind": "date",
+          "comment": "начата",
+          "hostRequired": true
+        },
+        {
+          "name": "review_note",
+          "path": [
+            "note"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "вывод"
+        },
+        {
+          "name": "review_reviewer_id",
+          "path": [
+            "reviewerId"
+          ],
+          "nullable": true,
+          "kind": "bigint",
+          "references": "staff",
+          "idOf": "Staff",
+          "comment": "reviewerId"
+        }
+      ],
+      "indexes": [
+        [
+          "review_reviewer_id"
+        ]
+      ],
+      "unique": [
+        {
+          "columns": [
+            "review_id"
+          ],
+          "error": ""
+        }
+      ],
+      "hosted": {
+        "host": "Case",
+        "prefix": "review_",
+        "by": "caseId",
+        "status": "review_status",
+        "version": "review_version",
+        "seq": "kno_case_review_id_seq",
+        "uniqueError": "ReviewExists"
+      },
+      "extras": [
+        {
+          "kind": "check",
+          "name": "kno_case_review_score_present",
+          "def": "review_status:review_score",
+          "create": "ALTER TABLE kno_case ADD CONSTRAINT kno_case_review_score_present CHECK (review_status IS NULL OR review_score IS NOT NULL);",
+          "drop": "ALTER TABLE kno_case DROP CONSTRAINT kno_case_review_score_present;"
+        },
+        {
+          "kind": "check",
+          "name": "kno_case_review_started_on_present",
+          "def": "review_status:review_started_on",
+          "create": "ALTER TABLE kno_case ADD CONSTRAINT kno_case_review_started_on_present CHECK (review_status IS NULL OR review_started_on IS NOT NULL);",
+          "drop": "ALTER TABLE kno_case DROP CONSTRAINT kno_case_review_started_on_present;"
+        },
+        {
+          "kind": "sequence",
+          "name": "kno_case_review_id_seq",
+          "def": "sequence",
+          "create": "CREATE SEQUENCE IF NOT EXISTS kno_case_review_id_seq OWNED BY kno_case.review_id;",
+          "drop": "DROP SEQUENCE IF EXISTS kno_case_review_id_seq;"
+        }
+      ]
+    },
+    {
       "name": "task",
       "comment": "Task",
       "aggregate": "Task",
@@ -358,6 +489,18 @@
           "comment": "parentTaskId"
         },
         {
+          "name": "review_id",
+          "path": [
+            "reviewId"
+          ],
+          "nullable": true,
+          "kind": "bigint",
+          "references": "kno_case",
+          "idOf": "Review",
+          "comment": "reviewId",
+          "referencesColumn": "review_id"
+        },
+        {
           "name": "attrs",
           "path": [],
           "kind": "jsonb",
@@ -376,6 +519,9 @@
         ],
         [
           "parent_task_id"
+        ],
+        [
+          "review_id"
         ]
       ],
       "jsonKeys": {

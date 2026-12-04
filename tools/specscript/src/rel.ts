@@ -29,6 +29,8 @@ export type Column = {
   sqlDefault?: string;          // DEFAULT колонки домена — для вставок мимо сервиса (порядок справочника: 0, как в регламенте)
   array?: true;                 // список — колонкой-массивом (text[], date[], bigint[]…), а не таблицей (storage.tables.<А>.arrays)
   jsonStore?: true;             // служебная колонка jsonb для полей модели ключами (storage.tables.<А>.extra), поля набора в модели нет
+  hostKey?: true;               // гость (hostedIn): поле-ссылка на хозяина — это ключ строки хозяина, отдельно не пишется
+  hostRequired?: true;          // гость: обязательное поле — NULL допустим, пока гостя нет (CHECK по статусу гостя)
 };
 // Ключ агрегата в базе. sql — тип колонки с id домена; column — эта колонка; surrogate — первичный ключ отдельный
 // (id bigint identity), а колонка домена уникальна рядом; issued — кто выдаёт id: IDs проекта, база (identity),
@@ -59,7 +61,11 @@ export function extraReserved(rel: Rel): Record<string, { field: string; keys: R
 
 export function stubPlan(ir: any, rel: Rel) {
   const root = (a: string) => rel.tables.find(t => t.role === 'root' && t.aggregate === a);
-  const stubbable = (a: string) => { const t = root(a); return !!t && (!!keyOf(t).surrogate || !!ir.aggregates[a].dictionary); };
+  // хозяин гостя (hostedIn): команда правит его строку дважды (свои поля и поля гостя) — Postgres перепроверяет все её ссылки,
+  // и ссылки строки из given (внешние ключи там не проверялись) должны вести на записи
+  const hostRefs = new Set(rel.tables.filter(t => t.hosted).flatMap(g => Object.values<any>(ir.aggregates[g.hosted!.host].relations ?? {})
+    .filter(r => r.field && !r.enum && !ir.aggregates[g.hosted!.host].fields[r.field]?.optional).map(r => r.aggregate as string)));
+  const stubbable = (a: string) => { const t = root(a); return !!t && (!!keyOf(t).surrogate || !!ir.aggregates[a].dictionary || hostRefs.has(a)); };
   const refs = (A: string): any[] => Object.values<any>(ir.aggregates[A].relations ?? {}).filter(r => r.field && !r.enum && stubbable(r.aggregate));
   const ensure = Object.keys(ir.aggregates).filter(a => root(a) && (a === ir.participant
     || (ir.aggregates[a].key?.surrogate && ir.aggregates[a].key.kind === 'text') || (ir.aggregates[a].dictionary && !ir.aggregates[a].dictionary.enum)));
@@ -99,6 +105,9 @@ export type Table = {
   indexes: string[][];          // колонки; (extra->>'ключ') — выражение по ключу набора
   // поля модели ключами в колонке jsonb (storage.tables.<А>.extra): колонки у них нет; name — ключ, path — поле
   jsonKeys?: { column: string; keys: Column[] };
+  // гость (storage.tables.<А>.hostedIn): агрегат «один к одному» — колонками (с префиксом) в строке агрегата-хозяина;
+  // name — таблица хозяина; гость есть, когда его статус не NULL
+  hosted?: { host: string; prefix: string; by: string; status: string; version: string; seq?: string; uniqueError?: string };
   unique?: { columns: string[]; error: string }[];  // @unique: уникальный индекс; нарушение — эта ошибка модели
   noDelete?: true;              // @noDelete: строки не удаляются (триггеры на DELETE и TRUNCATE)
   seed?: string;                // системный справочник: SQL со строками значений (повторяемый) — в схеме и после очистки в тестах
@@ -157,7 +166,8 @@ export type Profile = {
     // comment — свой текст COMMENT ON TABLE (storage.comments) вместо названия и описания из модели: у агрегата, списка, части, членства
     tables?: Record<string, { table?: string; comment?: string; columns?: Record<string, string>; indexes?: string[][]; members?: MembersProfile;
       arrays?: string[];   // поля-списки строк или значений enum — колонкой text[] у агрегата, а не таблицей
-      extra?: { column: string; fields: string[] | Record<string, string> };   // поля модели ключами в колонке jsonb (ключ — по правилу колонок или свой)
+      extra?: { column: string; fields: string[] | Record<string, string> };
+      hostedIn?: { table?: string; by: string; prefix?: string };   // агрегат «один к одному» — колонками в строке хозяина (by — ссылка на него)   // поля модели ключами в колонке jsonb (ключ — по правилу колонок или свой)
       part?: Record<string, { ref: string; fields: Record<string, string>; comment?: string; refComment?: string }> }>;   // часть: таблица -> ссылка корня и поля { поле: колонка }
   };
   events?: {
@@ -510,10 +520,65 @@ export function buildRel(ir: any, profile: Profile): Rel {
         ...(st.comments ? { comment: mp.roles?.comment ?? `${label}: роли членов` } : {}) });
     }
   }
+  // гость (storage.tables.<А>.hostedIn): агрегат «один к одному» — колонками в строке хозяина. Своя колонка id (<prefix>id,
+  // уникальная, своя последовательность), своя версия; поле-ссылка на хозяина — ключ строки, отдельно не хранится.
+  // Обязательные поля гостя в базе допускают NULL — пока гостя нет (CHECK по его статусу, ниже).
+  for (const [gAgg, o] of Object.entries<any>(over)) {
+    if (!o?.hostedIn || gAgg.includes('.')) continue;
+    const hp = o.hostedIn, where = `профиль: storage.tables.${gAgg}.hostedIn`, ga = ir.aggregates[gAgg];
+    const g = tables.find(t => t.role === 'root' && t.aggregate === gAgg);
+    if (!g || !ga) { problems.push(`${where}: нет агрегата ${gAgg}`); continue; }
+    const byF = ga.fields[hp.by], hostAgg = String(byF?.type ?? '').startsWith('ref:') ? String(byF.type).slice(4) : undefined;
+    const h = hostAgg ? tables.find(t => t.role === 'root' && t.aggregate === hostAgg) : undefined;
+    if (!h || byF.optional) { problems.push(`${where}.by — обязательное поле-ссылка гостя на хозяина (@ref), например knoCaseId`); continue; }
+    if (h.hosted || hostAgg === gAgg) { problems.push(`${where}: хозяин ${hostAgg} сам хранится в другом агрегате или это тот же агрегат`); continue; }
+    if (hp.table !== undefined && hp.table !== h.name) problems.push(`${where}.table — таблица хозяина ${hostAgg}: ${h.name}`);
+    const prefix = hp.prefix ?? `${snake(gAgg)}_`;
+    if (!/^[a-z][a-z0-9_]*_$/.test(prefix)) { problems.push(`${where}.prefix — латиница в нижнем регистре, на конце _ (post_control_)`); continue; }
+    if (tables.some(t => t.aggregate === gAgg && t !== g)) { problems.push(`${where}: у гостя списки-таблицы, членство или часть — пока не поддержано (массивы arrays и ключи extra — можно)`); continue; }
+    if (o.table || o.part || o.members) problems.push(`${where}: вместе с table, part или members не задаётся`);
+    if (ir.storage?.tables.some((x: StorageTable) => x.aggregate === gAgg)) { problems.push(`${where}: агрегат описан явно (storage.tsp)`); continue; }
+    const oldName = g.name, k = keyOf(g), rename: Record<string, string> = {};
+    const cols: Column[] = [];
+    for (const c of g.columns) {
+      if (c.path.length === 1 && c.path[0] === hp.by) { cols.push({ name: pkColumn(h), path: c.path, nullable: false, kind: refSqlType(h), idOf: hostAgg!, hostKey: true }); continue; }
+      const n = sqlName(prefix + c.name); rename[c.name] = n;
+      const isId = c.path.length === 1 && c.path[0] === 'id';
+      // nullable — как в модели (Go, чтение); в базе колонки гостя допускают NULL — пока гостя нет (ddl, evolve)
+      cols.push({ ...c, name: n, ...(!c.nullable && !isId && c.path[0] !== ga.stateField ? { hostRequired: true as const } : {}) });
+    }
+    const idCol = rename[k.column] ?? sqlName(prefix + 'id');
+    // «один гость на хозяина» (@unique или @uniqueBy по ссылке на хозяина) — сама строка хозяина; ошибка — при повторном создании
+    const uErr = (ga.unique ?? []).find((u: any) => u.field === hp.by)?.error ?? (ga.uniqueBy ?? []).find((u: any) => u.fields.length === 1 && u.fields[0] === hp.by)?.error;
+    g.hosted = { host: hostAgg!, prefix, by: hp.by, status: rename[cols.find(c => c.path[0] === ga.stateField)?.name ?? ''] ?? sqlName(prefix + 'status'),
+      version: sqlName(prefix + 'version'), ...(k.issued === 'db' ? { seq: sqlName(`${h.name}_${prefix}id_seq`) } : {}), ...(uErr ? { uniqueError: uErr } : {}) };
+    g.hosted.status = cols.find(c => c.path.length === 1 && c.path[0] === ga.stateField)!.name;
+    g.name = h.name;
+    g.columns = cols;
+    g.id = { sql: k.sql, column: idCol, issued: k.issued };
+    delete g.comment;
+    // индексы — по новым именам; по ссылке на хозяина — не нужен (это строка хозяина)
+    g.indexes = g.indexes.filter(ix => ix.every(n => rename[n] || n.startsWith('('))).map(ix => ix.map(n => rename[n] ?? n.replace(/^\((\w+)->>/, (_, c) => `(${rename[c] ?? c}->>`)));
+    // уникальность: id гостя (на него ссылаются другие); «один гость на хозяина» — сама строка
+    g.unique = [...(g.unique ?? []).filter(u => u.columns.every(n => rename[n])).map(u => ({ ...u, columns: u.columns.map(n => rename[n]) })), { columns: [idCol], error: '' }];
+    if (g.jsonKeys) g.jsonKeys = { column: rename[g.jsonKeys.column] ?? g.jsonKeys.column, keys: g.jsonKeys.keys };
+    // ссылки других агрегатов на гостя — внешний ключ на таблицу хозяина (уникальная колонка id гостя)
+    for (const t of tables) for (const c of t.columns) if (c.references === oldName) { c.references = h.name; c.referencesColumn = idCol; }
+  }
   // @uniqueBy, @check, @indexBy -> объекты базы (имена — по шаблонам профиля)
   useRel({ tables: [], ...(Object.keys(Object.fromEntries(Object.entries(naming).filter(([k]) => k !== 'tables'))).length ? { naming: Object.fromEntries(Object.entries(naming).filter(([k]) => k !== 'tables')) } : {}) } as Rel);
   for (const root of tables.filter(x => x.role === 'root')) for (const t of [root, ...tables.filter(x => x.role === 'part' && x.aggregate === root.aggregate)]) {
     const a = ir.aggregates[t.aggregate], extras: NonNullable<Table['extras']> = [];
+    if (t.hosted) {
+      // обязательное поле гостя: задано, когда гость есть
+      for (const c of t.columns.filter(c => c.hostRequired)) {
+        const name = sqlName(`${t.name}_${c.name}_present`);
+        extras.push({ kind: 'check', name, def: `${t.hosted.status}:${c.name}`,
+          create: `ALTER TABLE ${t.name} ADD CONSTRAINT ${name} CHECK (${qid(t.hosted.status)} IS NULL OR ${qid(c.name)} IS NOT NULL);`, drop: `ALTER TABLE ${t.name} DROP CONSTRAINT ${name};` });
+      }
+      if (t.hosted.seq) extras.push({ kind: 'sequence', name: t.hosted.seq, def: 'sequence',
+        create: `CREATE SEQUENCE IF NOT EXISTS ${t.hosted.seq} OWNED BY ${t.name}.${qid(keyOf(t).column)};`, drop: `DROP SEQUENCE IF EXISTS ${t.hosted.seq};` });
+    }
     // ограничение или индекс — в таблице, где все его поля: корень или часть; в разных таблицах — ошибка
     const homes = [root, ...tables.filter(x => x.role === 'part' && x.aggregate === root.aggregate)];
     const here = (fs: string[], what: string) => {
@@ -534,6 +599,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
     const cond = (e: string | undefined, what: string) => { try { return e ? sqlCondition(e, t.aggregate, ir, t, what) : undefined; } catch (x: any) { problems.push(x.message); return undefined; } };
     for (const u of a.uniqueBy ?? []) {
       if (!here(u.fields, '@uniqueBy')) continue;
+      if (t.hosted && u.fields.includes(t.hosted.by)) continue;   // гость: по ссылке на хозяина — одна строка, уникально само
       const cols = u.fields.map(colOf), where = cond(u.when, '@uniqueBy'), name = where ? partialUniqueName(t.name, cols) : uniqueName(t.name, cols);
       extras.push({ kind: 'unique', name, def: `${cols.join(',')}|${where ?? ''}`, error: u.error,
         create: `CREATE UNIQUE INDEX ${name} ON ${t.name} (${cols.map(qid).join(', ')})${where ? ` WHERE ${where}` : ''};`, drop: `DROP INDEX IF EXISTS ${name};` });
@@ -587,8 +653,13 @@ export function buildRel(ir: any, profile: Profile): Rel {
   }
   // имя таблицы — без кавычек во всём SQL: зарезервированное слово (case, user, order — при именах в единственном числе) — задать явно
   for (const t of tables) if (isReserved(t.name)) problems.push(`таблица ${t.name} (${t.aggregate}) — зарезервированное слово Postgres: задайте имя — profile.yaml: storage.tables: { ${t.role === 'root' ? t.aggregate : `${t.aggregate}.${t.field}`}: { table: … } }`);
-  const names = tables.map(t => t.name);
+  const names = tables.filter(t => !t.hosted).map(t => t.name);   // гость — в таблице хозяина: своей таблицы нет
   for (const n of names) if (names.indexOf(n) !== names.lastIndexOf(n)) problems.push(`две таблицы с именем ${n}`);
+  // колонки гостя и хозяина — в одной строке: имена не совпадают
+  for (const g of tables.filter(t => t.hosted)) {
+    const host = tables.find(t => t.role === 'root' && t.aggregate === g.hosted!.host)!, taken = new Set(host.columns.map(c => c.name));
+    for (const c of g.columns.filter(c => !c.hostKey)) if (taken.has(c.name)) problems.push(`${g.aggregate} в ${host.name}: колонка ${c.name} уже есть у ${host.aggregate} — задайте другой prefix (storage.tables.${g.aggregate}.hostedIn)`);
+  }
   if (problems.length) throw new Error(problems.join('\n'));
   const notifications = hasNotify(ir);
   const notesT = naming.tables === 'singular' ? 'notification' : 'notifications';

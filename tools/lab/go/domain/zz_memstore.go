@@ -17,6 +17,7 @@ type memData struct {
 	Units         map[string]*Unit
 	Staffs        map[string]*Staff
 	Boards        map[string]*Board
+	Reviews       map[string]*Review
 	Tasks         map[string]*Task
 	Cases         map[string]*Case
 	WorkCalendars map[string]*WorkCalendar
@@ -36,7 +37,7 @@ type memData struct {
 type MemStore struct{ d memData }
 
 func NewMemStore() *MemStore {
-	m := &MemStore{d: memData{CaseTypes: map[string]*CaseType{}, Units: map[string]*Unit{}, Staffs: map[string]*Staff{}, Boards: map[string]*Board{}, Tasks: map[string]*Task{}, Cases: map[string]*Case{}, WorkCalendars: map[string]*WorkCalendar{}, Links: map[string]*Link{}, Regions: map[string]*Region{}, Periods: map[string]*Period{}, DictCaseKinds: map[string]*DictCaseKind{}, DictChannels: map[string]*DictChannel{}}}
+	m := &MemStore{d: memData{CaseTypes: map[string]*CaseType{}, Units: map[string]*Unit{}, Staffs: map[string]*Staff{}, Boards: map[string]*Board{}, Reviews: map[string]*Review{}, Tasks: map[string]*Task{}, Cases: map[string]*Case{}, WorkCalendars: map[string]*WorkCalendar{}, Links: map[string]*Link{}, Regions: map[string]*Region{}, Periods: map[string]*Period{}, DictCaseKinds: map[string]*DictCaseKind{}, DictChannels: map[string]*DictChannel{}}}
 	m.d.DictCaseKinds["Complaint"] = &DictCaseKind{ID: "Complaint", Status: DictCaseKindStatusActive, Title: "Жалоба", SortOrder: 1, IsExternal: true, Level: 2}
 	m.d.DictCaseKinds["Request"] = &DictCaseKind{ID: "Request", Status: DictCaseKindStatusActive, Title: "Запрос", SortOrder: 2, IsExternal: false, Level: 1}
 	m.d.DictChannels["Mail"] = &DictChannel{ID: "Mail", Status: DictChannelStatusActive, Title: "Почта", SortOrder: 1}
@@ -357,6 +358,78 @@ func (r memBoardRepo) all() []*Board {
 func (m *MemStore) PutBoard(x *Board) { m.d.Boards[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Board(id string) *Board { return m.d.Boards[id] }
+
+func (t *memTx) Reviews() ReviewRepo { return memReviewRepo{t.d.Reviews} }
+
+type memReviewRepo struct{ m map[string]*Review }
+
+func (r memReviewRepo) Peek(ctx context.Context, id string) (*Review, error) { return r.Get(ctx, id) }
+
+func (r memReviewRepo) Get(_ context.Context, id string) (*Review, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
+
+// Save записывает, только если версия не менялась с чтения, и увеличивает её.
+func (r memReviewRepo) Save(_ context.Context, x *Review) error {
+	cur, ok := r.m[x.ID]
+	if !ok {
+		return specrt.ErrNotFound
+	}
+	if cur.Version != x.Version {
+		return specrt.ErrConflict
+	}
+	if err := r.unique(x); err != nil {
+		return err
+	}
+	x.Version++
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+func (r memReviewRepo) Create(_ context.Context, x *Review) error {
+	if _, ok := r.m[x.ID]; ok {
+		return specrt.ErrAlreadyExists
+	}
+	if err := r.unique(x); err != nil {
+		return err
+	}
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+func (r memReviewRepo) unique(x *Review) error {
+	for id, o := range r.m {
+		if id == x.ID {
+			continue
+		}
+		if x.CaseID == o.CaseID {
+			return ErrReviewExists
+		}
+	}
+	return nil
+}
+
+// ReviewsDone: в памяти — все (фильтр и порядок — в Service).
+func (r memReviewRepo) ReviewsDone(_ context.Context, _ ReviewsDoneInput) ([]*Review, error) {
+	return r.all(), nil
+}
+
+func (r memReviewRepo) all() []*Review {
+	out := make([]*Review, 0, len(r.m))
+	for _, id := range slices.Sorted(maps.Keys(r.m)) {
+		out = append(out, specrt.Clone(r.m[id]))
+	}
+	return out
+}
+
+// PutReview кладёт агрегат напрямую (для тестов). Review читает его обратно.
+func (m *MemStore) PutReview(x *Review) { m.d.Reviews[x.ID] = specrt.Clone(x) }
+
+func (m *MemStore) Review(id string) *Review { return m.d.Reviews[id] }
 
 func (t *memTx) Tasks() TaskRepo { return memTaskRepo{t.d.Tasks} }
 

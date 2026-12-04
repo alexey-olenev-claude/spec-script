@@ -88,6 +88,7 @@ model Task {
   @label("срок") dueOn: utcDateTime;
   @label("версия") versionNo?: int32;
   @ref(Task, "parentTask") parentTaskId?: string;   // L-51.1: проверка — к своей работе
+  @ref(Review, "review") reviewId?: string;   // L-66: ссылка на гостя — внешний ключ на таблицу хозяина
 }
 
 @aggregate
@@ -115,6 +116,49 @@ op extraValid(status: CaseStatus, extra: Record<unknown>): boolean;
 @externalRule
 op fieldsFilled(c: Case, fields: string[]): boolean;
 @error model FieldsMissing {}
+
+enum ReviewStatus { Open, Done }
+
+/** L-66: проверка заявки — одна на заявку; хранится колонками в строке заявки (storage.tables.Review.hostedIn). */
+@aggregate
+@initial(ReviewStatus.Open)
+@terminal(ReviewStatus.Done)
+@sample(#{ id: "review_1", caseId: "case_1", score: 0, startedOn: "2026-11-01" })
+@sampleFor(ReviewStatus.Done, #{ note: "ок" })
+model Review {
+  id: string;
+  @status status: ReviewStatus;
+  @ref(Case, "kase") @unique(ReviewExists) caseId: string;
+  @label("оценка") score: int32;
+  @label("начата") startedOn: plainDate;
+  @label("вывод") note?: string;
+  @ref(Staff, "reviewer") reviewerId?: string;
+}
+
+@error model ReviewExists {}
+
+@commands(Review)
+interface ReviewCommands {
+  @by(Actor.Clerk)
+  @from(ReviewStatus.Open)
+  @to(ReviewStatus.Done)
+  @effect("note", "input.note")
+  FinishReview(note: string): void;
+
+  @by(Actor.Clerk)
+  @from(ReviewStatus.Open)
+  @keepStatus
+  @effect("score", "input.score")
+  Rescore(score: int32): void;
+}
+
+@views(Review)
+interface ReviewViews {
+  @by(Actor.Clerk)
+  @filter("self.status == 'Done'")
+  @orderBy("startedOn")
+  ReviewsDone(): Review[];
+}
 
 enum CalendarStatus { Active }
 
@@ -266,6 +310,13 @@ interface CaseCommands {
   @creates(Task, TaskStatus.New, #{ link: "caseId", set: #{ note: "'ответвление'", dueOn: "endOfDay(date(now))" } })
   @creates(Link, LinkStatus.Active, #{ when: "has(self.previousId)", set: #{ childCaseId: "self.id", parentCaseId: "self.previousId" } })
   Fork(): void;
+
+  // L-66: создаёт гостя — проверку заявки (одна на заявку)
+  @by(Actor.Clerk)
+  @from(CaseStatus.Open)
+  @keepStatus
+  @creates(Review, ReviewStatus.Open, #{ link: "caseId", set: #{ score: "input.score", startedOn: "date(now)" } })
+  StartReview(score: int32): void;
 
   // L-61: правило с рабочими днями — продление не позже чем за рабочий день до срока
   @by(Actor.Clerk)

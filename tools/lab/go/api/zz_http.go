@@ -65,6 +65,7 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /units/{id}
 //	GET  /staffs/{id}
 //	GET  /boards/{id}
+//	GET  /reviews/{id}
 //	GET  /tasks/{id}
 //	GET  /cases/{id}
 //	GET  /work-calendars/{id}
@@ -75,6 +76,7 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /dict-channels/{id}
 //	GET  /case-types/views/case-type-list
 //	GET  /boards/views/boards-of-expert
+//	GET  /reviews/views/reviews-done
 //	GET  /tasks/views/tasks-of-case
 //	GET  /tasks/views/task-dues
 //	GET  /cases/views/overdue
@@ -91,6 +93,8 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	POST /staffs
 //	POST /boards
 //	POST /boards/{id}/add-expert
+//	POST /reviews/{id}/finish
+//	POST /reviews/{id}/rescore
 //	POST /tasks/{id}/finish
 //	POST /cases
 //	POST /cases/{id}/add-task
@@ -98,6 +102,7 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	POST /cases/{id}/close
 //	POST /cases/{id}/plan
 //	POST /cases/{id}/fork
+//	POST /cases/{id}/start-review
 //	POST /cases/{id}/request-extension
 //	POST /cases/{id}/set-kind
 //	POST /cases/{id}/set-channels
@@ -131,6 +136,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /units/{id}", getUnit(svc, c))
 	mux.HandleFunc("GET /staffs/{id}", getStaff(svc, c))
 	mux.HandleFunc("GET /boards/{id}", getBoard(svc, c))
+	mux.HandleFunc("GET /reviews/{id}", getReview(svc, c))
 	mux.HandleFunc("GET /tasks/{id}", getTask(svc, c))
 	mux.HandleFunc("GET /cases/{id}", getCase(svc, c))
 	mux.HandleFunc("GET /work-calendars/{id}", getWorkCalendar(svc, c))
@@ -141,6 +147,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /dict-channels/{id}", getDictChannel(svc, c))
 	mux.HandleFunc("GET /case-types/views/case-type-list", viewCaseTypeList(svc, c))
 	mux.HandleFunc("GET /boards/views/boards-of-expert", viewBoardsOfExpert(svc, c))
+	mux.HandleFunc("GET /reviews/views/reviews-done", viewReviewsDone(svc, c))
 	mux.HandleFunc("GET /tasks/views/tasks-of-case", viewTasksOfCase(svc, c))
 	mux.HandleFunc("GET /tasks/views/task-dues", viewTaskDues(svc, c))
 	mux.HandleFunc("GET /cases/views/overdue", viewOverdue(svc, c))
@@ -157,6 +164,8 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("POST /staffs", cmdCreateStaff(svc, c))
 	mux.HandleFunc("POST /boards", cmdCreateBoard(svc, c))
 	mux.HandleFunc("POST /boards/{id}/add-expert", cmdAddExpert(svc, c))
+	mux.HandleFunc("POST /reviews/{id}/finish", cmdFinishReview(svc, c))
+	mux.HandleFunc("POST /reviews/{id}/rescore", cmdRescore(svc, c))
 	mux.HandleFunc("POST /tasks/{id}/finish", cmdFinish(svc, c))
 	mux.HandleFunc("POST /cases", cmdOpen(svc, c))
 	mux.HandleFunc("POST /cases/{id}/add-task", cmdAddTask(svc, c))
@@ -164,6 +173,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("POST /cases/{id}/close", cmdClose(svc, c))
 	mux.HandleFunc("POST /cases/{id}/plan", cmdPlan(svc, c))
 	mux.HandleFunc("POST /cases/{id}/fork", cmdFork(svc, c))
+	mux.HandleFunc("POST /cases/{id}/start-review", cmdStartReview(svc, c))
 	mux.HandleFunc("POST /cases/{id}/request-extension", cmdRequestExtension(svc, c))
 	mux.HandleFunc("POST /cases/{id}/set-kind", cmdSetKind(svc, c))
 	mux.HandleFunc("POST /cases/{id}/set-channels", cmdSetChannels(svc, c))
@@ -343,6 +353,36 @@ func getBoard(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		writeBoard(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// writeReview — представление с версией в ETag и командами, доступными участнику (allowed).
+func writeReview(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.Review) {
+	al, err := svc.AllowedReview(r.Context(), actor, x)
+	if err != nil {
+		specrt.WriteError(w, err)
+		return
+	}
+	v := reviewView(x)
+	v.Allowed = al[0]
+	w.Header().Set("ETag", specrt.ETag(x.Version))
+	specrt.WriteJSON(w, code, v)
+}
+
+// getReview: GET /reviews/{id} -> ReadReview: правило чтения модели; чужой — 404, роль не та — 403.
+func getReview(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.ReadReview(r.Context(), actor, r.PathValue("id"))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeReview(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -645,6 +685,37 @@ func viewBoardsOfExpert(svc *domain.Service, c config) http.HandlerFunc {
 			items[i].Allowed = al[i]
 		}
 		specrt.WriteJSON(w, http.StatusOK, BoardList{Items: items})
+	}
+}
+
+// viewReviewsDone: GET /reviews/views/reviews-done -> ReviewsDone.
+func viewReviewsDone(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewReviewsDoneInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.ReviewsDone(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		items := specrt.Map(xs, reviewView)
+		al, err := svc.AllowedReview(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, ReviewList{Items: items})
 	}
 }
 
@@ -1304,6 +1375,82 @@ func cmdAddExpert(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
+// cmdFinishReview: POST /reviews/{id}/finish -> FinishReview.
+func cmdFinishReview(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req FinishReviewRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		_, err = svc.FinishReview(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetReview(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeReview(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// cmdRescore: POST /reviews/{id}/rescore -> Rescore.
+func cmdRescore(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req RescoreRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		_, err = svc.Rescore(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetReview(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeReview(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
 // cmdFinish: POST /tasks/{id}/finish -> Finish.
 func cmdFinish(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -1543,6 +1690,55 @@ func cmdFork(svc *domain.Service, c config) http.HandlerFunc {
 		_, err = svc.Fork(r.Context(), actor, id, in, opts...)
 		if err != nil {
 			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetCase(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeCase(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// cmdStartReview: POST /cases/{id}/start-review -> StartReview.
+func cmdStartReview(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req StartReviewRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		out, err := svc.StartReview(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		// создан агрегат — 201, Location и его представление; иначе — CaseView после команды
+		if cid, ok := out.CreatedOf("Review"); ok {
+			n, err := svc.GetReview(r.Context(), cid)
+			if err != nil {
+				specrt.WriteError(w, err)
+				return
+			}
+			w.Header().Set("Location", "/reviews/"+cid)
+			writeReview(w, r, svc, actor, http.StatusCreated, n)
 			return
 		}
 		x, err := svc.GetCase(r.Context(), id)

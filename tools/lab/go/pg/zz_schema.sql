@@ -112,6 +112,7 @@ CREATE TABLE task (
   case_type_code text,
   due_on timestamptz NOT NULL,
   parent_task_id bigint,
+  review_id bigint,
   attrs jsonb NOT NULL,
   row_version bigint NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -124,6 +125,7 @@ COMMENT ON COLUMN task.case_id IS 'caseId';
 COMMENT ON COLUMN task.case_type_code IS 'caseTypeCode';
 COMMENT ON COLUMN task.due_on IS 'срок';
 COMMENT ON COLUMN task.parent_task_id IS 'parentTaskId';
+COMMENT ON COLUMN task.review_id IS 'reviewId';
 COMMENT ON COLUMN task.attrs IS 'поля агрегата ключами (значения — как в API)';
 COMMENT ON COLUMN task.row_version IS 'номер изменения строки (оптимистичная блокировка)';
 COMMENT ON COLUMN task.created_at IS 'когда строка создана';
@@ -131,6 +133,7 @@ COMMENT ON COLUMN task.updated_at IS 'когда строка изменена';
 CREATE INDEX idx_task_case_id ON task (case_id);
 CREATE INDEX idx_task_case_type_code ON task (case_type_code);
 CREATE INDEX idx_task_parent_task_id ON task (parent_task_id);
+CREATE INDEX idx_task_review_id ON task (review_id);
 
 CREATE TABLE kno_case (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -150,6 +153,13 @@ CREATE TABLE kno_case (
   tags text[] NOT NULL,
   out_channels text[] NOT NULL CONSTRAINT kno_case_out_channels_check CHECK (out_channels <@ ARRAY['Mail', 'Sms']::text[]),
   row_version bigint NOT NULL DEFAULT 0,
+  review_id bigint,
+  review_status text CONSTRAINT kno_case_review_status_check CHECK (review_status IN ('Open', 'Done')),
+  review_score integer,
+  review_started_on date,
+  review_note text,
+  review_reviewer_id bigint,
+  review_version bigint NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -172,6 +182,12 @@ COMMENT ON COLUMN kno_case.out_channels IS 'каналы ответа';
 COMMENT ON COLUMN kno_case.row_version IS 'номер изменения строки (оптимистичная блокировка)';
 COMMENT ON COLUMN kno_case.created_at IS 'когда строка создана';
 COMMENT ON COLUMN kno_case.updated_at IS 'когда строка изменена';
+COMMENT ON COLUMN kno_case.review_id IS 'id';
+COMMENT ON COLUMN kno_case.review_status IS 'status';
+COMMENT ON COLUMN kno_case.review_score IS 'оценка';
+COMMENT ON COLUMN kno_case.review_started_on IS 'начата';
+COMMENT ON COLUMN kno_case.review_note IS 'вывод';
+COMMENT ON COLUMN kno_case.review_reviewer_id IS 'reviewerId';
 CREATE INDEX idx_kno_case_unit_id ON kno_case (unit_id);
 CREATE INDEX idx_kno_case_previous_id ON kno_case (previous_id);
 CREATE INDEX idx_kno_case_board_id ON kno_case (board_id);
@@ -342,11 +358,18 @@ INSERT INTO dict_channel (code, title, sort_order, is_active) VALUES
   ('Sms', 'СМС', 3, TRUE)
 ON CONFLICT (code) DO NOTHING;
 
+CREATE INDEX idx_kno_case_review_reviewer_id ON kno_case (review_reviewer_id);
+CREATE UNIQUE INDEX uidx_kno_case_review_id ON kno_case (review_id);
+ALTER TABLE kno_case ADD CONSTRAINT kno_case_review_score_present CHECK (review_status IS NULL OR review_score IS NOT NULL);
+ALTER TABLE kno_case ADD CONSTRAINT kno_case_review_started_on_present CHECK (review_status IS NULL OR review_started_on IS NOT NULL);
+CREATE SEQUENCE IF NOT EXISTS kno_case_review_id_seq OWNED BY kno_case.review_id;
+
 -- внешние ключи — после всех таблиц; отложенные: агрегаты в транзакции сохраняются в любом порядке
 ALTER TABLE board_member ADD CONSTRAINT board_member_staff_id_fkey FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE task ADD CONSTRAINT task_case_id_fkey FOREIGN KEY (case_id) REFERENCES kno_case(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE task ADD CONSTRAINT task_case_type_code_fkey FOREIGN KEY (case_type_code) REFERENCES dict_case_type(code) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE task ADD CONSTRAINT task_parent_task_id_fkey FOREIGN KEY (parent_task_id) REFERENCES task(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE task ADD CONSTRAINT task_review_id_fkey FOREIGN KEY (review_id) REFERENCES kno_case(review_id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE kno_case ADD CONSTRAINT kno_case_unit_id_fkey FOREIGN KEY (unit_id) REFERENCES unit(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE kno_case ADD CONSTRAINT kno_case_previous_id_fkey FOREIGN KEY (previous_id) REFERENCES kno_case(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE kno_case ADD CONSTRAINT kno_case_board_id_fkey FOREIGN KEY (board_id) REFERENCES board(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
@@ -359,6 +382,7 @@ ALTER TABLE link ADD CONSTRAINT link_child_case_id_fkey FOREIGN KEY (child_case_
 ALTER TABLE link ADD CONSTRAINT link_parent_case_id_fkey FOREIGN KEY (parent_case_id) REFERENCES kno_case(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE period ADD CONSTRAINT period_region_id_fkey FOREIGN KEY (region_id) REFERENCES region(code) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE period ADD CONSTRAINT period_previous_id_fkey FOREIGN KEY (previous_id) REFERENCES period(year) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE kno_case ADD CONSTRAINT kno_case_review_reviewer_id_fkey FOREIGN KEY (review_reviewer_id) REFERENCES staff(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 
 CREATE TABLE journal (
   id bigserial PRIMARY KEY,
@@ -404,8 +428,8 @@ CREATE INDEX notification_key_idx ON notification (key);
 
 -- права рабочей учётной записи lab_app: удаление — кроме @noDelete, журнал — только чтение и добавление
 DO $$ BEGIN EXECUTE format('GRANT USAGE ON SCHEMA %I TO lab_app', current_schema()); END $$;
-GRANT SELECT, INSERT, UPDATE ON dict_case_type, unit, staff, board, board_member, board_role, task, kno_case, case_unit_ids, work_calendar, link, region, period, dict_case_kind, dict_channel, outbox, notification TO lab_app;
-GRANT DELETE ON unit, staff, board, board_member, board_role, task, kno_case, case_unit_ids, work_calendar, link, region, period, outbox, notification TO lab_app;
+GRANT SELECT, INSERT, UPDATE ON dict_case_type, unit, staff, board, board_member, board_role, kno_case, task, case_unit_ids, work_calendar, link, region, period, dict_case_kind, dict_channel, outbox, notification TO lab_app;
+GRANT DELETE ON unit, staff, board, board_member, board_role, kno_case, task, case_unit_ids, work_calendar, link, region, period, outbox, notification TO lab_app;
 REVOKE DELETE, TRUNCATE ON dict_case_type, dict_case_kind, dict_channel FROM lab_app;
 GRANT SELECT, INSERT ON journal TO lab_app;
 REVOKE UPDATE, DELETE, TRUNCATE ON journal FROM lab_app;

@@ -69,6 +69,8 @@ function constraints(rel: Rel): { checks: Named; fks: Named; indexes: Named; uni
 
 export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[]; problems: string[] } {
   const old = upgradeRel(old0), cur = upgradeRel(cur0);   // снимок прежних версий — к нынешнему описанию ключа
+  // хозяин гостя (storage.tables.<А>.hostedIn): в его таблице — колонки гостя
+  const hostOf = (r: Rel, g: Table) => r.tables.find(x => x.role === 'root' && x.aggregate === g.hosted!.host)!;
   const problems: string[] = [];
   const used = new Set<string>();   // решения, которые пригодились: лишние — ошибка (опечатка в ключе)
   const want = (kind: keyof Decisions, key: string) => {
@@ -95,7 +97,8 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
   // все агрегаты со сменой ключа — одним вопросом (ссылки на них меняют тип вместе с ключом)
   const keyChanges = cur.tables.filter(x => x.role === 'root').flatMap(t => {
     const ot = old.tables.find(x => x.role === 'root' && x.aggregate === t.aggregate);
-    if (!ot || JSON.stringify(keyOf(ot)) === JSON.stringify(keyOf(t))) return [];
+    // гость (hostedIn) меняет колонку id, но не сам ключ: id переносятся как есть (hostedIn / hostedOut ниже)
+    if (!ot || !!ot.hosted !== !!t.hosted || JSON.stringify(keyOf(ot)) === JSON.stringify(keyOf(t))) return [];
     const show = (k: ReturnType<typeof keyOf>) => `${k.sql}${k.surrogate ? ' + суррогат' : ''}`;
     const refs = cur.tables.flatMap(x => x.columns.filter(c => c.references === t.name).map(c => `${x.name}.${c.name}`));
     return [`${t.aggregate} (${show(keyOf(ot))} → ${show(keyOf(t))}${refs.length ? `; ссылки: ${refs.join(', ')}` : ''})`];
@@ -170,8 +173,8 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
     const ot = oldBy.get(tableKey(t));
     if (!ot) continue;
     if (ov !== nv && t.role === 'root') B.rename.push(`ALTER TABLE ${ot.name} RENAME COLUMN ${ov} TO ${nv};`);
-    if (cur.audit && !old.audit) B.add.push(...AUDIT_COLS.map(c => `ALTER TABLE ${t.name} ADD COLUMN ${c};`));
-    if (old.audit && !cur.audit) {
+    if (cur.audit && !old.audit && !t.hosted) B.add.push(...AUDIT_COLS.map(c => `ALTER TABLE ${t.name} ADD COLUMN ${c};`));
+    if (old.audit && !cur.audit && !t.hosted) {
       if (allowDrop('audit')) B.removeCols.push(`ALTER TABLE ${t.name} DROP COLUMN created_at, DROP COLUMN updated_at;`);
       else problems.push(`служебные колонки выключены (profile: storage.audit): created_at и updated_at таблицы ${t.name} будут удалены → drop: [audit]`);
     }
@@ -189,13 +192,24 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
   }
 
   // @noDelete: добавлен — триггеры (после создания таблиц); снят — только по решению: защиту данных просто так не убирают
-  for (const t of cur.tables) {
-    const ot = oldBy.get(tableKey(t));
-    const trig = cur.serverLogic !== 'none';   // с serverLogic: none защита — правами (ниже)
-    if (t.noDelete && !ot?.noDelete && trig) B.add2.push(NO_DELETE_FN, noDeleteOn(t.name));
-    if (ot?.noDelete && !t.noDelete) {
-      if ((d.allowDelete ?? []).includes(t.aggregate)) { used.add(`allowDelete:${t.aggregate}`); if (old.serverLogic !== 'none') B.drop.push(noDeleteOff(ot.name)); }
+  // Триггер — на физической таблице: гость (hostedIn) @noDelete защищает строку хозяина
+  {
+    const phys = (r: Rel, t: Table) => tableKey(t.hosted ? hostOf(r, t) : t);
+    const nd = (r: Rel) => new Set(r.tables.filter(t => t.noDelete).map(t => phys(r, t)));
+    const oldND = nd(o), curND = nd(cur), allowed = new Set<string>();
+    for (const t of cur.tables) {
+      const ot = oldBy.get(tableKey(t));
+      if (!ot?.noDelete || t.noDelete) continue;
+      if ((d.allowDelete ?? []).includes(t.aggregate)) { used.add(`allowDelete:${t.aggregate}`); allowed.add(phys(o, ot)); }
       else problems.push(`${t.aggregate}: снят @noDelete — записи таблицы ${t.name} снова можно будет удалять; если так и нужно → allowDelete: [${t.aggregate}]`);
+    }
+    const curName = (k: string) => cur.tables.find(t => !t.hosted && tableKey(t) === k)?.name;
+    // с serverLogic: none защита — правами (ниже)
+    if (cur.serverLogic !== 'none') for (const k of curND) if (!oldND.has(k)) B.add2.push(NO_DELETE_FN, noDeleteOn(curName(k)!));
+    // защиты на таблице больше нет: снята (с решением) или гость ушёл в свою таблицу
+    if (old.serverLogic !== 'none') for (const k of oldND) if (!curND.has(k) && curName(k)) {
+      const moved = o.tables.filter(t => t.noDelete && phys(o, t) === k).every(t => cur.tables.some(c => tableKey(c) === tableKey(t) && c.noDelete));
+      if (moved || allowed.has(k)) B.drop.push(noDeleteOff(curName(k)!));
     }
   }
 
@@ -223,9 +237,11 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
 
   // 1. снять ограничения и индексы, которых в новой модели нет или они другие (по старым SQL-именам)
   const oc = constraints(old), nc = constraints(cur);
+  // таблица гостя (hostedIn) — это таблица хозяина: по ней переименование не считается
   const renamedTable = (oldName: string) => {
-    const t = o.tables.find(x => x.name === oldName)!;
-    return curBy.get(tableKey(t))?.name ?? oldName;
+    const t = o.tables.find(x => x.name === oldName && !x.hosted) ?? o.tables.find(x => x.name === oldName)!;
+    const n = curBy.get(tableKey(t));
+    return n && !n.hosted ? n.name : oldName;
   };
   for (const kind of ['fks', 'checks'] as const)
     for (const [n, v] of oc[kind]) if (nc[kind].get(n)?.def !== v.def || nc[kind].get(n)?.table !== renamedTable(v.table))
@@ -255,9 +271,42 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
     B.alter.push(`ALTER TABLE ${root.name} ALTER COLUMN ${qid(ref.name)} SET NOT NULL;`);
     for (const [, o] of from) B.removeCols.push(`ALTER TABLE ${root.name} DROP COLUMN ${qid(o.name)};`);
   }
+  // ---------- гость: колонки в строке хозяина (storage.tables.<А>.hostedIn) ----------
+  const hostedColumns = (g: Table) => [
+    ...g.columns.filter(c => !c.hostKey).map(c => `ALTER TABLE ${g.name} ADD COLUMN ${qid(c.name)} ${sqlType(c)};`),
+    `ALTER TABLE ${g.name} ADD COLUMN ${g.hosted!.version} bigint NOT NULL DEFAULT 0;`,
+    ...(g.hosted!.seq ? [`CREATE SEQUENCE IF NOT EXISTS ${g.hosted!.seq} OWNED BY ${g.name}.${qid(keyOf(g).column)};`] : []),
+  ];
+  // отдельная таблица -> колонки хозяина: строки гостя — в строки хозяина по ссылке на него; id сохраняются (на них ссылаются)
+  const hostedIn = (g: Table, og: Table) => {
+    const h = hostOf(cur, g), byOld = og.columns.find(c => c.path.length === 1 && c.path[0] === g.hosted!.by)!;
+    const pairs = g.columns.filter(c => !c.hostKey).map(c => [c, og.columns.find(o => colKey(o) === colKey(c))] as const).filter(([, o]) => o);
+    B.add.push(...hostedColumns(g));
+    B.data.push(`-- ${og.name} -> колонки ${g.hosted!.prefix}* в ${h.name} (${g.aggregate} хранится в строке ${h.aggregate})\n` +
+      `UPDATE ${h.name} h SET ${[...pairs.map(([c, o]) => `${qid(c.name)} = g.${qid(o!.name)}`), `${g.hosted!.version} = g.${old.versionColumn ?? 'version'}`].join(', ')} ` +
+      `FROM ${og.name} g WHERE h.${qid(pkColumn(h))} = g.${qid(byOld.name)};` +
+      (g.hosted!.seq ? `\nSELECT setval('${g.hosted!.seq}', COALESCE((SELECT max(${qid(keyOf(g).column)}) FROM ${h.name}), 0) + 1, false);` : ''));
+    B.removeTables.push(`DROP TABLE ${og.name} CASCADE;`);   // внешние ключи на неё пересоздаются на таблицу хозяина (ниже, ограничения)
+  };
+  // колонки хозяина -> отдельная таблица: строки — где гость есть
+  const hostedOut = (t: Table, og: Table) => {
+    const h = hostOf(old, og), byNew = t.columns.find(c => c.path.length === 1 && c.path[0] === og.hosted!.by)!;
+    const pairs = t.columns.filter(c => c !== byNew).map(c => [c, og.columns.find(o => colKey(o) === colKey(c))] as const).filter(([, o]) => o);
+    B.create.push(createTable(cur, t));
+    B.data.push(`-- колонки ${og.hosted!.prefix}* в ${h.name} -> ${t.name}\n` +
+      `INSERT INTO ${t.name} (${[...pairs.map(([c]) => qid(c.name)), qid(byNew.name), cur.versionColumn ?? 'version'].join(', ')}) ${keyOf(t).issued === 'db' ? 'OVERRIDING SYSTEM VALUE ' : ''}` +
+      `SELECT ${[...pairs.map(([, o]) => `h.${qid(o!.name)}`), `h.${qid(pkColumn(h))}`, `h.${og.hosted!.version}`].join(', ')} FROM ${h.name} h WHERE h.${qid(og.hosted!.status)} IS NOT NULL;` +
+      (keyOf(t).issued === 'db' && !keyOf(t).surrogate ? `\nSELECT setval(pg_get_serial_sequence('${t.name}', 'id'), COALESCE((SELECT max(id) FROM ${t.name}), 0) + 1, false);` : ''));
+    B.removeCols.push(...og.columns.filter(c => !c.hostKey).map(c => `ALTER TABLE ${h.name} DROP COLUMN ${qid(c.name)};`), `ALTER TABLE ${h.name} DROP COLUMN ${og.hosted!.version};`,
+      ...(og.hosted!.seq ? [`DROP SEQUENCE IF EXISTS ${og.hosted!.seq};`] : []));
+  };
   for (const [key, t] of curBy) {
     const ot = oldBy.get(key);
+    // гость (hostedIn): новый — колонками в строке хозяина; переход отдельная таблица ⇄ колонки хозяина — с данными
+    if (!ot && t.hosted) { B.add.push(...hostedColumns(t)); continue; }
     if (!ot) { B.create.push(createTable(cur, t)); continue; }
+    if (t.hosted && !ot.hosted) { hostedIn(t, ot); continue; }
+    if (!t.hosted && ot.hosted) { hostedOut(t, ot); continue; }
     if (ot.name !== t.name) {
       B.rename.push(`ALTER TABLE ${ot.name} RENAME TO ${t.name};`);
       B.rename.push(`ALTER TABLE ${t.name} RENAME CONSTRAINT ${pkName(ot.name)} TO ${pkName(t.name)};`);
@@ -271,6 +320,7 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
     for (const c of t.columns) {
       const k = `${key}.${colKey(c)}`, oc2 = oldCols.get(colKey(c));
       if (moved.has(k)) continue;   // перенос в часть (выше)
+      if (!oc2 && t.hosted) { B.add.push(`ALTER TABLE ${t.name} ADD COLUMN ${qid(c.name)} ${sqlType(c)};`); continue; }   // гость: колонки допускают NULL
       if (!oc2) {
         // ключ набора -> колонка: значение из ключа, ключ убирается
         const ok = ot.jsonKeys?.keys.find(x => x.path.join('.') === colKey(c));
@@ -315,12 +365,12 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
         if (u === undefined) problems.push(`${k}: тип ${oc2.kind} -> ${c.kind} — как преобразовать данные? → convert: { ${k}: <выражение USING> }`);
         else B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} TYPE ${sqlType(c)} USING ${u};`);
       }
-      if (oc2.nullable && !c.nullable) {
+      if (oc2.nullable && !c.nullable && !t.hosted) {
         const v = want('backfill', k);
         if (v === undefined) problems.push(`${k} стало обязательным: какое значение там, где его нет? → backfill: { ${k}: <SQL> }`);
         else { B.data.push(`UPDATE ${t.name} SET ${qid(c.name)} = ${v} WHERE ${qid(c.name)} IS NULL;`); B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} SET NOT NULL;`); }
       }
-      if (!oc2.nullable && c.nullable) B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} DROP NOT NULL;`);
+      if (!oc2.nullable && c.nullable && !t.hosted) B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} DROP NOT NULL;`);
       if (oc2.sqlDefault !== c.sqlDefault && c.default === undefined) B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} ${c.sqlDefault !== undefined ? `SET DEFAULT ${c.sqlDefault}` : 'DROP DEFAULT'};`);
       if (oc2.default !== c.default) B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} ${c.default !== undefined ? `SET DEFAULT ${c.default}` : 'DROP DEFAULT'};`);
       const gone = (oc2.check ?? []).filter(v => c.check && !c.check.includes(v));
@@ -404,8 +454,11 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
     for (const [n, v] of nc[kind]) {
       const was = oc[kind].get(n);
       if (was && was.def === v.def && renamedTable(was.table) === v.table) continue;
-      const t = cur.tables.find(x => x.name === v.table)!;
-      if (kind === 'checks' && !oldBy.has(tableKey(t))) continue;   // новая таблица: CHECK уже в CREATE TABLE
+      // у гостя (hostedIn) и хозяина таблица одна: та, у которой есть колонка ограничения
+      const owns = (x: Table) => kind === 'indexes' ? v.def.split(',').every((c: string) => x.columns.some(y => y.name === c) || c.startsWith('('))
+        : x.columns.some(y => (kind === 'checks' ? checkName(x.name, y.name) : fkName(x.name, y.name)) === n);
+      const t = cur.tables.find(x => x.name === v.table && owns(x)) ?? cur.tables.find(x => x.name === v.table)!;
+      if (kind === 'checks' && (!oldBy.has(tableKey(t)) || (!t.hosted && oldBy.get(tableKey(t))?.hosted))) continue;   // новая таблица (и из гостя): CHECK уже в CREATE TABLE
       if (kind === 'indexes') B.add2.push(createIndex(t.name, v.def.split(',')));
       else {
         const c = t.columns.find(x => (kind === 'checks' ? checkName(t.name, x.name) : fkName(t.name, x.name)) === n)!;
@@ -418,8 +471,12 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
   for (const [n, v] of nc.uniques) {
     const was = oc.uniques.get(n);
     if (was && was.def === v.def && renamedTable(was.table) === v.table) continue;
-    const t = cur.tables.find(x => x.name === v.table)!;
     const cols = v.def.split(',');
+    const t = cur.tables.find(x => x.name === v.table && cols.every((c: string) => x.columns.some(y => y.name === c))) ?? cur.tables.find(x => x.name === v.table)!;
+    // гость перешёл в колонки хозяина: его id уникален (был первичным ключом) — сразу после колонок, раньше ссылок на него
+    if (t.hosted && cols.length === 1 && cols[0] === keyOf(t).column && !oldBy.get(tableKey(t))?.hosted) { B.add.push(createUnique(t.name, cols)); continue; }
+    // гость перешёл в свою таблицу: строки — по одной на хозяина, повторов нет
+    if (!t.hosted && oldBy.get(tableKey(t))?.hosted) { B.add2.push(createUnique(t.name, cols)); continue; }
     const existed = [...oc.uniques.values()].some(o => o.def === v.def && renamedTable(o.table) === v.table);   // таблицу переименовали
     if (oldBy.has(tableKey(t)) && !existed) {
       const key = `${tableKey(t)}.${cols.map(c => colKey(t.columns.find(x => x.name === c)!)).join(',')}`;
@@ -440,6 +497,8 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
       problems.push(`next.yaml: rename ${k} — в снимке нет такого агрегата или поля`);
   }
 
+  // последовательность гостя (hostedIn) создаёт переход — раньше переноса данных; повтор среди объектов базы не нужен
+  B.add2 = B.add2.filter(x => !B.add.includes(x));
   const sql = [...B.drop, ...B.rename, ...B.create, ...B.add, ...(d.sql ?? []), ...B.data, ...B.alter, ...B.add2, ...B.removeCols, ...B.removeTables,
     ...(grantsChanged ? [grantsSQL(cur)] : [])];
   return { sql, problems };

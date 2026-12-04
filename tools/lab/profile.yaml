@@ -22,6 +22,7 @@ storage:
     uniqueIndex: "unique_partial_index_of_the_table_{table}_on_{columns}"
     index: "idx_{table}_{columns}"
   tables:
+    Review: { hostedIn: { table: kno_case, by: caseId, prefix: review_ } }   # L-66: гость — колонками в строке заявки
     WorkCalendar: { arrays: [holidays, workdays, shortHours] }   # L-65: даты и целые — колонками-массивами
     Board:
       members:

@@ -1878,3 +1878,129 @@ func TestScenario_l65_publish_year(t *testing.T) {
 	h.view(h.st.WorkCalendar("2027"), `{"id":"2027","holidays":["2027-01-01","2027-01-07"],"workdays":["2027-11-06"],"shortHours":[7,7]}`)
 	h.events()
 }
+
+// Проверка заявки — одна на заявку
+func TestScenario_l66_start_review(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-11-05T07:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1})
+	var in domain.StartReviewInput
+	h.patch(&in, `{"score":5}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/start-review", `{"score":5}`, func() error {
+		_, err := h.svc.StartReview(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("StartReview", allowed, err, false)
+	h.ok(err)
+	h.journaled("StartReview", "ok", "", "Clerk")
+	h.expect(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","status":"Open"}`)
+	h.view(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","status":"Open"}`)
+	h.expect(h.st.Review("1"), `{"status":"Open","caseId":"00000000-0000-7000-8000-000000000001","score":5,"startedOn":"2026-11-05"}`)
+	h.createdAt("/reviews/1")
+	h.view(h.st.Review("1"), `{"status":"Open","caseId":"00000000-0000-7000-8000-000000000001","score":5,"startedOn":"2026-11-05"}`)
+	h.events()
+}
+
+// Вторую проверку той же заявки не начать
+func TestScenario_l66_start_review_twice(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	review := domain.SampleReview(domain.ReviewStatusOpen)
+	h.patch(review, `{"id":"1","caseId":"00000000-0000-7000-8000-000000000001"}`)
+	h.st.PutReview(review)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1, "Review": 1})
+	var in domain.StartReviewInput
+	h.patch(&in, `{"score":3}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/start-review", `{"score":3}`, func() error {
+		_, err := h.svc.StartReview(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("StartReview", allowed, err, false)
+	h.isErr(err, domain.ErrReviewExists)
+	h.journaled("StartReview", "ReviewExists", "", "Clerk")
+}
+
+// Завершить проверку
+func TestScenario_l66_finish_review(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	review := domain.SampleReview(domain.ReviewStatusOpen)
+	h.patch(review, `{"id":"1","caseId":"00000000-0000-7000-8000-000000000001"}`)
+	h.st.PutReview(review)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1, "Review": 1})
+	var in domain.FinishReviewInput
+	h.patch(&in, `{"note":"замечаний нет"}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedReview(h.ctx, domain.ActorClerk, review) })
+	err := h.call(domain.ActorClerk, "/reviews/"+review.ID+"/finish", `{"note":"замечаний нет"}`, func() error {
+		_, err := h.svc.FinishReview(h.ctx, domain.ActorClerk, review.ID, in)
+		return err
+	})
+	h.allowedAgrees("FinishReview", allowed, err, false)
+	h.ok(err)
+	h.journaled("FinishReview", "ok", "", "Clerk")
+	h.expect(h.st.Review("1"), `{"id":"1","status":"Done","note":"замечаний нет"}`)
+	h.view(h.st.Review("1"), `{"id":"1","status":"Done","note":"замечаний нет"}`)
+	h.events()
+}
+
+// Завершённые проверки
+func TestScenario_l66_reviews_done(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	case3 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case3, `{"id":"00000000-0000-7000-8000-000000000003"}`)
+	case3.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 3)
+	h.st.PutCase(case3)
+	review := domain.SampleReview(domain.ReviewStatusDone)
+	h.patch(review, `{"id":"1","caseId":"00000000-0000-7000-8000-000000000001","startedOn":"2026-11-03"}`)
+	h.st.PutReview(review)
+	review2 := domain.SampleReview(domain.ReviewStatusOpen)
+	h.patch(review2, `{"id":"2","caseId":"00000000-0000-7000-8000-000000000002","startedOn":"2026-11-01"}`)
+	h.st.PutReview(review2)
+	review3 := domain.SampleReview(domain.ReviewStatusDone)
+	h.patch(review3, `{"id":"3","caseId":"00000000-0000-7000-8000-000000000003","startedOn":"2026-11-02"}`)
+	h.st.PutReview(review3)
+	h.st.SeedNumber("Case.number", 3)
+	var in domain.ReviewsDoneInput
+	ids, err := h.query(domain.ActorClerk, "/reviews/views/reviews-done", func() ([]string, error) {
+		xs, err := h.svc.ReviewsDone(h.ctx, domain.ActorClerk, in)
+		return specrt.Map(xs, func(x *domain.Review) string { return x.ID }), err
+	})
+	h.ok(err)
+	h.ids(ids, "3", "1")
+}

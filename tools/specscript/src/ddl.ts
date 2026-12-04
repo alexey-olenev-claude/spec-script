@@ -76,13 +76,17 @@ const keyFn = (t: Table) => { const k = keyOf(t);
 // числовой ключ (storage.keys: bigint): значение — из последовательности таблицы
 const IDENTITY = (t: string) => `id bigint GENERATED ALWAYS AS IDENTITY${pkInline(t)}`;
 export function createTable(rel: Rel, t: Table): string {
+  if (t.hosted) return '';   // гость — колонками в таблице хозяина (ниже)
   const lines: string[] = [];
+  // гости этой таблицы (storage.tables.<А>.hostedIn): их колонки — в строке хозяина, все допускают NULL
+  const guests = t.role === 'root' ? rel.tables.filter(x => x.hosted?.host === t.aggregate) : [];
   if (t.role === 'root') {
     // суррогатный ключ: первичный — id bigint identity, колонка id домена — рядом (уникальная); иначе ключ — сама колонка id домена
     const k = keyOf(t);
     if (k.surrogate) lines.push(IDENTITY(t.name));
     for (const c of t.columns) lines.push(!k.surrogate && c.name === k.column && k.issued === 'db' ? IDENTITY(t.name) : colDDL(t.name, c, !k.surrogate && c.name === k.column));
     lines.push(`${VERSION} bigint NOT NULL DEFAULT 0`);
+    for (const g of guests) lines.push(...g.columns.filter(c => !c.hostKey).map(c => colDDL(t.name, { ...c, nullable: true })), `${g.hosted!.version} bigint NOT NULL DEFAULT 0`);
     if (AUDIT) lines.push(...AUDIT_COLS);
   } else if (t.role === 'part') {
     // часть агрегата: своя строка, на неё ссылается корень
@@ -111,7 +115,8 @@ export function createTable(rel: Rel, t: Table): string {
     if (AUDIT) lines.push(...AUDIT_COLS);
     lines.push(`${pkName(t.name) === `${t.name}_pkey` ? '' : `CONSTRAINT ${pkName(t.name)} `}PRIMARY KEY (${t.parentColumn}, pos)`);
   }
-  return `CREATE TABLE ${t.name} (\n${lines.map(l => '  ' + l).join(',\n')}\n);` + commentsSQL(t).map(c => '\n' + c).join('') + (t.role === 'root' && keyOf(t).surrogate && rel.serverLogic !== 'none' ? '\n' + keyFn(t) : '');
+  const guestComments = guests.flatMap(g => commentsSQL(g));
+  return `CREATE TABLE ${t.name} (\n${lines.map(l => '  ' + l).join(',\n')}\n);` + [...commentsSQL(t), ...(t.comment ? guestComments : [])].map(c => '\n' + c).join('') + (t.role === 'root' && keyOf(t).surrogate && rel.serverLogic !== 'none' ? '\n' + keyFn(t) : '');
 }
 
 // COMMENT ON TABLE / COLUMN (storage.comments): тексты — из @label и описаний модели, служебные колонки — стандартные
@@ -128,6 +133,8 @@ export function serviceComments(t: Table): [string, string][] {
     ...(AUDIT ? [['created_at', 'когда строка создана'], ['updated_at', 'когда строка изменена']] : [])] as [string, string][];
 }
 export function commentsSQL(t: Table): string[] {
+  // гость (hostedIn): своей таблицы нет — только комментарии его колонок в таблице хозяина
+  if (t.hosted) return t.columns.filter(c => c.comment && !c.hostKey).map(c => commentOnColumn(t.name, c.name, c.comment!));
   if (!t.comment) return [];
   return [commentOnTable(t.name, t.comment), ...t.columns.filter(c => c.comment).map(c => commentOnColumn(t.name, c.name, c.comment!)),
     ...serviceComments(t).map(([c, text]) => commentOnColumn(t.name, c, text))];
@@ -199,8 +206,10 @@ export function schemaSQL(rel: Rel): string {
   useRel(rel);
   let sql = '';
   const fks: string[] = [];
-  for (const t of rel.tables) {
-    sql += createTable(rel, t) + '\n';
+  // гости — после хозяев: их индексы и ограничения — на таблице хозяина
+  for (const t of [...rel.tables.filter(x => !x.hosted), ...rel.tables.filter(x => x.hosted)]) {
+    const ct = createTable(rel, t);
+    if (ct) sql += ct + '\n';
     for (const ix of t.indexes) sql += createIndex(t.name, ix) + '\n';
     if (t.role === 'root' && keyOf(t).surrogate) sql += createUnique(t.name, [keyOf(t).column]) + '\n';
     for (const u of t.unique ?? []) sql += createUnique(t.name, u.columns) + '\n';
@@ -209,8 +218,8 @@ export function schemaSQL(rel: Rel): string {
     sql += '\n';
   }
   sql += `-- внешние ключи — после всех таблиц; отложенные: агрегаты в транзакции сохраняются в любом порядке\n${fks.join('\n')}\n\n`;
-  const nd = rel.tables.filter(t => t.noDelete);
-  if (nd.length && rel.serverLogic !== 'none') sql += `-- @noDelete: записи не удаляются\n${NO_DELETE_FN}\n${nd.map(t => noDeleteOn(t.name)).join('\n')}\n\n`;
+  const nd = [...new Set(rel.tables.filter(t => t.noDelete).map(t => t.name))];   // гость @noDelete — таблица хозяина
+  if (nd.length && rel.serverLogic !== 'none') sql += `-- @noDelete: записи не удаляются\n${NO_DELETE_FN}\n${nd.map(noDeleteOn).join('\n')}\n\n`;
   if (rel.journal) sql += journalDDL(rel) + '\n\n';
   sql += extraSQL(rel);
   sql += OUTBOX + '\n' + (rel.notifications ? '\n' + notificationsDDL() + '\n' + (rel.notificationClass ? notificationClassDDL() + '\n' : '') : '');
@@ -221,9 +230,10 @@ export function schemaSQL(rel: Rel): string {
 // журнал — только читает и дополняет. TRUNCATE не выдаётся. С serverLogic: none это и есть защита (вместо триггеров).
 // Повторяемо: GRANT/REVOKE можно выполнять снова — миграция выдаёт права целиком.
 export function grantsSQL(rel: Rel): string {
-  const r = rel.appRole!, all = [...rel.tables.map(t => t.name), 'outbox', ...(rel.notifications ? [NOTES] : [])];
-  const del = all.filter(n => !rel.tables.find(t => t.name === n)?.noDelete);
-  const nd = rel.tables.filter(t => t.noDelete).map(t => t.name);
+  const r = rel.appRole!, all = [...new Set([...rel.tables.map(t => t.name), 'outbox', ...(rel.notifications ? [NOTES] : [])])];
+  // гость @noDelete (hostedIn) — строку хозяина тоже не удалить: удаление унесло бы гостя
+  const nd = [...new Set(rel.tables.filter(t => t.noDelete).map(t => t.name))];
+  const del = all.filter(n => !nd.includes(n));
   return `-- права рабочей учётной записи ${r}: удаление — кроме @noDelete${rel.journal ? ', журнал — только чтение и добавление' : ''}\n` +
     // схема — текущая (в которой идут миграции): рабочая, тестовая, impl/ — имя из профиля сюда не вшивается
     `DO $$ BEGIN EXECUTE format('GRANT USAGE ON SCHEMA %I TO ${r}', current_schema()); END $$;\n` +

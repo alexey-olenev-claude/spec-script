@@ -101,6 +101,31 @@ func boardView(x *domain.Board) BoardView {
 	}
 }
 
+// ReviewView — ответ GET /reviews/{id}: поля и вычисляемые значения.
+type ReviewView struct {
+	ID         string  `json:"id"`
+	Status     string  `json:"status"`
+	CaseID     string  `json:"caseId"`
+	Score      int64   `json:"score"`
+	StartedOn  string  `json:"startedOn"`
+	Note       *string `json:"note"`
+	ReviewerID *string `json:"reviewerId"`
+
+	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedReview); заполняет обработчик
+}
+
+func reviewView(x *domain.Review) ReviewView {
+	return ReviewView{
+		ID:         x.ID,
+		Status:     string(x.Status),
+		CaseID:     x.CaseID,
+		Score:      x.Score,
+		StartedOn:  x.StartedOn,
+		Note:       x.Note,
+		ReviewerID: x.ReviewerID,
+	}
+}
+
 // TaskView — ответ GET /tasks/{id}: поля и вычисляемые значения.
 type TaskView struct {
 	ID           string  `json:"id"`
@@ -111,6 +136,7 @@ type TaskView struct {
 	DueOn        string  `json:"dueOn"`
 	VersionNo    *int64  `json:"versionNo"`
 	ParentTaskID *string `json:"parentTaskId"`
+	ReviewID     *string `json:"reviewId"`
 
 	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedTask); заполняет обработчик
 }
@@ -125,6 +151,7 @@ func taskView(x *domain.Task) TaskView {
 		DueOn:        x.DueOn,
 		VersionNo:    x.VersionNo,
 		ParentTaskID: x.ParentTaskID,
+		ReviewID:     x.ReviewID,
 	}
 }
 
@@ -473,6 +500,34 @@ func (r AddExpertRequest) input() (in domain.AddExpertInput, err error) {
 	return in, nil
 }
 
+// FinishReviewRequest — тело POST /reviews/{id}/finish.
+type FinishReviewRequest struct {
+	Note *string `json:"note"`
+}
+
+func (r FinishReviewRequest) input() (in domain.FinishReviewInput, err error) {
+	note, err := specrt.Required("note", r.Note)
+	if err != nil {
+		return in, err
+	}
+	in.Note = note
+	return in, nil
+}
+
+// RescoreRequest — тело POST /reviews/{id}/rescore.
+type RescoreRequest struct {
+	Score *int64 `json:"score"`
+}
+
+func (r RescoreRequest) input() (in domain.RescoreInput, err error) {
+	score, err := specrt.Required("score", r.Score)
+	if err != nil {
+		return in, err
+	}
+	in.Score = score
+	return in, nil
+}
+
 // FinishRequest — тело POST /tasks/{id}/finish.
 type FinishRequest struct {
 }
@@ -590,6 +645,20 @@ type ForkRequest struct {
 }
 
 func (r ForkRequest) input() (in domain.ForkInput, err error) {
+	return in, nil
+}
+
+// StartReviewRequest — тело POST /cases/{id}/start-review.
+type StartReviewRequest struct {
+	Score *int64 `json:"score"`
+}
+
+func (r StartReviewRequest) input() (in domain.StartReviewInput, err error) {
+	score, err := specrt.Required("score", r.Score)
+	if err != nil {
+		return in, err
+	}
+	in.Score = score
 	return in, nil
 }
 
@@ -924,6 +993,11 @@ type BoardList struct {
 	Items []BoardView `json:"items"`
 }
 
+// ReviewList — ответ представления: агрегаты по порядку.
+type ReviewList struct {
+	Items []ReviewView `json:"items"`
+}
+
 // TaskList — ответ представления: агрегаты по порядку.
 type TaskList struct {
 	Items []TaskView `json:"items"`
@@ -965,6 +1039,8 @@ func View(x any) any {
 		return staffView(v)
 	case *domain.Board:
 		return boardView(v)
+	case *domain.Review:
+		return reviewView(v)
 	case *domain.Task:
 		return taskView(v)
 	case *domain.Case:
@@ -1002,6 +1078,11 @@ func viewBoardsOfExpertInput(q *specrt.QueryParams) (in domain.BoardsOfExpertInp
 		return in, &specrt.InputError{Field: "staffId", Detail: "обязательный параметр"}
 	}
 	in.StaffID = *staffID
+	return in, q.Done()
+}
+
+// viewReviewsDoneInput — параметры GET /reviews/views/reviews-done.
+func viewReviewsDoneInput(q *specrt.QueryParams) (in domain.ReviewsDoneInput, err error) {
 	return in, q.Done()
 }
 

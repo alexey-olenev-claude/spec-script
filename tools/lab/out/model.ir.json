@@ -462,6 +462,124 @@
         }
       }
     },
+    "Review": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "ReviewStatus",
+          "values": [
+            "Open",
+            "Done"
+          ]
+        },
+        "caseId": {
+          "type": "ref:Case"
+        },
+        "score": {
+          "type": "int",
+          "bits": 32
+        },
+        "startedOn": {
+          "type": "plainDate"
+        },
+        "note": {
+          "type": "string",
+          "optional": true
+        },
+        "reviewerId": {
+          "type": "ref:Staff",
+          "optional": true
+        }
+      },
+      "stateField": "status",
+      "initial": "Open",
+      "terminal": [
+        "Done"
+      ],
+      "relations": {
+        "kase": {
+          "aggregate": "Case",
+          "field": "caseId"
+        },
+        "reviewer": {
+          "aggregate": "Staff",
+          "field": "reviewerId",
+          "optional": true
+        }
+      },
+      "unique": [
+        {
+          "field": "caseId",
+          "error": "ReviewExists"
+        }
+      ],
+      "examples": {
+        "base": {
+          "id": "1",
+          "caseId": "00000000-0000-7000-8000-000000000001",
+          "score": 0,
+          "startedOn": "2026-11-01"
+        },
+        "Done": {
+          "note": "ок"
+        }
+      },
+      "invariants": [],
+      "commands": {
+        "FinishReview": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "to": "Done",
+          "set": {
+            "note": "input.note"
+          },
+          "params": {
+            "note": {
+              "type": "string"
+            }
+          }
+        },
+        "Rescore": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "keepStatus": true,
+          "set": {
+            "score": "input.score"
+          },
+          "params": {
+            "score": {
+              "type": "int",
+              "bits": 32
+            }
+          }
+        }
+      },
+      "views": {
+        "ReviewsDone": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "filter": "self.status == 'Done'",
+          "order": [
+            {
+              "field": "startedOn"
+            }
+          ]
+        }
+      }
+    },
     "Task": {
       "fields": {
         "id": {
@@ -497,6 +615,10 @@
         "parentTaskId": {
           "type": "ref:Task",
           "optional": true
+        },
+        "reviewId": {
+          "type": "ref:Review",
+          "optional": true
         }
       },
       "stateField": "status",
@@ -518,6 +640,11 @@
         "parentTask": {
           "aggregate": "Task",
           "field": "parentTaskId",
+          "optional": true
+        },
+        "review": {
+          "aggregate": "Review",
+          "field": "reviewId",
           "optional": true
         }
       },
@@ -1067,6 +1194,30 @@
               }
             }
           ]
+        },
+        "StartReview": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "keepStatus": true,
+          "params": {
+            "score": {
+              "type": "int",
+              "bits": 32
+            }
+          },
+          "creates": {
+            "aggregate": "Review",
+            "status": "Open",
+            "link": "caseId",
+            "set": {
+              "score": "input.score",
+              "startedOn": "date(now)"
+            }
+          }
         },
         "RequestExtension": {
           "actors": [
@@ -2178,6 +2329,10 @@
     "BoardStatus": [
       "Open"
     ],
+    "ReviewStatus": [
+      "Open",
+      "Done"
+    ],
     "TaskStatus": [
       "New",
       "Done",
@@ -2247,6 +2402,7 @@
   },
   "errors": [
     "CaseNotOpen",
+    "ReviewExists",
     "DuplicateCase",
     "KindLevelDown",
     "TooEarlyToArchive",
@@ -2310,6 +2466,7 @@
     "CaseType": "Типы заявок — ведёт сотрудник.",
     "Staff": "Сотрудник: в домене — табельный номер, в базе — суррогатный ключ.",
     "Board": "Совет: ключ — UUID первичным ключом.",
+    "Review": "L-66: проверка заявки — одна на заявку; хранится колонками в строке заявки (storage.tables.Review.hostedIn).",
     "Case": "Заявка: её id получают другие системы.",
     "CaseKind": "Виды заявок — системный справочник.",
     "InChannel": "Канал поступления.",
@@ -2347,6 +2504,9 @@
     "CaseType.validTo": "действует по",
     "CaseTypeStatus.Active": "действует",
     "CaseTypeStatus.Inactive": "не действует",
+    "Review.score": "оценка",
+    "Review.startedOn": "начата",
+    "Review.note": "вывод",
     "Task.dueOn": "срок",
     "Task.versionNo": "версия",
     "Case": "Заявка",

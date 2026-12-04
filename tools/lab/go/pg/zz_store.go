@@ -72,6 +72,8 @@ func (i IDs) New(aggregate, source string) string {
 	switch aggregate {
 	case "Unit":
 		return i.next("unit")
+	case "Review":
+		return i.nextSeq("kno_case_review_id_seq")
 	case "Task":
 		return i.next("task")
 	case "Link":
@@ -85,6 +87,13 @@ func (i IDs) New(aggregate, source string) string {
 func (i IDs) next(table string) string {
 	var id int64
 	specrt.Must(0, i.db.QueryRow(context.Background(), "SELECT nextval(pg_get_serial_sequence($1, 'id'))", table).Scan(&id))
+	return strconv.FormatInt(id, 10)
+}
+
+// nextSeq — id гостя (hostedIn): своя последовательность, таблица — хозяина.
+func (i IDs) nextSeq(seq string) string {
+	var id int64
+	specrt.Must(0, i.db.QueryRow(context.Background(), "SELECT nextval($1)", seq).Scan(&id))
 	return strconv.FormatInt(id, 10)
 }
 
@@ -458,6 +467,98 @@ func insertBoardLists(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
+func (t *txStore) Reviews() domain.ReviewRepo { return reviewRepo{t} }
+
+type reviewRepo struct{ t *txStore }
+
+// Peek — без блокировки: чтение (API, представления, связанные агрегаты для правил).
+func (r reviewRepo) Peek(ctx context.Context, id string) (*domain.Review, error) {
+	return r.load(ctx, id, false)
+}
+
+func (r reviewRepo) Get(ctx context.Context, id string) (*domain.Review, error) {
+	return r.load(ctx, id, true)
+}
+
+func (r reviewRepo) load(ctx context.Context, id string, lock bool) (*domain.Review, error) {
+	var x ReviewRow
+	query := "SELECT review_id::text, review_status, (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = kno_case.id), review_score, review_started_on, review_note, (SELECT k.employee_id FROM staff k WHERE k.id = kno_case.review_reviewer_id), review_version FROM kno_case WHERE review_id = $1::bigint"
+	if lock {
+		query += " FOR UPDATE"
+	}
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ReviewID, &x.ReviewStatus, &x.ID, &x.ReviewScore, &x.ReviewStartedOn, &x.ReviewNote, &x.ReviewReviewerID, &x.ReviewVersion)
+	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
+		return nil, specrt.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return reviewFromRows(x), nil
+}
+
+// ReviewsDone: в SQL — review_status = 'Done'; остальное условие — в Service.
+func (r reviewRepo) ReviewsDone(ctx context.Context, in domain.ReviewsDoneInput) ([]*domain.Review, error) {
+	return r.list(ctx, "SELECT review_id::text FROM kno_case WHERE review_id IS NOT NULL AND review_status = 'Done' ORDER BY review_id")
+}
+
+func (r reviewRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Review, error) {
+	rows, err := r.t.tx.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*domain.Review, 0, len(ids))
+	for _, id := range ids {
+		x, err := r.load(ctx, id, false)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, nil
+}
+
+// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
+func (r reviewRepo) Save(ctx context.Context, x *domain.Review) error {
+	row := reviewToRows(x)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE kno_case SET review_status = $2, review_score = $3, review_started_on = $4, review_note = $5, review_reviewer_id = COALESCE((SELECT k.id FROM staff k WHERE k.employee_id = $6), (SELECT ('нет записи staff ' || $6::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM staff k WHERE k.employee_id = $6) z WHERE z.n = 0)), review_version = review_version + 1, updated_at = now() WHERE review_id = $1::bigint AND review_version = $7", x.ID, row.ReviewStatus, row.ReviewScore, row.ReviewStartedOn, row.ReviewNote, row.ReviewReviewerID, x.Version)
+	if err != nil {
+		return pgErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return specrt.ErrConflict
+	}
+	x.Version++
+	return insertReviewLists(ctx, r.t.tx)
+}
+
+func (r reviewRepo) Create(ctx context.Context, x *domain.Review) error {
+	row := reviewToRows(x)
+	// гость Review: колонки в строке хозяина kno_case — строка есть, гостя в ней ещё нет
+	tag, err := r.t.tx.Exec(ctx, "UPDATE kno_case SET review_id = $2::bigint, review_status = $3, review_score = $4, review_started_on = $5, review_note = $6, review_reviewer_id = COALESCE((SELECT k.id FROM staff k WHERE k.employee_id = $7), (SELECT ('нет записи staff ' || $7::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM staff k WHERE k.employee_id = $7) z WHERE z.n = 0)), review_version = 0, updated_at = now() WHERE id = COALESCE((SELECT k.id FROM kno_case k WHERE k.external_uuid = $1::uuid), (SELECT ('нет записи kno_case ' || $1::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM kno_case k WHERE k.external_uuid = $1::uuid) z WHERE z.n = 0)) AND review_status IS NULL", row.ID, row.ReviewID, row.ReviewStatus, row.ReviewScore, row.ReviewStartedOn, row.ReviewNote, row.ReviewReviewerID)
+	if err != nil {
+		return pgErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		var host bool
+		if err := r.t.tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM kno_case WHERE id = (SELECT k.id FROM kno_case k WHERE k.external_uuid = (CASE WHEN $1::text ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN $1::text::uuid END)))", row.ID).Scan(&host); err != nil {
+			return err
+		}
+		if !host {
+			return specrt.ErrNotFound
+		}
+		return domain.ErrReviewExists
+	}
+	return insertReviewLists(ctx, r.t.tx)
+}
+
+func insertReviewLists(ctx context.Context, tx pgx.Tx) error {
+	return nil
+}
+
 func (t *txStore) Tasks() domain.TaskRepo { return taskRepo{t} }
 
 type taskRepo struct{ t *txStore }
@@ -473,11 +574,11 @@ func (r taskRepo) Get(ctx context.Context, id string) (*domain.Task, error) {
 
 func (r taskRepo) load(ctx context.Context, id string, lock bool) (*domain.Task, error) {
 	var x TaskRow
-	query := "SELECT id::text, status, (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = task.case_id), case_type_code, due_on, parent_task_id::text, attrs, row_version FROM task WHERE id = $1::bigint"
+	query := "SELECT id::text, status, (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = task.case_id), case_type_code, due_on, parent_task_id::text, review_id::text, attrs, row_version FROM task WHERE id = $1::bigint"
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.CaseID, &x.CaseTypeCode, &x.DueOn, &x.ParentTaskID, &x.Attrs, &x.RowVersion)
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.CaseID, &x.CaseTypeCode, &x.DueOn, &x.ParentTaskID, &x.ReviewID, &x.Attrs, &x.RowVersion)
 	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
 		return nil, specrt.ErrNotFound
 	}
@@ -532,7 +633,7 @@ func (r taskRepo) list(ctx context.Context, query string, args ...any) ([]*domai
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r taskRepo) Save(ctx context.Context, x *domain.Task) error {
 	row := taskToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE task SET status = $2, case_id = COALESCE((SELECT k.id FROM kno_case k WHERE k.external_uuid = $3::uuid), (SELECT ('нет записи kno_case ' || $3::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM kno_case k WHERE k.external_uuid = $3::uuid) z WHERE z.n = 0)), case_type_code = $4, due_on = $5, parent_task_id = $6::bigint, attrs = $7, row_version = row_version + 1, updated_at = now() WHERE id = $1::bigint AND row_version = $8", x.ID, row.Status, row.CaseID, row.CaseTypeCode, row.DueOn, row.ParentTaskID, row.Attrs, x.Version)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE task SET status = $2, case_id = COALESCE((SELECT k.id FROM kno_case k WHERE k.external_uuid = $3::uuid), (SELECT ('нет записи kno_case ' || $3::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM kno_case k WHERE k.external_uuid = $3::uuid) z WHERE z.n = 0)), case_type_code = $4, due_on = $5, parent_task_id = $6::bigint, review_id = $7::bigint, attrs = $8, row_version = row_version + 1, updated_at = now() WHERE id = $1::bigint AND row_version = $9", x.ID, row.Status, row.CaseID, row.CaseTypeCode, row.DueOn, row.ParentTaskID, row.ReviewID, row.Attrs, x.Version)
 	if err != nil {
 		return pgErr(err)
 	}
@@ -545,7 +646,7 @@ func (r taskRepo) Save(ctx context.Context, x *domain.Task) error {
 
 func (r taskRepo) Create(ctx context.Context, x *domain.Task) error {
 	row := taskToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO task (id, status, case_id, case_type_code, due_on, parent_task_id, attrs, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, COALESCE((SELECT k.id FROM kno_case k WHERE k.external_uuid = $3::uuid), (SELECT ('нет записи kno_case ' || $3::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM kno_case k WHERE k.external_uuid = $3::uuid) z WHERE z.n = 0)), $4, $5, $6::bigint, $7, $8)", row.ID, row.Status, row.CaseID, row.CaseTypeCode, row.DueOn, row.ParentTaskID, row.Attrs, row.RowVersion); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO task (id, status, case_id, case_type_code, due_on, parent_task_id, review_id, attrs, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, COALESCE((SELECT k.id FROM kno_case k WHERE k.external_uuid = $3::uuid), (SELECT ('нет записи kno_case ' || $3::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM kno_case k WHERE k.external_uuid = $3::uuid) z WHERE z.n = 0)), $4, $5, $6::bigint, $7::bigint, $8, $9)", row.ID, row.Status, row.CaseID, row.CaseTypeCode, row.DueOn, row.ParentTaskID, row.ReviewID, row.Attrs, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
 	return insertTaskLists(ctx, r.t.tx)
@@ -1094,6 +1195,8 @@ func pgErr(err error) error {
 	case "uidx_staff_employee_id":
 		return specrt.ErrAlreadyExists
 	case "board_pkey":
+		return specrt.ErrAlreadyExists
+	case "uidx_kno_case_review_id":
 		return specrt.ErrAlreadyExists
 	case "task_pkey":
 		return specrt.ErrAlreadyExists

@@ -52,7 +52,7 @@ func ForTest(t testing.TB, url string) *Fixtures {
 		}
 		pools[url] = db
 	}
-	if _, err := db.Exec(ctx, "BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM dict_case_type; DELETE FROM unit; DELETE FROM staff; DELETE FROM board; DELETE FROM board_member; DELETE FROM board_role; DELETE FROM task; DELETE FROM kno_case; DELETE FROM case_unit_ids; DELETE FROM work_calendar; DELETE FROM link; DELETE FROM region; DELETE FROM period; DELETE FROM dict_case_kind; DELETE FROM dict_channel; DELETE FROM outbox; DELETE FROM notification; DELETE FROM journal; SELECT setval(s.oid, 1, false) FROM pg_class s JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i') JOIN pg_class t ON t.oid = d.refobjid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE s.relkind = 'S' AND n.nspname = current_schema() AND t.relname IN ('dict_case_type', 'unit', 'staff', 'board', 'board_member', 'board_role', 'task', 'kno_case', 'case_unit_ids', 'work_calendar', 'link', 'region', 'period', 'dict_case_kind', 'dict_channel', 'outbox', 'notification', 'journal'); INSERT INTO dict_case_kind (code, title, sort_order, is_active, is_external, level) VALUES\n  ('Complaint', 'Жалоба', 1, TRUE, TRUE, 2),\n  ('Request', 'Запрос', 2, TRUE, FALSE, 1)\nON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external; INSERT INTO dict_channel (code, title, sort_order, is_active) VALUES\n  ('Mail', 'Почта', 1, TRUE),\n  ('Portal', 'Портал', 2, TRUE),\n  ('Sms', 'СМС', 3, TRUE)\nON CONFLICT (code) DO NOTHING; COMMIT"); err != nil {
+	if _, err := db.Exec(ctx, "BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM dict_case_type; DELETE FROM unit; DELETE FROM staff; DELETE FROM board; DELETE FROM board_member; DELETE FROM board_role; DELETE FROM kno_case; DELETE FROM task; DELETE FROM case_unit_ids; DELETE FROM work_calendar; DELETE FROM link; DELETE FROM region; DELETE FROM period; DELETE FROM dict_case_kind; DELETE FROM dict_channel; DELETE FROM outbox; DELETE FROM notification; DELETE FROM journal; SELECT setval(s.oid, 1, false) FROM pg_class s JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i') JOIN pg_class t ON t.oid = d.refobjid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE s.relkind = 'S' AND n.nspname = current_schema() AND t.relname IN ('dict_case_type', 'unit', 'staff', 'board', 'board_member', 'board_role', 'kno_case', 'task', 'case_unit_ids', 'work_calendar', 'link', 'region', 'period', 'dict_case_kind', 'dict_channel', 'outbox', 'notification', 'journal'); INSERT INTO dict_case_kind (code, title, sort_order, is_active, is_external, level) VALUES\n  ('Complaint', 'Жалоба', 1, TRUE, TRUE, 2),\n  ('Request', 'Запрос', 2, TRUE, FALSE, 1)\nON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external; INSERT INTO dict_channel (code, title, sort_order, is_active) VALUES\n  ('Mail', 'Почта', 1, TRUE),\n  ('Portal', 'Портал', 2, TRUE),\n  ('Sms', 'СМС', 3, TRUE)\nON CONFLICT (code) DO NOTHING; COMMIT"); err != nil {
 		t.Fatal(err)
 	}
 	return &Fixtures{Store: New(db), t: t, stubs: map[string]bool{}}
@@ -132,7 +132,42 @@ func (f *Fixtures) CaseType(id string) *domain.CaseType {
 
 func (f *Fixtures) PutUnit(x *domain.Unit) {
 	f.t.Helper()
+	if f.stubs["Unit|"+x.ID] { // была заготовкой: строка остаётся, значения — настоящие
+		delete(f.stubs, "Unit|"+x.ID)
+		f.put(func(ctx context.Context, st domain.Store) error {
+			tx, v := st.(*txStore).tx, x.Version
+			if err := tx.QueryRow(ctx, "SELECT row_version FROM unit WHERE id = $1::bigint", x.ID).Scan(&x.Version); err != nil {
+				return err
+			}
+			if err := st.Units().Save(ctx, x); err != nil {
+				return err
+			}
+			x.Version = v
+			_, err := tx.Exec(ctx, "UPDATE unit SET row_version = $2 WHERE id = $1::bigint", x.ID, v)
+			return err
+		})
+		return
+	}
 	f.put(func(ctx context.Context, st domain.Store) error { return st.Units().Create(ctx, x) })
+}
+
+// stubUnit: заготовка записи Unit с этим id — по образцу начального статуса.
+func (f *Fixtures) stubUnit(id string) {
+	if id == "" || f.stubs["Unit|"+id] || f.Unit(id) != nil {
+		return
+	}
+	x := domain.SampleUnit(domain.UnitStatusActive)
+	x.ID = id
+	f.stubs["Unit|"+id] = true // до вставки: ссылки образцов друг на друга не зациклят
+	f.put(func(ctx context.Context, st domain.Store) error { return st.Units().Create(ctx, x) })
+}
+
+// EnsureUnit: заготовки Unit для id, которые сценарий упоминает (участник, параметры команды, образцы) — команда может записать ссылку.
+func (f *Fixtures) EnsureUnit(ids ...string) {
+	f.t.Helper()
+	for _, id := range ids {
+		f.stubUnit(id)
+	}
 }
 
 // Unit читает агрегат; nil, если его нет.
@@ -242,6 +277,37 @@ func (f *Fixtures) Board(id string) *domain.Board {
 	return x
 }
 
+func (f *Fixtures) PutReview(x *domain.Review) {
+	f.t.Helper()
+	f.refsReview(x)
+	f.put(func(ctx context.Context, st domain.Store) error { return st.Reviews().Create(ctx, x) })
+}
+
+// refsReview: заготовки для ссылок на агрегаты с @externalId и на значения справочников, которых ещё нет.
+func (f *Fixtures) refsReview(x *domain.Review) {
+	f.stubCase(x.CaseID)
+	if x.ReviewerID != nil {
+		f.stubStaff(*x.ReviewerID)
+	}
+}
+
+// Review читает агрегат; nil, если его нет.
+func (f *Fixtures) Review(id string) *domain.Review {
+	f.t.Helper()
+	var x *domain.Review
+	err := f.Do(context.Background(), func(st domain.Store) (err error) {
+		x, err = st.Reviews().Get(context.Background(), id)
+		return err
+	})
+	if errors.Is(err, specrt.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return x
+}
+
 func (f *Fixtures) PutTask(x *domain.Task) {
 	f.t.Helper()
 	f.refsTask(x)
@@ -297,6 +363,12 @@ func (f *Fixtures) PutCase(x *domain.Case) {
 
 // refsCase: заготовки для ссылок на агрегаты с @externalId и на значения справочников, которых ещё нет.
 func (f *Fixtures) refsCase(x *domain.Case) {
+	if x.UnitID != nil {
+		f.stubUnit(*x.UnitID)
+	}
+	for _, id := range x.UnitIds {
+		f.stubUnit(id)
+	}
 	if x.PreviousID != nil {
 		f.stubCase(*x.PreviousID)
 	}

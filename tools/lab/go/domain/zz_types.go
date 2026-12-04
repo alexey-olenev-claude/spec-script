@@ -47,6 +47,13 @@ const (
 	BoardStatusOpen BoardStatus = "Open"
 )
 
+type ReviewStatus string
+
+const (
+	ReviewStatusOpen ReviewStatus = "Open"
+	ReviewStatusDone ReviewStatus = "Done"
+)
+
 type TaskStatus string
 
 const (
@@ -153,6 +160,18 @@ type Board struct {
 	Version   int64       `json:"version"`
 }
 
+// Review — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
+type Review struct {
+	ID         string       `json:"id"`
+	Status     ReviewStatus `json:"status"`
+	CaseID     string       `json:"caseId"`
+	Score      int64        `json:"score"`
+	StartedOn  string       `json:"startedOn"`
+	Note       *string      `json:"note,omitempty"`
+	ReviewerID *string      `json:"reviewerId,omitempty"`
+	Version    int64        `json:"version"`
+}
+
 // Task — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type Task struct {
 	ID           string     `json:"id"`
@@ -163,6 +182,7 @@ type Task struct {
 	DueOn        string     `json:"dueOn"`
 	VersionNo    *int64     `json:"versionNo,omitempty"`
 	ParentTaskID *string    `json:"parentTaskId,omitempty"`
+	ReviewID     *string    `json:"reviewId,omitempty"`
 	Version      int64      `json:"version"`
 }
 

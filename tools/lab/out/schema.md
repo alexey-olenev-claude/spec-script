@@ -14,18 +14,19 @@
 - [4. board](#t-board) — Board — `Board`
 - [5. board_member](#t-board_member) — Board: члены — списки «expertIds», «headIds»
 - [6. board_role](#t-board_role) — Board: роли членов
-- [7. task](#t-task) — Task — `Task`
-- [8. kno_case](#t-kno_case) — Заявка — `Case`
-- [9. case_unit_ids](#t-case_unit_ids) — Заявка: список «unitIds» — `Case.unitIds`
-- [10. work_calendar](#t-work_calendar) — WorkCalendar — `WorkCalendar`
-- [11. link](#t-link) — Link — `Link`
-- [12. region](#t-region) — Region — `Region`
-- [13. period](#t-period) — Period — `Period`
-- [14. dict_case_kind](#t-dict_case_kind) — DictCaseKind — `DictCaseKind`
-- [15. dict_channel](#t-dict_channel) — Канал — `DictChannel`
-- [16. outbox](#t-outbox) — служебная: события до отправки
+- [7. kno_case](#t-kno_case) — Review — `Review`
+- [8. task](#t-task) — Task — `Task`
+- [9. kno_case](#t-kno_case) — Заявка — `Case`
+- [10. case_unit_ids](#t-case_unit_ids) — Заявка: список «unitIds» — `Case.unitIds`
+- [11. work_calendar](#t-work_calendar) — WorkCalendar — `WorkCalendar`
+- [12. link](#t-link) — Link — `Link`
+- [13. region](#t-region) — Region — `Region`
+- [14. period](#t-period) — Period — `Period`
+- [15. dict_case_kind](#t-dict_case_kind) — DictCaseKind — `DictCaseKind`
+- [16. dict_channel](#t-dict_channel) — Канал — `DictChannel`
+- [17. outbox](#t-outbox) — служебная: события до отправки
 - [journal](#t-journal) — служебная: журнал действий
-- [17. notifications](#t-notifications) — служебная: уведомления участникам
+- [18. notifications](#t-notifications) — служебная: уведомления участникам
 
 **Связи:**
 
@@ -34,9 +35,11 @@ erDiagram
   board ||--o{ board_member : "члены"
   staff ||--o{ board_member : "staff_id"
   board_member ||--o{ board_role : "роли"
+  staff |o--o{ kno_case : "review_reviewer_id"
   kno_case ||--o{ task : "case_id"
   dict_case_type |o--o{ task : "case_type_code"
   task |o--o{ task : "parent_task_id"
+  kno_case |o--o{ task : "review_id"
   unit |o--o{ kno_case : "unit_id"
   kno_case |o--o{ kno_case : "previous_id"
   board |o--o{ kno_case : "board_id"
@@ -84,6 +87,15 @@ erDiagram
     bigint board_member_id FK
     text role_code
   }
+  kno_case {
+    bigint review_id
+    text review_status
+    bigint id PK
+    integer review_score
+    date review_started_on
+    text review_note
+    bigint review_reviewer_id FK
+  }
   task {
     bigint id PK
     text status
@@ -91,6 +103,7 @@ erDiagram
     text case_type_code FK
     timestamptz due_on
     bigint parent_task_id FK
+    bigint review_id FK
     jsonb attrs
   }
   kno_case {
@@ -252,9 +265,35 @@ erDiagram
 | `board_member_id` | bigint | нет | — | ссылка → [board_member](#t-board_member), удаление каскадом |
 | `role_code` | text | нет | какой список |  |
 
+<a id="t-kno_case"></a>
+
+## 7. `kno_case` — Review — `Review`
+
+Строка — один агрегат «Review» ([в модели](model.md#review)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `review_id` | bigint | нет | id `id` | **уникально** (иначе ) |
+| `review_status` | text | нет | status `status` | одно из: «Open» `Open`, «Done» `Done` — `kno_case_review_status_check` |
+| `id` | bigint | нет | caseId `caseId` | **первичный ключ** |
+| `review_score` | integer | нет | оценка `score` |  |
+| `review_started_on` | date | нет | начата `startedOn` |  |
+| `review_note` | text | да | вывод `note` |  |
+| `review_reviewer_id` | bigint | да | reviewerId `reviewerId` | ссылка → [staff](#t-staff) — `kno_case_review_reviewer_id_fkey` |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+**Индексы и ограничения:**
+- `idx_kno_case_review_reviewer_id` — поиск по `review_reviewer_id`
+- `uidx_kno_case_review_id` — **уникально** `review_id`; нарушение — ошибка «»
+- `kno_case_review_score_present` — проверка: `CHECK (review_status IS NULL OR review_score IS NOT NULL)`
+- `kno_case_review_started_on_present` — проверка: `CHECK (review_status IS NULL OR review_started_on IS NOT NULL)`
+- `kno_case_review_id_seq` — поиск: `CREATE SEQUENCE IF NOT EXISTS kno_case_review_id_seq OWNED BY kno_case.review_id`
+
+[↑ к содержанию](#содержание)
+
 <a id="t-task"></a>
 
-## 7. `task` — Task — `Task`
+## 8. `task` — Task — `Task`
 
 Строка — один агрегат «Task» ([в модели](model.md#task)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -266,6 +305,7 @@ erDiagram
 | `case_type_code` | text | да | caseTypeCode `caseTypeCode` | ссылка → [dict_case_type](#t-dict_case_type) — `task_case_type_code_fkey` |
 | `due_on` | timestamptz | нет | срок `dueOn` |  |
 | `parent_task_id` | bigint | да | parentTaskId `parentTaskId` | ссылка → [task](#t-task) — `task_parent_task_id_fkey` |
+| `review_id` | bigint | да | reviewId `reviewId` | ссылка → [kno_case](#t-kno_case) — `task_review_id_fkey` |
 | `attrs` | jsonb | нет | undefined `` |  |
 | `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
 
@@ -273,12 +313,13 @@ erDiagram
 - `idx_task_case_id` — поиск по `case_id`
 - `idx_task_case_type_code` — поиск по `case_type_code`
 - `idx_task_parent_task_id` — поиск по `parent_task_id`
+- `idx_task_review_id` — поиск по `review_id`
 
 [↑ к содержанию](#содержание)
 
 <a id="t-kno_case"></a>
 
-## 8. `kno_case` — Заявка — `Case`
+## 9. `kno_case` — Заявка — `Case`
 
 Строка — один агрегат «Заявка» ([в модели](model.md#case)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -318,7 +359,7 @@ erDiagram
 
 <a id="t-case_unit_ids"></a>
 
-## 9. `case_unit_ids` — Заявка: список «unitIds» — `Case.unitIds`
+## 10. `case_unit_ids` — Заявка: список «unitIds» — `Case.unitIds`
 
 Строка — элемент списка, по порядку `pos`; удаляется вместе с агрегатом ([kno_case](#t-kno_case)).
 
@@ -335,7 +376,7 @@ erDiagram
 
 <a id="t-work_calendar"></a>
 
-## 10. `work_calendar` — WorkCalendar — `WorkCalendar`
+## 11. `work_calendar` — WorkCalendar — `WorkCalendar`
 
 Строка — один агрегат «WorkCalendar» ([в модели](model.md#workcalendar)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -352,7 +393,7 @@ erDiagram
 
 <a id="t-link"></a>
 
-## 11. `link` — Link — `Link`
+## 12. `link` — Link — `Link`
 
 Строка — один агрегат «Link» ([в модели](model.md#link)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -374,7 +415,7 @@ erDiagram
 
 <a id="t-region"></a>
 
-## 12. `region` — Region — `Region`
+## 13. `region` — Region — `Region`
 
 Строка — один агрегат «Region» ([в модели](model.md#region)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -389,7 +430,7 @@ erDiagram
 
 <a id="t-period"></a>
 
-## 13. `period` — Period — `Period`
+## 14. `period` — Period — `Period`
 
 Строка — один агрегат «Period» ([в модели](model.md#period)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -410,7 +451,7 @@ erDiagram
 
 <a id="t-dict_case_kind"></a>
 
-## 14. `dict_case_kind` — DictCaseKind — `DictCaseKind`
+## 15. `dict_case_kind` — DictCaseKind — `DictCaseKind`
 
 Строка — один агрегат «DictCaseKind» ([в модели](model.md#dictcasekind)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -439,7 +480,7 @@ ON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external`
 
 <a id="t-dict_channel"></a>
 
-## 15. `dict_channel` — Канал — `DictChannel`
+## 16. `dict_channel` — Канал — `DictChannel`
 
 Строка — один агрегат «Канал» ([в модели](model.md#dictchannel)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -467,7 +508,7 @@ ON CONFLICT (code) DO NOTHING`
 
 <a id="t-outbox"></a>
 
-## 16. `outbox` — служебная
+## 17. `outbox` — служебная
 
 События команд записываются в той же транзакции, что и агрегат, и потом отправляются (outbox). Колонки: `id` bigserial, `name` — имя события, `aggregate`, `aggregate_id`, `data` jsonb, `created_at`. Ещё одна служебная — `schema_migrations` (применённые миграции). Таблицы `impl/` — в миграциях с `-- impl:`, модель их не описывает.
 
@@ -483,7 +524,7 @@ ON CONFLICT (code) DO NOTHING`
 
 <a id="t-notifications"></a>
 
-## 17. `notifications` — служебная
+## 18. `notifications` — служебная
 
 Уведомления участникам ([правила](model.md#уведомления)) записываются в той же транзакции, что и изменения команды. Колонки: `id` bigserial — постоянный номер, `seq` — курсор (растёт при записи и при снятии), `recipient` — id участника, `event` — имя события, `text`, `link`, `key` — ключ для снятия, `withdrawn` — снято, `created_at`. Индексы: (`recipient`, `seq`) — «мои после курсора», (`key`) — снятие.
 

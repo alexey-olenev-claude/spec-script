@@ -37,6 +37,9 @@ writeFileSync('out/model.rel.json', JSON.stringify({ _comment: 'Сгенерир
 const q = (s: string) => JSON.stringify(s);
 const goName = (col: string) => col.split('_').map(p => (p === 'id' ? 'ID' : p[0].toUpperCase() + p.slice(1))).join('');
 const VG = goName(V);   // поле версии строки в Go: Version, RowVersion (storage.versionColumn) — колонка модели version ему не мешает
+// версия строки таблицы: у гостя (hostedIn) — своя колонка в строке хозяина, правки хозяина и гостя не конфликтуют
+const verCol = (t: Table) => (t.hosted ? t.hosted.version : V);
+const verGo = (t: Table) => (t.hosted ? goName(t.hosted.version) : VG);
 const plural = goPlural;
 const roots = rel.tables.filter(t => t.role === 'root');
 const listsOf = (agg: string) => rel.tables.filter(t => t.role === 'list' && t.aggregate === agg);
@@ -101,7 +104,7 @@ for (const t of rel.tables.filter(x => x.role === 'root' || x.role === 'list')) 
   const fields = [
     ...(t.role === 'list' ? [`\t${goName(t.parentColumn!)} string`, `\tPos int32`] : []),
     ...rowCols(t).map(c => `\t${goName(c.name)} ${rowGo(c)}`),
-    ...(t.role === 'root' ? [`\t${VG} int64`, ...partRefs(t).map(c => `\t${goName(c.name)} int64 // строка части ${c.partRef}`)] : []),
+    ...(t.role === 'root' ? [`\t${verGo(t)} int64`, ...partRefs(t).map(c => `\t${goName(c.name)} int64 // строка части ${c.partRef}`)] : []),
   ];
   rows += `// ${rowType(t)} — строка таблицы ${t.name}.\ntype ${rowType(t)} struct {\n${fields.join('\n')}\n}\n\n`;
 }
@@ -110,7 +113,7 @@ for (const t of roots) {
   // домен -> строки
   rows += `func ${lowerFirst(A)}ToRows(x *domain.${A}) (r ${A}Row${lists.map(l => `, ${goLocal(lowerFirst(pascal(l.field!)))} []${rowType(l)}`).join('')}) {\n`;
   const store = (c: Column) => !!t.jsonKeys && c.name === t.jsonKeys.column;   // колонка набора с полями модели ключами
-  rows += `\tr = ${A}Row{${rowCols(t).map(c => `${goName(c.name)}: ${store(c) ? `${lowerFirst(A)}Keys(x)` : toRow(c, 'x')}`).join(', ')}, ${VG}: x.Version}\n`;
+  rows += `\tr = ${A}Row{${rowCols(t).map(c => `${goName(c.name)}: ${store(c) ? `${lowerFirst(A)}Keys(x)` : toRow(c, 'x')}`).join(', ')}, ${verGo(t)}: x.Version}\n`;
   for (const l of lists) {
     const v = goLocal(lowerFirst(pascal(l.field!)));
     rows += `\tfor i, e := range x.${pascal(l.field!)} {\n\t\t${v} = append(${v}, ${rowType(l)}{${goName(l.parentColumn!)}: x.ID, Pos: int32(i), ` +
@@ -129,7 +132,7 @@ for (const t of roots) {
     }
     rows += c.json ? `\tfromJSON(r.${goName(c.name)}, &${access('x', c)})\n` : `\t${access('x', c)} = ${fromRow(c, 'r')}\n`;
   }
-  rows += `\tx.Version = r.${VG}\n`;
+  rows += `\tx.Version = r.${verGo(t)}\n`;
   for (const l of lists) {
     const v = goLocal(lowerFirst(pascal(l.field!))), F = pascal(l.field!);
     const elem = l.elem!.model ? `domain.${l.elem!.model}{${l.columns.map(c => `${c.path.map(pascal).join('.')}: ${fromRow(c, 'e')}`).join(', ')}}` : fromRow(l.columns[0], 'e');
@@ -145,6 +148,21 @@ for (const t of roots) {
       t.jsonKeys.keys.map(k => `\tspecrt.ExtraSet(m, ${q(k.name)}, ${access('x', k)})\n`).join('') +
       `\treturn toJSON(m)\n}\n\n`;
   }
+}
+// гость (hostedIn): создание — колонки гостя в строке хозяина, где его ещё нет. Хозяина нет — NotFound;
+// гость уже есть — ошибка уникальности ссылки на хозяина (@unique), иначе AlreadyExists
+function hostedCreate(t: Table): string {
+  const hd = t.hosted!, h = rootOfAgg(hd.host), hk = t.columns.find(c => c.hostKey)!;
+  const cols = mapped(t).filter(c => !c.hostKey);
+  const set = [...cols.map((c, i) => `${qid(c.name)} = ${wr(t, c, i + 2)}`), `${hd.version} = 0`].join(', ');
+  const dup = hd.uniqueError ? `domain.Err${hd.uniqueError}` : 'specrt.ErrAlreadyExists';
+  return `\t// гость ${t.aggregate}: колонки в строке хозяина ${h.name} — строка есть, гостя в ней ещё нет\n` +
+    `\ttag, err := r.t.tx.Exec(ctx, ${q(`UPDATE ${t.name} SET ${set}${TOUCH} WHERE ${qid(pkColumn(h))} = ${toKey(h, '$1')} AND ${qid(hd.status)} IS NULL`)}, ` +
+    `row.${goName(hk.name)}, ${cols.map(c => `row.${goName(c.name)}`).join(', ')})\n` +
+    `\tif err != nil {\n\t\treturn pgErr(err)\n\t}\n` +
+    `\tif tag.RowsAffected() == 0 {\n\t\tvar host bool\n` +
+    `\t\tif err := r.t.tx.QueryRow(ctx, ${q(`SELECT EXISTS (SELECT 1 FROM ${h.name} WHERE ${qid(pkColumn(h))} = ${keyArg(h, 1)})`)}, row.${goName(hk.name)}).Scan(&host); err != nil {\n\t\t\treturn err\n\t\t}\n` +
+    `\t\tif !host {\n\t\t\treturn specrt.ErrNotFound\n\t\t}\n\t\treturn ${dup}\n\t}\n`;
 }
 function lowerFirst(s: string) { return s[0].toLowerCase() + s.slice(1); }
 
@@ -259,7 +277,7 @@ const parentWr = (l: Table, n: number) => toKey(rootOfAgg(l.aggregate), `$${n}`)
 // id домена не строка (число, UUID): значение не того вида в запросе — «такого нет», а не ошибка
 const HAS_KEYS = roots.some(t => keyOf(t).sql !== 'text');
 const selCols = (t: Table) => [
-  ...(t.role === 'list' ? [parentRd(t), 'pos'] : []), ...mapped(t).map(c => rd(t, c)), ...(t.role === 'root' ? [V] : []),
+  ...(t.role === 'list' ? [parentRd(t), 'pos'] : []), ...mapped(t).map(c => rd(t, c)), ...(t.role === 'root' ? [verCol(t)] : []),
 ];
 const insVals = (t: Table) => {
   const head = t.role === 'list' ? [parentWr(t, 1), '$2'] : [];
@@ -268,10 +286,10 @@ const insVals = (t: Table) => {
 };
 const overriding = (t: Table) => (keyOf(t).issued === 'db' ? 'OVERRIDING SYSTEM VALUE ' : '');
 const allCols = (t: Table) => [
-  ...(t.role === 'list' ? [t.parentColumn!, 'pos'] : []), ...mapped(t).map(c => qid(c.name)), ...(t.role === 'root' ? [V] : []),
+  ...(t.role === 'list' ? [t.parentColumn!, 'pos'] : []), ...mapped(t).map(c => qid(c.name)), ...(t.role === 'root' ? [verCol(t)] : []),
 ];
 const allGo = (t: Table) => [
-  ...(t.role === 'list' ? [goName(t.parentColumn!), 'Pos'] : []), ...mapped(t).map(c => goName(c.name)), ...(t.role === 'root' ? [VG] : []),
+  ...(t.role === 'list' ? [goName(t.parentColumn!), 'Pos'] : []), ...mapped(t).map(c => goName(c.name)), ...(t.role === 'root' ? [verGo(t)] : []),
 ];
 const params = (n: number, from = 1) => Array.from({ length: n }, (_, i) => `$${i + from}`).join(', ');
 
@@ -312,7 +330,7 @@ if (KEYS) {
     `// UUIDv7 (@externalId) — в коде. Сбой базы прерывает команду (Store.Do вернёт ошибку).\n` +
     `type IDs struct{ db *pgxpool.Pool }\n\n` +
     `func NewIDs(db *pgxpool.Pool) IDs { return IDs{db} }\n\nfunc (i IDs) New(aggregate, source string) string {\n\tswitch aggregate {\n` +
-    num.map(t => `\tcase ${q(t.aggregate)}:\n\t\treturn i.next(${q(t.name)})\n`).join('') +
+    num.map(t => `\tcase ${q(t.aggregate)}:\n\t\treturn ${t.hosted?.seq ? `i.nextSeq(${q(t.hosted.seq)})` : `i.next(${q(t.name)})`}\n`).join('') +
     (uu.length ? `\tcase ${uu.map(t => q(t.aggregate)).join(', ')}:\n\t\treturn specrt.UUIDv7()\n` : '') +
     `\t}\n\tpanic("pg.IDs: нет агрегата " + aggregate)\n}\n\n` +
     `func (i IDs) next(table string) string {\n` +
@@ -320,6 +338,8 @@ if (KEYS) {
       `\tspecrt.Must(0, i.db.QueryRow(context.Background(), "SELECT nextval(pg_get_serial_sequence($1, 'id'))", table).Scan(&id))\n` +
       `\treturn strconv.FormatInt(id, 10)\n` +
       `}\n\n` +
+    (num.some(t => t.hosted?.seq) ? `// nextSeq — id гостя (hostedIn): своя последовательность, таблица — хозяина.\nfunc (i IDs) nextSeq(seq string) string {\n` +
+      `\tvar id int64\n\tspecrt.Must(0, i.db.QueryRow(context.Background(), "SELECT nextval($1)", seq).Scan(&id))\n\treturn strconv.FormatInt(id, 10)\n}\n\n` : '') +
     '';
 }
 if (HAS_KEYS) st += `// badKey — id не того вида, что ключ (не число, не UUID): строки с таким id нет.\n` +
@@ -345,7 +365,7 @@ st += `// txStore — репозитории внутри транзакции.\
 st += `func (t *txStore) Outbox() domain.Outbox { return outbox{t.tx} }\n\n`;
 for (const t of roots) {
   const A = t.aggregate, lists = listsOf(A), R = `${lowerFirst(A)}Repo`;
-  const nonId = mapped(t).filter(c => c.path.join('.') !== 'id' || c.default !== undefined);
+  const nonId = mapped(t).filter(c => (c.path.join('.') !== 'id' || c.default !== undefined) && !c.hostKey);   // ключ хозяина у гостя не пишется
   st += `func (t *txStore) ${plural(A)}() domain.${A}Repo { return ${R}{t} }\n\ntype ${R} struct{ t *txStore }\n\n`;
   // Get — для команды: строка блокируется до конца транзакции; load без блокировки — для представлений
   st += `// Peek — без блокировки: чтение (API, представления, связанные агрегаты для правил).\n` +
@@ -390,7 +410,8 @@ for (const t of roots) {
   const views = Object.entries<any>(ir.aggregates[A].views ?? {});
   for (const [vn, v] of views) {
     const f = sqlFilter(v.filter, A, ir, t, v, false, c => rd(t, c));
-    const sql = `SELECT ${idRd(t)} FROM ${t.name}${f.where.length ? ' WHERE ' + f.where.join(' AND ') : ''} ORDER BY ${pkOf(t)}`;
+    const where = [...(t.hosted ? [`${qid(keyOf(t).column)} IS NOT NULL`] : []), ...f.where];   // гость: строки хозяина, где он есть
+    const sql = `SELECT ${idRd(t)} FROM ${t.name}${where.length ? ' WHERE ' + where.join(' AND ') : ''} ORDER BY ${pkOf(t)}`;
     st += `// ${vn}: ${f.where.length ? 'в SQL — ' + f.where.join(' AND ') : 'все строки'}; остальное условие — в Service.\n`;
     st += `func (r ${R}) ${vn}(ctx context.Context, in domain.${vn}Input) ([]*domain.${A}, error) {\n\treturn r.list(ctx, ${q(sql)}${f.args.map(x => ', ' + x).join('')})\n}\n\n`;
   }
@@ -409,8 +430,9 @@ for (const t of roots) {
       : lt ? (KEYS || HAS_KEYS ? `SELECT DISTINCT ${parentRd(lt)} FROM ${lt.name} WHERE value = ${rdArg(lt, lt.columns[0], 1)} ORDER BY 1`
         : `SELECT DISTINCT ${lt.parentColumn} FROM ${lt.name} WHERE value = $1 ORDER BY ${lt.parentColumn}`) : undefined;
     if (!sql) throw new Error(`${A}.${f}: @hasMany по полю в jsonb не поддержан — храните его колонкой или дочерней таблицей`);
+    const sqlLive = t.hosted ? sql.replace(' WHERE ', ` WHERE ${qid(keyOf(t).column)} IS NOT NULL AND `) : sql;   // гость: только где он есть
     st += `func (r ${R}) By${pascal(f)}(ctx context.Context, id string) ([]domain.${A}, error) {\n` +
-      `\txs, err := r.list(ctx, ${q(sql)}, id)\n` +
+      `\txs, err := r.list(ctx, ${q(sqlLive)}, id)\n` +
       `\tif err != nil {\n` +
       `\t\treturn nil, err\n` +
       `\t}\n` +
@@ -442,7 +464,7 @@ for (const t of roots) {
   st += `// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.\nfunc (r ${R}) Save(ctx context.Context, x *domain.${A}) error {\n`;
   st += `\trow${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')} := ${lowerFirst(A)}ToRows(x)\n`;
   const set = nonId.map((c, i) => `${qid(c.name)} = ${wr(t, c, i + 2)}`).join(', ');
-  st += `\ttag, err := r.t.tx.Exec(ctx, ${q(`UPDATE ${t.name} SET ${set}, ${V} = ${V} + 1${TOUCH} WHERE ${keyWhere(t, 1)} AND ${V} = $${nonId.length + 2}`)}, ${KEYS || t.id ? 'x.ID' : 'row.ID'}, ${nonId.map(c => `row.${goName(c.name)}`).join(', ')}, x.Version)\n`;
+  st += `\ttag, err := r.t.tx.Exec(ctx, ${q(`UPDATE ${t.name} SET ${set}, ${verCol(t)} = ${verCol(t)} + 1${TOUCH} WHERE ${keyWhere(t, 1)} AND ${verCol(t)} = $${nonId.length + 2}`)}, ${KEYS || t.id ? 'x.ID' : 'row.ID'}, ${nonId.map(c => `row.${goName(c.name)}`).join(', ')}, x.Version)\n`;
   st += `\tif err != nil {\n\t\treturn pgErr(err)\n\t}\n\tif tag.RowsAffected() == 0 {\n\t\treturn specrt.ErrConflict\n\t}\n\tx.Version++\n`;
   for (const p of partsOf(A)) { const ref = partRefs(t).find(c => c.partRef === p.name)!, pc = mapped(p);
     st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`UPDATE ${p.name} SET ${pc.map((c, i) => `${qid(c.name)} = ${wr(p, c, i + 2)}`).join(', ')}${TOUCH} WHERE id = (SELECT ${qid(ref.name)} FROM ${t.name} WHERE ${keyWhere(t, 1)})`)}, x.ID, ${pc.map(c => `row.${goName(c.name)}`).join(', ')}); err != nil {\n` +
@@ -458,7 +480,8 @@ for (const t of roots) {
       `\t\treturn pgErr(err)\n` +
       `\t}\n`; }
   const refs = partRefs(t), nIns = mapped(t).length + 1;
-  st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`INSERT INTO ${t.name} (${[...mapped(t).map(c => qid(c.name)), V, ...refs.map(c => qid(c.name))].join(', ')}) ${overriding(t)}VALUES (${[insVals(t), ...refs.map((_, i) => `$${nIns + i + 1}`)].join(', ')})`)}, ${[...mapped(t).map(c => `row.${goName(c.name)}`), `row.${VG}`, ...refs.map(c => `row.${goName(c.name)}`)].join(', ')}); err != nil {\n` +
+  if (t.hosted) st += hostedCreate(t);
+  else st += `\tif _, err := r.t.tx.Exec(ctx, ${q(`INSERT INTO ${t.name} (${[...mapped(t).map(c => qid(c.name)), V, ...refs.map(c => qid(c.name))].join(', ')}) ${overriding(t)}VALUES (${[insVals(t), ...refs.map((_, i) => `$${nIns + i + 1}`)].join(', ')})`)}, ${[...mapped(t).map(c => `row.${goName(c.name)}`), `row.${VG}`, ...refs.map(c => `row.${goName(c.name)}`)].join(', ')}); err != nil {\n` +
     `\t\treturn pgErr(err)\n` +
     `\t}\n`;
   st += mt ? `\tif err := insert${A}Lists(ctx, r.t.tx${lists.map(l => ', ' + goLocal(lowerFirst(pascal(l.field!)))).join('')}); err != nil {\n` +
@@ -482,9 +505,10 @@ for (const t of roots) {
 // нарушение уникальности — ошибка модели (одновременные записи: вторая получает её), а не 500
 {
   const cases = [...roots, ...rel.tables.filter(t => t.role === 'part')].flatMap(t => [
-    `\tcase ${q(pkName(t.name))}:\n\t\treturn specrt.ErrAlreadyExists`,
+    // гость (hostedIn): первичный ключ — у хозяина; его id уникален без ошибки модели — занят id: AlreadyExists
+    ...(t.hosted ? [] : [`\tcase ${q(pkName(t.name))}:\n\t\treturn specrt.ErrAlreadyExists`]),
     ...(keyOf(t).surrogate ? [`\tcase ${q(uniqueName(t.name, [keyOf(t).column]))}:\n\t\treturn specrt.ErrAlreadyExists`] : []),
-    ...(t.unique ?? []).map(u => `\tcase ${q(uniqueName(t.name, u.columns))}:\n\t\treturn domain.Err${u.error}`),
+    ...(t.unique ?? []).map(u => `\tcase ${q(uniqueName(t.name, u.columns))}:\n\t\treturn ${u.error ? `domain.Err${u.error}` : 'specrt.ErrAlreadyExists'}`),
     ...(t.extras ?? []).filter(x => x.kind === 'unique').map(x => `\tcase ${q(x.name)}:\n\t\treturn domain.Err${x.error}`)]);
   // суррогатный ключ: ссылка на агрегат, которого нет (функция <таблица>_key) — NotFound, как в домене
   const SURR = roots.some(t => keyOf(t).surrogate);
@@ -706,7 +730,7 @@ fx += `// ForTest пересоздаёт схему при первом подк
 // session_replication_role = replica: триггеры @noDelete и внешние ключи при очистке перед тестом не срабатывают
 // очистка перед тестом: DELETE и сброс последовательностей, а не TRUNCATE — тот на каждый вызов создаёт новые файлы таблиц,
 // прежние живут до контрольной точки: на сотнях сценариев в Postgres кончается место (inode)
-const CLEAN = [...rel.tables.map(t => t.name), 'outbox', ...(rel.notifications ? [NT] : []), ...(rel.journal ? ['journal'] : [])];
+const CLEAN = [...new Set(rel.tables.map(t => t.name)), 'outbox', ...(rel.notifications ? [NT] : []), ...(rel.journal ? ['journal'] : [])];
 fx += `\tif _, err := db.Exec(ctx, ${q(`BEGIN; SET LOCAL session_replication_role = replica; ${CLEAN.map(t => `DELETE FROM ${t}; `).join('')}SELECT setval(s.oid, 1, false) FROM pg_class s JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i') JOIN pg_class t ON t.oid = d.refobjid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE s.relkind = 'S' AND n.nspname = current_schema() AND t.relname IN (${CLEAN.map(t => `'${t}'`).join(', ')}); ${rel.tables.filter(t => t.seed).map(t => t.seed + ' ').join('')}COMMIT`)}); err != nil {\n` +
   `\t\tt.Fatal(err)\n` +
   `\t}\n` +
@@ -738,9 +762,9 @@ for (const t of roots) {
   const refsCall = refs.length ? `\tf.refs${A}(x)\n` : '';
   const replace = stubTargets.has(A) ? `\tif f.stubs[${q(A + '|')}+x.ID] { // была заготовкой: строка остаётся, значения — настоящие\n\t\tdelete(f.stubs, ${q(A + '|')}+x.ID)\n` +
     `\t\tf.put(func(ctx context.Context, st domain.Store) error {\n\t\t\ttx, v := st.(*txStore).tx, x.Version\n` +
-    `\t\t\tif err := tx.QueryRow(ctx, ${q(`SELECT ${V} FROM ${t.name} WHERE ${keyWhere(t, 1)}`)}, x.ID).Scan(&x.Version); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n` +
+    `\t\t\tif err := tx.QueryRow(ctx, ${q(`SELECT ${verCol(t)} FROM ${t.name} WHERE ${keyWhere(t, 1)}`)}, x.ID).Scan(&x.Version); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n` +
     `\t\t\tif err := st.${plural(A)}().Save(ctx, x); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n\t\t\tx.Version = v\n` +
-    `\t\t\t_, err := tx.Exec(ctx, ${q(`UPDATE ${t.name} SET ${V} = $2 WHERE ${keyWhere(t, 1)}`)}, x.ID, v)\n\t\t\treturn err\n\t\t})\n\t\treturn\n\t}\n` : '';
+    `\t\t\t_, err := tx.Exec(ctx, ${q(`UPDATE ${t.name} SET ${verCol(t)} = $2 WHERE ${keyWhere(t, 1)}`)}, x.ID, v)\n\t\t\treturn err\n\t\t})\n\t\treturn\n\t}\n` : '';
   fx += `func (f *Fixtures) Put${A}(x *domain.${A}) {\n` +
     `\tf.t.Helper()\n` +
     `${refsCall}${replace}\tf.put(func(ctx context.Context, st domain.Store) error {${seeded}return st.${plural(A)}().Create(ctx, x)${seeded === ' ' ? ' ' : '\n\t'}})\n` +

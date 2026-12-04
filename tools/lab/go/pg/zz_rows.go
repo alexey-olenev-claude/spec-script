@@ -46,6 +46,18 @@ type BoardRow struct {
 	RowVersion int64
 }
 
+// ReviewRow — строка таблицы kno_case.
+type ReviewRow struct {
+	ReviewID         string
+	ReviewStatus     string
+	ID               string
+	ReviewScore      int32
+	ReviewStartedOn  time.Time
+	ReviewNote       *string
+	ReviewReviewerID *string
+	ReviewVersion    int64
+}
+
 // TaskRow — строка таблицы task.
 type TaskRow struct {
 	ID           string
@@ -54,6 +66,7 @@ type TaskRow struct {
 	CaseTypeCode *string
 	DueOn        time.Time
 	ParentTaskID *string
+	ReviewID     *string
 	Attrs        []byte
 	RowVersion   int64
 }
@@ -209,8 +222,26 @@ func boardFromRows(r BoardRow) *domain.Board {
 	return x
 }
 
+func reviewToRows(x *domain.Review) (r ReviewRow) {
+	r = ReviewRow{ReviewID: x.ID, ReviewStatus: string(x.Status), ID: x.CaseID, ReviewScore: int32(x.Score), ReviewStartedOn: date(x.StartedOn), ReviewNote: x.Note, ReviewReviewerID: x.ReviewerID, ReviewVersion: x.Version}
+	return
+}
+
+func reviewFromRows(r ReviewRow) *domain.Review {
+	x := &domain.Review{}
+	x.ID = r.ReviewID
+	x.Status = domain.ReviewStatus(r.ReviewStatus)
+	x.CaseID = r.ID
+	x.Score = int64(r.ReviewScore)
+	x.StartedOn = dateStr(r.ReviewStartedOn)
+	x.Note = r.ReviewNote
+	x.ReviewerID = r.ReviewReviewerID
+	x.Version = r.ReviewVersion
+	return x
+}
+
 func taskToRows(x *domain.Task) (r TaskRow) {
-	r = TaskRow{ID: x.ID, Status: string(x.Status), CaseID: x.CaseID, CaseTypeCode: x.CaseTypeCode, DueOn: specrt.MomentTime(x.DueOn), ParentTaskID: x.ParentTaskID, Attrs: taskKeys(x), RowVersion: x.Version}
+	r = TaskRow{ID: x.ID, Status: string(x.Status), CaseID: x.CaseID, CaseTypeCode: x.CaseTypeCode, DueOn: specrt.MomentTime(x.DueOn), ParentTaskID: x.ParentTaskID, ReviewID: x.ReviewID, Attrs: taskKeys(x), RowVersion: x.Version}
 	return
 }
 
@@ -222,6 +253,7 @@ func taskFromRows(r TaskRow) *domain.Task {
 	x.CaseTypeCode = r.CaseTypeCode
 	x.DueOn = specrt.Moment(r.DueOn)
 	x.ParentTaskID = r.ParentTaskID
+	x.ReviewID = r.ReviewID
 	keys := specrt.JSONKeys(r.Attrs)
 	specrt.ExtraTake(keys, "version", &x.VersionNo, false)
 	specrt.ExtraTake(keys, "note", &x.Note, true)

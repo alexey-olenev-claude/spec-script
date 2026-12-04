@@ -11,6 +11,43 @@ import (
 	"specdev/lab/domain"
 )
 
+func TestUnique_Review_caseId(t *testing.T) {
+	url := os.Getenv("SPEC_PG_URL")
+	if url == "" {
+		t.Skip("нет SPEC_PG_URL")
+	}
+	f := ForTest(t, url)
+	ctx := context.Background()
+	errs := make(chan error, 2)
+	f.refsReview(domain.SampleReview(domain.ReviewStatusOpen)) // ссылки образца — заготовками
+	for _, id := range []string{"901", "902"} {
+		go func() {
+			x := domain.SampleReview(domain.ReviewStatusOpen) // одно значение caseId у обоих
+			x.ID = id
+			errs <- f.Do(ctx, func(st domain.Store) error {
+				if _, err := st.(*txStore).tx.Exec(ctx, "SET LOCAL session_replication_role = replica"); err != nil {
+					return err
+				}
+				return st.Reviews().Create(ctx, x)
+			})
+		}()
+	}
+	ok, taken := 0, 0
+	for range 2 {
+		switch err := <-errs; {
+		case err == nil:
+			ok++
+		case errors.Is(err, domain.ErrReviewExists):
+			taken++
+		default:
+			t.Fatal(err)
+		}
+	}
+	if ok != 1 || taken != 1 {
+		t.Fatalf("успешно %d, ReviewExists %d — ожидалось 1 и 1", ok, taken)
+	}
+}
+
 func TestUnique_Case_number(t *testing.T) {
 	url := os.Getenv("SPEC_PG_URL")
 	if url == "" {

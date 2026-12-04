@@ -49,6 +49,17 @@ type BoardRepo interface {
 	BoardsOfExpert(ctx context.Context, in BoardsOfExpertInput) ([]*Board, error)
 }
 
+type ReviewRepo interface {
+	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
+	Get(ctx context.Context, id string) (*Review, error)
+	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
+	Peek(ctx context.Context, id string) (*Review, error)
+	Save(ctx context.Context, x *Review) error
+	Create(ctx context.Context, x *Review) error
+	// ReviewsDone — кандидаты для представления ReviewsDone: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	ReviewsDone(ctx context.Context, in ReviewsDoneInput) ([]*Review, error)
+}
+
 type TaskRepo interface {
 	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
 	Get(ctx context.Context, id string) (*Task, error)
@@ -176,6 +187,7 @@ type Store interface {
 	Units() UnitRepo
 	Staffs() StaffRepo
 	Boards() BoardRepo
+	Reviews() ReviewRepo
 	Tasks() TaskRepo
 	Cases() CaseRepo
 	WorkCalendars() WorkCalendarRepo
@@ -288,6 +300,17 @@ func (s *Service) GetBoard(ctx context.Context, id string) (*Board, error) {
 	err := s.uow.Do(ctx, func(st Store) error {
 		var err error
 		x, err = st.Boards().Peek(ctx, id)
+		return err
+	})
+	return x, err
+}
+
+// GetReview читает агрегат (для API).
+func (s *Service) GetReview(ctx context.Context, id string) (*Review, error) {
+	var x *Review
+	err := s.uow.Do(ctx, func(st Store) error {
+		var err error
+		x, err = st.Reviews().Peek(ctx, id)
 		return err
 	})
 	return x, err

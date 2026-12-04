@@ -165,35 +165,45 @@ for (const r of routes.commands) {
 // элемент ответа представления: агрегат или проекция (@project)
 const itemOf = (r: { agg: string; view: string }) => ir.aggregates[r.agg].views[r.view].projection?.model ?? r.agg;
 const listAggs = [...new Set(routes.views.map(itemOf))];
+// постраничные представления (@page) этого вида: в ответе ещё и курсор следующей страницы
+const pagedOf = (agg: string) => routes.views.some(r => itemOf(r) === agg && ir.aggregates[r.agg].views[r.view].page);
 for (const agg of listAggs)
-  dto += `// ${agg}List — ответ представления: ${ir.aggregates[agg] ? 'агрегаты' : 'проекции'} по порядку.\ntype ${agg}List struct {\n\tItems []${view(agg)} \`json:"items"\`\n}\n\n`;
+  dto += `// ${agg}List — ответ представления: ${ir.aggregates[agg] ? 'агрегаты' : 'проекции'} по порядку` +
+    `${pagedOf(agg) ? '; cursor — следующая страница (@page; пусто — дальше нет)' : ''}.\ntype ${agg}List struct {\n\tItems []${view(agg)} \`json:"items"\`\n` +
+    `${pagedOf(agg) ? '\tCursor string `json:"cursor,omitempty"`\n' : ''}}\n\n`;
 // View — то же представление, что отдаёт API (для тестов: сравнить поля без запроса GET)
 dto += `// View — представление значения домена в API (агрегат — с вычисляемыми полями). Для тестов.\nfunc View(x any) any {\n\tswitch v := x.(type) {\n` +
   Object.keys(ir.aggregates).map(n => `\tcase *domain.${n}:\n\t\treturn ${viewFn(n)}(v)\n`).join('') +
   Object.keys(ir.types).map(n => `\tcase domain.${n}:\n\t\treturn ${viewFn(n)}(v)\n`).join('') + `\t}\n\treturn x\n}\n\n`;
 for (const r of routes.views) {
   const v = ir.aggregates[r.agg].views[r.view];
-  dto += `// view${r.view}Input — параметры GET ${r.path}.\nfunc view${r.view}Input(q *specrt.QueryParams) (in domain.${r.view}Input, err error) {\n`;
+  const PG = v.page;
+  dto += `// view${r.view}Input — параметры GET ${r.path}${PG ? '; страница — after и limit' : ''}.\n` +
+    `func view${r.view}Input(q *specrt.QueryParams) (in domain.${r.view}Input, ${PG ? 'page specrt.Page, ' : ''}err error) {\n`;
+  if (PG) dto += `\tafter, err := q.String("after")\n\tif err != nil {\n\t\treturn in, page, err\n\t}\n\tif after != nil {\n\t\tpage.After = *after\n\t}\n` +
+    `\tlimit, err := q.Int("limit")\n\tif err != nil {\n\t\treturn in, page, err\n\t}\n` +
+    `\tif limit != nil {\n\t\tif *limit < 1 {\n\t\t\treturn in, page, &specrt.InputError{Field: "limit", Detail: "не меньше 1"}\n\t\t}\n\t\tpage.Limit = int(min(*limit, ${PG.max}))\n\t}\n`;
+  const RET_IN = PG ? 'in, page' : 'in';
   for (const [n, f] of Object.entries<any>(v.params)) {
-    const P = pascal(n), tmp = goName(lower(P));
-    if (f.type === 'boolean') { dto += `\tif in.${P}, err = q.Bool(${q(n)}); err != nil {\n\t\treturn in, err\n\t}\n`; continue; }
+    const P = pascal(n), tmp0 = goName(lower(P)), tmp = ['q', 'in', 'err', 'page', 'after', 'limit'].includes(tmp0) ? `${tmp0}V` : tmp0;   // не совпадать со своими переменными
+    if (f.type === 'boolean') { dto += `\tif in.${P}, err = q.Bool(${q(n)}); err != nil {\n\t\treturn ${RET_IN}, err\n\t}\n`; continue; }
     const getter = f.type === 'int' ? 'Int' : ['string', 'plainDate', 'utcDateTime', 'enum'].includes(f.type) || String(f.type).startsWith('ref:') ? 'String' : undefined;
     if (!getter) throw new Error(`HTTP: параметр ${r.view}.${n} типа ${f.type} не поддержан в строке запроса`);
-    dto += `\t${tmp}, err := q.${getter}(${q(n)})\n\tif err != nil {\n\t\treturn in, err\n\t}\n`;
+    dto += `\t${tmp}, err := q.${getter}(${q(n)})\n\tif err != nil {\n\t\treturn ${RET_IN}, err\n\t}\n`;
     if (f.optional && f.type === 'enum') dto += `\tif ${tmp} != nil {\n\t\tv := domain.${goEnum(ir, f.enum)}(*${tmp})\n\t\tin.${P} = &v\n\t}\n`;
     else if (f.optional) dto += `\tin.${P} = ${tmp}\n`;
     else dto += `\tif ${tmp} == nil {\n` +
-      `\t\treturn in, &specrt.InputError{Field: ${q(n)}, Detail: "обязательный параметр"}\n` +
+      `\t\treturn ${RET_IN}, &specrt.InputError{Field: ${q(n)}, Detail: "обязательный параметр"}\n` +
       `\t}\n` +
       `\tin.${P} = ${f.type === 'enum' ? `domain.${goEnum(ir, f.enum)}(*${tmp})` : `*${tmp}`}\n`;
     if (f.type === 'utcDateTime') dto += f.optional
-      ? `\tif in.${P} != nil {\n\t\tm, err := specrt.ParseMoment(${q(n)}, *in.${P})\n\t\tif err != nil {\n\t\t\treturn in, err\n\t\t}\n\t\tin.${P} = &m\n\t}\n`
-      : `\tif in.${P}, err = specrt.ParseMoment(${q(n)}, in.${P}); err != nil {\n\t\treturn in, err\n\t}\n`;
+      ? `\tif in.${P} != nil {\n\t\tm, err := specrt.ParseMoment(${q(n)}, *in.${P})\n\t\tif err != nil {\n\t\t\treturn ${RET_IN}, err\n\t\t}\n\t\tin.${P} = &m\n\t}\n`
+      : `\tif in.${P}, err = specrt.ParseMoment(${q(n)}, in.${P}); err != nil {\n\t\treturn ${RET_IN}, err\n\t}\n`;
     if (f.type === 'plainDate') dto += f.optional
-      ? `\tif in.${P} != nil {\n\t\tif err = specrt.Date(${q(n)}, *in.${P}); err != nil {\n\t\t\treturn in, err\n\t\t}\n\t}\n`
-      : `\tif err = specrt.Date(${q(n)}, in.${P}); err != nil {\n\t\treturn in, err\n\t}\n`;
+      ? `\tif in.${P} != nil {\n\t\tif err = specrt.Date(${q(n)}, *in.${P}); err != nil {\n\t\t\treturn ${RET_IN}, err\n\t\t}\n\t}\n`
+      : `\tif err = specrt.Date(${q(n)}, in.${P}); err != nil {\n\t\treturn ${RET_IN}, err\n\t}\n`;
   }
-  dto += `\treturn in, q.Done()\n}\n\n`;
+  dto += `\treturn ${RET_IN}, q.Done()\n}\n\n`;
 }
 
 if (NOTIFY) {
@@ -269,7 +279,7 @@ h += `// New — HTTP API сервиса отдельным обработчик
   `}\n\n`;
 h += `// Routes регистрирует маршруты API в mux проекта — точные шаблоны (метод + путь), рядом с маршрутами impl/ и экранами:\n//\n//\tGET  /openapi.json\n` +
   Object.entries(routes.bases).filter(([a]) => !ir.aggregates[a].read?.none).map(([, b]) => `//\tGET  ${b}/{id}`).join('\n') + '\n' +
-  routes.views.map(r => `//\tGET  ${r.path}`).join('\n') + (routes.views.length ? '\n' : '') +
+  routes.views.flatMap(r => [`//\tGET  ${r.path}`, ...(ir.aggregates[r.agg].views[r.view].count ? [`//\tGET  ${r.path}/count`] : [])]).join('\n') + (routes.views.length ? '\n' : '') +
   routes.commands.map(r => `//\tPOST ${r.path}`).join('\n') + '\n' + (NOTIFY ? `//\tGET  ${NOTES_PATH}\n` : '') +
   (routes.impl.length ? `//\n// Делает impl/ (@httpImpl) — обработчик регистрирует проект:\n//\n${routes.impl.map(r => `//\tPOST ${r.path}`).join('\n')}\n` : '') +
   `func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {\n\tc := config{actor: HeaderActor}\n\tfor _, o := range opts {\n\t\to(&c)\n\t}\n` +
@@ -279,6 +289,7 @@ const readable = (agg: string) => !ir.aggregates[agg].read?.none;
 const readRoles = (agg: string) => ir.aggregates[agg].read?.actors ?? external;
 for (const [agg, b] of Object.entries(routes.bases)) if (readable(agg)) h += `\tmux.HandleFunc(${q(`GET ${b}/{id}`)}, get${agg}(svc, c))\n`;
 for (const r of routes.views) h += `\tmux.HandleFunc(${q(`GET ${r.path}`)}, view${r.view}(svc, c))\n`;
+for (const r of routes.views.filter(r => ir.aggregates[r.agg].views[r.view].count)) h += `\tmux.HandleFunc(${q(`GET ${r.path}/count`)}, view${r.view}Count(svc, c))\n`;
 for (const r of routes.commands) h += `\tmux.HandleFunc(${q(`POST ${r.path}`)}, cmd${r.cmd}(svc, c))\n`;
 if (NOTIFY) h += `\tmux.HandleFunc(${q(`GET ${NOTES_PATH}`)}, listNotifications(svc, c))\n`;
 h += `}\n\n`;
@@ -312,16 +323,30 @@ for (const agg of Object.keys(routes.bases)) {
       `\t\twrite${agg}(w, ${W}http.StatusOK, x)\n\t}\n}\n\n`;
 }
 
-for (const r of routes.views)
+// счётчик (@count): GET <путь>/count -> { count }
+for (const r of routes.views.filter(r => ir.aggregates[r.agg].views[r.view].count)) {
+  const PG = !!ir.aggregates[r.agg].views[r.view].page;
+  h += `// view${r.view}Count: GET ${r.path}/count -> ${r.view}Count.\n` +
+    `func view${r.view}Count(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
+    `\t\tactor, err := c.who(r, ${roleList(ir.aggregates[r.agg].views[r.view].actors)})\n\t\t${fail}` +
+    `\t\tin, ${PG ? '_, ' : ''}err := view${r.view}Input(specrt.Query(r))\n\t\t${fail}` +
+    `\t\tn, err := svc.${r.view}Count(r.Context(), actor, in)\n\t\t${fail}` +
+    `\t\tspecrt.WriteJSON(w, http.StatusOK, specrt.Count{Count: n})\n\t}\n}\n\n`;
+}
+for (const r of routes.views) {
+  const PG = !!ir.aggregates[r.agg].views[r.view].page, cur = PG ? ', Cursor: p.Cursor' : '';
   h += `// view${r.view}: GET ${r.path} -> ${r.view}.\n` +
     `func view${r.view}(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
     `\t\tactor, err := c.who(r, ${roleList(ir.aggregates[r.agg].views[r.view].actors)})\n\t\t${fail}` +
-    `\t\tin, err := view${r.view}Input(specrt.Query(r))\n\t\t${fail}` +
-    `\t\txs, err := svc.${r.view}(r.Context(), actor, in)\n\t\t${fail}` +
+    (PG ? `\t\tin, page, err := view${r.view}Input(specrt.Query(r))\n\t\t${fail}` +
+      `\t\tp, err := svc.${r.view}(r.Context(), actor, in, page)\n\t\t${fail}\t\txs := p.Items\n`
+      : `\t\tin, err := view${r.view}Input(specrt.Query(r))\n\t\t${fail}` +
+      `\t\txs, err := svc.${r.view}(r.Context(), actor, in)\n\t\t${fail}`) +
     (ALLOWED && !ir.aggregates[r.agg].views[r.view].projection
       ? `\t\titems := specrt.Map(xs, ${viewFn(r.agg)})\n\t\tal, err := svc.Allowed${r.agg}(r.Context(), actor, xs...)\n\t\t${fail}` +
-        `\t\tfor i := range items {\n\t\t\titems[i].Allowed = al[i]\n\t\t}\n\t\tspecrt.WriteJSON(w, http.StatusOK, ${r.agg}List{Items: items})\n\t}\n}\n\n`
-      : `\t\tspecrt.WriteJSON(w, http.StatusOK, ${itemOf(r)}List{Items: specrt.Map(xs, ${viewFn(itemOf(r))})})\n\t}\n}\n\n`);
+        `\t\tfor i := range items {\n\t\t\titems[i].Allowed = al[i]\n\t\t}\n\t\tspecrt.WriteJSON(w, http.StatusOK, ${r.agg}List{Items: items${cur}})\n\t}\n}\n\n`
+      : `\t\tspecrt.WriteJSON(w, http.StatusOK, ${itemOf(r)}List{Items: specrt.Map(xs, ${viewFn(itemOf(r))})${cur}})\n\t}\n}\n\n`);
+}
 
 for (const r of routes.commands.filter(r => r.factory))
   h += `// cmd${r.cmd}: POST ${r.path} -> ${r.cmd} (создаёт ${r.agg}): 201, Location и представление созданного.\n` +
@@ -421,7 +446,8 @@ for (const [agg, b] of Object.entries(routes.bases)) {
   } };
 }
 for (const agg of listAggs)
-  schemas[`${agg}List`] = { type: 'object', required: ['items'], properties: { items: { type: 'array', items: ref(view(agg)) } } };
+  schemas[`${agg}List`] = { type: 'object', required: ['items'], properties: { items: { type: 'array', items: ref(view(agg)) },
+    ...(pagedOf(agg) ? { cursor: { type: 'string', description: 'следующая страница (@page): передать в after; нет — дальше записей нет' } } : {}) } };
 for (const r of routes.views) {
   const v = ir.aggregates[r.agg].views[r.view];
   const pSchema = (f: any) => f.type === 'int' ? { type: 'integer', format: 'int64' } : f.type === 'boolean' ? { type: 'boolean' }
@@ -432,9 +458,24 @@ for (const r of routes.views) {
     description: `Кто может: ${v.actors.filter((x: string) => x !== SYSTEM).join(', ')}. Порядок: ${[...v.order.map((o: any) => (o.desc ? '-' : '') + o.field), 'id'].join(', ')}.`,
     parameters: [
       ...Object.entries<any>(v.params).map(([n, f]) => ({ name: n, in: 'query', required: !f.optional && f.type !== 'boolean', schema: limitsInto(pSchema(f), f) })),
+      ...(v.page ? [
+        { name: 'after', in: 'query', required: false, description: 'курсор: после какой записи (cursor прошлого ответа)', schema: { type: 'string' } },
+        { name: 'limit', in: 'query', required: false, description: `сколько записей (по умолчанию ${v.page.size}, больше ${v.page.max} — ${v.page.max})`, schema: { type: 'integer', minimum: 1, default: v.page.size } },
+      ] : []),
       ...actorParams],
     responses: {
       200: { description: `${itemOf(r)} по порядку`, content: { 'application/json': { schema: ref(`${itemOf(r)}List`) } } },
+      400: err('параметр не соответствует типу или неизвестен'), 401: err('нет участника'), 403: err('представление не разрешено участнику'),
+      404: err('не найден связанный агрегат'),
+      ...(errs.length ? { 422: err('отказ по правилу модели', errs) } : {}),
+    },
+  } };
+  if (v.count) paths[`${r.path}/count`] = { get: {
+    operationId: `${lower(r.view)}Count`, summary: `${r.view}Count: сколько записей (@count)`,
+    description: `Те же параметры и права, что у ${r.path}; без страниц.`,
+    parameters: [...Object.entries<any>(v.params).map(([n, f]) => ({ name: n, in: 'query', required: !f.optional && f.type !== 'boolean', schema: limitsInto(pSchema(f), f) })), ...actorParams],
+    responses: {
+      200: { description: 'сколько записей', content: { 'application/json': { schema: { type: 'object', required: ['count'], properties: { count: { type: 'integer' } } } } } },
       400: err('параметр не соответствует типу или неизвестен'), 401: err('нет участника'), 403: err('представление не разрешено участнику'),
       404: err('не найден связанный агрегат'),
       ...(errs.length ? { 422: err('отказ по правилу модели', errs) } : {}),

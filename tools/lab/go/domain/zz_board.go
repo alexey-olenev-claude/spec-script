@@ -233,6 +233,11 @@ type BoardsOfExpertQuery struct {
 }
 
 // BoardsOfExpert — представление: input.staffId in self.expertIds.
+// cmpBoardsOfExpert — порядок BoardsOfExpert: id.
+func cmpBoardsOfExpert(a, b *Board) int {
+	return cmp.Compare(a.ID, b.ID)
+}
+
 func (s *Service) BoardsOfExpert(ctx context.Context, actor Actor, in BoardsOfExpertInput) ([]*Board, error) {
 	var res []*Board
 	err := s.uow.Do(ctx, func(st Store) error {
@@ -240,20 +245,25 @@ func (s *Service) BoardsOfExpert(ctx context.Context, actor Actor, in BoardsOfEx
 			return specrt.ErrActorNotAllowed
 		}
 		// значения условий для SQL (Postgres): input.staffId
-		xs, _, err := st.Boards().BoardsOfExpert(ctx, BoardsOfExpertQuery{In: in, Args: []any{specrt.SQLArg(in.StaffID)}})
-		if err != nil {
-			return err
-		}
+		q := BoardsOfExpertQuery{In: in, Args: []any{specrt.SQLArg(in.StaffID)}}
 		var picked []*Board
-		for _, x := range xs {
-			// input.staffId in self.expertIds
-			if slices.Contains(x.ExpertIds, in.StaffID) {
-				picked = append(picked, x)
+		for {
+			xs, more, err := st.Boards().BoardsOfExpert(ctx, q)
+			if err != nil {
+				return err
 			}
+			for _, x := range xs {
+				// input.staffId in self.expertIds
+				if slices.Contains(x.ExpertIds, in.StaffID) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, func(a, b *Board) int {
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpBoardsOfExpert)
 		res = picked
 		return nil
 	})

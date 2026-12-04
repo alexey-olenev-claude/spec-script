@@ -269,32 +269,42 @@ type DictSpeciesListQuery struct {
 }
 
 // DictSpeciesList — представление: true; порядок: sortOrder, id.
+// cmpDictSpeciesList — порядок DictSpeciesList: sortOrder, id, id.
+func cmpDictSpeciesList(a, b *DictSpecies) int {
+	if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.ID, b.ID); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.ID, b.ID)
+}
+
 func (s *Service) DictSpeciesList(ctx context.Context, actor Actor, in DictSpeciesListInput) ([]*DictSpecies, error) {
 	var res []*DictSpecies
 	err := s.uow.Do(ctx, func(st Store) error {
 		if !specrt.OneOf(actor.Role, RoleOwner, RoleReceptionist, RoleVet, RoleNurse, RoleManager, RoleAdmin, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, _, err := st.DictSpeciess().DictSpeciesList(ctx, DictSpeciesListQuery{In: in})
-		if err != nil {
-			return err
-		}
+		q := DictSpeciesListQuery{In: in}
 		var picked []*DictSpecies
-		for _, x := range xs {
-			// true
-			if true {
-				picked = append(picked, x)
+		for {
+			xs, more, err := st.DictSpeciess().DictSpeciesList(ctx, q)
+			if err != nil {
+				return err
 			}
+			for _, x := range xs {
+				// true
+				if true {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, func(a, b *DictSpecies) int {
-			if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
-				return c
-			}
-			if c := cmp.Compare(a.ID, b.ID); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpDictSpeciesList)
 		res = picked
 		return nil
 	})

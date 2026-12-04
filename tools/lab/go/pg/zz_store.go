@@ -1011,8 +1011,56 @@ func (r caseRepo) ClosedSince(ctx context.Context, q domain.ClosedSinceQuery) ([
 }
 
 // CasesOfUnit: в SQL — часть условия; условие целиком — в Service.
+// CasesOfUnitCount: условие не целиком в SQL — считает Service.
+func (r caseRepo) CasesOfUnitCount(ctx context.Context, q domain.CasesOfUnitQuery) (int, bool, error) {
+	return 0, false, nil
+}
+
 func (r caseRepo) CasesOfUnit(ctx context.Context, q domain.CasesOfUnitQuery) ([]*domain.Case, bool, error) {
 	xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case WHERE (unit_id IS NOT NULL AND unit_id = (CASE WHEN $1::text ~ '^[0-9]{1,18}$' THEN $1::text::bigint END)) ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
+// Registry: в SQL — всё условие; условие целиком — в Service.
+// RegistryCount: всё условие — в SQL.
+func (r caseRepo) RegistryCount(ctx context.Context, q domain.RegistryQuery) (int, bool, error) {
+	var n int
+	err := r.t.tx.QueryRow(ctx, "SELECT count(*) FROM kno_case WHERE ($1::boolean OR status = $2::text) AND ($3::boolean OR strpos(title, $4::text) > 0)", q.Args...).Scan(&n)
+	return n, err == nil, err
+}
+
+func (r caseRepo) Registry(ctx context.Context, q domain.RegistryQuery) ([]*domain.Case, bool, error) {
+	if q.Limit == 0 {
+		xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case WHERE ($1::boolean OR status = $2::text) AND ($3::boolean OR strpos(title, $4::text) > 0) ORDER BY id", q.Args...)
+		return xs, false, err
+	}
+	args, query := append([]any{}, q.Args...), "SELECT external_uuid::text FROM kno_case WHERE ($1::boolean OR status = $2::text) AND ($3::boolean OR strpos(title, $4::text) > 0) ORDER BY title COLLATE \"C\" DESC, external_uuid LIMIT $5"
+	if q.After != nil {
+		query = "SELECT external_uuid::text FROM kno_case WHERE ($1::boolean OR status = $2::text) AND ($3::boolean OR strpos(title, $4::text) > 0) AND (title COLLATE \"C\" < $5::text OR (title COLLATE \"C\" = $5::text AND external_uuid > (CASE WHEN $6::text ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN $6::text::uuid END))) ORDER BY title COLLATE \"C\" DESC, external_uuid LIMIT $7"
+		args = append(args, specrt.SQLArg(q.After.Title), specrt.SQLArg(q.After.ID))
+	}
+	xs, err := r.list(ctx, query, append(args, q.Limit)...)
+	return xs, len(xs) == q.Limit, err
+}
+
+// ByArchived: все строки; условие целиком — в Service.
+func (r caseRepo) ByArchived(ctx context.Context, q domain.ByArchivedQuery) ([]*domain.Case, bool, error) {
+	if q.Limit == 0 {
+		xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case ORDER BY id", q.Args...)
+		return xs, false, err
+	}
+	args, query := append([]any{}, q.Args...), "SELECT external_uuid::text FROM kno_case ORDER BY archived_at DESC NULLS LAST, external_uuid LIMIT $1"
+	if q.After != nil {
+		query = "SELECT external_uuid::text FROM kno_case WHERE (($1::text::timestamptz IS NOT NULL AND (archived_at IS NULL OR archived_at < $1::text::timestamptz)) OR (archived_at IS NOT DISTINCT FROM $1::text::timestamptz AND external_uuid > (CASE WHEN $2::text ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN $2::text::uuid END))) ORDER BY archived_at DESC NULLS LAST, external_uuid LIMIT $3"
+		args = append(args, specrt.SQLArg(q.After.ArchivedAt), specrt.SQLArg(q.After.ID))
+	}
+	xs, err := r.list(ctx, query, append(args, q.Limit)...)
+	return xs, len(xs) == q.Limit, err
+}
+
+// ByDeadline: в SQL — всё условие; условие целиком — в Service.
+func (r caseRepo) ByDeadline(ctx context.Context, q domain.ByDeadlineQuery) ([]*domain.Case, bool, error) {
+	xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case WHERE status = 'Open' ORDER BY id", q.Args...)
 	return xs, false, err
 }
 

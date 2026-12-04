@@ -131,21 +131,36 @@ export function emitTests(): void {
         s += `\tvar in domain.${qv.view}Input\n`;
         if (Object.keys(qv.args).length) s += `\th.patch(&in, ${bq(JSON.stringify(qv.args))})\n`;
         const actorLit = qv.as !== undefined ? `domain.Actor{Role: domain.Role${qv.actor}, ID: ${q(qv.as)}}` : `domain.Actor${qv.actor}`;
-        const direct = `func() ([]string, error) {\n\t\txs, err := h.svc.${qv.view}(h.ctx, ${actorLit}, in)\n\t\treturn specrt.Map(xs, func(x *domain.${T}) string { return x.ID }), err\n\t}`;
+        const PG = !!ir.aggregates[T].views[qv.view].page;
+        // страница: курсор после записи after — по её ключам порядка (domain.<Вид>Cursor)
+        if (PG && qv.after !== undefined) s += `\tafterX, err := h.svc.Get${T}(h.ctx, ${q(qv.after)})\n\th.ok(err)\n\tafter := domain.${qv.view}Cursor(afterX)\n`;
+        const pageLit = PG ? `, specrt.Page{${[qv.after !== undefined ? 'After: after' : '', qv.limit !== undefined ? `Limit: ${qv.limit}` : ''].filter(Boolean).join(', ')}}` : '';
+        const direct = PG
+          ? `func() ([]string, string, error) {\n\t\tp, err := h.svc.${qv.view}(h.ctx, ${actorLit}, in${pageLit})\n\t\treturn specrt.Map(p.Items, func(x *domain.${T}) string { return x.ID }), p.Cursor, err\n\t}`
+          : `func() ([]string, error) {\n\t\txs, err := h.svc.${qv.view}(h.ctx, ${actorLit}, in)\n\t\treturn specrt.Map(xs, func(x *domain.${T}) string { return x.ID }), err\n\t}`;
         const route = http && qv.actor !== SYSTEM ? viewRouteOf(routes, qv.view) : undefined;
-        // параметры запроса — в порядке объявления (детерминированно)
-        const qs = Object.keys(ir.aggregates[T].views[qv.view].params).filter(k => k in qv.args)
-          .map(k => `${encodeURIComponent(k)}=${encodeURIComponent(String(qv.args[k]))}`).join('&');
-        const path = q(route ? route.path + (qs ? '?' + qs : '') : '');
-        if (ir.aggregates[T].views[qv.view].projection) {
+        // параметры запроса — в порядке объявления (детерминированно); курсор (base64url) — как есть
+        const qs = [...Object.keys(ir.aggregates[T].views[qv.view].params).filter(k => k in qv.args)
+          .map(k => `${encodeURIComponent(k)}=${encodeURIComponent(String(qv.args[k]))}`), ...(PG && qv.limit !== undefined ? [`limit=${qv.limit}`] : [])].join('&');
+        const afterQ = PG && qv.after !== undefined ? ` + ${q((qs ? '&' : '') + 'after=')} + after` : '';
+        const path = route ? q(route.path + (qs || afterQ ? '?' + qs : '')) + afterQ : q('');
+        if (qv.count) {
+          const cpath = route ? q(route.path + '/count' + (qs && !PG ? '?' + qs : qs ? '?' + qs.replace(/&?limit=\d+/, '') : '')) : q('');
+          s += `\t${'error' in sc.then ? '_' : 'n'}, err := h.count(${actorLit}, ${cpath}, func() (int, error) {\n\t\treturn h.svc.${qv.view}Count(h.ctx, ${actorLit}, in)\n\t})\n`;
+          if ('error' in sc.then) s += `\th.isErr(err, ${errGo(sc.then.error)})\n`;
+          else s += `\th.ok(err)\n\tif n != ${(sc.then as any).count} {\n\t\tt.Errorf("count: %d, ожидалось ${(sc.then as any).count}", n)\n\t}\n`;
+        } else if (ir.aggregates[T].views[qv.view].projection) {
           // проекция: поля каждого элемента по порядку
-          s += `\t${'error' in sc.then ? '_' : 'items'}, err := h.items(${actorLit}, ${path}, func() (any, error) {\n\t\treturn h.svc.${qv.view}(h.ctx, ${actorLit}, in)\n\t})\n`;
+          s += `\t${'error' in sc.then ? '_' : 'items'}, err := h.items(${actorLit}, ${path}, func() (any, error) {\n` +
+            (PG ? `\t\tp, err := h.svc.${qv.view}(h.ctx, ${actorLit}, in${pageLit})\n\t\treturn p.Items, err\n\t})\n` : `\t\treturn h.svc.${qv.view}(h.ctx, ${actorLit}, in)\n\t})\n`);
           if ('error' in sc.then) s += `\th.isErr(err, ${errGo(sc.then.error)})\n`;
           else s += `\th.ok(err)\n\th.itemsAre(items, ${bq(JSON.stringify((sc.then as any).items))})\n`;
         } else {
-          s += `\t${'error' in sc.then ? '_' : 'ids'}, err := h.query(${actorLit}, ${path}, ${direct})\n`;
+          const more = (sc.then as any).more;
+          s += PG ? `\t${'error' in sc.then ? '_, _' : `ids, ${more === undefined ? '_' : 'cursor'}`}, err := h.page(${actorLit}, ${path}, ${direct})\n`
+            : `\t${'error' in sc.then ? '_' : 'ids'}, err := h.query(${actorLit}, ${path}, ${direct})\n`;
           if ('error' in sc.then) s += `\th.isErr(err, ${errGo(sc.then.error)})\n`;
-          else s += `\th.ok(err)\n\th.ids(ids${(sc.then as any).ids.map((x: string) => ', ' + q(x)).join('')})\n`;
+          else s += `\th.ok(err)\n\th.ids(ids${(sc.then as any).ids.map((x: string) => ', ' + q(x)).join('')})\n` + (PG && more !== undefined ? `\th.more(cursor, ${more})\n` : '');
         }
         s += `}\n\n`;
         continue;

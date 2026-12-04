@@ -107,6 +107,8 @@ export const $decorators = {
     views: (ctx, t, aggregate) => ctx.program.stateMap(key('views')).set(t, aggregate),
     filter: (ctx, t, expr) => ctx.program.stateMap(key('filter')).set(t, expr),
     orderBy: (ctx, t, ...fields) => ctx.program.stateMap(key('orderBy')).set(t, fields),
+    page: (ctx, t, size, max) => ctx.program.stateMap(key('page')).set(t, { size: size ?? 50, max: max ?? Math.max(500, size ?? 50) }),
+    count: (ctx, t) => ctx.program.stateMap(key('count')).set(t, true),
   },
   'SpecScript.Storage': {
     table: (ctx, t, aggregate, name) => ctx.program.stateMap(key('table')).set(t, { aggregate, name }),

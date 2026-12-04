@@ -301,6 +301,8 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
           `   - ${L(`${pm}.${f}`, f)} \`${f}\` ← ${celText(e, vctx, ir.types[pm][f])}`).join('\n'));
       }
       li.push(`**Порядок:** ${[...v.order.map((o: any) => `\`${fieldL(name, o.field)}\`${o.desc ? ' по убыванию' : ''}`), `\`${fieldL(name, 'id')}\``].join(', ')}.`);
+      if (v.page) li.push(`**Страницами:** по ${v.page.size} (не больше ${v.page.max}), следующая — после последней записи.`);
+      if (v.count) li.push('**Счётчик:** сколько записей подходит.');
       const scs = byCommand.get(vn) ?? [];
       const ok = scs.filter(x => !('error' in x.sc.then)), bad = scs.filter(x => 'error' in x.sc.then);
       if (ok.length) li.push('**Примеры:** ' + ok.map(scLink).join(' · '));

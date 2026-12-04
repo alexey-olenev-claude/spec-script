@@ -662,29 +662,39 @@ type OpenClinicsQuery struct {
 }
 
 // OpenClinics — представление: self.status == 'Open'; порядок: name.
+// cmpOpenClinics — порядок OpenClinics: name, id.
+func cmpOpenClinics(a, b *Clinic) int {
+	if c := cmp.Compare(a.Name, b.Name); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.ID, b.ID)
+}
+
 func (s *Service) OpenClinics(ctx context.Context, actor Actor, in OpenClinicsInput) ([]*Clinic, error) {
 	var res []*Clinic
 	err := s.uow.Do(ctx, func(st Store) error {
 		if !specrt.OneOf(actor.Role, RoleOwner, RoleReceptionist, RoleVet, RoleNurse, RoleManager, RoleAdmin) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, _, err := st.Clinics().OpenClinics(ctx, OpenClinicsQuery{In: in})
-		if err != nil {
-			return err
-		}
+		q := OpenClinicsQuery{In: in}
 		var picked []*Clinic
-		for _, x := range xs {
-			// self.status == 'Open'
-			if x.Status == ClinicStatusOpen {
-				picked = append(picked, x)
+		for {
+			xs, more, err := st.Clinics().OpenClinics(ctx, q)
+			if err != nil {
+				return err
 			}
+			for _, x := range xs {
+				// self.status == 'Open'
+				if x.Status == ClinicStatusOpen {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, func(a, b *Clinic) int {
-			if c := cmp.Compare(a.Name, b.Name); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpOpenClinics)
 		res = picked
 		return nil
 	})
@@ -708,6 +718,14 @@ type ClinicsOfStaffQuery struct {
 }
 
 // ClinicsOfStaff — представление: input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds; порядок: name.
+// cmpClinicsOfStaff — порядок ClinicsOfStaff: name, id.
+func cmpClinicsOfStaff(a, b *Clinic) int {
+	if c := cmp.Compare(a.Name, b.Name); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.ID, b.ID)
+}
+
 func (s *Service) ClinicsOfStaff(ctx context.Context, actor Actor, in ClinicsOfStaffInput) ([]*Clinic, error) {
 	var res []*Clinic
 	err := s.uow.Do(ctx, func(st Store) error {
@@ -715,23 +733,25 @@ func (s *Service) ClinicsOfStaff(ctx context.Context, actor Actor, in ClinicsOfS
 			return specrt.ErrActorNotAllowed
 		}
 		// значения условий для SQL (Postgres): input.staffId; input.staffId; input.staffId; input.staffId
-		xs, _, err := st.Clinics().ClinicsOfStaff(ctx, ClinicsOfStaffQuery{In: in, Args: []any{specrt.SQLArg(in.StaffID), specrt.SQLArg(in.StaffID), specrt.SQLArg(in.StaffID), specrt.SQLArg(in.StaffID)}})
-		if err != nil {
-			return err
-		}
+		q := ClinicsOfStaffQuery{In: in, Args: []any{specrt.SQLArg(in.StaffID), specrt.SQLArg(in.StaffID), specrt.SQLArg(in.StaffID), specrt.SQLArg(in.StaffID)}}
 		var picked []*Clinic
-		for _, x := range xs {
-			// input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds
-			if ((slices.Contains(x.VetIds, in.StaffID) || slices.Contains(x.NurseIds, in.StaffID)) || slices.Contains(x.ReceptionistIds, in.StaffID)) || slices.Contains(x.ManagerIds, in.StaffID) {
-				picked = append(picked, x)
+		for {
+			xs, more, err := st.Clinics().ClinicsOfStaff(ctx, q)
+			if err != nil {
+				return err
 			}
+			for _, x := range xs {
+				// input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds
+				if ((slices.Contains(x.VetIds, in.StaffID) || slices.Contains(x.NurseIds, in.StaffID)) || slices.Contains(x.ReceptionistIds, in.StaffID)) || slices.Contains(x.ManagerIds, in.StaffID) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, func(a, b *Clinic) int {
-			if c := cmp.Compare(a.Name, b.Name); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpClinicsOfStaff)
 		res = picked
 		return nil
 	})

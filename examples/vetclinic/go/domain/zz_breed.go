@@ -373,32 +373,42 @@ type BreedListQuery struct {
 }
 
 // BreedList — представление: true; порядок: sortOrder, id.
+// cmpBreedList — порядок BreedList: sortOrder, id, id.
+func cmpBreedList(a, b *Breed) int {
+	if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.ID, b.ID); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.ID, b.ID)
+}
+
 func (s *Service) BreedList(ctx context.Context, actor Actor, in BreedListInput) ([]*Breed, error) {
 	var res []*Breed
 	err := s.uow.Do(ctx, func(st Store) error {
 		if !specrt.OneOf(actor.Role, RoleOwner, RoleReceptionist, RoleVet, RoleNurse, RoleManager, RoleAdmin, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, _, err := st.Breeds().BreedList(ctx, BreedListQuery{In: in})
-		if err != nil {
-			return err
-		}
+		q := BreedListQuery{In: in}
 		var picked []*Breed
-		for _, x := range xs {
-			// true
-			if true {
-				picked = append(picked, x)
+		for {
+			xs, more, err := st.Breeds().BreedList(ctx, q)
+			if err != nil {
+				return err
 			}
+			for _, x := range xs {
+				// true
+				if true {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, func(a, b *Breed) int {
-			if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
-				return c
-			}
-			if c := cmp.Compare(a.ID, b.ID); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpBreedList)
 		res = picked
 		return nil
 	})

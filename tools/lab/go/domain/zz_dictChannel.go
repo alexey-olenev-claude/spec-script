@@ -260,32 +260,42 @@ type DictChannelListQuery struct {
 }
 
 // DictChannelList — представление: true; порядок: sortOrder, id.
+// cmpDictChannelList — порядок DictChannelList: sortOrder, id, id.
+func cmpDictChannelList(a, b *DictChannel) int {
+	if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.ID, b.ID); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.ID, b.ID)
+}
+
 func (s *Service) DictChannelList(ctx context.Context, actor Actor, in DictChannelListInput) ([]*DictChannel, error) {
 	var res []*DictChannel
 	err := s.uow.Do(ctx, func(st Store) error {
 		if !specrt.OneOf(actor.Role, RoleClerk, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, _, err := st.DictChannels().DictChannelList(ctx, DictChannelListQuery{In: in})
-		if err != nil {
-			return err
-		}
+		q := DictChannelListQuery{In: in}
 		var picked []*DictChannel
-		for _, x := range xs {
-			// true
-			if true {
-				picked = append(picked, x)
+		for {
+			xs, more, err := st.DictChannels().DictChannelList(ctx, q)
+			if err != nil {
+				return err
 			}
+			for _, x := range xs {
+				// true
+				if true {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, func(a, b *DictChannel) int {
-			if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
-				return c
-			}
-			if c := cmp.Compare(a.ID, b.ID); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpDictChannelList)
 		res = picked
 		return nil
 	})

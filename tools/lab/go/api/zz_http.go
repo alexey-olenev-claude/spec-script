@@ -83,6 +83,11 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /cases/views/high-priority
 //	GET  /cases/views/closed-since
 //	GET  /cases/views/cases-of-unit
+//	GET  /cases/views/cases-of-unit/count
+//	GET  /cases/views/registry
+//	GET  /cases/views/registry/count
+//	GET  /cases/views/by-archived
+//	GET  /cases/views/by-deadline
 //	GET  /periods/views/periods-of-region
 //	GET  /dict-case-kinds/views/dict-case-kind-list
 //	GET  /dict-channels/views/dict-channel-list
@@ -154,9 +159,14 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /cases/views/high-priority", viewHighPriority(svc, c))
 	mux.HandleFunc("GET /cases/views/closed-since", viewClosedSince(svc, c))
 	mux.HandleFunc("GET /cases/views/cases-of-unit", viewCasesOfUnit(svc, c))
+	mux.HandleFunc("GET /cases/views/registry", viewRegistry(svc, c))
+	mux.HandleFunc("GET /cases/views/by-archived", viewByArchived(svc, c))
+	mux.HandleFunc("GET /cases/views/by-deadline", viewByDeadline(svc, c))
 	mux.HandleFunc("GET /periods/views/periods-of-region", viewPeriodsOfRegion(svc, c))
 	mux.HandleFunc("GET /dict-case-kinds/views/dict-case-kind-list", viewDictCaseKindList(svc, c))
 	mux.HandleFunc("GET /dict-channels/views/dict-channel-list", viewDictChannelList(svc, c))
+	mux.HandleFunc("GET /cases/views/cases-of-unit/count", viewCasesOfUnitCount(svc, c))
+	mux.HandleFunc("GET /cases/views/registry/count", viewRegistryCount(svc, c))
 	mux.HandleFunc("POST /case-types", cmdCreateCaseType(svc, c))
 	mux.HandleFunc("POST /case-types/{id}/update", cmdUpdateCaseType(svc, c))
 	mux.HandleFunc("POST /case-types/{id}/set-case-type-active", cmdSetCaseTypeActive(svc, c))
@@ -626,6 +636,50 @@ func getDictChannel(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
+// viewCasesOfUnitCount: GET /cases/views/cases-of-unit/count -> CasesOfUnitCount.
+func viewCasesOfUnitCount(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewCasesOfUnitInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		n, err := svc.CasesOfUnitCount(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		specrt.WriteJSON(w, http.StatusOK, specrt.Count{Count: n})
+	}
+}
+
+// viewRegistryCount: GET /cases/views/registry/count -> RegistryCount.
+func viewRegistryCount(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, _, err := viewRegistryInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		n, err := svc.RegistryCount(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		specrt.WriteJSON(w, http.StatusOK, specrt.Count{Count: n})
+	}
+}
+
 // viewCaseTypeList: GET /case-types/views/case-type-list -> CaseTypeList.
 func viewCaseTypeList(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -893,6 +947,102 @@ func viewCasesOfUnit(svc *domain.Service, c config) http.HandlerFunc {
 			items[i].Allowed = al[i]
 		}
 		specrt.WriteJSON(w, http.StatusOK, CaseList{Items: items})
+	}
+}
+
+// viewRegistry: GET /cases/views/registry -> Registry.
+func viewRegistry(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, page, err := viewRegistryInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		p, err := svc.Registry(r.Context(), actor, in, page)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs := p.Items
+		items := specrt.Map(xs, caseView)
+		al, err := svc.AllowedCase(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, CaseList{Items: items, Cursor: p.Cursor})
+	}
+}
+
+// viewByArchived: GET /cases/views/by-archived -> ByArchived.
+func viewByArchived(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, page, err := viewByArchivedInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		p, err := svc.ByArchived(r.Context(), actor, in, page)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs := p.Items
+		items := specrt.Map(xs, caseView)
+		al, err := svc.AllowedCase(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, CaseList{Items: items, Cursor: p.Cursor})
+	}
+}
+
+// viewByDeadline: GET /cases/views/by-deadline -> ByDeadline.
+func viewByDeadline(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, page, err := viewByDeadlineInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		p, err := svc.ByDeadline(r.Context(), actor, in, page)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs := p.Items
+		items := specrt.Map(xs, caseView)
+		al, err := svc.AllowedCase(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, CaseList{Items: items, Cursor: p.Cursor})
 	}
 }
 

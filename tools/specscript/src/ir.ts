@@ -565,6 +565,14 @@ export function buildIR(program: Program, source = 'tsp') {
       paramRules(where, op, v);
       if (get('filter', op)) v.filter = get('filter', op);
       v.order = (get('orderBy', op) ?? []).map((f: string) => f.startsWith('-') ? { field: f.slice(1), desc: true } : { field: f });
+      // постраничная выдача и счётчик (L-67): параметры after и limit — служебные
+      const pg = get('page', op);
+      if (pg) {
+        if (!(pg.size >= 1 && pg.max >= pg.size && pg.max <= 10000)) report(`${where}: @page(size, max) — 1 ≤ size ≤ max ≤ 10000`, decNode(op, 'page'));
+        v.page = { size: pg.size, max: pg.max };
+      }
+      if (get('count', op)) v.count = true;
+      for (const p of ['after', 'limit']) if (v.params[p] && (pg || v.count)) report(`${where}: параметр «${p}» занят постраничной выдачей (@page) — назовите иначе`, op);
       if (!v.actors.length) report(`${where}: нет @by`, op);
       for (const k of ['from', 'to', 'branch', 'effect', 'emits', 'keepStatus', 'forbidden', 'creates', 'timer', 'internalCommand', 'transactional'])
         if (has(k, op)) report(`${where}: @${k} — у представления нет (оно только читает)`, decNode(op, k));

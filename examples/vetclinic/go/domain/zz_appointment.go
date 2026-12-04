@@ -1219,6 +1219,14 @@ type AppointmentsOfOwnerQuery struct {
 }
 
 // AppointmentsOfOwner — представление: self.ownerId == input.ownerId; порядок: startsAt.
+// cmpAppointmentsOfOwner — порядок AppointmentsOfOwner: startsAt, id.
+func cmpAppointmentsOfOwner(a, b *Appointment) int {
+	if c := cmp.Compare(a.StartsAt, b.StartsAt); c != 0 {
+		return c
+	}
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
 func (s *Service) AppointmentsOfOwner(ctx context.Context, actor Actor, in AppointmentsOfOwnerInput) ([]*Appointment, error) {
 	var res []*Appointment
 	err := s.uow.Do(ctx, func(st Store) error {
@@ -1230,23 +1238,25 @@ func (s *Service) AppointmentsOfOwner(ctx context.Context, actor Actor, in Appoi
 			return ErrNotYourRecord
 		}
 		// значения условий для SQL (Postgres): input.ownerId
-		xs, _, err := st.Appointments().AppointmentsOfOwner(ctx, AppointmentsOfOwnerQuery{In: in, Args: []any{specrt.SQLArg(in.OwnerID)}})
-		if err != nil {
-			return err
-		}
+		q := AppointmentsOfOwnerQuery{In: in, Args: []any{specrt.SQLArg(in.OwnerID)}}
 		var picked []*Appointment
-		for _, x := range xs {
-			// self.ownerId == input.ownerId
-			if x.OwnerID == in.OwnerID {
-				picked = append(picked, x)
+		for {
+			xs, more, err := st.Appointments().AppointmentsOfOwner(ctx, q)
+			if err != nil {
+				return err
 			}
+			for _, x := range xs {
+				// self.ownerId == input.ownerId
+				if x.OwnerID == in.OwnerID {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, func(a, b *Appointment) int {
-			if c := cmp.Compare(a.StartsAt, b.StartsAt); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpAppointmentsOfOwner)
 		res = picked
 		return nil
 	})
@@ -1271,6 +1281,14 @@ type ClinicDayQuery struct {
 }
 
 // ClinicDay — представление: self.clinicId == input.clinicId && date(self.startsAt) == input.day && self.status != 'Cancelled'; порядок: startsAt; проекция AppointmentSlot.
+// cmpClinicDay — порядок ClinicDay: startsAt, id.
+func cmpClinicDay(a, b *Appointment) int {
+	if c := cmp.Compare(a.StartsAt, b.StartsAt); c != 0 {
+		return c
+	}
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
 func (s *Service) ClinicDay(ctx context.Context, actor Actor, in ClinicDayInput) ([]AppointmentSlot, error) {
 	var res []AppointmentSlot
 	err := s.uow.Do(ctx, func(st Store) error {
@@ -1279,56 +1297,58 @@ func (s *Service) ClinicDay(ctx context.Context, actor Actor, in ClinicDayInput)
 			return specrt.ErrActorNotAllowed
 		}
 		// значения условий для SQL (Postgres): input.clinicId
-		xs, _, err := st.Appointments().ClinicDay(ctx, ClinicDayQuery{In: in, Args: []any{specrt.SQLArg(in.ClinicID)}})
-		if err != nil {
-			return err
-		}
-		var picked []*Appointment
+		q := ClinicDayQuery{In: in, Args: []any{specrt.SQLArg(in.ClinicID)}}
 		petOf := specrt.NewRelated(func(id string) (*Pet, error) { return st.Pets().Peek(ctx, id) },
 			func(ids []string) ([]*Pet, error) { return st.Pets().PeekMany(ctx, ids) }, func(x *Pet) string { return x.ID })
 		ownerOf := specrt.NewRelated(func(id string) (*Owner, error) { return st.Owners().Peek(ctx, id) },
 			func(ids []string) ([]*Owner, error) { return st.Owners().PeekMany(ctx, ids) }, func(x *Owner) string { return x.ID })
 		vetOf := specrt.NewRelated(func(id string) (*Staff, error) { return st.Staffs().Peek(ctx, id) },
 			func(ids []string) ([]*Staff, error) { return st.Staffs().PeekMany(ctx, ids) }, func(x *Staff) string { return x.ID })
-		{
-			var ids []string
-			for _, x := range xs {
-				ids = append(ids, x.PetID)
-			}
-			if err := petOf.Prime(ids); err != nil {
+		var picked []*Appointment
+		for {
+			xs, more, err := st.Appointments().ClinicDay(ctx, q)
+			if err != nil {
 				return err
 			}
-		}
-		{
-			var ids []string
+			{
+				var ids []string
+				for _, x := range xs {
+					ids = append(ids, x.PetID)
+				}
+				if err := petOf.Prime(ids); err != nil {
+					return err
+				}
+			}
+			{
+				var ids []string
+				for _, x := range xs {
+					ids = append(ids, x.OwnerID)
+				}
+				if err := ownerOf.Prime(ids); err != nil {
+					return err
+				}
+			}
+			{
+				var ids []string
+				for _, x := range xs {
+					ids = append(ids, x.VetID)
+				}
+				if err := vetOf.Prime(ids); err != nil {
+					return err
+				}
+			}
 			for _, x := range xs {
-				ids = append(ids, x.OwnerID)
+				// self.clinicId == input.clinicId && date(self.startsAt) == input.day && self.status != 'Cancelled'
+				if ((x.ClinicID == in.ClinicID) && (specrt.DateOf(x.StartsAt, TimeZone) == in.Day)) && (x.Status != AppointmentStatusCancelled) {
+					picked = append(picked, x)
+				}
 			}
-			if err := ownerOf.Prime(ids); err != nil {
-				return err
+			if !more || len(xs) == 0 {
+				break
 			}
+			q.After = xs[len(xs)-1]
 		}
-		{
-			var ids []string
-			for _, x := range xs {
-				ids = append(ids, x.VetID)
-			}
-			if err := vetOf.Prime(ids); err != nil {
-				return err
-			}
-		}
-		for _, x := range xs {
-			// self.clinicId == input.clinicId && date(self.startsAt) == input.day && self.status != 'Cancelled'
-			if ((x.ClinicID == in.ClinicID) && (specrt.DateOf(x.StartsAt, TimeZone) == in.Day)) && (x.Status != AppointmentStatusCancelled) {
-				picked = append(picked, x)
-			}
-		}
-		slices.SortFunc(picked, func(a, b *Appointment) int {
-			if c := cmp.Compare(a.StartsAt, b.StartsAt); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpClinicDay)
 		for _, x := range picked {
 			pet, err := petOf.Get(x.PetID)
 			if err != nil {
@@ -1372,6 +1392,14 @@ type DueRemindersQuery struct {
 }
 
 // DueReminders — представление: self.status == 'Confirmed' && !has(self.remindedAt) && minutesBetween(now, self.startsAt) <= 1440; порядок: startsAt.
+// cmpDueReminders — порядок DueReminders: startsAt, id.
+func cmpDueReminders(a, b *Appointment) int {
+	if c := cmp.Compare(a.StartsAt, b.StartsAt); c != 0 {
+		return c
+	}
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
 func (s *Service) DueReminders(ctx context.Context, actor Actor, in DueRemindersInput) ([]*Appointment, error) {
 	now := s.now() // время запроса
 	var res []*Appointment
@@ -1379,23 +1407,25 @@ func (s *Service) DueReminders(ctx context.Context, actor Actor, in DueReminders
 		if !specrt.OneOf(actor.Role, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, _, err := st.Appointments().DueReminders(ctx, DueRemindersQuery{In: in})
-		if err != nil {
-			return err
-		}
+		q := DueRemindersQuery{In: in}
 		var picked []*Appointment
-		for _, x := range xs {
-			// self.status == 'Confirmed' && !has(self.remindedAt) && minutesBetween(now, self.startsAt) <= 1440
-			if ((x.Status == AppointmentStatusConfirmed) && (x.RemindedAt == nil)) && (specrt.MinutesBetween(now, x.StartsAt) <= 1440) {
-				picked = append(picked, x)
+		for {
+			xs, more, err := st.Appointments().DueReminders(ctx, q)
+			if err != nil {
+				return err
 			}
+			for _, x := range xs {
+				// self.status == 'Confirmed' && !has(self.remindedAt) && minutesBetween(now, self.startsAt) <= 1440
+				if ((x.Status == AppointmentStatusConfirmed) && (x.RemindedAt == nil)) && (specrt.MinutesBetween(now, x.StartsAt) <= 1440) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, func(a, b *Appointment) int {
-			if c := cmp.Compare(a.StartsAt, b.StartsAt); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpDueReminders)
 		res = picked
 		return nil
 	})
@@ -1418,6 +1448,14 @@ type NoShowCandidatesQuery struct {
 }
 
 // NoShowCandidates — представление: self.status == 'Confirmed' && minutesBetween(self.startsAt, now) >= 30; порядок: startsAt.
+// cmpNoShowCandidates — порядок NoShowCandidates: startsAt, id.
+func cmpNoShowCandidates(a, b *Appointment) int {
+	if c := cmp.Compare(a.StartsAt, b.StartsAt); c != 0 {
+		return c
+	}
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
 func (s *Service) NoShowCandidates(ctx context.Context, actor Actor, in NoShowCandidatesInput) ([]*Appointment, error) {
 	now := s.now() // время запроса
 	var res []*Appointment
@@ -1425,23 +1463,25 @@ func (s *Service) NoShowCandidates(ctx context.Context, actor Actor, in NoShowCa
 		if !specrt.OneOf(actor.Role, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, _, err := st.Appointments().NoShowCandidates(ctx, NoShowCandidatesQuery{In: in})
-		if err != nil {
-			return err
-		}
+		q := NoShowCandidatesQuery{In: in}
 		var picked []*Appointment
-		for _, x := range xs {
-			// self.status == 'Confirmed' && minutesBetween(self.startsAt, now) >= 30
-			if (x.Status == AppointmentStatusConfirmed) && (specrt.MinutesBetween(x.StartsAt, now) >= 30) {
-				picked = append(picked, x)
+		for {
+			xs, more, err := st.Appointments().NoShowCandidates(ctx, q)
+			if err != nil {
+				return err
 			}
+			for _, x := range xs {
+				// self.status == 'Confirmed' && minutesBetween(self.startsAt, now) >= 30
+				if (x.Status == AppointmentStatusConfirmed) && (specrt.MinutesBetween(x.StartsAt, now) >= 30) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, func(a, b *Appointment) int {
-			if c := cmp.Compare(a.StartsAt, b.StartsAt); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpNoShowCandidates)
 		res = picked
 		return nil
 	})

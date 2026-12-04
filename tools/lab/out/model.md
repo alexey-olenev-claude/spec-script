@@ -49,7 +49,7 @@
    - [7.2. Статусы](#case-states)
    - [7.3. Что можно в каждом статусе](#case-matrix)
    - [7.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [Remark](#remark) · [Close](#close) · [Plan](#plan) · [Fork](#fork) · [StartReview](#startreview) · [RequestExtension](#requestextension) · [SetKind](#setkind) · [SetChannels](#setchannels) · [Escalate](#escalate) · [Split](#split) · [Archive](#archive) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [Retitle](#retitle) · [TakeCase](#takecase) · [GiveCase](#givecase)
-   - [7.5. Представления](#case-views): [Overdue](#overdue) · [HighPriority](#highpriority) · [ClosedSince](#closedsince) · [CasesOfUnit](#casesofunit)
+   - [7.5. Представления](#case-views): [Overdue](#overdue) · [HighPriority](#highpriority) · [ClosedSince](#closedsince) · [CasesOfUnit](#casesofunit) · [Registry](#registry) · [ByArchived](#byarchived) · [ByDeadline](#bydeadline)
 - [8. WorkCalendar](#workcalendar) — Производственный календарь года: id — год. L-61: правило с рабочими днями — и в allowed.
    - [8.1. Поля](#workcalendar-fields)
    - [8.2. Статусы](#workcalendar-states)
@@ -937,7 +937,40 @@ stateDiagram-v2
 - **Параметры:** *unitId* (строка).
 - **Показывает:** заявка, где `unitId` указан **и** `unitId` = *unitId* **и** `unit.name` ≠ пусто.
 - **Порядок:** `id`.
-- **Примеры:** [Заявки подразделения](scenarios.md#sc-cases-of-unit)
+- **Счётчик:** сколько записей подходит.
+- **Примеры:** [Заявки подразделения](scenarios.md#sc-cases-of-unit) · [Сколько заявок у подразделения](scenarios.md#sc-cases-of-unit-count)
+
+<a id="registry"></a>
+
+#### Registry
+
+- **Кто:** Clerk.
+- **Параметры:** *status* ([CaseStatus](#casestatus), необязательное), *q* (строка, необязательное).
+- **Показывает:** заявка, где (*status* не указан **или** `status` = *status*) **и** (*q* не указан **или** `название` содержит *q*).
+- **Порядок:** `название` по убыванию, `id`.
+- **Страницами:** по 2 (не больше 3), следующая — после последней записи.
+- **Счётчик:** сколько записей подходит.
+- **Примеры:** [Реестр — первая страница — по названию от конца алфавита](scenarios.md#sc-l67-registry-first) · [Реестр — следующая страница — после последней записи; одинаковые названия — по id](scenarios.md#sc-l67-registry-next) · [Реестр — последняя страница](scenarios.md#sc-l67-registry-last) · [Реестр — больше наибольшего размера страницы не отдаётся](scenarios.md#sc-l67-registry-limit) · [Реестр — открытые с «альфа» в названии](scenarios.md#sc-l67-registry-filter) · [Реестр — сколько открытых](scenarios.md#sc-l67-registry-count)
+
+<a id="byarchived"></a>
+
+#### ByArchived
+
+- **Кто:** Clerk.
+- **Показывает:** заявка — все.
+- **Порядок:** `в архиве` по убыванию, `id`.
+- **Страницами:** по 2 (не больше 500), следующая — после последней записи.
+- **Примеры:** [По дате архива — пустые — в конце, страница после пустой](scenarios.md#sc-l67-archived)
+
+<a id="bydeadline"></a>
+
+#### ByDeadline
+
+- **Кто:** Clerk.
+- **Показывает:** заявка, где `status` = «Open».
+- **Порядок:** `срок ответа`, `id`.
+- **Страницами:** по 2 (не больше 500), следующая — после последней записи.
+- **Примеры:** [По сроку (ключ jsonb) — открытые, без срока — в конце](scenarios.md#sc-l67-deadline)
 
 [↑ к содержанию](#содержание)
 

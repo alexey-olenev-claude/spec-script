@@ -3,7 +3,6 @@
 package domain
 
 import (
-	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -579,6 +578,11 @@ type OwnerByPhoneQuery struct {
 }
 
 // OwnerByPhone — представление: self.phone == input.phone.
+// cmpOwnerByPhone — порядок OwnerByPhone: id.
+func cmpOwnerByPhone(a, b *Owner) int {
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
 func (s *Service) OwnerByPhone(ctx context.Context, actor Actor, in OwnerByPhoneInput) ([]*Owner, error) {
 	var res []*Owner
 	err := s.uow.Do(ctx, func(st Store) error {
@@ -586,20 +590,25 @@ func (s *Service) OwnerByPhone(ctx context.Context, actor Actor, in OwnerByPhone
 			return specrt.ErrActorNotAllowed
 		}
 		// значения условий для SQL (Postgres): input.phone
-		xs, _, err := st.Owners().OwnerByPhone(ctx, OwnerByPhoneQuery{In: in, Args: []any{specrt.SQLArg(in.Phone)}})
-		if err != nil {
-			return err
-		}
+		q := OwnerByPhoneQuery{In: in, Args: []any{specrt.SQLArg(in.Phone)}}
 		var picked []*Owner
-		for _, x := range xs {
-			// self.phone == input.phone
-			if x.Phone == in.Phone {
-				picked = append(picked, x)
+		for {
+			xs, more, err := st.Owners().OwnerByPhone(ctx, q)
+			if err != nil {
+				return err
 			}
+			for _, x := range xs {
+				// self.phone == input.phone
+				if x.Phone == in.Phone {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, func(a, b *Owner) int {
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpOwnerByPhone)
 		res = picked
 		return nil
 	})

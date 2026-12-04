@@ -238,29 +238,39 @@ type ReviewsDoneQuery struct {
 }
 
 // ReviewsDone — представление: self.status == 'Done'; порядок: startedOn.
+// cmpReviewsDone — порядок ReviewsDone: startedOn, id.
+func cmpReviewsDone(a, b *Review) int {
+	if c := cmp.Compare(a.StartedOn, b.StartedOn); c != 0 {
+		return c
+	}
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
 func (s *Service) ReviewsDone(ctx context.Context, actor Actor, in ReviewsDoneInput) ([]*Review, error) {
 	var res []*Review
 	err := s.uow.Do(ctx, func(st Store) error {
 		if !specrt.OneOf(actor.Role, RoleClerk) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, _, err := st.Reviews().ReviewsDone(ctx, ReviewsDoneQuery{In: in})
-		if err != nil {
-			return err
-		}
+		q := ReviewsDoneQuery{In: in}
 		var picked []*Review
-		for _, x := range xs {
-			// self.status == 'Done'
-			if x.Status == ReviewStatusDone {
-				picked = append(picked, x)
+		for {
+			xs, more, err := st.Reviews().ReviewsDone(ctx, q)
+			if err != nil {
+				return err
 			}
+			for _, x := range xs {
+				// self.status == 'Done'
+				if x.Status == ReviewStatusDone {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, func(a, b *Review) int {
-			if c := cmp.Compare(a.StartedOn, b.StartedOn); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpReviewsDone)
 		res = picked
 		return nil
 	})

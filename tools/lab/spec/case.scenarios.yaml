@@ -112,6 +112,18 @@ scenarios:
       by: Clerk
     then: { ids: [case_1] }
 
+  - id: cases/of-unit-count
+    section: main
+    title: Сколько заявок у подразделения
+    given:
+      Unit: { status: Active }
+      Case: [{ status: Open, unitId: unit_5, unitIds: [unit_5] }, { id: case_2, status: Open }]
+    query:
+      CasesOfUnit: { unitId: "5" }
+      by: Clerk
+      count: true
+    then: { count: 1 }
+
   - id: given/bad-id
     section: main
     title: (проверка инструмента) нечисловой id отклоняется
@@ -934,3 +946,130 @@ scenarios:
       ReviewsDone: {}
       by: Clerk
     then: { ids: [review_3, review_1] }
+
+  - id: l67/registry-first
+    section: main
+    title: Реестр — первая страница — по названию от конца алфавита
+    given:
+      Case:
+        - { id: case_1, title: Бета, status: Open, archivedAt: 2026-11-02T10:00:00Z, deadlineAt: 2026-11-20T10:00:00Z }
+        - { id: case_2, title: Альфа, status: Closed, deadlineAt: 2026-11-10T10:00:00Z }
+        - { id: case_3, title: Гамма, status: Open, archivedAt: 2026-11-05T10:00:00Z }
+        - { id: case_4, title: Бета, status: Open, deadlineAt: 2026-11-15T10:00:00Z }
+        - { id: case_5, title: Дельта альфа, status: Open, archivedAt: 2026-11-02T10:00:00Z, deadlineAt: 2026-11-15T10:00:00Z }
+    query:
+      Registry: {}
+      by: Clerk
+    then: { ids: [case_5, case_3], more: true }
+
+  - id: l67/registry-next
+    section: main
+    title: Реестр — следующая страница — после последней записи; одинаковые названия — по id
+    given:
+      Case:
+        - { id: case_1, title: Бета, status: Open, archivedAt: 2026-11-02T10:00:00Z, deadlineAt: 2026-11-20T10:00:00Z }
+        - { id: case_2, title: Альфа, status: Closed, deadlineAt: 2026-11-10T10:00:00Z }
+        - { id: case_3, title: Гамма, status: Open, archivedAt: 2026-11-05T10:00:00Z }
+        - { id: case_4, title: Бета, status: Open, deadlineAt: 2026-11-15T10:00:00Z }
+        - { id: case_5, title: Дельта альфа, status: Open, archivedAt: 2026-11-02T10:00:00Z, deadlineAt: 2026-11-15T10:00:00Z }
+    query:
+      Registry: {}
+      after: case_3
+      by: Clerk
+    then: { ids: [case_1, case_4], more: true }
+
+  - id: l67/registry-last
+    section: main
+    title: Реестр — последняя страница
+    given:
+      Case:
+        - { id: case_1, title: Бета, status: Open, archivedAt: 2026-11-02T10:00:00Z, deadlineAt: 2026-11-20T10:00:00Z }
+        - { id: case_2, title: Альфа, status: Closed, deadlineAt: 2026-11-10T10:00:00Z }
+        - { id: case_3, title: Гамма, status: Open, archivedAt: 2026-11-05T10:00:00Z }
+        - { id: case_4, title: Бета, status: Open, deadlineAt: 2026-11-15T10:00:00Z }
+        - { id: case_5, title: Дельта альфа, status: Open, archivedAt: 2026-11-02T10:00:00Z, deadlineAt: 2026-11-15T10:00:00Z }
+    query:
+      Registry: {}
+      after: case_4
+      by: Clerk
+    then: { ids: [case_2], more: false }
+
+  - id: l67/registry-limit
+    section: main
+    title: Реестр — больше наибольшего размера страницы не отдаётся
+    given:
+      Case:
+        - { id: case_1, title: Бета, status: Open, archivedAt: 2026-11-02T10:00:00Z, deadlineAt: 2026-11-20T10:00:00Z }
+        - { id: case_2, title: Альфа, status: Closed, deadlineAt: 2026-11-10T10:00:00Z }
+        - { id: case_3, title: Гамма, status: Open, archivedAt: 2026-11-05T10:00:00Z }
+        - { id: case_4, title: Бета, status: Open, deadlineAt: 2026-11-15T10:00:00Z }
+        - { id: case_5, title: Дельта альфа, status: Open, archivedAt: 2026-11-02T10:00:00Z, deadlineAt: 2026-11-15T10:00:00Z }
+    query:
+      Registry: {}
+      limit: 10
+      by: Clerk
+    then: { ids: [case_5, case_3, case_1], more: true }
+
+  - id: l67/registry-filter
+    section: main
+    title: Реестр — открытые с «альфа» в названии
+    given:
+      Case:
+        - { id: case_1, title: Бета, status: Open, archivedAt: 2026-11-02T10:00:00Z, deadlineAt: 2026-11-20T10:00:00Z }
+        - { id: case_2, title: Альфа, status: Closed, deadlineAt: 2026-11-10T10:00:00Z }
+        - { id: case_3, title: Гамма, status: Open, archivedAt: 2026-11-05T10:00:00Z }
+        - { id: case_4, title: Бета, status: Open, deadlineAt: 2026-11-15T10:00:00Z }
+        - { id: case_5, title: Дельта альфа, status: Open, archivedAt: 2026-11-02T10:00:00Z, deadlineAt: 2026-11-15T10:00:00Z }
+    query:
+      Registry: { status: Open, q: альфа }
+      by: Clerk
+    then: { ids: [case_5], more: false }
+
+  - id: l67/registry-count
+    section: main
+    title: Реестр — сколько открытых
+    given:
+      Case:
+        - { id: case_1, title: Бета, status: Open, archivedAt: 2026-11-02T10:00:00Z, deadlineAt: 2026-11-20T10:00:00Z }
+        - { id: case_2, title: Альфа, status: Closed, deadlineAt: 2026-11-10T10:00:00Z }
+        - { id: case_3, title: Гамма, status: Open, archivedAt: 2026-11-05T10:00:00Z }
+        - { id: case_4, title: Бета, status: Open, deadlineAt: 2026-11-15T10:00:00Z }
+        - { id: case_5, title: Дельта альфа, status: Open, archivedAt: 2026-11-02T10:00:00Z, deadlineAt: 2026-11-15T10:00:00Z }
+    query:
+      Registry: { status: Open }
+      count: true
+      by: Clerk
+    then: { count: 4 }
+
+  - id: l67/archived
+    section: main
+    title: По дате архива — пустые — в конце, страница после пустой
+    given:
+      Case:
+        - { id: case_1, title: Бета, status: Open, archivedAt: 2026-11-02T10:00:00Z, deadlineAt: 2026-11-20T10:00:00Z }
+        - { id: case_2, title: Альфа, status: Closed, deadlineAt: 2026-11-10T10:00:00Z }
+        - { id: case_3, title: Гамма, status: Open, archivedAt: 2026-11-05T10:00:00Z }
+        - { id: case_4, title: Бета, status: Open, deadlineAt: 2026-11-15T10:00:00Z }
+        - { id: case_5, title: Дельта альфа, status: Open, archivedAt: 2026-11-02T10:00:00Z, deadlineAt: 2026-11-15T10:00:00Z }
+    query:
+      ByArchived: {}
+      after: case_1
+      limit: 3
+      by: Clerk
+    then: { ids: [case_5, case_2, case_4], more: false }
+
+  - id: l67/deadline
+    section: main
+    title: По сроку (ключ jsonb) — открытые, без срока — в конце
+    given:
+      Case:
+        - { id: case_1, title: Бета, status: Open, archivedAt: 2026-11-02T10:00:00Z, deadlineAt: 2026-11-20T10:00:00Z }
+        - { id: case_2, title: Альфа, status: Closed, deadlineAt: 2026-11-10T10:00:00Z }
+        - { id: case_3, title: Гамма, status: Open, archivedAt: 2026-11-05T10:00:00Z }
+        - { id: case_4, title: Бета, status: Open, deadlineAt: 2026-11-15T10:00:00Z }
+        - { id: case_5, title: Дельта альфа, status: Open, archivedAt: 2026-11-02T10:00:00Z, deadlineAt: 2026-11-15T10:00:00Z }
+    query:
+      ByDeadline: {}
+      after: case_4
+      by: Clerk
+    then: { ids: [case_5, case_1], more: true }

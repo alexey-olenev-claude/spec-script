@@ -391,9 +391,12 @@ extern dec views(target: Interface, aggregate: Model);
 
 /**
  * Какие агрегаты показывает представление — условие на CEL (bool). Нет @filter — все.
- * Простые части условия, соединённые через && (поле == параметр, поле == значение, да/нет, сравнение чисел и дат),
- * хранилище проверяет само (Postgres — в WHERE, по индексу ссылки); всё условие целиком всегда проверяется в Go,
- * поэтому результат в памяти и в Postgres одинаковый.
+ * Postgres проверяет условие сам (WHERE): сравнения полей, has(self.поле), in [..] и in input.список, startsWith / endsWith /
+ * contains, x in self.список (массив, таблица списка, членство), условия по связанному агрегату (обязательная ссылка — EXISTS);
+ * части без self (input, actor, now, has(input.x)) считает Go и передаёт параметром — так необязательные фильтры
+ * `(!has(input.status) || self.status == input.status)` и права `self.executorId == actor.id` работают в базе.
+ * Что не переводится (макросы exists/all, функции дат над полями) — проверяет только Go; всё условие целиком всегда
+ * проверяется в Go, поэтому результат в памяти и в Postgres одинаковый.
  */
 extern dec filter(target: Operation, expr: valueof string);
 
@@ -407,3 +410,18 @@ extern dec project(target: Operation, fields: valueof unknown);
 
 /** Порядок: поля агрегата по возрастанию, "-поле" — по убыванию; необязательное поле — пустые в конце. Последний ключ всегда id. */
 extern dec orderBy(target: Operation, ...fields: valueof string[]);
+
+/**
+ * Постраничная выдача: не больше size записей за раз (по умолчанию 50), клиент может попросить до max (500).
+ * Параметры запроса — after (курсор: после какой записи, из прошлого ответа) и limit; ответ — { items, cursor },
+ * cursor пустой — дальше записей нет. Порядок — @orderBy и id; в Postgres — ORDER BY … LIMIT с условием «после курсора».
+ * В сценарии: query: { Вид: {…}, by, limit: 2, after: case_3 } (after — id последней записи прошлой страницы),
+ * then: { ids: [...], more: true } (more — есть ли следующая страница).
+ */
+extern dec page(target: Operation, size?: valueof int32, max?: valueof int32);
+
+/**
+ * Счётчик представления: GET <путь представления>/count -> { count } — сколько записей подходит (без страниц),
+ * Service.<Вид>Count. В Postgres — count(*) с тем же условием, если оно целиком переводится в SQL, иначе — подсчёт в Go.
+ */
+extern dec count(target: Operation);

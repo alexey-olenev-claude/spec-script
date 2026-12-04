@@ -528,6 +528,9 @@ export function planApi(old: any, cur: any): { breaking: string[]; compatible: s
         [r.content?.['application/json']?.schema].flatMap((sc: any) => [sc, ...(sc?.allOf ?? [])]).flatMap((x: any) => x?.properties?.error?.enum ?? [])));
       const was = codes(op), now = codes(nop);
       for (const c of now) if (!was.has(c)) compatible.push(`${m.toUpperCase()} ${p}: новый код ошибки ${c}`);
+      // стало страницами (@page): клиент, читавший всё, получит только первую страницу
+      const paged = (o: any) => (o.parameters ?? []).some((x: any) => x.in === 'query' && x.name === 'limit');
+      if (m === 'get' && paged(nop) && !paged(op)) breaking.push(`${m.toUpperCase()} ${p}: ответ — страницами (@page): без after и limit — только первые записи`);
       for (const c of was) if (!now.has(c)) compatible.push(`${m.toUpperCase()} ${p}: код ошибки ${c} больше не возвращается`);
       const key = (x: any) => `${x.in}:${x.name}`;
       const params = (o: any) => (o.parameters ?? []).filter((x: any) => !(authChanged && actorParam(x)));

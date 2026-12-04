@@ -647,6 +647,29 @@ func (r memCaseRepo) CasesOfUnit(_ context.Context, _ CasesOfUnitQuery) ([]*Case
 	return r.all(), false, nil
 }
 
+func (r memCaseRepo) CasesOfUnitCount(_ context.Context, _ CasesOfUnitQuery) (int, bool, error) {
+	return 0, false, nil // считает Service
+}
+
+// Registry: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memCaseRepo) Registry(_ context.Context, _ RegistryQuery) ([]*Case, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memCaseRepo) RegistryCount(_ context.Context, _ RegistryQuery) (int, bool, error) {
+	return 0, false, nil // считает Service
+}
+
+// ByArchived: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memCaseRepo) ByArchived(_ context.Context, _ ByArchivedQuery) ([]*Case, bool, error) {
+	return r.all(), false, nil
+}
+
+// ByDeadline: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memCaseRepo) ByDeadline(_ context.Context, _ ByDeadlineQuery) ([]*Case, bool, error) {
+	return r.all(), false, nil
+}
+
 func (r memCaseRepo) all() []*Case {
 	out := make([]*Case, 0, len(r.m))
 	for _, id := range slices.Sorted(maps.Keys(r.m)) {

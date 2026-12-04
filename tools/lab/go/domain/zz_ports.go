@@ -113,6 +113,19 @@ type CaseRepo interface {
 	// CasesOfUnit — кандидаты для представления CasesOfUnit: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	CasesOfUnit(ctx context.Context, q CasesOfUnitQuery) ([]*Case, bool, error)
+	// CasesOfUnitCount — сколько подходит, если условие целиком считает хранилище (второй результат — true); иначе считает Service.
+	CasesOfUnitCount(ctx context.Context, q CasesOfUnitQuery) (int, bool, error)
+	// Registry — кандидаты для представления Registry: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	Registry(ctx context.Context, q RegistryQuery) ([]*Case, bool, error)
+	// RegistryCount — сколько подходит, если условие целиком считает хранилище (второй результат — true); иначе считает Service.
+	RegistryCount(ctx context.Context, q RegistryQuery) (int, bool, error)
+	// ByArchived — кандидаты для представления ByArchived: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	ByArchived(ctx context.Context, q ByArchivedQuery) ([]*Case, bool, error)
+	// ByDeadline — кандидаты для представления ByDeadline: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	ByDeadline(ctx context.Context, q ByDeadlineQuery) ([]*Case, bool, error)
 }
 
 type WorkCalendarRepo interface {

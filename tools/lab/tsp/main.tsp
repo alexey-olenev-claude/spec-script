@@ -515,5 +515,27 @@ interface CaseViews {
 
   @by(Actor.Clerk)
   @filter("has(self.unitId) && self.unitId == input.unitId && unit.name != ''")
+  @count   // L-67: условие не целиком в SQL — считает Go
   CasesOfUnit(unitId: string): Case[];
+
+  // L-67: реестр — страницами, необязательные фильтры и поиск по подстроке в SQL
+  @by(Actor.Clerk)
+  @filter("(!has(input.status) || self.status == input.status) && (!has(input.q) || self.title.contains(input.q))")
+  @orderBy("-title")
+  @page(2, 3)
+  @count
+  Registry(status?: CaseStatus, q?: string): Case[];
+
+  // L-67: страница по необязательному полю-колонке (пустые — в конце)
+  @by(Actor.Clerk)
+  @orderBy("-archivedAt")
+  @page(2)
+  ByArchived(): Case[];
+
+  // L-67: порядок по ключу jsonb — страницу считает Go
+  @by(Actor.Clerk)
+  @filter("self.status == 'Open'")
+  @orderBy("deadlineAt")
+  @page(2)
+  ByDeadline(): Case[];
 }

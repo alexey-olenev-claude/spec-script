@@ -58,6 +58,8 @@ export type View = {
   filter?: string;                              // на каждый агрегат: self, его связи, input, actor
   order: { field: string; desc?: boolean }[];   // последний ключ — всегда id
   projection?: { model: string; fields: Record<string, string> };  // результат — модель-проекция, поля — CEL
+  page?: { size: number; max: number };         // @page: постраничная выдача (after, limit; ответ — items и cursor)
+  count?: true;                                 // @count: счётчик (GET …/count)
 };
 
 export type Aggregate = {
@@ -316,9 +318,12 @@ export type Then =
 // Событие в then: имя или { Имя: { поле: значение } } — проверяются только перечисленные поля.
 export type EventExpect = { name: string; data?: Dict };
 // Запрос к представлению: query: { Имя: { параметры }, by, as }; then: { ids: [...] } (по порядку) или { error }.
-export type Query = { view: string; args: Dict; actor: string; as?: string };
+// limit, after — страница (@page): сколько и после какой записи (её id)
+// count — счётчик (@count): then: { count: N }
+export type Query = { view: string; args: Dict; actor: string; as?: string; limit?: number; after?: string; count?: true };
 // then запроса: ids — агрегаты по порядку; items — проекции по порядку (сравниваются указанные поля)
-export type QueryThen = { error: string } | { ids: string[] } | { items: Dict[] };
+// more — есть ли следующая страница (@page)
+export type QueryThen = { error: string } | { ids: string[]; more?: boolean } | { items: Dict[] } | { count: number };
 // Чтение по id: read: { Homework: hw-1, by, as }; then: { Homework: { поля } } или { error }.
 export type Read = { type: string; id: string; actor: string; as?: string };
 export type ReadThen = { error: string } | { fields: Dict };
@@ -374,15 +379,19 @@ export function parseQuery(o: Dict, id: string): Query {
   const keys = Object.keys(typed(o));
   if (keys.length !== 1) throw new Error(`${id}: в query должно быть ровно одно представление, найдено: [${keys}]`);
   if (!o.by) throw new Error(`${id}: в query нет «by»`);
+  if (o.limit !== undefined && !(Number.isInteger(o.limit) && o.limit > 0)) throw new Error(`${id}: query.limit — целое больше 0`);
   return { view: keys[0], args: o[keys[0]] ?? {}, actor: o.by, ...(o.as !== undefined ? { as: String(o.as) } : {}),
+    ...(o.limit !== undefined ? { limit: o.limit } : {}), ...(o.after !== undefined ? { after: String(o.after) } : {}), ...(o.count ? { count: true as const } : {}),
     ...(o.at !== undefined ? { at: String(o.at instanceof Date ? o.at.toISOString() : o.at) } : {}) };
 }
 
 export function parseQueryThen(o: Dict, id: string): QueryThen {
   if (o.error) return { error: o.error };
   if (Array.isArray(o.items)) return { items: o.items.map((x: any) => x ?? {}) };
+  if (Number.isInteger(o.count)) return { count: o.count };
   if (!Array.isArray(o.ids)) throw new Error(`${id}: then запроса — { ids: [id, ...] } (по порядку; [] — пусто), { items: [{ поля }, ...] } для проекции или { error }`);
-  return { ids: o.ids.map(String) };
+  if (o.more !== undefined && typeof o.more !== 'boolean') throw new Error(`${id}: then.more — true или false`);
+  return { ids: o.ids.map(String), ...(o.more !== undefined ? { more: o.more } : {}) };
 }
 
 export function parseRead(o: Dict, id: string): Read {

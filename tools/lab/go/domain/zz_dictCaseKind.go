@@ -269,32 +269,42 @@ type DictCaseKindListQuery struct {
 }
 
 // DictCaseKindList — представление: true; порядок: sortOrder, id.
+// cmpDictCaseKindList — порядок DictCaseKindList: sortOrder, id, id.
+func cmpDictCaseKindList(a, b *DictCaseKind) int {
+	if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.ID, b.ID); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.ID, b.ID)
+}
+
 func (s *Service) DictCaseKindList(ctx context.Context, actor Actor, in DictCaseKindListInput) ([]*DictCaseKind, error) {
 	var res []*DictCaseKind
 	err := s.uow.Do(ctx, func(st Store) error {
 		if !specrt.OneOf(actor.Role, RoleClerk, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, _, err := st.DictCaseKinds().DictCaseKindList(ctx, DictCaseKindListQuery{In: in})
-		if err != nil {
-			return err
-		}
+		q := DictCaseKindListQuery{In: in}
 		var picked []*DictCaseKind
-		for _, x := range xs {
-			// true
-			if true {
-				picked = append(picked, x)
+		for {
+			xs, more, err := st.DictCaseKinds().DictCaseKindList(ctx, q)
+			if err != nil {
+				return err
 			}
+			for _, x := range xs {
+				// true
+				if true {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, func(a, b *DictCaseKind) int {
-			if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
-				return c
-			}
-			if c := cmp.Compare(a.ID, b.ID); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpDictCaseKindList)
 		res = picked
 		return nil
 	})

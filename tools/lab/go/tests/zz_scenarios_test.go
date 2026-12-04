@@ -262,6 +262,33 @@ func TestScenario_cases_of_unit(t *testing.T) {
 	h.ids(ids, "00000000-0000-7000-8000-000000000001")
 }
 
+// Сколько заявок у подразделения
+func TestScenario_cases_of_unit_count(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	unit := domain.SampleUnit(domain.UnitStatusActive)
+	h.st.PutUnit(unit)
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"unitId":"5","unitIds":["5"]}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	h.st.SeedNumber("Case.number", 2)
+	var in domain.CasesOfUnitInput
+	h.patch(&in, `{"unitId":"5"}`)
+	n, err := h.count(domain.ActorClerk, "/cases/views/cases-of-unit/count?unitId=5", func() (int, error) {
+		return h.svc.CasesOfUnitCount(h.ctx, domain.ActorClerk, in)
+	})
+	h.ok(err)
+	if n != 1 {
+		t.Errorf("count: %d, ожидалось 1", n)
+	}
+}
+
 // (проверка инструмента) нечисловой id отклоняется
 func TestScenario_given_bad_id(t *testing.T) {
 	h := newHarness(t)
@@ -2003,4 +2030,306 @@ func TestScenario_l66_reviews_done(t *testing.T) {
 	})
 	h.ok(err)
 	h.ids(ids, "3", "1")
+}
+
+// Реестр — первая страница — по названию от конца алфавита
+func TestScenario_l67_registry_first(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","title":"Бета","archivedAt":"2026-11-02T10:00:00Z","deadlineAt":"2026-11-20T10:00:00Z"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusClosed)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002","title":"Альфа","deadlineAt":"2026-11-10T10:00:00Z"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	case3 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case3, `{"id":"00000000-0000-7000-8000-000000000003","title":"Гамма","archivedAt":"2026-11-05T10:00:00Z"}`)
+	case3.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 3)
+	h.st.PutCase(case3)
+	case4 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case4, `{"id":"00000000-0000-7000-8000-000000000004","title":"Бета","deadlineAt":"2026-11-15T10:00:00Z"}`)
+	case4.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 4)
+	h.st.PutCase(case4)
+	case5 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case5, `{"id":"00000000-0000-7000-8000-000000000005","title":"Дельта альфа","archivedAt":"2026-11-02T10:00:00Z","deadlineAt":"2026-11-15T10:00:00Z"}`)
+	case5.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 5)
+	h.st.PutCase(case5)
+	h.st.SeedNumber("Case.number", 5)
+	var in domain.RegistryInput
+	ids, cursor, err := h.page(domain.ActorClerk, "/cases/views/registry", func() ([]string, string, error) {
+		p, err := h.svc.Registry(h.ctx, domain.ActorClerk, in, specrt.Page{})
+		return specrt.Map(p.Items, func(x *domain.Case) string { return x.ID }), p.Cursor, err
+	})
+	h.ok(err)
+	h.ids(ids, "00000000-0000-7000-8000-000000000005", "00000000-0000-7000-8000-000000000003")
+	h.more(cursor, true)
+}
+
+// Реестр — следующая страница — после последней записи; одинаковые названия — по id
+func TestScenario_l67_registry_next(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","title":"Бета","archivedAt":"2026-11-02T10:00:00Z","deadlineAt":"2026-11-20T10:00:00Z"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusClosed)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002","title":"Альфа","deadlineAt":"2026-11-10T10:00:00Z"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	case3 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case3, `{"id":"00000000-0000-7000-8000-000000000003","title":"Гамма","archivedAt":"2026-11-05T10:00:00Z"}`)
+	case3.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 3)
+	h.st.PutCase(case3)
+	case4 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case4, `{"id":"00000000-0000-7000-8000-000000000004","title":"Бета","deadlineAt":"2026-11-15T10:00:00Z"}`)
+	case4.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 4)
+	h.st.PutCase(case4)
+	case5 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case5, `{"id":"00000000-0000-7000-8000-000000000005","title":"Дельта альфа","archivedAt":"2026-11-02T10:00:00Z","deadlineAt":"2026-11-15T10:00:00Z"}`)
+	case5.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 5)
+	h.st.PutCase(case5)
+	h.st.SeedNumber("Case.number", 5)
+	var in domain.RegistryInput
+	afterX, err := h.svc.GetCase(h.ctx, "00000000-0000-7000-8000-000000000003")
+	h.ok(err)
+	after := domain.RegistryCursor(afterX)
+	ids, cursor, err := h.page(domain.ActorClerk, "/cases/views/registry?"+"after="+after, func() ([]string, string, error) {
+		p, err := h.svc.Registry(h.ctx, domain.ActorClerk, in, specrt.Page{After: after})
+		return specrt.Map(p.Items, func(x *domain.Case) string { return x.ID }), p.Cursor, err
+	})
+	h.ok(err)
+	h.ids(ids, "00000000-0000-7000-8000-000000000001", "00000000-0000-7000-8000-000000000004")
+	h.more(cursor, true)
+}
+
+// Реестр — последняя страница
+func TestScenario_l67_registry_last(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","title":"Бета","archivedAt":"2026-11-02T10:00:00Z","deadlineAt":"2026-11-20T10:00:00Z"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusClosed)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002","title":"Альфа","deadlineAt":"2026-11-10T10:00:00Z"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	case3 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case3, `{"id":"00000000-0000-7000-8000-000000000003","title":"Гамма","archivedAt":"2026-11-05T10:00:00Z"}`)
+	case3.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 3)
+	h.st.PutCase(case3)
+	case4 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case4, `{"id":"00000000-0000-7000-8000-000000000004","title":"Бета","deadlineAt":"2026-11-15T10:00:00Z"}`)
+	case4.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 4)
+	h.st.PutCase(case4)
+	case5 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case5, `{"id":"00000000-0000-7000-8000-000000000005","title":"Дельта альфа","archivedAt":"2026-11-02T10:00:00Z","deadlineAt":"2026-11-15T10:00:00Z"}`)
+	case5.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 5)
+	h.st.PutCase(case5)
+	h.st.SeedNumber("Case.number", 5)
+	var in domain.RegistryInput
+	afterX, err := h.svc.GetCase(h.ctx, "00000000-0000-7000-8000-000000000004")
+	h.ok(err)
+	after := domain.RegistryCursor(afterX)
+	ids, cursor, err := h.page(domain.ActorClerk, "/cases/views/registry?"+"after="+after, func() ([]string, string, error) {
+		p, err := h.svc.Registry(h.ctx, domain.ActorClerk, in, specrt.Page{After: after})
+		return specrt.Map(p.Items, func(x *domain.Case) string { return x.ID }), p.Cursor, err
+	})
+	h.ok(err)
+	h.ids(ids, "00000000-0000-7000-8000-000000000002")
+	h.more(cursor, false)
+}
+
+// Реестр — больше наибольшего размера страницы не отдаётся
+func TestScenario_l67_registry_limit(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","title":"Бета","archivedAt":"2026-11-02T10:00:00Z","deadlineAt":"2026-11-20T10:00:00Z"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusClosed)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002","title":"Альфа","deadlineAt":"2026-11-10T10:00:00Z"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	case3 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case3, `{"id":"00000000-0000-7000-8000-000000000003","title":"Гамма","archivedAt":"2026-11-05T10:00:00Z"}`)
+	case3.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 3)
+	h.st.PutCase(case3)
+	case4 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case4, `{"id":"00000000-0000-7000-8000-000000000004","title":"Бета","deadlineAt":"2026-11-15T10:00:00Z"}`)
+	case4.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 4)
+	h.st.PutCase(case4)
+	case5 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case5, `{"id":"00000000-0000-7000-8000-000000000005","title":"Дельта альфа","archivedAt":"2026-11-02T10:00:00Z","deadlineAt":"2026-11-15T10:00:00Z"}`)
+	case5.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 5)
+	h.st.PutCase(case5)
+	h.st.SeedNumber("Case.number", 5)
+	var in domain.RegistryInput
+	ids, cursor, err := h.page(domain.ActorClerk, "/cases/views/registry?limit=10", func() ([]string, string, error) {
+		p, err := h.svc.Registry(h.ctx, domain.ActorClerk, in, specrt.Page{Limit: 10})
+		return specrt.Map(p.Items, func(x *domain.Case) string { return x.ID }), p.Cursor, err
+	})
+	h.ok(err)
+	h.ids(ids, "00000000-0000-7000-8000-000000000005", "00000000-0000-7000-8000-000000000003", "00000000-0000-7000-8000-000000000001")
+	h.more(cursor, true)
+}
+
+// Реестр — открытые с «альфа» в названии
+func TestScenario_l67_registry_filter(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","title":"Бета","archivedAt":"2026-11-02T10:00:00Z","deadlineAt":"2026-11-20T10:00:00Z"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusClosed)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002","title":"Альфа","deadlineAt":"2026-11-10T10:00:00Z"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	case3 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case3, `{"id":"00000000-0000-7000-8000-000000000003","title":"Гамма","archivedAt":"2026-11-05T10:00:00Z"}`)
+	case3.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 3)
+	h.st.PutCase(case3)
+	case4 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case4, `{"id":"00000000-0000-7000-8000-000000000004","title":"Бета","deadlineAt":"2026-11-15T10:00:00Z"}`)
+	case4.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 4)
+	h.st.PutCase(case4)
+	case5 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case5, `{"id":"00000000-0000-7000-8000-000000000005","title":"Дельта альфа","archivedAt":"2026-11-02T10:00:00Z","deadlineAt":"2026-11-15T10:00:00Z"}`)
+	case5.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 5)
+	h.st.PutCase(case5)
+	h.st.SeedNumber("Case.number", 5)
+	var in domain.RegistryInput
+	h.patch(&in, `{"status":"Open","q":"альфа"}`)
+	ids, cursor, err := h.page(domain.ActorClerk, "/cases/views/registry?status=Open&q=%D0%B0%D0%BB%D1%8C%D1%84%D0%B0", func() ([]string, string, error) {
+		p, err := h.svc.Registry(h.ctx, domain.ActorClerk, in, specrt.Page{})
+		return specrt.Map(p.Items, func(x *domain.Case) string { return x.ID }), p.Cursor, err
+	})
+	h.ok(err)
+	h.ids(ids, "00000000-0000-7000-8000-000000000005")
+	h.more(cursor, false)
+}
+
+// Реестр — сколько открытых
+func TestScenario_l67_registry_count(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","title":"Бета","archivedAt":"2026-11-02T10:00:00Z","deadlineAt":"2026-11-20T10:00:00Z"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusClosed)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002","title":"Альфа","deadlineAt":"2026-11-10T10:00:00Z"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	case3 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case3, `{"id":"00000000-0000-7000-8000-000000000003","title":"Гамма","archivedAt":"2026-11-05T10:00:00Z"}`)
+	case3.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 3)
+	h.st.PutCase(case3)
+	case4 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case4, `{"id":"00000000-0000-7000-8000-000000000004","title":"Бета","deadlineAt":"2026-11-15T10:00:00Z"}`)
+	case4.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 4)
+	h.st.PutCase(case4)
+	case5 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case5, `{"id":"00000000-0000-7000-8000-000000000005","title":"Дельта альфа","archivedAt":"2026-11-02T10:00:00Z","deadlineAt":"2026-11-15T10:00:00Z"}`)
+	case5.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 5)
+	h.st.PutCase(case5)
+	h.st.SeedNumber("Case.number", 5)
+	var in domain.RegistryInput
+	h.patch(&in, `{"status":"Open"}`)
+	n, err := h.count(domain.ActorClerk, "/cases/views/registry/count?status=Open", func() (int, error) {
+		return h.svc.RegistryCount(h.ctx, domain.ActorClerk, in)
+	})
+	h.ok(err)
+	if n != 4 {
+		t.Errorf("count: %d, ожидалось 4", n)
+	}
+}
+
+// По дате архива — пустые — в конце, страница после пустой
+func TestScenario_l67_archived(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","title":"Бета","archivedAt":"2026-11-02T10:00:00Z","deadlineAt":"2026-11-20T10:00:00Z"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusClosed)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002","title":"Альфа","deadlineAt":"2026-11-10T10:00:00Z"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	case3 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case3, `{"id":"00000000-0000-7000-8000-000000000003","title":"Гамма","archivedAt":"2026-11-05T10:00:00Z"}`)
+	case3.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 3)
+	h.st.PutCase(case3)
+	case4 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case4, `{"id":"00000000-0000-7000-8000-000000000004","title":"Бета","deadlineAt":"2026-11-15T10:00:00Z"}`)
+	case4.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 4)
+	h.st.PutCase(case4)
+	case5 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case5, `{"id":"00000000-0000-7000-8000-000000000005","title":"Дельта альфа","archivedAt":"2026-11-02T10:00:00Z","deadlineAt":"2026-11-15T10:00:00Z"}`)
+	case5.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 5)
+	h.st.PutCase(case5)
+	h.st.SeedNumber("Case.number", 5)
+	var in domain.ByArchivedInput
+	afterX, err := h.svc.GetCase(h.ctx, "00000000-0000-7000-8000-000000000001")
+	h.ok(err)
+	after := domain.ByArchivedCursor(afterX)
+	ids, cursor, err := h.page(domain.ActorClerk, "/cases/views/by-archived?limit=3"+"&after="+after, func() ([]string, string, error) {
+		p, err := h.svc.ByArchived(h.ctx, domain.ActorClerk, in, specrt.Page{After: after, Limit: 3})
+		return specrt.Map(p.Items, func(x *domain.Case) string { return x.ID }), p.Cursor, err
+	})
+	h.ok(err)
+	h.ids(ids, "00000000-0000-7000-8000-000000000005", "00000000-0000-7000-8000-000000000002", "00000000-0000-7000-8000-000000000004")
+	h.more(cursor, false)
+}
+
+// По сроку (ключ jsonb) — открытые, без срока — в конце
+func TestScenario_l67_deadline(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","title":"Бета","archivedAt":"2026-11-02T10:00:00Z","deadlineAt":"2026-11-20T10:00:00Z"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusClosed)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002","title":"Альфа","deadlineAt":"2026-11-10T10:00:00Z"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	case3 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case3, `{"id":"00000000-0000-7000-8000-000000000003","title":"Гамма","archivedAt":"2026-11-05T10:00:00Z"}`)
+	case3.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 3)
+	h.st.PutCase(case3)
+	case4 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case4, `{"id":"00000000-0000-7000-8000-000000000004","title":"Бета","deadlineAt":"2026-11-15T10:00:00Z"}`)
+	case4.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 4)
+	h.st.PutCase(case4)
+	case5 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case5, `{"id":"00000000-0000-7000-8000-000000000005","title":"Дельта альфа","archivedAt":"2026-11-02T10:00:00Z","deadlineAt":"2026-11-15T10:00:00Z"}`)
+	case5.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 5)
+	h.st.PutCase(case5)
+	h.st.SeedNumber("Case.number", 5)
+	var in domain.ByDeadlineInput
+	afterX, err := h.svc.GetCase(h.ctx, "00000000-0000-7000-8000-000000000004")
+	h.ok(err)
+	after := domain.ByDeadlineCursor(afterX)
+	ids, cursor, err := h.page(domain.ActorClerk, "/cases/views/by-deadline?"+"after="+after, func() ([]string, string, error) {
+		p, err := h.svc.ByDeadline(h.ctx, domain.ActorClerk, in, specrt.Page{After: after})
+		return specrt.Map(p.Items, func(x *domain.Case) string { return x.ID }), p.Cursor, err
+	})
+	h.ok(err)
+	h.ids(ids, "00000000-0000-7000-8000-000000000005", "00000000-0000-7000-8000-000000000001")
+	h.more(cursor, true)
 }

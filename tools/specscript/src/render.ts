@@ -41,15 +41,18 @@ const queryText = (s: Scenario) => {
   const qv = s.query!;
   const an = Object.keys(ir.aggregates).find(a => ir.aggregates[a].views?.[qv.view]), v = an ? ir.aggregates[an].views[qv.view] : undefined;
   const args = fieldsText(qv.args, k => (an ? L(`${an}.${qv.view}.${k}`, k) : k), k => v?.params?.[k]);
-  return `${L(`Actor.${qv.actor}`, qv.actor)}${qv.as ? ` ${qv.as}` : ''} смотрит «${an ? L(`${an}.${qv.view}`, qv.view) : qv.view}»${args}`;
+  const page = [qv.after !== undefined ? `после ${qv.after}` : '', qv.limit !== undefined ? `не больше ${qv.limit}` : ''].filter(Boolean).join(', ');
+  return `${L(`Actor.${qv.actor}`, qv.actor)}${qv.as ? ` ${qv.as}` : ''} ${qv.count ? 'считает' : 'смотрит'} «${an ? L(`${an}.${qv.view}`, qv.view) : qv.view}»${args}${page ? ` (${page})` : ''}`;
 };
 const thenQueryText = (s: Scenario) => {
   if ('error' in s.then) return `отказ «${L(s.then.error, s.then.error)}»`;
   if ('items' in s.then) return (s.then as any).items.length
     ? (s.then as any).items.map((x: any, i: number) => `${i + 1}) ${JSON.stringify(x)}`).join(pad) : 'пусто';
-  const ids = (s.then as any).ids as string[];
+  if ('count' in s.then) return `записей: ${s.then.count}`;
+  const ids = (s.then as any).ids as string[], more = (s.then as any).more as boolean | undefined;
   const an = Object.keys(ir.aggregates).find(a => ir.aggregates[a].views?.[s.query!.view]);
-  return ids.length ? `${an ? L(an, an).toLowerCase() : ''}: ${ids.join(', ')} (по порядку)` : 'пусто';
+  const tail = more === undefined ? '' : more ? '; дальше есть ещё' : '; дальше записей нет';
+  return (ids.length ? `${an ? L(an, an).toLowerCase() : ''}: ${ids.join(', ')} (по порядку)` : 'пусто') + tail;
 };
 const readText = (s: Scenario) => `${L(`Actor.${s.read!.actor}`, s.read!.actor)}${s.read!.as ? ` ${s.read!.as}` : ''} открывает ${L(s.read!.type, s.read!.type).toLowerCase()} ${s.read!.id}`;
 const thenText = (s: Scenario): string =>

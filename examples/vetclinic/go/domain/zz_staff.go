@@ -338,6 +338,14 @@ type StaffByPositionQuery struct {
 }
 
 // StaffByPosition — представление: self.status == 'Active' && self.position == input.position; порядок: name.
+// cmpStaffByPosition — порядок StaffByPosition: name, id.
+func cmpStaffByPosition(a, b *Staff) int {
+	if c := cmp.Compare(a.Name, b.Name); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.ID, b.ID)
+}
+
 func (s *Service) StaffByPosition(ctx context.Context, actor Actor, in StaffByPositionInput) ([]*Staff, error) {
 	var res []*Staff
 	err := s.uow.Do(ctx, func(st Store) error {
@@ -348,23 +356,25 @@ func (s *Service) StaffByPosition(ctx context.Context, actor Actor, in StaffByPo
 			return specrt.ErrInvalidInput
 		}
 		// значения условий для SQL (Postgres): input.position
-		xs, _, err := st.Staffs().StaffByPosition(ctx, StaffByPositionQuery{In: in, Args: []any{specrt.SQLArg(in.Position)}})
-		if err != nil {
-			return err
-		}
+		q := StaffByPositionQuery{In: in, Args: []any{specrt.SQLArg(in.Position)}}
 		var picked []*Staff
-		for _, x := range xs {
-			// self.status == 'Active' && self.position == input.position
-			if (x.Status == StaffStatusActive) && (x.Position == in.Position) {
-				picked = append(picked, x)
+		for {
+			xs, more, err := st.Staffs().StaffByPosition(ctx, q)
+			if err != nil {
+				return err
 			}
+			for _, x := range xs {
+				// self.status == 'Active' && self.position == input.position
+				if (x.Status == StaffStatusActive) && (x.Position == in.Position) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, func(a, b *Staff) int {
-			if c := cmp.Compare(a.Name, b.Name); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpStaffByPosition)
 		res = picked
 		return nil
 	})

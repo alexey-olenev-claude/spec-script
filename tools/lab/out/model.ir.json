@@ -1577,7 +1577,72 @@
             }
           },
           "filter": "has(self.unitId) && self.unitId == input.unitId && unit.name != ''",
-          "order": []
+          "order": [],
+          "count": true
+        },
+        "Registry": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "status": {
+              "type": "enum",
+              "enum": "CaseStatus",
+              "values": [
+                "Open",
+                "Closed"
+              ],
+              "optional": true
+            },
+            "q": {
+              "type": "string",
+              "optional": true
+            }
+          },
+          "filter": "(!has(input.status) || self.status == input.status) && (!has(input.q) || self.title.contains(input.q))",
+          "order": [
+            {
+              "field": "title",
+              "desc": true
+            }
+          ],
+          "page": {
+            "size": 2,
+            "max": 3
+          },
+          "count": true
+        },
+        "ByArchived": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "order": [
+            {
+              "field": "archivedAt",
+              "desc": true
+            }
+          ],
+          "page": {
+            "size": 2,
+            "max": 500
+          }
+        },
+        "ByDeadline": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "filter": "self.status == 'Open'",
+          "order": [
+            {
+              "field": "deadlineAt"
+            }
+          ],
+          "page": {
+            "size": 2,
+            "max": 500
+          }
         }
       }
     },

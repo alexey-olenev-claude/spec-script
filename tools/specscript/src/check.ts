@@ -486,15 +486,21 @@ const coveredViewErrors = new Set<string>(); // "Type.View:Error"
 
 // Порядок как в Go: ключи @orderBy, затем id; строки — побайтно.
 const cmpVal = (a: any, b: any) => (a === b ? 0 : a < b ? -1 : 1);
-function order(list: Dict[], keys: { field: string; desc?: boolean }[]): Dict[] {
-  return [...list].sort((a, b) => {
+// порядок представления: ключи @orderBy, затем id (числовой ключ — как число: 9 раньше 10, как в Go и Postgres)
+function rowCmp(type: string, keys: { field: string; desc?: boolean }[]) {
+  const num = KINDS[type] === 'number';
+  const idCmp = (x: string, y: string) => (num ? (x.length - y.length || cmpVal(x, y)) : cmpVal(x, y));
+  return (a: Dict, b: Dict) => {
     for (const k of keys) {
       const x = a[k.field], y = b[k.field];
       if (x == null || y == null) { if (x == null && y == null) continue; return x == null ? 1 : -1; }   // пустые — в конце
       const c = cmpVal(x, y); if (c) return k.desc ? -c : c;
     }
-    return cmpVal(a.id, b.id);
-  });
+    return idCmp(String(a.id), String(b.id));
+  };
+}
+function order(type: string, list: Dict[], keys: { field: string; desc?: boolean }[]): Dict[] {
+  return [...list].sort(rowCmp(type, keys));
 }
 
 // Контекст CEL для чтения: self, его связи и обратные связи (@hasMany) — те, на которые ссылается выражение.
@@ -512,13 +518,14 @@ function readCtx(type: string, self: Dict, world: World, exprs: string): { error
   return { ctx: c };
 }
 
-function runQuery(world: World, type: string, view: string, args: Dict, actor: Dict): { error: string } | { ids: string[]; items?: Dict[] } {
+type Page = { limit?: number; after?: string; all?: boolean };   // all — без страниц (счётчик)
+function runQuery(world: World, type: string, view: string, args: Dict, actor: Dict, page: Page = {}): { error: string } | { ids: string[]; items?: Dict[]; more?: boolean } {
   calendarFrom(world);
-  try { return runQuery0(world, type, view, args, actor); }
+  try { return runQuery0(world, type, view, args, actor, page); }
   catch (e) { if (e instanceof NoWorkCalendarError) return { error: 'NoWorkCalendar' }; throw e; }
 }
 
-function runQuery0(world: World, type: string, view: string, args: Dict, actor: Dict): { error: string } | { ids: string[]; items?: Dict[] } {
+function runQuery0(world: World, type: string, view: string, args: Dict, actor: Dict, page: Page): { error: string } | { ids: string[]; items?: Dict[]; more?: boolean } {
   const agg = ir.aggregates[type], v = agg.views![view];
   const input = { ...zeroParams(v.params), ...normalized(v.params, args) };
   const base: Dict = { input, actor, now: NOW };
@@ -543,8 +550,20 @@ function runQuery0(world: World, type: string, view: string, args: Dict, actor: 
     }
     picked.push(self);
   }
-  const sorted = order(picked, v.order);
-  if (!v.projection) return { ids: sorted.map(x => x.id) };
+  let sorted = order(type, picked, v.order), more: boolean | undefined;
+  // страница (@page): после записи after (по порядку представления), не больше limit (по умолчанию size, не больше max)
+  if (v.page && !page.all) {
+    if (page.after !== undefined) {
+      const ax = world[type]?.[page.after];
+      if (!ax) return { error: `after: ${page.after} — нет в given` };
+      const cmp = rowCmp(type, v.order);
+      sorted = sorted.filter(x => cmp(x, ax) > 0);
+    }
+    const lim = Math.min(page.limit ?? v.page.size, v.page.max);
+    more = sorted.length > lim;
+    sorted = sorted.slice(0, lim);
+  }
+  if (!v.projection) return { ids: sorted.map(x => x.id), ...(more !== undefined ? { more } : {}) };
   // проекция: поля считаются по агрегату после фильтра и порядка
   const pexprs = Object.values(v.projection.fields).join(' ');
   const items: Dict[] = [];
@@ -553,7 +572,7 @@ function runQuery0(world: World, type: string, view: string, args: Dict, actor: 
     if ('error' in rc) return rc;
     items.push(Object.fromEntries(Object.entries(v.projection.fields).map(([f, e]) => [f, celValue(e, { ...rc.ctx, ...base })])));
   }
-  return { ids: sorted.map(x => x.id), items };
+  return { ids: sorted.map(x => x.id), items, ...(more !== undefined ? { more } : {}) };
 }
 
 function checkQuery(sc: QueryScenario) {
@@ -577,14 +596,20 @@ function checkQuery(sc: QueryScenario) {
   for (const [t, byId] of Object.entries(world)) for (const state of Object.values(byId)) for (const r of Object.values<any>((ir.aggregates[t] as any).relations ?? {}))
     if (r.aggregate === type && STUB_TARGETS.has(type)) for (const rid of [state[r.field]].flat().filter(Boolean))
       if (!world[type]?.[rid as string]) earlyRemarks.push(`${sc.id}: given ${t}.${r.field} ссылается на ${type}, которого нет в given, а представление — по ${type}: в Postgres в списке появится запись-заготовка — добавьте ${type} в given`);
-  const out = denied ? { error: 'ActorNotAllowed' } : runQuery(world, type, sc.query.view, sc.query.args, { id: sc.query.as ?? '', role: sc.query.actor });
+  if ((sc.query.limit !== undefined || sc.query.after !== undefined) && !v.page) fail(sc.id, `limit и after — у представления с @page; у ${sc.query.view} его нет`);
+  if (sc.query.count && !v.count) fail(sc.id, `count — у представления с @count; у ${sc.query.view} его нет`);
+  if (!!sc.query.count !== ('count' in sc.then) && !('error' in sc.then)) fail(sc.id, `счётчик: query.count: true и then: { count: N } — вместе`);
+  if ('more' in sc.then && sc.then.more !== undefined && !v.page) fail(sc.id, `then.more — у представления с @page; у ${sc.query.view} его нет`);
+  const out: any = denied ? { error: 'ActorNotAllowed' } : runQuery(world, type, sc.query.view, { ...sc.query.args }, { id: sc.query.as ?? '', role: sc.query.actor }, sc.query.count ? { all: true } : { limit: sc.query.limit, after: sc.query.after });
   coveredViews.add(`${type}.${sc.query.view}`);
   if ('error' in sc.then) {
     if (!('error' in out)) fail(sc.id, `ожидалась ошибка ${sc.then.error}, а модель показывает [${out.ids.join(', ')}]`);
     else if (out.error !== sc.then.error) fail(sc.id, `ожидалась ошибка ${sc.then.error}, модель даёт ${out.error}`);
     else coveredViewErrors.add(`${type}.${sc.query.view}:${out.error}`);
   } else if ('error' in out) fail(sc.id, `ожидался список, а модель даёт ошибку ${out.error}${out.error === 'NotFound' ? ' — нет агрегата по id из параметра: добавьте его в given' : ''}`);
-  else if ('items' in sc.then) {
+  else if ('count' in sc.then) {
+    if (out.ids.length !== sc.then.count) fail(sc.id, `then.count: ${sc.then.count}, модель: ${out.ids.length}`);
+  } else if ('items' in sc.then) {
     if (!out.items) { fail(sc.id, `then.items — у проекции; ${sc.query.view} отдаёт агрегаты: then: { ids: [...] }`); return; }
     if (out.items.length !== sc.then.items.length) fail(sc.id, `then: ${sc.then.items.length} элемент(ов), модель даёт ${out.items.length}: ${JSON.stringify(out.items)}`);
     else sc.then.items.forEach((want, i) => {
@@ -595,6 +620,8 @@ function checkQuery(sc: QueryScenario) {
   } else if (out.items) fail(sc.id, `${sc.query.view} — проекция: then: { items: [{ поля }, ...] }`);
   else if (out.ids.join(',') !== sc.then.ids.join(','))
     fail(sc.id, `then: ids [${sc.then.ids.join(', ')}], модель даёт [${out.ids.join(', ')}]`);
+  else if (sc.then.more !== undefined && out.more !== sc.then.more)
+    fail(sc.id, `then.more: ${sc.then.more}, модель: ${out.more ? 'страница не последняя' : 'дальше записей нет'}`);
 }
 
 // ---------- чтение по id ----------

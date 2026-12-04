@@ -60,6 +60,16 @@ func (h *harness) call(actor domain.Actor, path, body string, direct func() erro
 // query читает представление через HTTP (если включено и path не пуст) или напрямую; возвращает id по порядку.
 func (h *harness) query(actor domain.Actor, path string, direct func() ([]string, error)) ([]string, error) {
 	h.t.Helper()
+	ids, _, err := h.page(actor, path, func() ([]string, string, error) {
+		ids, err := direct()
+		return ids, "", err
+	})
+	return ids, err
+}
+
+// page — то же для страницы (@page): id по порядку и курсор следующей (пусто — дальше нет).
+func (h *harness) page(actor domain.Actor, path string, direct func() ([]string, string, error)) ([]string, string, error) {
+	h.t.Helper()
 	if h.api == nil || path == "" {
 		return direct()
 	}
@@ -73,12 +83,13 @@ func (h *harness) query(actor domain.Actor, path string, direct func() ([]string
 		if want, _ := specrt.Status(err); want != rec.Code {
 			h.t.Fatalf("GET %s: ошибка %s пришла с кодом %d, ожидался %d", path, b.Error, rec.Code, want)
 		}
-		return nil, err
+		return nil, "", err
 	}
 	var body struct {
 		Items []struct {
 			ID string `json:"id"`
 		} `json:"items"`
+		Cursor string `json:"cursor"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Items == nil {
 		h.t.Fatalf("GET %s: ожидалось { items: [...] }, получено %s", path, rec.Body)
@@ -87,7 +98,36 @@ func (h *harness) query(actor domain.Actor, path string, direct func() ([]string
 	for _, x := range body.Items {
 		ids = append(ids, x.ID)
 	}
-	return ids, nil
+	return ids, body.Cursor, nil
+}
+
+// count — счётчик представления (@count) через HTTP (GET <путь>/count) или напрямую.
+func (h *harness) count(actor domain.Actor, path string, direct func() (int, error)) (int, error) {
+	h.t.Helper()
+	if h.api == nil || path == "" {
+		return direct()
+	}
+	rec := h.http(actor, http.MethodGet, path, "")
+	if rec.Code != http.StatusOK {
+		var b specrt.ErrorBody
+		if err := json.Unmarshal(rec.Body.Bytes(), &b); err != nil || b.Error == "" {
+			h.t.Fatalf("GET %s: %d, тело не ошибка: %s", path, rec.Code, rec.Body)
+		}
+		return 0, &specrt.DomainError{Code: b.Error}
+	}
+	var body specrt.Count
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		h.t.Fatalf("GET %s: ожидалось { count }, получено %s", path, rec.Body)
+	}
+	return body.Count, nil
+}
+
+// more — есть ли следующая страница (then.more).
+func (h *harness) more(cursor string, want bool) {
+	h.t.Helper()
+	if (cursor != "") != want {
+		h.t.Errorf("следующая страница: %v, ожидалось %v", cursor != "", want)
+	}
 }
 
 // ids сравнивает результат представления по порядку.

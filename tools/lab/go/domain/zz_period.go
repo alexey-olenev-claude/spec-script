@@ -3,7 +3,6 @@
 package domain
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -270,6 +269,11 @@ type PeriodsOfRegionQuery struct {
 }
 
 // PeriodsOfRegion — представление: has(self.regionId) && self.regionId == input.regionId.
+// cmpPeriodsOfRegion — порядок PeriodsOfRegion: id.
+func cmpPeriodsOfRegion(a, b *Period) int {
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
 func (s *Service) PeriodsOfRegion(ctx context.Context, actor Actor, in PeriodsOfRegionInput) ([]*Period, error) {
 	var res []*Period
 	err := s.uow.Do(ctx, func(st Store) error {
@@ -277,20 +281,25 @@ func (s *Service) PeriodsOfRegion(ctx context.Context, actor Actor, in PeriodsOf
 			return specrt.ErrActorNotAllowed
 		}
 		// значения условий для SQL (Postgres): input.regionId
-		xs, _, err := st.Periods().PeriodsOfRegion(ctx, PeriodsOfRegionQuery{In: in, Args: []any{specrt.SQLArg(in.RegionID)}})
-		if err != nil {
-			return err
-		}
+		q := PeriodsOfRegionQuery{In: in, Args: []any{specrt.SQLArg(in.RegionID)}}
 		var picked []*Period
-		for _, x := range xs {
-			// has(self.regionId) && self.regionId == input.regionId
-			if (x.RegionID != nil) && ((*x.RegionID) == in.RegionID) {
-				picked = append(picked, x)
+		for {
+			xs, more, err := st.Periods().PeriodsOfRegion(ctx, q)
+			if err != nil {
+				return err
 			}
+			for _, x := range xs {
+				// has(self.regionId) && self.regionId == input.regionId
+				if (x.RegionID != nil) && ((*x.RegionID) == in.RegionID) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, func(a, b *Period) int {
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpPeriodsOfRegion)
 		res = picked
 		return nil
 	})

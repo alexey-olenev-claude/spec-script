@@ -325,6 +325,14 @@ type TasksOfCaseQuery struct {
 }
 
 // TasksOfCase — представление: self.caseId == input.caseId; порядок: note.
+// cmpTasksOfCase — порядок TasksOfCase: note, id.
+func cmpTasksOfCase(a, b *Task) int {
+	if c := cmp.Compare(a.Note, b.Note); c != 0 {
+		return c
+	}
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
 func (s *Service) TasksOfCase(ctx context.Context, actor Actor, in TasksOfCaseInput) ([]*Task, error) {
 	var res []*Task
 	err := s.uow.Do(ctx, func(st Store) error {
@@ -332,23 +340,25 @@ func (s *Service) TasksOfCase(ctx context.Context, actor Actor, in TasksOfCaseIn
 			return specrt.ErrActorNotAllowed
 		}
 		// значения условий для SQL (Postgres): input.caseId
-		xs, _, err := st.Tasks().TasksOfCase(ctx, TasksOfCaseQuery{In: in, Args: []any{specrt.SQLArg(in.CaseID)}})
-		if err != nil {
-			return err
-		}
+		q := TasksOfCaseQuery{In: in, Args: []any{specrt.SQLArg(in.CaseID)}}
 		var picked []*Task
-		for _, x := range xs {
-			// self.caseId == input.caseId
-			if x.CaseID == in.CaseID {
-				picked = append(picked, x)
+		for {
+			xs, more, err := st.Tasks().TasksOfCase(ctx, q)
+			if err != nil {
+				return err
 			}
+			for _, x := range xs {
+				// self.caseId == input.caseId
+				if x.CaseID == in.CaseID {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, func(a, b *Task) int {
-			if c := cmp.Compare(a.Note, b.Note); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpTasksOfCase)
 		res = picked
 		return nil
 	})
@@ -372,6 +382,14 @@ type TaskDuesQuery struct {
 }
 
 // TaskDues — представление: self.caseId == input.caseId; порядок: note; проекция TaskDue.
+// cmpTaskDues — порядок TaskDues: note, id.
+func cmpTaskDues(a, b *Task) int {
+	if c := cmp.Compare(a.Note, b.Note); c != 0 {
+		return c
+	}
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
 func (s *Service) TaskDues(ctx context.Context, actor Actor, in TaskDuesInput) ([]TaskDue, error) {
 	var res []TaskDue
 	err := s.uow.Do(ctx, func(st Store) error {
@@ -380,23 +398,25 @@ func (s *Service) TaskDues(ctx context.Context, actor Actor, in TaskDuesInput) (
 			return specrt.ErrActorNotAllowed
 		}
 		// значения условий для SQL (Postgres): input.caseId
-		xs, _, err := st.Tasks().TaskDues(ctx, TaskDuesQuery{In: in, Args: []any{specrt.SQLArg(in.CaseID)}})
-		if err != nil {
-			return err
-		}
+		q := TaskDuesQuery{In: in, Args: []any{specrt.SQLArg(in.CaseID)}}
 		var picked []*Task
-		for _, x := range xs {
-			// self.caseId == input.caseId
-			if x.CaseID == in.CaseID {
-				picked = append(picked, x)
+		for {
+			xs, more, err := st.Tasks().TaskDues(ctx, q)
+			if err != nil {
+				return err
 			}
+			for _, x := range xs {
+				// self.caseId == input.caseId
+				if x.CaseID == in.CaseID {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, func(a, b *Task) int {
-			if c := cmp.Compare(a.Note, b.Note); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpTaskDues)
 		for _, x := range picked {
 			res = append(res, TaskDue{
 				Note:  x.Note,  // self.note

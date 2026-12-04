@@ -647,6 +647,14 @@ type PetsOfOwnerQuery struct {
 }
 
 // PetsOfOwner — представление: self.ownerId == input.ownerId; порядок: name.
+// cmpPetsOfOwner — порядок PetsOfOwner: name, id.
+func cmpPetsOfOwner(a, b *Pet) int {
+	if c := cmp.Compare(a.Name, b.Name); c != 0 {
+		return c
+	}
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
 func (s *Service) PetsOfOwner(ctx context.Context, actor Actor, in PetsOfOwnerInput) ([]*Pet, error) {
 	var res []*Pet
 	err := s.uow.Do(ctx, func(st Store) error {
@@ -658,23 +666,25 @@ func (s *Service) PetsOfOwner(ctx context.Context, actor Actor, in PetsOfOwnerIn
 			return ErrNotYourRecord
 		}
 		// значения условий для SQL (Postgres): input.ownerId
-		xs, _, err := st.Pets().PetsOfOwner(ctx, PetsOfOwnerQuery{In: in, Args: []any{specrt.SQLArg(in.OwnerID)}})
-		if err != nil {
-			return err
-		}
+		q := PetsOfOwnerQuery{In: in, Args: []any{specrt.SQLArg(in.OwnerID)}}
 		var picked []*Pet
-		for _, x := range xs {
-			// self.ownerId == input.ownerId
-			if x.OwnerID == in.OwnerID {
-				picked = append(picked, x)
+		for {
+			xs, more, err := st.Pets().PetsOfOwner(ctx, q)
+			if err != nil {
+				return err
 			}
+			for _, x := range xs {
+				// self.ownerId == input.ownerId
+				if x.OwnerID == in.OwnerID {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, func(a, b *Pet) int {
-			if c := cmp.Compare(a.Name, b.Name); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpPetsOfOwner)
 		res = picked
 		return nil
 	})
@@ -698,6 +708,11 @@ type PetByChipQuery struct {
 }
 
 // PetByChip — представление: has(self.chipNumber) && self.chipNumber == input.chipNumber.
+// cmpPetByChip — порядок PetByChip: id.
+func cmpPetByChip(a, b *Pet) int {
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
 func (s *Service) PetByChip(ctx context.Context, actor Actor, in PetByChipInput) ([]*Pet, error) {
 	var res []*Pet
 	err := s.uow.Do(ctx, func(st Store) error {
@@ -705,20 +720,25 @@ func (s *Service) PetByChip(ctx context.Context, actor Actor, in PetByChipInput)
 			return specrt.ErrActorNotAllowed
 		}
 		// значения условий для SQL (Postgres): input.chipNumber
-		xs, _, err := st.Pets().PetByChip(ctx, PetByChipQuery{In: in, Args: []any{specrt.SQLArg(in.ChipNumber)}})
-		if err != nil {
-			return err
-		}
+		q := PetByChipQuery{In: in, Args: []any{specrt.SQLArg(in.ChipNumber)}}
 		var picked []*Pet
-		for _, x := range xs {
-			// has(self.chipNumber) && self.chipNumber == input.chipNumber
-			if (x.ChipNumber != nil) && ((*x.ChipNumber) == in.ChipNumber) {
-				picked = append(picked, x)
+		for {
+			xs, more, err := st.Pets().PetByChip(ctx, q)
+			if err != nil {
+				return err
 			}
+			for _, x := range xs {
+				// has(self.chipNumber) && self.chipNumber == input.chipNumber
+				if (x.ChipNumber != nil) && ((*x.ChipNumber) == in.ChipNumber) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, func(a, b *Pet) int {
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpPetByChip)
 		res = picked
 		return nil
 	})

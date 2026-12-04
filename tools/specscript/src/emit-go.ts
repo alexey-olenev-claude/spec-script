@@ -4,7 +4,7 @@
 // Запуск: node src/emit-go.ts   (после npm run ir)
 
 import { MOD, ir, DRY, HEADER, RT, ALLOWED, ROUTES, NOTIFY, JOURNAL, NUMBERS, USES_NOW, USES_TIME, NOW_SCOPE, usesNow, RET, LOAD, guarded, loadersGo, lower, plural, q, bq, enumConst, cg, needsHook, boolExpr, goType, structFields, files, aggs, backFields } from './go-ctx.ts';
-import { branchesOf, createsOf, eachesOf, intRange, type Dict } from './lib.ts';
+import { branchesOf, createsOf, eachesOf, intRange, idKinds, type Dict } from './lib.ts';
 import { pascal, goName, calScope, usesCalendar, relsOf, relOrMany, relScope, readScope, mentions, allOf, type Scope, ruleCall } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { RUNTIME, goPath, projectOf, buildRel, loadProfile, extraReserved } from './rel.ts';
@@ -19,6 +19,7 @@ import { emitTests } from './emit-go-tests.ts';
 
 // ключи настраиваемых полей, занятые полями модели (Postgres: storage.tables.<А>.extra)
 const PG_REL = loadProfile().storage?.kind === 'postgres' ? buildRel(ir, loadProfile()) : undefined;
+const ID_KINDS = idKinds(ir, loadProfile());   // числовые id сравниваются как числа (порядок представлений)
 const EXTRA_RES = PG_REL ? extraReserved(PG_REL) : {};
 // значения условий представления для SQL (Postgres): выражения без self — их считает Service, по порядку $1, $2, … (src/sql-filter.ts)
 const viewSqlArgs = (A: string, v: any) => {
@@ -115,7 +116,8 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
     for (const vn of Object.keys(a.views ?? {}))
       s += `\t// ${vn} — кандидаты для представления ${vn}: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.\n` +
         `\t// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.\n` +
-        `\t${vn}(ctx context.Context, q ${vn}Query) ([]*${name}, bool, error)\n`;
+        `\t${vn}(ctx context.Context, q ${vn}Query) ([]*${name}, bool, error)\n` +
+        (a.views[vn].count ? `\t// ${vn}Count — сколько подходит, если условие целиком считает хранилище (второй результат — true); иначе считает Service.\n\t${vn}Count(ctx context.Context, q ${vn}Query) (int, bool, error)\n` : '');
     s += `}\n\n`;
   }
   s += `// Outbox — события пишутся в той же транзакции, что и изменения; доставкой занимается отдельный процесс.\n` +
@@ -696,78 +698,128 @@ for (const [name, a] of aggs) {
     const R = P ?? `*${T}`;   // элемент результата: агрегат или проекция
     s += `// ${vn} — представление: ${v.filter ?? 'все'}${v.order.length ? `; порядок: ${v.order.map((o: any) => (o.desc ? '-' : '') + o.field).join(', ')}` : ''}${P ? `; проекция ${P}` : ''}.\n`;
     const calUse = usesCalendar(JSON.stringify(v));
-    cg.takeNeeds();
-    const viewStart = s.length;
-    s += `func (s *Service) ${vn}(ctx context.Context, actor Actor, in ${vn}Input) ([]${R}, error) {\n` +
-      `${usesNow(v) ? '\tnow := s.now() // время запроса\n' : ''}\tvar res []${R}\n` +
-      `\terr := s.uow.Do(ctx, func(st Store) ${RET} {\n` +
-      `${LOAD}${P ? '\t\tres = nil // повтор транзакции — заново\n' : ''}`;
-    s += `\t\tif !${RT}.OneOf(actor.Role, ${v.actors.map((x: string) => `Role${x}`).join(', ')}) {\n\t\t\treturn ${RT}.ErrActorNotAllowed\n\t\t}\n`;
-    s += normalizeParams(v.params, '\t\t');
-    for (const [pn, pd] of Object.entries<any>(v.params)) {
-      if (pd.type !== 'enum') continue;
-      const val = pd.optional ? `*in.${pascal(pn)}` : `in.${pascal(pn)}`;
-      s += `\t\tif !(${pd.optional ? `in.${pascal(pn)} == nil || ` : ''}${RT}.OneOf(${val}, ${pd.values.map((m: string) => enumConst(pd.enum, m)).join(', ')})) {\n` +
-        `\t\t\treturn ${RT}.ErrInvalidInput\n` +
-        `\t\t}\n`;
-    }
-    const base: Scope = { input: { go: 'in', type: { k: 'model', name: `${vn}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } }, ...(calUse ? calScope(ir) : {}), ...NOW_SCOPE };
-    // связи параметров — для проверок (только те, на которые они ссылаются)
-    const gexprs = (v.guards ?? []).map((g: any) => g.expr).join(' ');
-    const gscope: Scope = { ...base };
-    const prs = relScope({}, '', v);
-    for (const [rn, r] of Object.entries<any>(v.relations ?? {})) {
-      if (!mentions(gexprs, rn)) continue;
-      gscope[rn] = prs[rn];
-      const src = `in.${pascal(r.param)}`;
-      if (r.many)
-        s += `\t\t${goName(rn)} := make([]${r.aggregate}, 0, len(${src}))\n` +
-          `\t\tfor _, rid := range ${src} {\n` +
-          `\t\t\tr, err := ${repo(r.aggregate)}.Peek(ctx, rid)\n` +
-          `\t\t\tif err != nil {\n` +
-          `\t\t\t\treturn err\n` +
-          `\t\t\t}\n` +
-          `\t\t\t${goName(rn)} = append(${goName(rn)}, *r)\n` +
-          `\t\t}\n`;
-      else
-        s += `\t\t${goName(rn)}, err := ${repo(r.aggregate)}.Peek(ctx, ${idArg(r, src)})\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n`;
-    }
-    for (const g of v.guards ?? []) s += `\t\t// ${g.expr}\n\t\tif !(${boolExpr(g.expr, gscope)}) {\n\t\t\treturn Err${g.error}\n\t\t}\n`;
-    const sqlArgs = viewSqlArgs(name, v);
-    s += sqlArgs.length ? `\t\t// значения условий для SQL (Postgres): ${sqlArgs.map(a => a.cel).join('; ')}\n` : '';
-    s += `\t\txs, _, err := ${repo(name)}.${vn}(ctx, ${vn}Query{In: in${sqlArgs.length ? `, Args: []any{${sqlArgs.map(a => `${RT}.SQLArg(${cg.translate(a.cel, base).code})`).join(', ')}}` : ''}})\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n`;
-    s += `\t\tvar picked []*${T}\n`;
-    // загрузчики связей (кеш по id) — один раз на выборку: общие для фильтра и проекции
-    const pf = (v.projection?.fields ?? {}) as Record<string, string>;
-    const LV = readLoads([v.filter ?? '', ...Object.values(pf)].join(' '), '\t\t\t');
-    s += LV.pre.replace(/^\t/gm, '') + LV.prime('xs').replace(/^\t/gm, '');
-    if (v.filter) {
-      const L = readLoads(v.filter, '\t\t\t');
-      s += `\t\tfor _, x := range xs {\n` + L.per;
-      s += `\t\t\t// ${v.filter}\n\t\t\tif ${boolExpr(v.filter, { ...base, ...L.scope })} {\n\t\t\t\tpicked = append(picked, x)\n\t\t\t}\n\t\t}\n`;
-    } else s += `\t\tpicked = xs\n`;
+    const PG = v.page as { size: number; max: number } | undefined, cmpFn = `cmp${vn}`;
+    // порядок представления — одна функция: сортировка, курсор страницы (после какой записи)
     const cmpOf = (f: string, x: string, y: string) => a.fields[f].type === 'boolean' ? `${RT}.CompareBool(${x}.${pascal(f)}, ${y}.${pascal(f)})` : `cmp.Compare(${x}.${pascal(f)}, ${y}.${pascal(f)})`;
-    s += `\t\tslices.SortFunc(picked, func(a, b *${T}) int {\n`;
-    // необязательное поле: пустые — в конце (и при обратном порядке)
-    for (const o of v.order) s += `\t\t\tif c := ${a.fields[o.field].optional ? `${RT}.CompareOpt(a.${pascal(o.field)}, b.${pascal(o.field)}, ${!!o.desc})` : o.desc ? cmpOf(o.field, 'b', 'a') : cmpOf(o.field, 'a', 'b')}; c != 0 {\n` +
-      `\t\t\t\treturn c\n` +
-      `\t\t\t}\n`;
-    s += `\t\t\treturn cmp.Compare(a.ID, b.ID)\n\t\t})\n`;
-    if (P) {
-      // проекция: поля по агрегату после фильтра и порядка
-      const pm = ir.types[P];
-      const L = readLoads(Object.values(pf).join(' '), '\t\t\t');
-      const sc: Scope = { ...base, ...L.scope };
-      s += `\t\tfor _, x := range picked {\n` + L.per;
-      s += `\t\t\tres = append(res, ${P}{\n`;
-      for (const [f, e] of Object.entries(pf)) {
-        const want = cg.fromField(pm[f]), t = cg.translate(e, sc, want);
-        s += `\t\t\t\t${pascal(f)}: ${want.k === 'ptr' && cg.goOf(t.type) !== cg.goOf(want) ? `${RT}.Ptr(${t.code})` : t.code}, // ${e}\n`;
+    s += `// ${cmpFn} — порядок ${vn}: ${[...v.order.map((o: any) => (o.desc ? '-' : '') + o.field), 'id'].join(', ')}${v.order.some((o: any) => a.fields[o.field].optional) ? ' (пустые — в конце)' : ''}.\n` +
+      `func ${cmpFn}(a, b *${T}) int {\n`;
+    for (const o of v.order) s += `\tif c := ${a.fields[o.field].optional ? `${RT}.CompareOpt(a.${pascal(o.field)}, b.${pascal(o.field)}, ${!!o.desc})` : o.desc ? cmpOf(o.field, 'b', 'a') : cmpOf(o.field, 'a', 'b')}; c != 0 {\n` +
+      `\t\treturn c\n` +
+      `\t}\n`;
+    s += `\treturn ${ID_KINDS[name] === 'number' ? `${RT}.CompareNumID` : 'cmp.Compare'}(a.ID, b.ID)\n}\n\n`;
+    if (PG) {
+      const keys = [...v.order.map((o: any) => `x.${pascal(o.field)}`), 'x.ID'];
+      s += `// ${vn}Cursor — курсор страницы ${vn} после записи x (ключи порядка и id): specrt.Page.After.\n` +
+        `func ${vn}Cursor(x *${T}) string {\n\treturn ${RT}.Cursor(${keys.join(', ')})\n}\n\n` +
+        `func ${vn[0].toLowerCase() + vn.slice(1)}After(s string) (*${T}, error) {\n\tif s == "" {\n\t\treturn nil, nil\n\t}\n\tx := &${T}{}\n` +
+        `\tif err := ${RT}.FromCursor(s, ${keys.map(k => '&' + k).join(', ')}); err != nil {\n\t\treturn nil, err\n\t}\n\treturn x, nil\n}\n\n`;
+    }
+    // функция представления: страницей (@page) или целиком (<Вид>All — для impl/, например выгрузки)
+    const emitView = (PG: { size: number; max: number } | undefined, fn: string) => {
+      cg.takeNeeds();
+      const viewStart = s.length;
+      const OUT = PG ? `${RT}.PageOf[${R}]` : `[]${R}`;
+      s += (fn === vn ? '' : `// ${fn} — ${vn} целиком, без страниц (выгрузка в impl/).\n`) + `func (s *Service) ${fn}(ctx context.Context, actor Actor, in ${vn}Input${PG ? `, page ${RT}.Page` : ''}) (${OUT}, error) {\n` +
+        `${usesNow(v) ? '\tnow := s.now() // время запроса\n' : ''}\tvar res []${R}\n${PG ? '\tvar next string\n' : ''}` +
+        `\terr := s.uow.Do(ctx, func(st Store) ${RET} {\n` +
+        `${LOAD}${P ? '\t\tres = nil // повтор транзакции — заново\n' : ''}`;
+      const preStart = s.length;   // проверки и запрос кандидатов — общие с <Вид>Count
+      s += `\t\tif !${RT}.OneOf(actor.Role, ${v.actors.map((x: string) => `Role${x}`).join(', ')}) {\n\t\t\treturn ${RT}.ErrActorNotAllowed\n\t\t}\n`;
+      s += normalizeParams(v.params, '\t\t');
+      for (const [pn, pd] of Object.entries<any>(v.params)) {
+        if (pd.type !== 'enum') continue;
+        const val = pd.optional ? `*in.${pascal(pn)}` : `in.${pascal(pn)}`;
+        s += `\t\tif !(${pd.optional ? `in.${pascal(pn)} == nil || ` : ''}${RT}.OneOf(${val}, ${pd.values.map((m: string) => enumConst(pd.enum, m)).join(', ')})) {\n` +
+          `\t\t\treturn ${RT}.ErrInvalidInput\n` +
+          `\t\t}\n`;
       }
-      s += `\t\t\t})\n\t\t}\n`;
-    } else s += `\t\tres = picked\n`;
-    s += `\t\treturn nil\n\t})\n\tif res == nil {\n\t\tres = []${R}{}\n\t}\n\treturn res, err\n}\n\n`;
-    s = s.slice(0, viewStart) + guarded(s.slice(viewStart), { t: '\t\t', named: '(err_ error)', plain: 'error', err: 'err_', calendar: calUse ? calendarDecl('\t\t') : undefined });
+      const base: Scope = { input: { go: 'in', type: { k: 'model', name: `${vn}Input` } }, actor: { go: 'actor', type: { k: 'model', name: 'Actor' } }, ...(calUse ? calScope(ir) : {}), ...NOW_SCOPE };
+      // связи параметров — для проверок (только те, на которые они ссылаются)
+      const gexprs = (v.guards ?? []).map((g: any) => g.expr).join(' ');
+      const gscope: Scope = { ...base };
+      const prs = relScope({}, '', v);
+      for (const [rn, r] of Object.entries<any>(v.relations ?? {})) {
+        if (!mentions(gexprs, rn)) continue;
+        gscope[rn] = prs[rn];
+        const src = `in.${pascal(r.param)}`;
+        if (r.many)
+          s += `\t\t${goName(rn)} := make([]${r.aggregate}, 0, len(${src}))\n` +
+            `\t\tfor _, rid := range ${src} {\n` +
+            `\t\t\tr, err := ${repo(r.aggregate)}.Peek(ctx, rid)\n` +
+            `\t\t\tif err != nil {\n` +
+            `\t\t\t\treturn err\n` +
+            `\t\t\t}\n` +
+            `\t\t\t${goName(rn)} = append(${goName(rn)}, *r)\n` +
+            `\t\t}\n`;
+        else
+          s += `\t\t${goName(rn)}, err := ${repo(r.aggregate)}.Peek(ctx, ${idArg(r, src)})\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n`;
+      }
+      for (const g of v.guards ?? []) s += `\t\t// ${g.expr}\n\t\tif !(${boolExpr(g.expr, gscope)}) {\n\t\t\treturn Err${g.error}\n\t\t}\n`;
+      const sqlArgs = viewSqlArgs(name, v);
+      s += sqlArgs.length ? `\t\t// значения условий для SQL (Postgres): ${sqlArgs.map(a => a.cel).join('; ')}\n` : '';
+      s += `\t\tq := ${vn}Query{In: in${sqlArgs.length ? `, Args: []any{${sqlArgs.map(a => `${RT}.SQLArg(${cg.translate(a.cel, base).code})`).join(', ')}}` : ''}}\n`;
+      const pre = s.slice(preStart);
+      if (PG) s += `\t\t// страница: после записи из курсора, не больше limit; кандидатов — на одного больше (есть ли следующая)\n` +
+        `\t\tafter, err := ${vn[0].toLowerCase() + vn.slice(1)}After(page.After)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
+        `\t\tlimit, err := ${RT}.PageLimit(page.Limit, ${PG.size}, ${PG.max})\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
+        `\t\tq.After, q.Limit = after, limit+1\n`;
+      // загрузчики связей (кеш по id) — один раз на выборку: общие для фильтра и проекции
+      const pf = (v.projection?.fields ?? {}) as Record<string, string>;
+      const LV = readLoads([v.filter ?? '', ...Object.values(pf)].join(' '), '\t\t\t');
+      s += LV.pre.replace(/^\t/gm, '');
+      // кандидаты — порциями, пока не наберётся страница (часть условия — только в Go: хранилище отдаёт больше)
+      s += `\t\tvar picked []*${T}\n\t\tfor {\n` +
+        `\t\t\txs, more, err := ${repo(name)}.${vn}(ctx, q)\n\t\t\tif err != nil {\n\t\t\t\treturn err\n\t\t\t}\n` +
+        LV.prime('xs');
+      const L = readLoads(v.filter ?? '', '\t\t\t\t');
+      const loop = (paged: boolean) => {
+        const conds = [...(v.filter ? [boolExpr(v.filter, { ...base, ...L.scope })] : []), ...(paged ? [`(after == nil || ${cmpFn}(x, after) > 0)`] : [])];
+        return `\t\t\tfor _, x := range xs {\n` + (v.filter ? L.per : '') +
+          (v.filter ? `\t\t\t\t// ${v.filter}\n` : '') +
+          (conds.length ? `\t\t\t\tif ${conds.join(' && ')} {\n\t\t\t\t\tpicked = append(picked, x)\n\t\t\t\t}\n` : `\t\t\t\tpicked = append(picked, x)\n`) +
+          `\t\t\t}\n` +
+          `\t\t\tif !more || len(xs) == 0${paged ? ' || len(picked) > limit' : ''} {\n\t\t\t\tbreak\n\t\t\t}\n` +
+          `\t\t\tq.After = xs[len(xs)-1]\n\t\t}\n`;
+      };
+      s += loop(!!PG);
+      s += `\t\tslices.SortFunc(picked, ${cmpFn})\n`;
+      if (PG) s += `\t\tnext = ""\n\t\tif len(picked) > limit {\n\t\t\tpicked = picked[:limit]\n\t\t\tnext = ${vn}Cursor(picked[limit-1])\n\t\t}\n`;
+      if (P) {
+        // проекция: поля по агрегату после фильтра и порядка
+        const pm = ir.types[P];
+        const L = readLoads(Object.values(pf).join(' '), '\t\t\t');
+        const sc: Scope = { ...base, ...L.scope };
+        s += `\t\tfor _, x := range picked {\n` + L.per;
+        s += `\t\t\tres = append(res, ${P}{\n`;
+        for (const [f, e] of Object.entries(pf)) {
+          const want = cg.fromField(pm[f]), t = cg.translate(e, sc, want);
+          s += `\t\t\t\t${pascal(f)}: ${want.k === 'ptr' && cg.goOf(t.type) !== cg.goOf(want) ? `${RT}.Ptr(${t.code})` : t.code}, // ${e}\n`;
+        }
+        s += `\t\t\t})\n\t\t}\n`;
+      } else s += `\t\tres = picked\n`;
+      s += `\t\treturn nil\n\t})\n\tif res == nil {\n\t\tres = []${R}{}\n\t}\n` +
+        (PG ? `\treturn ${OUT}{Items: res, Cursor: next}, err\n}\n\n` : `\treturn res, err\n}\n\n`);
+      const needs = cg.takeNeeds();
+      s = s.slice(0, viewStart) + guarded(s.slice(viewStart), { t: '\t\t', named: '(err_ error)', plain: 'error', err: 'err_', calendar: calUse ? calendarDecl('\t\t') : undefined, needs });
+      return { pre, LV, loop, needs };
+    };
+    const { pre, LV, loop, needs } = emitView(PG, vn);
+    if (PG) emitView(undefined, `${vn}All`);
+    if (v.count) {
+      // счётчик: те же проверки; всё условие в SQL — count(*) в базе, иначе — кандидаты и условие в Go
+      const cv = { filter: v.filter, guards: v.guards }, calC = usesCalendar(JSON.stringify(cv));   // проекция не считается
+      const c = `// ${vn}Count — сколько записей в ${vn} (@count), без страниц.\n` +
+        `func (s *Service) ${vn}Count(ctx context.Context, actor Actor, in ${vn}Input) (int, error) {\n` +
+        `${usesNow(cv) ? '\tnow := s.now() // время запроса\n' : ''}\tvar n int\n` +
+        `\terr := s.uow.Do(ctx, func(st Store) ${RET} {\n${LOAD}` + pre +
+        `\t\tif c, exact, err := ${repo(name)}.${vn}Count(ctx, q); err != nil {\n\t\t\treturn err\n\t\t} else if exact {\n\t\t\tn = c\n\t\t\treturn nil\n\t\t}\n` +
+        LV.pre.replace(/^\t/gm, '') +
+        `\t\tvar picked []*${T}\n\t\tfor {\n` +
+        `\t\t\txs, more, err := ${repo(name)}.${vn}(ctx, q)\n\t\t\tif err != nil {\n\t\t\t\treturn err\n\t\t\t}\n` +
+        LV.prime('xs') + loop(false) +
+        `\t\tn = len(picked)\n\t\treturn nil\n\t})\n\treturn n, err\n}\n\n`;
+      s += guarded(c, { t: '\t\t', named: '(err_ error)', plain: 'error', err: 'err_', calendar: calC ? calendarDecl('\t\t') : undefined, needs });
+    }
   }
   if (aggs[0][0] === name) s += `func mustJSON(x any, s string) {\n\tif err := json.Unmarshal([]byte(s), x); err != nil {\n\t\tpanic(err)\n\t}\n}\n`;
   files[`domain/zz_${lower(name)}.go`] = s;

@@ -363,32 +363,42 @@ type PriceItemListQuery struct {
 }
 
 // PriceItemList — представление: true; порядок: sortOrder, id.
+// cmpPriceItemList — порядок PriceItemList: sortOrder, id, id.
+func cmpPriceItemList(a, b *PriceItem) int {
+	if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.ID, b.ID); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.ID, b.ID)
+}
+
 func (s *Service) PriceItemList(ctx context.Context, actor Actor, in PriceItemListInput) ([]*PriceItem, error) {
 	var res []*PriceItem
 	err := s.uow.Do(ctx, func(st Store) error {
 		if !specrt.OneOf(actor.Role, RoleOwner, RoleReceptionist, RoleVet, RoleNurse, RoleManager, RoleAdmin, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, _, err := st.PriceItems().PriceItemList(ctx, PriceItemListQuery{In: in})
-		if err != nil {
-			return err
-		}
+		q := PriceItemListQuery{In: in}
 		var picked []*PriceItem
-		for _, x := range xs {
-			// true
-			if true {
-				picked = append(picked, x)
+		for {
+			xs, more, err := st.PriceItems().PriceItemList(ctx, q)
+			if err != nil {
+				return err
 			}
+			for _, x := range xs {
+				// true
+				if true {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, func(a, b *PriceItem) int {
-			if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
-				return c
-			}
-			if c := cmp.Compare(a.ID, b.ID); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpPriceItemList)
 		res = picked
 		return nil
 	})

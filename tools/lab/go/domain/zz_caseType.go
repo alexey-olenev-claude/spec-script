@@ -364,32 +364,42 @@ type CaseTypeListQuery struct {
 }
 
 // CaseTypeList — представление: true; порядок: sortOrder, id.
+// cmpCaseTypeList — порядок CaseTypeList: sortOrder, id, id.
+func cmpCaseTypeList(a, b *CaseType) int {
+	if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.ID, b.ID); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.ID, b.ID)
+}
+
 func (s *Service) CaseTypeList(ctx context.Context, actor Actor, in CaseTypeListInput) ([]*CaseType, error) {
 	var res []*CaseType
 	err := s.uow.Do(ctx, func(st Store) error {
 		if !specrt.OneOf(actor.Role, RoleClerk, RoleSystem) {
 			return specrt.ErrActorNotAllowed
 		}
-		xs, _, err := st.CaseTypes().CaseTypeList(ctx, CaseTypeListQuery{In: in})
-		if err != nil {
-			return err
-		}
+		q := CaseTypeListQuery{In: in}
 		var picked []*CaseType
-		for _, x := range xs {
-			// true
-			if true {
-				picked = append(picked, x)
+		for {
+			xs, more, err := st.CaseTypes().CaseTypeList(ctx, q)
+			if err != nil {
+				return err
 			}
+			for _, x := range xs {
+				// true
+				if true {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, func(a, b *CaseType) int {
-			if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
-				return c
-			}
-			if c := cmp.Compare(a.ID, b.ID); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
+		slices.SortFunc(picked, cmpCaseTypeList)
 		res = picked
 		return nil
 	})

@@ -1008,9 +1008,10 @@ type TaskDueList struct {
 	Items []TaskDueView `json:"items"`
 }
 
-// CaseList — ответ представления: агрегаты по порядку.
+// CaseList — ответ представления: агрегаты по порядку; cursor — следующая страница (@page; пусто — дальше нет).
 type CaseList struct {
-	Items []CaseView `json:"items"`
+	Items  []CaseView `json:"items"`
+	Cursor string     `json:"cursor,omitempty"`
 }
 
 // PeriodList — ответ представления: агрегаты по порядку.
@@ -1149,6 +1150,85 @@ func viewCasesOfUnitInput(q *specrt.QueryParams) (in domain.CasesOfUnitInput, er
 	}
 	in.UnitID = *unitID
 	return in, q.Done()
+}
+
+// viewRegistryInput — параметры GET /cases/views/registry; страница — after и limit.
+func viewRegistryInput(q *specrt.QueryParams) (in domain.RegistryInput, page specrt.Page, err error) {
+	after, err := q.String("after")
+	if err != nil {
+		return in, page, err
+	}
+	if after != nil {
+		page.After = *after
+	}
+	limit, err := q.Int("limit")
+	if err != nil {
+		return in, page, err
+	}
+	if limit != nil {
+		if *limit < 1 {
+			return in, page, &specrt.InputError{Field: "limit", Detail: "не меньше 1"}
+		}
+		page.Limit = int(min(*limit, 3))
+	}
+	status, err := q.String("status")
+	if err != nil {
+		return in, page, err
+	}
+	if status != nil {
+		v := domain.CaseStatus(*status)
+		in.Status = &v
+	}
+	qV, err := q.String("q")
+	if err != nil {
+		return in, page, err
+	}
+	in.Q = qV
+	return in, page, q.Done()
+}
+
+// viewByArchivedInput — параметры GET /cases/views/by-archived; страница — after и limit.
+func viewByArchivedInput(q *specrt.QueryParams) (in domain.ByArchivedInput, page specrt.Page, err error) {
+	after, err := q.String("after")
+	if err != nil {
+		return in, page, err
+	}
+	if after != nil {
+		page.After = *after
+	}
+	limit, err := q.Int("limit")
+	if err != nil {
+		return in, page, err
+	}
+	if limit != nil {
+		if *limit < 1 {
+			return in, page, &specrt.InputError{Field: "limit", Detail: "не меньше 1"}
+		}
+		page.Limit = int(min(*limit, 500))
+	}
+	return in, page, q.Done()
+}
+
+// viewByDeadlineInput — параметры GET /cases/views/by-deadline; страница — after и limit.
+func viewByDeadlineInput(q *specrt.QueryParams) (in domain.ByDeadlineInput, page specrt.Page, err error) {
+	after, err := q.String("after")
+	if err != nil {
+		return in, page, err
+	}
+	if after != nil {
+		page.After = *after
+	}
+	limit, err := q.Int("limit")
+	if err != nil {
+		return in, page, err
+	}
+	if limit != nil {
+		if *limit < 1 {
+			return in, page, &specrt.InputError{Field: "limit", Detail: "не меньше 1"}
+		}
+		page.Limit = int(min(*limit, 500))
+	}
+	return in, page, q.Done()
 }
 
 // viewPeriodsOfRegionInput — параметры GET /periods/views/periods-of-region.

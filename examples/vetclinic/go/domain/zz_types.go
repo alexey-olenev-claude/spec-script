@@ -2,6 +2,10 @@
 
 package domain
 
+import (
+	"specdev/vetclinic/domain/dict"
+)
+
 // Role — роль участника (@by в модели).
 type Role string
 
@@ -48,11 +52,11 @@ const (
 	SpeciesRodent Species = "Rodent"
 )
 
-type PriceItemStatus string
+type PriceItemStatus = dict.PriceItemStatus
 
 const (
-	PriceItemStatusActive   PriceItemStatus = "Active"
-	PriceItemStatusInactive PriceItemStatus = "Inactive"
+	PriceItemStatusActive   = dict.PriceItemStatusActive
+	PriceItemStatusInactive = dict.PriceItemStatusInactive
 )
 
 type StaffStatus string
@@ -111,11 +115,11 @@ const (
 	ClinicStatusSuspended ClinicStatus = "Suspended"
 )
 
-type DictSpeciesStatus string
+type DictSpeciesStatus = dict.DictSpeciesStatus
 
 const (
-	DictSpeciesStatusActive   DictSpeciesStatus = "Active"
-	DictSpeciesStatusInactive DictSpeciesStatus = "Inactive"
+	DictSpeciesStatusActive   = dict.DictSpeciesStatusActive
+	DictSpeciesStatusInactive = dict.DictSpeciesStatusInactive
 )
 
 type AppointmentSlot struct {
@@ -140,18 +144,7 @@ type Breed struct {
 	Version     int64       `json:"version"`
 }
 
-// PriceItem — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
-type PriceItem struct {
-	ID          string          `json:"id"`
-	Status      PriceItemStatus `json:"status"`
-	Title       string          `json:"title"`
-	SortOrder   int64           `json:"sortOrder"`
-	Description *string         `json:"description,omitempty"`
-	ValidFrom   *string         `json:"validFrom,omitempty"`
-	ValidTo     *string         `json:"validTo,omitempty"`
-	Price       int64           `json:"price"`
-	Version     int64           `json:"version"`
-}
+type PriceItem = dict.PriceItem
 
 // Staff — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type Staff struct {
@@ -224,15 +217,4 @@ type Clinic struct {
 	Version         int64        `json:"version"`
 }
 
-// DictSpecies — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
-type DictSpecies struct {
-	ID                      string            `json:"id"`
-	Status                  DictSpeciesStatus `json:"status"`
-	Title                   string            `json:"title"`
-	SortOrder               int64             `json:"sortOrder"`
-	Description             *string           `json:"description,omitempty"`
-	ValidFrom               *string           `json:"validFrom,omitempty"`
-	ValidTo                 *string           `json:"validTo,omitempty"`
-	VaccinationIntervalDays int64             `json:"vaccinationIntervalDays"`
-	Version                 int64             `json:"version"`
-}
+type DictSpecies = dict.DictSpecies

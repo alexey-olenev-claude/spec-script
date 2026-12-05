@@ -21,7 +21,7 @@ tsp/*.tsp                 модель; первая строка — import "@s
 migrations/               миграции схемы и снимок модели (specscript evolve --write)
 go/go.mod                 модуль проекта; require + replace specdev/specscript => ../node_modules/@specdev/specscript/runtime (в разработке инструментов — <tools/specscript>/runtime)
 go/impl/                  единственный Go-код, который пишется руками (агентом)
-out/, go/*/zz_*           сгенерировано — не править
+out/, go/**/zz_*           сгенерировано — не править
 package.json              devDependencies: "@specdev/specscript": версия инструментов — "github:…#npm-vX.Y.Z" (в разработке инструментов — "file:<tools/specscript>")
 ```
 
@@ -827,6 +827,9 @@ enum CaseKind { @label("Жалоба") Complaint, @label("Запрос") Request
   один раз, занят — `AlreadyExists`; `Update<Имя>(…поля)` — все поля, кроме кода, и у недействующего тоже;
   `Set<Имя>Active(active)`; представление `<Имя>List` — по `sortOrder`, затем по коду, для всех участников.
   Значения не удаляются (`@noDelete`). Сценарии на стандартные команды необязательны — check о них не напоминает.
+- **Код Go:** типы справочников — в пакете `go/domain/dict` (файл на справочник), их команды, чтение и списки — одним файлом
+  `go/domain/zz_dictionaries.go`; в `domain` типы и значения статусов доступны под теми же именами (`domain.CaseType`).
+  Справочник с полем-структурой, перечислением, общим с другими агрегатами, или вычисляемыми полями — целиком в `domain`.
 - **Ссылка на значение** — обычный `@ref(CaseType, "caseType") caseTypeCode?: string`: в базе — внешний ключ на `code`.
   Правило «только действующее значение» — обычным `@guard("caseType.status == 'Active'", …)`: это бизнес-решение.
 - **Системный справочник** — `@dictionary` на enum: агрегат назван по таблице (`dict_case_kind` → `DictCaseKind`), команды создания нет. Строки значений создаёт

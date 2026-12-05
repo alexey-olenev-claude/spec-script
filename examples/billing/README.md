@@ -19,4 +19,4 @@ npm run verify   # всё целиком
 | `migrations/` | Миграции схемы |
 | `go/impl/` | Руками: эффект `AddLine`; `impl/mail` — PDF счёта, письмо по SMTP, повторы, получатель событий из Kafka |
 | `go/tests/http_test.go`, `go/kafka/kafka_test.go` | Руками: границы HTTP, доставка событий в Kafka |
-| `out/`, `go/*/zz_*` | Сгенерировано |
+| `out/`, `go/**/zz_*` | Сгенерировано |

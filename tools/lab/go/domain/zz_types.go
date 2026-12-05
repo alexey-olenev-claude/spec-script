@@ -2,6 +2,10 @@
 
 package domain
 
+import (
+	"specdev/lab/domain/dict"
+)
+
 // Role — роль участника (@by в модели).
 type Role string
 
@@ -22,11 +26,11 @@ var (
 	ActorSystem = Actor{Role: RoleSystem}
 )
 
-type CaseTypeStatus string
+type CaseTypeStatus = dict.CaseTypeStatus
 
 const (
-	CaseTypeStatusActive   CaseTypeStatus = "Active"
-	CaseTypeStatusInactive CaseTypeStatus = "Inactive"
+	CaseTypeStatusActive   = dict.CaseTypeStatusActive
+	CaseTypeStatusInactive = dict.CaseTypeStatusInactive
 )
 
 type UnitStatus string
@@ -102,18 +106,18 @@ const (
 	LinkStatusActive LinkStatus = "Active"
 )
 
-type DictCaseKindStatus string
+type DictCaseKindStatus = dict.DictCaseKindStatus
 
 const (
-	DictCaseKindStatusActive   DictCaseKindStatus = "Active"
-	DictCaseKindStatusInactive DictCaseKindStatus = "Inactive"
+	DictCaseKindStatusActive   = dict.DictCaseKindStatusActive
+	DictCaseKindStatusInactive = dict.DictCaseKindStatusInactive
 )
 
-type DictChannelStatus string
+type DictChannelStatus = dict.DictChannelStatus
 
 const (
-	DictChannelStatusActive   DictChannelStatus = "Active"
-	DictChannelStatusInactive DictChannelStatus = "Inactive"
+	DictChannelStatusActive   = dict.DictChannelStatusActive
+	DictChannelStatusInactive = dict.DictChannelStatusInactive
 )
 
 type TaskDue struct {
@@ -121,18 +125,7 @@ type TaskDue struct {
 	DueOn string `json:"dueOn"`
 }
 
-// CaseType — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
-type CaseType struct {
-	ID          string         `json:"id"`
-	Status      CaseTypeStatus `json:"status"`
-	Title       string         `json:"title"`
-	SortOrder   int64          `json:"sortOrder"`
-	Description *string        `json:"description,omitempty"`
-	ValidFrom   *string        `json:"validFrom,omitempty"`
-	ValidTo     *string        `json:"validTo,omitempty"`
-	Region      *string        `json:"region,omitempty"`
-	Version     int64          `json:"version"`
-}
+type CaseType = dict.CaseType
 
 // Unit — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type Unit struct {
@@ -249,28 +242,6 @@ type Period struct {
 	Version    int64      `json:"version"`
 }
 
-// DictCaseKind — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
-type DictCaseKind struct {
-	ID          string             `json:"id"`
-	Status      DictCaseKindStatus `json:"status"`
-	Title       string             `json:"title"`
-	SortOrder   int64              `json:"sortOrder"`
-	Description *string            `json:"description,omitempty"`
-	ValidFrom   *string            `json:"validFrom,omitempty"`
-	ValidTo     *string            `json:"validTo,omitempty"`
-	IsExternal  bool               `json:"isExternal"`
-	Level       int64              `json:"level"`
-	Version     int64              `json:"version"`
-}
+type DictCaseKind = dict.DictCaseKind
 
-// DictChannel — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
-type DictChannel struct {
-	ID          string            `json:"id"`
-	Status      DictChannelStatus `json:"status"`
-	Title       string            `json:"title"`
-	SortOrder   int64             `json:"sortOrder"`
-	Description *string           `json:"description,omitempty"`
-	ValidFrom   *string           `json:"validFrom,omitempty"`
-	ValidTo     *string           `json:"validTo,omitempty"`
-	Version     int64             `json:"version"`
-}
+type DictChannel = dict.DictChannel

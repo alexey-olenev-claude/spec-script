@@ -26,8 +26,16 @@ gen
 step "Эволюция: модель совпадает со снимком последней миграции"
 node "$T/src/evolve.ts" --check
 
-step "Go: vet + тесты из сценариев"
-(cd "$GO" && go vet ./... && go test -p 1 -count=1 ./...)
+step "Go: форматирование (gofmt), vet, статический анализ (staticcheck — если установлен)"
+# руками пишется impl/ — его форматирование проверяется; сгенерированное gofmt форматирует сам
+unformatted="$(gofmt -l "$GO")"
+[ -z "$unformatted" ] || { echo "✖ не отформатировано — gofmt -w:"; echo "$unformatted"; exit 1; }
+(cd "$GO" && go vet ./...)
+if command -v staticcheck >/dev/null; then (cd "$GO" && staticcheck ./...)
+else echo "  staticcheck не установлен — пропущено (go install honnef.co/go/tools/cmd/staticcheck@latest)"; fi
+
+step "Go: тесты из сценариев"
+(cd "$GO" && go test -p 1 -count=1 ./...)
 
 step "Сценарии через HTTP (DTO, коды ответов, представления)"
 (cd "$GO" && SPEC_VIA=http go test -count=1 ./tests/)

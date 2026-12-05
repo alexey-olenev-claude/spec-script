@@ -3,10 +3,10 @@
 package specrt
 
 import (
-	"errors"
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"

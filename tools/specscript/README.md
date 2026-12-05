@@ -74,6 +74,7 @@ specscript gen                   # go/domain, go/tests, go/pg, go/api, go/kafka 
 specscript evolve                # что изменилось со времени последней миграции: SQL, API, события
 specscript evolve --write <имя>  # записать migrations/NNNN_<имя>.sql и снимок
 specscript verify [--ci]         # всё: сценарии напрямую, через HTTP, на Postgres и Kafka в Docker; детерминизм
+                                 #   и Go: gofmt (impl/ — отформатирован), go vet, staticcheck — если установлен
 ```
 
 Postgres и Kafka для тестов: `scripts/pg.sh`, `scripts/kafka.sh` (печатают `SPEC_PG_URL`, `SPEC_KAFKA_BROKERS`; `stop` — убрать; `pg.sh clean` — удалить базы проектов, которыми никто не пользуется).

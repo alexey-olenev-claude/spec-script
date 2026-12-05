@@ -21,7 +21,9 @@ type Publisher struct {
 }
 
 // New — topics: тема для событий агрегата.
-func New(cl *kgo.Client, topics map[string]string) *Publisher { return &Publisher{cl: cl, topics: topics} }
+func New(cl *kgo.Client, topics map[string]string) *Publisher {
+	return &Publisher{cl: cl, topics: topics}
+}
 
 // Publish ждёт подтверждения всех сообщений; ошибка — хотя бы одно не записано (Relay повторит пачку).
 func (p *Publisher) Publish(ctx context.Context, events []specrt.Envelope) error {

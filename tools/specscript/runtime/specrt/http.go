@@ -3,11 +3,11 @@ package specrt
 // HTTP: разбор запроса, участник, ошибки -> коды ответа. От модели не зависит.
 
 import (
-	"log/slog"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/url"
@@ -131,7 +131,7 @@ func WriteError(w http.ResponseWriter, err error) {
 		body.Field, body.Detail = in.Field, in.Detail
 	}
 	if code == http.StatusInternalServerError {
-		body.Detail = fmt.Sprint(err) // прототип: внутренняя ошибка видна клиенту
+		body.Detail = fmt.Sprint(err)          // прототип: внутренняя ошибка видна клиенту
 		slog.Error("ответ 500", "ошибка", err) // причина — в журнал сервиса (и у чтений)
 	}
 	WriteJSON(w, code, body)

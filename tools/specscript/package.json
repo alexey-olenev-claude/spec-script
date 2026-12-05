@@ -9,7 +9,7 @@
   },
   "tspMain": "tsp/main.tsp",
   "scripts": {
-    "test": "node --test src/*.test.ts opencode/*.test.ts && tsc --noEmit && cd runtime && go vet ./... && go test ./..."
+    "test": "node --test src/*.test.ts opencode/*.test.ts && tsc --noEmit && cd runtime && f=\"$(gofmt -l .)\" && { [ -z \"$f\" ] || { echo \"не отформатировано (gofmt -w): $f\"; exit 1; }; } && go vet ./... && go test ./..."
   },
   "dependencies": {
     "@marcbachmann/cel-js": "8.0.0",

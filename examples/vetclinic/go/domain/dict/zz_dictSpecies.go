@@ -2,22 +2,268 @@
 
 package dict
 
-type DictSpeciesStatus string
+import (
+	"cmp"
+	"context"
+	"slices"
 
-const (
-	DictSpeciesStatusActive   DictSpeciesStatus = "Active"
-	DictSpeciesStatusInactive DictSpeciesStatus = "Inactive"
+	"specdev/specscript/specrt"
 )
 
-// DictSpecies — справочник. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
-type DictSpecies struct {
-	ID                      string            `json:"id"`
-	Status                  DictSpeciesStatus `json:"status"`
-	Title                   string            `json:"title"`
-	SortOrder               int64             `json:"sortOrder"`
-	Description             *string           `json:"description,omitempty"`
-	ValidFrom               *string           `json:"validFrom,omitempty"`
-	ValidTo                 *string           `json:"validTo,omitempty"`
-	VaccinationIntervalDays int64             `json:"vaccinationIntervalDays"`
-	Version                 int64             `json:"version"`
+import . "specdev/vetclinic/domain/core"
+
+// UpdateDictSpecies: Active, Inactive → статус не меняется.
+func (s *DictService) UpdateDictSpecies(ctx context.Context, actor Actor, id string, in UpdateDictSpeciesInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "UpdateDictSpecies" || done.Aggregate != "DictSpecies" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
+		x, err := st.DictSpeciess().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.updateDictSpecies(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "UpdateDictSpecies", "DictSpecies", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.Notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.Refused(ctx, actor, "UpdateDictSpecies", "DictSpecies", id, err)
+	}
+	return res, err
+}
+
+func (s *DictService) updateDictSpecies(ctx context.Context, st Store, actor Actor, x *DictSpecies, in UpdateDictSpeciesInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor.Role, RoleAdmin) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	if in.SortOrder < -2147483648 || in.SortOrder > 2147483647 {
+		return nil, specrt.ErrInvalidInput.With("sortOrder: вне диапазона int32")
+	}
+	if in.VaccinationIntervalDays < -2147483648 || in.VaccinationIntervalDays > 2147483647 {
+		return nil, specrt.ErrInvalidInput.With("vaccinationIntervalDays: вне диапазона int32")
+	}
+	switch x.Status {
+	case DictSpeciesStatusActive, DictSpeciesStatusInactive:
+	default:
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
+	}
+
+	// !has(input.validFrom) || !has(input.validTo) || input.validFrom <= input.validTo
+	if !(((in.ValidFrom == nil) || (in.ValidTo == nil)) || ((*in.ValidFrom) <= (*in.ValidTo))) {
+		return nil, ErrDictionaryPeriodInvalid
+	}
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	switch {
+	default:
+		var setTitle string = in.Title                                    // title = input.title
+		var setSortOrder int64 = in.SortOrder                             // sortOrder = input.sortOrder
+		var setDescription *string = in.Description                       // description = input.description
+		var setValidFrom *string = in.ValidFrom                           // validFrom = input.validFrom
+		var setValidTo *string = in.ValidTo                               // validTo = input.validTo
+		var setVaccinationIntervalDays int64 = in.VaccinationIntervalDays // vaccinationIntervalDays = input.vaccinationIntervalDays
+		x.Title = setTitle
+		x.SortOrder = setSortOrder
+		x.Description = setDescription
+		x.ValidFrom = setValidFrom
+		x.ValidTo = setValidTo
+		x.VaccinationIntervalDays = setVaccinationIntervalDays
+	}
+
+	if err := CheckDictSpecies(x); err != nil {
+		return nil, err
+	}
+	if err := st.DictSpeciess().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// SetDictSpeciesActive: Active, Inactive → Active | Inactive.
+func (s *DictService) SetDictSpeciesActive(ctx context.Context, actor Actor, id string, in SetDictSpeciesActiveInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "SetDictSpeciesActive" || done.Aggregate != "DictSpecies" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
+		x, err := st.DictSpeciess().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.setDictSpeciesActive(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "SetDictSpeciesActive", "DictSpecies", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.Notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.Refused(ctx, actor, "SetDictSpeciesActive", "DictSpecies", id, err)
+	}
+	return res, err
+}
+
+func (s *DictService) setDictSpeciesActive(ctx context.Context, st Store, actor Actor, x *DictSpecies, in SetDictSpeciesActiveInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor.Role, RoleAdmin) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case DictSpeciesStatusActive, DictSpeciesStatusInactive:
+	default:
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
+	}
+
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	switch {
+	case in.Active: // input.active
+		x.Status = DictSpeciesStatusActive
+	case !in.Active: // !input.active
+		x.Status = DictSpeciesStatusInactive
+	default:
+		return nil, specrt.ErrNoBranch
+	}
+
+	if err := CheckDictSpecies(x); err != nil {
+		return nil, err
+	}
+	if err := st.DictSpeciess().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// ReadDictSpecies — чтение по id для участника: роли Admin, Owner, Receptionist, Vet, Nurse, Manager.
+// Роль не та — ActorNotAllowed; условие ложно — NotFound. GetDictSpecies (без участника) — для impl.
+func (s *DictService) ReadDictSpecies(ctx context.Context, actor Actor, id string) (*DictSpecies, error) {
+	if !specrt.OneOf(actor.Role, RoleAdmin, RoleOwner, RoleReceptionist, RoleVet, RoleNurse, RoleManager) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	var x *DictSpecies
+	err := s.UOW.Do(ctx, func(st Store) error {
+		var err error
+		if x, err = st.DictSpeciess().Peek(ctx, id); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// AllowedDictSpecies — для каждого x: команды DictSpecies, которые участник может вызвать сейчас (кнопки интерфейса; профиль: allowed).
+// Проверяется то же, что в команде: роль (@by), статус, @guard без параметров команды.
+// Проверки ввода (input.*) — только при вызове.
+func (s *DictService) AllowedDictSpecies(ctx context.Context, actor Actor, xs ...*DictSpecies) ([][]string, error) {
+	res := make([][]string, len(xs))
+	err := s.UOW.Do(ctx, func(st Store) error {
+		for i, x := range xs {
+			ok := []string{}
+			if specrt.OneOf(actor.Role, RoleAdmin) && specrt.OneOf(x.Status, DictSpeciesStatusActive, DictSpeciesStatusInactive) {
+				ok = append(ok, "UpdateDictSpecies")
+			}
+			if specrt.OneOf(actor.Role, RoleAdmin) && specrt.OneOf(x.Status, DictSpeciesStatusActive, DictSpeciesStatusInactive) {
+				ok = append(ok, "SetDictSpeciesActive")
+			}
+			res[i] = ok
+		}
+		return nil
+	})
+	return res, err
+}
+
+// DictSpeciesList — представление: true; порядок: sortOrder, id.
+// cmpDictSpeciesList — порядок DictSpeciesList: sortOrder, id, id.
+func cmpDictSpeciesList(a, b *DictSpecies) int {
+	if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.ID, b.ID); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.ID, b.ID)
+}
+
+func (s *DictService) DictSpeciesList(ctx context.Context, actor Actor, in DictSpeciesListInput) ([]*DictSpecies, error) {
+	var res []*DictSpecies
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleOwner, RoleReceptionist, RoleVet, RoleNurse, RoleManager, RoleAdmin, RoleSystem) {
+			return specrt.ErrActorNotAllowed
+		}
+		q := DictSpeciesListQuery{In: in, Exact: true}
+		var picked []*DictSpecies
+		for {
+			xs, more, err := st.DictSpeciess().DictSpeciesList(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				// true
+				if true {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpDictSpeciesList)
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*DictSpecies{}
+	}
+	return res, err
 }

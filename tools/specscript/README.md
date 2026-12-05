@@ -67,6 +67,9 @@ specscript ir                    # модель -> out/model.ir.json (ошибк
 specscript check                 # + проверка сценариев, матрица состояние × команда
 specscript render                # out/README.md → model.md, scenarios.md, schema.md, api.md — читаемый вид
 specscript gen                   # go/domain, go/tests, go/pg, go/api, go/kafka (zz_*)
+                                 #   go/domain: core/ — типы, порты, проверки; <агрегат>/ — команды (zz_commands.go),
+                                 #   представления (zz_views.go), чтение (zz_read.go); dict/ — справочники; в domain — Service и
+                                 #   псевдонимы: impl/, pg и api пишут domain.KnoCase, svc.TakeInWork, как раньше
 specscript evolve                # что изменилось со времени последней миграции: SQL, API, события
 specscript evolve --write <имя>  # записать migrations/NNNN_<имя>.sql и снимок
 specscript verify [--ci]         # всё: сценарии напрямую, через HTTP, на Postgres и Kafka в Docker; детерминизм
@@ -827,9 +830,7 @@ enum CaseKind { @label("Жалоба") Complaint, @label("Запрос") Request
   один раз, занят — `AlreadyExists`; `Update<Имя>(…поля)` — все поля, кроме кода, и у недействующего тоже;
   `Set<Имя>Active(active)`; представление `<Имя>List` — по `sortOrder`, затем по коду, для всех участников.
   Значения не удаляются (`@noDelete`). Сценарии на стандартные команды необязательны — check о них не напоминает.
-- **Код Go:** типы справочников — в пакете `go/domain/dict` (файл на справочник), их команды, чтение и списки — одним файлом
-  `go/domain/zz_dictionaries.go`; в `domain` типы и значения статусов доступны под теми же именами (`domain.CaseType`).
-  Справочник с полем-структурой, перечислением, общим с другими агрегатами, или вычисляемыми полями — целиком в `domain`.
+- **Код Go:** команды, чтение и списки справочников — в пакете `go/domain/dict` (файл на справочник), их типы — в `go/domain/core`.
 - **Ссылка на значение** — обычный `@ref(CaseType, "caseType") caseTypeCode?: string`: в базе — внешний ключ на `code`.
   Правило «только действующее значение» — обычным `@guard("caseType.status == 'Active'", …)`: это бизнес-решение.
 - **Системный справочник** — `@dictionary` на enum: агрегат назван по таблице (`dict_case_kind` → `DictCaseKind`), команды создания нет. Строки значений создаёт

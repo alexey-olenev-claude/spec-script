@@ -2,23 +2,268 @@
 
 package dict
 
-type DictCaseKindStatus string
+import (
+	"cmp"
+	"context"
+	"slices"
 
-const (
-	DictCaseKindStatusActive   DictCaseKindStatus = "Active"
-	DictCaseKindStatusInactive DictCaseKindStatus = "Inactive"
+	"specdev/specscript/specrt"
 )
 
-// DictCaseKind — справочник. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
-type DictCaseKind struct {
-	ID          string             `json:"id"`
-	Status      DictCaseKindStatus `json:"status"`
-	Title       string             `json:"title"`
-	SortOrder   int64              `json:"sortOrder"`
-	Description *string            `json:"description,omitempty"`
-	ValidFrom   *string            `json:"validFrom,omitempty"`
-	ValidTo     *string            `json:"validTo,omitempty"`
-	IsExternal  bool               `json:"isExternal"`
-	Level       int64              `json:"level"`
-	Version     int64              `json:"version"`
+import . "specdev/lab/domain/core"
+
+// UpdateDictCaseKind: Active, Inactive → статус не меняется.
+func (s *DictService) UpdateDictCaseKind(ctx context.Context, actor Actor, id string, in UpdateDictCaseKindInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "UpdateDictCaseKind" || done.Aggregate != "DictCaseKind" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
+		x, err := st.DictCaseKinds().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.updateDictCaseKind(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "UpdateDictCaseKind", "DictCaseKind", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.Notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.Refused(ctx, actor, "UpdateDictCaseKind", "DictCaseKind", id, err)
+	}
+	return res, err
+}
+
+func (s *DictService) updateDictCaseKind(ctx context.Context, st Store, actor Actor, x *DictCaseKind, in UpdateDictCaseKindInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor.Role, RoleClerk) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	if in.SortOrder < -2147483648 || in.SortOrder > 2147483647 {
+		return nil, specrt.ErrInvalidInput.With("sortOrder: вне диапазона int32")
+	}
+	if in.Level < -32768 || in.Level > 32767 {
+		return nil, specrt.ErrInvalidInput.With("level: вне диапазона int16")
+	}
+	switch x.Status {
+	case DictCaseKindStatusActive, DictCaseKindStatusInactive:
+	default:
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
+	}
+
+	// !has(input.validFrom) || !has(input.validTo) || input.validFrom <= input.validTo
+	if !(((in.ValidFrom == nil) || (in.ValidTo == nil)) || ((*in.ValidFrom) <= (*in.ValidTo))) {
+		return nil, ErrDictionaryPeriodInvalid
+	}
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	switch {
+	default:
+		var setTitle string = in.Title              // title = input.title
+		var setSortOrder int64 = in.SortOrder       // sortOrder = input.sortOrder
+		var setDescription *string = in.Description // description = input.description
+		var setValidFrom *string = in.ValidFrom     // validFrom = input.validFrom
+		var setValidTo *string = in.ValidTo         // validTo = input.validTo
+		var setLevel int64 = in.Level               // level = input.level
+		x.Title = setTitle
+		x.SortOrder = setSortOrder
+		x.Description = setDescription
+		x.ValidFrom = setValidFrom
+		x.ValidTo = setValidTo
+		x.Level = setLevel
+	}
+
+	if err := CheckDictCaseKind(x); err != nil {
+		return nil, err
+	}
+	if err := st.DictCaseKinds().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// SetDictCaseKindActive: Active, Inactive → Active | Inactive.
+func (s *DictService) SetDictCaseKindActive(ctx context.Context, actor Actor, id string, in SetDictCaseKindActiveInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "SetDictCaseKindActive" || done.Aggregate != "DictCaseKind" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
+		x, err := st.DictCaseKinds().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.setDictCaseKindActive(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "SetDictCaseKindActive", "DictCaseKind", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.Notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.Refused(ctx, actor, "SetDictCaseKindActive", "DictCaseKind", id, err)
+	}
+	return res, err
+}
+
+func (s *DictService) setDictCaseKindActive(ctx context.Context, st Store, actor Actor, x *DictCaseKind, in SetDictCaseKindActiveInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor.Role, RoleClerk) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case DictCaseKindStatusActive, DictCaseKindStatusInactive:
+	default:
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
+	}
+
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	switch {
+	case in.Active: // input.active
+		x.Status = DictCaseKindStatusActive
+	case !in.Active: // !input.active
+		x.Status = DictCaseKindStatusInactive
+	default:
+		return nil, specrt.ErrNoBranch
+	}
+
+	if err := CheckDictCaseKind(x); err != nil {
+		return nil, err
+	}
+	if err := st.DictCaseKinds().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// ReadDictCaseKind — чтение по id для участника: роли Clerk.
+// Роль не та — ActorNotAllowed; условие ложно — NotFound. GetDictCaseKind (без участника) — для impl.
+func (s *DictService) ReadDictCaseKind(ctx context.Context, actor Actor, id string) (*DictCaseKind, error) {
+	if !specrt.OneOf(actor.Role, RoleClerk) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	var x *DictCaseKind
+	err := s.UOW.Do(ctx, func(st Store) error {
+		var err error
+		if x, err = st.DictCaseKinds().Peek(ctx, id); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// AllowedDictCaseKind — для каждого x: команды DictCaseKind, которые участник может вызвать сейчас (кнопки интерфейса; профиль: allowed).
+// Проверяется то же, что в команде: роль (@by), статус, @guard без параметров команды.
+// Проверки ввода (input.*) — только при вызове.
+func (s *DictService) AllowedDictCaseKind(ctx context.Context, actor Actor, xs ...*DictCaseKind) ([][]string, error) {
+	res := make([][]string, len(xs))
+	err := s.UOW.Do(ctx, func(st Store) error {
+		for i, x := range xs {
+			ok := []string{}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, DictCaseKindStatusActive, DictCaseKindStatusInactive) {
+				ok = append(ok, "UpdateDictCaseKind")
+			}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, DictCaseKindStatusActive, DictCaseKindStatusInactive) {
+				ok = append(ok, "SetDictCaseKindActive")
+			}
+			res[i] = ok
+		}
+		return nil
+	})
+	return res, err
+}
+
+// DictCaseKindList — представление: true; порядок: sortOrder, id.
+// cmpDictCaseKindList — порядок DictCaseKindList: sortOrder, id, id.
+func cmpDictCaseKindList(a, b *DictCaseKind) int {
+	if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.ID, b.ID); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.ID, b.ID)
+}
+
+func (s *DictService) DictCaseKindList(ctx context.Context, actor Actor, in DictCaseKindListInput) ([]*DictCaseKind, error) {
+	var res []*DictCaseKind
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleClerk, RoleSystem) {
+			return specrt.ErrActorNotAllowed
+		}
+		q := DictCaseKindListQuery{In: in, Exact: true}
+		var picked []*DictCaseKind
+		for {
+			xs, more, err := st.DictCaseKinds().DictCaseKindList(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				// true
+				if true {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpDictCaseKindList)
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*DictCaseKind{}
+	}
+	return res, err
 }

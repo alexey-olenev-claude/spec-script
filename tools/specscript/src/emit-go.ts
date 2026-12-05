@@ -1,6 +1,8 @@
 // IR + сценарии -> Go.
-//   go/domain/zz_*.go         — модель: типы, ошибки, порты, команды, in-memory хранилище; справочники — zz_dictionaries.go
-//   go/domain/dict/zz_*.go    — типы справочников (в domain — псевдонимы с теми же именами)
+//   go/domain/                Service, хранилище в памяти, псевдонимы (domain.KnoCase, domain.Err…)
+//   go/domain/core/           типы, ошибки, порты, проверки, Base — общая часть Service
+//   go/domain/<агрегат>/      команды, представления, чтение агрегата; go/domain/dict/ — справочники
+//   (код собирается одним пакетом domain, по папкам раскладывает go-split.ts)
 //   go/tests/zz_*_test.go     — тесты из сценариев
 // Запуск: node src/emit-go.ts   (после npm run ir)
 
@@ -12,6 +14,7 @@ import { RUNTIME, goPath, projectOf, buildRel, loadProfile, extraReserved } from
 import { allowedPlan, SYSTEM } from './http.ts';
 import { writeTemplates } from './templates.ts';
 import { sqlFilter } from './sql-filter.ts';
+import { splitDomain } from './go-split.ts';
 import { writeFileSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { emitNotify } from './emit-go-notify.ts';
@@ -20,17 +23,7 @@ import { emitTests } from './emit-go-tests.ts';
 
 // ключи настраиваемых полей, занятые полями модели (Postgres: storage.tables.<А>.extra)
 const PG_REL = loadProfile().storage?.kind === 'postgres' ? buildRel(ir, loadProfile()) : undefined;
-const ID_KINDS = idKinds(ir, loadProfile());
-// справочники, чьи типы — в пакете domain/dict: поля простые (строки, числа, даты, ссылки, свой статус), без вычисляемых
-const PLAIN = new Set(['string', 'int', 'boolean', 'plainDate', 'utcDateTime']);
-const DICT_TYPES = Object.keys(ir.aggregates).filter(n => {
-  const a = ir.aggregates[n];
-  if (!a.dictionary || Object.keys(a.derived ?? {}).length) return false;
-  const own = a.fields[a.stateField]?.enum;
-  const shared = Object.entries<any>(ir.aggregates).some(([m, b]) => m !== n && Object.values<any>(b.fields).some(f => f.enum === own || f.of?.enum === own));
-  return !shared && Object.entries<any>(a.fields).every(([f, d]) => f === a.stateField
-    || PLAIN.has(d.type) || String(d.type).startsWith('ref:') || (d.type === 'list' && (PLAIN.has(d.of?.type) || String(d.of?.type).startsWith('ref:'))));
-}).sort();   // числовые id сравниваются как числа (порядок представлений)
+const ID_KINDS = idKinds(ir, loadProfile());   // числовые id сравниваются как числа (порядок представлений)
 const EXTRA_RES = PG_REL ? extraReserved(PG_REL) : {};
 // значения условий представления для SQL (Postgres): выражения без self — их считает Service, по порядку $1, $2, … (src/sql-filter.ts)
 const viewSql = (A: string, v: any) => {
@@ -54,24 +47,12 @@ export const ruleParamGo = (pd: any) => (pd.type === 'model' && ir.aggregates[pd
     `)\n\n`;
   s += `// Actor — кто выполняет команду: роль и идентификатор (actor.id в CEL).\ntype Actor struct {\n\tRole Role\n\tID   string\n}\n\n`;
   s += `// Участники без идентификатора — когда правила модели не смотрят, кто именно выполняет.\nvar (\n${ir.actors.map((a: string) => `\tActor${a} = Actor{Role: Role${a}}`).join('\n')}\n)\n\n`;
-  // типы справочников — в пакете domain/dict (файл на справочник); здесь — псевдонимы, имена в domain те же
-  const dictEnums = new Set(DICT_TYPES.map(n => ir.aggregates[n].fields[ir.aggregates[n].stateField].enum as string));
   for (const [name, values] of Object.entries<string[]>(ir.enums).filter(([n]) => n !== ir.roleEnum))
-    s += dictEnums.has(name)
-      ? `type ${name} = dict.${name}\n\nconst (\n${values.map(v => `\t${enumConst(name, v)} = dict.${enumConst(name, v)}`).join('\n')}\n)\n\n`
-      : `type ${name} string\n\nconst (\n${values.map(v => `\t${enumConst(name, v)} ${name} = ${q(v)}`).join('\n')}\n)\n\n`;
-  for (const name of DICT_TYPES) {
-    const a = ir.aggregates[name], en = a.fields[a.stateField].enum as string;
-    files[`domain/dict/zz_${lower(name)}.go`] = `package dict\n\n` +
-      `type ${en} string\n\nconst (\n${ir.enums[en].map((v: string) => `\t${enumConst(en, v)} ${en} = ${q(v)}`).join('\n')}\n)\n\n` +
-      `// ${name} — справочник. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).\n` +
-      `type ${name} struct {\n${structFields(a.fields)}\n\tVersion int64 \`json:"version"\`\n}\n`;
-  }
+    s += `type ${name} string\n\nconst (\n${values.map(v => `\t${enumConst(name, v)} ${name} = ${q(v)}`).join('\n')}\n)\n\n`;
   for (const [name, fields] of Object.entries<any>(ir.types))
     s += `type ${name} struct {\n${structFields(fields)}\n}\n\n`;
   for (const [name, a] of aggs) {
     if (a.fields.version) throw new Error(`${name}.version: имя занято версией агрегата`);
-    if (DICT_TYPES.includes(name)) { s += `type ${name} = dict.${name}\n\n`; continue; }
     s += `// ${name} — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).\n` +
       `type ${name} struct {\n` +
       `${structFields(a.fields)}\n` +
@@ -864,19 +845,33 @@ for (const [name, a] of aggs) {
 emitMemstore();
 emitTests();
 
+// ---------- domain по папкам: core, пакеты агрегатов, dict (go-split.ts) ----------
+{
+  const split = splitDomain(files, { mod: MOD, aggs: aggs.map(([n]) => n), dicts: aggs.filter(([, a]) => a.dictionary).map(([n]) => n), plural,
+    views: Object.fromEntries(aggs.map(([n, a]) => [n, Object.keys(a.views ?? {})])) });
+  for (const k of Object.keys(files)) delete files[k];
+  Object.assign(files, split);
+}
+
 // ---------- запись + gofmt ----------
 if (DRY) { console.log('OK: генерация прошла без ошибок'); process.exit(0); }
-for (const dir of [goPath('domain'), goPath('domain/dict'), goPath('tests')]) {
+// сгенерированное — в domain и его папках (пакеты агрегатов прежней модели — тоже): zz_* удаляются, пустые папки — тоже
+const clean = (dir: string) => {
   mkdirSync(dir, { recursive: true });
-  for (const f of readdirSync(dir)) if (f.startsWith('zz_')) rmSync(`${dir}/${f}`);
-}
+  for (const f of readdirSync(dir, { withFileTypes: true })) {
+    if (f.isDirectory() && dir === goPath('domain')) { clean(`${dir}/${f.name}`); if (!readdirSync(`${dir}/${f.name}`).length) rmSync(`${dir}/${f.name}`, { recursive: true }); }
+    else if (f.name.startsWith('zz_')) rmSync(`${dir}/${f.name}`);
+  }
+};
+for (const dir of [goPath('domain'), goPath('tests')]) clean(dir);
 
 const KNOWN: Record<string, string> = {
   context: 'context', time: 'time', strconv: 'strconv', errors: 'errors', json: 'encoding/json', cmp: 'cmp', maps: 'maps', url: 'net/url', strings: 'strings', utf8: 'unicode/utf8', http: 'net/http', api: `${MOD}/api`, slices: 'slices', testing: 'testing', os: 'os', pg: `${MOD}/pg`,
-  [RT]: `${RUNTIME}/${RT}`, domain: `${MOD}/domain`, dict: `${MOD}/domain/dict`,
+  [RT]: `${RUNTIME}/${RT}`, domain: `${MOD}/domain`,
 };
 function withImports(body: string): string {
-  const used = Object.entries(KNOWN).filter(([alias]) => new RegExp(`\\b${alias}\\.`).test(body)).map(([, p]) => p);
+  const code = body.replace(/^\s*\/\/.*$/gm, '');   // комментарии не в счёт: «пакета domain.» — не импорт
+  const used = Object.entries(KNOWN).filter(([alias]) => new RegExp(`\\b${alias}\\.`).test(code)).map(([, p]) => p);
   if (!used.length) return body;
   const isOwn = (p: string) => p.startsWith(MOD + '/') || p.startsWith(RUNTIME + '/');
   const std = used.filter(p => !isOwn(p)).sort(), own = used.filter(isOwn).sort();

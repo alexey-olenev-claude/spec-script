@@ -63,7 +63,7 @@ enum Actor { System }
 `,
   'spec/.gitkeep': '',
   'migrations/.gitkeep': '',
-  [`${GO}/impl/effects.go`]: `// Package impl — код, который модель не описывает: эффекты команд (порты *Effects из domain/zz_ports.go),
+  [`${GO}/impl/effects.go`]: `// Package impl — код, который модель не описывает: эффекты команд (порты *Effects из domain/core/zz_ports.go),
 // внешние системы, алгоритмы. Пишется руками (агентом).
 package impl
 

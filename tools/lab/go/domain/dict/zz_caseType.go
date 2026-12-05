@@ -2,22 +2,360 @@
 
 package dict
 
-type CaseTypeStatus string
+import (
+	"cmp"
+	"context"
+	"slices"
+	"strings"
 
-const (
-	CaseTypeStatusActive   CaseTypeStatus = "Active"
-	CaseTypeStatusInactive CaseTypeStatus = "Inactive"
+	"specdev/specscript/specrt"
 )
 
-// CaseType — справочник. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
-type CaseType struct {
-	ID          string         `json:"id"`
-	Status      CaseTypeStatus `json:"status"`
-	Title       string         `json:"title"`
-	SortOrder   int64          `json:"sortOrder"`
-	Description *string        `json:"description,omitempty"`
-	ValidFrom   *string        `json:"validFrom,omitempty"`
-	ValidTo     *string        `json:"validTo,omitempty"`
-	Region      *string        `json:"region,omitempty"`
-	Version     int64          `json:"version"`
+import . "specdev/lab/domain/core"
+
+// DictService — справочники: команды, представления, чтение (методы Service пакета domain).
+type DictService struct {
+	*Base
+}
+
+// CreateCaseType: создаёт CaseType → Active. Созданный — первый в Outcome.Created.
+func (s *DictService) CreateCaseType(ctx context.Context, actor Actor, in CreateCaseTypeInput) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "CreateCaseType" || done.Aggregate != "CaseType" {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
+		out, err := s.createCaseType(ctx, st, actor, in)
+		if err != nil {
+			return err
+		}
+		x, err := st.CaseTypes().Peek(ctx, out.Created[0].ID)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "CreateCaseType", "CaseType", x.ID, specrt.Changes(nil, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.Notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.Refused(ctx, actor, "CreateCaseType", "CaseType", "", err)
+	}
+	return res, err
+}
+
+func (s *DictService) createCaseType(ctx context.Context, st Store, actor Actor, in CreateCaseTypeInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor.Role, RoleClerk) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	in.Code = strings.TrimSpace(in.Code)
+	if in.SortOrder < -2147483648 || in.SortOrder > 2147483647 {
+		return nil, specrt.ErrInvalidInput.With("sortOrder: вне диапазона int32")
+	}
+	// input.code.matches('^[a-z][a-z0-9_]*$')
+	if !(specrt.Matches(in.Code, "^[a-z][a-z0-9_]*$")) {
+		return nil, ErrDictionaryCodeInvalid
+	}
+	// !has(input.validFrom) || !has(input.validTo) || input.validFrom <= input.validTo
+	if !(((in.ValidFrom == nil) || (in.ValidTo == nil)) || ((*in.ValidFrom) <= (*in.ValidTo))) {
+		return nil, ErrDictionaryPeriodInvalid
+	}
+	out := &specrt.Outcome{}
+	var created []func() error
+	x := &CaseType{}
+	x.ID = in.Code // input.code
+	out.Created = append(out.Created, specrt.Ref{Aggregate: "CaseType", ID: x.ID})
+
+	switch {
+	default:
+		var setTitle string = in.Title              // title = input.title
+		var setSortOrder int64 = in.SortOrder       // sortOrder = input.sortOrder
+		var setDescription *string = in.Description // description = input.description
+		var setValidFrom *string = in.ValidFrom     // validFrom = input.validFrom
+		var setValidTo *string = in.ValidTo         // validTo = input.validTo
+		var setRegion *string = in.Region           // region = input.region
+		x.Title = setTitle
+		x.SortOrder = setSortOrder
+		x.Description = setDescription
+		x.ValidFrom = setValidFrom
+		x.ValidTo = setValidTo
+		x.Region = setRegion
+		x.Status = CaseTypeStatusActive
+	}
+
+	if err := CheckCaseType(x); err != nil {
+		return nil, err
+	}
+	if err := st.CaseTypes().Create(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// UpdateCaseType: Active, Inactive → статус не меняется.
+func (s *DictService) UpdateCaseType(ctx context.Context, actor Actor, id string, in UpdateCaseTypeInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "UpdateCaseType" || done.Aggregate != "CaseType" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
+		x, err := st.CaseTypes().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.updateCaseType(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "UpdateCaseType", "CaseType", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.Notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.Refused(ctx, actor, "UpdateCaseType", "CaseType", id, err)
+	}
+	return res, err
+}
+
+func (s *DictService) updateCaseType(ctx context.Context, st Store, actor Actor, x *CaseType, in UpdateCaseTypeInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor.Role, RoleClerk) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	if in.SortOrder < -2147483648 || in.SortOrder > 2147483647 {
+		return nil, specrt.ErrInvalidInput.With("sortOrder: вне диапазона int32")
+	}
+	switch x.Status {
+	case CaseTypeStatusActive, CaseTypeStatusInactive:
+	default:
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
+	}
+
+	// !has(input.validFrom) || !has(input.validTo) || input.validFrom <= input.validTo
+	if !(((in.ValidFrom == nil) || (in.ValidTo == nil)) || ((*in.ValidFrom) <= (*in.ValidTo))) {
+		return nil, ErrDictionaryPeriodInvalid
+	}
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	switch {
+	default:
+		var setTitle string = in.Title              // title = input.title
+		var setSortOrder int64 = in.SortOrder       // sortOrder = input.sortOrder
+		var setDescription *string = in.Description // description = input.description
+		var setValidFrom *string = in.ValidFrom     // validFrom = input.validFrom
+		var setValidTo *string = in.ValidTo         // validTo = input.validTo
+		var setRegion *string = in.Region           // region = input.region
+		x.Title = setTitle
+		x.SortOrder = setSortOrder
+		x.Description = setDescription
+		x.ValidFrom = setValidFrom
+		x.ValidTo = setValidTo
+		x.Region = setRegion
+	}
+
+	if err := CheckCaseType(x); err != nil {
+		return nil, err
+	}
+	if err := st.CaseTypes().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// SetCaseTypeActive: Active, Inactive → Active | Inactive.
+func (s *DictService) SetCaseTypeActive(ctx context.Context, actor Actor, id string, in SetCaseTypeActiveInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "SetCaseTypeActive" || done.Aggregate != "CaseType" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
+		x, err := st.CaseTypes().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.setCaseTypeActive(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "SetCaseTypeActive", "CaseType", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.Notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.Refused(ctx, actor, "SetCaseTypeActive", "CaseType", id, err)
+	}
+	return res, err
+}
+
+func (s *DictService) setCaseTypeActive(ctx context.Context, st Store, actor Actor, x *CaseType, in SetCaseTypeActiveInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor.Role, RoleClerk) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case CaseTypeStatusActive, CaseTypeStatusInactive:
+	default:
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
+	}
+
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	switch {
+	case in.Active: // input.active
+		x.Status = CaseTypeStatusActive
+	case !in.Active: // !input.active
+		x.Status = CaseTypeStatusInactive
+	default:
+		return nil, specrt.ErrNoBranch
+	}
+
+	if err := CheckCaseType(x); err != nil {
+		return nil, err
+	}
+	if err := st.CaseTypes().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// ReadCaseType — чтение по id для участника: роли Clerk.
+// Роль не та — ActorNotAllowed; условие ложно — NotFound. GetCaseType (без участника) — для impl.
+func (s *DictService) ReadCaseType(ctx context.Context, actor Actor, id string) (*CaseType, error) {
+	if !specrt.OneOf(actor.Role, RoleClerk) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	var x *CaseType
+	err := s.UOW.Do(ctx, func(st Store) error {
+		var err error
+		if x, err = st.CaseTypes().Peek(ctx, id); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// AllowedCaseType — для каждого x: команды CaseType, которые участник может вызвать сейчас (кнопки интерфейса; профиль: allowed).
+// Проверяется то же, что в команде: роль (@by), статус, @guard без параметров команды.
+// Проверки ввода (input.*) — только при вызове.
+func (s *DictService) AllowedCaseType(ctx context.Context, actor Actor, xs ...*CaseType) ([][]string, error) {
+	res := make([][]string, len(xs))
+	err := s.UOW.Do(ctx, func(st Store) error {
+		for i, x := range xs {
+			ok := []string{}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseTypeStatusActive, CaseTypeStatusInactive) {
+				ok = append(ok, "UpdateCaseType")
+			}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseTypeStatusActive, CaseTypeStatusInactive) {
+				ok = append(ok, "SetCaseTypeActive")
+			}
+			res[i] = ok
+		}
+		return nil
+	})
+	return res, err
+}
+
+// CaseTypeList — представление: true; порядок: sortOrder, id.
+// cmpCaseTypeList — порядок CaseTypeList: sortOrder, id, id.
+func cmpCaseTypeList(a, b *CaseType) int {
+	if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.ID, b.ID); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.ID, b.ID)
+}
+
+func (s *DictService) CaseTypeList(ctx context.Context, actor Actor, in CaseTypeListInput) ([]*CaseType, error) {
+	var res []*CaseType
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleClerk, RoleSystem) {
+			return specrt.ErrActorNotAllowed
+		}
+		q := CaseTypeListQuery{In: in, Exact: true}
+		var picked []*CaseType
+		for {
+			xs, more, err := st.CaseTypes().CaseTypeList(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				// true
+				if true {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpCaseTypeList)
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*CaseType{}
+	}
+	return res, err
 }

@@ -2,22 +2,355 @@
 
 package dict
 
-type PriceItemStatus string
+import (
+	"cmp"
+	"context"
+	"slices"
+	"strings"
 
-const (
-	PriceItemStatusActive   PriceItemStatus = "Active"
-	PriceItemStatusInactive PriceItemStatus = "Inactive"
+	"specdev/specscript/specrt"
 )
 
-// PriceItem — справочник. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
-type PriceItem struct {
-	ID          string          `json:"id"`
-	Status      PriceItemStatus `json:"status"`
-	Title       string          `json:"title"`
-	SortOrder   int64           `json:"sortOrder"`
-	Description *string         `json:"description,omitempty"`
-	ValidFrom   *string         `json:"validFrom,omitempty"`
-	ValidTo     *string         `json:"validTo,omitempty"`
-	Price       int64           `json:"price"`
-	Version     int64           `json:"version"`
+import . "specdev/vetclinic/domain/core"
+
+// CreatePriceItem: создаёт PriceItem → Active. Созданный — первый в Outcome.Created.
+func (s *DictService) CreatePriceItem(ctx context.Context, actor Actor, in CreatePriceItemInput) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "CreatePriceItem" || done.Aggregate != "PriceItem" {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
+		out, err := s.createPriceItem(ctx, st, actor, in)
+		if err != nil {
+			return err
+		}
+		x, err := st.PriceItems().Peek(ctx, out.Created[0].ID)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "CreatePriceItem", "PriceItem", x.ID, specrt.Changes(nil, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.Notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.Refused(ctx, actor, "CreatePriceItem", "PriceItem", "", err)
+	}
+	return res, err
+}
+
+func (s *DictService) createPriceItem(ctx context.Context, st Store, actor Actor, in CreatePriceItemInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor.Role, RoleAdmin) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	in.Code = strings.TrimSpace(in.Code)
+	if in.SortOrder < -2147483648 || in.SortOrder > 2147483647 {
+		return nil, specrt.ErrInvalidInput.With("sortOrder: вне диапазона int32")
+	}
+	// input.code.matches('^[a-z][a-z0-9_]*$')
+	if !(specrt.Matches(in.Code, "^[a-z][a-z0-9_]*$")) {
+		return nil, ErrDictionaryCodeInvalid
+	}
+	// !has(input.validFrom) || !has(input.validTo) || input.validFrom <= input.validTo
+	if !(((in.ValidFrom == nil) || (in.ValidTo == nil)) || ((*in.ValidFrom) <= (*in.ValidTo))) {
+		return nil, ErrDictionaryPeriodInvalid
+	}
+	out := &specrt.Outcome{}
+	var created []func() error
+	x := &PriceItem{}
+	x.ID = in.Code // input.code
+	out.Created = append(out.Created, specrt.Ref{Aggregate: "PriceItem", ID: x.ID})
+
+	switch {
+	default:
+		var setTitle string = in.Title              // title = input.title
+		var setSortOrder int64 = in.SortOrder       // sortOrder = input.sortOrder
+		var setDescription *string = in.Description // description = input.description
+		var setValidFrom *string = in.ValidFrom     // validFrom = input.validFrom
+		var setValidTo *string = in.ValidTo         // validTo = input.validTo
+		var setPrice int64 = in.Price               // price = input.price
+		x.Title = setTitle
+		x.SortOrder = setSortOrder
+		x.Description = setDescription
+		x.ValidFrom = setValidFrom
+		x.ValidTo = setValidTo
+		x.Price = setPrice
+		x.Status = PriceItemStatusActive
+	}
+
+	if err := CheckPriceItem(x); err != nil {
+		return nil, err
+	}
+	if err := st.PriceItems().Create(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// UpdatePriceItem: Active, Inactive → статус не меняется.
+func (s *DictService) UpdatePriceItem(ctx context.Context, actor Actor, id string, in UpdatePriceItemInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "UpdatePriceItem" || done.Aggregate != "PriceItem" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
+		x, err := st.PriceItems().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.updatePriceItem(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "UpdatePriceItem", "PriceItem", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.Notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.Refused(ctx, actor, "UpdatePriceItem", "PriceItem", id, err)
+	}
+	return res, err
+}
+
+func (s *DictService) updatePriceItem(ctx context.Context, st Store, actor Actor, x *PriceItem, in UpdatePriceItemInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor.Role, RoleAdmin) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	if in.SortOrder < -2147483648 || in.SortOrder > 2147483647 {
+		return nil, specrt.ErrInvalidInput.With("sortOrder: вне диапазона int32")
+	}
+	switch x.Status {
+	case PriceItemStatusActive, PriceItemStatusInactive:
+	default:
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
+	}
+
+	// !has(input.validFrom) || !has(input.validTo) || input.validFrom <= input.validTo
+	if !(((in.ValidFrom == nil) || (in.ValidTo == nil)) || ((*in.ValidFrom) <= (*in.ValidTo))) {
+		return nil, ErrDictionaryPeriodInvalid
+	}
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	switch {
+	default:
+		var setTitle string = in.Title              // title = input.title
+		var setSortOrder int64 = in.SortOrder       // sortOrder = input.sortOrder
+		var setDescription *string = in.Description // description = input.description
+		var setValidFrom *string = in.ValidFrom     // validFrom = input.validFrom
+		var setValidTo *string = in.ValidTo         // validTo = input.validTo
+		var setPrice int64 = in.Price               // price = input.price
+		x.Title = setTitle
+		x.SortOrder = setSortOrder
+		x.Description = setDescription
+		x.ValidFrom = setValidFrom
+		x.ValidTo = setValidTo
+		x.Price = setPrice
+	}
+
+	if err := CheckPriceItem(x); err != nil {
+		return nil, err
+	}
+	if err := st.PriceItems().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// SetPriceItemActive: Active, Inactive → Active | Inactive.
+func (s *DictService) SetPriceItemActive(ctx context.Context, actor Actor, id string, in SetPriceItemActiveInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "SetPriceItemActive" || done.Aggregate != "PriceItem" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
+		x, err := st.PriceItems().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.setPriceItemActive(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "SetPriceItemActive", "PriceItem", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.Notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.Refused(ctx, actor, "SetPriceItemActive", "PriceItem", id, err)
+	}
+	return res, err
+}
+
+func (s *DictService) setPriceItemActive(ctx context.Context, st Store, actor Actor, x *PriceItem, in SetPriceItemActiveInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor.Role, RoleAdmin) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case PriceItemStatusActive, PriceItemStatusInactive:
+	default:
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
+	}
+
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	switch {
+	case in.Active: // input.active
+		x.Status = PriceItemStatusActive
+	case !in.Active: // !input.active
+		x.Status = PriceItemStatusInactive
+	default:
+		return nil, specrt.ErrNoBranch
+	}
+
+	if err := CheckPriceItem(x); err != nil {
+		return nil, err
+	}
+	if err := st.PriceItems().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// ReadPriceItem — чтение по id для участника: роли Admin, Owner, Receptionist, Vet, Nurse, Manager.
+// Роль не та — ActorNotAllowed; условие ложно — NotFound. GetPriceItem (без участника) — для impl.
+func (s *DictService) ReadPriceItem(ctx context.Context, actor Actor, id string) (*PriceItem, error) {
+	if !specrt.OneOf(actor.Role, RoleAdmin, RoleOwner, RoleReceptionist, RoleVet, RoleNurse, RoleManager) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	var x *PriceItem
+	err := s.UOW.Do(ctx, func(st Store) error {
+		var err error
+		if x, err = st.PriceItems().Peek(ctx, id); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// AllowedPriceItem — для каждого x: команды PriceItem, которые участник может вызвать сейчас (кнопки интерфейса; профиль: allowed).
+// Проверяется то же, что в команде: роль (@by), статус, @guard без параметров команды.
+// Проверки ввода (input.*) — только при вызове.
+func (s *DictService) AllowedPriceItem(ctx context.Context, actor Actor, xs ...*PriceItem) ([][]string, error) {
+	res := make([][]string, len(xs))
+	err := s.UOW.Do(ctx, func(st Store) error {
+		for i, x := range xs {
+			ok := []string{}
+			if specrt.OneOf(actor.Role, RoleAdmin) && specrt.OneOf(x.Status, PriceItemStatusActive, PriceItemStatusInactive) {
+				ok = append(ok, "UpdatePriceItem")
+			}
+			if specrt.OneOf(actor.Role, RoleAdmin) && specrt.OneOf(x.Status, PriceItemStatusActive, PriceItemStatusInactive) {
+				ok = append(ok, "SetPriceItemActive")
+			}
+			res[i] = ok
+		}
+		return nil
+	})
+	return res, err
+}
+
+// PriceItemList — представление: true; порядок: sortOrder, id.
+// cmpPriceItemList — порядок PriceItemList: sortOrder, id, id.
+func cmpPriceItemList(a, b *PriceItem) int {
+	if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.ID, b.ID); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.ID, b.ID)
+}
+
+func (s *DictService) PriceItemList(ctx context.Context, actor Actor, in PriceItemListInput) ([]*PriceItem, error) {
+	var res []*PriceItem
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleOwner, RoleReceptionist, RoleVet, RoleNurse, RoleManager, RoleAdmin, RoleSystem) {
+			return specrt.ErrActorNotAllowed
+		}
+		q := PriceItemListQuery{In: in, Exact: true}
+		var picked []*PriceItem
+		for {
+			xs, more, err := st.PriceItems().PriceItemList(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				// true
+				if true {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpPriceItemList)
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*PriceItem{}
+	}
+	return res, err
 }

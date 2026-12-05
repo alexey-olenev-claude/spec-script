@@ -92,7 +92,7 @@ claude plugin install specscript@spec-dev
 2. `npm run check` до `Ошибок: 0`.
 3. Разобрать вывод: «Вопросы к вам» — человеку; «Решено, но нет сценария» — дописать сценарии; строки `!` в «Эффекты агента» — человеку.
 4. `npm run gen` — Go, схема, контракты, читаемый вид.
-5. Дописать `go/impl/`: методы интерфейсов `*Effects` из `go/domain/zz_ports.go`, внешние системы.
+5. Дописать `go/impl/`: методы интерфейсов `*Effects` из `go/domain/core/zz_ports.go`, внешние системы.
 6. Первая миграция — `npx specscript evolve --write init`.
 7. `npm run verify`.
 

@@ -1,11 +1,13 @@
 // IR + профиль -> HTTP API на Go (net/http).
 //   go/api/zz_dto.go   — DTO: запросы команд (поля camelCase, отсутствие поля различимо) и представления агрегатов
 //   go/api/zz_http.go  — маршруты: X-Actor -> JSON -> DTO -> Input -> Service -> представление; ETag / If-Match по версии
+//   (DTO и обработчики агрегата — в go/api/zz_<агрегат>.go, справочников — zz_dictionaries.go; в zz_dto.go и zz_http.go — общее)
 //   go/api/zz_openapi.json — OpenAPI 3.1 из тех же правил (отдаётся по GET /openapi.json)
 // Слои: транспорт -> DTO -> домен; DTO не совпадает с доменом: в нём строки вместо enum, проверка формата, вычисляемые поля.
 // Запуск: node src/emit-http.ts   (после npm run ir)
 
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, existsSync } from 'node:fs';
+import { splitByAggregate, mergeGo } from './go-split.ts';
 import { execFileSync } from 'node:child_process';
 import { createCelGo, pascal, goName, withInputs, goEnum, hasNotify, type T } from './cel-go.ts';
 import { branchesOf } from './lib.ts';
@@ -569,7 +571,10 @@ const openapi = JSON.stringify({
 }, null, 2) + '\n';
 
 // ---------- запись ----------
-const files: Record<string, string> = { 'zz_dto.go': dto, 'zz_http.go': h };
+// DTO и обработчики — файлом на агрегат (zz_<агрегат>.go), справочники — zz_dictionaries.go; общее — в zz_dto.go, zz_http.go
+const files: Record<string, string> = {};
+for (const [f, body] of [['zz_dto.go', dto], ['zz_http.go', h]] as const)
+  for (const [k, v] of Object.entries(splitByAggregate(body, { file: f, ir }))) files[k] = mergeGo(files[k], v);
 mkdirSync(DIR, { recursive: true });
 for (const f of readdirSync(DIR)) if (f.startsWith('zz_')) rmSync(`${DIR}/${f}`);
 const imports = (body: string) => {

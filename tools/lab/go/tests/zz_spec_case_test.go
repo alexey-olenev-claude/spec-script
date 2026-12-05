@@ -9,8 +9,6 @@ import (
 	"specdev/specscript/specrt"
 )
 
-// ---------- spec/case.scenarios.yaml ----------
-
 // Открыть заявку — id выдаёт код (UUID)
 func TestScenario_open_ok(t *testing.T) {
 	h := newHarness(t)

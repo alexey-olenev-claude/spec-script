@@ -1,4 +1,4 @@
-// go/tests/zz_scenarios_test.go и zz_store_test.go — тесты из сценариев и хранилище для них.
+// go/tests/zz_spec_<файл>_test.go (по файлу сценариев) и zz_store_test.go — тесты из сценариев и хранилище для них.
 
 import { idWalker, plain, paramField } from './scenario-ids.ts';
 import { ir, RT, ALLOWED, ROUTES, NOTIFY, NUMBERS, USES_NOW, lower, q, bq, enumConst, files, aggs, JOURNAL, goType } from './go-ctx.ts';
@@ -108,6 +108,7 @@ export function emitTests(): void {
     const file = loadScenarios(`spec/${f}`);
     for (const [id, x] of resolveScenarioIds(ir, file)) if (x.errors.length) throw new Error(`${id}: ${x.errors[0]}`);   // запись id «агрегат_число» -> id домена
     s += `// ---------- spec/${f} ----------\n\n`;
+    const fileStart = s.length;
     for (const sc of file.scenarios) {
       const enumOf = (t: string) => ir.aggregates[t].fields[ir.aggregates[t].stateField].enum;
       const statusOf = (t: string) => ir.aggregates[t].stateField;
@@ -236,8 +237,9 @@ export function emitTests(): void {
       }
       s += `}\n\n`;
     }
+    // тесты — файлом на файл сценариев: spec/case.scenarios.yaml -> tests/zz_spec_case_test.go
+    files[`tests/zz_spec_${f.replace(/\.scenarios\.yaml$/, '').replace(/[^A-Za-z0-9]+/g, '_')}_test.go`] = `package tests\n\n` + s.slice(fileStart);
   }
-  files['tests/zz_scenarios_test.go'] = s;
 
   // хранилище для тестов: в памяти или Postgres (SPEC_PG_URL), если профиль это предусматривает
   const pg = loadProfile().storage?.kind === 'postgres';

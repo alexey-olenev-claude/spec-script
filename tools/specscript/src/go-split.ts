@@ -186,3 +186,45 @@ type Base struct {
 	In    Internal
 }
 `;
+
+// Файл пакета (pg, api) — по агрегатам: объявление принадлежит агрегату, если в его имени (или в имени типа-получателя) —
+// имя агрегата, его команды или представления (в начале слова CamelCase; самое длинное). Справочники — одним файлом,
+// остальное — в общем файле. Пакет тот же: имена и импорты не меняются (импорты чистит генератор пакета).
+export function splitByAggregate(body: string, opts: { file: string; ir: any }): Record<string, string> {
+  const m = /^package \w+\n\n(?:import \([\s\S]*?\n\)\n\n|import [^\n]+\n\n)*/.exec(body)!;
+  const head = m[0];
+  const tokens: [string, string][] = [];   // имя -> агрегат
+  for (const [a, x] of Object.entries<any>(opts.ir.aggregates)) {
+    for (const t of [a, ...Object.keys(x.commands ?? {}), ...Object.keys(x.views ?? {})]) tokens.push([t, a], [t[0].toLowerCase() + t.slice(1), a]);
+  }
+  tokens.sort((p, q) => q[0].length - p[0].length);
+  const owner = (id: string): string | undefined => {
+    for (const [t, a] of tokens) {
+      const i = id.indexOf(t);
+      if (i < 0) continue;
+      const end = i + t.length;
+      if ((i === 0 || /[A-Z]/.test(t[0])) && (end === id.length || /[A-Z0-9_]/.test(id[end]))) return a;
+    }
+    return undefined;
+  };
+  const parts = new Map<string, string[]>();
+  for (const d of decls(body)) {
+    const a = (d.recv && owner(d.recv)) || owner(d.name);
+    const key = !a ? opts.file : opts.ir.aggregates[a].dictionary ? 'zz_dictionaries.go' : `zz_${a[0].toLowerCase() + a.slice(1)}.go`;
+    if (!parts.has(key)) parts.set(key, []);
+    parts.get(key)!.push(d.text);
+  }
+  const out: Record<string, string> = {};
+  for (const [k, ps] of parts) out[k] = (out[k] ? '' : head) + ps.join('\n');
+  return out;
+}
+
+// два файла одного пакета — в один: импорты — объединением (лишние уберёт генератор пакета)
+export function mergeGo(a: string | undefined, b: string): string {
+  if (!a) return b;
+  const imp = (x: string) => (/^import \(\n([\s\S]*?)\n\)/m.exec(x)?.[1] ?? '').split('\n').filter(l => l.trim());
+  const bodyOf = (x: string) => x.replace(/^package \w+\n\n(?:import \([\s\S]*?\n\)\n\n)?/, '');
+  const pkg = /^package \w+/.exec(a)![0];
+  const lines = [...new Set([...imp(a), ...imp(b)])].sort();
+  return `${pkg}\n\n${lines.length ? `import (\n${lines.join('\n')}\n)\n\n` : ''}${bodyOf(a)}\n${bodyOf(b)}`;
+}

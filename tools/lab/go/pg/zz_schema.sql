@@ -254,7 +254,6 @@ COMMENT ON COLUMN link.parent_case_id IS 'parentCaseId';
 COMMENT ON COLUMN link.row_version IS 'номер изменения строки (оптимистичная блокировка)';
 COMMENT ON COLUMN link.created_at IS 'когда строка создана';
 COMMENT ON COLUMN link.updated_at IS 'когда строка изменена';
-CREATE INDEX idx_link_child_case_id ON link (child_case_id);
 CREATE INDEX idx_link_parent_case_id ON link (parent_case_id);
 CREATE UNIQUE INDEX uidx_link_child_case_id_parent_case_id ON link (child_case_id, parent_case_id);
 ALTER TABLE link ADD CONSTRAINT link_not_self_check CHECK (child_case_id <> parent_case_id);

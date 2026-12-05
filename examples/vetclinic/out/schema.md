@@ -272,7 +272,6 @@ erDiagram
 | `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
 
 **Индексы и ограничения:**
-- `appointment_clinic_id_idx` — поиск по `clinic_id`
 - `appointment_pet_id_idx` — поиск по `pet_id`
 - `appointment_owner_id_idx` — поиск по `owner_id`
 - `appointment_vet_id_idx` — поиск по `vet_id`

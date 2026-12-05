@@ -1,7 +1,7 @@
 // IR + профиль -> реляционная модель -> Go-адаптер Postgres.
 //   go/pg/zz_schema.sql  — схема (первая версия; миграции по диффу — позже)
-//   go/pg/zz_rows.go     — типы строк и маппинг домен <-> строки
-//   go/pg/zz_store.go    — UnitOfWork/Store/репозитории/outbox на pgx
+//   go/pg/zz_store.go    — UnitOfWork/Store/outbox на pgx; zz_rows.go — общие типы строк
+//   go/pg/zz_<агрегат>.go — репозиторий и строки агрегата; zz_dictionaries.go — справочников
 //   go/pg/zz_testing.go  — фикстуры для тестов из сценариев
 //   go/pg/zz_migrations.go — migrations/*.sql, встроенные в Go
 //   out/model.rel.json   — реляционная модель (для чтения и ревью)
@@ -16,6 +16,7 @@ const MOD = projectOf().module;
 import { goPlural } from './cel-go.ts';
 import { schemaSQL, uniqueName, pkName, versionColumn, useRel, keyFnName, flagRd, notesTable, sqlName, qid } from './ddl.ts';
 import { sqlFilter, type SqlKeys } from './sql-filter.ts';
+import { splitByAggregate, mergeGo } from './go-split.ts';
 import { IMPL_MARK, implTables } from './evolve.ts';
 
 process.on('uncaughtException', e => { console.error(`✖ ${e.message}`); process.exit(1); });
@@ -997,6 +998,12 @@ fx += `\n// AppRole — рабочая учётная запись сервис�
   `func EnsureTestRole(ctx context.Context, db *pgxpool.Pool) error {\n\tif AppRole == "" {\n\t\treturn nil\n\t}\n` +
   `\t_, err := db.Exec(ctx, "DO $$ BEGIN CREATE ROLE "+AppRole+" NOLOGIN; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$")\n\treturn err\n}\n`;
 const goFiles: Record<string, string> = { 'zz_rows.go': rows, 'zz_store.go': st, 'zz_testing.go': fx, 'zz_migrations.go': mg };
+// хранилище и строки — файлом на агрегат (zz_<агрегат>.go), справочники — zz_dictionaries.go; общее — в zz_store.go, zz_rows.go
+for (const f of ['zz_store.go', 'zz_rows.go']) {
+  const parts = splitByAggregate(goFiles[f], { file: f, ir });
+  delete goFiles[f];
+  for (const [k, v] of Object.entries(parts)) goFiles[k] = mergeGo(goFiles[k], v);
+}
 // права вместо триггеров: под рабочей учётной записью удалить запись @noDelete и изменить журнал нельзя
 if (rel.appRole) {
   const nd = rel.tables.filter(t => t.noDelete).map(t => t.name);

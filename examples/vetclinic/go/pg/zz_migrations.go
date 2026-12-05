@@ -366,6 +366,10 @@ CREATE UNIQUE INDEX appointment_number_key ON appointment (number);
 
 CREATE UNIQUE INDEX journal_request_key_ok ON journal (request_key) WHERE outcome = 'ok';
 `},
+	{Version: 4, Name: "drop_ref_index", SQL: `-- Миграция 0004: drop_ref_index. Сгенерирована specscript evolve; после записи — исходник, можно править руками.
+
+DROP INDEX IF EXISTS appointment_clinic_id_idx;
+`},
 }
 
 // ImplTables — таблицы миграций impl/ (первая строка «-- impl:»): их ведёт impl/, а не модель.

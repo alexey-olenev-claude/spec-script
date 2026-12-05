@@ -982,9 +982,6 @@
       ],
       "indexes": [
         [
-          "child_case_id"
-        ],
-        [
           "parent_case_id"
         ]
       ],

@@ -406,7 +406,6 @@ erDiagram
 | `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
 
 **Индексы и ограничения:**
-- `idx_link_child_case_id` — поиск по `child_case_id`
 - `idx_link_parent_case_id` — поиск по `parent_case_id`
 - `uidx_link_child_case_id_parent_case_id` — **уникально** (нарушение — ошибка «LinkExists»): `(child_case_id, parent_case_id)`
 - `link_not_self_check` — проверка: `CHECK (child_case_id <> parent_case_id)`

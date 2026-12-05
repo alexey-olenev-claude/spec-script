@@ -635,6 +635,10 @@ export function buildRel(ir: any, profile: Profile): Rel {
         `\nON CONFLICT (${col('id')}) DO ${sys.length ? `UPDATE SET ${sys.map(f => `${col(f)} = EXCLUDED.${col(f)}`).join(', ')}` : 'NOTHING'};`;
       extras.push({ kind: 'seed', name: `${t.name}_seed`, def: a.dictionary.values.map((v: any) => [v.id, ...sys.map(f => v[f]), ...ed.map(f => v[f])].join(':')).join(','), create: t.seed, drop: `-- строки справочника ${t.name} остаются` });
     }
+    // индекс по колонке не нужен, если уже есть уникальный или @indexBy без условия, который с неё начинается (он и ищет)
+    const leading = new Set([...(t.unique ?? []).map(u => u.columns[0]),
+      ...extras.filter(x => (x.kind === 'unique' || x.kind === 'index') && x.def.endsWith('|')).map(x => x.def.split(/[,|]/)[0].replace(/ desc$/, ''))]);
+    t.indexes = t.indexes.filter(ix => !(ix.length === 1 && leading.has(ix[0])));
     // два объекта базы с одним именем — ошибка здесь, а не «relation already exists» в миграции
     const taken = [...t.indexes.map(ix => indexName(t.name, ix)), ...(t.unique ?? []).map(u => uniqueName(t.name, u.columns)), ...extras.filter(x => x.kind !== 'seed').map(x => x.name)];
     for (const n of new Set(taken.filter((n, i) => taken.indexOf(n) !== i))) problems.push(`${t.aggregate}: два индекса или ограничения с именем ${n} — уберите повтор (@indexBy, @uniqueBy, @unique, profile: indexes) или разведите имена шаблонами storage.naming`);

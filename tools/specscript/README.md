@@ -69,7 +69,8 @@ specscript render                # out/README.md → model.md, scenarios.md, sch
 specscript gen                   # go/domain, go/tests, go/pg, go/api, go/kafka (zz_*)
                                  #   go/domain: core/ — типы, порты, проверки; <агрегат>/ — команды (zz_commands.go),
                                  #   представления (zz_views.go), чтение (zz_read.go); dict/ — справочники; в domain — Service и
-                                 #   псевдонимы: impl/, pg и api пишут domain.KnoCase, svc.TakeInWork, как раньше
+                                 #   псевдонимы: impl/, pg и api пишут domain.KnoCase, svc.TakeInWork, как раньше;
+                                 #   pg, api — файл на агрегат (zz_<агрегат>.go), tests — на файл сценариев (zz_spec_<файл>_test.go)
 specscript evolve                # что изменилось со времени последней миграции: SQL, API, события
 specscript evolve --write <имя>  # записать migrations/NNNN_<имя>.sql и снимок
 specscript verify [--ci]         # всё: сценарии напрямую, через HTTP, на Postgres и Kafka в Docker; детерминизм

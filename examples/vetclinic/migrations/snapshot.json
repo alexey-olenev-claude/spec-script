@@ -1,6 +1,6 @@
 {
   "_comment": "Состояние модели после последней миграции. Пишет specscript evolve --write.",
-  "migration": 3,
+  "migration": 4,
   "rel": {
     "tables": [
       {
@@ -686,9 +686,6 @@
           }
         ],
         "indexes": [
-          [
-            "clinic_id"
-          ],
           [
             "pet_id"
           ],

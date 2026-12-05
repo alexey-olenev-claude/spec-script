@@ -685,9 +685,6 @@
       ],
       "indexes": [
         [
-          "clinic_id"
-        ],
-        [
           "pet_id"
         ],
         [

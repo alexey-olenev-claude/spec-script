@@ -179,7 +179,6 @@ COMMENT ON COLUMN appointment.cancel_reason IS 'причина отмены';
 COMMENT ON COLUMN appointment.version IS 'номер изменения строки (оптимистичная блокировка)';
 COMMENT ON COLUMN appointment.created_at IS 'когда строка создана';
 COMMENT ON COLUMN appointment.updated_at IS 'когда строка изменена';
-CREATE INDEX appointment_clinic_id_idx ON appointment (clinic_id);
 CREATE INDEX appointment_pet_id_idx ON appointment (pet_id);
 CREATE INDEX appointment_owner_id_idx ON appointment (owner_id);
 CREATE INDEX appointment_vet_id_idx ON appointment (vet_id);

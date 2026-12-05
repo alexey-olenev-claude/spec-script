@@ -716,6 +716,10 @@ GRANT SELECT, INSERT ON journal TO lab_app;
 REVOKE UPDATE, DELETE, TRUNCATE ON journal FROM lab_app;
 DO $$ BEGIN EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO lab_app', current_schema()); END $$;
 `},
+	{Version: 15, Name: "drop_ref_index", SQL: `-- Миграция 0015: drop_ref_index. Сгенерирована specscript evolve; после записи — исходник, можно править руками.
+
+DROP INDEX IF EXISTS idx_link_child_case_id;
+`},
 }
 
 // ImplTables — таблицы миграций impl/ (первая строка «-- impl:»): их ведёт impl/, а не модель.

@@ -14,7 +14,7 @@ import { writeTemplates } from './templates.ts';
 import { buildRel, loadProfile, projectOf, RUNTIME, keyOf, stubPlan, pkColumn, type Column, type Table, type KeySpec, goPath } from './rel.ts';
 const MOD = projectOf().module;
 import { goPlural } from './cel-go.ts';
-import { schemaSQL, uniqueName, pkName, versionColumn, useRel, keyFnName, flagRd, notesTable, sqlName, qid } from './ddl.ts';
+import { schemaSQL, grantsSQL, uniqueName, pkName, versionColumn, useRel, keyFnName, flagRd, notesTable, sqlName, qid } from './ddl.ts';
 import { sqlFilter, type SqlKeys } from './sql-filter.ts';
 import { splitByAggregate, mergeGo } from './go-split.ts';
 import { IMPL_MARK, implTables } from './evolve.ts';
@@ -815,6 +815,7 @@ fx += `// ForTest пересоздаёт схему при первом подк
   `\t\tif _, err := db.Exec(ctx, "DROP SCHEMA ${rel.schema ?? 'public'} CASCADE; CREATE SCHEMA ${rel.schema ?? 'public'};\\n"+Schema); err != nil {\n` +
   `\t\t\tt.Fatal(err)\n` +
   `\t\t}\n` +
+  (rel.appRole ? `\t\tif _, err := db.Exec(ctx, grantTestRole); err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n` : '') +
   `\t\tpools[url] = db\n` +
   `\t}\n`;
 // session_replication_role = replica: триггеры @noDelete и внешние ключи при очистке перед тестом не срабатывают
@@ -940,6 +941,13 @@ fx += fxNumbers;
 // ---------- запись ----------
 mkdirSync(DIR, { recursive: true });
 writeFileSync(`${DIR}/zz_schema.sql`, sql);
+// права рабочей учётной записи — для администратора БД, на каждом стенде со своей ролью (в миграциях их нет)
+if (rel.appRole) writeFileSync(`${DIR}/zz_grants.sql`,
+  `-- Сгенерировано specscript. Права рабочей учётной записи сервиса — выполняет администратор БД на каждом стенде,\n` +
+  `-- после миграций, в схеме сервиса (search_path); роль заводит он же:\n` +
+  `--   psql -v app_role=<роль> -f zz_grants.sql\n` +
+  `-- Повторяемо: после миграции с новыми таблицами — выполнить снова.\n\n` +
+  grantsSQL(rel, ':"app_role"', w => `SELECT format('GRANT ${w} TO %I', current_schema(), :'app_role') \\gexec`) + '\n');
 // миграции: исходники в migrations/ (пишет specscript evolve --write), здесь — встраиваются в Go
 const migs = existsSync('migrations') ? readdirSync('migrations').filter(f => /^\d{4}_[a-z0-9_]+\.sql$/.test(f)).sort() : [];
 migs.forEach((f, i) => { if (Number(f.slice(0, 4)) !== i + 1) throw new Error(`migrations/${f}: номера должны идти подряд с 0001`); });
@@ -992,11 +1000,13 @@ for (const t of roots) for (const u of ir.aggregates[t.aggregate].unique ?? []) 
       `\t}\n` +
     `\tif ok != 1 || taken != 1 {\n\t\tt.Fatalf("успешно %d, ${u.error} %d — ожидалось 1 и 1", ok, taken)\n\t}\n}\n\n`;
 }
-// рабочая учётная запись (storage.appRole): в тестах её создаёт стенд — миграции выдают ей права
-fx += `\n// AppRole — рабочая учётная запись сервиса (storage.appRole); пусто — права не выдаются.\nconst AppRole = ${q(rel.appRole ?? '')}\n\n` +
-  `// EnsureTestRole создаёт AppRole в тестовой базе (в работе её заводит эксплуатация до миграций).\n` +
+// рабочая учётная запись: на стендах роль и права — у администратора (pg/zz_grants.sql); в тестах — стенд тестов
+fx += `\n// AppRole — учётная запись тестового стенда (storage.appRole); пусто — права в тестах не проверяются.\n` +
+  `// На стендах роль своя: её заводит и выдаёт ей права администратор БД (psql -v app_role=<роль> -f pg/zz_grants.sql).\nconst AppRole = ${q(rel.appRole ?? '')}\n\n` +
+  `// EnsureTestRole заводит AppRole в тестовой базе — только для тестов (миграции роли не создают и прав не выдают).\n` +
   `func EnsureTestRole(ctx context.Context, db *pgxpool.Pool) error {\n\tif AppRole == "" {\n\t\treturn nil\n\t}\n` +
-  `\t_, err := db.Exec(ctx, "DO $$ BEGIN CREATE ROLE "+AppRole+" NOLOGIN; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$")\n\treturn err\n}\n`;
+  `\t_, err := db.Exec(ctx, "DO $$ BEGIN CREATE ROLE "+AppRole+" NOLOGIN; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$")\n\treturn err\n}\n` +
+  (rel.appRole ? `\n// grantTestRole — права AppRole в тестовой схеме: те же, что в pg/zz_grants.sql.\nconst grantTestRole = ${q(grantsSQL(rel, rel.appRole, w => `DO $$ BEGIN EXECUTE format('GRANT ${w} TO ${rel.appRole}', current_schema()); END $$;`))}\n` : '');
 const goFiles: Record<string, string> = { 'zz_rows.go': rows, 'zz_store.go': st, 'zz_testing.go': fx, 'zz_migrations.go': mg };
 // хранилище и строки — файлом на агрегат (zz_<агрегат>.go), справочники — zz_dictionaries.go; общее — в zz_store.go, zz_rows.go
 for (const f of ['zz_store.go', 'zz_rows.go']) {

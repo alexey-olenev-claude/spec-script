@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { loadProfile, upgradeRel, keyOf, pkColumn, type Column, type Rel, type Table, goPath } from './rel.ts';
-import { JOURNAL_REQUEST_KEY_INDEX, JOURNAL_REQUEST_KEY_OK, JOURNAL_GUARD, JOURNAL_GUARD_OFF, journalDDL, grantsSQL, keyFnOff, keyFnSQL, addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff, notificationsDDL, notificationClassDDL, notesTable, notesObjects, sqlName } from './ddl.ts';
+import { JOURNAL_REQUEST_KEY_INDEX, JOURNAL_REQUEST_KEY_OK, JOURNAL_GUARD, JOURNAL_GUARD_OFF, journalDDL, keyFnOff, keyFnSQL, addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff, notificationsDDL, notificationClassDDL, notesTable, notesObjects, sqlName } from './ddl.ts';
 
 export type Decisions = {
   rename?: Record<string, string>;                    // "Агрегат": "Новое" | "Агрегат.поле[.поле]": "новоеИмя"
@@ -139,9 +139,7 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
     if (nd.length) B.add2.push(NO_DELETE_FN, ...nd.map(t => noDeleteOn(t.name)));
     if (cur.journal && old.journal) B.add2.push(JOURNAL_GUARD);
   }
-  // права рабочей учётной записи: выдаются целиком, когда меняется что-то, от чего они зависят
-  const grantKey = (r: Rel) => JSON.stringify([r.appRole, r.serverLogic, r.journal, r.notifications, r.tables.map(t => [t.name, !!t.noDelete])]);
-  const grantsChanged = !!cur.appRole && grantKey(cur) !== grantKey(old);
+  // права рабочей учётной записи — не в миграциях: роль на каждом стенде своя, права выдаёт администратор (pg/zz_grants.sql)
   // повтор запроса (0.7.8): успешная команда с ключом — одна; повторы ключа в данных остановят миграцию — их разбирают вручную
   if (cur.journal && old.journal && !old.journalReplay) B.add2.push(JOURNAL_REQUEST_KEY_OK);
   if (cur.journal && old.journal && !old.journalRequestKey) { B.add.push('ALTER TABLE journal ADD COLUMN request_key text;'); B.add2.push(JOURNAL_REQUEST_KEY_INDEX); }
@@ -499,8 +497,7 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
 
   // последовательность гостя (hostedIn) создаёт переход — раньше переноса данных; повтор среди объектов базы не нужен
   B.add2 = B.add2.filter(x => !B.add.includes(x));
-  const sql = [...B.drop, ...B.rename, ...B.create, ...B.add, ...(d.sql ?? []), ...B.data, ...B.alter, ...B.add2, ...B.removeCols, ...B.removeTables,
-    ...(grantsChanged ? [grantsSQL(cur)] : [])];
+  const sql = [...B.drop, ...B.rename, ...B.create, ...B.add, ...(d.sql ?? []), ...B.data, ...B.alter, ...B.add2, ...B.removeCols, ...B.removeTables];
   return { sql, problems };
 }
 

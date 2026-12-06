@@ -50,6 +50,9 @@ func ForTest(t testing.TB, url string) *Fixtures {
 		if _, err := db.Exec(ctx, "DROP SCHEMA lab CASCADE; CREATE SCHEMA lab;\n"+Schema); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := db.Exec(ctx, grantTestRole); err != nil {
+			t.Fatal(err)
+		}
 		pools[url] = db
 	}
 	if _, err := db.Exec(ctx, "BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM dict_case_type; DELETE FROM unit; DELETE FROM staff; DELETE FROM board; DELETE FROM board_member; DELETE FROM board_role; DELETE FROM kno_case; DELETE FROM task; DELETE FROM case_unit_ids; DELETE FROM work_calendar; DELETE FROM link; DELETE FROM region; DELETE FROM period; DELETE FROM dict_case_kind; DELETE FROM dict_channel; DELETE FROM outbox; DELETE FROM notification; DELETE FROM journal; SELECT setval(s.oid, 1, false) FROM pg_class s JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i') JOIN pg_class t ON t.oid = d.refobjid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE s.relkind = 'S' AND n.nspname = current_schema() AND t.relname IN ('dict_case_type', 'unit', 'staff', 'board', 'board_member', 'board_role', 'kno_case', 'task', 'case_unit_ids', 'work_calendar', 'link', 'region', 'period', 'dict_case_kind', 'dict_channel', 'outbox', 'notification', 'journal'); INSERT INTO dict_case_kind (code, title, sort_order, is_active, is_external, level) VALUES\n  ('Complaint', 'Жалоба', 1, TRUE, TRUE, 2),\n  ('Request', 'Запрос', 2, TRUE, FALSE, 1)\nON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external; INSERT INTO dict_channel (code, title, sort_order, is_active) VALUES\n  ('Mail', 'Почта', 1, TRUE),\n  ('Portal', 'Портал', 2, TRUE),\n  ('Sms', 'СМС', 3, TRUE)\nON CONFLICT (code) DO NOTHING; COMMIT"); err != nil {
@@ -626,10 +629,11 @@ func (f *Fixtures) SeedNumber(key string, n int64) {
 	}
 }
 
-// AppRole — рабочая учётная запись сервиса (storage.appRole); пусто — права не выдаются.
+// AppRole — учётная запись тестового стенда (storage.appRole); пусто — права в тестах не проверяются.
+// На стендах роль своя: её заводит и выдаёт ей права администратор БД (psql -v app_role=<роль> -f pg/zz_grants.sql).
 const AppRole = "lab_app"
 
-// EnsureTestRole создаёт AppRole в тестовой базе (в работе её заводит эксплуатация до миграций).
+// EnsureTestRole заводит AppRole в тестовой базе — только для тестов (миграции роли не создают и прав не выдают).
 func EnsureTestRole(ctx context.Context, db *pgxpool.Pool) error {
 	if AppRole == "" {
 		return nil
@@ -637,3 +641,6 @@ func EnsureTestRole(ctx context.Context, db *pgxpool.Pool) error {
 	_, err := db.Exec(ctx, "DO $$ BEGIN CREATE ROLE "+AppRole+" NOLOGIN; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$")
 	return err
 }
+
+// grantTestRole — права AppRole в тестовой схеме: те же, что в pg/zz_grants.sql.
+const grantTestRole = "-- права рабочей учётной записи: удаление — кроме @noDelete, журнал — только чтение и добавление\nDO $$ BEGIN EXECUTE format('GRANT USAGE ON SCHEMA %I TO lab_app', current_schema()); END $$;\nGRANT SELECT, INSERT, UPDATE ON dict_case_type, unit, staff, board, board_member, board_role, kno_case, task, case_unit_ids, work_calendar, link, region, period, dict_case_kind, dict_channel, outbox, notification TO lab_app;\nGRANT DELETE ON unit, staff, board, board_member, board_role, kno_case, task, case_unit_ids, work_calendar, link, region, period, outbox, notification TO lab_app;\nREVOKE DELETE, TRUNCATE ON dict_case_type, dict_case_kind, dict_channel FROM lab_app;\nGRANT SELECT, INSERT ON journal TO lab_app;\nREVOKE UPDATE, DELETE, TRUNCATE ON journal FROM lab_app;\nDO $$ BEGIN EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO lab_app', current_schema()); END $$;"

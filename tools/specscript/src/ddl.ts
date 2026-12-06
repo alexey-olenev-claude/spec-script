@@ -223,23 +223,25 @@ export function schemaSQL(rel: Rel): string {
   if (rel.journal) sql += journalDDL(rel) + '\n\n';
   sql += extraSQL(rel);
   sql += OUTBOX + '\n' + (rel.notifications ? '\n' + notificationsDDL() + '\n' + (rel.notificationClass ? notificationClassDDL() + '\n' : '') : '');
-  return sql + (rel.appRole ? '\n' + grantsSQL(rel) + '\n' : '');
+  return sql;   // права рабочей учётной записи — не в схеме и не в миграциях: их выдаёт администратор (grantsSQL)
 }
 
-// Права рабочей учётной записи (storage.appRole): читает, добавляет и меняет всё; удаляет — кроме таблиц @noDelete;
+// Права рабочей учётной записи сервиса: читает, добавляет и меняет всё; удаляет — кроме таблиц @noDelete;
 // журнал — только читает и дополняет. TRUNCATE не выдаётся. С serverLogic: none это и есть защита (вместо триггеров).
-// Повторяемо: GRANT/REVOKE можно выполнять снова — миграция выдаёт права целиком.
-export function grantsSQL(rel: Rel): string {
-  const r = rel.appRole!, all = [...new Set([...rel.tables.map(t => t.name), 'outbox', ...(rel.notifications ? [NOTES] : [])])];
+// Роль на каждом стенде своя, поэтому ни роли, ни прав в миграциях нет: администратор выполняет этот скрипт со своей ролью
+// (role — как она стоит в тексте: :"app_role" для psql, имя в кавычках для Go; roleLit — она же строкой SQL для format).
+// Повторяемо: GRANT/REVOKE можно выполнять снова.
+export function grantsSQL(rel: Rel, role: string, schemaGrant: (what: string) => string): string {
+  const r = role, all = [...new Set([...rel.tables.map(t => t.name), 'outbox', ...(rel.notifications ? [NOTES] : [])])];
   // гость @noDelete (hostedIn) — строку хозяина тоже не удалить: удаление унесло бы гостя
   const nd = [...new Set(rel.tables.filter(t => t.noDelete).map(t => t.name))];
   const del = all.filter(n => !nd.includes(n));
-  return `-- права рабочей учётной записи ${r}: удаление — кроме @noDelete${rel.journal ? ', журнал — только чтение и добавление' : ''}\n` +
-    // схема — текущая (в которой идут миграции): рабочая, тестовая, impl/ — имя из профиля сюда не вшивается
-    `DO $$ BEGIN EXECUTE format('GRANT USAGE ON SCHEMA %I TO ${r}', current_schema()); END $$;\n` +
+  return `-- права рабочей учётной записи: удаление — кроме @noDelete${rel.journal ? ', журнал — только чтение и добавление' : ''}\n` +
+    // схема — текущая (search_path): рабочая, тестовая — имя схемы сюда не вшивается
+    schemaGrant('USAGE ON SCHEMA %I') + '\n' +
     `GRANT SELECT, INSERT, UPDATE ON ${all.join(', ')} TO ${r};\n` +
     (del.length ? `GRANT DELETE ON ${del.join(', ')} TO ${r};\n` : '') +
     (nd.length ? `REVOKE DELETE, TRUNCATE ON ${nd.join(', ')} FROM ${r};\n` : '') +
     (rel.journal ? `GRANT SELECT, INSERT ON journal TO ${r};\nREVOKE UPDATE, DELETE, TRUNCATE ON journal FROM ${r};\n` : '') +
-    `DO $$ BEGIN EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO ${r}', current_schema()); END $$;`;
+    schemaGrant('USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I');
 }

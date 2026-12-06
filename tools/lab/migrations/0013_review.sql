@@ -34,11 +34,3 @@ CREATE INDEX idx_review_case_id ON review (case_id);
 CREATE INDEX idx_review_reviewer_id ON review (reviewer_id);
 CREATE INDEX idx_task_review_id ON task (review_id);
 CREATE UNIQUE INDEX uidx_review_case_id ON review (case_id);
--- права рабочей учётной записи lab_app: удаление — кроме @noDelete, журнал — только чтение и добавление
-DO $$ BEGIN EXECUTE format('GRANT USAGE ON SCHEMA %I TO lab_app', current_schema()); END $$;
-GRANT SELECT, INSERT, UPDATE ON dict_case_type, unit, staff, board, board_member, board_role, review, task, kno_case, case_unit_ids, work_calendar, link, region, period, dict_case_kind, dict_channel, outbox, notification TO lab_app;
-GRANT DELETE ON unit, staff, board, board_member, board_role, review, task, kno_case, case_unit_ids, work_calendar, link, region, period, outbox, notification TO lab_app;
-REVOKE DELETE, TRUNCATE ON dict_case_type, dict_case_kind, dict_channel FROM lab_app;
-GRANT SELECT, INSERT ON journal TO lab_app;
-REVOKE UPDATE, DELETE, TRUNCATE ON journal FROM lab_app;
-DO $$ BEGIN EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO lab_app', current_schema()); END $$;

@@ -448,10 +448,11 @@ func (f *Fixtures) SeedNumber(key string, n int64) {
 	}
 }
 
-// AppRole — рабочая учётная запись сервиса (storage.appRole); пусто — права не выдаются.
+// AppRole — учётная запись тестового стенда (storage.appRole); пусто — права в тестах не проверяются.
+// На стендах роль своя: её заводит и выдаёт ей права администратор БД (psql -v app_role=<роль> -f pg/zz_grants.sql).
 const AppRole = ""
 
-// EnsureTestRole создаёт AppRole в тестовой базе (в работе её заводит эксплуатация до миграций).
+// EnsureTestRole заводит AppRole в тестовой базе — только для тестов (миграции роли не создают и прав не выдают).
 func EnsureTestRole(ctx context.Context, db *pgxpool.Pool) error {
 	if AppRole == "" {
 		return nil

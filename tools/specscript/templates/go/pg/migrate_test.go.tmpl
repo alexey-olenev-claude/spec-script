@@ -133,10 +133,7 @@ SELECT 'trigger ' || c.relname || ' ' || t.tgname
 UNION ALL
 SELECT 'function ' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
   WHERE n.nspname = $1 AND (p.proname LIKE 'specscript\_%' OR p.proname LIKE '%\_key') -- функции генератора (свои функции impl/ — не сверяются)
-UNION ALL
-SELECT 'grant ' || table_name || ' ' || grantee || ' ' || privilege_type
-  FROM information_schema.role_table_grants WHERE table_schema = $1 AND grantee <> current_user
-ORDER BY 1`, schema)
+ORDER BY 1`, schema) // права не сверяются: их выдаёт администратор (pg/zz_grants.sql), в старых миграциях они ещё могут быть
 	if err != nil {
 		t.Fatal(err)
 	}

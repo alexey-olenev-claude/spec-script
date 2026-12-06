@@ -19,11 +19,3 @@ COMMENT ON COLUMN work_calendar.workdays IS 'workdays';
 COMMENT ON COLUMN work_calendar.short_hours IS 'часы сокращённых дней';
 DROP TABLE work_calendar_workdays;
 DROP TABLE work_calendar_holidays;
--- права рабочей учётной записи lab_app: удаление — кроме @noDelete, журнал — только чтение и добавление
-DO $$ BEGIN EXECUTE format('GRANT USAGE ON SCHEMA %I TO lab_app', current_schema()); END $$;
-GRANT SELECT, INSERT, UPDATE ON dict_case_type, unit, staff, board, board_member, board_role, task, kno_case, case_unit_ids, work_calendar, link, region, period, dict_case_kind, dict_channel, outbox, notification TO lab_app;
-GRANT DELETE ON unit, staff, board, board_member, board_role, task, kno_case, case_unit_ids, work_calendar, link, region, period, outbox, notification TO lab_app;
-REVOKE DELETE, TRUNCATE ON dict_case_type, dict_case_kind, dict_channel FROM lab_app;
-GRANT SELECT, INSERT ON journal TO lab_app;
-REVOKE UPDATE, DELETE, TRUNCATE ON journal FROM lab_app;
-DO $$ BEGIN EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO lab_app', current_schema()); END $$;

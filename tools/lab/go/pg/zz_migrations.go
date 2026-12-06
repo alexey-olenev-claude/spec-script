@@ -589,14 +589,6 @@ DROP TRIGGER IF EXISTS specscript_journal_rows ON journal;
 DROP TRIGGER IF EXISTS specscript_journal_truncate ON journal;
 DROP FUNCTION IF EXISTS specscript_journal_immutable();
 DROP FUNCTION IF EXISTS specscript_no_delete();
--- права рабочей учётной записи lab_app: удаление — кроме @noDelete, журнал — только чтение и добавление
-GRANT USAGE ON SCHEMA lab TO lab_app;
-GRANT SELECT, INSERT, UPDATE ON dict_case_type, unit, staff, board, board_member, board_role, task, kno_case, case_unit_ids, work_calendar, work_calendar_holidays, work_calendar_workdays, link, region, period, dict_case_kind, dict_channel, outbox, notification TO lab_app;
-GRANT DELETE ON unit, staff, board, board_member, board_role, task, kno_case, case_unit_ids, work_calendar, work_calendar_holidays, work_calendar_workdays, link, region, period, outbox, notification TO lab_app;
-REVOKE DELETE, TRUNCATE ON dict_case_type, dict_case_kind, dict_channel FROM lab_app;
-GRANT SELECT, INSERT ON journal TO lab_app;
-REVOKE UPDATE, DELETE, TRUNCATE ON journal FROM lab_app;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA lab TO lab_app;
 `},
 	{Version: 12, Name: "calendar_arrays", SQL: `-- Миграция 0012: calendar_arrays. Сгенерирована specscript evolve; после записи — исходник, можно править руками.
 -- Решения (migrations/next.yaml):
@@ -619,14 +611,6 @@ COMMENT ON COLUMN work_calendar.workdays IS 'workdays';
 COMMENT ON COLUMN work_calendar.short_hours IS 'часы сокращённых дней';
 DROP TABLE work_calendar_workdays;
 DROP TABLE work_calendar_holidays;
--- права рабочей учётной записи lab_app: удаление — кроме @noDelete, журнал — только чтение и добавление
-DO $$ BEGIN EXECUTE format('GRANT USAGE ON SCHEMA %I TO lab_app', current_schema()); END $$;
-GRANT SELECT, INSERT, UPDATE ON dict_case_type, unit, staff, board, board_member, board_role, task, kno_case, case_unit_ids, work_calendar, link, region, period, dict_case_kind, dict_channel, outbox, notification TO lab_app;
-GRANT DELETE ON unit, staff, board, board_member, board_role, task, kno_case, case_unit_ids, work_calendar, link, region, period, outbox, notification TO lab_app;
-REVOKE DELETE, TRUNCATE ON dict_case_type, dict_case_kind, dict_channel FROM lab_app;
-GRANT SELECT, INSERT ON journal TO lab_app;
-REVOKE UPDATE, DELETE, TRUNCATE ON journal FROM lab_app;
-DO $$ BEGIN EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO lab_app', current_schema()); END $$;
 `},
 	{Version: 13, Name: "review", SQL: `-- Миграция 0013: review. Сгенерирована specscript evolve; после записи — исходник, можно править руками.
 -- Решения (migrations/next.yaml):
@@ -664,14 +648,6 @@ CREATE INDEX idx_review_case_id ON review (case_id);
 CREATE INDEX idx_review_reviewer_id ON review (reviewer_id);
 CREATE INDEX idx_task_review_id ON task (review_id);
 CREATE UNIQUE INDEX uidx_review_case_id ON review (case_id);
--- права рабочей учётной записи lab_app: удаление — кроме @noDelete, журнал — только чтение и добавление
-DO $$ BEGIN EXECUTE format('GRANT USAGE ON SCHEMA %I TO lab_app', current_schema()); END $$;
-GRANT SELECT, INSERT, UPDATE ON dict_case_type, unit, staff, board, board_member, board_role, review, task, kno_case, case_unit_ids, work_calendar, link, region, period, dict_case_kind, dict_channel, outbox, notification TO lab_app;
-GRANT DELETE ON unit, staff, board, board_member, board_role, review, task, kno_case, case_unit_ids, work_calendar, link, region, period, outbox, notification TO lab_app;
-REVOKE DELETE, TRUNCATE ON dict_case_type, dict_case_kind, dict_channel FROM lab_app;
-GRANT SELECT, INSERT ON journal TO lab_app;
-REVOKE UPDATE, DELETE, TRUNCATE ON journal FROM lab_app;
-DO $$ BEGIN EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO lab_app', current_schema()); END $$;
 `},
 	{Version: 14, Name: "review_hosted", SQL: `-- Миграция 0014: review_hosted. Сгенерирована specscript evolve; после записи — исходник, можно править руками.
 
@@ -707,14 +683,6 @@ ALTER TABLE kno_case ADD CONSTRAINT kno_case_review_reviewer_id_fkey FOREIGN KEY
 ALTER TABLE task ADD CONSTRAINT task_review_id_fkey FOREIGN KEY (review_id) REFERENCES kno_case(review_id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 CREATE INDEX idx_kno_case_review_reviewer_id ON kno_case (review_reviewer_id);
 DROP TABLE review CASCADE;
--- права рабочей учётной записи lab_app: удаление — кроме @noDelete, журнал — только чтение и добавление
-DO $$ BEGIN EXECUTE format('GRANT USAGE ON SCHEMA %I TO lab_app', current_schema()); END $$;
-GRANT SELECT, INSERT, UPDATE ON dict_case_type, unit, staff, board, board_member, board_role, kno_case, task, case_unit_ids, work_calendar, link, region, period, dict_case_kind, dict_channel, outbox, notification TO lab_app;
-GRANT DELETE ON unit, staff, board, board_member, board_role, kno_case, task, case_unit_ids, work_calendar, link, region, period, outbox, notification TO lab_app;
-REVOKE DELETE, TRUNCATE ON dict_case_type, dict_case_kind, dict_channel FROM lab_app;
-GRANT SELECT, INSERT ON journal TO lab_app;
-REVOKE UPDATE, DELETE, TRUNCATE ON journal FROM lab_app;
-DO $$ BEGIN EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO lab_app', current_schema()); END $$;
 `},
 	{Version: 15, Name: "drop_ref_index", SQL: `-- Миграция 0015: drop_ref_index. Сгенерирована specscript evolve; после записи — исходник, можно править руками.
 

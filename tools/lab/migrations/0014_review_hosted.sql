@@ -32,11 +32,3 @@ ALTER TABLE kno_case ADD CONSTRAINT kno_case_review_reviewer_id_fkey FOREIGN KEY
 ALTER TABLE task ADD CONSTRAINT task_review_id_fkey FOREIGN KEY (review_id) REFERENCES kno_case(review_id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 CREATE INDEX idx_kno_case_review_reviewer_id ON kno_case (review_reviewer_id);
 DROP TABLE review CASCADE;
--- права рабочей учётной записи lab_app: удаление — кроме @noDelete, журнал — только чтение и добавление
-DO $$ BEGIN EXECUTE format('GRANT USAGE ON SCHEMA %I TO lab_app', current_schema()); END $$;
-GRANT SELECT, INSERT, UPDATE ON dict_case_type, unit, staff, board, board_member, board_role, kno_case, task, case_unit_ids, work_calendar, link, region, period, dict_case_kind, dict_channel, outbox, notification TO lab_app;
-GRANT DELETE ON unit, staff, board, board_member, board_role, kno_case, task, case_unit_ids, work_calendar, link, region, period, outbox, notification TO lab_app;
-REVOKE DELETE, TRUNCATE ON dict_case_type, dict_case_kind, dict_channel FROM lab_app;
-GRANT SELECT, INSERT ON journal TO lab_app;
-REVOKE UPDATE, DELETE, TRUNCATE ON journal FROM lab_app;
-DO $$ BEGIN EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO lab_app', current_schema()); END $$;

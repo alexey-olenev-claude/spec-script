@@ -1,19 +1,12 @@
 package pg
 
-// Обёртки над общим кодом инструментов (specdev/specscript/pgrt): доставка событий из outbox и миграции проекта.
+// Обёртки над общим кодом инструментов (specdev/specscript/pgrt): доставка событий из outbox и тип миграции
+// (pg.Migrate — в zz_migrations.go, только при storage.migrations.embed).
 
-import (
-	"context"
-
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"specdev/specscript/pgrt"
-)
+import "specdev/specscript/pgrt"
 
 type (
 	Migration = pgrt.Migration
 	Relay     = pgrt.Relay
 )
 
-// Migrate применяет к базе ещё не применённые миграции проекта (Migrations).
-func Migrate(ctx context.Context, db *pgxpool.Pool) error { return pgrt.Migrate(ctx, db, Migrations) }

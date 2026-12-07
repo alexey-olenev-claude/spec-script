@@ -11,7 +11,7 @@
 
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
-import { loadProfile, upgradeRel, keyOf, pkColumn, type Column, type Rel, type Table, goPath } from './rel.ts';
+import { loadProfile, migrationsOf, upgradeRel, keyOf, pkColumn, type Column, type Rel, type Table, goPath } from './rel.ts';
 import { JOURNAL_REQUEST_KEY_INDEX, JOURNAL_REQUEST_KEY_OK, JOURNAL_GUARD, JOURNAL_GUARD_OFF, journalDDL, keyFnOff, keyFnSQL, addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff, notificationsDDL, notificationClassDDL, notesTable, notesObjects, sqlName } from './ddl.ts';
 
 export type Decisions = {
@@ -626,7 +626,7 @@ function compareSchemas(olds: any, curs: any, isReq: (name: string) => boolean, 
 }
 
 // ---------- CLI ----------
-const DIR = 'migrations', SNAP = `${DIR}/snapshot.json`, NEXT = `${DIR}/next.yaml`;
+const DIR = migrationsOf().dir, SNAP = `${DIR}/snapshot.json`, NEXT = `${DIR}/next.yaml`;   // storage.migrations.dir
 const readJSON = (p: string) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : undefined);
 
 export function current() {

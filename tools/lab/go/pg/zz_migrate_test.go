@@ -7,53 +7,30 @@ package pg
 
 import (
 	"context"
-	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-)
 
-// Встроенный список (zz_migrations.go) — те же файлы migrations/*.sql: миграция, записанная после генерации,
-// иначе не попадёт в сервер (Migrate применяет только встроенные). Без базы.
-func TestMigrationsEmbedded(t *testing.T) {
-	files, err := filepath.Glob("../../migrations/[0-9][0-9][0-9][0-9]_*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var onDisk []string
-	for _, f := range files {
-		b, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		onDisk = append(onDisk, filepath.Base(f)+"\n"+string(b))
-	}
-	var embedded []string
-	for _, m := range Migrations {
-		embedded = append(embedded, fmt.Sprintf("%04d_%s.sql\n%s", m.Version, m.Name, m.SQL))
-	}
-	if !slices.Equal(onDisk, embedded) {
-		t.Fatalf("migrations/ (%d) и go/pg/zz_migrations.go (%d) различаются — запустите npm run gen (specscript evolve --write делает это сам)", len(onDisk), len(embedded))
-	}
-}
+	"specdev/specscript/pgrt"
+)
 
 func TestMigrationsMatchModel(t *testing.T) {
 	url := os.Getenv("SPEC_PG_URL")
 	if url == "" {
 		t.Skip("нет SPEC_PG_URL")
 	}
-	if len(Migrations) == 0 {
+	ms := migrationsOnDisk(t) // из папки проекта (storage.migrations.dir)
+	if len(ms) == 0 {
 		if strings.Count(Schema, "CREATE TABLE") <= 1 { // только outbox
 			t.Skip("в модели нет агрегатов — миграций пока нет")
 		}
 		t.Fatal("нет миграций: specscript evolve --write init")
 	}
 	ctx := context.Background()
-	chain := catalog(t, ctx, url, "m_chain", func(db *pgxpool.Pool) error { return Migrate(ctx, db) })
+	chain := catalog(t, ctx, url, "m_chain", func(db *pgxpool.Pool) error { return pgrt.Migrate(ctx, db, ms) })
 	model := catalog(t, ctx, url, "m_model", func(db *pgxpool.Pool) error { _, err := db.Exec(ctx, Schema); return err })
 	chain = slices.DeleteFunc(chain, func(s string) bool { return strings.Contains(s, "schema_migrations") })
 	full := slices.Clone(chain)
@@ -69,7 +46,7 @@ func TestMigrationsMatchModel(t *testing.T) {
 		}
 	}
 	// повторный запуск ничего не делает (со всеми миграциями, и impl/ тоже)
-	again := catalog(t, ctx, url, "m_chain", nil, func(db *pgxpool.Pool) error { return Migrate(ctx, db) })
+	again := catalog(t, ctx, url, "m_chain", nil, func(db *pgxpool.Pool) error { return pgrt.Migrate(ctx, db, ms) })
 	if !slices.Equal(slices.DeleteFunc(again, func(s string) bool { return strings.Contains(s, "schema_migrations") }), full) {
 		t.Error("повторный Migrate изменил схему")
 	}

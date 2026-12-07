@@ -18,7 +18,7 @@
 profile.yaml              project: { name, module, model } + хранилище, события, API
 spec/*.scenarios.yaml     сценарии — источник истины для поведения
 tsp/*.tsp                 модель; первая строка — import "@specdev/specscript";
-migrations/               миграции схемы и снимок модели (specscript evolve --write)
+migrations/               миграции схемы и снимок модели (specscript evolve --write); папка — storage.migrations.dir
 go/go.mod                 модуль проекта; require + replace specdev/specscript => ../node_modules/@specdev/specscript/runtime (в разработке инструментов — <tools/specscript>/runtime)
 go/impl/                  единственный Go-код, который пишется руками (агентом)
 out/, go/**/zz_*           сгенерировано — не править
@@ -44,6 +44,7 @@ Go-код — в каталоге `go/`; другой — `project.goDir: kno-se
 | `storage.schema, naming, audit, versionColumn, comments, onDelete` | схема, имена объектов, служебные колонки, комментарии, ON DELETE | [база](docs/storage.md#база-по-регламенту-схема-имена-служебные-колонки-комментарии) |
 | `storage.keys` | `bigint` — числовые ключи из базы | [ключи](docs/storage.md#ключи-числовые-uuid-свой-ключ-суррогатный-ключ) |
 | `storage.idPrefix` | префикс id в сценариях: `{ KnoCase: case }` → `case_1` | [id в сценариях](#id-в-сценариях-и-образцах-агрегат_число) |
+| `storage.migrations` | `{ dir: db/migrations, embed: true }` — папка миграций (по умолчанию `migrations`) и встраивать ли их в Go (`pg.Migrate`; по умолчанию нет — применяет развёртывание) | — |
 | `storage.serverLogic, appRole` | тонкая база: без функций и триггеров генератора, защита — правами рабочей учётной записи (выдаёт администратор: `pg/zz_grants.sql`; в миграциях ролей и прав нет) | [тонкая база](docs/storage.md#тонкая-база-без-функций-и-триггеров) |
 | `storage.refsForeignKeys` | внешние ключи у списков ссылок (`@refs`) | [база](docs/storage.md#база-по-регламенту-схема-имена-служебные-колонки-комментарии) |
 | `storage.models` | явные таблицы (`tsp/storage.tsp`, `SpecScript.Storage`) | [что где](#что-где) |
@@ -73,6 +74,8 @@ specscript gen                   # go/domain, go/tests, go/pg, go/api, go/kafka 
                                  #   pg, api — файл на агрегат (zz_<агрегат>.go), tests — на файл сценариев (zz_spec_<файл>_test.go)
 specscript evolve                # что изменилось со времени последней миграции: SQL, API, события
 specscript evolve --write <имя>  # записать migrations/NNNN_<имя>.sql и снимок
+                                 #   миграции применяет развёртывание (init-контейнер, свой инструмент); встроить их в Go
+                                 #   (pg.Migrations, pg.Migrate) — storage.migrations: { embed: true }, по умолчанию нет
 specscript verify [--ci]         # всё: сценарии напрямую, через HTTP, на Postgres и Kafka в Docker; детерминизм
                                  #   и Go: gofmt (impl/ — отформатирован), go vet, staticcheck — если установлен
 ```

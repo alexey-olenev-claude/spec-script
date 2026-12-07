@@ -157,6 +157,9 @@ export type Profile = {
     refsForeignKeys?: boolean;  // списки ссылок (@refs) — с внешним ключом на агрегат (по умолчанию — без: ссылки проверяет модель)
     // none — «тонкая» база: без функций и триггеров генератора (ключи — подзапросом, защита от удаления и правки журнала — правами appRole)
     serverLogic?: 'none';
+    // миграции: папка (по умолчанию migrations) и встраивать ли их в Go (pg.Migrations, pg.Migrate) — по умолчанию нет:
+    // их применяет развёртывание (init-контейнер, свой инструмент), а не сервис
+    migrations?: { dir?: string; embed?: boolean };
     appRole?: string;           // учётная запись тестового стенда: права — скрипт pg/zz_grants.sql для администратора (с serverLogic: none — обязательно)
     idPrefix?: Record<string, string>;   // префикс id агрегата в сценариях и образцах: { KnoCase: case } -> case_1 (по умолчанию — kno_case_1)
     keys?: 'bigint';            // числовые ключи: id bigint GENERATED ALWAYS AS IDENTITY, внешние ключи — bigint; id агрегата — это число
@@ -701,4 +704,6 @@ export function buildRel(ir: any, profile: Profile): Rel {
 }
 
 // каталог Go-кода проекта (profile.yaml: project.goDir, по умолчанию go) и путь внутри него
+// папка миграций проекта и встраивать ли их в Go (storage.migrations)
+export const migrationsOf = (p: Profile | undefined = loadProfile()) => ({ dir: p?.storage?.migrations?.dir ?? 'migrations', embed: !!p?.storage?.migrations?.embed });
 export const goPath = (sub = '', p?: Profile) => { const d = projectOf(p).goDir; return sub ? `${d}/${sub}` : d; };

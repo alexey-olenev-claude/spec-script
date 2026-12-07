@@ -3,15 +3,16 @@
 //   go/pg/zz_store.go    — UnitOfWork/Store/outbox на pgx; zz_rows.go — общие типы строк
 //   go/pg/zz_<агрегат>.go — репозиторий и строки агрегата; zz_dictionaries.go — справочников
 //   go/pg/zz_testing.go  — фикстуры для тестов из сценариев
-//   go/pg/zz_migrations.go — migrations/*.sql, встроенные в Go
+//   go/pg/zz_migrations.go — миграции, встроенные в Go (pg.Migrate) — только при storage.migrations.embed
 //   out/model.rel.json   — реляционная модель (для чтения и ревью)
 // Запуск: node src/emit-pg.ts [ir.json]  (после npm run ir); ничего не делает, если storage.kind != postgres.
 
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, existsSync } from 'node:fs';
+import { relative, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pascal, goEnum, goName as goLocal } from './cel-go.ts';
 import { writeTemplates } from './templates.ts';
-import { buildRel, loadProfile, projectOf, RUNTIME, keyOf, stubPlan, pkColumn, type Column, type Table, type KeySpec, goPath } from './rel.ts';
+import { buildRel, loadProfile, migrationsOf, projectOf, RUNTIME, keyOf, stubPlan, pkColumn, type Column, type Table, type KeySpec, goPath } from './rel.ts';
 const MOD = projectOf().module;
 import { goPlural } from './cel-go.ts';
 import { schemaSQL, grantsSQL, uniqueName, pkName, versionColumn, useRel, keyFnName, flagRd, notesTable, sqlName, qid } from './ddl.ts';
@@ -948,18 +949,33 @@ if (rel.appRole) writeFileSync(`${DIR}/zz_grants.sql`,
   `--   psql -v app_role=<роль> -f zz_grants.sql\n` +
   `-- Повторяемо: после миграции с новыми таблицами — выполнить снова.\n\n` +
   grantsSQL(rel, ':"app_role"', w => `SELECT format('GRANT ${w} TO %I', current_schema(), :'app_role') \\gexec`) + '\n');
-// миграции: исходники в migrations/ (пишет specscript evolve --write), здесь — встраиваются в Go
-const migs = existsSync('migrations') ? readdirSync('migrations').filter(f => /^\d{4}_[a-z0-9_]+\.sql$/.test(f)).sort() : [];
-migs.forEach((f, i) => { if (Number(f.slice(0, 4)) !== i + 1) throw new Error(`migrations/${f}: номера должны идти подряд с 0001`); });
-let mg = `package pg\n\n// Migrations — цепочка миграций из migrations/*.sql (применяет Migrate).\nvar Migrations = []Migration{\n`;
-for (const f of migs) {
-  const body = readFileSync(`migrations/${f}`, 'utf8');
-  mg += `\t{Version: ${Number(f.slice(0, 4))}, Name: ${q(f.slice(5, -4))}, SQL: ${goRaw(body)}},\n`;
+// миграции: исходники — в папке проекта (storage.migrations.dir; пишет specscript evolve --write). Применяет их развёртывание
+// (init-контейнер, свой инструмент); в Go (pg.Migrations, pg.Migrate) — только при storage.migrations.embed
+const MIG = migrationsOf();
+const migs = existsSync(MIG.dir) ? readdirSync(MIG.dir).filter(f => /^\d{4}_[a-z0-9_]+\.sql$/.test(f)).sort() : [];
+migs.forEach((f, i) => { if (Number(f.slice(0, 4)) !== i + 1) throw new Error(`${MIG.dir}/${f}: номера должны идти подряд с 0001`); });
+let mg = '';
+if (MIG.embed) {
+  mg = `package pg\n\nimport (\n\t"context"\n\n\t"github.com/jackc/pgx/v5/pgxpool"\n\n\t"${RUNTIME}/pgrt"\n)\n\n` +
+    `// Migrations — цепочка миграций из ${MIG.dir}/*.sql (storage.migrations.embed).\nvar Migrations = []Migration{\n`;
+  for (const f of migs) mg += `\t{Version: ${Number(f.slice(0, 4))}, Name: ${q(f.slice(5, -4))}, SQL: ${goRaw(readFileSync(`${MIG.dir}/${f}`, 'utf8'))}},\n`;
+  mg += `}\n\n// Migrate применяет к базе ещё не применённые миграции проекта (Migrations).\n` +
+    `func Migrate(ctx context.Context, db *pgxpool.Pool) error { return pgrt.Migrate(ctx, db, Migrations) }\n`;
 }
-mg += `}\n`;
-// таблицы миграций impl/ — не модель: тест «миграции = модель» их не сравнивает
-const implT = [...new Set(migs.map(f => readFileSync(`migrations/${f}`, 'utf8')).filter(b => b.startsWith(IMPL_MARK)).flatMap(implTables))].sort();
-mg += `\n// ImplTables — таблицы миграций impl/ (первая строка «${IMPL_MARK}»): их ведёт impl/, а не модель.\nvar ImplTables = []string{${implT.map(q).join(', ')}}\n`;
+// тест «миграции = модель» читает их из папки (встроены они или нет); таблицы миграций impl/ — не модель, их не сравнивает
+const implT = [...new Set(migs.map(f => readFileSync(`${MIG.dir}/${f}`, 'utf8')).filter(b => b.startsWith(IMPL_MARK)).flatMap(implTables))].sort();
+const migDirFromPg = relative(resolve(goPath('pg')), resolve(MIG.dir)) || '.';
+const migTest = `package pg\n\nimport (\n\t"os"\n\t"path/filepath"\n\t"strconv"\n\t"testing"\n)\n\n` +
+  `// migrationsDir — папка миграций проекта (storage.migrations.dir) от go/pg.\nconst migrationsDir = ${q(migDirFromPg)}\n\n` +
+  `// ImplTables — таблицы миграций impl/ (первая строка «${IMPL_MARK}»): их ведёт impl/, а не модель.\nvar ImplTables = []string{${implT.map(q).join(', ')}}\n\n` +
+  `// migrationsOnDisk — миграции из папки проекта по порядку номеров.\nfunc migrationsOnDisk(t testing.TB) []Migration {\n\tt.Helper()\n` +
+  `\tfiles, err := filepath.Glob(filepath.Join(migrationsDir, "[0-9][0-9][0-9][0-9]_*.sql"))\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n` +
+  `\tvar out []Migration\n\tfor _, f := range files {\n\t\tb, err := os.ReadFile(f)\n\t\tif err != nil {\n\t\t\tt.Fatal(err)\n\t\t}\n` +
+  `\t\tbase := filepath.Base(f)\n\t\tv, _ := strconv.Atoi(base[:4])\n\t\tout = append(out, Migration{Version: v, Name: base[5 : len(base)-4], SQL: string(b)})\n\t}\n\treturn out\n}\n` +
+  (MIG.embed ? `\n// Встроенный список (zz_migrations.go) — те же файлы: миграция, записанная после генерации, иначе не попадёт в сервер.\n` +
+    `func TestMigrationsEmbedded(t *testing.T) {\n\tdisk := migrationsOnDisk(t)\n\tif len(disk) != len(Migrations) {\n` +
+    `\t\tt.Fatalf("${MIG.dir}/ (%d) и go/pg/zz_migrations.go (%d) различаются — запустите npm run gen", len(disk), len(Migrations))\n\t}\n` +
+    `\tfor i := range disk {\n\t\tif disk[i] != Migrations[i] {\n\t\t\tt.Fatalf("миграция %d в ${MIG.dir}/ и в go/pg/zz_migrations.go различается — запустите npm run gen", disk[i].Version)\n\t\t}\n\t}\n}\n` : '');
 // @unique: две одновременные записи с одним значением — одна проходит, другая получает ошибку модели
 let ut = '';
 for (const t of roots) for (const u of ir.aggregates[t.aggregate].unique ?? []) {
@@ -1007,7 +1023,7 @@ fx += `\n// AppRole — учётная запись тестового стен�
   `func EnsureTestRole(ctx context.Context, db *pgxpool.Pool) error {\n\tif AppRole == "" {\n\t\treturn nil\n\t}\n` +
   `\t_, err := db.Exec(ctx, "DO $$ BEGIN CREATE ROLE "+AppRole+" NOLOGIN; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$")\n\treturn err\n}\n` +
   (rel.appRole ? `\n// grantTestRole — права AppRole в тестовой схеме: те же, что в pg/zz_grants.sql.\nconst grantTestRole = ${q(grantsSQL(rel, rel.appRole, w => `DO $$ BEGIN EXECUTE format('GRANT ${w} TO ${rel.appRole}', current_schema()); END $$;`))}\n` : '');
-const goFiles: Record<string, string> = { 'zz_rows.go': rows, 'zz_store.go': st, 'zz_testing.go': fx, 'zz_migrations.go': mg };
+const goFiles: Record<string, string> = { 'zz_rows.go': rows, 'zz_store.go': st, 'zz_testing.go': fx, 'zz_migset_test.go': migTest, ...(mg ? { 'zz_migrations.go': mg } : {}) };
 // хранилище и строки — файлом на агрегат (zz_<агрегат>.go), справочники — zz_dictionaries.go; общее — в zz_store.go, zz_rows.go
 for (const f of ['zz_store.go', 'zz_rows.go']) {
   const parts = splitByAggregate(goFiles[f], { file: f, ir });

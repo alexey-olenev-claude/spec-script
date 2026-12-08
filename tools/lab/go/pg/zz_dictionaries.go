@@ -20,7 +20,14 @@ func (r caseTypeRepo) Peek(ctx context.Context, id string) (*domain.CaseType, er
 }
 
 func (r caseTypeRepo) Get(ctx context.Context, id string) (*domain.CaseType, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["CaseType:"+id].(*domain.CaseType); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["CaseType:"+id] = x
+	}
+	return x, err
 }
 
 func (r caseTypeRepo) load(ctx context.Context, id string, lock bool) (*domain.CaseType, error) {
@@ -131,7 +138,14 @@ func (r dictCaseKindRepo) Peek(ctx context.Context, id string) (*domain.DictCase
 }
 
 func (r dictCaseKindRepo) Get(ctx context.Context, id string) (*domain.DictCaseKind, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["DictCaseKind:"+id].(*domain.DictCaseKind); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["DictCaseKind:"+id] = x
+	}
+	return x, err
 }
 
 func (r dictCaseKindRepo) load(ctx context.Context, id string, lock bool) (*domain.DictCaseKind, error) {
@@ -242,7 +256,14 @@ func (r dictChannelRepo) Peek(ctx context.Context, id string) (*domain.DictChann
 }
 
 func (r dictChannelRepo) Get(ctx context.Context, id string) (*domain.DictChannel, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["DictChannel:"+id].(*domain.DictChannel); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["DictChannel:"+id] = x
+	}
+	return x, err
 }
 
 func (r dictChannelRepo) load(ctx context.Context, id string, lock bool) (*domain.DictChannel, error) {

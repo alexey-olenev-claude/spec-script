@@ -19,7 +19,14 @@ func (r dealRepo) Peek(ctx context.Context, id string) (*domain.Deal, error) {
 }
 
 func (r dealRepo) Get(ctx context.Context, id string) (*domain.Deal, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Deal:"+id].(*domain.Deal); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Deal:"+id] = x
+	}
+	return x, err
 }
 
 func (r dealRepo) load(ctx context.Context, id string, lock bool) (*domain.Deal, error) {

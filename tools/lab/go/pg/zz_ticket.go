@@ -20,7 +20,14 @@ func (r ticketRepo) Peek(ctx context.Context, id string) (*domain.Ticket, error)
 }
 
 func (r ticketRepo) Get(ctx context.Context, id string) (*domain.Ticket, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Ticket:"+id].(*domain.Ticket); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Ticket:"+id] = x
+	}
+	return x, err
 }
 
 func (r ticketRepo) load(ctx context.Context, id string, lock bool) (*domain.Ticket, error) {

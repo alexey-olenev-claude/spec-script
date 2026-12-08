@@ -20,7 +20,14 @@ func (r probeRepo) Peek(ctx context.Context, id string) (*domain.Probe, error) {
 }
 
 func (r probeRepo) Get(ctx context.Context, id string) (*domain.Probe, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Probe:"+id].(*domain.Probe); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Probe:"+id] = x
+	}
+	return x, err
 }
 
 func (r probeRepo) load(ctx context.Context, id string, lock bool) (*domain.Probe, error) {

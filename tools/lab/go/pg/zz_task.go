@@ -20,7 +20,14 @@ func (r taskRepo) Peek(ctx context.Context, id string) (*domain.Task, error) {
 }
 
 func (r taskRepo) Get(ctx context.Context, id string) (*domain.Task, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Task:"+id].(*domain.Task); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Task:"+id] = x
+	}
+	return x, err
 }
 
 func (r taskRepo) load(ctx context.Context, id string, lock bool) (*domain.Task, error) {

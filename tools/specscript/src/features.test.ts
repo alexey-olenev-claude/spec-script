@@ -526,3 +526,22 @@ interface TaskViews { @by(${by}) @filter("self.status == 'Open' && date(now) > s
   bad('#{ view: "Mine", every: "day" }', /у представления Mine обязательные параметры/);
   bad('#{ view: "Overdue", every: "day" }', /представление Overdue читает система: добавьте System в его @by/, 'Actor.Clerk');
 });
+
+test('убранные записи (0.15): eachArgs / eachWhen и storage.appRole — ошибка с подсказкой замены', () => {
+  const dir = project(FACTORY + `
+@commands(User)
+interface UserCommands {
+  @by(Actor.Clerk) @from(S.Active)
+  @branch(#{ to: S.Active, invokesEach: "companies.AttachUser", eachArgs: #{ newUserId: "self.id" } })
+  Spread(@refs(Company, "companies") companyIds: string[]): void;
+}
+`, SCEN(''));
+  const r = specscript(dir, 'ir');
+  assert.ok(!r.ok);
+  assert.match(r.out, /eachArgs и eachWhen убраны \(0\.15\) — invokesEach: #\{ command: "связь\.Команда", when: "…", args: #\{ … \} \}/);
+  const d2 = project(COMMON + `@aggregate @initial(S.Active) @terminal() @sample(#{ id: "a-1" }) model A { id: string; @status status: S; }\n`, 'title: t\nscenarios: []\n');
+  writeFileSync(join(d2, 'profile.yaml'), 'project: { name: t, module: specdev/t, model: tsp/main.tsp }\nstorage: { kind: postgres, appRole: kno_app }\napi: { kind: http }\n');
+  const g = specscript(d2, 'gen');
+  assert.ok(!g.ok);
+  assert.match(g.out, /storage\.appRole переименован \(0\.15\) — storage\.testRole: kno_app/);
+});

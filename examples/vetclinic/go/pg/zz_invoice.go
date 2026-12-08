@@ -21,7 +21,14 @@ func (r invoiceRepo) Peek(ctx context.Context, id string) (*domain.Invoice, erro
 }
 
 func (r invoiceRepo) Get(ctx context.Context, id string) (*domain.Invoice, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Invoice:"+id].(*domain.Invoice); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Invoice:"+id] = x
+	}
+	return x, err
 }
 
 func (r invoiceRepo) load(ctx context.Context, id string, lock bool) (*domain.Invoice, error) {

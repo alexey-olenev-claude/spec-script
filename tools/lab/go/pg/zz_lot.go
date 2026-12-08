@@ -19,7 +19,14 @@ func (r lotRepo) Peek(ctx context.Context, id string) (*domain.Lot, error) {
 }
 
 func (r lotRepo) Get(ctx context.Context, id string) (*domain.Lot, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Lot:"+id].(*domain.Lot); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Lot:"+id] = x
+	}
+	return x, err
 }
 
 func (r lotRepo) load(ctx context.Context, id string, lock bool) (*domain.Lot, error) {

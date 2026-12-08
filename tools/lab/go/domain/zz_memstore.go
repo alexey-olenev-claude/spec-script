@@ -54,14 +54,17 @@ func NewMemStore() *MemStore {
 
 func (m *MemStore) Do(_ context.Context, fn func(Store) error) error {
 	tx := *specrt.Clone(&m.d)
-	if err := fn(&memTx{&tx}); err != nil {
+	if err := fn(&memTx{d: &tx, seen: map[string]any{}}); err != nil {
 		return err
 	}
 	m.d = tx
 	return nil
 }
 
-type memTx struct{ d *memData }
+type memTx struct {
+	d    *memData
+	seen map[string]any
+}
 
 func (t *memTx) Outbox() Outbox { return memOutbox{t.d} }
 
@@ -173,30 +176,41 @@ func (j memJournal) After(_ context.Context, after int64, limit int) ([]specrt.J
 // Journal — журнал действий в порядке записи (только зафиксированные транзакции).
 func (m *MemStore) Journal() []specrt.JournalEntry { return m.d.Journal }
 
-func (t *memTx) CaseTypes() CaseTypeRepo { return memCaseTypeRepo{t.d.CaseTypes} }
+func (t *memTx) CaseTypes() CaseTypeRepo { return memCaseTypeRepo{t.d.CaseTypes, t.seen} }
 
-type memCaseTypeRepo struct{ m map[string]*CaseType }
+type memCaseTypeRepo struct {
+	m    map[string]*CaseType
+	seen map[string]any
+}
 
-func (r memCaseTypeRepo) Peek(ctx context.Context, id string) (*CaseType, error) {
-	return r.Get(ctx, id)
+func (r memCaseTypeRepo) Peek(_ context.Context, id string) (*CaseType, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
 }
 
 func (r memCaseTypeRepo) PeekMany(ctx context.Context, ids []string) ([]*CaseType, error) {
 	out := []*CaseType{}
 	for _, id := range ids {
-		if x, err := r.Get(ctx, id); err == nil {
+		if x, err := r.Peek(ctx, id); err == nil {
 			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-func (r memCaseTypeRepo) Get(_ context.Context, id string) (*CaseType, error) {
-	x, ok := r.m[id]
-	if !ok {
-		return nil, specrt.ErrNotFound
+// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).
+func (r memCaseTypeRepo) Get(ctx context.Context, id string) (*CaseType, error) {
+	if x, ok := r.seen["CaseType:"+id].(*CaseType); ok {
+		return x, nil
 	}
-	return specrt.Clone(x), nil
+	x, err := r.Peek(ctx, id)
+	if err == nil {
+		r.seen["CaseType:"+id] = x
+	}
+	return x, err
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.
@@ -239,28 +253,41 @@ func (m *MemStore) PutCaseType(x *CaseType) { m.d.CaseTypes[x.ID] = specrt.Clone
 
 func (m *MemStore) CaseType(id string) *CaseType { return m.d.CaseTypes[id] }
 
-func (t *memTx) Units() UnitRepo { return memUnitRepo{t.d.Units} }
+func (t *memTx) Units() UnitRepo { return memUnitRepo{t.d.Units, t.seen} }
 
-type memUnitRepo struct{ m map[string]*Unit }
+type memUnitRepo struct {
+	m    map[string]*Unit
+	seen map[string]any
+}
 
-func (r memUnitRepo) Peek(ctx context.Context, id string) (*Unit, error) { return r.Get(ctx, id) }
+func (r memUnitRepo) Peek(_ context.Context, id string) (*Unit, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
 
 func (r memUnitRepo) PeekMany(ctx context.Context, ids []string) ([]*Unit, error) {
 	out := []*Unit{}
 	for _, id := range ids {
-		if x, err := r.Get(ctx, id); err == nil {
+		if x, err := r.Peek(ctx, id); err == nil {
 			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-func (r memUnitRepo) Get(_ context.Context, id string) (*Unit, error) {
-	x, ok := r.m[id]
-	if !ok {
-		return nil, specrt.ErrNotFound
+// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).
+func (r memUnitRepo) Get(ctx context.Context, id string) (*Unit, error) {
+	if x, ok := r.seen["Unit:"+id].(*Unit); ok {
+		return x, nil
 	}
-	return specrt.Clone(x), nil
+	x, err := r.Peek(ctx, id)
+	if err == nil {
+		r.seen["Unit:"+id] = x
+	}
+	return x, err
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.
@@ -290,28 +317,41 @@ func (m *MemStore) PutUnit(x *Unit) { m.d.Units[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Unit(id string) *Unit { return m.d.Units[id] }
 
-func (t *memTx) Staffs() StaffRepo { return memStaffRepo{t.d.Staffs} }
+func (t *memTx) Staffs() StaffRepo { return memStaffRepo{t.d.Staffs, t.seen} }
 
-type memStaffRepo struct{ m map[string]*Staff }
+type memStaffRepo struct {
+	m    map[string]*Staff
+	seen map[string]any
+}
 
-func (r memStaffRepo) Peek(ctx context.Context, id string) (*Staff, error) { return r.Get(ctx, id) }
+func (r memStaffRepo) Peek(_ context.Context, id string) (*Staff, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
 
 func (r memStaffRepo) PeekMany(ctx context.Context, ids []string) ([]*Staff, error) {
 	out := []*Staff{}
 	for _, id := range ids {
-		if x, err := r.Get(ctx, id); err == nil {
+		if x, err := r.Peek(ctx, id); err == nil {
 			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-func (r memStaffRepo) Get(_ context.Context, id string) (*Staff, error) {
-	x, ok := r.m[id]
-	if !ok {
-		return nil, specrt.ErrNotFound
+// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).
+func (r memStaffRepo) Get(ctx context.Context, id string) (*Staff, error) {
+	if x, ok := r.seen["Staff:"+id].(*Staff); ok {
+		return x, nil
 	}
-	return specrt.Clone(x), nil
+	x, err := r.Peek(ctx, id)
+	if err == nil {
+		r.seen["Staff:"+id] = x
+	}
+	return x, err
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.
@@ -341,28 +381,41 @@ func (m *MemStore) PutStaff(x *Staff) { m.d.Staffs[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Staff(id string) *Staff { return m.d.Staffs[id] }
 
-func (t *memTx) Boards() BoardRepo { return memBoardRepo{t.d.Boards} }
+func (t *memTx) Boards() BoardRepo { return memBoardRepo{t.d.Boards, t.seen} }
 
-type memBoardRepo struct{ m map[string]*Board }
+type memBoardRepo struct {
+	m    map[string]*Board
+	seen map[string]any
+}
 
-func (r memBoardRepo) Peek(ctx context.Context, id string) (*Board, error) { return r.Get(ctx, id) }
+func (r memBoardRepo) Peek(_ context.Context, id string) (*Board, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
 
 func (r memBoardRepo) PeekMany(ctx context.Context, ids []string) ([]*Board, error) {
 	out := []*Board{}
 	for _, id := range ids {
-		if x, err := r.Get(ctx, id); err == nil {
+		if x, err := r.Peek(ctx, id); err == nil {
 			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-func (r memBoardRepo) Get(_ context.Context, id string) (*Board, error) {
-	x, ok := r.m[id]
-	if !ok {
-		return nil, specrt.ErrNotFound
+// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).
+func (r memBoardRepo) Get(ctx context.Context, id string) (*Board, error) {
+	if x, ok := r.seen["Board:"+id].(*Board); ok {
+		return x, nil
 	}
-	return specrt.Clone(x), nil
+	x, err := r.Peek(ctx, id)
+	if err == nil {
+		r.seen["Board:"+id] = x
+	}
+	return x, err
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.
@@ -405,28 +458,41 @@ func (m *MemStore) PutBoard(x *Board) { m.d.Boards[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Board(id string) *Board { return m.d.Boards[id] }
 
-func (t *memTx) Reviews() ReviewRepo { return memReviewRepo{t.d.Reviews} }
+func (t *memTx) Reviews() ReviewRepo { return memReviewRepo{t.d.Reviews, t.seen} }
 
-type memReviewRepo struct{ m map[string]*Review }
+type memReviewRepo struct {
+	m    map[string]*Review
+	seen map[string]any
+}
 
-func (r memReviewRepo) Peek(ctx context.Context, id string) (*Review, error) { return r.Get(ctx, id) }
+func (r memReviewRepo) Peek(_ context.Context, id string) (*Review, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
 
 func (r memReviewRepo) PeekMany(ctx context.Context, ids []string) ([]*Review, error) {
 	out := []*Review{}
 	for _, id := range ids {
-		if x, err := r.Get(ctx, id); err == nil {
+		if x, err := r.Peek(ctx, id); err == nil {
 			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-func (r memReviewRepo) Get(_ context.Context, id string) (*Review, error) {
-	x, ok := r.m[id]
-	if !ok {
-		return nil, specrt.ErrNotFound
+// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).
+func (r memReviewRepo) Get(ctx context.Context, id string) (*Review, error) {
+	if x, ok := r.seen["Review:"+id].(*Review); ok {
+		return x, nil
 	}
-	return specrt.Clone(x), nil
+	x, err := r.Peek(ctx, id)
+	if err == nil {
+		r.seen["Review:"+id] = x
+	}
+	return x, err
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.
@@ -496,28 +562,41 @@ func (m *MemStore) PutReview(x *Review) { m.d.Reviews[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Review(id string) *Review { return m.d.Reviews[id] }
 
-func (t *memTx) Tasks() TaskRepo { return memTaskRepo{t.d.Tasks} }
+func (t *memTx) Tasks() TaskRepo { return memTaskRepo{t.d.Tasks, t.seen} }
 
-type memTaskRepo struct{ m map[string]*Task }
+type memTaskRepo struct {
+	m    map[string]*Task
+	seen map[string]any
+}
 
-func (r memTaskRepo) Peek(ctx context.Context, id string) (*Task, error) { return r.Get(ctx, id) }
+func (r memTaskRepo) Peek(_ context.Context, id string) (*Task, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
 
 func (r memTaskRepo) PeekMany(ctx context.Context, ids []string) ([]*Task, error) {
 	out := []*Task{}
 	for _, id := range ids {
-		if x, err := r.Get(ctx, id); err == nil {
+		if x, err := r.Peek(ctx, id); err == nil {
 			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-func (r memTaskRepo) Get(_ context.Context, id string) (*Task, error) {
-	x, ok := r.m[id]
-	if !ok {
-		return nil, specrt.ErrNotFound
+// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).
+func (r memTaskRepo) Get(ctx context.Context, id string) (*Task, error) {
+	if x, ok := r.seen["Task:"+id].(*Task); ok {
+		return x, nil
 	}
-	return specrt.Clone(x), nil
+	x, err := r.Peek(ctx, id)
+	if err == nil {
+		r.seen["Task:"+id] = x
+	}
+	return x, err
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.
@@ -575,28 +654,41 @@ func (m *MemStore) PutTask(x *Task) { m.d.Tasks[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Task(id string) *Task { return m.d.Tasks[id] }
 
-func (t *memTx) Cases() CaseRepo { return memCaseRepo{t.d.Cases} }
+func (t *memTx) Cases() CaseRepo { return memCaseRepo{t.d.Cases, t.seen} }
 
-type memCaseRepo struct{ m map[string]*Case }
+type memCaseRepo struct {
+	m    map[string]*Case
+	seen map[string]any
+}
 
-func (r memCaseRepo) Peek(ctx context.Context, id string) (*Case, error) { return r.Get(ctx, id) }
+func (r memCaseRepo) Peek(_ context.Context, id string) (*Case, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
 
 func (r memCaseRepo) PeekMany(ctx context.Context, ids []string) ([]*Case, error) {
 	out := []*Case{}
 	for _, id := range ids {
-		if x, err := r.Get(ctx, id); err == nil {
+		if x, err := r.Peek(ctx, id); err == nil {
 			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-func (r memCaseRepo) Get(_ context.Context, id string) (*Case, error) {
-	x, ok := r.m[id]
-	if !ok {
-		return nil, specrt.ErrNotFound
+// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).
+func (r memCaseRepo) Get(ctx context.Context, id string) (*Case, error) {
+	if x, ok := r.seen["Case:"+id].(*Case); ok {
+		return x, nil
 	}
-	return specrt.Clone(x), nil
+	x, err := r.Peek(ctx, id)
+	if err == nil {
+		r.seen["Case:"+id] = x
+	}
+	return x, err
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.
@@ -721,30 +813,43 @@ func (m *MemStore) PutCase(x *Case) { m.d.Cases[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Case(id string) *Case { return m.d.Cases[id] }
 
-func (t *memTx) WorkCalendars() WorkCalendarRepo { return memWorkCalendarRepo{t.d.WorkCalendars} }
+func (t *memTx) WorkCalendars() WorkCalendarRepo {
+	return memWorkCalendarRepo{t.d.WorkCalendars, t.seen}
+}
 
-type memWorkCalendarRepo struct{ m map[string]*WorkCalendar }
+type memWorkCalendarRepo struct {
+	m    map[string]*WorkCalendar
+	seen map[string]any
+}
 
-func (r memWorkCalendarRepo) Peek(ctx context.Context, id string) (*WorkCalendar, error) {
-	return r.Get(ctx, id)
+func (r memWorkCalendarRepo) Peek(_ context.Context, id string) (*WorkCalendar, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
 }
 
 func (r memWorkCalendarRepo) PeekMany(ctx context.Context, ids []string) ([]*WorkCalendar, error) {
 	out := []*WorkCalendar{}
 	for _, id := range ids {
-		if x, err := r.Get(ctx, id); err == nil {
+		if x, err := r.Peek(ctx, id); err == nil {
 			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-func (r memWorkCalendarRepo) Get(_ context.Context, id string) (*WorkCalendar, error) {
-	x, ok := r.m[id]
-	if !ok {
-		return nil, specrt.ErrNotFound
+// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).
+func (r memWorkCalendarRepo) Get(ctx context.Context, id string) (*WorkCalendar, error) {
+	if x, ok := r.seen["WorkCalendar:"+id].(*WorkCalendar); ok {
+		return x, nil
 	}
-	return specrt.Clone(x), nil
+	x, err := r.Peek(ctx, id)
+	if err == nil {
+		r.seen["WorkCalendar:"+id] = x
+	}
+	return x, err
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.
@@ -774,28 +879,41 @@ func (m *MemStore) PutWorkCalendar(x *WorkCalendar) { m.d.WorkCalendars[x.ID] = 
 
 func (m *MemStore) WorkCalendar(id string) *WorkCalendar { return m.d.WorkCalendars[id] }
 
-func (t *memTx) Links() LinkRepo { return memLinkRepo{t.d.Links} }
+func (t *memTx) Links() LinkRepo { return memLinkRepo{t.d.Links, t.seen} }
 
-type memLinkRepo struct{ m map[string]*Link }
+type memLinkRepo struct {
+	m    map[string]*Link
+	seen map[string]any
+}
 
-func (r memLinkRepo) Peek(ctx context.Context, id string) (*Link, error) { return r.Get(ctx, id) }
+func (r memLinkRepo) Peek(_ context.Context, id string) (*Link, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
 
 func (r memLinkRepo) PeekMany(ctx context.Context, ids []string) ([]*Link, error) {
 	out := []*Link{}
 	for _, id := range ids {
-		if x, err := r.Get(ctx, id); err == nil {
+		if x, err := r.Peek(ctx, id); err == nil {
 			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-func (r memLinkRepo) Get(_ context.Context, id string) (*Link, error) {
-	x, ok := r.m[id]
-	if !ok {
-		return nil, specrt.ErrNotFound
+// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).
+func (r memLinkRepo) Get(ctx context.Context, id string) (*Link, error) {
+	if x, ok := r.seen["Link:"+id].(*Link); ok {
+		return x, nil
 	}
-	return specrt.Clone(x), nil
+	x, err := r.Peek(ctx, id)
+	if err == nil {
+		r.seen["Link:"+id] = x
+	}
+	return x, err
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.
@@ -843,28 +961,41 @@ func (m *MemStore) PutLink(x *Link) { m.d.Links[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Link(id string) *Link { return m.d.Links[id] }
 
-func (t *memTx) Regions() RegionRepo { return memRegionRepo{t.d.Regions} }
+func (t *memTx) Regions() RegionRepo { return memRegionRepo{t.d.Regions, t.seen} }
 
-type memRegionRepo struct{ m map[string]*Region }
+type memRegionRepo struct {
+	m    map[string]*Region
+	seen map[string]any
+}
 
-func (r memRegionRepo) Peek(ctx context.Context, id string) (*Region, error) { return r.Get(ctx, id) }
+func (r memRegionRepo) Peek(_ context.Context, id string) (*Region, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
 
 func (r memRegionRepo) PeekMany(ctx context.Context, ids []string) ([]*Region, error) {
 	out := []*Region{}
 	for _, id := range ids {
-		if x, err := r.Get(ctx, id); err == nil {
+		if x, err := r.Peek(ctx, id); err == nil {
 			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-func (r memRegionRepo) Get(_ context.Context, id string) (*Region, error) {
-	x, ok := r.m[id]
-	if !ok {
-		return nil, specrt.ErrNotFound
+// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).
+func (r memRegionRepo) Get(ctx context.Context, id string) (*Region, error) {
+	if x, ok := r.seen["Region:"+id].(*Region); ok {
+		return x, nil
 	}
-	return specrt.Clone(x), nil
+	x, err := r.Peek(ctx, id)
+	if err == nil {
+		r.seen["Region:"+id] = x
+	}
+	return x, err
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.
@@ -894,28 +1025,41 @@ func (m *MemStore) PutRegion(x *Region) { m.d.Regions[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Region(id string) *Region { return m.d.Regions[id] }
 
-func (t *memTx) Periods() PeriodRepo { return memPeriodRepo{t.d.Periods} }
+func (t *memTx) Periods() PeriodRepo { return memPeriodRepo{t.d.Periods, t.seen} }
 
-type memPeriodRepo struct{ m map[string]*Period }
+type memPeriodRepo struct {
+	m    map[string]*Period
+	seen map[string]any
+}
 
-func (r memPeriodRepo) Peek(ctx context.Context, id string) (*Period, error) { return r.Get(ctx, id) }
+func (r memPeriodRepo) Peek(_ context.Context, id string) (*Period, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
 
 func (r memPeriodRepo) PeekMany(ctx context.Context, ids []string) ([]*Period, error) {
 	out := []*Period{}
 	for _, id := range ids {
-		if x, err := r.Get(ctx, id); err == nil {
+		if x, err := r.Peek(ctx, id); err == nil {
 			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-func (r memPeriodRepo) Get(_ context.Context, id string) (*Period, error) {
-	x, ok := r.m[id]
-	if !ok {
-		return nil, specrt.ErrNotFound
+// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).
+func (r memPeriodRepo) Get(ctx context.Context, id string) (*Period, error) {
+	if x, ok := r.seen["Period:"+id].(*Period); ok {
+		return x, nil
 	}
-	return specrt.Clone(x), nil
+	x, err := r.Peek(ctx, id)
+	if err == nil {
+		r.seen["Period:"+id] = x
+	}
+	return x, err
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.
@@ -958,28 +1102,41 @@ func (m *MemStore) PutPeriod(x *Period) { m.d.Periods[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Period(id string) *Period { return m.d.Periods[id] }
 
-func (t *memTx) Probes() ProbeRepo { return memProbeRepo{t.d.Probes} }
+func (t *memTx) Probes() ProbeRepo { return memProbeRepo{t.d.Probes, t.seen} }
 
-type memProbeRepo struct{ m map[string]*Probe }
+type memProbeRepo struct {
+	m    map[string]*Probe
+	seen map[string]any
+}
 
-func (r memProbeRepo) Peek(ctx context.Context, id string) (*Probe, error) { return r.Get(ctx, id) }
+func (r memProbeRepo) Peek(_ context.Context, id string) (*Probe, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
 
 func (r memProbeRepo) PeekMany(ctx context.Context, ids []string) ([]*Probe, error) {
 	out := []*Probe{}
 	for _, id := range ids {
-		if x, err := r.Get(ctx, id); err == nil {
+		if x, err := r.Peek(ctx, id); err == nil {
 			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-func (r memProbeRepo) Get(_ context.Context, id string) (*Probe, error) {
-	x, ok := r.m[id]
-	if !ok {
-		return nil, specrt.ErrNotFound
+// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).
+func (r memProbeRepo) Get(ctx context.Context, id string) (*Probe, error) {
+	if x, ok := r.seen["Probe:"+id].(*Probe); ok {
+		return x, nil
 	}
-	return specrt.Clone(x), nil
+	x, err := r.Peek(ctx, id)
+	if err == nil {
+		r.seen["Probe:"+id] = x
+	}
+	return x, err
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.
@@ -1142,28 +1299,41 @@ func (m *MemStore) PutProbe(x *Probe) { m.d.Probes[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Probe(id string) *Probe { return m.d.Probes[id] }
 
-func (t *memTx) Labels() LabelRepo { return memLabelRepo{t.d.Labels} }
+func (t *memTx) Labels() LabelRepo { return memLabelRepo{t.d.Labels, t.seen} }
 
-type memLabelRepo struct{ m map[string]*Label }
+type memLabelRepo struct {
+	m    map[string]*Label
+	seen map[string]any
+}
 
-func (r memLabelRepo) Peek(ctx context.Context, id string) (*Label, error) { return r.Get(ctx, id) }
+func (r memLabelRepo) Peek(_ context.Context, id string) (*Label, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
 
 func (r memLabelRepo) PeekMany(ctx context.Context, ids []string) ([]*Label, error) {
 	out := []*Label{}
 	for _, id := range ids {
-		if x, err := r.Get(ctx, id); err == nil {
+		if x, err := r.Peek(ctx, id); err == nil {
 			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-func (r memLabelRepo) Get(_ context.Context, id string) (*Label, error) {
-	x, ok := r.m[id]
-	if !ok {
-		return nil, specrt.ErrNotFound
+// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).
+func (r memLabelRepo) Get(ctx context.Context, id string) (*Label, error) {
+	if x, ok := r.seen["Label:"+id].(*Label); ok {
+		return x, nil
 	}
-	return specrt.Clone(x), nil
+	x, err := r.Peek(ctx, id)
+	if err == nil {
+		r.seen["Label:"+id] = x
+	}
+	return x, err
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.
@@ -1206,28 +1376,41 @@ func (m *MemStore) PutLabel(x *Label) { m.d.Labels[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Label(id string) *Label { return m.d.Labels[id] }
 
-func (t *memTx) Pools() PoolRepo { return memPoolRepo{t.d.Pools} }
+func (t *memTx) Pools() PoolRepo { return memPoolRepo{t.d.Pools, t.seen} }
 
-type memPoolRepo struct{ m map[string]*Pool }
+type memPoolRepo struct {
+	m    map[string]*Pool
+	seen map[string]any
+}
 
-func (r memPoolRepo) Peek(ctx context.Context, id string) (*Pool, error) { return r.Get(ctx, id) }
+func (r memPoolRepo) Peek(_ context.Context, id string) (*Pool, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
 
 func (r memPoolRepo) PeekMany(ctx context.Context, ids []string) ([]*Pool, error) {
 	out := []*Pool{}
 	for _, id := range ids {
-		if x, err := r.Get(ctx, id); err == nil {
+		if x, err := r.Peek(ctx, id); err == nil {
 			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-func (r memPoolRepo) Get(_ context.Context, id string) (*Pool, error) {
-	x, ok := r.m[id]
-	if !ok {
-		return nil, specrt.ErrNotFound
+// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).
+func (r memPoolRepo) Get(ctx context.Context, id string) (*Pool, error) {
+	if x, ok := r.seen["Pool:"+id].(*Pool); ok {
+		return x, nil
 	}
-	return specrt.Clone(x), nil
+	x, err := r.Peek(ctx, id)
+	if err == nil {
+		r.seen["Pool:"+id] = x
+	}
+	return x, err
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.
@@ -1257,28 +1440,41 @@ func (m *MemStore) PutPool(x *Pool) { m.d.Pools[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Pool(id string) *Pool { return m.d.Pools[id] }
 
-func (t *memTx) Deals() DealRepo { return memDealRepo{t.d.Deals} }
+func (t *memTx) Deals() DealRepo { return memDealRepo{t.d.Deals, t.seen} }
 
-type memDealRepo struct{ m map[string]*Deal }
+type memDealRepo struct {
+	m    map[string]*Deal
+	seen map[string]any
+}
 
-func (r memDealRepo) Peek(ctx context.Context, id string) (*Deal, error) { return r.Get(ctx, id) }
+func (r memDealRepo) Peek(_ context.Context, id string) (*Deal, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
 
 func (r memDealRepo) PeekMany(ctx context.Context, ids []string) ([]*Deal, error) {
 	out := []*Deal{}
 	for _, id := range ids {
-		if x, err := r.Get(ctx, id); err == nil {
+		if x, err := r.Peek(ctx, id); err == nil {
 			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-func (r memDealRepo) Get(_ context.Context, id string) (*Deal, error) {
-	x, ok := r.m[id]
-	if !ok {
-		return nil, specrt.ErrNotFound
+// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).
+func (r memDealRepo) Get(ctx context.Context, id string) (*Deal, error) {
+	if x, ok := r.seen["Deal:"+id].(*Deal); ok {
+		return x, nil
 	}
-	return specrt.Clone(x), nil
+	x, err := r.Peek(ctx, id)
+	if err == nil {
+		r.seen["Deal:"+id] = x
+	}
+	return x, err
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.
@@ -1308,28 +1504,41 @@ func (m *MemStore) PutDeal(x *Deal) { m.d.Deals[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Deal(id string) *Deal { return m.d.Deals[id] }
 
-func (t *memTx) Tickets() TicketRepo { return memTicketRepo{t.d.Tickets} }
+func (t *memTx) Tickets() TicketRepo { return memTicketRepo{t.d.Tickets, t.seen} }
 
-type memTicketRepo struct{ m map[string]*Ticket }
+type memTicketRepo struct {
+	m    map[string]*Ticket
+	seen map[string]any
+}
 
-func (r memTicketRepo) Peek(ctx context.Context, id string) (*Ticket, error) { return r.Get(ctx, id) }
+func (r memTicketRepo) Peek(_ context.Context, id string) (*Ticket, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
 
 func (r memTicketRepo) PeekMany(ctx context.Context, ids []string) ([]*Ticket, error) {
 	out := []*Ticket{}
 	for _, id := range ids {
-		if x, err := r.Get(ctx, id); err == nil {
+		if x, err := r.Peek(ctx, id); err == nil {
 			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-func (r memTicketRepo) Get(_ context.Context, id string) (*Ticket, error) {
-	x, ok := r.m[id]
-	if !ok {
-		return nil, specrt.ErrNotFound
+// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).
+func (r memTicketRepo) Get(ctx context.Context, id string) (*Ticket, error) {
+	if x, ok := r.seen["Ticket:"+id].(*Ticket); ok {
+		return x, nil
 	}
-	return specrt.Clone(x), nil
+	x, err := r.Peek(ctx, id)
+	if err == nil {
+		r.seen["Ticket:"+id] = x
+	}
+	return x, err
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.
@@ -1377,28 +1586,41 @@ func (m *MemStore) PutTicket(x *Ticket) { m.d.Tickets[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Ticket(id string) *Ticket { return m.d.Tickets[id] }
 
-func (t *memTx) Lots() LotRepo { return memLotRepo{t.d.Lots} }
+func (t *memTx) Lots() LotRepo { return memLotRepo{t.d.Lots, t.seen} }
 
-type memLotRepo struct{ m map[string]*Lot }
+type memLotRepo struct {
+	m    map[string]*Lot
+	seen map[string]any
+}
 
-func (r memLotRepo) Peek(ctx context.Context, id string) (*Lot, error) { return r.Get(ctx, id) }
+func (r memLotRepo) Peek(_ context.Context, id string) (*Lot, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
 
 func (r memLotRepo) PeekMany(ctx context.Context, ids []string) ([]*Lot, error) {
 	out := []*Lot{}
 	for _, id := range ids {
-		if x, err := r.Get(ctx, id); err == nil {
+		if x, err := r.Peek(ctx, id); err == nil {
 			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-func (r memLotRepo) Get(_ context.Context, id string) (*Lot, error) {
-	x, ok := r.m[id]
-	if !ok {
-		return nil, specrt.ErrNotFound
+// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).
+func (r memLotRepo) Get(ctx context.Context, id string) (*Lot, error) {
+	if x, ok := r.seen["Lot:"+id].(*Lot); ok {
+		return x, nil
 	}
-	return specrt.Clone(x), nil
+	x, err := r.Peek(ctx, id)
+	if err == nil {
+		r.seen["Lot:"+id] = x
+	}
+	return x, err
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.
@@ -1450,30 +1672,43 @@ func (m *MemStore) PutLot(x *Lot) { m.d.Lots[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Lot(id string) *Lot { return m.d.Lots[id] }
 
-func (t *memTx) DictCaseKinds() DictCaseKindRepo { return memDictCaseKindRepo{t.d.DictCaseKinds} }
+func (t *memTx) DictCaseKinds() DictCaseKindRepo {
+	return memDictCaseKindRepo{t.d.DictCaseKinds, t.seen}
+}
 
-type memDictCaseKindRepo struct{ m map[string]*DictCaseKind }
+type memDictCaseKindRepo struct {
+	m    map[string]*DictCaseKind
+	seen map[string]any
+}
 
-func (r memDictCaseKindRepo) Peek(ctx context.Context, id string) (*DictCaseKind, error) {
-	return r.Get(ctx, id)
+func (r memDictCaseKindRepo) Peek(_ context.Context, id string) (*DictCaseKind, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
 }
 
 func (r memDictCaseKindRepo) PeekMany(ctx context.Context, ids []string) ([]*DictCaseKind, error) {
 	out := []*DictCaseKind{}
 	for _, id := range ids {
-		if x, err := r.Get(ctx, id); err == nil {
+		if x, err := r.Peek(ctx, id); err == nil {
 			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-func (r memDictCaseKindRepo) Get(_ context.Context, id string) (*DictCaseKind, error) {
-	x, ok := r.m[id]
-	if !ok {
-		return nil, specrt.ErrNotFound
+// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).
+func (r memDictCaseKindRepo) Get(ctx context.Context, id string) (*DictCaseKind, error) {
+	if x, ok := r.seen["DictCaseKind:"+id].(*DictCaseKind); ok {
+		return x, nil
 	}
-	return specrt.Clone(x), nil
+	x, err := r.Peek(ctx, id)
+	if err == nil {
+		r.seen["DictCaseKind:"+id] = x
+	}
+	return x, err
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.
@@ -1516,30 +1751,41 @@ func (m *MemStore) PutDictCaseKind(x *DictCaseKind) { m.d.DictCaseKinds[x.ID] = 
 
 func (m *MemStore) DictCaseKind(id string) *DictCaseKind { return m.d.DictCaseKinds[id] }
 
-func (t *memTx) DictChannels() DictChannelRepo { return memDictChannelRepo{t.d.DictChannels} }
+func (t *memTx) DictChannels() DictChannelRepo { return memDictChannelRepo{t.d.DictChannels, t.seen} }
 
-type memDictChannelRepo struct{ m map[string]*DictChannel }
+type memDictChannelRepo struct {
+	m    map[string]*DictChannel
+	seen map[string]any
+}
 
-func (r memDictChannelRepo) Peek(ctx context.Context, id string) (*DictChannel, error) {
-	return r.Get(ctx, id)
+func (r memDictChannelRepo) Peek(_ context.Context, id string) (*DictChannel, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
 }
 
 func (r memDictChannelRepo) PeekMany(ctx context.Context, ids []string) ([]*DictChannel, error) {
 	out := []*DictChannel{}
 	for _, id := range ids {
-		if x, err := r.Get(ctx, id); err == nil {
+		if x, err := r.Peek(ctx, id); err == nil {
 			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-func (r memDictChannelRepo) Get(_ context.Context, id string) (*DictChannel, error) {
-	x, ok := r.m[id]
-	if !ok {
-		return nil, specrt.ErrNotFound
+// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).
+func (r memDictChannelRepo) Get(ctx context.Context, id string) (*DictChannel, error) {
+	if x, ok := r.seen["DictChannel:"+id].(*DictChannel); ok {
+		return x, nil
 	}
-	return specrt.Clone(x), nil
+	x, err := r.Peek(ctx, id)
+	if err == nil {
+		r.seen["DictChannel:"+id] = x
+	}
+	return x, err
 }
 
 // Save записывает, только если версия не менялась с чтения, и увеличивает её.

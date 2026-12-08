@@ -108,14 +108,18 @@ func (s *Store) do(ctx context.Context, fn func(domain.Store) error) (err error)
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if err := fn(&txStore{tx: tx}); err != nil {
+	if err := fn(&txStore{tx: tx, seen: map[string]any{}}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
 }
 
-// txStore — репозитории внутри транзакции.
-type txStore struct{ tx pgx.Tx }
+// txStore — репозитории внутри транзакции. seen — агрегаты, взятые для изменения (Get): одна запись — один объект,
+// даже если команда берёт её по двум связям (иначе второй Save — по старой версии, Conflict).
+type txStore struct {
+	tx   pgx.Tx
+	seen map[string]any
+}
 
 func (t *txStore) Outbox() domain.Outbox { return outbox{t.tx} }
 

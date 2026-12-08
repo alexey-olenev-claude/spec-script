@@ -19,7 +19,14 @@ func (r ownerRepo) Peek(ctx context.Context, id string) (*domain.Owner, error) {
 }
 
 func (r ownerRepo) Get(ctx context.Context, id string) (*domain.Owner, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Owner:"+id].(*domain.Owner); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Owner:"+id] = x
+	}
+	return x, err
 }
 
 func (r ownerRepo) load(ctx context.Context, id string, lock bool) (*domain.Owner, error) {

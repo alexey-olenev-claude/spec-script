@@ -19,7 +19,14 @@ func (r unitRepo) Peek(ctx context.Context, id string) (*domain.Unit, error) {
 }
 
 func (r unitRepo) Get(ctx context.Context, id string) (*domain.Unit, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Unit:"+id].(*domain.Unit); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Unit:"+id] = x
+	}
+	return x, err
 }
 
 func (r unitRepo) load(ctx context.Context, id string, lock bool) (*domain.Unit, error) {

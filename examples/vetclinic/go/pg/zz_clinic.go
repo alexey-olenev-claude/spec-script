@@ -19,7 +19,14 @@ func (r clinicRepo) Peek(ctx context.Context, id string) (*domain.Clinic, error)
 }
 
 func (r clinicRepo) Get(ctx context.Context, id string) (*domain.Clinic, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Clinic:"+id].(*domain.Clinic); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Clinic:"+id] = x
+	}
+	return x, err
 }
 
 func (r clinicRepo) load(ctx context.Context, id string, lock bool) (*domain.Clinic, error) {

@@ -37,7 +37,10 @@ grep -q "\"version\": \"$V\"" "$T/.claude-plugin/plugin.json" && grep -q "\"vers
 
 log="$(mktemp)"   # вывод шага показывается, только если шаг упал
 echo "== Тесты инструментов"
-(cd "$T" && npm test >"$log" 2>&1) || { tail -40 "$log"; echo "✖ npm test"; exit 1; }
+# общий Go-код — и на настоящих Postgres (сессии, Relay) и Keycloak (вход: токен, introspection, вход через сервис)
+docker info >/dev/null 2>&1 || { echo "✖ релиз — с Docker: тесты runtime на Postgres и Keycloak"; exit 1; }
+pgurl="$("$T/scripts/pg.sh")" kcurl="$("$T/scripts/keycloak.sh")"
+(cd "$T" && SPEC_PG_URL="$pgurl" SPEC_KEYCLOAK_URL="$kcurl" npm test >"$log" 2>&1) || { tail -40 "$log"; echo "✖ npm test"; exit 1; }
 echo "== verify примера (рабочая копия)"
 (cd "$R/examples/vetclinic" && npm run verify >"$log" 2>&1) || { tail -40 "$log"; echo "✖ examples/vetclinic: npm run verify"; exit 1; }
 # проверочный проект: все конструкции языка — ключи, время, json, членство, часть, участник, заготовки — на Postgres

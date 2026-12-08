@@ -486,12 +486,12 @@ st += `func (s *Store) do(ctx context.Context, fn func(domain.Store) error) ${KE
   `\t\treturn err\n` +
   `\t}\n` +
   `\tdefer tx.Rollback(ctx)\n` +
-  `\tif err := fn(&txStore{tx: tx}); err != nil {\n` +
+  `\tif err := fn(&txStore{tx: tx, seen: map[string]any{}}); err != nil {\n` +
   `\t\treturn err\n` +
   `\t}\n` +
   `\treturn tx.Commit(ctx)\n` +
   `}\n\n`;
-st += `// txStore — репозитории внутри транзакции.\ntype txStore struct{ tx pgx.Tx }\n\n`;
+st += `// txStore — репозитории внутри транзакции. seen — агрегаты, взятые для изменения (Get): одна запись — один объект,\n// даже если команда берёт её по двум связям (иначе второй Save — по старой версии, Conflict).\ntype txStore struct {\n\ttx   pgx.Tx\n\tseen map[string]any\n}\n\n`;
 st += `func (t *txStore) Outbox() domain.Outbox { return outbox{t.tx} }\n\n`;
 for (const t of roots) {
   const A = t.aggregate, lists = listsOf(A), R = `${lowerFirst(A)}Repo`;
@@ -502,7 +502,8 @@ for (const t of roots) {
     `func (r ${R}) Peek(ctx context.Context, id string) (*domain.${A}, error) {\n` +
     `\treturn r.load(ctx, id, false)\n` +
     `}\n\n`;
-  st += `func (r ${R}) Get(ctx context.Context, id string) (*domain.${A}, error) {\n\treturn r.load(ctx, id, true)\n}\n\n`;
+  st += `func (r ${R}) Get(ctx context.Context, id string) (*domain.${A}, error) {\n\tif x, ok := r.t.seen[${q(A + ':')}+id].(*domain.${A}); ok {\n\t\treturn x, nil\n\t}\n` +
+    `\tx, err := r.load(ctx, id, true)\n\tif err == nil {\n\t\tr.t.seen[${q(A + ':')}+id] = x\n\t}\n\treturn x, err\n}\n\n`;
   st += `func (r ${R}) load(ctx context.Context, id string, lock bool) (*domain.${A}, error) {\n\tvar x ${A}Row\n`;
   st += `\tquery := ${q(`SELECT ${[...selCols(t), ...partRefs(t).map(c => qid(c.name))].join(', ')} FROM ${t.name} WHERE ${keyWhere(t, 1)}`)}\n\tif lock {\n\t\tquery += " FOR UPDATE"\n\t}\n`;
   st += `\terr := r.t.tx.QueryRow(ctx, query, id).Scan(${[...allGo(t), ...partRefs(t).map(c => goName(c.name))].map(f => `&x.${f}`).join(', ')})\n`;

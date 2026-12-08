@@ -20,7 +20,14 @@ func (r staffRepo) Peek(ctx context.Context, id string) (*domain.Staff, error) {
 }
 
 func (r staffRepo) Get(ctx context.Context, id string) (*domain.Staff, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Staff:"+id].(*domain.Staff); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Staff:"+id] = x
+	}
+	return x, err
 }
 
 func (r staffRepo) load(ctx context.Context, id string, lock bool) (*domain.Staff, error) {

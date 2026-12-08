@@ -1,6 +1,6 @@
 // go/domain/zz_memstore.go — хранилище в памяти с транзакциями (тесты и прототип).
 
-import { ir, RT, NOTIFY, JOURNAL, NUMBERS, plural, files, aggs, backFields, cg } from './go-ctx.ts';
+import { ir, RT, NOTIFY, JOURNAL, NUMBERS, plural, files, aggs, backFields, cg, q } from './go-ctx.ts';
 import { pascal } from './cel-go.ts';
 
 export function emitMemstore(): void {
@@ -17,13 +17,14 @@ export function emitMemstore(): void {
     : `func NewMemStore() *MemStore {\n\treturn &MemStore{d: memData{${aggs.map(([n]) => `${plural(n)}: map[string]*${n}{}`).join(', ')}}}\n}\n\n`;
   s += `func (m *MemStore) Do(_ context.Context, fn func(Store) error) error {\n` +
     `\ttx := *${RT}.Clone(&m.d)\n` +
-    `\tif err := fn(&memTx{&tx}); err != nil {\n` +
+    `\tif err := fn(&memTx{d: &tx, seen: map[string]any{}}); err != nil {\n` +
     `\t\treturn err\n` +
     `\t}\n` +
     `\tm.d = tx\n` +
     `\treturn nil\n` +
     `}\n\n`;
-  s += `type memTx struct{ d *memData }\n\n`;
+  // seen — агрегаты, взятые в транзакции для изменения (Get): одна запись — один объект, даже по двум связям (как в симуляторе)
+  s += `type memTx struct {\n\td    *memData\n\tseen map[string]any\n}\n\n`;
   s += `func (t *memTx) Outbox() Outbox { return memOutbox{t.d} }\n\n`;
   s += `type memOutbox struct{ d *memData }\n\n`;
   s += `func (o memOutbox) Add(_ context.Context, events []${RT}.Event) error {\n\to.d.Events = append(o.d.Events, events...)\n\treturn nil\n}\n\n`;
@@ -92,12 +93,14 @@ export function emitMemstore(): void {
       `}\n\n` +
     `// Journal — журнал действий в порядке записи (только зафиксированные транзакции).\nfunc (m *MemStore) Journal() []${RT}.JournalEntry { return m.d.Journal }\n\n`;
   for (const [n] of aggs) {
-    s += `func (t *memTx) ${plural(n)}() ${n}Repo { return mem${n}Repo{t.d.${plural(n)}} }\n\n`;
-    s += `type mem${n}Repo struct{ m map[string]*${n} }\n\n`;
-    s += `func (r mem${n}Repo) Peek(ctx context.Context, id string) (*${n}, error) { return r.Get(ctx, id) }\n\n`;
+    s += `func (t *memTx) ${plural(n)}() ${n}Repo { return mem${n}Repo{t.d.${plural(n)}, t.seen} }\n\n`;
+    s += `type mem${n}Repo struct {\n\tm    map[string]*${n}\n\tseen map[string]any\n}\n\n`;
+    s += `func (r mem${n}Repo) Peek(_ context.Context, id string) (*${n}, error) {\n\tx, ok := r.m[id]\n\tif !ok {\n\t\treturn nil, ${RT}.ErrNotFound\n\t}\n\treturn ${RT}.Clone(x), nil\n}\n\n`;
     s += `func (r mem${n}Repo) PeekMany(ctx context.Context, ids []string) ([]*${n}, error) {\n\tout := []*${n}{}\n\tfor _, id := range ids {\n` +
-      `\t\tif x, err := r.Get(ctx, id); err == nil {\n\t\t\tout = append(out, x)\n\t\t}\n\t}\n\treturn out, nil\n}\n\n`;
-    s += `func (r mem${n}Repo) Get(_ context.Context, id string) (*${n}, error) {\n\tx, ok := r.m[id]\n\tif !ok {\n\t\treturn nil, ${RT}.ErrNotFound\n\t}\n\treturn ${RT}.Clone(x), nil\n}\n\n`;
+      `\t\tif x, err := r.Peek(ctx, id); err == nil {\n\t\t\tout = append(out, x)\n\t\t}\n\t}\n\treturn out, nil\n}\n\n`;
+    s += `// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).\n` +
+      `func (r mem${n}Repo) Get(ctx context.Context, id string) (*${n}, error) {\n\tif x, ok := r.seen[${q(n + ':')}+id].(*${n}); ok {\n\t\treturn x, nil\n\t}\n` +
+      `\tx, err := r.Peek(ctx, id)\n\tif err == nil {\n\t\tr.seen[${q(n + ':')}+id] = x\n\t}\n\treturn x, err\n}\n\n`;
     const uq = ir.aggregates[n].unique ?? [], ub = ir.aggregates[n].uniqueBy ?? [];
     const uqCheck = uq.length || ub.length ? `\tif err := r.unique(x); err != nil {\n\t\treturn err\n\t}\n` : '';
     s += `// Save записывает, только если версия не менялась с чтения, и увеличивает её.\n` +

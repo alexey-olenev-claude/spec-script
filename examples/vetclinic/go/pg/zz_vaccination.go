@@ -20,7 +20,14 @@ func (r vaccinationRepo) Peek(ctx context.Context, id string) (*domain.Vaccinati
 }
 
 func (r vaccinationRepo) Get(ctx context.Context, id string) (*domain.Vaccination, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Vaccination:"+id].(*domain.Vaccination); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Vaccination:"+id] = x
+	}
+	return x, err
 }
 
 func (r vaccinationRepo) load(ctx context.Context, id string, lock bool) (*domain.Vaccination, error) {

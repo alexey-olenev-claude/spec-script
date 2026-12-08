@@ -19,7 +19,14 @@ func (r linkRepo) Peek(ctx context.Context, id string) (*domain.Link, error) {
 }
 
 func (r linkRepo) Get(ctx context.Context, id string) (*domain.Link, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Link:"+id].(*domain.Link); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Link:"+id] = x
+	}
+	return x, err
 }
 
 func (r linkRepo) load(ctx context.Context, id string, lock bool) (*domain.Link, error) {

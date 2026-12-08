@@ -20,7 +20,14 @@ func (r petRepo) Peek(ctx context.Context, id string) (*domain.Pet, error) {
 }
 
 func (r petRepo) Get(ctx context.Context, id string) (*domain.Pet, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Pet:"+id].(*domain.Pet); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Pet:"+id] = x
+	}
+	return x, err
 }
 
 func (r petRepo) load(ctx context.Context, id string, lock bool) (*domain.Pet, error) {

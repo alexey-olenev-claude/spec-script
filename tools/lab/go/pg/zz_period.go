@@ -19,7 +19,14 @@ func (r periodRepo) Peek(ctx context.Context, id string) (*domain.Period, error)
 }
 
 func (r periodRepo) Get(ctx context.Context, id string) (*domain.Period, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Period:"+id].(*domain.Period); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Period:"+id] = x
+	}
+	return x, err
 }
 
 func (r periodRepo) load(ctx context.Context, id string, lock bool) (*domain.Period, error) {

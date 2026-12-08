@@ -1886,7 +1886,7 @@ stateDiagram-v2
 - **Создаёт:** «Deal»; id — новый.
 - **Меняет:** `aId` ← *aId*; `bId` ← *bId*; `qty` ← если `aId.free` < `bId.free`, то `aId.free`, иначе `bId.free`; `level` ← `aId.kindRow`.`level`; вызывает: [Take](#take) (aId); вызывает: [Take](#take) (bId); вызывает: [Mark](#mark) (aId).
 - **Примеры:** [Фабрика вызывает две команды — args второй по состоянию до команды](scenarios.md#sc-sim-factory-two-invokes)
-- **Отказы:** [Вызванная отказала — сделки нет, склады не тронуты](scenarios.md#sc-sim-factory-invoke-refused) (NothingFree)
+- **Отказы:** [Вызванная отказала — сделки нет, склады не тронуты](scenarios.md#sc-sim-factory-invoke-refused) (NothingFree) · [Один склад в обеих ролях — второй вызов видит изменения первого и отказывает](scenarios.md#sc-sim-factory-same-pool) (NotEnough)
 
 <a id="touch"></a>
 
@@ -2485,7 +2485,7 @@ stateDiagram-v2
 | <a id="unitnotactive"></a>UnitNotActive | `UnitNotActive` |  | [AttachUnit](#attachunit) |
 | <a id="labelnametoolong"></a>LabelNameTooLong | `LabelNameTooLong` | *пример:* [Название — не длиннее 20 символов](scenarios.md#sc-label-create-long) | [CreateLabel](#createlabel) |
 | <a id="labelcolorinvalid"></a>LabelColorInvalid | `LabelColorInvalid` | *пример:* [Цвет — из списка](scenarios.md#sc-label-create-color) | [CreateLabel](#createlabel), [Recolor](#recolor) |
-| <a id="notenough"></a>NotEnough | `NotEnough` |  | [Take](#take) |
+| <a id="notenough"></a>NotEnough | `NotEnough` | *пример:* [Один склад в обеих ролях — второй вызов видит изменения первого и отказывает](scenarios.md#sc-sim-factory-same-pool) | [Take](#take) |
 | <a id="nothingfree"></a>NothingFree | `NothingFree` | *пример:* [Вызванная отказала — сделки нет, склады не тронуты](scenarios.md#sc-sim-factory-invoke-refused) | [Take](#take) |
 | <a id="tooearlytoremind"></a>TooEarlyToRemind | `TooEarlyToRemind` | *пример:* [Рано напоминать — выходные не в счёт (пятница 2 + понедельник 1)](scenarios.md#sc-hours-remind-early) | [Remind](#remind) |
 | <a id="alreadyallocated"></a>AlreadyAllocated | `AlreadyAllocated` | *пример:* [Распределённую заявку не распределить снова](scenarios.md#sc-hours-allocate-twice) | [Allocate](#allocate) |

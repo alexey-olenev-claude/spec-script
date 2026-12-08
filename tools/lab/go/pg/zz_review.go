@@ -20,7 +20,14 @@ func (r reviewRepo) Peek(ctx context.Context, id string) (*domain.Review, error)
 }
 
 func (r reviewRepo) Get(ctx context.Context, id string) (*domain.Review, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Review:"+id].(*domain.Review); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Review:"+id] = x
+	}
+	return x, err
 }
 
 func (r reviewRepo) load(ctx context.Context, id string, lock bool) (*domain.Review, error) {

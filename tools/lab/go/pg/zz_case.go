@@ -50,7 +50,14 @@ func (r caseRepo) Peek(ctx context.Context, id string) (*domain.Case, error) {
 }
 
 func (r caseRepo) Get(ctx context.Context, id string) (*domain.Case, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Case:"+id].(*domain.Case); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Case:"+id] = x
+	}
+	return x, err
 }
 
 func (r caseRepo) load(ctx context.Context, id string, lock bool) (*domain.Case, error) {

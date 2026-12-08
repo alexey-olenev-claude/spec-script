@@ -378,7 +378,7 @@ export function buildIR(program: Program, source = 'tsp') {
       return { relation, command, args: e?.args ?? {}, ...(e?.when ? { when: e.when } : {}) };
     };
     if (Array.isArray(b.invokesEach)) return b.invokesEach.length === 1 ? one(b.invokesEach[0]) : b.invokesEach.map(one);
-    return one(typeof b.invokesEach === 'string' ? { command: b.invokesEach, args: b.eachArgs, when: b.eachWhen } : b.invokesEach);
+    return one(typeof b.invokesEach === 'string' ? { command: b.invokesEach } : b.invokesEach);
   };
 
   // ---------- команды ----------
@@ -450,9 +450,9 @@ export function buildIR(program: Program, source = 'tsp') {
           .map((i: any) => ({ relation: String(i?.command ?? '').split('.')[0], command: String(i?.command ?? '').split('.')[1], args: i?.args ?? {}, ...(i?.when ? { when: i.when } : {}) })) } : {}),
         ...(b.invokes && typeof b.invokes !== 'string' && b.args ? { _argsWithList: true } : {}),
         // invokesEach — по @refs или @hasMany: #{ command, when?, args? }, как вызов в invokes (when — каким из них; в CEL — item).
-        // Прежняя запись — строка "связь.Команда" + eachArgs, eachWhen — работает.
+        // строка "связь.Команда" — без условия и параметров; eachArgs и eachWhen убраны (0.15)
         ...(b.invokesEach ? { invokesEach: eachOf(b) } : {}),
-        ...(b.invokesEach && typeof b.invokesEach !== 'string' && (b.eachArgs || b.eachWhen) ? { _eachMixed: true } : {}),
+        ...(b.eachArgs || b.eachWhen ? { _eachMixed: true } : {}),
         // creates — один #{ … } или список #[ … ]: создаются по порядку записи
         ...(b.creates ? { creates: oneOrList([b.creates].flat().map((x: any) => ({ ...x, status: enumVal(x?.status) }))) } : {}),
       }));
@@ -506,7 +506,7 @@ export function buildIR(program: Program, source = 'tsp') {
       for (const b of cmd.branches ?? []) {
         check(b.to, branchNode(b));
         if (b._argsWithList) { report(`${where}: invokes списком — args у каждого вызова: [{ command, args }]`, branchNode(b)); delete b._argsWithList; }
-        if (b._eachMixed) { report(`${where}: invokesEach — #{ command, when, args }; eachArgs и eachWhen — только с записью строкой`, branchNode(b)); delete b._eachMixed; }
+        if (b._eachMixed) { report(`${where}: eachArgs и eachWhen убраны (0.15) — invokesEach: #{ command: "связь.Команда", when: "…", args: #{ … } }`, branchNode(b)); delete b._eachMixed; }
         if (eachesOf(b).some(e => !e.relation || !e.command)) report(`${where}: invokesEach — "связь.Команда" (или #{ command: "связь.Команда", when?, args? })`, branchNode(b));
         if (b.invokes) {
           for (const inv of b.invokes) {

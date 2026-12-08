@@ -59,3 +59,14 @@ scenarios:
     then:
       Pool:
         - { id: pool_2, lastDealId: deal_1 }
+
+  - id: sim/factory-same-pool
+    section: sim
+    title: Один склад в обеих ролях — второй вызов видит изменения первого и отказывает
+    why: В транзакции одна запись — один объект (0.15); оба вызова берут 5 (по состоянию до сделки), после первого свободного 0.
+    given:
+      Pool: { id: pool_1, status: Open, free: 5 }
+    when:
+      CreateDeal: { aId: pool_1, bId: pool_1, tag: срочно }
+      by: Clerk
+    then: { error: NotEnough }

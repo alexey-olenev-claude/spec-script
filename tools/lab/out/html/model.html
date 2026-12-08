@@ -2344,7 +2344,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Создаёт:</strong> «Deal»; id — новый.</li>
 <li><strong>Меняет:</strong> <code>aId</code> ← <em>aId</em>; <code>bId</code> ← <em>bId</em>; <code>qty</code> ← если <code>aId.free</code> &lt; <code>bId.free</code>, то <code>aId.free</code>, иначе <code>bId.free</code>; <code>level</code> ← <code>aId.kindRow</code>.<code>level</code>; вызывает: <a href="#take">Take</a> (aId); вызывает: <a href="#take">Take</a> (bId); вызывает: <a href="#mark">Mark</a> (aId).</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-sim-factory-two-invokes">Фабрика вызывает две команды — args второй по состоянию до команды</a></li>
-<li><strong>Отказы:</strong> <a href="scenarios.html#sc-sim-factory-invoke-refused">Вызванная отказала — сделки нет, склады не тронуты</a> (NothingFree)</li>
+<li><strong>Отказы:</strong> <a href="scenarios.html#sc-sim-factory-invoke-refused">Вызванная отказала — сделки нет, склады не тронуты</a> (NothingFree) · <a href="scenarios.html#sc-sim-factory-same-pool">Один склад в обеих ролях — второй вызов видит изменения первого и отказывает</a> (NotEnough)</li>
 </ul>
 <p><a id="touch"></a></p>
 <h4 id="touch">Touch</h4>
@@ -3161,7 +3161,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <tr>
 <td><a id="notenough"></a>NotEnough</td>
 <td><code>NotEnough</code></td>
-<td></td>
+<td><em>пример:</em> <a href="scenarios.html#sc-sim-factory-same-pool">Один склад в обеих ролях — второй вызов видит изменения первого и отказывает</a></td>
 <td><a href="#take">Take</a></td>
 </tr>
 <tr>

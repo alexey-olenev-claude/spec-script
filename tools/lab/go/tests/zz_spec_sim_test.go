@@ -121,3 +121,24 @@ func TestScenario_sim_invoke_optional_param(t *testing.T) {
 	h.view(h.st.Pool("2"), `{"id":"2","lastDealId":"1"}`)
 	h.events()
 }
+
+// Один склад в обеих ролях — второй вызов видит изменения первого и отказывает — В транзакции одна запись — один объект (0.15); оба вызова берут 5 (по состоянию до сделки), после первого свободного 0.
+func TestScenario_sim_factory_same_pool(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	pool := domain.SamplePool(domain.PoolStatusOpen)
+	h.patch(pool, `{"id":"1","free":5}`)
+	h.st.PutPool(pool)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Pool": 1})
+	var in domain.CreateDealInput
+	h.patch(&in, `{"aId":"1","bId":"1","tag":"срочно"}`)
+	err := h.call(domain.ActorClerk, "/deals", `{"aId":"1","bId":"1","tag":"срочно"}`, func() error {
+		_, err := h.svc.CreateDeal(h.ctx, domain.ActorClerk, in)
+		return err
+	})
+	h.isErr(err, domain.ErrNotEnough)
+	h.journaled("CreateDeal", "NotEnough", "", "Clerk")
+}

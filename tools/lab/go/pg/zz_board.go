@@ -19,7 +19,14 @@ func (r boardRepo) Peek(ctx context.Context, id string) (*domain.Board, error) {
 }
 
 func (r boardRepo) Get(ctx context.Context, id string) (*domain.Board, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Board:"+id].(*domain.Board); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Board:"+id] = x
+	}
+	return x, err
 }
 
 func (r boardRepo) load(ctx context.Context, id string, lock bool) (*domain.Board, error) {

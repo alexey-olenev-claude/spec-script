@@ -166,7 +166,7 @@ export type Profile = {
     sqlDir?: string;            // папка SQL-дополнений к схеме (*.sql), по умолчанию storage
     testRole?: string;          // учётная запись тестового стенда: на ней тесты проверяют права (с serverLogic: none — обязательно);
                                 // на стендах роль и права — у администратора (pg/zz_grants.sql)
-    appRole?: string;           // прежнее имя testRole
+    appRole?: string;           // убрано (0.15): storage.testRole — ошибка с подсказкой
     idPrefix?: Record<string, string>;   // префикс id агрегата в сценариях и образцах: { KnoCase: case } -> case_1 (по умолчанию — kno_case_1)
     keys?: 'bigint';            // числовые ключи: id bigint GENERATED ALWAYS AS IDENTITY, внешние ключи — bigint; id агрегата — это число
                                 // (у агрегата с @externalId — UUIDv7 в колонке external_uuid)
@@ -281,7 +281,8 @@ export function buildRel(ir: any, profile: Profile): Rel {
       problems.push(`${an}.${cn}: ${cr.aggregate} создаётся в ветке несколько раз — при строковых id задайте id каждому (creates.id)`);
   }
   if (st.serverLogic !== undefined && st.serverLogic !== 'none') problems.push('профиль: storage.serverLogic — none (или не задавать: функции и триггеры генератора)');
-  const testRole = st.testRole ?? st.appRole;   // appRole — прежнее имя
+  const testRole = st.testRole;
+  if (st.appRole !== undefined) problems.push(`профиль: storage.appRole переименован (0.15) — storage.testRole: ${st.appRole}`);
   if (testRole !== undefined && !/^[a-z][a-z0-9_]*$/.test(String(testRole))) problems.push('профиль: storage.testRole — имя роли Postgres (латиница в нижнем регистре)');
   if (st.serverLogic === 'none' && !testRole && (profile.journal || Object.values<any>(ir.aggregates).some(a => a.noDelete)))
     problems.push('профиль: storage.serverLogic: none — защиту @noDelete и журнала дают права: задайте storage.testRole (учётная запись тестового стенда; на стендах права выдаёт администратор скриптом pg/zz_grants.sql)');

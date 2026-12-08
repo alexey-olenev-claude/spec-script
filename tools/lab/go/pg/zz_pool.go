@@ -19,7 +19,14 @@ func (r poolRepo) Peek(ctx context.Context, id string) (*domain.Pool, error) {
 }
 
 func (r poolRepo) Get(ctx context.Context, id string) (*domain.Pool, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Pool:"+id].(*domain.Pool); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Pool:"+id] = x
+	}
+	return x, err
 }
 
 func (r poolRepo) load(ctx context.Context, id string, lock bool) (*domain.Pool, error) {

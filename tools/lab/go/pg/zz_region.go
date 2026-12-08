@@ -19,7 +19,14 @@ func (r regionRepo) Peek(ctx context.Context, id string) (*domain.Region, error)
 }
 
 func (r regionRepo) Get(ctx context.Context, id string) (*domain.Region, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Region:"+id].(*domain.Region); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Region:"+id] = x
+	}
+	return x, err
 }
 
 func (r regionRepo) load(ctx context.Context, id string, lock bool) (*domain.Region, error) {

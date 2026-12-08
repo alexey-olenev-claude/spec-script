@@ -20,7 +20,14 @@ func (r appointmentRepo) Peek(ctx context.Context, id string) (*domain.Appointme
 }
 
 func (r appointmentRepo) Get(ctx context.Context, id string) (*domain.Appointment, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Appointment:"+id].(*domain.Appointment); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Appointment:"+id] = x
+	}
+	return x, err
 }
 
 func (r appointmentRepo) load(ctx context.Context, id string, lock bool) (*domain.Appointment, error) {

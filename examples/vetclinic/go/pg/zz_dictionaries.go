@@ -20,7 +20,14 @@ func (r breedRepo) Peek(ctx context.Context, id string) (*domain.Breed, error) {
 }
 
 func (r breedRepo) Get(ctx context.Context, id string) (*domain.Breed, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Breed:"+id].(*domain.Breed); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Breed:"+id] = x
+	}
+	return x, err
 }
 
 func (r breedRepo) load(ctx context.Context, id string, lock bool) (*domain.Breed, error) {
@@ -131,7 +138,14 @@ func (r priceItemRepo) Peek(ctx context.Context, id string) (*domain.PriceItem, 
 }
 
 func (r priceItemRepo) Get(ctx context.Context, id string) (*domain.PriceItem, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["PriceItem:"+id].(*domain.PriceItem); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["PriceItem:"+id] = x
+	}
+	return x, err
 }
 
 func (r priceItemRepo) load(ctx context.Context, id string, lock bool) (*domain.PriceItem, error) {
@@ -242,7 +256,14 @@ func (r diagnosisRepo) Peek(ctx context.Context, id string) (*domain.Diagnosis, 
 }
 
 func (r diagnosisRepo) Get(ctx context.Context, id string) (*domain.Diagnosis, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Diagnosis:"+id].(*domain.Diagnosis); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Diagnosis:"+id] = x
+	}
+	return x, err
 }
 
 func (r diagnosisRepo) load(ctx context.Context, id string, lock bool) (*domain.Diagnosis, error) {
@@ -353,7 +374,14 @@ func (r vaccineRepo) Peek(ctx context.Context, id string) (*domain.Vaccine, erro
 }
 
 func (r vaccineRepo) Get(ctx context.Context, id string) (*domain.Vaccine, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["Vaccine:"+id].(*domain.Vaccine); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["Vaccine:"+id] = x
+	}
+	return x, err
 }
 
 func (r vaccineRepo) load(ctx context.Context, id string, lock bool) (*domain.Vaccine, error) {
@@ -464,7 +492,14 @@ func (r dictSpeciesRepo) Peek(ctx context.Context, id string) (*domain.DictSpeci
 }
 
 func (r dictSpeciesRepo) Get(ctx context.Context, id string) (*domain.DictSpecies, error) {
-	return r.load(ctx, id, true)
+	if x, ok := r.t.seen["DictSpecies:"+id].(*domain.DictSpecies); ok {
+		return x, nil
+	}
+	x, err := r.load(ctx, id, true)
+	if err == nil {
+		r.t.seen["DictSpecies:"+id] = x
+	}
+	return x, err
 }
 
 func (r dictSpeciesRepo) load(ctx context.Context, id string, lock bool) (*domain.DictSpecies, error) {

@@ -11,6 +11,8 @@ import (
 	"specdev/vetclinic/domain/owner"
 	"specdev/vetclinic/domain/pet"
 	"specdev/vetclinic/domain/staff"
+	"specdev/vetclinic/domain/vaccination"
+	"specdev/vetclinic/domain/visit"
 )
 
 // Service — сервис модели: общая часть (core.Base) и сервисы агрегатов; их методы — методы Service.
@@ -22,11 +24,13 @@ type Service struct {
 	owner.OwnerService
 	pet.PetService
 	staff.StaffService
+	vaccination.VaccinationService
+	visit.VisitService
 }
 
 func NewService(uow UnitOfWork, ids specrt.IDs, fx Effects) *Service {
 	b := core.NewBase(uow, ids, fx)
-	s := &Service{Base: b, AppointmentService: appointment.AppointmentService{Base: b}, ClinicService: clinic.ClinicService{Base: b}, DictService: dict.DictService{Base: b}, OwnerService: owner.OwnerService{Base: b}, PetService: pet.PetService{Base: b}, StaffService: staff.StaffService{Base: b}}
+	s := &Service{Base: b, AppointmentService: appointment.AppointmentService{Base: b}, ClinicService: clinic.ClinicService{Base: b}, DictService: dict.DictService{Base: b}, OwnerService: owner.OwnerService{Base: b}, PetService: pet.PetService{Base: b}, StaffService: staff.StaffService{Base: b}, VaccinationService: vaccination.VaccinationService{Base: b}, VisitService: visit.VisitService{Base: b}}
 	b.In = s
 	return s
 }

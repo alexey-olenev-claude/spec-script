@@ -59,6 +59,12 @@ type UpdateExtraInput struct {
 	Extra map[string]any `json:"extra"`
 }
 
+type RecordVaccinationInput struct {
+	VaccineCode string `json:"vaccineCode"`
+	VisitID     string `json:"visitId"`
+	ClinicID    string `json:"clinicId"`
+}
+
 type MarkDeceasedInput struct {
 }
 

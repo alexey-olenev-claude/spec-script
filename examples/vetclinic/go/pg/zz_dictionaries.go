@@ -234,6 +234,228 @@ func insertPriceItemLists(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
+type diagnosisRepo struct{ t *txStore }
+
+// Peek — без блокировки: чтение (API, представления, связанные агрегаты для правил).
+func (r diagnosisRepo) Peek(ctx context.Context, id string) (*domain.Diagnosis, error) {
+	return r.load(ctx, id, false)
+}
+
+func (r diagnosisRepo) Get(ctx context.Context, id string) (*domain.Diagnosis, error) {
+	return r.load(ctx, id, true)
+}
+
+func (r diagnosisRepo) load(ctx context.Context, id string, lock bool) (*domain.Diagnosis, error) {
+	var x DiagnosisRow
+	query := "SELECT code, (CASE WHEN is_active THEN 'Active' ELSE 'Inactive' END), title, sort_order, description, valid_from, valid_to, version FROM dict_diagnosis WHERE code = $1"
+	if lock {
+		query += " FOR UPDATE"
+	}
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.Code, &x.IsActive, &x.Title, &x.SortOrder, &x.Description, &x.ValidFrom, &x.ValidTo, &x.Version)
+	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
+		return nil, specrt.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return diagnosisFromRows(x), nil
+}
+
+func (r diagnosisRepo) loadMany(ctx context.Context, ids []string) ([]*domain.Diagnosis, error) {
+	if len(ids) == 0 {
+		return []*domain.Diagnosis{}, nil
+	}
+	rows, err := r.t.tx.Query(ctx, "SELECT code, (CASE WHEN is_active THEN 'Active' ELSE 'Inactive' END), title, sort_order, description, valid_from, valid_to, version, code FROM dict_diagnosis WHERE code = ANY($1::text[])", ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]*DiagnosisRow{}
+	for rows.Next() {
+		var x DiagnosisRow
+		var id string
+		if err := rows.Scan(&x.Code, &x.IsActive, &x.Title, &x.SortOrder, &x.Description, &x.ValidFrom, &x.ValidTo, &x.Version, &id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		byID[id] = &x
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]*domain.Diagnosis, 0, len(byID))
+	found := map[string]*domain.Diagnosis{}
+	for _, id := range ids {
+		x := byID[id]
+		if x == nil || found[id] != nil {
+			continue
+		}
+		a := diagnosisFromRows(*x)
+		found[id] = a
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+func (r diagnosisRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Diagnosis, error) {
+	return r.loadMany(ctx, specrt.OnlyKeys(ids, "text"))
+}
+
+// DiagnosisList: все строки; условие целиком — в Service.
+func (r diagnosisRepo) DiagnosisList(ctx context.Context, q domain.DiagnosisListQuery) ([]*domain.Diagnosis, bool, error) {
+	xs, err := r.list(ctx, "SELECT code FROM dict_diagnosis ORDER BY code", q.Args...)
+	return xs, false, err
+}
+
+func (r diagnosisRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Diagnosis, error) {
+	rows, err := r.t.tx.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	return r.loadMany(ctx, ids)
+}
+
+// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
+func (r diagnosisRepo) Save(ctx context.Context, x *domain.Diagnosis) error {
+	row := diagnosisToRows(x)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE dict_diagnosis SET is_active = ($2 = 'Active'), title = $3, sort_order = $4, description = $5, valid_from = $6, valid_to = $7, version = version + 1, updated_at = now() WHERE code = $1 AND version = $8", x.ID, row.IsActive, row.Title, row.SortOrder, row.Description, row.ValidFrom, row.ValidTo, x.Version)
+	if err != nil {
+		return pgErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return specrt.ErrConflict
+	}
+	x.Version++
+	return insertDiagnosisLists(ctx, r.t.tx)
+}
+
+func (r diagnosisRepo) Create(ctx context.Context, x *domain.Diagnosis) error {
+	row := diagnosisToRows(x)
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO dict_diagnosis (code, is_active, title, sort_order, description, valid_from, valid_to, version) VALUES ($1, ($2 = 'Active'), $3, $4, $5, $6, $7, $8)", row.Code, row.IsActive, row.Title, row.SortOrder, row.Description, row.ValidFrom, row.ValidTo, row.Version); err != nil {
+		return pgErr(err)
+	}
+	return insertDiagnosisLists(ctx, r.t.tx)
+}
+
+func insertDiagnosisLists(ctx context.Context, tx pgx.Tx) error {
+	return nil
+}
+
+type vaccineRepo struct{ t *txStore }
+
+// Peek — без блокировки: чтение (API, представления, связанные агрегаты для правил).
+func (r vaccineRepo) Peek(ctx context.Context, id string) (*domain.Vaccine, error) {
+	return r.load(ctx, id, false)
+}
+
+func (r vaccineRepo) Get(ctx context.Context, id string) (*domain.Vaccine, error) {
+	return r.load(ctx, id, true)
+}
+
+func (r vaccineRepo) load(ctx context.Context, id string, lock bool) (*domain.Vaccine, error) {
+	var x VaccineRow
+	query := "SELECT code, (CASE WHEN is_active THEN 'Active' ELSE 'Inactive' END), title, sort_order, description, valid_from, valid_to, version FROM dict_vaccine WHERE code = $1"
+	if lock {
+		query += " FOR UPDATE"
+	}
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.Code, &x.IsActive, &x.Title, &x.SortOrder, &x.Description, &x.ValidFrom, &x.ValidTo, &x.Version)
+	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
+		return nil, specrt.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return vaccineFromRows(x), nil
+}
+
+func (r vaccineRepo) loadMany(ctx context.Context, ids []string) ([]*domain.Vaccine, error) {
+	if len(ids) == 0 {
+		return []*domain.Vaccine{}, nil
+	}
+	rows, err := r.t.tx.Query(ctx, "SELECT code, (CASE WHEN is_active THEN 'Active' ELSE 'Inactive' END), title, sort_order, description, valid_from, valid_to, version, code FROM dict_vaccine WHERE code = ANY($1::text[])", ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]*VaccineRow{}
+	for rows.Next() {
+		var x VaccineRow
+		var id string
+		if err := rows.Scan(&x.Code, &x.IsActive, &x.Title, &x.SortOrder, &x.Description, &x.ValidFrom, &x.ValidTo, &x.Version, &id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		byID[id] = &x
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]*domain.Vaccine, 0, len(byID))
+	found := map[string]*domain.Vaccine{}
+	for _, id := range ids {
+		x := byID[id]
+		if x == nil || found[id] != nil {
+			continue
+		}
+		a := vaccineFromRows(*x)
+		found[id] = a
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+func (r vaccineRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Vaccine, error) {
+	return r.loadMany(ctx, specrt.OnlyKeys(ids, "text"))
+}
+
+// VaccineList: все строки; условие целиком — в Service.
+func (r vaccineRepo) VaccineList(ctx context.Context, q domain.VaccineListQuery) ([]*domain.Vaccine, bool, error) {
+	xs, err := r.list(ctx, "SELECT code FROM dict_vaccine ORDER BY code", q.Args...)
+	return xs, false, err
+}
+
+func (r vaccineRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Vaccine, error) {
+	rows, err := r.t.tx.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	return r.loadMany(ctx, ids)
+}
+
+// Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
+func (r vaccineRepo) Save(ctx context.Context, x *domain.Vaccine) error {
+	row := vaccineToRows(x)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE dict_vaccine SET is_active = ($2 = 'Active'), title = $3, sort_order = $4, description = $5, valid_from = $6, valid_to = $7, version = version + 1, updated_at = now() WHERE code = $1 AND version = $8", x.ID, row.IsActive, row.Title, row.SortOrder, row.Description, row.ValidFrom, row.ValidTo, x.Version)
+	if err != nil {
+		return pgErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return specrt.ErrConflict
+	}
+	x.Version++
+	return insertVaccineLists(ctx, r.t.tx)
+}
+
+func (r vaccineRepo) Create(ctx context.Context, x *domain.Vaccine) error {
+	row := vaccineToRows(x)
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO dict_vaccine (code, is_active, title, sort_order, description, valid_from, valid_to, version) VALUES ($1, ($2 = 'Active'), $3, $4, $5, $6, $7, $8)", row.Code, row.IsActive, row.Title, row.SortOrder, row.Description, row.ValidFrom, row.ValidTo, row.Version); err != nil {
+		return pgErr(err)
+	}
+	return insertVaccineLists(ctx, r.t.tx)
+}
+
+func insertVaccineLists(ctx context.Context, tx pgx.Tx) error {
+	return nil
+}
+
 type dictSpeciesRepo struct{ t *txStore }
 
 // Peek — без блокировки: чтение (API, представления, связанные агрегаты для правил).
@@ -371,6 +593,37 @@ type PriceItemRow struct {
 	Version     int64
 }
 
+// DiagnosisRow — строка таблицы dict_diagnosis.
+type DiagnosisRow struct {
+	Code        string
+	IsActive    string
+	Title       string
+	SortOrder   int32
+	Description *string
+	ValidFrom   *time.Time
+	ValidTo     *time.Time
+	Version     int64
+}
+
+// VaccineRow — строка таблицы dict_vaccine.
+type VaccineRow struct {
+	Code        string
+	IsActive    string
+	Title       string
+	SortOrder   int32
+	Description *string
+	ValidFrom   *time.Time
+	ValidTo     *time.Time
+	Version     int64
+}
+
+// VisitVaccineCodesRow — строка таблицы visit_vaccine_codes.
+type VisitVaccineCodesRow struct {
+	VisitID string
+	Pos     int32
+	Value   string
+}
+
 // DictSpeciesRow — строка таблицы dict_species.
 type DictSpeciesRow struct {
 	Code                    string
@@ -418,6 +671,42 @@ func priceItemFromRows(r PriceItemRow) *domain.PriceItem {
 	x.ValidFrom = dateStrPtr(r.ValidFrom)
 	x.ValidTo = dateStrPtr(r.ValidTo)
 	x.Price = r.Price
+	x.Version = r.Version
+	return x
+}
+
+func diagnosisToRows(x *domain.Diagnosis) (r DiagnosisRow) {
+	r = DiagnosisRow{Code: x.ID, IsActive: string(x.Status), Title: x.Title, SortOrder: int32(x.SortOrder), Description: x.Description, ValidFrom: datePtr(x.ValidFrom), ValidTo: datePtr(x.ValidTo), Version: x.Version}
+	return
+}
+
+func diagnosisFromRows(r DiagnosisRow) *domain.Diagnosis {
+	x := &domain.Diagnosis{}
+	x.ID = r.Code
+	x.Status = domain.DiagnosisStatus(r.IsActive)
+	x.Title = r.Title
+	x.SortOrder = int64(r.SortOrder)
+	x.Description = r.Description
+	x.ValidFrom = dateStrPtr(r.ValidFrom)
+	x.ValidTo = dateStrPtr(r.ValidTo)
+	x.Version = r.Version
+	return x
+}
+
+func vaccineToRows(x *domain.Vaccine) (r VaccineRow) {
+	r = VaccineRow{Code: x.ID, IsActive: string(x.Status), Title: x.Title, SortOrder: int32(x.SortOrder), Description: x.Description, ValidFrom: datePtr(x.ValidFrom), ValidTo: datePtr(x.ValidTo), Version: x.Version}
+	return
+}
+
+func vaccineFromRows(r VaccineRow) *domain.Vaccine {
+	x := &domain.Vaccine{}
+	x.ID = r.Code
+	x.Status = domain.VaccineStatus(r.IsActive)
+	x.Title = r.Title
+	x.SortOrder = int64(r.SortOrder)
+	x.Description = r.Description
+	x.ValidFrom = dateStrPtr(r.ValidFrom)
+	x.ValidTo = dateStrPtr(r.ValidTo)
 	x.Version = r.Version
 	return x
 }

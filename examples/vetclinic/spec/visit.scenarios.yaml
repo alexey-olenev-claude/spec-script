@@ -1,0 +1,708 @@
+title: "Приём и прививки"
+intro: >
+  Питомец пришёл — врач филиала начинает приём: записывает осмотр и диагноз, назначает лечение, отмечает оказанные
+  услуги и делает прививки. Приём завершается после осмотра — запись на приём тоже завершается. У прививки есть срок
+  следующей; владельцу напоминают за неделю и в день срока, на следующий день прививка просрочена.
+
+sections:
+  start:
+    title: Начало приёма
+    text: >
+      Приём начинает врач филиала, когда питомец пришёл; на одну запись — один приём. Вести приём может любой врач
+      филиала, не только тот, к кому записали.
+  exam:
+    title: Осмотр, назначения, услуги
+    text: >
+      Осмотр, диагноз и назначения записывает врач. Оказанные услуги прейскуранта отмечают врач или медсестра —
+      по ним выставляется счёт; одну услугу — один раз. Диагноз и услуга — только из действующих.
+  vaccinate:
+    title: Прививки
+    text: >
+      Прививку делает врач или медсестра на приёме. Срок следующей — дата прививки плюс интервал по виду животного
+      (календарные дни; интервал ведёт администратор сети). Новая прививка той же вакциной заменяет прежнюю.
+  complete:
+    title: Завершение приёма
+    text: Приём завершает врач после осмотра; запись на приём завершается, завершённый приём не меняется.
+  reminders:
+    title: Сроки прививок
+    text: >
+      За 7 дней до срока и в день срока владельцу приходит напоминание — по одному разу. На следующий день после
+      срока прививка просрочена. Когда прививку заменила новая, напоминание о прежней снимается.
+  access:
+    title: Кто что видит
+    text: Владелец видит приёмы и прививки своих питомцев; персонал — всех.
+
+scenarios:
+  # ---------- начало приёма ----------
+  - id: visit/start
+    section: start
+    title: Врач начинает приём пришедшего питомца
+    given:
+      Appointment: { id: appointment_1, status: CheckedIn }
+      Clinic: { status: Open, vetIds: ["1001", "1002"] }
+      Pet: { id: pet_1, status: Alive }
+      Owner: { id: owner_1, status: Active }
+    when:
+      StartVisit: {}
+      by: Vet
+      as: "1002"
+      at: 2026-11-10T10:05:00+03:00
+    then:
+      Appointment: { status: CheckedIn, visitId: visit_1 }
+      created:
+        Visit: { id: visit_1, status: InProgress, appointmentId: appointment_1, petId: pet_1, ownerId: owner_1, vetId: "1002",
+          startedAt: 2026-11-10T07:05:00Z }
+      events: [VisitStarted]
+
+  - id: visit/start-not-checked-in
+    section: start
+    title: Пока питомец не пришёл, приём не начать
+    given:
+      Appointment: { status: Confirmed }
+    when:
+      StartVisit: {}
+      by: Vet
+      as: "1001"
+    then: { error: NotCheckedIn }
+
+  - id: visit/start-requested
+    section: start
+    title: По заявке приём не начать
+    given:
+      Appointment: { status: Requested }
+    when:
+      StartVisit: {}
+      by: Vet
+      as: "1001"
+    then: { error: NotCheckedIn }
+
+  - id: visit/start-twice
+    section: start
+    title: На одну запись — один приём
+    given:
+      Appointment: { status: CheckedIn, visitId: visit_1 }
+      Clinic: { status: Open }
+      Visit: { id: visit_1, status: InProgress }
+    when:
+      StartVisit: {}
+      by: Vet
+      as: "1001"
+    then: { error: VisitAlreadyStarted }
+
+  - id: visit/start-other-clinic
+    section: start
+    title: Врач другого филиала приём не начнёт
+    given:
+      Appointment: { status: CheckedIn }
+      Clinic: { status: Open, vetIds: ["1001"] }
+    when:
+      StartVisit: {}
+      by: Vet
+      as: "1002"
+    then: { error: NotClinicVet }
+
+  - id: visit/start-closed
+    section: start
+    title: По завершённой записи приём не начать
+    given:
+      Appointment: { status: Completed }
+    when:
+      StartVisit: {}
+      by: Vet
+      as: "1001"
+    then: { error: AppointmentClosed }
+
+  # ---------- осмотр, назначения, услуги ----------
+  - id: visit/exam
+    section: exam
+    title: Врач записывает осмотр и диагноз
+    given:
+      Clinic: { status: Open }
+      Visit: { status: InProgress }
+      Diagnosis: { id: otitis, status: Active, title: Отит }
+    when:
+      RecordExam: { examination: "покраснение в ушах, расчёсы", diagnosisCode: otitis }
+      by: Vet
+      as: "1001"
+    then:
+      Visit: { examination: "покраснение в ушах, расчёсы", diagnosisCode: otitis }
+
+  - id: visit/exam-inactive-diagnosis
+    section: exam
+    title: Недействующий диагноз не поставить
+    given:
+      Clinic: { status: Open }
+      Visit: { status: InProgress }
+      Diagnosis: { id: otitis, status: Inactive, title: Отит }
+    when:
+      RecordExam: { examination: осмотрен, diagnosisCode: otitis }
+      by: Vet
+      as: "1001"
+    then: { error: DiagnosisInactive }
+
+  - id: visit/exam-nurse
+    section: exam
+    title: Осмотр записывает только врач филиала
+    given:
+      Visit: { status: InProgress }
+      Clinic: { status: Open, vetIds: ["1001"], nurseIds: ["2001"] }
+    when:
+      RecordExam: { examination: осмотрен }
+      by: Vet
+      as: "2001"
+    then: { error: NotClinicVet }
+
+  - id: visit/prescribe
+    section: exam
+    title: Врач назначает лечение
+    given:
+      Clinic: { status: Open }
+      Visit: { status: InProgress, prescriptions: [{ drug: Отипакс, dosage: "по 2 капли 2 раза в день", days: 7 }] }
+    when:
+      Prescribe: { drug: Суролан, dosage: "по 3 капли утром", days: 10 }
+      by: Vet
+      as: "1001"
+    then:
+      Visit:
+        prescriptions:
+          - { drug: Отипакс, dosage: "по 2 капли 2 раза в день", days: 7 }
+          - { drug: Суролан, dosage: "по 3 капли утром", days: 10 }
+
+  - id: visit/prescribe-days
+    section: exam
+    title: Срок лечения — хотя бы день
+    given:
+      Clinic: { status: Open }
+      Visit: { status: InProgress }
+    when:
+      Prescribe: { drug: Суролан, dosage: "по 3 капли утром", days: 0 }
+      by: Vet
+      as: "1001"
+    then: { error: DaysInvalid }
+
+  - id: visit/add-service
+    section: exam
+    title: Медсестра отмечает оказанную услугу
+    given:
+      Visit: { status: InProgress, serviceCodes: [exam] }
+      Clinic: { status: Open, vetIds: ["1001"], nurseIds: ["2001"] }
+      PriceItem: { id: ear_cleaning, status: Active, title: Чистка ушей, price: 80000 }
+    when:
+      AddService: { serviceCode: ear_cleaning }
+      by: Nurse
+      as: "2001"
+    then:
+      Visit: { serviceCodes: [exam, ear_cleaning] }
+
+  - id: visit/add-service-twice
+    section: exam
+    title: Одну услугу — один раз
+    given:
+      Clinic: { status: Open }
+      Visit: { status: InProgress, serviceCodes: [exam] }
+      PriceItem: { id: exam, status: Active, title: Осмотр, price: 150000 }
+    when:
+      AddService: { serviceCode: exam }
+      by: Vet
+      as: "1001"
+    then: { error: ServiceAlreadyAdded }
+
+  - id: visit/add-service-inactive
+    section: exam
+    title: Недействующую услугу не отметить
+    given:
+      Clinic: { status: Open }
+      Visit: { status: InProgress }
+      PriceItem: { id: exam, status: Inactive, title: Осмотр, price: 150000 }
+    when:
+      AddService: { serviceCode: exam }
+      by: Vet
+      as: "1001"
+    then: { error: ServiceInactive }
+
+  - id: visit/add-service-other-clinic
+    section: exam
+    title: Медсестра другого филиала услугу не отметит
+    given:
+      Visit: { status: InProgress }
+      Clinic: { status: Open, vetIds: ["1001"], nurseIds: ["2002"] }
+      PriceItem: { id: exam, status: Active, title: Осмотр, price: 150000 }
+    when:
+      AddService: { serviceCode: exam }
+      by: Nurse
+      as: "2001"
+    then: { error: NotClinicStaff }
+
+  - id: visit/remove-service
+    section: exam
+    title: Ошибочно отмеченную услугу убирают
+    given:
+      Clinic: { status: Open }
+      Visit: { status: InProgress, serviceCodes: [exam, ear_cleaning] }
+    when:
+      RemoveService: { serviceCode: ear_cleaning }
+      by: Vet
+      as: "1001"
+    then:
+      Visit: { serviceCodes: [exam] }
+
+  - id: visit/remove-service-absent
+    section: exam
+    title: Неотмеченную услугу не убрать
+    given:
+      Clinic: { status: Open }
+      Visit: { status: InProgress, serviceCodes: [exam] }
+    when:
+      RemoveService: { serviceCode: ear_cleaning }
+      by: Vet
+      as: "1001"
+    then: { error: ServiceNotAdded }
+
+  # ---------- прививки ----------
+  - id: visit/vaccinate
+    section: vaccinate
+    title: Прививка — срок следующей через год, прежняя заменена
+    given:
+      Clinic: { status: Open }
+      Visit: { id: visit_1, status: InProgress }
+      Owner: { id: owner_1, status: Active }
+      Pet: { id: pet_1, status: Alive, species: Dog }
+      Vaccine: { id: rabies, status: Active, title: Бешенство }
+      Vaccination: { id: vaccination_1, status: Overdue, vaccineCode: rabies, givenOn: 2025-11-01, dueOn: 2026-11-01 }
+    when:
+      Vaccinate: { vaccineCode: rabies }
+      by: Vet
+      as: "1001"
+      at: 2026-11-10T10:20:00+03:00
+    then:
+      Visit: { vaccineCodes: [rabies] }
+      Vaccination: { id: vaccination_1, status: Renewed }
+      created:
+        Vaccination: { id: vaccination_2, status: Active, petId: pet_1, ownerId: owner_1, visitId: visit_1, vaccineCode: rabies,
+          givenOn: 2026-11-10, dueOn: 2027-11-10 }
+      events: [VaccinationReplaced, VaccinationGiven]
+      withdrawn: ["vacc:vaccination_1"]
+
+  - id: visit/vaccinate-interval
+    section: vaccinate
+    title: Интервал прививок — по виду животного, как его задал администратор
+    given:
+      Visit: { status: InProgress }
+      Owner: { id: owner_1, status: Active }
+      Pet: { id: pet_1, status: Alive, species: Cat }
+      Clinic: { status: Open, vetIds: ["1001"], nurseIds: ["2001"] }
+      DictSpecies: { id: Cat, status: Active, title: кошка, vaccinationIntervalDays: 300 }
+      Vaccine: { id: rabies, status: Active, title: Бешенство }
+    when:
+      Vaccinate: { vaccineCode: rabies }
+      by: Nurse
+      as: "2001"
+      at: 2026-11-10T10:20:00+03:00
+    then:
+      created:
+        Vaccination: { id: vaccination_1, vaccineCode: rabies, givenOn: 2026-11-10, dueOn: 2027-09-06 }
+      events: [VaccinationGiven]
+
+  - id: visit/vaccinate-twice
+    section: vaccinate
+    title: Одной вакциной на приёме — один раз
+    given:
+      Pet: { id: pet_1, status: Alive }
+      Clinic: { status: Open }
+      Visit: { status: InProgress, vaccineCodes: [rabies] }
+      Vaccine: { id: rabies, status: Active, title: Бешенство }
+    when:
+      Vaccinate: { vaccineCode: rabies }
+      by: Vet
+      as: "1001"
+    then: { error: AlreadyVaccinated }
+
+  - id: visit/vaccinate-inactive
+    section: vaccinate
+    title: Недействующей вакциной не привить
+    given:
+      Pet: { id: pet_1, status: Alive }
+      Clinic: { status: Open }
+      Visit: { status: InProgress }
+      Vaccine: { id: rabies, status: Inactive, title: Бешенство }
+    when:
+      Vaccinate: { vaccineCode: rabies }
+      by: Vet
+      as: "1001"
+    then: { error: VaccineInactive }
+
+  # ---------- завершение ----------
+  - id: visit/complete
+    section: complete
+    title: Врач завершает приём — запись завершена
+    given:
+      Clinic: { status: Open }
+      Visit: { id: visit_1, status: InProgress, examination: "здоров", serviceCodes: [exam] }
+      Appointment: { id: appointment_1, status: CheckedIn, visitId: visit_1 }
+    when:
+      Complete: {}
+      by: Vet
+      as: "1001"
+      at: 2026-11-10T10:40:00+03:00
+    then:
+      Visit: { status: Completed, completedAt: 2026-11-10T07:40:00Z }
+      Appointment: { status: Completed }
+      events: [VisitCompleted]
+
+  - id: visit/complete-no-exam
+    section: complete
+    title: Без осмотра приём не завершить
+    given:
+      Appointment: { status: CheckedIn, visitId: visit_1 }
+      Clinic: { status: Open }
+      Visit: { status: InProgress }
+    when:
+      Complete: {}
+      by: Vet
+      as: "1001"
+    then: { error: ExamMissing }
+
+  - id: visit/closed
+    section: complete
+    title: Завершённый приём не меняется
+    given:
+      Visit: { status: Completed }
+      PriceItem: { id: exam, status: Active, title: Осмотр, price: 150000 }
+    when:
+      AddService: { serviceCode: exam }
+      by: Vet
+      as: "1001"
+    then: { error: VisitClosed }
+
+  - id: visit/vaccinate-active
+    section: vaccinate
+    title: Прививку сделали до срока — действующая прежняя тоже заменяется
+    given:
+      Clinic: { status: Open }
+      Visit: { id: visit_1, status: InProgress }
+      Owner: { id: owner_1, status: Active }
+      Pet: { id: pet_1, status: Alive, species: Dog }
+      Vaccine:
+        - { id: rabies, status: Active, title: Бешенство }
+        - { id: dhpp, status: Active, title: "Чума, гепатит, парвовирус" }
+      Vaccination:
+        - { id: vaccination_1, status: Active, vaccineCode: rabies, givenOn: 2026-01-10, dueOn: 2027-01-10 }
+        - { id: vaccination_2, status: Active, vaccineCode: dhpp, givenOn: 2026-01-10, dueOn: 2027-01-10 }
+    when:
+      Vaccinate: { vaccineCode: rabies }
+      by: Vet
+      as: "1001"
+      at: 2026-11-10T10:20:00+03:00
+    then:
+      Vaccination:
+        - { id: vaccination_1, status: Renewed }
+        - { id: vaccination_2, status: Active }
+      created:
+        Vaccination: { id: vaccination_3, status: Active, vaccineCode: rabies, dueOn: 2027-11-10 }
+      events: [VaccinationReplaced, VaccinationGiven]
+
+  - id: visit/complete-not-checked-in
+    section: complete
+    title: Запись без отметки о приходе приёмом не завершить
+    why: Приём начинают только по пришедшему питомцу; если запись в другом статусе, данные расходятся — завершение отклоняется.
+    given:
+      Clinic: { status: Open }
+      Visit: { id: visit_1, status: InProgress, examination: здоров }
+      Appointment: { status: Confirmed, visitId: visit_1 }
+    when:
+      Complete: {}
+      by: Vet
+      as: "1001"
+    then: { error: NotCheckedIn }
+
+  - id: visit/complete-requested
+    section: complete
+    title: По заявке приём не завершить
+    given:
+      Clinic: { status: Open }
+      Visit: { id: visit_1, status: InProgress, examination: здоров }
+      Appointment: { status: Requested, visitId: visit_1 }
+    when:
+      Complete: {}
+      by: Vet
+      as: "1001"
+    then: { error: NotCheckedIn }
+
+  # ---------- сроки прививок ----------
+  - id: vacc/remind-soon
+    section: reminders
+    title: За неделю до срока — напоминание
+    given:
+      Vaccination: { id: vaccination_1, status: Active }
+      Pet: { id: pet_1, status: Alive }
+      Vaccine: { id: rabies, status: Active, title: Бешенство }
+    when:
+      RemindSoon: {}
+      by: System
+      at: 2027-11-03T09:00:00+03:00
+    then:
+      Vaccination: { remindedSoonAt: 2027-11-03T06:00:00Z }
+      events: [VaccinationDueSoon]
+      notified: [{ to: owner_1, text: "Через неделю срок прививки «Бешенство» у питомца Рекс", key: "vacc:vaccination_1" }]
+
+  - id: vacc/remind-soon-early
+    section: reminders
+    title: Раньше чем за неделю не напоминают
+    given:
+      Vaccination: { status: Active }
+    when:
+      RemindSoon: {}
+      by: System
+      at: 2027-11-02T09:00:00+03:00
+    then: { error: NotDueSoon }
+
+  - id: vacc/remind-soon-twice
+    section: reminders
+    title: За неделю напоминают один раз
+    given:
+      Vaccination: { status: Active, remindedSoonAt: 2027-11-03T06:00:00Z }
+    when:
+      RemindSoon: {}
+      by: System
+      at: 2027-11-04T09:00:00+03:00
+    then: { error: AlreadyRemindedSoon }
+
+  - id: vacc/remind-due
+    section: reminders
+    title: В день срока — напоминание записаться
+    given:
+      Vaccination: { id: vaccination_1, status: Active, remindedSoonAt: 2027-11-03T06:00:00Z }
+      Pet: { id: pet_1, status: Alive }
+      Vaccine: { id: rabies, status: Active, title: Бешенство }
+    when:
+      RemindDue: {}
+      by: System
+      at: 2027-11-10T09:00:00+03:00
+    then:
+      Vaccination: { remindedDueAt: 2027-11-10T06:00:00Z }
+      events: [VaccinationDue]
+      notified: [{ to: owner_1, text: "Сегодня срок прививки «Бешенство» у питомца Рекс — запишитесь на приём", key: "vacc:vaccination_1" }]
+
+  - id: vacc/remind-due-early
+    section: reminders
+    title: До срока «в срок» не напоминают
+    given:
+      Vaccination: { status: Active }
+    when:
+      RemindDue: {}
+      by: System
+      at: 2027-11-09T23:00:00+03:00
+    then: { error: NotDueYet }
+
+  - id: vacc/remind-due-twice
+    section: reminders
+    title: В срок напоминают один раз
+    given:
+      Vaccination: { status: Active, remindedDueAt: 2027-11-10T06:00:00Z }
+    when:
+      RemindDue: {}
+      by: System
+      at: 2027-11-10T12:00:00+03:00
+    then: { error: AlreadyRemindedDue }
+
+  - id: vacc/overdue
+    section: reminders
+    title: На следующий день после срока — просрочена
+    given:
+      Vaccination: { status: Active }
+    when:
+      MarkOverdue: {}
+      by: System
+      at: 2027-11-11T00:10:00+03:00
+    then:
+      Vaccination: { status: Overdue }
+      events: [VaccinationOverdue]
+
+  - id: vacc/overdue-due-day
+    section: reminders
+    title: В день срока ещё не просрочена
+    given:
+      Vaccination: { status: Active }
+    when:
+      MarkOverdue: {}
+      by: System
+      at: 2027-11-10T23:50:00+03:00
+    then: { error: NotOverdueYet }
+
+  - id: vacc/overdue-no-remind
+    section: reminders
+    title: Просроченной не напоминают за неделю
+    given:
+      Vaccination: { status: Overdue }
+    when:
+      RemindSoon: {}
+      by: System
+      at: 2027-11-12T09:00:00+03:00
+    then: { error: AlreadyOverdue }
+
+  - id: vacc/overdue-no-remind-due
+    section: reminders
+    title: Просроченной не напоминают в срок
+    given:
+      Vaccination: { status: Overdue }
+    when:
+      RemindDue: {}
+      by: System
+      at: 2027-11-12T09:00:00+03:00
+    then: { error: AlreadyOverdue }
+
+  - id: vacc/overdue-twice
+    section: reminders
+    title: Просрочку отмечают один раз
+    given:
+      Vaccination: { status: Overdue }
+    when:
+      MarkOverdue: {}
+      by: System
+      at: 2027-11-12T09:00:00+03:00
+    then: { error: AlreadyOverdue }
+
+  - id: vacc/renewed
+    section: reminders
+    title: О заменённой прививке не напоминают
+    given:
+      Vaccination: { status: Renewed }
+    when:
+      RemindDue: {}
+      by: System
+      at: 2027-11-10T09:00:00+03:00
+    then: { error: VaccinationRenewed }
+
+  - id: vacc/due-soon-list
+    section: reminders
+    title: Кому напомнить за неделю
+    given:
+      Vaccination:
+        - { id: vaccination_1, status: Active, dueOn: 2027-11-10 }
+        - { id: vaccination_2, status: Active, dueOn: 2027-11-20 }
+        - { id: vaccination_3, status: Active, dueOn: 2027-11-08, remindedSoonAt: 2027-11-01T06:00:00Z }
+        - { id: vaccination_4, status: Renewed, dueOn: 2027-11-09 }
+    query:
+      DueSoonVaccinations: {}
+      by: System
+      at: 2027-11-03T09:00:00+03:00
+    then: { ids: [vaccination_1] }
+
+  - id: vacc/due-list
+    section: reminders
+    title: Кому напомнить в срок
+    given:
+      Vaccination:
+        - { id: vaccination_1, status: Active, dueOn: 2027-11-10 }
+        - { id: vaccination_2, status: Active, dueOn: 2027-11-11 }
+        - { id: vaccination_3, status: Active, dueOn: 2027-11-09, remindedDueAt: 2027-11-09T06:00:00Z }
+    query:
+      DueVaccinations: {}
+      by: System
+      at: 2027-11-10T09:00:00+03:00
+    then: { ids: [vaccination_1] }
+
+  - id: vacc/overdue-list
+    section: reminders
+    title: Просроченные прививки
+    given:
+      Vaccination:
+        - { id: vaccination_1, status: Active, dueOn: 2027-11-09 }
+        - { id: vaccination_2, status: Active, dueOn: 2027-11-10 }
+        - { id: vaccination_3, status: Overdue, dueOn: 2027-11-01 }
+    query:
+      OverdueVaccinations: {}
+      by: System
+      at: 2027-11-10T09:00:00+03:00
+    then: { ids: [vaccination_1] }
+
+  # ---------- кто что видит ----------
+  - id: visit/pet-history
+    section: access
+    title: Владелец видит приёмы своего питомца
+    given:
+      Pet:
+        - { id: pet_1, status: Alive, ownerId: owner_1 }
+        - { id: pet_2, status: Alive, ownerId: owner_2 }
+      Visit:
+        - { id: visit_1, status: Completed, petId: pet_1, startedAt: 2026-10-01T07:00:00Z }
+        - { id: visit_2, status: Completed, petId: pet_1, startedAt: 2026-11-10T07:00:00Z }
+        - { id: visit_3, status: Completed, petId: pet_2, ownerId: owner_2, startedAt: 2026-11-11T07:00:00Z }
+    query:
+      VisitsOfPet: { petId: pet_1 }
+      by: Owner
+      as: owner_1
+    then: { ids: [visit_2, visit_1] }
+
+  - id: visit/pet-history-other
+    section: access
+    title: Чужого питомца владелец не видит
+    given:
+      Pet: { id: pet_1, status: Alive, ownerId: owner_1 }
+    query:
+      VisitsOfPet: { petId: pet_1 }
+      by: Owner
+      as: owner_2
+    then: { error: NotYourPet }
+
+  - id: vacc/pet-list
+    section: access
+    title: Прививки питомца — ближайший срок первым, заменённые не видны
+    given:
+      Pet: { id: pet_1, status: Alive, ownerId: owner_1 }
+      Vaccination:
+        - { id: vaccination_1, status: Active, petId: pet_1, vaccineCode: rabies, dueOn: 2027-11-10 }
+        - { id: vaccination_2, status: Active, petId: pet_1, vaccineCode: dhpp, dueOn: 2027-05-10 }
+        - { id: vaccination_3, petId: pet_1, status: Renewed, vaccineCode: dhpp, givenOn: 2025-05-10, dueOn: 2026-05-10 }
+    query:
+      VaccinationsOfPet: { petId: pet_1 }
+      by: Owner
+      as: owner_1
+    then: { ids: [vaccination_2, vaccination_1] }
+
+  - id: vacc/pet-list-other
+    section: access
+    title: Прививки чужого питомца владелец не видит
+    given:
+      Pet: { id: pet_1, status: Alive, ownerId: owner_1 }
+    query:
+      VaccinationsOfPet: { petId: pet_1 }
+      by: Owner
+      as: owner_2
+    then: { error: NotYourPet }
+
+  - id: visit/read-owner
+    section: access
+    title: Владелец открывает приём своего питомца
+    given:
+      Visit: { id: visit_1, status: Completed, ownerId: owner_1 }
+      Clinic: { status: Open }
+    read: { Visit: visit_1, by: Owner, as: owner_1 }
+    then:
+      Visit: { id: visit_1, status: Completed, examination: состояние удовлетворительное }
+
+  - id: visit/read-other-clinic
+    section: access
+    title: Персонал другого филиала приём не видит
+    given:
+      Visit: { id: visit_1, status: Completed }
+      Clinic: { status: Open, vetIds: ["1001"] }
+    read: { Visit: visit_1, by: Vet, as: "1099" }
+    then: { error: NotFound }
+
+  - id: vacc/read-owner
+    section: access
+    title: Владелец открывает прививку своего питомца
+    given:
+      Vaccination: { id: vaccination_1, status: Active, ownerId: owner_1 }
+    read: { Vaccination: vaccination_1, by: Owner, as: owner_1 }
+    then:
+      Vaccination: { id: vaccination_1, dueOn: 2027-11-10 }
+
+  - id: vacc/read-other-owner
+    section: access
+    title: Чужая прививка для владельца не существует
+    given:
+      Vaccination: { id: vaccination_1, status: Active, ownerId: owner_1 }
+    read: { Vaccination: vaccination_1, by: Owner, as: owner_2 }
+    then: { error: NotFound }

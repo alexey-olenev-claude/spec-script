@@ -43,6 +43,7 @@ type AppointmentView struct {
 	CheckedInAt  *string `json:"checkedInAt"`
 	RemindedAt   *string `json:"remindedAt"`
 	CancelReason *string `json:"cancelReason"`
+	VisitID      *string `json:"visitId"`
 
 	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedAppointment); заполняет обработчик
 }
@@ -61,6 +62,7 @@ func appointmentView(x *domain.Appointment) AppointmentView {
 		CheckedInAt:  x.CheckedInAt,
 		RemindedAt:   x.RemindedAt,
 		CancelReason: x.CancelReason,
+		VisitID:      x.VisitID,
 	}
 }
 
@@ -321,6 +323,14 @@ func (r RescheduleRequest) input() (in domain.RescheduleInput, err error) {
 		return in, err
 	}
 	in.VetID = vetID
+	return in, nil
+}
+
+// StartVisitRequest — тело POST /appointments/{id}/start-visit.
+type StartVisitRequest struct {
+}
+
+func (r StartVisitRequest) input() (in domain.StartVisitInput, err error) {
 	return in, nil
 }
 
@@ -713,6 +723,55 @@ func cmdReschedule(svc *domain.Service, c config) http.HandlerFunc {
 		_, err = svc.Reschedule(r.Context(), actor, id, in, opts...)
 		if err != nil {
 			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetAppointment(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeAppointment(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// cmdStartVisit: POST /appointments/{id}/start-visit -> StartVisit.
+func cmdStartVisit(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleVet)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req StartVisitRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		out, err := svc.StartVisit(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		// создан агрегат — 201, Location и его представление; иначе — AppointmentView после команды
+		if cid, ok := out.CreatedOf("Visit"); ok {
+			n, err := svc.GetVisit(r.Context(), cid)
+			if err != nil {
+				specrt.WriteError(w, err)
+				return
+			}
+			w.Header().Set("Location", "/visits/"+cid)
+			writeVisit(w, r, svc, actor, http.StatusCreated, n)
 			return
 		}
 		x, err := svc.GetAppointment(r.Context(), id)

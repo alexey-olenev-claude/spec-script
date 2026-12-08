@@ -51,7 +51,7 @@ func ForTest(t testing.TB, url string) *Fixtures {
 		}
 		pools[url] = db
 	}
-	if _, err := db.Exec(ctx, "BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM dict_breed; DELETE FROM dict_service; DELETE FROM staff; DELETE FROM owner; DELETE FROM pet; DELETE FROM appointment; DELETE FROM clinic; DELETE FROM clinic_staff; DELETE FROM clinic_staff_role; DELETE FROM dict_species; DELETE FROM outbox; DELETE FROM notification; DELETE FROM journal; SELECT setval(s.oid, 1, false) FROM pg_class s JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i') JOIN pg_class t ON t.oid = d.refobjid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE s.relkind = 'S' AND n.nspname = current_schema() AND t.relname IN ('dict_breed', 'dict_service', 'staff', 'owner', 'pet', 'appointment', 'clinic', 'clinic_staff', 'clinic_staff_role', 'dict_species', 'outbox', 'notification', 'journal'); INSERT INTO dict_species (code, title, sort_order, is_active, vaccination_interval_days) VALUES\n  ('Dog', 'собака', 1, TRUE, 365),\n  ('Cat', 'кошка', 2, TRUE, 365),\n  ('Bird', 'птица', 3, TRUE, 180),\n  ('Rodent', 'грызун', 4, TRUE, 180)\nON CONFLICT (code) DO NOTHING; COMMIT"); err != nil {
+	if _, err := db.Exec(ctx, "BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM dict_breed; DELETE FROM dict_service; DELETE FROM dict_diagnosis; DELETE FROM dict_vaccine; DELETE FROM staff; DELETE FROM owner; DELETE FROM visit; DELETE FROM visit_prescriptions; DELETE FROM visit_service_codes; DELETE FROM visit_vaccine_codes; DELETE FROM vaccination; DELETE FROM pet; DELETE FROM appointment; DELETE FROM clinic; DELETE FROM clinic_staff; DELETE FROM clinic_staff_role; DELETE FROM dict_species; DELETE FROM outbox; DELETE FROM notification; DELETE FROM journal; SELECT setval(s.oid, 1, false) FROM pg_class s JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i') JOIN pg_class t ON t.oid = d.refobjid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE s.relkind = 'S' AND n.nspname = current_schema() AND t.relname IN ('dict_breed', 'dict_service', 'dict_diagnosis', 'dict_vaccine', 'staff', 'owner', 'visit', 'visit_prescriptions', 'visit_service_codes', 'visit_vaccine_codes', 'vaccination', 'pet', 'appointment', 'clinic', 'clinic_staff', 'clinic_staff_role', 'dict_species', 'outbox', 'notification', 'journal'); INSERT INTO dict_species (code, title, sort_order, is_active, vaccination_interval_days) VALUES\n  ('Dog', 'собака', 1, TRUE, 365),\n  ('Cat', 'кошка', 2, TRUE, 365),\n  ('Bird', 'птица', 3, TRUE, 180),\n  ('Rodent', 'грызун', 4, TRUE, 180)\nON CONFLICT (code) DO NOTHING; COMMIT"); err != nil {
 		t.Fatal(err)
 	}
 	return &Fixtures{Store: New(db), t: t, stubs: map[string]bool{}}
@@ -186,6 +186,120 @@ func (f *Fixtures) PriceItem(id string) *domain.PriceItem {
 	return x
 }
 
+func (f *Fixtures) PutDiagnosis(x *domain.Diagnosis) {
+	f.t.Helper()
+	if f.stubs["Diagnosis|"+x.ID] { // была заготовкой: строка остаётся, значения — настоящие
+		delete(f.stubs, "Diagnosis|"+x.ID)
+		f.put(func(ctx context.Context, st domain.Store) error {
+			tx, v := st.(*txStore).tx, x.Version
+			if err := tx.QueryRow(ctx, "SELECT version FROM dict_diagnosis WHERE code = $1", x.ID).Scan(&x.Version); err != nil {
+				return err
+			}
+			if err := st.Diagnosiss().Save(ctx, x); err != nil {
+				return err
+			}
+			x.Version = v
+			_, err := tx.Exec(ctx, "UPDATE dict_diagnosis SET version = $2 WHERE code = $1", x.ID, v)
+			return err
+		})
+		return
+	}
+	f.put(func(ctx context.Context, st domain.Store) error { return st.Diagnosiss().Create(ctx, x) })
+}
+
+// stubDiagnosis: заготовка записи Diagnosis с этим id — по образцу начального статуса.
+func (f *Fixtures) stubDiagnosis(id string) {
+	if id == "" || f.stubs["Diagnosis|"+id] || f.Diagnosis(id) != nil {
+		return
+	}
+	x := domain.SampleDiagnosis(domain.DiagnosisStatusActive)
+	x.ID = id
+	f.stubs["Diagnosis|"+id] = true // до вставки: ссылки образцов друг на друга не зациклят
+	f.put(func(ctx context.Context, st domain.Store) error { return st.Diagnosiss().Create(ctx, x) })
+}
+
+// EnsureDiagnosis: заготовки Diagnosis для id, которые сценарий упоминает (участник, параметры команды, образцы) — команда может записать ссылку.
+func (f *Fixtures) EnsureDiagnosis(ids ...string) {
+	f.t.Helper()
+	for _, id := range ids {
+		f.stubDiagnosis(id)
+	}
+}
+
+// Diagnosis читает агрегат; nil, если его нет.
+func (f *Fixtures) Diagnosis(id string) *domain.Diagnosis {
+	f.t.Helper()
+	var x *domain.Diagnosis
+	err := f.Do(context.Background(), func(st domain.Store) (err error) {
+		x, err = st.Diagnosiss().Get(context.Background(), id)
+		return err
+	})
+	if errors.Is(err, specrt.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return x
+}
+
+func (f *Fixtures) PutVaccine(x *domain.Vaccine) {
+	f.t.Helper()
+	if f.stubs["Vaccine|"+x.ID] { // была заготовкой: строка остаётся, значения — настоящие
+		delete(f.stubs, "Vaccine|"+x.ID)
+		f.put(func(ctx context.Context, st domain.Store) error {
+			tx, v := st.(*txStore).tx, x.Version
+			if err := tx.QueryRow(ctx, "SELECT version FROM dict_vaccine WHERE code = $1", x.ID).Scan(&x.Version); err != nil {
+				return err
+			}
+			if err := st.Vaccines().Save(ctx, x); err != nil {
+				return err
+			}
+			x.Version = v
+			_, err := tx.Exec(ctx, "UPDATE dict_vaccine SET version = $2 WHERE code = $1", x.ID, v)
+			return err
+		})
+		return
+	}
+	f.put(func(ctx context.Context, st domain.Store) error { return st.Vaccines().Create(ctx, x) })
+}
+
+// stubVaccine: заготовка записи Vaccine с этим id — по образцу начального статуса.
+func (f *Fixtures) stubVaccine(id string) {
+	if id == "" || f.stubs["Vaccine|"+id] || f.Vaccine(id) != nil {
+		return
+	}
+	x := domain.SampleVaccine(domain.VaccineStatusActive)
+	x.ID = id
+	f.stubs["Vaccine|"+id] = true // до вставки: ссылки образцов друг на друга не зациклят
+	f.put(func(ctx context.Context, st domain.Store) error { return st.Vaccines().Create(ctx, x) })
+}
+
+// EnsureVaccine: заготовки Vaccine для id, которые сценарий упоминает (участник, параметры команды, образцы) — команда может записать ссылку.
+func (f *Fixtures) EnsureVaccine(ids ...string) {
+	f.t.Helper()
+	for _, id := range ids {
+		f.stubVaccine(id)
+	}
+}
+
+// Vaccine читает агрегат; nil, если его нет.
+func (f *Fixtures) Vaccine(id string) *domain.Vaccine {
+	f.t.Helper()
+	var x *domain.Vaccine
+	err := f.Do(context.Background(), func(st domain.Store) (err error) {
+		x, err = st.Vaccines().Get(context.Background(), id)
+		return err
+	})
+	if errors.Is(err, specrt.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return x
+}
+
 func (f *Fixtures) PutStaff(x *domain.Staff) {
 	f.t.Helper()
 	if f.stubs["Staff|"+x.ID] { // была заготовкой: строка остаётся, значения — настоящие
@@ -254,6 +368,65 @@ func (f *Fixtures) Owner(id string) *domain.Owner {
 	var x *domain.Owner
 	err := f.Do(context.Background(), func(st domain.Store) (err error) {
 		x, err = st.Owners().Get(context.Background(), id)
+		return err
+	})
+	if errors.Is(err, specrt.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return x
+}
+
+func (f *Fixtures) PutVisit(x *domain.Visit) {
+	f.t.Helper()
+	f.refsVisit(x)
+	f.put(func(ctx context.Context, st domain.Store) error { return st.Visits().Create(ctx, x) })
+}
+
+// refsVisit: заготовки для ссылок на агрегаты с @externalId и на значения справочников, которых ещё нет.
+func (f *Fixtures) refsVisit(x *domain.Visit) {
+	f.stubStaff(x.VetID)
+	if x.DiagnosisCode != nil {
+		f.stubDiagnosis(*x.DiagnosisCode)
+	}
+}
+
+// Visit читает агрегат; nil, если его нет.
+func (f *Fixtures) Visit(id string) *domain.Visit {
+	f.t.Helper()
+	var x *domain.Visit
+	err := f.Do(context.Background(), func(st domain.Store) (err error) {
+		x, err = st.Visits().Get(context.Background(), id)
+		return err
+	})
+	if errors.Is(err, specrt.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return x
+}
+
+func (f *Fixtures) PutVaccination(x *domain.Vaccination) {
+	f.t.Helper()
+	f.refsVaccination(x)
+	f.put(func(ctx context.Context, st domain.Store) error { return st.Vaccinations().Create(ctx, x) })
+}
+
+// refsVaccination: заготовки для ссылок на агрегаты с @externalId и на значения справочников, которых ещё нет.
+func (f *Fixtures) refsVaccination(x *domain.Vaccination) {
+	f.stubVaccine(x.VaccineCode)
+}
+
+// Vaccination читает агрегат; nil, если его нет.
+func (f *Fixtures) Vaccination(id string) *domain.Vaccination {
+	f.t.Helper()
+	var x *domain.Vaccination
+	err := f.Do(context.Background(), func(st domain.Store) (err error) {
+		x, err = st.Vaccinations().Get(context.Background(), id)
 		return err
 	})
 	if errors.Is(err, specrt.ErrNotFound) {

@@ -201,6 +201,174 @@
       "noDelete": true
     },
     {
+      "name": "dict_diagnosis",
+      "comment": "Диагноз. Диагноз — значения добавляет администратор сети. Код — латиницей: otitis, dermatitis.",
+      "aggregate": "Diagnosis",
+      "role": "root",
+      "id": {
+        "sql": "text",
+        "column": "code",
+        "issued": "model"
+      },
+      "columns": [
+        {
+          "name": "code",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "код"
+        },
+        {
+          "name": "is_active",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "boolean",
+          "enum": "DiagnosisStatus",
+          "flag": [
+            "Active",
+            "Inactive"
+          ],
+          "comment": "действует"
+        },
+        {
+          "name": "title",
+          "path": [
+            "title"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "название"
+        },
+        {
+          "name": "sort_order",
+          "path": [
+            "sortOrder"
+          ],
+          "nullable": false,
+          "kind": "int",
+          "sqlDefault": "0",
+          "comment": "порядок"
+        },
+        {
+          "name": "description",
+          "path": [
+            "description"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "описание"
+        },
+        {
+          "name": "valid_from",
+          "path": [
+            "validFrom"
+          ],
+          "nullable": true,
+          "kind": "date",
+          "comment": "действует с"
+        },
+        {
+          "name": "valid_to",
+          "path": [
+            "validTo"
+          ],
+          "nullable": true,
+          "kind": "date",
+          "comment": "действует по"
+        }
+      ],
+      "indexes": [],
+      "noDelete": true
+    },
+    {
+      "name": "dict_vaccine",
+      "comment": "Вакцина. Вакцина — значения добавляет администратор сети. Код — латиницей: rabies, dhpp.",
+      "aggregate": "Vaccine",
+      "role": "root",
+      "id": {
+        "sql": "text",
+        "column": "code",
+        "issued": "model"
+      },
+      "columns": [
+        {
+          "name": "code",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "код"
+        },
+        {
+          "name": "is_active",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "boolean",
+          "enum": "VaccineStatus",
+          "flag": [
+            "Active",
+            "Inactive"
+          ],
+          "comment": "действует"
+        },
+        {
+          "name": "title",
+          "path": [
+            "title"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "название"
+        },
+        {
+          "name": "sort_order",
+          "path": [
+            "sortOrder"
+          ],
+          "nullable": false,
+          "kind": "int",
+          "sqlDefault": "0",
+          "comment": "порядок"
+        },
+        {
+          "name": "description",
+          "path": [
+            "description"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "описание"
+        },
+        {
+          "name": "valid_from",
+          "path": [
+            "validFrom"
+          ],
+          "nullable": true,
+          "kind": "date",
+          "comment": "действует с"
+        },
+        {
+          "name": "valid_to",
+          "path": [
+            "validTo"
+          ],
+          "nullable": true,
+          "kind": "date",
+          "comment": "действует по"
+        }
+      ],
+      "indexes": [],
+      "noDelete": true
+    },
+    {
       "name": "staff",
       "comment": "Сотрудник. Сотрудник сети. В системе — табельный номер; он же участник, который выполняет команды персонала (actor.id).",
       "aggregate": "Staff",
@@ -353,6 +521,387 @@
           ],
           "error": "PhoneTaken"
         }
+      ],
+      "noDelete": true
+    },
+    {
+      "name": "visit",
+      "comment": "Приём. Приём пришедшего питомца: осмотр, диагноз, назначения, оказанные услуги и прививки. Начинает его врач филиала из записи; завершает — тоже врач филиала, после осмотра: запись на приём тогда завершается.",
+      "aggregate": "Visit",
+      "role": "root",
+      "id": {
+        "sql": "bigint",
+        "column": "id",
+        "issued": "db"
+      },
+      "columns": [
+        {
+          "name": "id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "idOf": "Visit",
+          "comment": "приём"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "InProgress",
+            "Completed"
+          ],
+          "enum": "VisitStatus",
+          "comment": "статус"
+        },
+        {
+          "name": "appointment_id",
+          "path": [
+            "appointmentId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "appointment",
+          "idOf": "Appointment",
+          "comment": "запись"
+        },
+        {
+          "name": "clinic_id",
+          "path": [
+            "clinicId"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "references": "clinic",
+          "referencesColumn": "code",
+          "comment": "филиал"
+        },
+        {
+          "name": "pet_id",
+          "path": [
+            "petId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "pet",
+          "idOf": "Pet",
+          "comment": "питомец"
+        },
+        {
+          "name": "owner_id",
+          "path": [
+            "ownerId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "owner",
+          "idOf": "Owner",
+          "comment": "владелец"
+        },
+        {
+          "name": "vet_id",
+          "path": [
+            "vetId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "staff",
+          "idOf": "Staff",
+          "comment": "врач"
+        },
+        {
+          "name": "started_at",
+          "path": [
+            "startedAt"
+          ],
+          "nullable": false,
+          "kind": "timestamptz",
+          "comment": "начат"
+        },
+        {
+          "name": "examination",
+          "path": [
+            "examination"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "осмотр. Что врач увидел на осмотре — свободным текстом."
+        },
+        {
+          "name": "diagnosis_code",
+          "path": [
+            "diagnosisCode"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "references": "dict_diagnosis",
+          "referencesColumn": "code",
+          "comment": "диагноз"
+        },
+        {
+          "name": "completed_at",
+          "path": [
+            "completedAt"
+          ],
+          "nullable": true,
+          "kind": "timestamptz",
+          "comment": "завершён"
+        }
+      ],
+      "indexes": [
+        [
+          "appointment_id"
+        ],
+        [
+          "clinic_id"
+        ],
+        [
+          "pet_id"
+        ],
+        [
+          "owner_id"
+        ],
+        [
+          "vet_id"
+        ],
+        [
+          "diagnosis_code"
+        ]
+      ],
+      "noDelete": true
+    },
+    {
+      "name": "visit_prescriptions",
+      "aggregate": "Visit",
+      "role": "list",
+      "field": "prescriptions",
+      "elem": {
+        "model": "Prescription"
+      },
+      "parentColumn": "visit_id",
+      "columns": [
+        {
+          "name": "drug",
+          "path": [
+            "drug"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "препарат"
+        },
+        {
+          "name": "dosage",
+          "path": [
+            "dosage"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "как принимать"
+        },
+        {
+          "name": "days",
+          "path": [
+            "days"
+          ],
+          "nullable": false,
+          "kind": "int",
+          "comment": "дней"
+        }
+      ],
+      "indexes": [],
+      "comment": "Приём: назначения"
+    },
+    {
+      "name": "visit_service_codes",
+      "aggregate": "Visit",
+      "role": "list",
+      "field": "serviceCodes",
+      "elem": {
+        "scalar": "text"
+      },
+      "parentColumn": "visit_id",
+      "columns": [
+        {
+          "name": "value",
+          "path": [],
+          "nullable": false,
+          "kind": "text",
+          "comment": "услуги. Услуги прейскуранта, оказанные на приёме: по ним выставляется счёт."
+        }
+      ],
+      "indexes": [],
+      "comment": "Приём: услуги"
+    },
+    {
+      "name": "visit_vaccine_codes",
+      "aggregate": "Visit",
+      "role": "list",
+      "field": "vaccineCodes",
+      "elem": {
+        "scalar": "text"
+      },
+      "parentColumn": "visit_id",
+      "columns": [
+        {
+          "name": "value",
+          "path": [],
+          "nullable": false,
+          "kind": "text",
+          "comment": "прививки"
+        }
+      ],
+      "indexes": [],
+      "comment": "Приём: прививки"
+    },
+    {
+      "name": "vaccination",
+      "comment": "Прививка. Прививка питомца, сделанная на приёме. Срок следующей — дата прививки плюс интервал по виду животного (календарные дни). Владельцу напоминают за 7 дней до срока и в день срока.",
+      "aggregate": "Vaccination",
+      "role": "root",
+      "id": {
+        "sql": "bigint",
+        "column": "id",
+        "issued": "db"
+      },
+      "columns": [
+        {
+          "name": "id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "idOf": "Vaccination",
+          "comment": "прививка"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Active",
+            "Overdue",
+            "Renewed"
+          ],
+          "enum": "VaccinationStatus",
+          "comment": "статус"
+        },
+        {
+          "name": "pet_id",
+          "path": [
+            "petId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "pet",
+          "idOf": "Pet",
+          "comment": "питомец"
+        },
+        {
+          "name": "owner_id",
+          "path": [
+            "ownerId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "owner",
+          "idOf": "Owner",
+          "comment": "владелец"
+        },
+        {
+          "name": "clinic_id",
+          "path": [
+            "clinicId"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "references": "clinic",
+          "referencesColumn": "code",
+          "comment": "филиал"
+        },
+        {
+          "name": "visit_id",
+          "path": [
+            "visitId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "visit",
+          "idOf": "Visit",
+          "comment": "приём"
+        },
+        {
+          "name": "vaccine_code",
+          "path": [
+            "vaccineCode"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "references": "dict_vaccine",
+          "referencesColumn": "code",
+          "comment": "вакцина"
+        },
+        {
+          "name": "given_on",
+          "path": [
+            "givenOn"
+          ],
+          "nullable": false,
+          "kind": "date",
+          "comment": "сделана"
+        },
+        {
+          "name": "due_on",
+          "path": [
+            "dueOn"
+          ],
+          "nullable": false,
+          "kind": "date",
+          "comment": "срок следующей"
+        },
+        {
+          "name": "reminded_soon_at",
+          "path": [
+            "remindedSoonAt"
+          ],
+          "nullable": true,
+          "kind": "timestamptz",
+          "comment": "напомнили за неделю"
+        },
+        {
+          "name": "reminded_due_at",
+          "path": [
+            "remindedDueAt"
+          ],
+          "nullable": true,
+          "kind": "timestamptz",
+          "comment": "напомнили в срок"
+        }
+      ],
+      "indexes": [
+        [
+          "pet_id"
+        ],
+        [
+          "owner_id"
+        ],
+        [
+          "clinic_id"
+        ],
+        [
+          "visit_id"
+        ],
+        [
+          "vaccine_code"
+        ]
       ],
       "noDelete": true
     },
@@ -681,6 +1230,17 @@
           "nullable": true,
           "kind": "text",
           "comment": "причина отмены"
+        },
+        {
+          "name": "visit_id",
+          "path": [
+            "visitId"
+          ],
+          "nullable": true,
+          "kind": "bigint",
+          "references": "visit",
+          "idOf": "Visit",
+          "comment": "приём"
         }
       ],
       "indexes": [
@@ -692,6 +1252,9 @@
         ],
         [
           "vet_id"
+        ],
+        [
+          "visit_id"
         ]
       ],
       "unique": [

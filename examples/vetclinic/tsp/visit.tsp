@@ -1,0 +1,169 @@
+import "@specdev/specscript";
+
+using SpecScript;
+
+namespace VetClinic;
+
+// ====================== Приём ======================
+
+/** Приём идёт, пока врач его не завершит; завершённый приём не меняется. */
+@label("Статус приёма")
+enum VisitStatus { @label("идёт") InProgress, @label("завершён") Completed }
+
+/** Назначение врача: препарат, как принимать, сколько дней. */
+@label("Назначение")
+model Prescription {
+  @label("препарат") drug: string;
+  @label("как принимать") dosage: string;
+  @label("дней") days: int32;
+}
+
+/**
+ * Приём пришедшего питомца: осмотр, диагноз, назначения, оказанные услуги и прививки. Начинает его врач филиала
+ * из записи; завершает — тоже врач филиала, после осмотра: запись на приём тогда завершается.
+ */
+@label("Приём")
+@aggregate
+@initial(VisitStatus.InProgress)
+@terminal(VisitStatus.Completed)
+@terminalError(VisitClosed)
+@noDelete
+@rule("clinicVet", "actor.id in clinic.vetIds", "врач филиала")
+@rule("clinicMedic", "actor.id in clinic.vetIds || actor.id in clinic.nurseIds", "врач или медсестра филиала")
+@rule("canSee", "actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || clinicMedic || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds", "свой питомец или персонал филиала")
+@readBy(Actor.Owner, Actor.Receptionist, Actor.Vet, Actor.Nurse, Actor.Manager, Actor.Admin)
+@readGuard("canSee")
+@sample(#{ id: "visit_1", appointmentId: "appointment_1", clinicId: "msk_center", petId: "pet_1", ownerId: "owner_1", vetId: "1001",
+  startedAt: "2026-11-10T07:05:00Z", prescriptions: #[], serviceCodes: #[], vaccineCodes: #[] })
+@sampleFor(VisitStatus.Completed, #{ examination: "состояние удовлетворительное", completedAt: "2026-11-10T07:40:00Z" })
+@invariant("visit-completed", "(self.status == 'Completed') == has(self.completedAt)")
+@invariant("visit-completed-exam", "self.status != 'Completed' || has(self.examination)")
+model Visit {
+  @label("приём") id: string;
+  @label("статус") @status status: VisitStatus;
+  @label("запись") @ref(Appointment, "appointment") appointmentId: string;
+  @label("филиал") @ref(Clinic, "clinic") clinicId: string;
+  @label("питомец") @ref(Pet, "pet") petId: string;
+  @label("владелец") @ref(Owner, "owner") ownerId: string;
+  @label("врач") @ref(Staff, "vet") vetId: string;
+  @label("начат") startedAt: utcDateTime;
+  /** Что врач увидел на осмотре — свободным текстом. */
+  @label("осмотр") examination?: string;
+  @label("диагноз") @ref(Diagnosis, "diagnosis") diagnosisCode?: string;
+  @label("назначения") prescriptions: Prescription[];
+  /** Услуги прейскуранта, оказанные на приёме: по ним выставляется счёт. */
+  @label("услуги") serviceCodes: string[];
+  @label("прививки") vaccineCodes: string[];
+  @label("завершён") completedAt?: utcDateTime;
+}
+
+/** Приём завершён — он больше не меняется. */
+@error model VisitClosed {}
+@error model VisitAlreadyStarted {}
+@error model NotCheckedIn {}
+@error model ExamEmpty {}
+/** Завершить приём можно только после осмотра. */
+@error model ExamMissing {}
+@error model DiagnosisInactive {}
+@error model DrugEmpty {}
+@error model DosageEmpty {}
+@error model DaysInvalid {}
+@error model ServiceInactive {}
+@error model ServiceAlreadyAdded {}
+@error model ServiceNotAdded {}
+@error model VaccineInactive {}
+/** Эту прививку на приёме уже сделали. */
+@error model AlreadyVaccinated {}
+
+@commands(Visit)
+interface VisitCommands {
+  /** Записать осмотр и диагноз; повторная запись заменяет прежнюю. */
+  @label("Записать осмотр")
+  @by(Actor.Vet)
+  @from(VisitStatus.InProgress)
+  @keepStatus
+  @guard("clinicVet", NotClinicVet)
+  @guard("!has(input.diagnosisCode) || diagnosis.status == 'Active'", DiagnosisInactive)
+  @effect("examination", "input.examination")
+  @effect("diagnosisCode", "input.diagnosisCode")
+  RecordExam(
+    @label("осмотр") @trim @nonEmpty(ExamEmpty) examination: string,
+    @label("диагноз") @ref(Diagnosis, "diagnosis") diagnosisCode?: string
+  ): void;
+
+  @label("Назначить лечение")
+  @by(Actor.Vet)
+  @from(VisitStatus.InProgress)
+  @keepStatus
+  @guard("clinicVet", NotClinicVet)
+  @effect("prescriptions", "self.prescriptions + [{'drug': input.drug, 'dosage': input.dosage, 'days': input.days}]")
+  Prescribe(
+    @label("препарат") @trim @nonEmpty(DrugEmpty) drug: string,
+    @label("как принимать") @trim @nonEmpty(DosageEmpty) dosage: string,
+    @label("дней") @atLeast(1, DaysInvalid) days: int32
+  ): void;
+
+  /** Отметить оказанную услугу прейскуранта — она попадёт в счёт. */
+  @label("Добавить услугу")
+  @by(Actor.Vet, Actor.Nurse)
+  @from(VisitStatus.InProgress)
+  @keepStatus
+  @guard("clinicMedic", NotClinicStaff)
+  @guard("service.status == 'Active'", ServiceInactive)
+  @guard("!(input.serviceCode in self.serviceCodes)", ServiceAlreadyAdded)
+  @effect("serviceCodes", "self.serviceCodes + [input.serviceCode]")
+  AddService(@label("услуга") @ref(PriceItem, "service") serviceCode: string): void;
+
+  @label("Убрать услугу")
+  @by(Actor.Vet, Actor.Nurse)
+  @from(VisitStatus.InProgress)
+  @keepStatus
+  @guard("clinicMedic", NotClinicStaff)
+  @guard("input.serviceCode in self.serviceCodes", ServiceNotAdded)
+  @effect("serviceCodes", "self.serviceCodes.filter(c, c != input.serviceCode)")
+  RemoveService(@label("услуга") serviceCode: string): void;
+
+  /**
+   * Сделать прививку: у питомца появляется прививка со сроком следующей (интервал — по виду животного),
+   * прежняя прививка той же вакциной заменяется новой.
+   */
+  @label("Сделать прививку")
+  @by(Actor.Vet, Actor.Nurse)
+  @from(VisitStatus.InProgress)
+  @guard("clinicMedic", NotClinicStaff)
+  @guard("vaccine.status == 'Active'", VaccineInactive)
+  @guard("!(input.vaccineCode in self.vaccineCodes)", AlreadyVaccinated)
+  @effect("vaccineCodes", "self.vaccineCodes + [input.vaccineCode]")
+  @branch(#{ to: VisitStatus.InProgress, invokes: #[#{ command: "pet.RecordVaccination",
+    args: #{ vaccineCode: "input.vaccineCode", visitId: "self.id", clinicId: "self.clinicId" } }] })
+  Vaccinate(@label("вакцина") @ref(Vaccine, "vaccine") vaccineCode: string): void;
+
+  /** Завершить приём после осмотра: запись на приём завершается. */
+  @label("Завершить приём")
+  @by(Actor.Vet)
+  @from(VisitStatus.InProgress)
+  @guard("clinicVet", NotClinicVet)
+  @guard("has(self.examination)", ExamMissing)
+  @effect("completedAt", "now")
+  @branch(#{ to: VisitStatus.Completed, invokes: #[#{ command: "appointment.CompleteVisit" }], emits: #["VisitCompleted"] })
+  Complete(): void;
+}
+
+@views(Visit)
+interface VisitViews {
+  /** История приёмов питомца — от последнего. */
+  @label("Приёмы питомца")
+  @by(Actor.Owner, Actor.Receptionist, Actor.Vet, Actor.Nurse, Actor.Manager)
+  @guard("actor.role != 'Owner' || pet.ownerId == actor.id", NotYourPet)
+  @filter("self.petId == input.petId")
+  @orderBy("-startedAt")
+  VisitsOfPet(@ref(Pet, "pet") petId: string): Visit[];
+}
+
+@event
+@label("Приём начат")
+model VisitStarted { visitId: string; appointmentId: string; clinicId: string; petId: string; vetId: string; }
+
+@event
+@label("Приём завершён")
+model VisitCompleted { visitId: string; appointmentId: string; clinicId: string; petId: string; ownerId: string; serviceCodes: string[]; }

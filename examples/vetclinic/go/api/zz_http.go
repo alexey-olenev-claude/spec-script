@@ -63,16 +63,24 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /openapi.json
 //	GET  /breeds/{id}
 //	GET  /price-items/{id}
+//	GET  /diagnosises/{id}
+//	GET  /vaccines/{id}
 //	GET  /staffs/{id}
 //	GET  /owners/{id}
+//	GET  /visits/{id}
+//	GET  /vaccinations/{id}
 //	GET  /pets/{id}
 //	GET  /appointments/{id}
 //	GET  /clinics/{id}
 //	GET  /dict-specieses/{id}
 //	GET  /breeds/views/breed-list
 //	GET  /price-items/views/price-item-list
+//	GET  /diagnosises/views/diagnosis-list
+//	GET  /vaccines/views/vaccine-list
 //	GET  /staffs/views/staff-by-position
 //	GET  /owners/views/owner-by-phone
+//	GET  /visits/views/visits-of-pet
+//	GET  /vaccinations/views/vaccinations-of-pet
 //	GET  /pets/views/pets-of-owner
 //	GET  /pets/views/pet-by-chip
 //	GET  /appointments/views/appointments-of-owner
@@ -86,6 +94,12 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	POST /price-items
 //	POST /price-items/{id}/update
 //	POST /price-items/{id}/set-price-item-active
+//	POST /diagnosises
+//	POST /diagnosises/{id}/update
+//	POST /diagnosises/{id}/set-diagnosis-active
+//	POST /vaccines
+//	POST /vaccines/{id}/update
+//	POST /vaccines/{id}/set-vaccine-active
 //	POST /staffs
 //	POST /staffs/{id}/change-position
 //	POST /staffs/{id}/dismiss
@@ -94,6 +108,12 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	POST /owners/{id}/add-pet
 //	POST /owners/{id}/block
 //	POST /owners/{id}/unblock
+//	POST /visits/{id}/record-exam
+//	POST /visits/{id}/prescribe
+//	POST /visits/{id}/add-service
+//	POST /visits/{id}/remove-service
+//	POST /visits/{id}/vaccinate
+//	POST /visits/{id}/complete
 //	POST /pets/{id}/update
 //	POST /pets/{id}/set-chip
 //	POST /pets/{id}/add-allergy
@@ -107,6 +127,7 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	POST /appointments/{id}/cancel
 //	POST /appointments/{id}/check-in
 //	POST /appointments/{id}/reschedule
+//	POST /appointments/{id}/start-visit
 //	POST /clinics
 //	POST /clinics/{id}/update-info
 //	POST /clinics/{id}/assign-staff
@@ -127,16 +148,24 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	})
 	mux.HandleFunc("GET /breeds/{id}", getBreed(svc, c))
 	mux.HandleFunc("GET /price-items/{id}", getPriceItem(svc, c))
+	mux.HandleFunc("GET /diagnosises/{id}", getDiagnosis(svc, c))
+	mux.HandleFunc("GET /vaccines/{id}", getVaccine(svc, c))
 	mux.HandleFunc("GET /staffs/{id}", getStaff(svc, c))
 	mux.HandleFunc("GET /owners/{id}", getOwner(svc, c))
+	mux.HandleFunc("GET /visits/{id}", getVisit(svc, c))
+	mux.HandleFunc("GET /vaccinations/{id}", getVaccination(svc, c))
 	mux.HandleFunc("GET /pets/{id}", getPet(svc, c))
 	mux.HandleFunc("GET /appointments/{id}", getAppointment(svc, c))
 	mux.HandleFunc("GET /clinics/{id}", getClinic(svc, c))
 	mux.HandleFunc("GET /dict-specieses/{id}", getDictSpecies(svc, c))
 	mux.HandleFunc("GET /breeds/views/breed-list", viewBreedList(svc, c))
 	mux.HandleFunc("GET /price-items/views/price-item-list", viewPriceItemList(svc, c))
+	mux.HandleFunc("GET /diagnosises/views/diagnosis-list", viewDiagnosisList(svc, c))
+	mux.HandleFunc("GET /vaccines/views/vaccine-list", viewVaccineList(svc, c))
 	mux.HandleFunc("GET /staffs/views/staff-by-position", viewStaffByPosition(svc, c))
 	mux.HandleFunc("GET /owners/views/owner-by-phone", viewOwnerByPhone(svc, c))
+	mux.HandleFunc("GET /visits/views/visits-of-pet", viewVisitsOfPet(svc, c))
+	mux.HandleFunc("GET /vaccinations/views/vaccinations-of-pet", viewVaccinationsOfPet(svc, c))
 	mux.HandleFunc("GET /pets/views/pets-of-owner", viewPetsOfOwner(svc, c))
 	mux.HandleFunc("GET /pets/views/pet-by-chip", viewPetByChip(svc, c))
 	mux.HandleFunc("GET /appointments/views/appointments-of-owner", viewAppointmentsOfOwner(svc, c))
@@ -150,6 +179,12 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("POST /price-items", cmdCreatePriceItem(svc, c))
 	mux.HandleFunc("POST /price-items/{id}/update", cmdUpdatePriceItem(svc, c))
 	mux.HandleFunc("POST /price-items/{id}/set-price-item-active", cmdSetPriceItemActive(svc, c))
+	mux.HandleFunc("POST /diagnosises", cmdCreateDiagnosis(svc, c))
+	mux.HandleFunc("POST /diagnosises/{id}/update", cmdUpdateDiagnosis(svc, c))
+	mux.HandleFunc("POST /diagnosises/{id}/set-diagnosis-active", cmdSetDiagnosisActive(svc, c))
+	mux.HandleFunc("POST /vaccines", cmdCreateVaccine(svc, c))
+	mux.HandleFunc("POST /vaccines/{id}/update", cmdUpdateVaccine(svc, c))
+	mux.HandleFunc("POST /vaccines/{id}/set-vaccine-active", cmdSetVaccineActive(svc, c))
 	mux.HandleFunc("POST /staffs", cmdHire(svc, c))
 	mux.HandleFunc("POST /staffs/{id}/change-position", cmdChangePosition(svc, c))
 	mux.HandleFunc("POST /staffs/{id}/dismiss", cmdDismiss(svc, c))
@@ -158,6 +193,12 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("POST /owners/{id}/add-pet", cmdAddPet(svc, c))
 	mux.HandleFunc("POST /owners/{id}/block", cmdBlock(svc, c))
 	mux.HandleFunc("POST /owners/{id}/unblock", cmdUnblock(svc, c))
+	mux.HandleFunc("POST /visits/{id}/record-exam", cmdRecordExam(svc, c))
+	mux.HandleFunc("POST /visits/{id}/prescribe", cmdPrescribe(svc, c))
+	mux.HandleFunc("POST /visits/{id}/add-service", cmdAddService(svc, c))
+	mux.HandleFunc("POST /visits/{id}/remove-service", cmdRemoveService(svc, c))
+	mux.HandleFunc("POST /visits/{id}/vaccinate", cmdVaccinate(svc, c))
+	mux.HandleFunc("POST /visits/{id}/complete", cmdComplete(svc, c))
 	mux.HandleFunc("POST /pets/{id}/update", cmdUpdatePet(svc, c))
 	mux.HandleFunc("POST /pets/{id}/set-chip", cmdSetChip(svc, c))
 	mux.HandleFunc("POST /pets/{id}/add-allergy", cmdAddAllergy(svc, c))
@@ -171,6 +212,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("POST /appointments/{id}/cancel", cmdCancel(svc, c))
 	mux.HandleFunc("POST /appointments/{id}/check-in", cmdCheckIn(svc, c))
 	mux.HandleFunc("POST /appointments/{id}/reschedule", cmdReschedule(svc, c))
+	mux.HandleFunc("POST /appointments/{id}/start-visit", cmdStartVisit(svc, c))
 	mux.HandleFunc("POST /clinics", cmdOpenClinic(svc, c))
 	mux.HandleFunc("POST /clinics/{id}/update-info", cmdUpdateInfo(svc, c))
 	mux.HandleFunc("POST /clinics/{id}/assign-staff", cmdAssignStaff(svc, c))

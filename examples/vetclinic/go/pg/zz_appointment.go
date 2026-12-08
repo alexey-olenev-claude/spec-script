@@ -25,11 +25,11 @@ func (r appointmentRepo) Get(ctx context.Context, id string) (*domain.Appointmen
 
 func (r appointmentRepo) load(ctx context.Context, id string, lock bool) (*domain.Appointment, error) {
 	var x AppointmentRow
-	query := "SELECT id::text, status, number, clinic_id, pet_id::text, owner_id::text, (SELECT k.employee_id FROM staff k WHERE k.id = appointment.vet_id), starts_at, reason, checked_in_at, reminded_at, cancel_reason, version FROM appointment WHERE id = $1::bigint"
+	query := "SELECT id::text, status, number, clinic_id, pet_id::text, owner_id::text, (SELECT k.employee_id FROM staff k WHERE k.id = appointment.vet_id), starts_at, reason, checked_in_at, reminded_at, cancel_reason, visit_id::text, version FROM appointment WHERE id = $1::bigint"
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.Number, &x.ClinicID, &x.PetID, &x.OwnerID, &x.VetID, &x.StartsAt, &x.Reason, &x.CheckedInAt, &x.RemindedAt, &x.CancelReason, &x.Version)
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.Number, &x.ClinicID, &x.PetID, &x.OwnerID, &x.VetID, &x.StartsAt, &x.Reason, &x.CheckedInAt, &x.RemindedAt, &x.CancelReason, &x.VisitID, &x.Version)
 	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
 		return nil, specrt.ErrNotFound
 	}
@@ -43,7 +43,7 @@ func (r appointmentRepo) loadMany(ctx context.Context, ids []string) ([]*domain.
 	if len(ids) == 0 {
 		return []*domain.Appointment{}, nil
 	}
-	rows, err := r.t.tx.Query(ctx, "SELECT id::text, status, number, clinic_id, pet_id::text, owner_id::text, (SELECT k.employee_id FROM staff k WHERE k.id = appointment.vet_id), starts_at, reason, checked_in_at, reminded_at, cancel_reason, version, id::text FROM appointment WHERE id = ANY($1::text[]::bigint[])", ids)
+	rows, err := r.t.tx.Query(ctx, "SELECT id::text, status, number, clinic_id, pet_id::text, owner_id::text, (SELECT k.employee_id FROM staff k WHERE k.id = appointment.vet_id), starts_at, reason, checked_in_at, reminded_at, cancel_reason, visit_id::text, version, id::text FROM appointment WHERE id = ANY($1::text[]::bigint[])", ids)
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +51,7 @@ func (r appointmentRepo) loadMany(ctx context.Context, ids []string) ([]*domain.
 	for rows.Next() {
 		var x AppointmentRow
 		var id string
-		if err := rows.Scan(&x.ID, &x.Status, &x.Number, &x.ClinicID, &x.PetID, &x.OwnerID, &x.VetID, &x.StartsAt, &x.Reason, &x.CheckedInAt, &x.RemindedAt, &x.CancelReason, &x.Version, &id); err != nil {
+		if err := rows.Scan(&x.ID, &x.Status, &x.Number, &x.ClinicID, &x.PetID, &x.OwnerID, &x.VetID, &x.StartsAt, &x.Reason, &x.CheckedInAt, &x.RemindedAt, &x.CancelReason, &x.VisitID, &x.Version, &id); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -148,7 +148,7 @@ func (r appointmentRepo) list(ctx context.Context, query string, args ...any) ([
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r appointmentRepo) Save(ctx context.Context, x *domain.Appointment) error {
 	row := appointmentToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE appointment SET status = $2, number = $3, clinic_id = $4, pet_id = $5::bigint, owner_id = $6::bigint, vet_id = staff_key($7), starts_at = $8, reason = $9, checked_in_at = $10, reminded_at = $11, cancel_reason = $12, version = version + 1, updated_at = now() WHERE id = $1::bigint AND version = $13", x.ID, row.Status, row.Number, row.ClinicID, row.PetID, row.OwnerID, row.VetID, row.StartsAt, row.Reason, row.CheckedInAt, row.RemindedAt, row.CancelReason, x.Version)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE appointment SET status = $2, number = $3, clinic_id = $4, pet_id = $5::bigint, owner_id = $6::bigint, vet_id = staff_key($7), starts_at = $8, reason = $9, checked_in_at = $10, reminded_at = $11, cancel_reason = $12, visit_id = $13::bigint, version = version + 1, updated_at = now() WHERE id = $1::bigint AND version = $14", x.ID, row.Status, row.Number, row.ClinicID, row.PetID, row.OwnerID, row.VetID, row.StartsAt, row.Reason, row.CheckedInAt, row.RemindedAt, row.CancelReason, row.VisitID, x.Version)
 	if err != nil {
 		return pgErr(err)
 	}
@@ -161,7 +161,7 @@ func (r appointmentRepo) Save(ctx context.Context, x *domain.Appointment) error 
 
 func (r appointmentRepo) Create(ctx context.Context, x *domain.Appointment) error {
 	row := appointmentToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO appointment (id, status, number, clinic_id, pet_id, owner_id, vet_id, starts_at, reason, checked_in_at, reminded_at, cancel_reason, version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, $3, $4, $5::bigint, $6::bigint, staff_key($7), $8, $9, $10, $11, $12, $13)", row.ID, row.Status, row.Number, row.ClinicID, row.PetID, row.OwnerID, row.VetID, row.StartsAt, row.Reason, row.CheckedInAt, row.RemindedAt, row.CancelReason, row.Version); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO appointment (id, status, number, clinic_id, pet_id, owner_id, vet_id, starts_at, reason, checked_in_at, reminded_at, cancel_reason, visit_id, version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, $3, $4, $5::bigint, $6::bigint, staff_key($7), $8, $9, $10, $11, $12, $13::bigint, $14)", row.ID, row.Status, row.Number, row.ClinicID, row.PetID, row.OwnerID, row.VetID, row.StartsAt, row.Reason, row.CheckedInAt, row.RemindedAt, row.CancelReason, row.VisitID, row.Version); err != nil {
 		return pgErr(err)
 	}
 	return insertAppointmentLists(ctx, r.t.tx)
@@ -185,11 +185,12 @@ type AppointmentRow struct {
 	CheckedInAt  *time.Time
 	RemindedAt   *time.Time
 	CancelReason *string
+	VisitID      *string
 	Version      int64
 }
 
 func appointmentToRows(x *domain.Appointment) (r AppointmentRow) {
-	r = AppointmentRow{ID: x.ID, Status: string(x.Status), Number: x.Number, ClinicID: x.ClinicID, PetID: x.PetID, OwnerID: x.OwnerID, VetID: x.VetID, StartsAt: specrt.MomentTime(x.StartsAt), Reason: x.Reason, CheckedInAt: momentPtr(x.CheckedInAt), RemindedAt: momentPtr(x.RemindedAt), CancelReason: x.CancelReason, Version: x.Version}
+	r = AppointmentRow{ID: x.ID, Status: string(x.Status), Number: x.Number, ClinicID: x.ClinicID, PetID: x.PetID, OwnerID: x.OwnerID, VetID: x.VetID, StartsAt: specrt.MomentTime(x.StartsAt), Reason: x.Reason, CheckedInAt: momentPtr(x.CheckedInAt), RemindedAt: momentPtr(x.RemindedAt), CancelReason: x.CancelReason, VisitID: x.VisitID, Version: x.Version}
 	return
 }
 
@@ -207,6 +208,7 @@ func appointmentFromRows(r AppointmentRow) *domain.Appointment {
 	x.CheckedInAt = momentStrPtr(r.CheckedInAt)
 	x.RemindedAt = momentStrPtr(r.RemindedAt)
 	x.CancelReason = r.CancelReason
+	x.VisitID = r.VisitID
 	x.Version = r.Version
 	return x
 }

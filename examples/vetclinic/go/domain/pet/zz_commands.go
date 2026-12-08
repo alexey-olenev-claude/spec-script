@@ -424,6 +424,120 @@ func (s *PetService) updateExtra(ctx context.Context, st Store, actor Actor, x *
 	return out, nil
 }
 
+// RecordVaccination: Alive → Alive. Внутренняя команда.
+func (s *PetService) RecordVaccination(ctx context.Context, actor Actor, id string, in RecordVaccinationInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "RecordVaccination" || done.Aggregate != "Pet" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
+		x, err := st.Pets().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.RecordVaccinationTx(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "RecordVaccination", "Pet", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.Notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.Refused(ctx, actor, "RecordVaccination", "Pet", id, err)
+	}
+	return res, err
+}
+
+func (s *PetService) RecordVaccinationTx(ctx context.Context, st Store, actor Actor, x *Pet, in RecordVaccinationInput) (*specrt.Outcome, error) {
+	now := s.NowMoment() // время команды
+	if !specrt.OneOf(actor.Role, RoleSystem) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case PetStatusAlive:
+	case PetStatusDeceased:
+		return nil, ErrPetDeceased
+	default:
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
+	}
+
+	speciesRow, err := st.DictSpeciess().Peek(ctx, string(x.Species))
+	if err != nil {
+		return nil, err
+	}
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	switch {
+	default:
+		eachList, err := st.Vaccinations().ByPetID(ctx, x.ID)
+		if err != nil {
+			return nil, err
+		}
+		eachIDs := specrt.Map(eachList, func(e Vaccination) string { return e.ID })
+		n := &Vaccination{Status: VaccinationStatusActive}
+		n.ID = s.IDs.New("Vaccination", x.ID)
+		n.PetID = x.ID                                                                             // self.id
+		n.OwnerID = x.OwnerID                                                                      // self.ownerId
+		n.ClinicID = in.ClinicID                                                                   // input.clinicId
+		n.VisitID = in.VisitID                                                                     // input.visitId
+		n.VaccineCode = in.VaccineCode                                                             // input.vaccineCode
+		n.GivenOn = specrt.DateOf(now, TimeZone)                                                   // date(now)
+		n.DueOn = specrt.AddDays(specrt.DateOf(now, TimeZone), speciesRow.VaccinationIntervalDays) // addDays(date(now), speciesRow.vaccinationIntervalDays)
+		if err := CheckVaccination(n); err != nil {
+			return nil, err
+		}
+		created = append(created, func() error { return st.Vaccinations().Create(ctx, n) })
+		out.Created = append(out.Created, specrt.Ref{Aggregate: "Vaccination", ID: n.ID})
+		for _, rid := range eachIDs {
+			item, err := st.Vaccinations().Get(ctx, rid)
+			if err != nil {
+				return nil, err
+			}
+			// item.vaccineCode == input.vaccineCode && item.status in ['Active', 'Overdue']
+			if !((item.VaccineCode == in.VaccineCode) && (item.Status == VaccinationStatusActive || item.Status == VaccinationStatusOverdue)) {
+				continue
+			}
+			sub, err := s.In.RenewTx(ctx, st, ActorSystem, item, RenewInput{})
+			if err != nil {
+				return nil, err
+			}
+			out.Add(sub)
+		}
+		x.Status = PetStatusAlive
+		out.Events = append(out.Events, specrt.Event{Name: "VaccinationGiven", Aggregate: "Vaccination", ID: n.ID, Data: VaccinationGiven{VaccinationID: n.ID, PetID: n.PetID, OwnerID: n.OwnerID, VaccineCode: n.VaccineCode, DueOn: n.DueOn}})
+	}
+
+	if err := CheckPet(x); err != nil {
+		return nil, err
+	}
+	if err := st.Pets().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // MarkDeceased: Alive → Deceased.
 func (s *PetService) MarkDeceased(ctx context.Context, actor Actor, id string, in MarkDeceasedInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome

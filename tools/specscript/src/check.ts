@@ -234,10 +234,15 @@ function buildWorld(sc: Scenario): World | null {
 // ---------- 3. прогон по модели ----------
 type Created = { type: string; state: Dict };
 type Outcome =
-  | { error: string }
+  | { error: string; cells?: string[] }   // cells — ячейки вызванных команд до отказа (отказ вызванной — тоже её ячейка)
   | { undecided: string }
   | { world: World; created: Created[]; events: Ev[]; branches: string[]; cells: string[] };
 type Ev = { name: string; data: Dict };
+// отказ вызванной команды: её ячейка (статус × команда) проверена сценарием, как и при успехе
+function failedIn(sub: Outcome, type: string, target: Dict | undefined, cmd: string): Outcome {
+  if (!('error' in sub) || !target) return sub;
+  return { ...sub, cells: [...(sub.cells ?? []), `${type}|${target[ir.aggregates[type].stateField]}×${cmd}`] };
+}
 
 // Данные события — по правилу из events.ts, по состоянию после команды.
 function eventData(event: string, about: string, cmd: any, state: Dict, input: Dict): Dict {
@@ -384,8 +389,9 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
     if (inv.when && !celValue(inv.when, c)) continue;
     const r = relsOf(agg, cmd)[inv.relation];
     const subArgs = Object.fromEntries(Object.entries(inv.args ?? {}).map(([p, e]) => [p, celValue(e, c)]));
-    const sub = run(next, r.aggregate, relIds(r, state, input)[0], inv.command, subArgs);
-    if (!('world' in sub)) return sub;
+    const subId = relIds(r, state, input)[0];
+    const sub = run(next, r.aggregate, subId, inv.command, subArgs);
+    if (!('world' in sub)) return failedIn(sub, r.aggregate, next[r.aggregate]?.[subId], inv.command);
     Object.assign(next, sub.world);
     events.push(...sub.events);
     created.push(...sub.created);
@@ -401,7 +407,7 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
       if (ie.when && !cel(ie.when, { ...c, item })) continue;
       const subArgs = Object.fromEntries(Object.entries(ie.args ?? {}).map(([p, e]) => [p, celValue(e, { ...c, item })]));
       const sub = run(next, r.aggregate, rid, ie.command, subArgs);
-      if (!('world' in sub)) return sub;
+      if (!('world' in sub)) return failedIn(sub, r.aggregate, next[r.aggregate]?.[rid], ie.command);
       Object.assign(next, sub.world);
       events.push(...sub.events);
       created.push(...sub.created);
@@ -810,6 +816,7 @@ function checkScenario(sc: any, file: any) {
     else if ('error' in sc.then) {
       if (!('error' in out)) fail(sc.id, `ожидалась ошибка ${sc.then.error}, а модель выполняет команду успешно`);
       else if (out.error !== sc.then.error) fail(sc.id, `ожидалась ошибка ${sc.then.error}, модель даёт ${out.error}`);
+      else ("cells" in out ? out.cells ?? [] : []).forEach(c => coveredCells.add(c));
     } else if ('error' in out) fail(sc.id, `ожидался успех, а модель даёт ошибку ${out.error}${out.error === 'NotFound' ? ' — нет агрегата по id из параметра: добавьте его в given' : ''}`);
     else {
       out.branches.forEach(b => coveredBranches.add(b));

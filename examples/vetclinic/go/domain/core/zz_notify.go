@@ -69,6 +69,52 @@ func (s *Base) Notify(ctx context.Context, st Store, events []specrt.Event) erro
 			if err := st.Notifications().Add(ctx, specrt.Notes("AppointmentMissed", []string{ev.OwnerID}, "Вы пропустили приём по записи "+ev.Number+" — запишитесь снова в приложении", "", "")); err != nil {
 				return err
 			}
+		case VaccinationDueSoon:
+			_ = ev
+			pet, err := st.Pets().Peek(ctx, ev.PetID)
+			if errors.Is(err, specrt.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			vaccine, err := st.Vaccines().Peek(ctx, ev.VaccineCode)
+			if errors.Is(err, specrt.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			// кому: event.ownerId; текст: 'Через неделю срок прививки «' + vaccine.title + '» у питомца ' + pet.name
+			if err := st.Notifications().Add(ctx, specrt.Notes("VaccinationDueSoon", []string{ev.OwnerID}, "Через неделю срок прививки «"+vaccine.Title+"» у питомца "+pet.Name, "/pets/"+ev.PetID, "vacc:"+ev.VaccinationID)); err != nil {
+				return err
+			}
+		case VaccinationDue:
+			_ = ev
+			pet, err := st.Pets().Peek(ctx, ev.PetID)
+			if errors.Is(err, specrt.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			vaccine, err := st.Vaccines().Peek(ctx, ev.VaccineCode)
+			if errors.Is(err, specrt.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			// кому: event.ownerId; текст: 'Сегодня срок прививки «' + vaccine.title + '» у питомца ' + pet.name + ' — запишитесь на приём'
+			if err := st.Notifications().Add(ctx, specrt.Notes("VaccinationDue", []string{ev.OwnerID}, "Сегодня срок прививки «"+vaccine.Title+"» у питомца "+pet.Name+" — запишитесь на приём", "/pets/"+ev.PetID, "vacc:"+ev.VaccinationID)); err != nil {
+				return err
+			}
+		case VaccinationReplaced:
+			_ = ev
+			// снять: 'vacc:' + event.vaccinationId
+			if err := st.Notifications().Withdraw(ctx, []string{"vacc:" + ev.VaccinationID}); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

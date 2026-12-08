@@ -93,6 +93,66 @@ type AppointmentRequested struct {
 	StartsAt      string `json:"startsAt"`
 }
 
+// VisitStarted — данные события (поле Data у Event).
+type VisitStarted struct {
+	VisitID       string `json:"visitId"`
+	AppointmentID string `json:"appointmentId"`
+	ClinicID      string `json:"clinicId"`
+	PetID         string `json:"petId"`
+	VetID         string `json:"vetId"`
+}
+
+// VisitCompleted — данные события (поле Data у Event).
+type VisitCompleted struct {
+	VisitID       string   `json:"visitId"`
+	AppointmentID string   `json:"appointmentId"`
+	ClinicID      string   `json:"clinicId"`
+	PetID         string   `json:"petId"`
+	OwnerID       string   `json:"ownerId"`
+	ServiceCodes  []string `json:"serviceCodes"`
+}
+
+// VaccinationDueSoon — данные события (поле Data у Event).
+type VaccinationDueSoon struct {
+	VaccinationID string `json:"vaccinationId"`
+	PetID         string `json:"petId"`
+	OwnerID       string `json:"ownerId"`
+	VaccineCode   string `json:"vaccineCode"`
+	DueOn         string `json:"dueOn"`
+}
+
+// VaccinationDue — данные события (поле Data у Event).
+type VaccinationDue struct {
+	VaccinationID string `json:"vaccinationId"`
+	PetID         string `json:"petId"`
+	OwnerID       string `json:"ownerId"`
+	VaccineCode   string `json:"vaccineCode"`
+	DueOn         string `json:"dueOn"`
+}
+
+// VaccinationOverdue — данные события (поле Data у Event).
+type VaccinationOverdue struct {
+	VaccinationID string `json:"vaccinationId"`
+	PetID         string `json:"petId"`
+	OwnerID       string `json:"ownerId"`
+	VaccineCode   string `json:"vaccineCode"`
+}
+
+// VaccinationReplaced — данные события (поле Data у Event).
+type VaccinationReplaced struct {
+	VaccinationID string `json:"vaccinationId"`
+	PetID         string `json:"petId"`
+}
+
+// VaccinationGiven — данные события (поле Data у Event).
+type VaccinationGiven struct {
+	VaccinationID string `json:"vaccinationId"`
+	PetID         string `json:"petId"`
+	OwnerID       string `json:"ownerId"`
+	VaccineCode   string `json:"vaccineCode"`
+	DueOn         string `json:"dueOn"`
+}
+
 // Subscribers — обработчики событий внутри процесса (без брокера): поле на каждое событие модели.
 // Publish — specrt.Publisher для Relay (outbox): доставка «хотя бы один раз», обработчик идемпотентен,
 // ошибку возвращает, только если повтор может помочь (подробнее — specrt.Deliver).
@@ -108,6 +168,13 @@ type Subscribers struct {
 	AppointmentReminder  []func(context.Context, AppointmentReminder) error
 	AppointmentMissed    []func(context.Context, AppointmentMissed) error
 	AppointmentRequested []func(context.Context, AppointmentRequested) error
+	VisitStarted         []func(context.Context, VisitStarted) error
+	VisitCompleted       []func(context.Context, VisitCompleted) error
+	VaccinationDueSoon   []func(context.Context, VaccinationDueSoon) error
+	VaccinationDue       []func(context.Context, VaccinationDue) error
+	VaccinationOverdue   []func(context.Context, VaccinationOverdue) error
+	VaccinationReplaced  []func(context.Context, VaccinationReplaced) error
+	VaccinationGiven     []func(context.Context, VaccinationGiven) error
 	// Bad — данные события не разобрать (повтор не поможет): событие пропускается. По умолчанию — молча.
 	Bad func(e specrt.Envelope, err error)
 }
@@ -139,6 +206,20 @@ func (s *Subscribers) Publish(ctx context.Context, events []specrt.Envelope) err
 			err = specrt.Deliver(ctx, e, s.AppointmentMissed, s.Bad)
 		case "AppointmentRequested":
 			err = specrt.Deliver(ctx, e, s.AppointmentRequested, s.Bad)
+		case "VisitStarted":
+			err = specrt.Deliver(ctx, e, s.VisitStarted, s.Bad)
+		case "VisitCompleted":
+			err = specrt.Deliver(ctx, e, s.VisitCompleted, s.Bad)
+		case "VaccinationDueSoon":
+			err = specrt.Deliver(ctx, e, s.VaccinationDueSoon, s.Bad)
+		case "VaccinationDue":
+			err = specrt.Deliver(ctx, e, s.VaccinationDue, s.Bad)
+		case "VaccinationOverdue":
+			err = specrt.Deliver(ctx, e, s.VaccinationOverdue, s.Bad)
+		case "VaccinationReplaced":
+			err = specrt.Deliver(ctx, e, s.VaccinationReplaced, s.Bad)
+		case "VaccinationGiven":
+			err = specrt.Deliver(ctx, e, s.VaccinationGiven, s.Bad)
 		}
 		if err != nil {
 			return err

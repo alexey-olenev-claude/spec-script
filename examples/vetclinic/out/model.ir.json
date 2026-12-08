@@ -479,6 +479,440 @@
         }
       }
     },
+    "Diagnosis": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "DiagnosisStatus",
+          "values": [
+            "Active",
+            "Inactive"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "sortOrder": {
+          "type": "int",
+          "bits": 32
+        },
+        "description": {
+          "type": "string",
+          "optional": true
+        },
+        "validFrom": {
+          "type": "plainDate",
+          "optional": true
+        },
+        "validTo": {
+          "type": "plainDate",
+          "optional": true
+        }
+      },
+      "stateField": "status",
+      "initial": "Active",
+      "terminal": [],
+      "examples": {
+        "base": {
+          "id": "code-1",
+          "title": "Значение",
+          "sortOrder": 0
+        }
+      },
+      "invariants": [],
+      "commands": {
+        "CreateDiagnosis": {
+          "actors": [
+            "Admin"
+          ],
+          "from": [],
+          "factory": {
+            "id": "input.code"
+          },
+          "guards": [
+            {
+              "expr": "input.code.matches('^[a-z][a-z0-9_]*$')",
+              "error": "DictionaryCodeInvalid",
+              "param": "code"
+            },
+            {
+              "expr": "!has(input.validFrom) || !has(input.validTo) || input.validFrom <= input.validTo",
+              "error": "DictionaryPeriodInvalid"
+            }
+          ],
+          "params": {
+            "code": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ]
+            },
+            "title": {
+              "type": "string"
+            },
+            "sortOrder": {
+              "type": "int",
+              "bits": 32
+            },
+            "description": {
+              "type": "string",
+              "optional": true
+            },
+            "validFrom": {
+              "type": "plainDate",
+              "optional": true
+            },
+            "validTo": {
+              "type": "plainDate",
+              "optional": true
+            }
+          },
+          "branches": [
+            {
+              "to": "Active",
+              "emits": [],
+              "set": {
+                "title": "input.title",
+                "sortOrder": "input.sortOrder",
+                "description": "input.description",
+                "validFrom": "input.validFrom",
+                "validTo": "input.validTo"
+              }
+            }
+          ],
+          "standard": true
+        },
+        "UpdateDiagnosis": {
+          "actors": [
+            "Admin"
+          ],
+          "from": [
+            "Active",
+            "Inactive"
+          ],
+          "keepStatus": true,
+          "guards": [
+            {
+              "expr": "!has(input.validFrom) || !has(input.validTo) || input.validFrom <= input.validTo",
+              "error": "DictionaryPeriodInvalid"
+            }
+          ],
+          "params": {
+            "title": {
+              "type": "string"
+            },
+            "sortOrder": {
+              "type": "int",
+              "bits": 32
+            },
+            "description": {
+              "type": "string",
+              "optional": true
+            },
+            "validFrom": {
+              "type": "plainDate",
+              "optional": true
+            },
+            "validTo": {
+              "type": "plainDate",
+              "optional": true
+            }
+          },
+          "branches": [
+            {
+              "emits": [],
+              "set": {
+                "title": "input.title",
+                "sortOrder": "input.sortOrder",
+                "description": "input.description",
+                "validFrom": "input.validFrom",
+                "validTo": "input.validTo"
+              }
+            }
+          ],
+          "standard": true
+        },
+        "SetDiagnosisActive": {
+          "actors": [
+            "Admin"
+          ],
+          "from": [
+            "Active",
+            "Inactive"
+          ],
+          "params": {
+            "active": {
+              "type": "boolean"
+            }
+          },
+          "branches": [
+            {
+              "when": "input.active",
+              "to": "Active",
+              "emits": []
+            },
+            {
+              "when": "!input.active",
+              "to": "Inactive",
+              "emits": []
+            }
+          ],
+          "standard": true
+        }
+      },
+      "noDelete": true,
+      "dictionary": {
+        "table": "dict_diagnosis"
+      },
+      "key": {
+        "column": "code",
+        "kind": "text"
+      },
+      "views": {
+        "DiagnosisList": {
+          "actors": [
+            "Owner",
+            "Receptionist",
+            "Vet",
+            "Nurse",
+            "Manager",
+            "Admin",
+            "System"
+          ],
+          "params": {},
+          "filter": "true",
+          "order": [
+            {
+              "field": "sortOrder"
+            },
+            {
+              "field": "id"
+            }
+          ],
+          "standard": true
+        }
+      }
+    },
+    "Vaccine": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "VaccineStatus",
+          "values": [
+            "Active",
+            "Inactive"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "sortOrder": {
+          "type": "int",
+          "bits": 32
+        },
+        "description": {
+          "type": "string",
+          "optional": true
+        },
+        "validFrom": {
+          "type": "plainDate",
+          "optional": true
+        },
+        "validTo": {
+          "type": "plainDate",
+          "optional": true
+        }
+      },
+      "stateField": "status",
+      "initial": "Active",
+      "terminal": [],
+      "examples": {
+        "base": {
+          "id": "code-1",
+          "title": "Значение",
+          "sortOrder": 0
+        }
+      },
+      "invariants": [],
+      "commands": {
+        "CreateVaccine": {
+          "actors": [
+            "Admin"
+          ],
+          "from": [],
+          "factory": {
+            "id": "input.code"
+          },
+          "guards": [
+            {
+              "expr": "input.code.matches('^[a-z][a-z0-9_]*$')",
+              "error": "DictionaryCodeInvalid",
+              "param": "code"
+            },
+            {
+              "expr": "!has(input.validFrom) || !has(input.validTo) || input.validFrom <= input.validTo",
+              "error": "DictionaryPeriodInvalid"
+            }
+          ],
+          "params": {
+            "code": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ]
+            },
+            "title": {
+              "type": "string"
+            },
+            "sortOrder": {
+              "type": "int",
+              "bits": 32
+            },
+            "description": {
+              "type": "string",
+              "optional": true
+            },
+            "validFrom": {
+              "type": "plainDate",
+              "optional": true
+            },
+            "validTo": {
+              "type": "plainDate",
+              "optional": true
+            }
+          },
+          "branches": [
+            {
+              "to": "Active",
+              "emits": [],
+              "set": {
+                "title": "input.title",
+                "sortOrder": "input.sortOrder",
+                "description": "input.description",
+                "validFrom": "input.validFrom",
+                "validTo": "input.validTo"
+              }
+            }
+          ],
+          "standard": true
+        },
+        "UpdateVaccine": {
+          "actors": [
+            "Admin"
+          ],
+          "from": [
+            "Active",
+            "Inactive"
+          ],
+          "keepStatus": true,
+          "guards": [
+            {
+              "expr": "!has(input.validFrom) || !has(input.validTo) || input.validFrom <= input.validTo",
+              "error": "DictionaryPeriodInvalid"
+            }
+          ],
+          "params": {
+            "title": {
+              "type": "string"
+            },
+            "sortOrder": {
+              "type": "int",
+              "bits": 32
+            },
+            "description": {
+              "type": "string",
+              "optional": true
+            },
+            "validFrom": {
+              "type": "plainDate",
+              "optional": true
+            },
+            "validTo": {
+              "type": "plainDate",
+              "optional": true
+            }
+          },
+          "branches": [
+            {
+              "emits": [],
+              "set": {
+                "title": "input.title",
+                "sortOrder": "input.sortOrder",
+                "description": "input.description",
+                "validFrom": "input.validFrom",
+                "validTo": "input.validTo"
+              }
+            }
+          ],
+          "standard": true
+        },
+        "SetVaccineActive": {
+          "actors": [
+            "Admin"
+          ],
+          "from": [
+            "Active",
+            "Inactive"
+          ],
+          "params": {
+            "active": {
+              "type": "boolean"
+            }
+          },
+          "branches": [
+            {
+              "when": "input.active",
+              "to": "Active",
+              "emits": []
+            },
+            {
+              "when": "!input.active",
+              "to": "Inactive",
+              "emits": []
+            }
+          ],
+          "standard": true
+        }
+      },
+      "noDelete": true,
+      "dictionary": {
+        "table": "dict_vaccine"
+      },
+      "key": {
+        "column": "code",
+        "kind": "text"
+      },
+      "views": {
+        "VaccineList": {
+          "actors": [
+            "Owner",
+            "Receptionist",
+            "Vet",
+            "Nurse",
+            "Manager",
+            "Admin",
+            "System"
+          ],
+          "params": {},
+          "filter": "true",
+          "order": [
+            {
+              "field": "sortOrder"
+            },
+            {
+              "field": "id"
+            }
+          ],
+          "standard": true
+        }
+      }
+    },
     "Staff": {
       "fields": {
         "id": {
@@ -1068,6 +1502,753 @@
         }
       }
     },
+    "Visit": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "VisitStatus",
+          "values": [
+            "InProgress",
+            "Completed"
+          ]
+        },
+        "appointmentId": {
+          "type": "ref:Appointment"
+        },
+        "clinicId": {
+          "type": "ref:Clinic"
+        },
+        "petId": {
+          "type": "ref:Pet"
+        },
+        "ownerId": {
+          "type": "ref:Owner"
+        },
+        "vetId": {
+          "type": "ref:Staff"
+        },
+        "startedAt": {
+          "type": "utcDateTime"
+        },
+        "examination": {
+          "type": "string",
+          "optional": true
+        },
+        "diagnosisCode": {
+          "type": "ref:Diagnosis",
+          "optional": true
+        },
+        "prescriptions": {
+          "type": "list",
+          "of": {
+            "type": "model",
+            "model": "Prescription"
+          }
+        },
+        "serviceCodes": {
+          "type": "list",
+          "of": {
+            "type": "string"
+          }
+        },
+        "vaccineCodes": {
+          "type": "list",
+          "of": {
+            "type": "string"
+          }
+        },
+        "completedAt": {
+          "type": "utcDateTime",
+          "optional": true
+        }
+      },
+      "stateField": "status",
+      "initial": "InProgress",
+      "terminal": [
+        "Completed"
+      ],
+      "terminalError": "VisitClosed",
+      "relations": {
+        "appointment": {
+          "aggregate": "Appointment",
+          "field": "appointmentId"
+        },
+        "clinic": {
+          "aggregate": "Clinic",
+          "field": "clinicId"
+        },
+        "pet": {
+          "aggregate": "Pet",
+          "field": "petId"
+        },
+        "owner": {
+          "aggregate": "Owner",
+          "field": "ownerId"
+        },
+        "vet": {
+          "aggregate": "Staff",
+          "field": "vetId"
+        },
+        "diagnosis": {
+          "aggregate": "Diagnosis",
+          "field": "diagnosisCode",
+          "optional": true
+        }
+      },
+      "rules": {
+        "clinicVet": {
+          "expr": "actor.id in clinic.vetIds"
+        },
+        "clinicMedic": {
+          "expr": "actor.id in clinic.vetIds || actor.id in clinic.nurseIds"
+        },
+        "canSee": {
+          "expr": "actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || clinicMedic || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds"
+        }
+      },
+      "examples": {
+        "base": {
+          "id": "1",
+          "appointmentId": "1",
+          "clinicId": "msk_center",
+          "petId": "1",
+          "ownerId": "1",
+          "vetId": "1001",
+          "startedAt": "2026-11-10T07:05:00Z",
+          "prescriptions": [],
+          "serviceCodes": [],
+          "vaccineCodes": []
+        },
+        "Completed": {
+          "examination": "состояние удовлетворительное",
+          "completedAt": "2026-11-10T07:40:00Z"
+        }
+      },
+      "invariants": [
+        {
+          "id": "visit-completed",
+          "expr": "(self.status == 'Completed') == has(self.completedAt)"
+        },
+        {
+          "id": "visit-completed-exam",
+          "expr": "self.status != 'Completed' || has(self.examination)"
+        }
+      ],
+      "commands": {
+        "RecordExam": {
+          "actors": [
+            "Vet"
+          ],
+          "from": [
+            "InProgress"
+          ],
+          "keepStatus": true,
+          "guards": [
+            {
+              "expr": "size(input.examination) > 0",
+              "error": "ExamEmpty",
+              "param": "examination"
+            },
+            {
+              "expr": "actor.id in clinic.vetIds",
+              "error": "NotClinicVet"
+            },
+            {
+              "expr": "!has(input.diagnosisCode) || diagnosis.status == 'Active'",
+              "error": "DiagnosisInactive"
+            }
+          ],
+          "set": {
+            "examination": "input.examination",
+            "diagnosisCode": "input.diagnosisCode"
+          },
+          "params": {
+            "examination": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ],
+              "checks": [
+                {
+                  "kind": "nonEmpty",
+                  "error": "ExamEmpty"
+                }
+              ]
+            },
+            "diagnosisCode": {
+              "type": "ref:Diagnosis",
+              "optional": true
+            }
+          },
+          "relations": {
+            "diagnosis": {
+              "aggregate": "Diagnosis",
+              "param": "diagnosisCode",
+              "optional": true
+            }
+          }
+        },
+        "Prescribe": {
+          "actors": [
+            "Vet"
+          ],
+          "from": [
+            "InProgress"
+          ],
+          "keepStatus": true,
+          "guards": [
+            {
+              "expr": "size(input.drug) > 0",
+              "error": "DrugEmpty",
+              "param": "drug"
+            },
+            {
+              "expr": "size(input.dosage) > 0",
+              "error": "DosageEmpty",
+              "param": "dosage"
+            },
+            {
+              "expr": "input.days >= 1",
+              "error": "DaysInvalid",
+              "param": "days"
+            },
+            {
+              "expr": "actor.id in clinic.vetIds",
+              "error": "NotClinicVet"
+            }
+          ],
+          "set": {
+            "prescriptions": "self.prescriptions + [{'drug': input.drug, 'dosage': input.dosage, 'days': input.days}]"
+          },
+          "params": {
+            "drug": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ],
+              "checks": [
+                {
+                  "kind": "nonEmpty",
+                  "error": "DrugEmpty"
+                }
+              ]
+            },
+            "dosage": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ],
+              "checks": [
+                {
+                  "kind": "nonEmpty",
+                  "error": "DosageEmpty"
+                }
+              ]
+            },
+            "days": {
+              "type": "int",
+              "bits": 32,
+              "checks": [
+                {
+                  "kind": "atLeast",
+                  "value": 1,
+                  "error": "DaysInvalid"
+                }
+              ]
+            }
+          }
+        },
+        "AddService": {
+          "actors": [
+            "Vet",
+            "Nurse"
+          ],
+          "from": [
+            "InProgress"
+          ],
+          "keepStatus": true,
+          "guards": [
+            {
+              "expr": "actor.id in clinic.vetIds || actor.id in clinic.nurseIds",
+              "error": "NotClinicStaff"
+            },
+            {
+              "expr": "service.status == 'Active'",
+              "error": "ServiceInactive"
+            },
+            {
+              "expr": "!(input.serviceCode in self.serviceCodes)",
+              "error": "ServiceAlreadyAdded"
+            }
+          ],
+          "set": {
+            "serviceCodes": "self.serviceCodes + [input.serviceCode]"
+          },
+          "params": {
+            "serviceCode": {
+              "type": "ref:PriceItem"
+            }
+          },
+          "relations": {
+            "service": {
+              "aggregate": "PriceItem",
+              "param": "serviceCode"
+            }
+          }
+        },
+        "RemoveService": {
+          "actors": [
+            "Vet",
+            "Nurse"
+          ],
+          "from": [
+            "InProgress"
+          ],
+          "keepStatus": true,
+          "guards": [
+            {
+              "expr": "actor.id in clinic.vetIds || actor.id in clinic.nurseIds",
+              "error": "NotClinicStaff"
+            },
+            {
+              "expr": "input.serviceCode in self.serviceCodes",
+              "error": "ServiceNotAdded"
+            }
+          ],
+          "set": {
+            "serviceCodes": "self.serviceCodes.filter(c, c != input.serviceCode)"
+          },
+          "params": {
+            "serviceCode": {
+              "type": "string"
+            }
+          }
+        },
+        "Vaccinate": {
+          "actors": [
+            "Vet",
+            "Nurse"
+          ],
+          "from": [
+            "InProgress"
+          ],
+          "guards": [
+            {
+              "expr": "actor.id in clinic.vetIds || actor.id in clinic.nurseIds",
+              "error": "NotClinicStaff"
+            },
+            {
+              "expr": "vaccine.status == 'Active'",
+              "error": "VaccineInactive"
+            },
+            {
+              "expr": "!(input.vaccineCode in self.vaccineCodes)",
+              "error": "AlreadyVaccinated"
+            }
+          ],
+          "params": {
+            "vaccineCode": {
+              "type": "ref:Vaccine"
+            }
+          },
+          "relations": {
+            "vaccine": {
+              "aggregate": "Vaccine",
+              "param": "vaccineCode"
+            }
+          },
+          "branches": [
+            {
+              "to": "InProgress",
+              "emits": [],
+              "invokes": [
+                {
+                  "relation": "pet",
+                  "command": "RecordVaccination",
+                  "args": {
+                    "vaccineCode": "input.vaccineCode",
+                    "visitId": "self.id",
+                    "clinicId": "self.clinicId"
+                  }
+                }
+              ],
+              "set": {
+                "vaccineCodes": "self.vaccineCodes + [input.vaccineCode]"
+              }
+            }
+          ]
+        },
+        "Complete": {
+          "actors": [
+            "Vet"
+          ],
+          "from": [
+            "InProgress"
+          ],
+          "guards": [
+            {
+              "expr": "actor.id in clinic.vetIds",
+              "error": "NotClinicVet"
+            },
+            {
+              "expr": "has(self.examination)",
+              "error": "ExamMissing"
+            }
+          ],
+          "params": {},
+          "branches": [
+            {
+              "to": "Completed",
+              "emits": [
+                "VisitCompleted"
+              ],
+              "invokes": [
+                {
+                  "relation": "appointment",
+                  "command": "CompleteVisit",
+                  "args": {}
+                }
+              ],
+              "set": {
+                "completedAt": "now"
+              }
+            }
+          ]
+        }
+      },
+      "read": {
+        "actors": [
+          "Owner",
+          "Receptionist",
+          "Vet",
+          "Nurse",
+          "Manager",
+          "Admin"
+        ],
+        "guards": [
+          "actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || (actor.id in clinic.vetIds || actor.id in clinic.nurseIds) || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds"
+        ]
+      },
+      "noDelete": true,
+      "views": {
+        "VisitsOfPet": {
+          "actors": [
+            "Owner",
+            "Receptionist",
+            "Vet",
+            "Nurse",
+            "Manager"
+          ],
+          "params": {
+            "petId": {
+              "type": "ref:Pet"
+            }
+          },
+          "relations": {
+            "pet": {
+              "aggregate": "Pet",
+              "param": "petId"
+            }
+          },
+          "guards": [
+            {
+              "expr": "actor.role != 'Owner' || pet.ownerId == actor.id",
+              "error": "NotYourPet"
+            }
+          ],
+          "filter": "self.petId == input.petId",
+          "order": [
+            {
+              "field": "startedAt",
+              "desc": true
+            }
+          ]
+        }
+      }
+    },
+    "Vaccination": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "VaccinationStatus",
+          "values": [
+            "Active",
+            "Overdue",
+            "Renewed"
+          ]
+        },
+        "petId": {
+          "type": "ref:Pet"
+        },
+        "ownerId": {
+          "type": "ref:Owner"
+        },
+        "clinicId": {
+          "type": "ref:Clinic"
+        },
+        "visitId": {
+          "type": "ref:Visit"
+        },
+        "vaccineCode": {
+          "type": "ref:Vaccine"
+        },
+        "givenOn": {
+          "type": "plainDate"
+        },
+        "dueOn": {
+          "type": "plainDate"
+        },
+        "remindedSoonAt": {
+          "type": "utcDateTime",
+          "optional": true
+        },
+        "remindedDueAt": {
+          "type": "utcDateTime",
+          "optional": true
+        }
+      },
+      "stateField": "status",
+      "initial": "Active",
+      "terminal": [
+        "Renewed"
+      ],
+      "terminalError": "VaccinationRenewed",
+      "relations": {
+        "pet": {
+          "aggregate": "Pet",
+          "field": "petId"
+        },
+        "owner": {
+          "aggregate": "Owner",
+          "field": "ownerId"
+        },
+        "clinic": {
+          "aggregate": "Clinic",
+          "field": "clinicId"
+        },
+        "visit": {
+          "aggregate": "Visit",
+          "field": "visitId"
+        },
+        "vaccine": {
+          "aggregate": "Vaccine",
+          "field": "vaccineCode"
+        }
+      },
+      "rules": {
+        "canSee": {
+          "expr": "actor.role != 'Owner' || self.ownerId == actor.id"
+        }
+      },
+      "examples": {
+        "base": {
+          "id": "1",
+          "petId": "1",
+          "ownerId": "1",
+          "clinicId": "msk_center",
+          "visitId": "1",
+          "vaccineCode": "rabies",
+          "givenOn": "2026-11-10",
+          "dueOn": "2027-11-10"
+        }
+      },
+      "invariants": [
+        {
+          "id": "vacc-due-after-given",
+          "expr": "self.dueOn > self.givenOn"
+        }
+      ],
+      "commands": {
+        "RemindSoon": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "Active"
+          ],
+          "keepStatus": true,
+          "timer": true,
+          "forbidden": {
+            "Overdue": "AlreadyOverdue"
+          },
+          "guards": [
+            {
+              "expr": "date(now) >= addDays(self.dueOn, -7)",
+              "error": "NotDueSoon"
+            },
+            {
+              "expr": "!has(self.remindedSoonAt)",
+              "error": "AlreadyRemindedSoon"
+            }
+          ],
+          "emits": [
+            "VaccinationDueSoon"
+          ],
+          "set": {
+            "remindedSoonAt": "now"
+          },
+          "params": {}
+        },
+        "RemindDue": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "Active"
+          ],
+          "keepStatus": true,
+          "timer": true,
+          "forbidden": {
+            "Overdue": "AlreadyOverdue"
+          },
+          "guards": [
+            {
+              "expr": "date(now) >= self.dueOn",
+              "error": "NotDueYet"
+            },
+            {
+              "expr": "!has(self.remindedDueAt)",
+              "error": "AlreadyRemindedDue"
+            }
+          ],
+          "emits": [
+            "VaccinationDue"
+          ],
+          "set": {
+            "remindedDueAt": "now"
+          },
+          "params": {}
+        },
+        "MarkOverdue": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "Active"
+          ],
+          "to": "Overdue",
+          "timer": true,
+          "forbidden": {
+            "Overdue": "AlreadyOverdue"
+          },
+          "guards": [
+            {
+              "expr": "date(now) > self.dueOn",
+              "error": "NotOverdueYet"
+            }
+          ],
+          "emits": [
+            "VaccinationOverdue"
+          ],
+          "params": {}
+        },
+        "Renew": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "Active",
+            "Overdue"
+          ],
+          "to": "Renewed",
+          "internal": true,
+          "emits": [
+            "VaccinationReplaced"
+          ],
+          "params": {}
+        }
+      },
+      "read": {
+        "actors": [
+          "Owner",
+          "Receptionist",
+          "Vet",
+          "Nurse",
+          "Manager",
+          "Admin"
+        ],
+        "guards": [
+          "actor.role != 'Owner' || self.ownerId == actor.id"
+        ]
+      },
+      "noDelete": true,
+      "views": {
+        "VaccinationsOfPet": {
+          "actors": [
+            "Owner",
+            "Receptionist",
+            "Vet",
+            "Nurse",
+            "Manager"
+          ],
+          "params": {
+            "petId": {
+              "type": "ref:Pet"
+            }
+          },
+          "relations": {
+            "pet": {
+              "aggregate": "Pet",
+              "param": "petId"
+            }
+          },
+          "guards": [
+            {
+              "expr": "actor.role != 'Owner' || pet.ownerId == actor.id",
+              "error": "NotYourPet"
+            }
+          ],
+          "filter": "self.petId == input.petId && self.status != 'Renewed'",
+          "order": [
+            {
+              "field": "dueOn"
+            }
+          ]
+        },
+        "DueSoonVaccinations": {
+          "actors": [
+            "System"
+          ],
+          "params": {},
+          "filter": "self.status == 'Active' && !has(self.remindedSoonAt) && date(now) >= addDays(self.dueOn, -7)",
+          "order": [
+            {
+              "field": "dueOn"
+            }
+          ]
+        },
+        "DueVaccinations": {
+          "actors": [
+            "System"
+          ],
+          "params": {},
+          "filter": "self.status == 'Active' && !has(self.remindedDueAt) && date(now) >= self.dueOn",
+          "order": [
+            {
+              "field": "dueOn"
+            }
+          ]
+        },
+        "OverdueVaccinations": {
+          "actors": [
+            "System"
+          ],
+          "params": {},
+          "filter": "self.status == 'Active' && date(now) > self.dueOn",
+          "order": [
+            {
+              "field": "dueOn"
+            }
+          ]
+        }
+      }
+    },
     "Pet": {
       "fields": {
         "id": {
@@ -1368,6 +2549,54 @@
             }
           }
         },
+        "RecordVaccination": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "Alive"
+          ],
+          "internal": true,
+          "params": {
+            "vaccineCode": {
+              "type": "string"
+            },
+            "visitId": {
+              "type": "string"
+            },
+            "clinicId": {
+              "type": "string"
+            }
+          },
+          "branches": [
+            {
+              "to": "Alive",
+              "emits": [],
+              "invokesEach": {
+                "relation": "vaccinations",
+                "command": "Renew",
+                "args": {},
+                "when": "item.vaccineCode == input.vaccineCode && item.status in ['Active', 'Overdue']"
+              },
+              "creates": {
+                "aggregate": "Vaccination",
+                "status": "Active",
+                "emits": [
+                  "VaccinationGiven"
+                ],
+                "set": {
+                  "petId": "self.id",
+                  "ownerId": "self.ownerId",
+                  "clinicId": "input.clinicId",
+                  "visitId": "input.visitId",
+                  "vaccineCode": "input.vaccineCode",
+                  "givenOn": "date(now)",
+                  "dueOn": "addDays(date(now), speciesRow.vaccinationIntervalDays)"
+                }
+              }
+            }
+          ]
+        },
         "MarkDeceased": {
           "actors": [
             "Vet",
@@ -1413,6 +2642,10 @@
       "hasMany": {
         "appointments": {
           "aggregate": "Appointment",
+          "field": "petId"
+        },
+        "vaccinations": {
+          "aggregate": "Vaccination",
           "field": "petId"
         }
       },
@@ -1509,6 +2742,10 @@
         "cancelReason": {
           "type": "string",
           "optional": true
+        },
+        "visitId": {
+          "type": "ref:Visit",
+          "optional": true
         }
       },
       "stateField": "status",
@@ -1535,6 +2772,11 @@
         "vet": {
           "aggregate": "Staff",
           "field": "vetId"
+        },
+        "visit": {
+          "aggregate": "Visit",
+          "field": "visitId",
+          "optional": true
         }
       },
       "unique": [
@@ -2112,6 +3354,61 @@
           ],
           "set": {
             "cancelReason": "'не подтверждена'"
+          },
+          "params": {}
+        },
+        "StartVisit": {
+          "actors": [
+            "Vet"
+          ],
+          "from": [
+            "CheckedIn"
+          ],
+          "keepStatus": true,
+          "forbidden": {
+            "Requested": "NotCheckedIn",
+            "Confirmed": "NotCheckedIn"
+          },
+          "guards": [
+            {
+              "expr": "actor.id in clinic.vetIds",
+              "error": "NotClinicVet"
+            },
+            {
+              "expr": "!has(self.visitId)",
+              "error": "VisitAlreadyStarted"
+            }
+          ],
+          "params": {},
+          "creates": {
+            "aggregate": "Visit",
+            "status": "InProgress",
+            "backlink": "visitId",
+            "emits": [
+              "VisitStarted"
+            ],
+            "set": {
+              "appointmentId": "self.id",
+              "clinicId": "self.clinicId",
+              "petId": "self.petId",
+              "ownerId": "self.ownerId",
+              "vetId": "actor.id",
+              "startedAt": "now"
+            }
+          }
+        },
+        "CompleteVisit": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "CheckedIn"
+          ],
+          "to": "Completed",
+          "internal": true,
+          "forbidden": {
+            "Requested": "NotCheckedIn",
+            "Confirmed": "NotCheckedIn"
           },
           "params": {}
         },
@@ -2847,6 +4144,18 @@
     }
   },
   "types": {
+    "Prescription": {
+      "drug": {
+        "type": "string"
+      },
+      "dosage": {
+        "type": "string"
+      },
+      "days": {
+        "type": "int",
+        "bits": 32
+      }
+    },
     "AppointmentSlot": {
       "number": {
         "type": "string"
@@ -2892,6 +4201,14 @@
       "Active",
       "Inactive"
     ],
+    "DiagnosisStatus": [
+      "Active",
+      "Inactive"
+    ],
+    "VaccineStatus": [
+      "Active",
+      "Inactive"
+    ],
     "StaffStatus": [
       "Active",
       "Dismissed"
@@ -2905,6 +4222,15 @@
     "OwnerStatus": [
       "Active",
       "Blocked"
+    ],
+    "VisitStatus": [
+      "InProgress",
+      "Completed"
+    ],
+    "VaccinationStatus": [
+      "Active",
+      "Overdue",
+      "Renewed"
     ],
     "PetStatus": [
       "Alive",
@@ -3091,6 +4417,119 @@
       "startsAt": {
         "type": "utcDateTime"
       }
+    },
+    "VisitStarted": {
+      "visitId": {
+        "type": "string"
+      },
+      "appointmentId": {
+        "type": "string"
+      },
+      "clinicId": {
+        "type": "string"
+      },
+      "petId": {
+        "type": "string"
+      },
+      "vetId": {
+        "type": "string"
+      }
+    },
+    "VisitCompleted": {
+      "visitId": {
+        "type": "string"
+      },
+      "appointmentId": {
+        "type": "string"
+      },
+      "clinicId": {
+        "type": "string"
+      },
+      "petId": {
+        "type": "string"
+      },
+      "ownerId": {
+        "type": "string"
+      },
+      "serviceCodes": {
+        "type": "list",
+        "of": {
+          "type": "string"
+        }
+      }
+    },
+    "VaccinationDueSoon": {
+      "vaccinationId": {
+        "type": "string"
+      },
+      "petId": {
+        "type": "string"
+      },
+      "ownerId": {
+        "type": "string"
+      },
+      "vaccineCode": {
+        "type": "string"
+      },
+      "dueOn": {
+        "type": "plainDate"
+      }
+    },
+    "VaccinationDue": {
+      "vaccinationId": {
+        "type": "string"
+      },
+      "petId": {
+        "type": "string"
+      },
+      "ownerId": {
+        "type": "string"
+      },
+      "vaccineCode": {
+        "type": "string"
+      },
+      "dueOn": {
+        "type": "plainDate"
+      }
+    },
+    "VaccinationOverdue": {
+      "vaccinationId": {
+        "type": "string"
+      },
+      "petId": {
+        "type": "string"
+      },
+      "ownerId": {
+        "type": "string"
+      },
+      "vaccineCode": {
+        "type": "string"
+      }
+    },
+    "VaccinationReplaced": {
+      "vaccinationId": {
+        "type": "string"
+      },
+      "petId": {
+        "type": "string"
+      }
+    },
+    "VaccinationGiven": {
+      "vaccinationId": {
+        "type": "string"
+      },
+      "petId": {
+        "type": "string"
+      },
+      "ownerId": {
+        "type": "string"
+      },
+      "vaccineCode": {
+        "type": "string"
+      },
+      "dueOn": {
+        "type": "plainDate"
+      }
     }
   },
   "errors": [
@@ -3101,6 +4540,8 @@
     "PhoneTaken",
     "ChipTaken",
     "PetDeceased",
+    "VisitClosed",
+    "VaccinationRenewed",
     "AppointmentClosed",
     "SlotTaken",
     "ClinicCodeInvalid",
@@ -3133,6 +4574,25 @@
     "TooEarlyToRemind",
     "TooEarlyForNoShow",
     "TooEarlyToExpire",
+    "NotCheckedIn",
+    "VisitAlreadyStarted",
+    "ExamEmpty",
+    "ExamMissing",
+    "DiagnosisInactive",
+    "DrugEmpty",
+    "DosageEmpty",
+    "DaysInvalid",
+    "ServiceInactive",
+    "ServiceAlreadyAdded",
+    "ServiceNotAdded",
+    "VaccineInactive",
+    "AlreadyVaccinated",
+    "NotDueSoon",
+    "NotDueYet",
+    "NotOverdueYet",
+    "AlreadyRemindedSoon",
+    "AlreadyRemindedDue",
+    "AlreadyOverdue",
     "DictionaryPeriodInvalid",
     "DictionaryCodeInvalid"
   ],
@@ -3152,6 +4612,26 @@
       "clinic": {
         "aggregate": "Clinic",
         "field": "clinicId"
+      }
+    },
+    "VaccinationDueSoon": {
+      "pet": {
+        "aggregate": "Pet",
+        "field": "petId"
+      },
+      "vaccine": {
+        "aggregate": "Vaccine",
+        "field": "vaccineCode"
+      }
+    },
+    "VaccinationDue": {
+      "pet": {
+        "aggregate": "Pet",
+        "field": "petId"
+      },
+      "vaccine": {
+        "aggregate": "Vaccine",
+        "field": "vaccineCode"
       }
     }
   },
@@ -3180,6 +4660,20 @@
       "event": "AppointmentMissed",
       "to": "event.ownerId",
       "text": "'Вы пропустили приём по записи ' + event.number + ' — запишитесь снова в приложении'"
+    },
+    {
+      "event": "VaccinationDueSoon",
+      "to": "event.ownerId",
+      "text": "'Через неделю срок прививки «' + vaccine.title + '» у питомца ' + pet.name",
+      "link": "'/pets/' + event.petId",
+      "key": "'vacc:' + event.vaccinationId"
+    },
+    {
+      "event": "VaccinationDue",
+      "to": "event.ownerId",
+      "text": "'Сегодня срок прививки «' + vaccine.title + '» у питомца ' + pet.name + ' — запишитесь на приём'",
+      "link": "'/pets/' + event.petId",
+      "key": "'vacc:' + event.vaccinationId"
     }
   ],
   "unnotify": [
@@ -3190,6 +4684,10 @@
     {
       "event": "AppointmentCheckedIn",
       "key": "'appt:' + event.appointmentId"
+    },
+    {
+      "event": "VaccinationReplaced",
+      "key": "'vacc:' + event.vaccinationId"
     }
   ],
   "roleEnum": "Actor",
@@ -3215,6 +4713,14 @@
     "Owner": {
       "actor.role != 'Owner' || self.id == actor.id": "ownRecord"
     },
+    "Visit": {
+      "actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || (actor.id in clinic.vetIds || actor.id in clinic.nurseIds) || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds": "canSee",
+      "actor.id in clinic.vetIds": "clinicVet",
+      "actor.id in clinic.vetIds || actor.id in clinic.nurseIds": "clinicMedic"
+    },
+    "Vaccination": {
+      "actor.role != 'Owner' || self.ownerId == actor.id": "canSee"
+    },
     "Pet": {
       "actor.role != 'Owner' || self.ownerId == actor.id": "ownPet"
     },
@@ -3233,6 +4739,8 @@
     "Breed.species": "Для какого вида животного порода.",
     "Species": "Вид животного. Коды задаёт модель; интервал прививок по виду ведёт администратор сети.",
     "PriceItem": "Позиция прейскуранта — услуга клиники: осмотр, прививка, анализ. Цена — в копейках.",
+    "Diagnosis": "Диагноз — значения добавляет администратор сети. Код — латиницей: otitis, dermatitis.",
+    "Vaccine": "Вакцина — значения добавляет администратор сети. Код — латиницей: rabies, dhpp.",
     "Staff": "Сотрудник сети. В системе — табельный номер; он же участник, который выполняет команды персонала (actor.id).",
     "Staff.id": "Табельный номер.",
     "StaffStatus": "Сотрудник работает или уволен; уволенного не вернуть — принимают заново с новым табельным номером.",
@@ -3241,6 +4749,13 @@
     "Owner.phone": "Телефон — по нему владельца находят в регистратуре; у двух владельцев одного номера не бывает.",
     "OwnerStatus": "Владелец активен или заблокирован управляющим (например, за неоплаченные счета): заблокированный не записывается и не заводит питомцев.",
     "Actor": "Кто действует в системе.",
+    "Visit": "Приём пришедшего питомца: осмотр, диагноз, назначения, оказанные услуги и прививки. Начинает его врач филиала из записи; завершает — тоже врач филиала, после осмотра: запись на приём тогда завершается.",
+    "Visit.examination": "Что врач увидел на осмотре — свободным текстом.",
+    "Visit.serviceCodes": "Услуги прейскуранта, оказанные на приёме: по ним выставляется счёт.",
+    "VisitStatus": "Приём идёт, пока врач его не завершит; завершённый приём не меняется.",
+    "Prescription": "Назначение врача: препарат, как принимать, сколько дней.",
+    "Vaccination": "Прививка питомца, сделанная на приёме. Срок следующей — дата прививки плюс интервал по виду животного (календарные дни). Владельцу напоминают за 7 дней до срока и в день срока.",
+    "VaccinationStatus": "Прививка действует до срока следующей; на следующий день после срока — просрочена; новая той же вакциной её заменяет.",
     "Pet": "Питомец владельца: вид, порода, чип, аллергии. Владелец видит только своих питомцев.",
     "Pet.species": "Вид животного: от него зависит интервал прививок.",
     "Pet.chipNumber": "Номер чипа (15 цифр): у двух питомцев одного номера не бывает.",
@@ -3262,6 +4777,7 @@
     "Owner.AddPet": "Завести питомца: порода — того же вида.",
     "Pet.SetChip": "Записать номер чипа после чипирования.",
     "Pet.UpdateExtra": "Настраиваемые поля клиники: новое — поверх прежнего, пустое значение (null) удаляет поле.",
+    "Pet.RecordVaccination": "Прививка сделана на приёме (вызывает «Сделать прививку»): срок следующей — через интервал вида животного; прежняя той же вакциной заменяется.",
     "Pet.MarkDeceased": "Отметить смерть: будущие записи питомца отменяются в той же транзакции.",
     "Appointment.Request": "Владелец оставляет заявку в приложении: её подтверждает регистратура.",
     "Appointment.Book": "Регистратура записывает по телефону: запись сразу подтверждена.",
@@ -3271,7 +4787,17 @@
     "Appointment.Remind": "Напоминание владельцу — за сутки до начала, один раз. Запускает таймер.",
     "Appointment.MarkNoShow": "Не пришёл: через 30 минут после начала подтверждённой записи. Запускает таймер.",
     "Appointment.ExpireRequest": "Заявку не подтвердили до начала приёма — она отменяется сама, владельцу приходит сообщение. Запускает таймер.",
+    "Appointment.StartVisit": "Врач филиала начинает приём пришедшего питомца — один приём на запись.",
+    "Appointment.CompleteVisit": "Приём завершён — запись завершается (вызывает «Завершить приём»).",
     "Appointment.CancelForDeceased": "Питомец умер — его будущие записи отменяются (вызывает «Отметить смерть»).",
+    "Visit.RecordExam": "Записать осмотр и диагноз; повторная запись заменяет прежнюю.",
+    "Visit.AddService": "Отметить оказанную услугу прейскуранта — она попадёт в счёт.",
+    "Visit.Vaccinate": "Сделать прививку: у питомца появляется прививка со сроком следующей (интервал — по виду животного), прежняя прививка той же вакциной заменяется новой.",
+    "Visit.Complete": "Завершить приём после осмотра: запись на приём завершается.",
+    "Vaccination.RemindSoon": "Напоминание за 7 дней до срока следующей прививки — один раз. Запускает таймер.",
+    "Vaccination.RemindDue": "Напоминание в день срока — один раз. Запускает таймер.",
+    "Vaccination.MarkOverdue": "На следующий день после срока прививка просрочена. Запускает таймер.",
+    "Vaccination.Renew": "Сделали новую прививку той же вакциной — прежняя заменена (вызывает «Сделать прививку»).",
     "Staff.StaffByPosition": "Действующие сотрудники по должности — для назначения в филиал.",
     "Clinic.OpenClinics": "Работающие филиалы — для записи на приём.",
     "Clinic.ClinicsOfStaff": "Филиалы, где работает сотрудник.",
@@ -3284,6 +4810,11 @@
     "Appointment.DueReminders": "Кому пора напомнить: подтверждённые записи, до начала которых меньше суток.",
     "Appointment.NoShowCandidates": "Подтверждённые записи, по которым питомец не пришёл за 30 минут.",
     "Appointment.ExpiredRequests": "Заявки, время которых наступило, а их не подтвердили.",
+    "Visit.VisitsOfPet": "История приёмов питомца — от последнего.",
+    "Vaccination.VaccinationsOfPet": "Прививки питомца — ближайший срок первым.",
+    "Vaccination.DueSoonVaccinations": "Кому напомнить за неделю.",
+    "Vaccination.DueVaccinations": "Кому напомнить в день срока.",
+    "Vaccination.OverdueVaccinations": "Срок прошёл — пора отметить просрочку.",
     "DictionaryPeriodInvalid": "У значения справочника «действует по» раньше, чем «действует с».",
     "DictionaryCodeInvalid": "Код значения справочника не подходит под формат.",
     "Breed.CreateBreed": "Добавить значение справочника: код задаётся один раз и не меняется.",
@@ -3294,14 +4825,26 @@
     "PriceItem.UpdatePriceItem": "Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.",
     "PriceItem.SetPriceItemActive": "Включить или отключить значение справочника (active: да — действует).",
     "PriceItem.PriceItemList": "Все значения справочника — по порядку, затем по коду.",
+    "Diagnosis.CreateDiagnosis": "Добавить значение справочника: код задаётся один раз и не меняется.",
+    "Diagnosis.UpdateDiagnosis": "Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.",
+    "Diagnosis.SetDiagnosisActive": "Включить или отключить значение справочника (active: да — действует).",
+    "Diagnosis.DiagnosisList": "Все значения справочника — по порядку, затем по коду.",
+    "Vaccine.CreateVaccine": "Добавить значение справочника: код задаётся один раз и не меняется.",
+    "Vaccine.UpdateVaccine": "Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.",
+    "Vaccine.SetVaccineActive": "Включить или отключить значение справочника (active: да — действует).",
+    "Vaccine.VaccineList": "Все значения справочника — по порядку, затем по коду.",
     "DictSpecies.UpdateDictSpecies": "Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.",
     "DictSpecies.SetDictSpeciesActive": "Включить или отключить значение справочника (active: да — действует).",
     "DictSpecies.DictSpeciesList": "Все значения справочника — по порядку, затем по коду.",
     "StaffIsDismissed": "Уволенного не меняют: если человек вернулся — его принимают заново.",
+    "VisitClosed": "Приём завершён — он больше не меняется.",
+    "VaccinationRenewed": "Прививку заменила новая — она больше не меняется.",
     "AppointmentClosed": "Запись завершена, отменена или питомец не пришёл — она больше не меняется.",
     "SlotTaken": "У врача на это время уже есть запись.",
     "CancelTooLate": "Владелец отменяет запись не позже чем за 2 часа до начала; позже — только регистратура.",
-    "TooEarlyToExpire": "Время приёма ещё не наступило — заявку можно подтвердить."
+    "TooEarlyToExpire": "Время приёма ещё не наступило — заявку можно подтвердить.",
+    "ExamMissing": "Завершить приём можно только после осмотра.",
+    "AlreadyVaccinated": "Эту прививку на приёме уже сделали."
   },
   "labels": {
     "Breed": "Порода",
@@ -3331,6 +4874,26 @@
     "PriceItem.validTo": "действует по",
     "PriceItemStatus.Active": "действует",
     "PriceItemStatus.Inactive": "не действует",
+    "Diagnosis": "Диагноз",
+    "Diagnosis.id": "код",
+    "Diagnosis.status": "действует",
+    "Diagnosis.title": "название",
+    "Diagnosis.sortOrder": "порядок",
+    "Diagnosis.description": "описание",
+    "Diagnosis.validFrom": "действует с",
+    "Diagnosis.validTo": "действует по",
+    "DiagnosisStatus.Active": "действует",
+    "DiagnosisStatus.Inactive": "не действует",
+    "Vaccine": "Вакцина",
+    "Vaccine.id": "код",
+    "Vaccine.status": "действует",
+    "Vaccine.title": "название",
+    "Vaccine.sortOrder": "порядок",
+    "Vaccine.description": "описание",
+    "Vaccine.validFrom": "действует с",
+    "Vaccine.validTo": "действует по",
+    "VaccineStatus.Active": "действует",
+    "VaccineStatus.Inactive": "не действует",
     "Staff": "Сотрудник",
     "Staff.id": "табельный номер",
     "Staff.status": "статус",
@@ -3362,6 +4925,49 @@
     "Actor.Vet": "врач",
     "Actor.Nurse": "медсестра",
     "Actor.Manager": "управляющий филиалом",
+    "Visit": "Приём",
+    "Visit.id": "приём",
+    "Visit.status": "статус",
+    "Visit.appointmentId": "запись",
+    "Visit.clinicId": "филиал",
+    "Visit.petId": "питомец",
+    "Visit.ownerId": "владелец",
+    "Visit.vetId": "врач",
+    "Visit.startedAt": "начат",
+    "Visit.examination": "осмотр",
+    "Visit.diagnosisCode": "диагноз",
+    "Visit.prescriptions": "назначения",
+    "Visit.serviceCodes": "услуги",
+    "Visit.vaccineCodes": "прививки",
+    "Visit.completedAt": "завершён",
+    "VisitStatus": "Статус приёма",
+    "VisitStatus.InProgress": "идёт",
+    "VisitStatus.Completed": "завершён",
+    "Prescription": "Назначение",
+    "Prescription.drug": "препарат",
+    "Prescription.dosage": "как принимать",
+    "Prescription.days": "дней",
+    "Visit.clinicVet": "врач филиала",
+    "Visit.clinicMedic": "врач или медсестра филиала",
+    "Visit.canSee": "свой питомец или персонал филиала",
+    "Actor.Admin": "администратор сети",
+    "Vaccination": "Прививка",
+    "Vaccination.id": "прививка",
+    "Vaccination.status": "статус",
+    "Vaccination.petId": "питомец",
+    "Vaccination.ownerId": "владелец",
+    "Vaccination.clinicId": "филиал",
+    "Vaccination.visitId": "приём",
+    "Vaccination.vaccineCode": "вакцина",
+    "Vaccination.givenOn": "сделана",
+    "Vaccination.dueOn": "срок следующей",
+    "Vaccination.remindedSoonAt": "напомнили за неделю",
+    "Vaccination.remindedDueAt": "напомнили в срок",
+    "VaccinationStatus": "Статус прививки",
+    "VaccinationStatus.Active": "действует",
+    "VaccinationStatus.Overdue": "просрочена",
+    "VaccinationStatus.Renewed": "заменена новой",
+    "Vaccination.canSee": "свой питомец",
     "Pet": "Питомец",
     "Pet.id": "номер питомца",
     "Pet.status": "статус",
@@ -3398,6 +5004,7 @@
     "Appointment.checkedInAt": "пришёл в",
     "Appointment.remindedAt": "напоминание отправлено",
     "Appointment.cancelReason": "причина отмены",
+    "Appointment.visitId": "приём",
     "AppointmentStatus": "Статус записи",
     "AppointmentStatus.Requested": "заявка",
     "AppointmentStatus.Confirmed": "подтверждена",
@@ -3407,7 +5014,6 @@
     "AppointmentStatus.NoShow": "не пришёл",
     "Appointment.clinicStaff": "сотрудник филиала",
     "Appointment.canSee": "своя запись или персонал филиала",
-    "Actor.Admin": "администратор сети",
     "Clinic": "Филиал",
     "Clinic.id": "код филиала",
     "Clinic.status": "статус",
@@ -3453,6 +5059,7 @@
     "Pet.AddAllergy": "Добавить аллергию",
     "Pet.RemoveAllergy": "Убрать аллергию",
     "Pet.UpdateExtra": "Изменить дополнительные сведения",
+    "Pet.RecordVaccination": "Записать прививку",
     "Pet.MarkDeceased": "Отметить смерть",
     "Appointment.Request": "Записаться",
     "Appointment.Book": "Записать",
@@ -3464,7 +5071,27 @@
     "Appointment.Remind": "Напомнить",
     "Appointment.MarkNoShow": "Отметить неявку",
     "Appointment.ExpireRequest": "Отменить неподтверждённую",
+    "Appointment.StartVisit": "Начать приём",
+    "Appointment.CompleteVisit": "Завершить: приём окончен",
     "Appointment.CancelForDeceased": "Отменить: питомец умер",
+    "Visit.RecordExam": "Записать осмотр",
+    "Visit.RecordExam.examination": "осмотр",
+    "Visit.RecordExam.diagnosisCode": "диагноз",
+    "Visit.Prescribe": "Назначить лечение",
+    "Visit.Prescribe.drug": "препарат",
+    "Visit.Prescribe.dosage": "как принимать",
+    "Visit.Prescribe.days": "дней",
+    "Visit.AddService": "Добавить услугу",
+    "Visit.AddService.serviceCode": "услуга",
+    "Visit.RemoveService": "Убрать услугу",
+    "Visit.RemoveService.serviceCode": "услуга",
+    "Visit.Vaccinate": "Сделать прививку",
+    "Visit.Vaccinate.vaccineCode": "вакцина",
+    "Visit.Complete": "Завершить приём",
+    "Vaccination.RemindSoon": "Напомнить за неделю",
+    "Vaccination.RemindDue": "Напомнить в срок",
+    "Vaccination.MarkOverdue": "Отметить просрочку",
+    "Vaccination.Renew": "Заменить новой",
     "Staff.StaffByPosition": "Сотрудники по должности",
     "Clinic.OpenClinics": "Работающие филиалы",
     "Clinic.ClinicsOfStaff": "Филиалы сотрудника",
@@ -3483,12 +5110,23 @@
     "Appointment.DueReminders": "Пора напомнить",
     "Appointment.NoShowCandidates": "Кандидаты в неявку",
     "Appointment.ExpiredRequests": "Просроченные заявки",
+    "Visit.VisitsOfPet": "Приёмы питомца",
+    "Vaccination.VaccinationsOfPet": "Прививки питомца",
+    "Vaccination.DueSoonVaccinations": "Скоро срок прививки",
+    "Vaccination.DueVaccinations": "Срок прививки",
+    "Vaccination.OverdueVaccinations": "Просроченные прививки",
     "Breed.CreateBreed": "Добавить значение",
     "Breed.UpdateBreed": "Исправить значение",
     "Breed.SetBreedActive": "Действует / не действует",
     "PriceItem.CreatePriceItem": "Добавить значение",
     "PriceItem.UpdatePriceItem": "Исправить значение",
     "PriceItem.SetPriceItemActive": "Действует / не действует",
+    "Diagnosis.CreateDiagnosis": "Добавить значение",
+    "Diagnosis.UpdateDiagnosis": "Исправить значение",
+    "Diagnosis.SetDiagnosisActive": "Действует / не действует",
+    "Vaccine.CreateVaccine": "Добавить значение",
+    "Vaccine.UpdateVaccine": "Исправить значение",
+    "Vaccine.SetVaccineActive": "Действует / не действует",
     "DictSpecies.UpdateDictSpecies": "Исправить значение",
     "DictSpecies.SetDictSpeciesActive": "Действует / не действует",
     "StaffDismissed": "Сотрудник уволен",
@@ -3501,6 +5139,13 @@
     "AppointmentCheckedIn": "Питомец пришёл",
     "AppointmentReminder": "Напоминание о приёме",
     "AppointmentMissed": "Питомец не пришёл",
-    "AppointmentRequested": "Заявка на приём"
+    "AppointmentRequested": "Заявка на приём",
+    "VisitStarted": "Приём начат",
+    "VisitCompleted": "Приём завершён",
+    "VaccinationDueSoon": "Скоро срок прививки",
+    "VaccinationDue": "Срок прививки",
+    "VaccinationOverdue": "Прививка просрочена",
+    "VaccinationReplaced": "Прививка заменена новой",
+    "VaccinationGiven": "Прививка сделана"
   }
 }

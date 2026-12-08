@@ -41,6 +41,10 @@ func (i IDs) New(aggregate, source string) string {
 	switch aggregate {
 	case "Owner":
 		return i.next("owner")
+	case "Visit":
+		return i.next("visit")
+	case "Vaccination":
+		return i.next("vaccination")
 	case "Pet":
 		return i.next("pet")
 	case "Appointment":
@@ -96,9 +100,17 @@ func (t *txStore) Breeds() domain.BreedRepo { return breedRepo{t} }
 
 func (t *txStore) PriceItems() domain.PriceItemRepo { return priceItemRepo{t} }
 
+func (t *txStore) Diagnosiss() domain.DiagnosisRepo { return diagnosisRepo{t} }
+
+func (t *txStore) Vaccines() domain.VaccineRepo { return vaccineRepo{t} }
+
 func (t *txStore) Staffs() domain.StaffRepo { return staffRepo{t} }
 
 func (t *txStore) Owners() domain.OwnerRepo { return ownerRepo{t} }
+
+func (t *txStore) Visits() domain.VisitRepo { return visitRepo{t} }
+
+func (t *txStore) Vaccinations() domain.VaccinationRepo { return vaccinationRepo{t} }
 
 func (t *txStore) Pets() domain.PetRepo { return petRepo{t} }
 
@@ -123,6 +135,10 @@ func pgErr(err error) error {
 		return specrt.ErrAlreadyExists
 	case "dict_service_pkey":
 		return specrt.ErrAlreadyExists
+	case "dict_diagnosis_pkey":
+		return specrt.ErrAlreadyExists
+	case "dict_vaccine_pkey":
+		return specrt.ErrAlreadyExists
 	case "staff_pkey":
 		return specrt.ErrAlreadyExists
 	case "staff_employee_id_key":
@@ -131,6 +147,10 @@ func pgErr(err error) error {
 		return specrt.ErrAlreadyExists
 	case "owner_phone_key":
 		return domain.ErrPhoneTaken
+	case "visit_pkey":
+		return specrt.ErrAlreadyExists
+	case "vaccination_pkey":
+		return specrt.ErrAlreadyExists
 	case "pet_pkey":
 		return specrt.ErrAlreadyExists
 	case "pet_chip_number_key":

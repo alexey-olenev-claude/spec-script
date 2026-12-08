@@ -87,6 +87,12 @@ type MarkNoShowInput struct {
 type ExpireRequestInput struct {
 }
 
+type StartVisitInput struct {
+}
+
+type CompleteVisitInput struct {
+}
+
 type CancelForDeceasedInput struct {
 }
 

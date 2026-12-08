@@ -22,10 +22,18 @@ type store interface {
 	Breed(id string) *domain.Breed
 	PutPriceItem(*domain.PriceItem)
 	PriceItem(id string) *domain.PriceItem
+	PutDiagnosis(*domain.Diagnosis)
+	Diagnosis(id string) *domain.Diagnosis
+	PutVaccine(*domain.Vaccine)
+	Vaccine(id string) *domain.Vaccine
 	PutStaff(*domain.Staff)
 	Staff(id string) *domain.Staff
 	PutOwner(*domain.Owner)
 	Owner(id string) *domain.Owner
+	PutVisit(*domain.Visit)
+	Visit(id string) *domain.Visit
+	PutVaccination(*domain.Vaccination)
+	Vaccination(id string) *domain.Vaccination
 	PutPet(*domain.Pet)
 	Pet(id string) *domain.Pet
 	PutAppointment(*domain.Appointment)
@@ -53,7 +61,7 @@ func (h *harness) journaled(command, outcome, actorID, role string) {
 	}
 }
 
-var testIDs = specrt.NewScenarioIDs(map[string]string{"Owner": specrt.IDNumber, "Pet": specrt.IDNumber, "Appointment": specrt.IDNumber})
+var testIDs = specrt.NewScenarioIDs(map[string]string{"Owner": specrt.IDNumber, "Visit": specrt.IDNumber, "Vaccination": specrt.IDNumber, "Pet": specrt.IDNumber, "Appointment": specrt.IDNumber})
 
 // ensure — заготовки агрегата для id сценария (Postgres: Fixtures.Ensure<Агрегат>; в памяти не нужны).
 func (h *harness) ensure(aggregate string, ids ...string) {
@@ -66,6 +74,14 @@ func (h *harness) ensure(aggregate string, ids ...string) {
 	case "PriceItem":
 		if e, ok := h.st.(interface{ EnsurePriceItem(...string) }); ok {
 			e.EnsurePriceItem(ids...)
+		}
+	case "Diagnosis":
+		if e, ok := h.st.(interface{ EnsureDiagnosis(...string) }); ok {
+			e.EnsureDiagnosis(ids...)
+		}
+	case "Vaccine":
+		if e, ok := h.st.(interface{ EnsureVaccine(...string) }); ok {
+			e.EnsureVaccine(ids...)
 		}
 	case "Staff":
 		if e, ok := h.st.(interface{ EnsureStaff(...string) }); ok {

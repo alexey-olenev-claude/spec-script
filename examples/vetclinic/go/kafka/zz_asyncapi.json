@@ -28,6 +28,39 @@
         }
       }
     },
+    "visit": {
+      "address": "vetclinic.visit",
+      "description": "события Visit; ключ — ID агрегата",
+      "messages": {
+        "VisitCompleted": {
+          "$ref": "#/components/messages/VisitCompleted"
+        },
+        "VisitStarted": {
+          "$ref": "#/components/messages/VisitStarted"
+        }
+      }
+    },
+    "vaccination": {
+      "address": "vetclinic.vaccination",
+      "description": "события Vaccination; ключ — ID агрегата",
+      "messages": {
+        "VaccinationDueSoon": {
+          "$ref": "#/components/messages/VaccinationDueSoon"
+        },
+        "VaccinationDue": {
+          "$ref": "#/components/messages/VaccinationDue"
+        },
+        "VaccinationOverdue": {
+          "$ref": "#/components/messages/VaccinationOverdue"
+        },
+        "VaccinationReplaced": {
+          "$ref": "#/components/messages/VaccinationReplaced"
+        },
+        "VaccinationGiven": {
+          "$ref": "#/components/messages/VaccinationGiven"
+        }
+      }
+    },
     "pet": {
       "address": "vetclinic.pet",
       "description": "события Pet; ключ — ID агрегата",
@@ -88,6 +121,43 @@
       "messages": [
         {
           "$ref": "#/channels/owner/messages/OwnerRegistered"
+        }
+      ]
+    },
+    "sendVisitEvents": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/visit"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/visit/messages/VisitCompleted"
+        },
+        {
+          "$ref": "#/channels/visit/messages/VisitStarted"
+        }
+      ]
+    },
+    "sendVaccinationEvents": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/vaccination"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/vaccination/messages/VaccinationDueSoon"
+        },
+        {
+          "$ref": "#/channels/vaccination/messages/VaccinationDue"
+        },
+        {
+          "$ref": "#/channels/vaccination/messages/VaccinationOverdue"
+        },
+        {
+          "$ref": "#/channels/vaccination/messages/VaccinationReplaced"
+        },
+        {
+          "$ref": "#/channels/vaccination/messages/VaccinationGiven"
         }
       ]
     },
@@ -463,6 +533,216 @@
             }
           ]
         }
+      },
+      "VisitStarted": {
+        "name": "VisitStarted",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "VisitStarted"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "VisitStarted"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/VisitStarted"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "VisitCompleted": {
+        "name": "VisitCompleted",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "VisitCompleted"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "VisitCompleted"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/VisitCompleted"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "VaccinationDueSoon": {
+        "name": "VaccinationDueSoon",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "VaccinationDueSoon"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "VaccinationDueSoon"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/VaccinationDueSoon"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "VaccinationDue": {
+        "name": "VaccinationDue",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "VaccinationDue"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "VaccinationDue"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/VaccinationDue"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "VaccinationOverdue": {
+        "name": "VaccinationOverdue",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "VaccinationOverdue"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "VaccinationOverdue"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/VaccinationOverdue"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "VaccinationReplaced": {
+        "name": "VaccinationReplaced",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "VaccinationReplaced"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "VaccinationReplaced"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/VaccinationReplaced"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "VaccinationGiven": {
+        "name": "VaccinationGiven",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "VaccinationGiven"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "VaccinationGiven"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/VaccinationGiven"
+                }
+              }
+            }
+          ]
+        }
       }
     },
     "schemas": {
@@ -771,6 +1051,196 @@
           "startsAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "VisitStarted": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "visitId",
+          "appointmentId",
+          "clinicId",
+          "petId",
+          "vetId"
+        ],
+        "properties": {
+          "visitId": {
+            "type": "string"
+          },
+          "appointmentId": {
+            "type": "string"
+          },
+          "clinicId": {
+            "type": "string"
+          },
+          "petId": {
+            "type": "string"
+          },
+          "vetId": {
+            "type": "string"
+          }
+        }
+      },
+      "VisitCompleted": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "visitId",
+          "appointmentId",
+          "clinicId",
+          "petId",
+          "ownerId",
+          "serviceCodes"
+        ],
+        "properties": {
+          "visitId": {
+            "type": "string"
+          },
+          "appointmentId": {
+            "type": "string"
+          },
+          "clinicId": {
+            "type": "string"
+          },
+          "petId": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "serviceCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "VaccinationDueSoon": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "vaccinationId",
+          "petId",
+          "ownerId",
+          "vaccineCode",
+          "dueOn"
+        ],
+        "properties": {
+          "vaccinationId": {
+            "type": "string"
+          },
+          "petId": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "vaccineCode": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "VaccinationDue": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "vaccinationId",
+          "petId",
+          "ownerId",
+          "vaccineCode",
+          "dueOn"
+        ],
+        "properties": {
+          "vaccinationId": {
+            "type": "string"
+          },
+          "petId": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "vaccineCode": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "VaccinationOverdue": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "vaccinationId",
+          "petId",
+          "ownerId",
+          "vaccineCode"
+        ],
+        "properties": {
+          "vaccinationId": {
+            "type": "string"
+          },
+          "petId": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "vaccineCode": {
+            "type": "string"
+          }
+        }
+      },
+      "VaccinationReplaced": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "vaccinationId",
+          "petId"
+        ],
+        "properties": {
+          "vaccinationId": {
+            "type": "string"
+          },
+          "petId": {
+            "type": "string"
+          }
+        }
+      },
+      "VaccinationGiven": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "vaccinationId",
+          "petId",
+          "ownerId",
+          "vaccineCode",
+          "dueOn"
+        ],
+        "properties": {
+          "vaccinationId": {
+            "type": "string"
+          },
+          "petId": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "vaccineCode": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
           }
         }
       }

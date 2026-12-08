@@ -63,6 +63,56 @@ func priceItemView(x *domain.PriceItem) PriceItemView {
 	}
 }
 
+// DiagnosisView — ответ GET /diagnosises/{id}: поля и вычисляемые значения.
+type DiagnosisView struct {
+	ID          string  `json:"id"`
+	Status      string  `json:"status"`
+	Title       string  `json:"title"`
+	SortOrder   int64   `json:"sortOrder"`
+	Description *string `json:"description"`
+	ValidFrom   *string `json:"validFrom"`
+	ValidTo     *string `json:"validTo"`
+
+	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedDiagnosis); заполняет обработчик
+}
+
+func diagnosisView(x *domain.Diagnosis) DiagnosisView {
+	return DiagnosisView{
+		ID:          x.ID,
+		Status:      string(x.Status),
+		Title:       x.Title,
+		SortOrder:   x.SortOrder,
+		Description: x.Description,
+		ValidFrom:   x.ValidFrom,
+		ValidTo:     x.ValidTo,
+	}
+}
+
+// VaccineView — ответ GET /vaccines/{id}: поля и вычисляемые значения.
+type VaccineView struct {
+	ID          string  `json:"id"`
+	Status      string  `json:"status"`
+	Title       string  `json:"title"`
+	SortOrder   int64   `json:"sortOrder"`
+	Description *string `json:"description"`
+	ValidFrom   *string `json:"validFrom"`
+	ValidTo     *string `json:"validTo"`
+
+	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedVaccine); заполняет обработчик
+}
+
+func vaccineView(x *domain.Vaccine) VaccineView {
+	return VaccineView{
+		ID:          x.ID,
+		Status:      string(x.Status),
+		Title:       x.Title,
+		SortOrder:   x.SortOrder,
+		Description: x.Description,
+		ValidFrom:   x.ValidFrom,
+		ValidTo:     x.ValidTo,
+	}
+}
+
 // DictSpeciesView — ответ GET /dict-specieses/{id}: поля и вычисляемые значения.
 type DictSpeciesView struct {
 	ID                      string  `json:"id"`
@@ -290,6 +340,182 @@ func (r SetPriceItemActiveRequest) input() (in domain.SetPriceItemActiveInput, e
 	return in, nil
 }
 
+// CreateDiagnosisRequest — тело POST /diagnosises.
+type CreateDiagnosisRequest struct {
+	Code        *string `json:"code"`
+	Title       *string `json:"title"`
+	SortOrder   *int64  `json:"sortOrder"`
+	Description *string `json:"description"`
+	ValidFrom   *string `json:"validFrom"`
+	ValidTo     *string `json:"validTo"`
+}
+
+func (r CreateDiagnosisRequest) input() (in domain.CreateDiagnosisInput, err error) {
+	code, err := specrt.Required("code", r.Code)
+	if err != nil {
+		return in, err
+	}
+	in.Code = code
+	title, err := specrt.Required("title", r.Title)
+	if err != nil {
+		return in, err
+	}
+	in.Title = title
+	sortOrder, err := specrt.Required("sortOrder", r.SortOrder)
+	if err != nil {
+		return in, err
+	}
+	in.SortOrder = sortOrder
+	in.Description = r.Description
+	in.ValidFrom = r.ValidFrom
+	if in.ValidFrom != nil {
+		if err = specrt.Date("validFrom", *in.ValidFrom); err != nil {
+			return in, err
+		}
+	}
+	in.ValidTo = r.ValidTo
+	if in.ValidTo != nil {
+		if err = specrt.Date("validTo", *in.ValidTo); err != nil {
+			return in, err
+		}
+	}
+	return in, nil
+}
+
+// UpdateDiagnosisRequest — тело POST /diagnosises/{id}/update.
+type UpdateDiagnosisRequest struct {
+	Title       *string `json:"title"`
+	SortOrder   *int64  `json:"sortOrder"`
+	Description *string `json:"description"`
+	ValidFrom   *string `json:"validFrom"`
+	ValidTo     *string `json:"validTo"`
+}
+
+func (r UpdateDiagnosisRequest) input() (in domain.UpdateDiagnosisInput, err error) {
+	title, err := specrt.Required("title", r.Title)
+	if err != nil {
+		return in, err
+	}
+	in.Title = title
+	sortOrder, err := specrt.Required("sortOrder", r.SortOrder)
+	if err != nil {
+		return in, err
+	}
+	in.SortOrder = sortOrder
+	in.Description = r.Description
+	in.ValidFrom = r.ValidFrom
+	if in.ValidFrom != nil {
+		if err = specrt.Date("validFrom", *in.ValidFrom); err != nil {
+			return in, err
+		}
+	}
+	in.ValidTo = r.ValidTo
+	if in.ValidTo != nil {
+		if err = specrt.Date("validTo", *in.ValidTo); err != nil {
+			return in, err
+		}
+	}
+	return in, nil
+}
+
+// SetDiagnosisActiveRequest — тело POST /diagnosises/{id}/set-diagnosis-active.
+type SetDiagnosisActiveRequest struct {
+	Active *bool `json:"active"`
+}
+
+func (r SetDiagnosisActiveRequest) input() (in domain.SetDiagnosisActiveInput, err error) {
+	in.Active = specrt.Deref(r.Active) // нет поля — false
+	return in, nil
+}
+
+// CreateVaccineRequest — тело POST /vaccines.
+type CreateVaccineRequest struct {
+	Code        *string `json:"code"`
+	Title       *string `json:"title"`
+	SortOrder   *int64  `json:"sortOrder"`
+	Description *string `json:"description"`
+	ValidFrom   *string `json:"validFrom"`
+	ValidTo     *string `json:"validTo"`
+}
+
+func (r CreateVaccineRequest) input() (in domain.CreateVaccineInput, err error) {
+	code, err := specrt.Required("code", r.Code)
+	if err != nil {
+		return in, err
+	}
+	in.Code = code
+	title, err := specrt.Required("title", r.Title)
+	if err != nil {
+		return in, err
+	}
+	in.Title = title
+	sortOrder, err := specrt.Required("sortOrder", r.SortOrder)
+	if err != nil {
+		return in, err
+	}
+	in.SortOrder = sortOrder
+	in.Description = r.Description
+	in.ValidFrom = r.ValidFrom
+	if in.ValidFrom != nil {
+		if err = specrt.Date("validFrom", *in.ValidFrom); err != nil {
+			return in, err
+		}
+	}
+	in.ValidTo = r.ValidTo
+	if in.ValidTo != nil {
+		if err = specrt.Date("validTo", *in.ValidTo); err != nil {
+			return in, err
+		}
+	}
+	return in, nil
+}
+
+// UpdateVaccineRequest — тело POST /vaccines/{id}/update.
+type UpdateVaccineRequest struct {
+	Title       *string `json:"title"`
+	SortOrder   *int64  `json:"sortOrder"`
+	Description *string `json:"description"`
+	ValidFrom   *string `json:"validFrom"`
+	ValidTo     *string `json:"validTo"`
+}
+
+func (r UpdateVaccineRequest) input() (in domain.UpdateVaccineInput, err error) {
+	title, err := specrt.Required("title", r.Title)
+	if err != nil {
+		return in, err
+	}
+	in.Title = title
+	sortOrder, err := specrt.Required("sortOrder", r.SortOrder)
+	if err != nil {
+		return in, err
+	}
+	in.SortOrder = sortOrder
+	in.Description = r.Description
+	in.ValidFrom = r.ValidFrom
+	if in.ValidFrom != nil {
+		if err = specrt.Date("validFrom", *in.ValidFrom); err != nil {
+			return in, err
+		}
+	}
+	in.ValidTo = r.ValidTo
+	if in.ValidTo != nil {
+		if err = specrt.Date("validTo", *in.ValidTo); err != nil {
+			return in, err
+		}
+	}
+	return in, nil
+}
+
+// SetVaccineActiveRequest — тело POST /vaccines/{id}/set-vaccine-active.
+type SetVaccineActiveRequest struct {
+	Active *bool `json:"active"`
+}
+
+func (r SetVaccineActiveRequest) input() (in domain.SetVaccineActiveInput, err error) {
+	in.Active = specrt.Deref(r.Active) // нет поля — false
+	return in, nil
+}
+
 // UpdateDictSpeciesRequest — тело POST /dict-specieses/{id}/update.
 type UpdateDictSpeciesRequest struct {
 	Title                   *string `json:"title"`
@@ -352,6 +578,16 @@ type PriceItemList struct {
 	Items []PriceItemView `json:"items"`
 }
 
+// DiagnosisList — ответ представления: агрегаты по порядку.
+type DiagnosisList struct {
+	Items []DiagnosisView `json:"items"`
+}
+
+// VaccineList — ответ представления: агрегаты по порядку.
+type VaccineList struct {
+	Items []VaccineView `json:"items"`
+}
+
 // DictSpeciesList — ответ представления: агрегаты по порядку.
 type DictSpeciesList struct {
 	Items []DictSpeciesView `json:"items"`
@@ -364,6 +600,16 @@ func viewBreedListInput(q *specrt.QueryParams) (in domain.BreedListInput, err er
 
 // viewPriceItemListInput — параметры GET /price-items/views/price-item-list.
 func viewPriceItemListInput(q *specrt.QueryParams) (in domain.PriceItemListInput, err error) {
+	return in, q.Done()
+}
+
+// viewDiagnosisListInput — параметры GET /diagnosises/views/diagnosis-list.
+func viewDiagnosisListInput(q *specrt.QueryParams) (in domain.DiagnosisListInput, err error) {
+	return in, q.Done()
+}
+
+// viewVaccineListInput — параметры GET /vaccines/views/vaccine-list.
+func viewVaccineListInput(q *specrt.QueryParams) (in domain.VaccineListInput, err error) {
 	return in, q.Done()
 }
 
@@ -429,6 +675,66 @@ func getPriceItem(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		writePriceItem(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// writeDiagnosis — представление с версией в ETag и командами, доступными участнику (allowed).
+func writeDiagnosis(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.Diagnosis) {
+	al, err := svc.AllowedDiagnosis(r.Context(), actor, x)
+	if err != nil {
+		specrt.WriteError(w, err)
+		return
+	}
+	v := diagnosisView(x)
+	v.Allowed = al[0]
+	w.Header().Set("ETag", specrt.ETag(x.Version))
+	specrt.WriteJSON(w, code, v)
+}
+
+// getDiagnosis: GET /diagnosises/{id} -> ReadDiagnosis: правило чтения модели; чужой — 404, роль не та — 403.
+func getDiagnosis(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleAdmin, domain.RoleOwner, domain.RoleReceptionist, domain.RoleVet, domain.RoleNurse, domain.RoleManager)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.ReadDiagnosis(r.Context(), actor, r.PathValue("id"))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeDiagnosis(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// writeVaccine — представление с версией в ETag и командами, доступными участнику (allowed).
+func writeVaccine(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.Vaccine) {
+	al, err := svc.AllowedVaccine(r.Context(), actor, x)
+	if err != nil {
+		specrt.WriteError(w, err)
+		return
+	}
+	v := vaccineView(x)
+	v.Allowed = al[0]
+	w.Header().Set("ETag", specrt.ETag(x.Version))
+	specrt.WriteJSON(w, code, v)
+}
+
+// getVaccine: GET /vaccines/{id} -> ReadVaccine: правило чтения модели; чужой — 404, роль не та — 403.
+func getVaccine(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleAdmin, domain.RoleOwner, domain.RoleReceptionist, domain.RoleVet, domain.RoleNurse, domain.RoleManager)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.ReadVaccine(r.Context(), actor, r.PathValue("id"))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeVaccine(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 
@@ -521,6 +827,68 @@ func viewPriceItemList(svc *domain.Service, c config) http.HandlerFunc {
 			items[i].Allowed = al[i]
 		}
 		specrt.WriteJSON(w, http.StatusOK, PriceItemList{Items: items})
+	}
+}
+
+// viewDiagnosisList: GET /diagnosises/views/diagnosis-list -> DiagnosisList.
+func viewDiagnosisList(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleOwner, domain.RoleReceptionist, domain.RoleVet, domain.RoleNurse, domain.RoleManager, domain.RoleAdmin)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewDiagnosisListInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.DiagnosisList(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		items := specrt.Map(xs, diagnosisView)
+		al, err := svc.AllowedDiagnosis(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, DiagnosisList{Items: items})
+	}
+}
+
+// viewVaccineList: GET /vaccines/views/vaccine-list -> VaccineList.
+func viewVaccineList(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleOwner, domain.RoleReceptionist, domain.RoleVet, domain.RoleNurse, domain.RoleManager, domain.RoleAdmin)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewVaccineListInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.VaccineList(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		items := specrt.Map(xs, vaccineView)
+		al, err := svc.AllowedVaccine(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, VaccineList{Items: items})
 	}
 }
 
@@ -620,6 +988,74 @@ func cmdCreatePriceItem(svc *domain.Service, c config) http.HandlerFunc {
 		}
 		w.Header().Set("Location", "/price-items/"+id)
 		writePriceItem(w, r, svc, actor, http.StatusCreated, x)
+	}
+}
+
+// cmdCreateDiagnosis: POST /diagnosises -> CreateDiagnosis (создаёт Diagnosis): 201, Location и представление созданного.
+func cmdCreateDiagnosis(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleAdmin)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req CreateDiagnosisRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		out, err := svc.CreateDiagnosis(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := out.Created[0].ID
+		x, err := svc.GetDiagnosis(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		w.Header().Set("Location", "/diagnosises/"+id)
+		writeDiagnosis(w, r, svc, actor, http.StatusCreated, x)
+	}
+}
+
+// cmdCreateVaccine: POST /vaccines -> CreateVaccine (создаёт Vaccine): 201, Location и представление созданного.
+func cmdCreateVaccine(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleAdmin)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req CreateVaccineRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		out, err := svc.CreateVaccine(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := out.Created[0].ID
+		x, err := svc.GetVaccine(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		w.Header().Set("Location", "/vaccines/"+id)
+		writeVaccine(w, r, svc, actor, http.StatusCreated, x)
 	}
 }
 
@@ -772,6 +1208,158 @@ func cmdSetPriceItemActive(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		writePriceItem(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// cmdUpdateDiagnosis: POST /diagnosises/{id}/update -> UpdateDiagnosis.
+func cmdUpdateDiagnosis(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleAdmin)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req UpdateDiagnosisRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		_, err = svc.UpdateDiagnosis(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetDiagnosis(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeDiagnosis(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// cmdSetDiagnosisActive: POST /diagnosises/{id}/set-diagnosis-active -> SetDiagnosisActive.
+func cmdSetDiagnosisActive(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleAdmin)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req SetDiagnosisActiveRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		_, err = svc.SetDiagnosisActive(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetDiagnosis(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeDiagnosis(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// cmdUpdateVaccine: POST /vaccines/{id}/update -> UpdateVaccine.
+func cmdUpdateVaccine(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleAdmin)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req UpdateVaccineRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		_, err = svc.UpdateVaccine(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetVaccine(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeVaccine(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// cmdSetVaccineActive: POST /vaccines/{id}/set-vaccine-active -> SetVaccineActive.
+func cmdSetVaccineActive(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleAdmin)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req SetVaccineActiveRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		_, err = svc.SetVaccineActive(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetVaccine(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeVaccine(w, r, svc, actor, http.StatusOK, x)
 	}
 }
 

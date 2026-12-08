@@ -15,6 +15,8 @@ func TestScenario_owner_register(t *testing.T) {
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001", "1003")
 	testIDs.Start(nil)
 	var in domain.RegisterInput
@@ -38,6 +40,8 @@ func TestScenario_owner_register_no_email(t *testing.T) {
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001")
 	testIDs.Start(nil)
 	var in domain.RegisterInput
@@ -59,6 +63,8 @@ func TestScenario_owner_register_phone_taken(t *testing.T) {
 	h.st.PutOwner(owner)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001")
 	testIDs.Start(map[string]int64{"Owner": 1})
 	var in domain.RegisterInput
@@ -77,6 +83,8 @@ func TestScenario_owner_register_email(t *testing.T) {
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001")
 	testIDs.Start(nil)
 	var in domain.RegisterInput
@@ -98,6 +106,8 @@ func TestScenario_owner_contacts_self(t *testing.T) {
 	h.st.PutOwner(owner)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1", "1001")
 	testIDs.Start(map[string]int64{"Owner": 1})
 	var in domain.UpdateContactsInput
@@ -126,6 +136,8 @@ func TestScenario_owner_contacts_other(t *testing.T) {
 	h.st.PutOwner(owner)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001", "2")
 	testIDs.Start(map[string]int64{"Owner": 1})
 	var in domain.UpdateContactsInput
@@ -150,6 +162,8 @@ func TestScenario_owner_block(t *testing.T) {
 	h.st.PutOwner(owner)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001")
 	testIDs.Start(map[string]int64{"Owner": 1})
 	var in domain.BlockInput
@@ -175,6 +189,8 @@ func TestScenario_owner_block_twice(t *testing.T) {
 	h.st.PutOwner(owner)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001")
 	testIDs.Start(map[string]int64{"Owner": 1})
 	var in domain.BlockInput
@@ -197,6 +213,8 @@ func TestScenario_owner_unblock(t *testing.T) {
 	h.st.PutOwner(owner)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001")
 	testIDs.Start(map[string]int64{"Owner": 1})
 	var in domain.UnblockInput
@@ -221,6 +239,8 @@ func TestScenario_owner_unblock_active(t *testing.T) {
 	h.st.PutOwner(owner)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001")
 	testIDs.Start(map[string]int64{"Owner": 1})
 	var in domain.UnblockInput
@@ -266,6 +286,8 @@ func TestScenario_pet_add(t *testing.T) {
 	h.st.PutBreed(breed)
 	h.ensure("Breed", "code-1", "labrador")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1", "1001")
 	testIDs.Start(map[string]int64{"Owner": 1})
 	var in domain.AddPetInput
@@ -301,6 +323,8 @@ func TestScenario_pet_add_breed_species(t *testing.T) {
 	h.st.PutBreed(breed)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001")
 	testIDs.Start(map[string]int64{"Owner": 1})
 	var in domain.AddPetInput
@@ -324,6 +348,8 @@ func TestScenario_pet_add_blocked(t *testing.T) {
 	h.st.PutOwner(owner)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001")
 	testIDs.Start(map[string]int64{"Owner": 1})
 	var in domain.AddPetInput
@@ -347,6 +373,8 @@ func TestScenario_pet_add_other(t *testing.T) {
 	h.st.PutOwner(owner)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001", "2")
 	testIDs.Start(map[string]int64{"Owner": 1})
 	var in domain.AddPetInput
@@ -372,6 +400,8 @@ func TestScenario_pet_update(t *testing.T) {
 	h.st.PutPet(pet)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1", "1001")
 	testIDs.Start(map[string]int64{"Pet": 1})
 	var in domain.UpdatePetInput
@@ -400,6 +430,8 @@ func TestScenario_pet_update_other(t *testing.T) {
 	h.st.PutPet(pet)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001", "2")
 	testIDs.Start(map[string]int64{"Pet": 1})
 	var in domain.UpdatePetInput
@@ -424,6 +456,8 @@ func TestScenario_pet_chip(t *testing.T) {
 	h.st.PutPet(pet)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001")
 	testIDs.Start(map[string]int64{"Pet": 1})
 	var in domain.SetChipInput
@@ -455,6 +489,8 @@ func TestScenario_pet_chip_taken(t *testing.T) {
 	h.st.PutPet(pet2)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001")
 	testIDs.Start(map[string]int64{"Pet": 2})
 	var in domain.SetChipInput
@@ -477,6 +513,8 @@ func TestScenario_pet_chip_invalid(t *testing.T) {
 	h.st.PutPet(pet)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001")
 	testIDs.Start(map[string]int64{"Pet": 1})
 	var in domain.SetChipInput
@@ -500,6 +538,8 @@ func TestScenario_pet_allergy(t *testing.T) {
 	h.st.PutPet(pet)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001")
 	testIDs.Start(map[string]int64{"Pet": 1})
 	var in domain.AddAllergyInput
@@ -526,6 +566,8 @@ func TestScenario_pet_allergy_known(t *testing.T) {
 	h.st.PutPet(pet)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001")
 	testIDs.Start(map[string]int64{"Pet": 1})
 	var in domain.AddAllergyInput
@@ -549,6 +591,8 @@ func TestScenario_pet_allergy_remove(t *testing.T) {
 	h.st.PutPet(pet)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001")
 	testIDs.Start(map[string]int64{"Pet": 1})
 	var in domain.RemoveAllergyInput
@@ -575,6 +619,8 @@ func TestScenario_pet_allergy_remove_unknown(t *testing.T) {
 	h.st.PutPet(pet)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001")
 	testIDs.Start(map[string]int64{"Pet": 1})
 	var in domain.RemoveAllergyInput
@@ -598,6 +644,8 @@ func TestScenario_pet_extra(t *testing.T) {
 	h.st.PutPet(pet)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001")
 	testIDs.Start(map[string]int64{"Pet": 1})
 	var in domain.UpdateExtraInput
@@ -624,6 +672,8 @@ func TestScenario_pet_died(t *testing.T) {
 	h.st.PutPet(pet)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001")
 	testIDs.Start(map[string]int64{"Pet": 1})
 	var in domain.MarkDeceasedInput
@@ -649,6 +699,8 @@ func TestScenario_pet_deceased_update(t *testing.T) {
 	h.st.PutPet(pet)
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
+	h.ensure("Diagnosis", "code-1")
+	h.ensure("Vaccine", "code-1", "rabies")
 	h.ensure("Staff", "1001")
 	testIDs.Start(map[string]int64{"Pet": 1})
 	var in domain.AddAllergyInput

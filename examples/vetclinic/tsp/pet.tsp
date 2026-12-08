@@ -21,6 +21,7 @@ enum PetSex { @label("самец") Male, @label("самка") Female, @label("н
 @noDelete
 @terminalError(PetDeceased)
 @hasMany("appointments", Appointment, "petId")
+@hasMany("vaccinations", Vaccination, "petId")
 @rule("ownPet", "actor.role != 'Owner' || self.ownerId == actor.id", "свой питомец")
 @readBy(Actor.Owner, Actor.Receptionist, Actor.Vet, Actor.Nurse, Actor.Manager)
 @readGuard("ownPet")
@@ -99,6 +100,17 @@ interface PetCommands {
   @keepStatus
   @effect("extra", "merge(self.extra, input.extra)")
   UpdateExtra(extra: Record<unknown>): void;
+
+  /** Прививка сделана на приёме (вызывает «Сделать прививку»): срок следующей — через интервал вида животного; прежняя той же вакциной заменяется. */
+  @label("Записать прививку")
+  @by(Actor.System)
+  @internalCommand
+  @from(PetStatus.Alive)
+  @branch(#{ to: PetStatus.Alive, invokesEach: #{ command: "vaccinations.Renew", when: "item.vaccineCode == input.vaccineCode && item.status in ['Active', 'Overdue']" },
+    creates: #{ aggregate: "Vaccination", status: VaccinationStatus.Active, emits: #["VaccinationGiven"],
+      set: #{ petId: "self.id", ownerId: "self.ownerId", clinicId: "input.clinicId", visitId: "input.visitId", vaccineCode: "input.vaccineCode",
+        givenOn: "date(now)", dueOn: "addDays(date(now), speciesRow.vaccinationIntervalDays)" } } })
+  RecordVaccination(vaccineCode: string, visitId: string, clinicId: string): void;
 
   /** Отметить смерть: будущие записи питомца отменяются в той же транзакции. */
   @label("Отметить смерть")

@@ -37,6 +37,34 @@ type PriceItemRepo interface {
 	PriceItemList(ctx context.Context, q PriceItemListQuery) ([]*PriceItem, bool, error)
 }
 
+type DiagnosisRepo interface {
+	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
+	Get(ctx context.Context, id string) (*Diagnosis, error)
+	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
+	Peek(ctx context.Context, id string) (*Diagnosis, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Diagnosis, error)
+	Save(ctx context.Context, x *Diagnosis) error
+	Create(ctx context.Context, x *Diagnosis) error
+	// DiagnosisList — кандидаты для представления DiagnosisList: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	DiagnosisList(ctx context.Context, q DiagnosisListQuery) ([]*Diagnosis, bool, error)
+}
+
+type VaccineRepo interface {
+	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
+	Get(ctx context.Context, id string) (*Vaccine, error)
+	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
+	Peek(ctx context.Context, id string) (*Vaccine, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Vaccine, error)
+	Save(ctx context.Context, x *Vaccine) error
+	Create(ctx context.Context, x *Vaccine) error
+	// VaccineList — кандидаты для представления VaccineList: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	VaccineList(ctx context.Context, q VaccineListQuery) ([]*Vaccine, bool, error)
+}
+
 type StaffRepo interface {
 	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
 	Get(ctx context.Context, id string) (*Staff, error)
@@ -63,6 +91,45 @@ type OwnerRepo interface {
 	// OwnerByPhone — кандидаты для представления OwnerByPhone: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	OwnerByPhone(ctx context.Context, q OwnerByPhoneQuery) ([]*Owner, bool, error)
+}
+
+type VisitRepo interface {
+	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
+	Get(ctx context.Context, id string) (*Visit, error)
+	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
+	Peek(ctx context.Context, id string) (*Visit, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Visit, error)
+	Save(ctx context.Context, x *Visit) error
+	Create(ctx context.Context, x *Visit) error
+	// VisitsOfPet — кандидаты для представления VisitsOfPet: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	VisitsOfPet(ctx context.Context, q VisitsOfPetQuery) ([]*Visit, bool, error)
+}
+
+type VaccinationRepo interface {
+	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
+	Get(ctx context.Context, id string) (*Vaccination, error)
+	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
+	Peek(ctx context.Context, id string) (*Vaccination, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Vaccination, error)
+	Save(ctx context.Context, x *Vaccination) error
+	Create(ctx context.Context, x *Vaccination) error
+	// ByPetID — агрегаты, у которых petId = id (@hasMany; только чтение).
+	ByPetID(ctx context.Context, id string) ([]Vaccination, error)
+	// VaccinationsOfPet — кандидаты для представления VaccinationsOfPet: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	VaccinationsOfPet(ctx context.Context, q VaccinationsOfPetQuery) ([]*Vaccination, bool, error)
+	// DueSoonVaccinations — кандидаты для представления DueSoonVaccinations: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	DueSoonVaccinations(ctx context.Context, q DueSoonVaccinationsQuery) ([]*Vaccination, bool, error)
+	// DueVaccinations — кандидаты для представления DueVaccinations: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	DueVaccinations(ctx context.Context, q DueVaccinationsQuery) ([]*Vaccination, bool, error)
+	// OverdueVaccinations — кандидаты для представления OverdueVaccinations: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	OverdueVaccinations(ctx context.Context, q OverdueVaccinationsQuery) ([]*Vaccination, bool, error)
 }
 
 type PetRepo interface {
@@ -178,8 +245,12 @@ type Numbers interface {
 type Store interface {
 	Breeds() BreedRepo
 	PriceItems() PriceItemRepo
+	Diagnosiss() DiagnosisRepo
+	Vaccines() VaccineRepo
 	Staffs() StaffRepo
 	Owners() OwnerRepo
+	Visits() VisitRepo
+	Vaccinations() VaccinationRepo
 	Pets() PetRepo
 	Appointments() AppointmentRepo
 	Clinics() ClinicRepo
@@ -254,6 +325,28 @@ func (s *Base) GetPriceItem(ctx context.Context, id string) (*PriceItem, error) 
 	return x, err
 }
 
+// GetDiagnosis читает агрегат (для API).
+func (s *Base) GetDiagnosis(ctx context.Context, id string) (*Diagnosis, error) {
+	var x *Diagnosis
+	err := s.UOW.Do(ctx, func(st Store) error {
+		var err error
+		x, err = st.Diagnosiss().Peek(ctx, id)
+		return err
+	})
+	return x, err
+}
+
+// GetVaccine читает агрегат (для API).
+func (s *Base) GetVaccine(ctx context.Context, id string) (*Vaccine, error) {
+	var x *Vaccine
+	err := s.UOW.Do(ctx, func(st Store) error {
+		var err error
+		x, err = st.Vaccines().Peek(ctx, id)
+		return err
+	})
+	return x, err
+}
+
 // GetStaff читает агрегат (для API).
 func (s *Base) GetStaff(ctx context.Context, id string) (*Staff, error) {
 	var x *Staff
@@ -271,6 +364,28 @@ func (s *Base) GetOwner(ctx context.Context, id string) (*Owner, error) {
 	err := s.UOW.Do(ctx, func(st Store) error {
 		var err error
 		x, err = st.Owners().Peek(ctx, id)
+		return err
+	})
+	return x, err
+}
+
+// GetVisit читает агрегат (для API).
+func (s *Base) GetVisit(ctx context.Context, id string) (*Visit, error) {
+	var x *Visit
+	err := s.UOW.Do(ctx, func(st Store) error {
+		var err error
+		x, err = st.Visits().Peek(ctx, id)
+		return err
+	})
+	return x, err
+}
+
+// GetVaccination читает агрегат (для API).
+func (s *Base) GetVaccination(ctx context.Context, id string) (*Vaccination, error) {
+	var x *Vaccination
+	err := s.UOW.Do(ctx, func(st Store) error {
+		var err error
+		x, err = st.Vaccinations().Peek(ctx, id)
 		return err
 	})
 	return x, err

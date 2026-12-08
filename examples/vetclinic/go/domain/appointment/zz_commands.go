@@ -1015,6 +1015,182 @@ func (s *AppointmentService) expireRequest(ctx context.Context, st Store, actor 
 	return out, nil
 }
 
+// StartVisit: CheckedIn → статус не меняется.
+func (s *AppointmentService) StartVisit(ctx context.Context, actor Actor, id string, in StartVisitInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "StartVisit" || done.Aggregate != "Appointment" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
+		x, err := st.Appointments().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.startVisit(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "StartVisit", "Appointment", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.Notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.Refused(ctx, actor, "StartVisit", "Appointment", id, err)
+	}
+	return res, err
+}
+
+func (s *AppointmentService) startVisit(ctx context.Context, st Store, actor Actor, x *Appointment, in StartVisitInput) (*specrt.Outcome, error) {
+	now := s.NowMoment() // время команды
+	if !specrt.OneOf(actor.Role, RoleVet) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case AppointmentStatusCheckedIn:
+	case AppointmentStatusRequested, AppointmentStatusConfirmed:
+		return nil, ErrNotCheckedIn
+	case AppointmentStatusCompleted, AppointmentStatusCancelled, AppointmentStatusNoShow:
+		return nil, ErrAppointmentClosed
+	default:
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
+	}
+
+	clinic, err := st.Clinics().Peek(ctx, x.ClinicID)
+	if err != nil {
+		return nil, err
+	}
+	// actor.id in clinic.vetIds
+	if !(slices.Contains(clinic.VetIds, actor.ID)) {
+		return nil, ErrNotClinicVet
+	}
+	// !has(self.visitId)
+	if !(x.VisitID == nil) {
+		return nil, ErrVisitAlreadyStarted
+	}
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	n := &Visit{Status: VisitStatusInProgress}
+	n.ID = s.IDs.New("Visit", x.ID)
+	n.Prescriptions = []Prescription{}
+	n.ServiceCodes = []string{}
+	n.VaccineCodes = []string{}
+	n.AppointmentID = x.ID  // self.id
+	n.ClinicID = x.ClinicID // self.clinicId
+	n.PetID = x.PetID       // self.petId
+	n.OwnerID = x.OwnerID   // self.ownerId
+	n.VetID = actor.ID      // actor.id
+	n.StartedAt = now       // now
+	x.VisitID = &n.ID
+	if err := CheckVisit(n); err != nil {
+		return nil, err
+	}
+	created = append(created, func() error { return st.Visits().Create(ctx, n) })
+	out.Created = append(out.Created, specrt.Ref{Aggregate: "Visit", ID: n.ID})
+	out.Events = append(out.Events, specrt.Event{Name: "VisitStarted", Aggregate: "Visit", ID: n.ID, Data: VisitStarted{VisitID: n.ID, AppointmentID: n.AppointmentID, ClinicID: n.ClinicID, PetID: n.PetID, VetID: n.VetID}})
+
+	if err := CheckAppointment(x); err != nil {
+		return nil, err
+	}
+	if err := st.Appointments().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// CompleteVisit: CheckedIn → Completed. Внутренняя команда.
+func (s *AppointmentService) CompleteVisit(ctx context.Context, actor Actor, id string, in CompleteVisitInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "CompleteVisit" || done.Aggregate != "Appointment" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
+		x, err := st.Appointments().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.CompleteVisitTx(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "CompleteVisit", "Appointment", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.Notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.Refused(ctx, actor, "CompleteVisit", "Appointment", id, err)
+	}
+	return res, err
+}
+
+func (s *AppointmentService) CompleteVisitTx(ctx context.Context, st Store, actor Actor, x *Appointment, in CompleteVisitInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor.Role, RoleSystem) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case AppointmentStatusCheckedIn:
+	case AppointmentStatusRequested, AppointmentStatusConfirmed:
+		return nil, ErrNotCheckedIn
+	case AppointmentStatusCompleted, AppointmentStatusCancelled, AppointmentStatusNoShow:
+		return nil, ErrAppointmentClosed
+	default:
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
+	}
+
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	x.Status = AppointmentStatusCompleted
+
+	if err := CheckAppointment(x); err != nil {
+		return nil, err
+	}
+	if err := st.Appointments().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // CancelForDeceased: Requested, Confirmed → Cancelled. Внутренняя команда.
 func (s *AppointmentService) CancelForDeceased(ctx context.Context, actor Actor, id string, in CancelForDeceasedInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome

@@ -14,6 +14,8 @@ var (
 	ErrPhoneTaken              = &specrt.DomainError{Code: "PhoneTaken"}
 	ErrChipTaken               = &specrt.DomainError{Code: "ChipTaken"}
 	ErrPetDeceased             = &specrt.DomainError{Code: "PetDeceased"}
+	ErrVisitClosed             = &specrt.DomainError{Code: "VisitClosed"}
+	ErrVaccinationRenewed      = &specrt.DomainError{Code: "VaccinationRenewed"}
 	ErrAppointmentClosed       = &specrt.DomainError{Code: "AppointmentClosed"}
 	ErrSlotTaken               = &specrt.DomainError{Code: "SlotTaken"}
 	ErrClinicCodeInvalid       = &specrt.DomainError{Code: "ClinicCodeInvalid"}
@@ -46,6 +48,25 @@ var (
 	ErrTooEarlyToRemind        = &specrt.DomainError{Code: "TooEarlyToRemind"}
 	ErrTooEarlyForNoShow       = &specrt.DomainError{Code: "TooEarlyForNoShow"}
 	ErrTooEarlyToExpire        = &specrt.DomainError{Code: "TooEarlyToExpire"}
+	ErrNotCheckedIn            = &specrt.DomainError{Code: "NotCheckedIn"}
+	ErrVisitAlreadyStarted     = &specrt.DomainError{Code: "VisitAlreadyStarted"}
+	ErrExamEmpty               = &specrt.DomainError{Code: "ExamEmpty"}
+	ErrExamMissing             = &specrt.DomainError{Code: "ExamMissing"}
+	ErrDiagnosisInactive       = &specrt.DomainError{Code: "DiagnosisInactive"}
+	ErrDrugEmpty               = &specrt.DomainError{Code: "DrugEmpty"}
+	ErrDosageEmpty             = &specrt.DomainError{Code: "DosageEmpty"}
+	ErrDaysInvalid             = &specrt.DomainError{Code: "DaysInvalid"}
+	ErrServiceInactive         = &specrt.DomainError{Code: "ServiceInactive"}
+	ErrServiceAlreadyAdded     = &specrt.DomainError{Code: "ServiceAlreadyAdded"}
+	ErrServiceNotAdded         = &specrt.DomainError{Code: "ServiceNotAdded"}
+	ErrVaccineInactive         = &specrt.DomainError{Code: "VaccineInactive"}
+	ErrAlreadyVaccinated       = &specrt.DomainError{Code: "AlreadyVaccinated"}
+	ErrNotDueSoon              = &specrt.DomainError{Code: "NotDueSoon"}
+	ErrNotDueYet               = &specrt.DomainError{Code: "NotDueYet"}
+	ErrNotOverdueYet           = &specrt.DomainError{Code: "NotOverdueYet"}
+	ErrAlreadyRemindedSoon     = &specrt.DomainError{Code: "AlreadyRemindedSoon"}
+	ErrAlreadyRemindedDue      = &specrt.DomainError{Code: "AlreadyRemindedDue"}
+	ErrAlreadyOverdue          = &specrt.DomainError{Code: "AlreadyOverdue"}
 	ErrDictionaryPeriodInvalid = &specrt.DomainError{Code: "DictionaryPeriodInvalid"}
 	ErrDictionaryCodeInvalid   = &specrt.DomainError{Code: "DictionaryCodeInvalid"}
 )

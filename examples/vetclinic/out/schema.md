@@ -10,23 +10,44 @@
 
 - [1. dict_breed](#t-dict_breed) — Порода — `Breed`
 - [2. dict_service](#t-dict_service) — Услуга — `PriceItem`
-- [3. staff](#t-staff) — Сотрудник — `Staff`
-- [4. owner](#t-owner) — Владелец — `Owner`
-- [5. pet](#t-pet) — Питомец — `Pet`
-- [6. appointment](#t-appointment) — Запись на приём — `Appointment`
-- [7. clinic](#t-clinic) — Филиал — `Clinic`
-- [8. clinic_staff](#t-clinic_staff) — Филиал: члены — списки «врачи», «медсёстры», «администраторы регистратуры», «управляющие»
-- [9. clinic_staff_role](#t-clinic_staff_role) — Филиал: роли членов
-- [10. dict_species](#t-dict_species) — Вид животного — `DictSpecies`
-- [11. outbox](#t-outbox) — служебная: события до отправки
+- [3. dict_diagnosis](#t-dict_diagnosis) — Диагноз — `Diagnosis`
+- [4. dict_vaccine](#t-dict_vaccine) — Вакцина — `Vaccine`
+- [5. staff](#t-staff) — Сотрудник — `Staff`
+- [6. owner](#t-owner) — Владелец — `Owner`
+- [7. visit](#t-visit) — Приём — `Visit`
+- [8. visit_prescriptions](#t-visit_prescriptions) — Приём: список «назначения» — `Visit.prescriptions`
+- [9. visit_service_codes](#t-visit_service_codes) — Приём: список «услуги» — `Visit.serviceCodes`
+- [10. visit_vaccine_codes](#t-visit_vaccine_codes) — Приём: список «прививки» — `Visit.vaccineCodes`
+- [11. vaccination](#t-vaccination) — Прививка — `Vaccination`
+- [12. pet](#t-pet) — Питомец — `Pet`
+- [13. appointment](#t-appointment) — Запись на приём — `Appointment`
+- [14. clinic](#t-clinic) — Филиал — `Clinic`
+- [15. clinic_staff](#t-clinic_staff) — Филиал: члены — списки «врачи», «медсёстры», «администраторы регистратуры», «управляющие»
+- [16. clinic_staff_role](#t-clinic_staff_role) — Филиал: роли членов
+- [17. dict_species](#t-dict_species) — Вид животного — `DictSpecies`
+- [18. outbox](#t-outbox) — служебная: события до отправки
 - [journal](#t-journal) — служебная: журнал действий
-- [12. notifications](#t-notifications) — служебная: уведомления участникам
+- [19. notifications](#t-notifications) — служебная: уведомления участникам
 
 **Связи:**
 
 ```mermaid
 erDiagram
   dict_species ||--o{ dict_breed : "species"
+  appointment ||--o{ visit : "appointment_id"
+  clinic ||--o{ visit : "clinic_id"
+  pet ||--o{ visit : "pet_id"
+  owner ||--o{ visit : "owner_id"
+  staff ||--o{ visit : "vet_id"
+  dict_diagnosis |o--o{ visit : "diagnosis_code"
+  visit ||--o{ visit_prescriptions : "назначения"
+  visit ||--o{ visit_service_codes : "услуги"
+  visit ||--o{ visit_vaccine_codes : "прививки"
+  pet ||--o{ vaccination : "pet_id"
+  owner ||--o{ vaccination : "owner_id"
+  clinic ||--o{ vaccination : "clinic_id"
+  visit ||--o{ vaccination : "visit_id"
+  dict_vaccine ||--o{ vaccination : "vaccine_code"
   owner ||--o{ pet : "owner_id"
   dict_species ||--o{ pet : "species"
   dict_breed |o--o{ pet : "breed_code"
@@ -34,6 +55,7 @@ erDiagram
   pet ||--o{ appointment : "pet_id"
   owner ||--o{ appointment : "owner_id"
   staff ||--o{ appointment : "vet_id"
+  visit |o--o{ appointment : "visit_id"
   clinic ||--o{ clinic_staff : "члены"
   staff ||--o{ clinic_staff : "staff_id"
   clinic_staff ||--o{ clinic_staff_role : "роли"
@@ -57,6 +79,24 @@ erDiagram
     date valid_to
     bigint price
   }
+  dict_diagnosis {
+    text code
+    boolean is_active
+    text title
+    integer sort_order
+    text description
+    date valid_from
+    date valid_to
+  }
+  dict_vaccine {
+    text code
+    boolean is_active
+    text title
+    integer sort_order
+    text description
+    date valid_from
+    date valid_to
+  }
   staff {
     text employee_id
     text status
@@ -71,6 +111,49 @@ erDiagram
     text phone
     text email
     text block_reason
+  }
+  visit {
+    bigint id PK
+    text status
+    bigint appointment_id FK
+    text clinic_id FK
+    bigint pet_id FK
+    bigint owner_id FK
+    bigint vet_id FK
+    timestamptz started_at
+    text examination
+    text diagnosis_code FK
+    timestamptz completed_at
+  }
+  visit_prescriptions {
+    text visit_id FK
+    integer pos
+    text drug
+    text dosage
+    integer days
+  }
+  visit_service_codes {
+    text visit_id FK
+    integer pos
+    text value
+  }
+  visit_vaccine_codes {
+    text visit_id FK
+    integer pos
+    text value
+  }
+  vaccination {
+    bigint id PK
+    text status
+    bigint pet_id FK
+    bigint owner_id FK
+    text clinic_id FK
+    bigint visit_id FK
+    text vaccine_code FK
+    date given_on
+    date due_on
+    timestamptz reminded_soon_at
+    timestamptz reminded_due_at
   }
   pet {
     bigint id PK
@@ -99,6 +182,7 @@ erDiagram
     timestamptz checked_in_at
     timestamptz reminded_at
     text cancel_reason
+    bigint visit_id FK
   }
   clinic {
     text code
@@ -175,9 +259,51 @@ erDiagram
 
 [↑ к содержанию](#содержание)
 
+<a id="t-dict_diagnosis"></a>
+
+## 3. `dict_diagnosis` — Диагноз — `Diagnosis`
+
+Строка — один агрегат «Диагноз» ([в модели](model.md#diagnosis)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `code` | text | нет | код `id` |  |
+| `is_active` | boolean | нет | действует `status` |  |
+| `title` | text | нет | название `title` |  |
+| `sort_order` | integer | нет | порядок `sortOrder` |  |
+| `description` | text | да | описание `description` |  |
+| `valid_from` | date | да | действует с `validFrom` |  |
+| `valid_to` | date | да | действует по `validTo` |  |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+**Строки не удаляются** (`@noDelete`): триггеры `specscript_no_delete` и `specscript_no_truncate` запрещают DELETE и TRUNCATE.
+
+[↑ к содержанию](#содержание)
+
+<a id="t-dict_vaccine"></a>
+
+## 4. `dict_vaccine` — Вакцина — `Vaccine`
+
+Строка — один агрегат «Вакцина» ([в модели](model.md#vaccine)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `code` | text | нет | код `id` |  |
+| `is_active` | boolean | нет | действует `status` |  |
+| `title` | text | нет | название `title` |  |
+| `sort_order` | integer | нет | порядок `sortOrder` |  |
+| `description` | text | да | описание `description` |  |
+| `valid_from` | date | да | действует с `validFrom` |  |
+| `valid_to` | date | да | действует по `validTo` |  |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+**Строки не удаляются** (`@noDelete`): триггеры `specscript_no_delete` и `specscript_no_truncate` запрещают DELETE и TRUNCATE.
+
+[↑ к содержанию](#содержание)
+
 <a id="t-staff"></a>
 
-## 3. `staff` — Сотрудник — `Staff`
+## 5. `staff` — Сотрудник — `Staff`
 
 Строка — один агрегат «Сотрудник» ([в модели](model.md#staff)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -196,7 +322,7 @@ erDiagram
 
 <a id="t-owner"></a>
 
-## 4. `owner` — Владелец — `Owner`
+## 6. `owner` — Владелец — `Owner`
 
 Строка — один агрегат «Владелец» ([в модели](model.md#owner)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -217,9 +343,118 @@ erDiagram
 
 [↑ к содержанию](#содержание)
 
+<a id="t-visit"></a>
+
+## 7. `visit` — Приём — `Visit`
+
+Строка — один агрегат «Приём» ([в модели](model.md#visit)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `id` | bigint | нет | приём `id` | **первичный ключ** |
+| `status` | text | нет | статус `status` | одно из: «идёт» `InProgress`, «завершён» `Completed` — `visit_status_check` |
+| `appointment_id` | bigint | нет | запись `appointmentId` | ссылка → [appointment](#t-appointment) — `visit_appointment_id_fk` |
+| `clinic_id` | text | нет | филиал `clinicId` | ссылка → [clinic](#t-clinic) — `visit_clinic_id_fk` |
+| `pet_id` | bigint | нет | питомец `petId` | ссылка → [pet](#t-pet) — `visit_pet_id_fk` |
+| `owner_id` | bigint | нет | владелец `ownerId` | ссылка → [owner](#t-owner) — `visit_owner_id_fk` |
+| `vet_id` | bigint | нет | врач `vetId` | ссылка → [staff](#t-staff) — `visit_vet_id_fk` |
+| `started_at` | timestamptz | нет | начат `startedAt` |  |
+| `examination` | text | да | осмотр `examination` |  |
+| `diagnosis_code` | text | да | диагноз `diagnosisCode` | ссылка → [dict_diagnosis](#t-dict_diagnosis) — `visit_diagnosis_code_fk` |
+| `completed_at` | timestamptz | да | завершён `completedAt` |  |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+**Индексы:**
+- `visit_appointment_id_idx` — поиск по `appointment_id`
+- `visit_clinic_id_idx` — поиск по `clinic_id`
+- `visit_pet_id_idx` — поиск по `pet_id`
+- `visit_owner_id_idx` — поиск по `owner_id`
+- `visit_vet_id_idx` — поиск по `vet_id`
+- `visit_diagnosis_code_idx` — поиск по `diagnosis_code`
+
+**Строки не удаляются** (`@noDelete`): триггеры `specscript_no_delete` и `specscript_no_truncate` запрещают DELETE и TRUNCATE.
+
+[↑ к содержанию](#содержание)
+
+<a id="t-visit_prescriptions"></a>
+
+## 8. `visit_prescriptions` — Приём: список «назначения» — `Visit.prescriptions`
+
+Строка — элемент списка, по порядку `pos`; удаляется вместе с агрегатом ([visit](#t-visit)).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `drug` | text | нет | препарат `drug` |  |
+| `dosage` | text | нет | как принимать `dosage` |  |
+| `days` | integer | нет | дней `days` |  |
+| `visit_id` | text | нет | — | ссылка → [visit](#t-visit), удаление каскадом; первичный ключ вместе с `pos` |
+| `pos` | integer | нет | — | порядок в списке |
+
+[↑ к содержанию](#содержание)
+
+<a id="t-visit_service_codes"></a>
+
+## 9. `visit_service_codes` — Приём: список «услуги» — `Visit.serviceCodes`
+
+Строка — элемент списка, по порядку `pos`; удаляется вместе с агрегатом ([visit](#t-visit)).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `value` | text | нет | услуги (значение) |  |
+| `visit_id` | text | нет | — | ссылка → [visit](#t-visit), удаление каскадом; первичный ключ вместе с `pos` |
+| `pos` | integer | нет | — | порядок в списке |
+
+[↑ к содержанию](#содержание)
+
+<a id="t-visit_vaccine_codes"></a>
+
+## 10. `visit_vaccine_codes` — Приём: список «прививки» — `Visit.vaccineCodes`
+
+Строка — элемент списка, по порядку `pos`; удаляется вместе с агрегатом ([visit](#t-visit)).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `value` | text | нет | прививки (значение) |  |
+| `visit_id` | text | нет | — | ссылка → [visit](#t-visit), удаление каскадом; первичный ключ вместе с `pos` |
+| `pos` | integer | нет | — | порядок в списке |
+
+[↑ к содержанию](#содержание)
+
+<a id="t-vaccination"></a>
+
+## 11. `vaccination` — Прививка — `Vaccination`
+
+Строка — один агрегат «Прививка» ([в модели](model.md#vaccination)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `id` | bigint | нет | прививка `id` | **первичный ключ** |
+| `status` | text | нет | статус `status` | одно из: «действует» `Active`, «просрочена» `Overdue`, «заменена новой» `Renewed` — `vaccination_status_check` |
+| `pet_id` | bigint | нет | питомец `petId` | ссылка → [pet](#t-pet) — `vaccination_pet_id_fk` |
+| `owner_id` | bigint | нет | владелец `ownerId` | ссылка → [owner](#t-owner) — `vaccination_owner_id_fk` |
+| `clinic_id` | text | нет | филиал `clinicId` | ссылка → [clinic](#t-clinic) — `vaccination_clinic_id_fk` |
+| `visit_id` | bigint | нет | приём `visitId` | ссылка → [visit](#t-visit) — `vaccination_visit_id_fk` |
+| `vaccine_code` | text | нет | вакцина `vaccineCode` | ссылка → [dict_vaccine](#t-dict_vaccine) — `vaccination_vaccine_code_fk` |
+| `given_on` | date | нет | сделана `givenOn` |  |
+| `due_on` | date | нет | срок следующей `dueOn` |  |
+| `reminded_soon_at` | timestamptz | да | напомнили за неделю `remindedSoonAt` |  |
+| `reminded_due_at` | timestamptz | да | напомнили в срок `remindedDueAt` |  |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+**Индексы:**
+- `vaccination_pet_id_idx` — поиск по `pet_id`
+- `vaccination_owner_id_idx` — поиск по `owner_id`
+- `vaccination_clinic_id_idx` — поиск по `clinic_id`
+- `vaccination_visit_id_idx` — поиск по `visit_id`
+- `vaccination_vaccine_code_idx` — поиск по `vaccine_code`
+
+**Строки не удаляются** (`@noDelete`): триггеры `specscript_no_delete` и `specscript_no_truncate` запрещают DELETE и TRUNCATE.
+
+[↑ к содержанию](#содержание)
+
 <a id="t-pet"></a>
 
-## 5. `pet` — Питомец — `Pet`
+## 12. `pet` — Питомец — `Pet`
 
 Строка — один агрегат «Питомец» ([в модели](model.md#pet)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -251,7 +486,7 @@ erDiagram
 
 <a id="t-appointment"></a>
 
-## 6. `appointment` — Запись на приём — `Appointment`
+## 13. `appointment` — Запись на приём — `Appointment`
 
 Строка — один агрегат «Запись на приём» ([в модели](model.md#appointment)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -269,12 +504,14 @@ erDiagram
 | `checked_in_at` | timestamptz | да | пришёл в `checkedInAt` |  |
 | `reminded_at` | timestamptz | да | напоминание отправлено `remindedAt` |  |
 | `cancel_reason` | text | да | причина отмены `cancelReason` |  |
+| `visit_id` | bigint | да | приём `visitId` | ссылка → [visit](#t-visit) — `appointment_visit_id_fk` |
 | `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
 
 **Индексы и ограничения:**
 - `appointment_pet_id_idx` — поиск по `pet_id`
 - `appointment_owner_id_idx` — поиск по `owner_id`
 - `appointment_vet_id_idx` — поиск по `vet_id`
+- `appointment_visit_id_idx` — поиск по `visit_id`
 - `appointment_number_key` — **уникально** `number`; нарушение — ошибка «AppointmentNumberTaken»
 - `appointment_vet_id_starts_at_key_partial` — **уникально** (нарушение — ошибка «SlotTaken»): `(vet_id, starts_at) WHERE status IN ('Requested', 'Confirmed', 'CheckedIn')`
 - `appointment_clinic_id_starts_at_idx` — поиск: `(clinic_id, starts_at)`
@@ -286,7 +523,7 @@ erDiagram
 
 <a id="t-clinic"></a>
 
-## 7. `clinic` — Филиал — `Clinic`
+## 14. `clinic` — Филиал — `Clinic`
 
 Строка — один агрегат «Филиал» ([в модели](model.md#clinic)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -305,7 +542,7 @@ erDiagram
 
 <a id="t-clinic_staff"></a>
 
-## 8. `clinic_staff` — Филиал: члены — списки «врачи», «медсёстры», «администраторы регистратуры», «управляющие»
+## 15. `clinic_staff` — Филиал: члены — списки «врачи», «медсёстры», «администраторы регистратуры», «управляющие»
 
 Строка — член агрегата ([clinic](#t-clinic)): пара «агрегат + `staff_id`» не повторяется. Член без ролей удаляется.
 
@@ -317,7 +554,7 @@ erDiagram
 
 <a id="t-clinic_staff_role"></a>
 
-## 9. `clinic_staff_role` — Филиал: роли членов
+## 16. `clinic_staff_role` — Филиал: роли членов
 
 Строка — роль члена ([clinic_staff](#t-clinic_staff)); роль у члена — один раз. Список модели — члены с этой ролью: `Vet` — «врачи», `Nurse` — «медсёстры», `Receptionist` — «администраторы регистратуры», `Manager` — «управляющие».
 
@@ -328,7 +565,7 @@ erDiagram
 
 <a id="t-dict_species"></a>
 
-## 10. `dict_species` — Вид животного — `DictSpecies`
+## 17. `dict_species` — Вид животного — `DictSpecies`
 
 Строка — один агрегат «Вид животного» ([в модели](model.md#dictspecies)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -358,7 +595,7 @@ ON CONFLICT (code) DO NOTHING`
 
 <a id="t-outbox"></a>
 
-## 11. `outbox` — служебная
+## 18. `outbox` — служебная
 
 События команд записываются в той же транзакции, что и агрегат, и потом отправляются (outbox). Колонки: `id` bigserial, `name` — имя события, `aggregate`, `aggregate_id`, `data` jsonb, `created_at`. Ещё одна служебная — `schema_migrations` (применённые миграции). Таблицы `impl/` — в миграциях с `-- impl:`, модель их не описывает.
 
@@ -374,7 +611,7 @@ ON CONFLICT (code) DO NOTHING`
 
 <a id="t-notifications"></a>
 
-## 12. `notifications` — служебная
+## 19. `notifications` — служебная
 
 Уведомления участникам ([правила](model.md#уведомления)) записываются в той же транзакции, что и изменения команды. Колонки: `id` bigserial — постоянный номер, `seq` — курсор (растёт при записи и при снятии), `recipient` — id участника, `event` — имя события, `text`, `link`, `key` — ключ для снятия, `withdrawn` — снято, `created_at`. Индексы: (`recipient`, `seq`) — «мои после курсора», (`key`) — снятие.
 

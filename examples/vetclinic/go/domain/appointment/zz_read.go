@@ -126,6 +126,23 @@ func (s *AppointmentService) AllowedAppointment(ctx context.Context, actor Actor
 					ok = append(ok, "Reschedule")
 				}
 			}
+			// StartVisit: actor.id in clinic.vetIds
+			// StartVisit: !has(self.visitId)
+			if specrt.OneOf(actor.Role, RoleVet) && specrt.OneOf(x.Status, AppointmentStatusCheckedIn) {
+				yes, err := func() (bool, error) {
+					clinic, err := clinicOf.Get(x.ClinicID)
+					if err != nil {
+						return false, err
+					}
+					return (slices.Contains(clinic.VetIds, actor.ID)) && (x.VisitID == nil), nil
+				}()
+				if err != nil && !errors.Is(err, specrt.ErrNotFound) {
+					return err
+				}
+				if yes {
+					ok = append(ok, "StartVisit")
+				}
+			}
 			res[i] = ok
 		}
 		return nil

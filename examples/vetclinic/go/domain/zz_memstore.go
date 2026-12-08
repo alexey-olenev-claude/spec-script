@@ -15,8 +15,12 @@ import (
 type memData struct {
 	Breeds       map[string]*Breed
 	PriceItems   map[string]*PriceItem
+	Diagnosiss   map[string]*Diagnosis
+	Vaccines     map[string]*Vaccine
 	Staffs       map[string]*Staff
 	Owners       map[string]*Owner
+	Visits       map[string]*Visit
+	Vaccinations map[string]*Vaccination
 	Pets         map[string]*Pet
 	Appointments map[string]*Appointment
 	Clinics      map[string]*Clinic
@@ -32,7 +36,7 @@ type memData struct {
 type MemStore struct{ d memData }
 
 func NewMemStore() *MemStore {
-	m := &MemStore{d: memData{Breeds: map[string]*Breed{}, PriceItems: map[string]*PriceItem{}, Staffs: map[string]*Staff{}, Owners: map[string]*Owner{}, Pets: map[string]*Pet{}, Appointments: map[string]*Appointment{}, Clinics: map[string]*Clinic{}, DictSpeciess: map[string]*DictSpecies{}}}
+	m := &MemStore{d: memData{Breeds: map[string]*Breed{}, PriceItems: map[string]*PriceItem{}, Diagnosiss: map[string]*Diagnosis{}, Vaccines: map[string]*Vaccine{}, Staffs: map[string]*Staff{}, Owners: map[string]*Owner{}, Visits: map[string]*Visit{}, Vaccinations: map[string]*Vaccination{}, Pets: map[string]*Pet{}, Appointments: map[string]*Appointment{}, Clinics: map[string]*Clinic{}, DictSpeciess: map[string]*DictSpecies{}}}
 	m.d.DictSpeciess["Dog"] = &DictSpecies{ID: "Dog", Status: DictSpeciesStatusActive, Title: "собака", SortOrder: 1, VaccinationIntervalDays: 365}
 	m.d.DictSpeciess["Cat"] = &DictSpecies{ID: "Cat", Status: DictSpeciesStatusActive, Title: "кошка", SortOrder: 2, VaccinationIntervalDays: 365}
 	m.d.DictSpeciess["Bird"] = &DictSpecies{ID: "Bird", Status: DictSpeciesStatusActive, Title: "птица", SortOrder: 3, VaccinationIntervalDays: 180}
@@ -291,6 +295,136 @@ func (m *MemStore) PutPriceItem(x *PriceItem) { m.d.PriceItems[x.ID] = specrt.Cl
 
 func (m *MemStore) PriceItem(id string) *PriceItem { return m.d.PriceItems[id] }
 
+func (t *memTx) Diagnosiss() DiagnosisRepo { return memDiagnosisRepo{t.d.Diagnosiss} }
+
+type memDiagnosisRepo struct{ m map[string]*Diagnosis }
+
+func (r memDiagnosisRepo) Peek(ctx context.Context, id string) (*Diagnosis, error) {
+	return r.Get(ctx, id)
+}
+
+func (r memDiagnosisRepo) PeekMany(ctx context.Context, ids []string) ([]*Diagnosis, error) {
+	out := []*Diagnosis{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+func (r memDiagnosisRepo) Get(_ context.Context, id string) (*Diagnosis, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
+
+// Save записывает, только если версия не менялась с чтения, и увеличивает её.
+func (r memDiagnosisRepo) Save(_ context.Context, x *Diagnosis) error {
+	cur, ok := r.m[x.ID]
+	if !ok {
+		return specrt.ErrNotFound
+	}
+	if cur.Version != x.Version {
+		return specrt.ErrConflict
+	}
+	x.Version++
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+func (r memDiagnosisRepo) Create(_ context.Context, x *Diagnosis) error {
+	if _, ok := r.m[x.ID]; ok {
+		return specrt.ErrAlreadyExists
+	}
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+// DiagnosisList: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memDiagnosisRepo) DiagnosisList(_ context.Context, _ DiagnosisListQuery) ([]*Diagnosis, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memDiagnosisRepo) all() []*Diagnosis {
+	out := make([]*Diagnosis, 0, len(r.m))
+	for _, id := range slices.Sorted(maps.Keys(r.m)) {
+		out = append(out, specrt.Clone(r.m[id]))
+	}
+	return out
+}
+
+// PutDiagnosis кладёт агрегат напрямую (для тестов). Diagnosis читает его обратно.
+func (m *MemStore) PutDiagnosis(x *Diagnosis) { m.d.Diagnosiss[x.ID] = specrt.Clone(x) }
+
+func (m *MemStore) Diagnosis(id string) *Diagnosis { return m.d.Diagnosiss[id] }
+
+func (t *memTx) Vaccines() VaccineRepo { return memVaccineRepo{t.d.Vaccines} }
+
+type memVaccineRepo struct{ m map[string]*Vaccine }
+
+func (r memVaccineRepo) Peek(ctx context.Context, id string) (*Vaccine, error) { return r.Get(ctx, id) }
+
+func (r memVaccineRepo) PeekMany(ctx context.Context, ids []string) ([]*Vaccine, error) {
+	out := []*Vaccine{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+func (r memVaccineRepo) Get(_ context.Context, id string) (*Vaccine, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
+
+// Save записывает, только если версия не менялась с чтения, и увеличивает её.
+func (r memVaccineRepo) Save(_ context.Context, x *Vaccine) error {
+	cur, ok := r.m[x.ID]
+	if !ok {
+		return specrt.ErrNotFound
+	}
+	if cur.Version != x.Version {
+		return specrt.ErrConflict
+	}
+	x.Version++
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+func (r memVaccineRepo) Create(_ context.Context, x *Vaccine) error {
+	if _, ok := r.m[x.ID]; ok {
+		return specrt.ErrAlreadyExists
+	}
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+// VaccineList: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memVaccineRepo) VaccineList(_ context.Context, _ VaccineListQuery) ([]*Vaccine, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memVaccineRepo) all() []*Vaccine {
+	out := make([]*Vaccine, 0, len(r.m))
+	for _, id := range slices.Sorted(maps.Keys(r.m)) {
+		out = append(out, specrt.Clone(r.m[id]))
+	}
+	return out
+}
+
+// PutVaccine кладёт агрегат напрямую (для тестов). Vaccine читает его обратно.
+func (m *MemStore) PutVaccine(x *Vaccine) { m.d.Vaccines[x.ID] = specrt.Clone(x) }
+
+func (m *MemStore) Vaccine(id string) *Vaccine { return m.d.Vaccines[id] }
+
 func (t *memTx) Staffs() StaffRepo { return memStaffRepo{t.d.Staffs} }
 
 type memStaffRepo struct{ m map[string]*Staff }
@@ -436,6 +570,161 @@ func (r memOwnerRepo) all() []*Owner {
 func (m *MemStore) PutOwner(x *Owner) { m.d.Owners[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Owner(id string) *Owner { return m.d.Owners[id] }
+
+func (t *memTx) Visits() VisitRepo { return memVisitRepo{t.d.Visits} }
+
+type memVisitRepo struct{ m map[string]*Visit }
+
+func (r memVisitRepo) Peek(ctx context.Context, id string) (*Visit, error) { return r.Get(ctx, id) }
+
+func (r memVisitRepo) PeekMany(ctx context.Context, ids []string) ([]*Visit, error) {
+	out := []*Visit{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+func (r memVisitRepo) Get(_ context.Context, id string) (*Visit, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
+
+// Save записывает, только если версия не менялась с чтения, и увеличивает её.
+func (r memVisitRepo) Save(_ context.Context, x *Visit) error {
+	cur, ok := r.m[x.ID]
+	if !ok {
+		return specrt.ErrNotFound
+	}
+	if cur.Version != x.Version {
+		return specrt.ErrConflict
+	}
+	x.Version++
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+func (r memVisitRepo) Create(_ context.Context, x *Visit) error {
+	if _, ok := r.m[x.ID]; ok {
+		return specrt.ErrAlreadyExists
+	}
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+// VisitsOfPet: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memVisitRepo) VisitsOfPet(_ context.Context, _ VisitsOfPetQuery) ([]*Visit, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memVisitRepo) all() []*Visit {
+	out := make([]*Visit, 0, len(r.m))
+	for _, id := range slices.Sorted(maps.Keys(r.m)) {
+		out = append(out, specrt.Clone(r.m[id]))
+	}
+	return out
+}
+
+// PutVisit кладёт агрегат напрямую (для тестов). Visit читает его обратно.
+func (m *MemStore) PutVisit(x *Visit) { m.d.Visits[x.ID] = specrt.Clone(x) }
+
+func (m *MemStore) Visit(id string) *Visit { return m.d.Visits[id] }
+
+func (t *memTx) Vaccinations() VaccinationRepo { return memVaccinationRepo{t.d.Vaccinations} }
+
+type memVaccinationRepo struct{ m map[string]*Vaccination }
+
+func (r memVaccinationRepo) Peek(ctx context.Context, id string) (*Vaccination, error) {
+	return r.Get(ctx, id)
+}
+
+func (r memVaccinationRepo) PeekMany(ctx context.Context, ids []string) ([]*Vaccination, error) {
+	out := []*Vaccination{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+func (r memVaccinationRepo) Get(_ context.Context, id string) (*Vaccination, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
+
+// Save записывает, только если версия не менялась с чтения, и увеличивает её.
+func (r memVaccinationRepo) Save(_ context.Context, x *Vaccination) error {
+	cur, ok := r.m[x.ID]
+	if !ok {
+		return specrt.ErrNotFound
+	}
+	if cur.Version != x.Version {
+		return specrt.ErrConflict
+	}
+	x.Version++
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+func (r memVaccinationRepo) Create(_ context.Context, x *Vaccination) error {
+	if _, ok := r.m[x.ID]; ok {
+		return specrt.ErrAlreadyExists
+	}
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+// VaccinationsOfPet: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memVaccinationRepo) VaccinationsOfPet(_ context.Context, _ VaccinationsOfPetQuery) ([]*Vaccination, bool, error) {
+	return r.all(), false, nil
+}
+
+// DueSoonVaccinations: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memVaccinationRepo) DueSoonVaccinations(_ context.Context, _ DueSoonVaccinationsQuery) ([]*Vaccination, bool, error) {
+	return r.all(), false, nil
+}
+
+// DueVaccinations: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memVaccinationRepo) DueVaccinations(_ context.Context, _ DueVaccinationsQuery) ([]*Vaccination, bool, error) {
+	return r.all(), false, nil
+}
+
+// OverdueVaccinations: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memVaccinationRepo) OverdueVaccinations(_ context.Context, _ OverdueVaccinationsQuery) ([]*Vaccination, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memVaccinationRepo) ByPetID(_ context.Context, id string) ([]Vaccination, error) {
+	out := []Vaccination{}
+	for _, x := range r.all() {
+		if x.PetID == id {
+			out = append(out, *x)
+		}
+	}
+	return out, nil
+}
+
+func (r memVaccinationRepo) all() []*Vaccination {
+	out := make([]*Vaccination, 0, len(r.m))
+	for _, id := range slices.Sorted(maps.Keys(r.m)) {
+		out = append(out, specrt.Clone(r.m[id]))
+	}
+	return out
+}
+
+// PutVaccination кладёт агрегат напрямую (для тестов). Vaccination читает его обратно.
+func (m *MemStore) PutVaccination(x *Vaccination) { m.d.Vaccinations[x.ID] = specrt.Clone(x) }
+
+func (m *MemStore) Vaccination(id string) *Vaccination { return m.d.Vaccinations[id] }
 
 func (t *memTx) Pets() PetRepo { return memPetRepo{t.d.Pets} }
 

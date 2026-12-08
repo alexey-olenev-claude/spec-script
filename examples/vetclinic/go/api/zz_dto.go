@@ -7,6 +7,20 @@ import (
 	"specdev/vetclinic/domain"
 )
 
+type PrescriptionView struct {
+	Drug   string `json:"drug"`
+	Dosage string `json:"dosage"`
+	Days   int64  `json:"days"`
+}
+
+func prescriptionView(x domain.Prescription) PrescriptionView {
+	return PrescriptionView{
+		Drug:   x.Drug,
+		Dosage: x.Dosage,
+		Days:   x.Days,
+	}
+}
+
 // View — представление значения домена в API (агрегат — с вычисляемыми полями). Для тестов.
 func View(x any) any {
 	switch v := x.(type) {
@@ -14,10 +28,18 @@ func View(x any) any {
 		return breedView(v)
 	case *domain.PriceItem:
 		return priceItemView(v)
+	case *domain.Diagnosis:
+		return diagnosisView(v)
+	case *domain.Vaccine:
+		return vaccineView(v)
 	case *domain.Staff:
 		return staffView(v)
 	case *domain.Owner:
 		return ownerView(v)
+	case *domain.Visit:
+		return visitView(v)
+	case *domain.Vaccination:
+		return vaccinationView(v)
 	case *domain.Pet:
 		return petView(v)
 	case *domain.Appointment:
@@ -26,6 +48,8 @@ func View(x any) any {
 		return clinicView(v)
 	case *domain.DictSpecies:
 		return dictSpeciesView(v)
+	case domain.Prescription:
+		return prescriptionView(v)
 	case domain.AppointmentSlot:
 		return appointmentSlotView(v)
 	}

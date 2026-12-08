@@ -53,6 +53,7 @@ model Appointment {
   @label("пришёл в") checkedInAt?: utcDateTime;
   @label("напоминание отправлено") remindedAt?: utcDateTime;
   @label("причина отмены") cancelReason?: string;
+  @label("приём") @ref(Visit, "visit") visitId?: string;
 }
 
 /** Строка расписания филиала на день. */
@@ -227,6 +228,29 @@ interface AppointmentCommands {
   @effect("cancelReason", "'не подтверждена'")
   @emits(AppointmentCancelled)
   ExpireRequest(): void;
+
+  /** Врач филиала начинает приём пришедшего питомца — один приём на запись. */
+  @label("Начать приём")
+  @by(Actor.Vet)
+  @from(AppointmentStatus.CheckedIn)
+  @forbidden(AppointmentStatus.Requested, NotCheckedIn)
+  @forbidden(AppointmentStatus.Confirmed, NotCheckedIn)
+  @keepStatus
+  @guard("actor.id in clinic.vetIds", NotClinicVet)
+  @guard("!has(self.visitId)", VisitAlreadyStarted)
+  @creates(Visit, VisitStatus.InProgress, #{ backlink: "visitId", emits: #["VisitStarted"],
+    set: #{ appointmentId: "self.id", clinicId: "self.clinicId", petId: "self.petId", ownerId: "self.ownerId", vetId: "actor.id", startedAt: "now" } })
+  StartVisit(): void;
+
+  /** Приём завершён — запись завершается (вызывает «Завершить приём»). */
+  @label("Завершить: приём окончен")
+  @by(Actor.System)
+  @internalCommand
+  @from(AppointmentStatus.CheckedIn)
+  @forbidden(AppointmentStatus.Requested, NotCheckedIn)
+  @forbidden(AppointmentStatus.Confirmed, NotCheckedIn)
+  @to(AppointmentStatus.Completed)
+  CompleteVisit(): void;
 
   /** Питомец умер — его будущие записи отменяются (вызывает «Отметить смерть»). */
   @label("Отменить: питомец умер")

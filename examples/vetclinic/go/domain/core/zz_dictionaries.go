@@ -133,6 +133,118 @@ type PriceItemListQuery struct {
 	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
+func CheckDiagnosis(x *Diagnosis) error {
+	if x.SortOrder < -2147483648 || x.SortOrder > 2147483647 {
+		return &specrt.InvariantError{Aggregate: "Diagnosis", ID: "range-sortOrder"}
+	}
+	if !(specrt.OneOf(x.Status, DiagnosisStatusActive, DiagnosisStatusInactive)) {
+		return &specrt.InvariantError{Aggregate: "Diagnosis", ID: "enum-status"}
+	}
+	return nil
+}
+
+// SampleDiagnosis — образец агрегата в нужном статусе (база + отличия для статуса).
+func SampleDiagnosis(status DiagnosisStatus) *Diagnosis {
+	x := &Diagnosis{}
+	mustJSON(x, `{"id":"code-1","title":"Значение","sortOrder":0}`)
+	switch status {
+	}
+	x.Status = status
+	return x
+}
+
+type CreateDiagnosisInput struct {
+	Code        string  `json:"code"`
+	Title       string  `json:"title"`
+	SortOrder   int64   `json:"sortOrder"`
+	Description *string `json:"description,omitempty"`
+	ValidFrom   *string `json:"validFrom,omitempty"`
+	ValidTo     *string `json:"validTo,omitempty"`
+}
+
+type UpdateDiagnosisInput struct {
+	Title       string  `json:"title"`
+	SortOrder   int64   `json:"sortOrder"`
+	Description *string `json:"description,omitempty"`
+	ValidFrom   *string `json:"validFrom,omitempty"`
+	ValidTo     *string `json:"validTo,omitempty"`
+}
+
+type SetDiagnosisActiveInput struct {
+	Active bool `json:"active"`
+}
+
+type DiagnosisListInput struct {
+}
+
+// DiagnosisListQuery — запрос кандидатов DiagnosisList у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
+type DiagnosisListQuery struct {
+	In    DiagnosisListInput
+	Args  []any
+	After *Diagnosis
+	Limit int
+	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
+}
+
+func CheckVaccine(x *Vaccine) error {
+	if x.SortOrder < -2147483648 || x.SortOrder > 2147483647 {
+		return &specrt.InvariantError{Aggregate: "Vaccine", ID: "range-sortOrder"}
+	}
+	if !(specrt.OneOf(x.Status, VaccineStatusActive, VaccineStatusInactive)) {
+		return &specrt.InvariantError{Aggregate: "Vaccine", ID: "enum-status"}
+	}
+	return nil
+}
+
+// SampleVaccine — образец агрегата в нужном статусе (база + отличия для статуса).
+func SampleVaccine(status VaccineStatus) *Vaccine {
+	x := &Vaccine{}
+	mustJSON(x, `{"id":"code-1","title":"Значение","sortOrder":0}`)
+	switch status {
+	}
+	x.Status = status
+	return x
+}
+
+type CreateVaccineInput struct {
+	Code        string  `json:"code"`
+	Title       string  `json:"title"`
+	SortOrder   int64   `json:"sortOrder"`
+	Description *string `json:"description,omitempty"`
+	ValidFrom   *string `json:"validFrom,omitempty"`
+	ValidTo     *string `json:"validTo,omitempty"`
+}
+
+type UpdateVaccineInput struct {
+	Title       string  `json:"title"`
+	SortOrder   int64   `json:"sortOrder"`
+	Description *string `json:"description,omitempty"`
+	ValidFrom   *string `json:"validFrom,omitempty"`
+	ValidTo     *string `json:"validTo,omitempty"`
+}
+
+type SetVaccineActiveInput struct {
+	Active bool `json:"active"`
+}
+
+type VaccineListInput struct {
+}
+
+// VaccineListQuery — запрос кандидатов VaccineList у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
+type VaccineListQuery struct {
+	In    VaccineListInput
+	Args  []any
+	After *Vaccine
+	Limit int
+	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
+}
+
 func CheckDictSpecies(x *DictSpecies) error {
 	if x.SortOrder < -2147483648 || x.SortOrder > 2147483647 {
 		return &specrt.InvariantError{Aggregate: "DictSpecies", ID: "range-sortOrder"}

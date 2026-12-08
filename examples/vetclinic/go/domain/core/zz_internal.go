@@ -11,4 +11,7 @@ import (
 // Internal — команды агрегатов, которые вызывают другие агрегаты (invokes, creates): реализует Service пакета domain.
 type Internal interface {
 	CancelForDeceasedTx(ctx context.Context, st Store, actor Actor, x *Appointment, in CancelForDeceasedInput) (*specrt.Outcome, error)
+	CompleteVisitTx(ctx context.Context, st Store, actor Actor, x *Appointment, in CompleteVisitInput) (*specrt.Outcome, error)
+	RecordVaccinationTx(ctx context.Context, st Store, actor Actor, x *Pet, in RecordVaccinationInput) (*specrt.Outcome, error)
+	RenewTx(ctx context.Context, st Store, actor Actor, x *Vaccination, in RenewInput) (*specrt.Outcome, error)
 }

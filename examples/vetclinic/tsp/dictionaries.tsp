@@ -39,3 +39,15 @@ model Breed {
 model PriceItem {
   @label("цена, коп.") price: int64;
 }
+
+/** Диагноз — значения добавляет администратор сети. Код — латиницей: otitis, dermatitis. */
+@label("Диагноз")
+@dictionary("dict_diagnosis", Actor.Admin)
+@codePattern("^[a-z][a-z0-9_]*$")
+model Diagnosis {}
+
+/** Вакцина — значения добавляет администратор сети. Код — латиницей: rabies, dhpp. */
+@label("Вакцина")
+@dictionary("dict_vaccine", Actor.Admin)
+@codePattern("^[a-z][a-z0-9_]*$")
+model Vaccine {}

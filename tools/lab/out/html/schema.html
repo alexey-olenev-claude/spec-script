@@ -1,0 +1,1243 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Реляционная схема (PostgreSQL)</title>
+<style>
+:root{--bg:#ffffff;--fg:#1f2328;--muted:#59636e;--line:#d1d9e0;--soft:#f6f8fa;--link:#0969da;--cur:#ddf4ff}
+@media (prefers-color-scheme: dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9198a1;--line:#3d444d;--soft:#151b23;--link:#4493f8;--cur:#122d42}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;display:grid;grid-template-columns:300px minmax(0,1fr)}
+aside{position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid var(--line);background:var(--soft);padding:16px;font-size:14px}
+main{padding:24px 40px 80px;max-width:1100px;min-width:0}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+.docs{display:flex;flex-direction:column;gap:2px;margin-bottom:16px}
+.docs a{padding:6px 10px;border-radius:6px;color:var(--fg)}.docs a.cur{background:var(--cur);font-weight:600}
+.toc summary{cursor:pointer;color:var(--muted);margin-bottom:6px}
+.toc ol{list-style:none;padding-left:0;margin:0}.toc ol ol{padding-left:14px}
+.toc li{margin:2px 0}.toc a{color:var(--fg)}
+h1,h2,h3,h4{line-height:1.25;margin:1.6em 0 .6em}h1{font-size:1.9em;margin-top:0}h2{font-size:1.45em;border-bottom:1px solid var(--line);padding-bottom:.3em}
+h2,h3,h4,[id]{scroll-margin-top:16px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--soft);padding:.15em .35em;border-radius:4px}
+pre{background:var(--soft);padding:12px 14px;border-radius:6px;overflow:auto}pre code{background:none;padding:0}
+pre.mermaid{background:none;text-align:center}
+.table{overflow-x:auto;margin:1em 0}
+table{border-collapse:collapse;font-size:14px}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}th{background:var(--soft)}
+blockquote{margin:1em 0;padding:0 1em;color:var(--muted);border-left:4px solid var(--line)}
+hr{border:0;border-top:1px solid var(--line);margin:2em 0}
+@media (max-width:860px){body{display:block}aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}.toc{display:none}main{padding:16px}}
+</style>
+</head>
+<body>
+<aside>
+<nav class="docs"><a class="doc" href="index.html">lab: документация</a><a class="doc" href="api.html">HTTP API</a><a class="doc" href="model.html">Модель системы</a><a class="doc" href="scenarios.html">Сценарии</a><a class="doc cur" href="schema.html">Реляционная схема (PostgreSQL)</a></nav>
+<details class="toc" open><summary>Разделы</summary><ol><li><a href="#содержание">Содержание</a><li><a href="#1-dict-case-type-casetype-casetype">1. `dict_case_type` — CaseType — `CaseType`</a><li><a href="#2-unit-unit-unit">2. `unit` — Unit — `Unit`</a><li><a href="#3-staff-staff-staff">3. `staff` — Staff — `Staff`</a><li><a href="#4-board-board-board">4. `board` — Board — `Board`</a><li><a href="#5-board-member-board-члены-списки-expertids-headids">5. `board_member` — Board: члены — списки «expertIds», «headIds»</a><li><a href="#6-board-role-board-роли-членов">6. `board_role` — Board: роли членов</a><li><a href="#7-kno-case-review-review">7. `kno_case` — Review — `Review`</a><li><a href="#8-task-task-task">8. `task` — Task — `Task`</a><li><a href="#9-kno-case-заявка-case">9. `kno_case` — Заявка — `Case`</a><li><a href="#10-case-unit-ids-заявка-список-unitids-case-unitids">10. `case_unit_ids` — Заявка: список «unitIds» — `Case.unitIds`</a><li><a href="#11-work-calendar-workcalendar-workcalendar">11. `work_calendar` — WorkCalendar — `WorkCalendar`</a><li><a href="#12-link-link-link">12. `link` — Link — `Link`</a><li><a href="#13-region-region-region">13. `region` — Region — `Region`</a><li><a href="#14-period-period-period">14. `period` — Period — `Period`</a><li><a href="#15-dict-case-kind-dictcasekind-dictcasekind">15. `dict_case_kind` — DictCaseKind — `DictCaseKind`</a><li><a href="#16-dict-channel-канал-dictchannel">16. `dict_channel` — Канал — `DictChannel`</a><li><a href="#17-outbox-служебная">17. `outbox` — служебная</a><li><a href="#journal-служебная">`journal` — служебная</a><li><a href="#18-notifications-служебная">18. `notifications` — служебная</a></li></ol></details>
+</aside>
+<main>
+<!-- Сгенерировано из модели (tsp/) и profile.yaml командой specscript render / gen. Не редактировать. --><h1 id="реляционная-схема-postgresql">Реляционная схема (PostgreSQL)</h1>
+<p>Как модель хранится в базе: таблица на агрегат и таблица на каждое поле-список. Та же схема — в <code>go/pg/zz_schema.sql</code>; все таблицы — в схеме БД <code>lab</code> (подключение — <code>pg.Open</code>); изменения схемы — миграции <code>migrations/</code> (<code>specscript evolve</code>). Описание полей и правил — <a href="model.html">model.md</a>.</p>
+<p><a id="содержание"></a></p>
+<h2 id="содержание">Содержание</h2>
+<ul>
+<li><a href="#t-dict_case_type">1. dict_case_type</a> — CaseType — <code>CaseType</code></li>
+<li><a href="#t-unit">2. unit</a> — Unit — <code>Unit</code></li>
+<li><a href="#t-staff">3. staff</a> — Staff — <code>Staff</code></li>
+<li><a href="#t-board">4. board</a> — Board — <code>Board</code></li>
+<li><a href="#t-board_member">5. board_member</a> — Board: члены — списки «expertIds», «headIds»</li>
+<li><a href="#t-board_role">6. board_role</a> — Board: роли членов</li>
+<li><a href="#t-kno_case">7. kno_case</a> — Review — <code>Review</code></li>
+<li><a href="#t-task">8. task</a> — Task — <code>Task</code></li>
+<li><a href="#t-kno_case">9. kno_case</a> — Заявка — <code>Case</code></li>
+<li><a href="#t-case_unit_ids">10. case_unit_ids</a> — Заявка: список «unitIds» — <code>Case.unitIds</code></li>
+<li><a href="#t-work_calendar">11. work_calendar</a> — WorkCalendar — <code>WorkCalendar</code></li>
+<li><a href="#t-link">12. link</a> — Link — <code>Link</code></li>
+<li><a href="#t-region">13. region</a> — Region — <code>Region</code></li>
+<li><a href="#t-period">14. period</a> — Period — <code>Period</code></li>
+<li><a href="#t-dict_case_kind">15. dict_case_kind</a> — DictCaseKind — <code>DictCaseKind</code></li>
+<li><a href="#t-dict_channel">16. dict_channel</a> — Канал — <code>DictChannel</code></li>
+<li><a href="#t-outbox">17. outbox</a> — служебная: события до отправки</li>
+<li><a href="#t-journal">journal</a> — служебная: журнал действий</li>
+<li><a href="#t-notifications">18. notifications</a> — служебная: уведомления участникам</li>
+</ul>
+<p><strong>Связи:</strong></p>
+<pre class="mermaid">erDiagram
+  board ||--o{ board_member : &quot;члены&quot;
+  staff ||--o{ board_member : &quot;staff_id&quot;
+  board_member ||--o{ board_role : &quot;роли&quot;
+  staff |o--o{ kno_case : &quot;review_reviewer_id&quot;
+  kno_case ||--o{ task : &quot;case_id&quot;
+  dict_case_type |o--o{ task : &quot;case_type_code&quot;
+  task |o--o{ task : &quot;parent_task_id&quot;
+  kno_case |o--o{ task : &quot;review_id&quot;
+  unit |o--o{ kno_case : &quot;unit_id&quot;
+  kno_case |o--o{ kno_case : &quot;previous_id&quot;
+  board |o--o{ kno_case : &quot;board_id&quot;
+  staff |o--o{ kno_case : &quot;owner_id&quot;
+  task |o--o{ kno_case : &quot;last_task_id&quot;
+  dict_case_kind ||--o{ kno_case : &quot;kind&quot;
+  dict_channel ||--o{ kno_case : &quot;in_channel&quot;
+  kno_case ||--o{ case_unit_ids : &quot;unitIds&quot;
+  unit ||--o{ case_unit_ids : &quot;value&quot;
+  kno_case ||--o{ link : &quot;child_case_id&quot;
+  kno_case ||--o{ link : &quot;parent_case_id&quot;
+  region |o--o{ period : &quot;region_id&quot;
+  period |o--o{ period : &quot;previous_id&quot;
+  dict_case_type {
+    text code
+    boolean is_active
+    text title
+    integer sort_order
+    text description
+    date valid_from
+    date valid_to
+    text region
+  }
+  unit {
+    bigint id PK
+    text status
+    text name
+  }
+  staff {
+    text employee_id
+    text status
+    text name
+  }
+  board {
+    uuid id PK
+    text status
+    text name
+  }
+  board_member {
+    bigint id PK
+    text board_id FK
+    bigint staff_id FK
+  }
+  board_role {
+    bigint board_member_id FK
+    text role_code
+  }
+  kno_case {
+    bigint review_id
+    text review_status
+    bigint id PK
+    integer review_score
+    date review_started_on
+    text review_note
+    bigint review_reviewer_id FK
+  }
+  task {
+    bigint id PK
+    text status
+    bigint case_id FK
+    text case_type_code FK
+    timestamptz due_on
+    bigint parent_task_id FK
+    bigint review_id FK
+    jsonb attrs
+  }
+  kno_case {
+    uuid external_uuid
+    text status
+    text title
+    text number
+    bigint unit_id FK
+    bigint previous_id FK
+    uuid board_id FK
+    timestamptz archived_at
+    jsonb extra
+    bigint owner_id FK
+    bigint last_task_id FK
+    text kind FK
+    text in_channel FK
+    text[] tags
+    text[] out_channels
+  }
+  case_unit_ids {
+    text case_id FK
+    integer pos
+    bigint value FK
+  }
+  work_calendar {
+    text year
+    text status
+    date[] holidays
+    date[] workdays
+    integer[] short_hours
+  }
+  link {
+    bigint id PK
+    text status
+    bigint child_case_id FK
+    bigint parent_case_id FK
+  }
+  region {
+    text code
+    text status
+    text name
+  }
+  period {
+    bigint year
+    text status
+    text note
+    text region_id FK
+    bigint previous_id FK
+  }
+  dict_case_kind {
+    text code
+    boolean is_active
+    text title
+    integer sort_order
+    text description
+    date valid_from
+    date valid_to
+    boolean is_external
+    smallint level
+  }
+  dict_channel {
+    text code
+    boolean is_active
+    text title
+    integer sort_order
+    text description
+    date valid_from
+    date valid_to
+  }</pre>
+<p><a id="t-dict_case_type"></a></p>
+<h2 id="1-dict-case-type-casetype-casetype">1. <code>dict_case_type</code> — CaseType — <code>CaseType</code></h2>
+<p>Строка — один агрегат «CaseType» (<a href="model.html#casetype">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>code</code></td>
+<td>text</td>
+<td>нет</td>
+<td>код <code>id</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>is_active</code></td>
+<td>boolean</td>
+<td>нет</td>
+<td>действует <code>status</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>text</td>
+<td>нет</td>
+<td>название <code>title</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>sort_order</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>порядок <code>sortOrder</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>text</td>
+<td>да</td>
+<td>описание <code>description</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>valid_from</code></td>
+<td>date</td>
+<td>да</td>
+<td>действует с <code>validFrom</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>valid_to</code></td>
+<td>date</td>
+<td>да</td>
+<td>действует по <code>validTo</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>region</code></td>
+<td>text</td>
+<td>да</td>
+<td>регион <code>region</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Строки не удаляются</strong> (<code>@noDelete</code>): триггеры <code>specscript_no_delete</code> и <code>specscript_no_truncate</code> запрещают DELETE и TRUNCATE.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-unit"></a></p>
+<h2 id="2-unit-unit-unit">2. <code>unit</code> — Unit — <code>Unit</code></h2>
+<p>Строка — один агрегат «Unit» (<a href="model.html#unit">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>id <code>id</code></td>
+<td><strong>первичный ключ</strong></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>text</td>
+<td>нет</td>
+<td>status <code>status</code></td>
+<td>одно из: «Active» <code>Active</code> — <code>unit_status_check</code></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>text</td>
+<td>нет</td>
+<td>name <code>name</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-staff"></a></p>
+<h2 id="3-staff-staff-staff">3. <code>staff</code> — Staff — <code>Staff</code></h2>
+<p>Строка — один агрегат «Staff» (<a href="model.html#staff">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>employee_id</code></td>
+<td>text</td>
+<td>нет</td>
+<td>id <code>id</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>text</td>
+<td>нет</td>
+<td>status <code>status</code></td>
+<td>одно из: «Active» <code>Active</code> — <code>staff_status_check</code></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>text</td>
+<td>нет</td>
+<td>name <code>name</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-board"></a></p>
+<h2 id="4-board-board-board">4. <code>board</code> — Board — <code>Board</code></h2>
+<p>Строка — один агрегат «Board» (<a href="model.html#board">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>uuid</td>
+<td>нет</td>
+<td>id <code>id</code></td>
+<td><strong>первичный ключ</strong></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>text</td>
+<td>нет</td>
+<td>status <code>status</code></td>
+<td>одно из: «Open» <code>Open</code> — <code>board_status_check</code></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>text</td>
+<td>нет</td>
+<td>name <code>name</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-board_member"></a></p>
+<h2 id="5-board-member-board-члены-списки-expertids-headids">5. <code>board_member</code> — Board: члены — списки «expertIds», «headIds»</h2>
+<p>Строка — член агрегата (<a href="#t-board">board</a>): пара «агрегат + <code>staff_id</code>» не повторяется. Член без ролей удаляется.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td><strong>первичный ключ</strong></td>
+</tr>
+<tr>
+<td><code>board_id</code></td>
+<td>ссылка</td>
+<td>нет</td>
+<td>—</td>
+<td>ссылка → <a href="#t-board">board</a>, удаление каскадом</td>
+</tr>
+<tr>
+<td><code>staff_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>элемент списков</td>
+<td>ссылка → <a href="#t-staff">staff</a> — <code>board_member_staff_id_fkey</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="t-board_role"></a></p>
+<h2 id="6-board-role-board-роли-членов">6. <code>board_role</code> — Board: роли членов</h2>
+<p>Строка — роль члена (<a href="#t-board_member">board_member</a>); роль у члена — один раз. Список модели — члены с этой ролью: <code>Expert</code> — «expertIds», <code>Head</code> — «headIds».</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>board_member_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>ссылка → <a href="#t-board_member">board_member</a>, удаление каскадом</td>
+</tr>
+<tr>
+<td><code>role_code</code></td>
+<td>text</td>
+<td>нет</td>
+<td>какой список</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="t-kno_case"></a></p>
+<h2 id="7-kno-case-review-review">7. <code>kno_case</code> — Review — <code>Review</code></h2>
+<p>Строка — один агрегат «Review» (<a href="model.html#review">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>review_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>id <code>id</code></td>
+<td><strong>уникально</strong> (иначе )</td>
+</tr>
+<tr>
+<td><code>review_status</code></td>
+<td>text</td>
+<td>нет</td>
+<td>status <code>status</code></td>
+<td>одно из: «Open» <code>Open</code>, «Done» <code>Done</code> — <code>kno_case_review_status_check</code></td>
+</tr>
+<tr>
+<td><code>id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>caseId <code>caseId</code></td>
+<td><strong>первичный ключ</strong></td>
+</tr>
+<tr>
+<td><code>review_score</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>оценка <code>score</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>review_started_on</code></td>
+<td>date</td>
+<td>нет</td>
+<td>начата <code>startedOn</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>review_note</code></td>
+<td>text</td>
+<td>да</td>
+<td>вывод <code>note</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>review_reviewer_id</code></td>
+<td>bigint</td>
+<td>да</td>
+<td>reviewerId <code>reviewerId</code></td>
+<td>ссылка → <a href="#t-staff">staff</a> — <code>kno_case_review_reviewer_id_fkey</code></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Индексы и ограничения:</strong></p>
+<ul>
+<li><code>idx_kno_case_review_reviewer_id</code> — поиск по <code>review_reviewer_id</code></li>
+<li><code>uidx_kno_case_review_id</code> — <strong>уникально</strong> <code>review_id</code>; нарушение — ошибка «»</li>
+<li><code>kno_case_review_score_present</code> — проверка: <code>CHECK (review_status IS NULL OR review_score IS NOT NULL)</code></li>
+<li><code>kno_case_review_started_on_present</code> — проверка: <code>CHECK (review_status IS NULL OR review_started_on IS NOT NULL)</code></li>
+<li><code>kno_case_review_id_seq</code> — поиск: <code>CREATE SEQUENCE IF NOT EXISTS kno_case_review_id_seq OWNED BY kno_case.review_id</code></li>
+</ul>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-task"></a></p>
+<h2 id="8-task-task-task">8. <code>task</code> — Task — <code>Task</code></h2>
+<p>Строка — один агрегат «Task» (<a href="model.html#task">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>id <code>id</code></td>
+<td><strong>первичный ключ</strong></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>text</td>
+<td>нет</td>
+<td>status <code>status</code></td>
+<td>одно из: «New» <code>New</code>, «Done» <code>Done</code>, «Cancelled» <code>Cancelled</code> — <code>task_status_check</code></td>
+</tr>
+<tr>
+<td><code>case_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>caseId <code>caseId</code></td>
+<td>ссылка → <a href="#t-kno_case">kno_case</a> — <code>task_case_id_fkey</code></td>
+</tr>
+<tr>
+<td><code>case_type_code</code></td>
+<td>text</td>
+<td>да</td>
+<td>caseTypeCode <code>caseTypeCode</code></td>
+<td>ссылка → <a href="#t-dict_case_type">dict_case_type</a> — <code>task_case_type_code_fkey</code></td>
+</tr>
+<tr>
+<td><code>due_on</code></td>
+<td>timestamptz</td>
+<td>нет</td>
+<td>срок <code>dueOn</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>parent_task_id</code></td>
+<td>bigint</td>
+<td>да</td>
+<td>parentTaskId <code>parentTaskId</code></td>
+<td>ссылка → <a href="#t-task">task</a> — <code>task_parent_task_id_fkey</code></td>
+</tr>
+<tr>
+<td><code>review_id</code></td>
+<td>bigint</td>
+<td>да</td>
+<td>reviewId <code>reviewId</code></td>
+<td>ссылка → <a href="#t-kno_case">kno_case</a> — <code>task_review_id_fkey</code></td>
+</tr>
+<tr>
+<td><code>attrs</code></td>
+<td>jsonb</td>
+<td>нет</td>
+<td>undefined ``</td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Индексы:</strong></p>
+<ul>
+<li><code>idx_task_case_id</code> — поиск по <code>case_id</code></li>
+<li><code>idx_task_case_type_code</code> — поиск по <code>case_type_code</code></li>
+<li><code>idx_task_parent_task_id</code> — поиск по <code>parent_task_id</code></li>
+<li><code>idx_task_review_id</code> — поиск по <code>review_id</code></li>
+</ul>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-kno_case"></a></p>
+<h2 id="9-kno-case-заявка-case">9. <code>kno_case</code> — Заявка — <code>Case</code></h2>
+<p>Строка — один агрегат «Заявка» (<a href="model.html#case">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>external_uuid</code></td>
+<td>uuid</td>
+<td>нет</td>
+<td>id <code>id</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>text</td>
+<td>нет</td>
+<td>status <code>status</code></td>
+<td>одно из: «Open» <code>Open</code>, «Closed» <code>Closed</code> — <code>kno_case_status_check</code></td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>text</td>
+<td>нет</td>
+<td>название <code>title</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>number</code></td>
+<td>text</td>
+<td>нет</td>
+<td>номер <code>number</code></td>
+<td><strong>уникально</strong> (иначе CaseNotOpen)</td>
+</tr>
+<tr>
+<td><code>unit_id</code></td>
+<td>bigint</td>
+<td>да</td>
+<td>unitId <code>unitId</code></td>
+<td>ссылка → <a href="#t-unit">unit</a> — <code>kno_case_unit_id_fkey</code></td>
+</tr>
+<tr>
+<td><code>previous_id</code></td>
+<td>bigint</td>
+<td>да</td>
+<td>previousId <code>previousId</code></td>
+<td>ссылка → <a href="#t-kno_case">kno_case</a> — <code>kno_case_previous_id_fkey</code></td>
+</tr>
+<tr>
+<td><code>board_id</code></td>
+<td>uuid</td>
+<td>да</td>
+<td>boardId <code>boardId</code></td>
+<td>ссылка → <a href="#t-board">board</a> — <code>kno_case_board_id_fkey</code></td>
+</tr>
+<tr>
+<td><code>archived_at</code></td>
+<td>timestamptz</td>
+<td>да</td>
+<td>в архиве <code>archivedAt</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>extra</code></td>
+<td>jsonb</td>
+<td>нет</td>
+<td>настраиваемые поля <code>extra</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>owner_id</code></td>
+<td>bigint</td>
+<td>да</td>
+<td>ownerId <code>ownerId</code></td>
+<td>ссылка → <a href="#t-staff">staff</a> — <code>kno_case_owner_id_fkey</code></td>
+</tr>
+<tr>
+<td><code>last_task_id</code></td>
+<td>bigint</td>
+<td>да</td>
+<td>lastTaskId <code>lastTaskId</code></td>
+<td>ссылка → <a href="#t-task">task</a> — <code>kno_case_last_task_id_fkey</code></td>
+</tr>
+<tr>
+<td><code>kind</code></td>
+<td>text</td>
+<td>нет</td>
+<td>kind <code>kind</code></td>
+<td>одно из: «Жалоба» <code>Complaint</code>, «Запрос» <code>Request</code> — <code>kno_case_kind_check</code>; ссылка → <a href="#t-dict_case_kind">dict_case_kind</a> — <code>kno_case_kind_fkey</code></td>
+</tr>
+<tr>
+<td><code>in_channel</code></td>
+<td>text</td>
+<td>нет</td>
+<td>inChannel <code>inChannel</code></td>
+<td>одно из: «Почта» <code>Mail</code>, «Портал» <code>Portal</code> — <code>kno_case_in_channel_check</code>; ссылка → <a href="#t-dict_channel">dict_channel</a> — <code>kno_case_in_channel_fkey</code></td>
+</tr>
+<tr>
+<td><code>tags</code></td>
+<td>text[]</td>
+<td>нет</td>
+<td>tags <code>tags</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>out_channels</code></td>
+<td>text[]</td>
+<td>нет</td>
+<td>каналы ответа <code>outChannels</code></td>
+<td>одно из: «Электронная почта» <code>Mail</code>, «СМС» <code>Sms</code> — <code>kno_case_out_channels_check</code></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Индексы и ограничения:</strong></p>
+<ul>
+<li><code>idx_kno_case_unit_id</code> — поиск по <code>unit_id</code></li>
+<li><code>idx_kno_case_previous_id</code> — поиск по <code>previous_id</code></li>
+<li><code>idx_kno_case_board_id</code> — поиск по <code>board_id</code></li>
+<li><code>idx_kno_case_owner_id</code> — поиск по <code>owner_id</code></li>
+<li><code>idx_kno_case_last_task_id</code> — поиск по <code>last_task_id</code></li>
+<li><code>idx_kno_case_kind</code> — поиск по <code>kind</code></li>
+<li><code>idx_kno_case_in_channel</code> — поиск по <code>in_channel</code></li>
+<li><code>idx_kno_case_deadline_at</code> — поиск по <code>(extra-&gt;&gt;&#39;deadline_at&#39;)</code></li>
+<li><code>uidx_kno_case_number</code> — <strong>уникально</strong> <code>number</code>; нарушение — ошибка «CaseNotOpen»</li>
+<li><code>unique_partial_index_of_the_table_kno_case_on_title_in_3273b405</code> — <strong>уникально</strong> (нарушение — ошибка «DuplicateCase»): <code>(title, in_channel, kind, unit_id) WHERE unit_id IS NOT NULL</code></li>
+<li><code>kno_case_number_seq</code> — поиск: <code>CREATE SEQUENCE kno_case_number_seq OWNED BY kno_case.number</code></li>
+</ul>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-case_unit_ids"></a></p>
+<h2 id="10-case-unit-ids-заявка-список-unitids-case-unitids">10. <code>case_unit_ids</code> — Заявка: список «unitIds» — <code>Case.unitIds</code></h2>
+<p>Строка — элемент списка, по порядку <code>pos</code>; удаляется вместе с агрегатом (<a href="#t-kno_case">kno_case</a>).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>value</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>unitIds (значение)</td>
+<td>ссылка → <a href="#t-unit">unit</a> — <code>case_unit_ids_value_fkey</code></td>
+</tr>
+<tr>
+<td><code>case_id</code></td>
+<td>text</td>
+<td>нет</td>
+<td>—</td>
+<td>ссылка → <a href="#t-kno_case">kno_case</a>, удаление каскадом; первичный ключ вместе с <code>pos</code></td>
+</tr>
+<tr>
+<td><code>pos</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>—</td>
+<td>порядок в списке</td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Индексы:</strong></p>
+<ul>
+<li><code>idx_case_unit_ids_value</code> — поиск по <code>value</code></li>
+</ul>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-work_calendar"></a></p>
+<h2 id="11-work-calendar-workcalendar-workcalendar">11. <code>work_calendar</code> — WorkCalendar — <code>WorkCalendar</code></h2>
+<p>Строка — один агрегат «WorkCalendar» (<a href="model.html#workcalendar">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>year</code></td>
+<td>text</td>
+<td>нет</td>
+<td>id <code>id</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>text</td>
+<td>нет</td>
+<td>status <code>status</code></td>
+<td>одно из: «Active» <code>Active</code> — <code>work_calendar_status_check</code></td>
+</tr>
+<tr>
+<td><code>holidays</code></td>
+<td>date[]</td>
+<td>нет</td>
+<td>holidays <code>holidays</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>workdays</code></td>
+<td>date[]</td>
+<td>нет</td>
+<td>workdays <code>workdays</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>short_hours</code></td>
+<td>integer[]</td>
+<td>нет</td>
+<td>часы сокращённых дней <code>shortHours</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-link"></a></p>
+<h2 id="12-link-link-link">12. <code>link</code> — Link — <code>Link</code></h2>
+<p>Строка — один агрегат «Link» (<a href="model.html#link">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>id <code>id</code></td>
+<td><strong>первичный ключ</strong></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>text</td>
+<td>нет</td>
+<td>status <code>status</code></td>
+<td>одно из: «Active» <code>Active</code> — <code>link_status_check</code></td>
+</tr>
+<tr>
+<td><code>child_case_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>childCaseId <code>childCaseId</code></td>
+<td>ссылка → <a href="#t-kno_case">kno_case</a> — <code>link_child_case_id_fkey</code></td>
+</tr>
+<tr>
+<td><code>parent_case_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>parentCaseId <code>parentCaseId</code></td>
+<td>ссылка → <a href="#t-kno_case">kno_case</a> — <code>link_parent_case_id_fkey</code></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Индексы и ограничения:</strong></p>
+<ul>
+<li><code>idx_link_parent_case_id</code> — поиск по <code>parent_case_id</code></li>
+<li><code>uidx_link_child_case_id_parent_case_id</code> — <strong>уникально</strong> (нарушение — ошибка «LinkExists»): <code>(child_case_id, parent_case_id)</code></li>
+<li><code>link_not_self_check</code> — проверка: <code>CHECK (child_case_id &lt;&gt; parent_case_id)</code></li>
+</ul>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-region"></a></p>
+<h2 id="13-region-region-region">13. <code>region</code> — Region — <code>Region</code></h2>
+<p>Строка — один агрегат «Region» (<a href="model.html#region">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>code</code></td>
+<td>text</td>
+<td>нет</td>
+<td>id <code>id</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>text</td>
+<td>нет</td>
+<td>status <code>status</code></td>
+<td>одно из: «Active» <code>Active</code> — <code>region_status_check</code></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>text</td>
+<td>нет</td>
+<td>name <code>name</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-period"></a></p>
+<h2 id="14-period-period-period">14. <code>period</code> — Period — <code>Period</code></h2>
+<p>Строка — один агрегат «Period» (<a href="model.html#period">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>year</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>id <code>id</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>text</td>
+<td>нет</td>
+<td>status <code>status</code></td>
+<td>одно из: «Active» <code>Active</code> — <code>period_status_check</code></td>
+</tr>
+<tr>
+<td><code>note</code></td>
+<td>text</td>
+<td>нет</td>
+<td>note <code>note</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>region_id</code></td>
+<td>text</td>
+<td>да</td>
+<td>regionId <code>regionId</code></td>
+<td>ссылка → <a href="#t-region">region</a> — <code>period_region_id_fkey</code></td>
+</tr>
+<tr>
+<td><code>previous_id</code></td>
+<td>bigint</td>
+<td>да</td>
+<td>previousId <code>previousId</code></td>
+<td>ссылка → <a href="#t-period">period</a> — <code>period_previous_id_fkey</code></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Индексы:</strong></p>
+<ul>
+<li><code>idx_period_region_id</code> — поиск по <code>region_id</code></li>
+<li><code>idx_period_previous_id</code> — поиск по <code>previous_id</code></li>
+</ul>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-dict_case_kind"></a></p>
+<h2 id="15-dict-case-kind-dictcasekind-dictcasekind">15. <code>dict_case_kind</code> — DictCaseKind — <code>DictCaseKind</code></h2>
+<p>Строка — один агрегат «DictCaseKind» (<a href="model.html#dictcasekind">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>code</code></td>
+<td>text</td>
+<td>нет</td>
+<td>код <code>id</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>is_active</code></td>
+<td>boolean</td>
+<td>нет</td>
+<td>действует <code>status</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>text</td>
+<td>нет</td>
+<td>название <code>title</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>sort_order</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>порядок <code>sortOrder</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>text</td>
+<td>да</td>
+<td>описание <code>description</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>valid_from</code></td>
+<td>date</td>
+<td>да</td>
+<td>действует с <code>validFrom</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>valid_to</code></td>
+<td>date</td>
+<td>да</td>
+<td>действует по <code>validTo</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>is_external</code></td>
+<td>boolean</td>
+<td>нет</td>
+<td>внешний контроль <code>isExternal</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>level</code></td>
+<td>smallint</td>
+<td>нет</td>
+<td>level <code>level</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Индексы и ограничения:</strong></p>
+<ul>
+<li><code>dict_case_kind_seed</code> — поиск: <code>INSERT INTO dict_case_kind (code, title, sort_order, is_active, is_external, level) VALUES (&#39;Complaint&#39;, &#39;Жалоба&#39;, 1, TRUE, TRUE, 2), (&#39;Request&#39;, &#39;Запрос&#39;, 2, TRUE, FALSE, 1) ON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external</code></li>
+</ul>
+<p><strong>Строки не удаляются</strong> (<code>@noDelete</code>): триггеры <code>specscript_no_delete</code> и <code>specscript_no_truncate</code> запрещают DELETE и TRUNCATE.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-dict_channel"></a></p>
+<h2 id="16-dict-channel-канал-dictchannel">16. <code>dict_channel</code> — Канал — <code>DictChannel</code></h2>
+<p>Строка — один агрегат «Канал» (<a href="model.html#dictchannel">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>code</code></td>
+<td>text</td>
+<td>нет</td>
+<td>код <code>id</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>is_active</code></td>
+<td>boolean</td>
+<td>нет</td>
+<td>действует <code>status</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>text</td>
+<td>нет</td>
+<td>название <code>title</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>sort_order</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>порядок <code>sortOrder</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>text</td>
+<td>да</td>
+<td>описание <code>description</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>valid_from</code></td>
+<td>date</td>
+<td>да</td>
+<td>действует с <code>validFrom</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>valid_to</code></td>
+<td>date</td>
+<td>да</td>
+<td>действует по <code>validTo</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Индексы и ограничения:</strong></p>
+<ul>
+<li><code>dict_channel_seed</code> — поиск: <code>INSERT INTO dict_channel (code, title, sort_order, is_active) VALUES (&#39;Mail&#39;, &#39;Почта&#39;, 1, TRUE), (&#39;Portal&#39;, &#39;Портал&#39;, 2, TRUE), (&#39;Sms&#39;, &#39;СМС&#39;, 3, TRUE) ON CONFLICT (code) DO NOTHING</code></li>
+</ul>
+<p><strong>Строки не удаляются</strong> (<code>@noDelete</code>): триггеры <code>specscript_no_delete</code> и <code>specscript_no_truncate</code> запрещают DELETE и TRUNCATE.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-outbox"></a></p>
+<h2 id="17-outbox-служебная">17. <code>outbox</code> — служебная</h2>
+<p>События команд записываются в той же транзакции, что и агрегат, и потом отправляются (outbox). Колонки: <code>id</code> bigserial, <code>name</code> — имя события, <code>aggregate</code>, <code>aggregate_id</code>, <code>data</code> jsonb, <code>created_at</code>. Ещё одна служебная — <code>schema_migrations</code> (применённые миграции). Таблицы <code>impl/</code> — в миграциях с <code>-- impl:</code>, модель их не описывает.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-journal"></a></p>
+<h2 id="journal-служебная"><code>journal</code> — служебная</h2>
+<p>Журнал действий (<code>profile.yaml: journal: true</code>): каждая команда в своей транзакции пишет, кто (<code>actor_id</code>, <code>actor_role</code>), какой командой (<code>command</code>), над каким объектом (<code>aggregate</code>, <code>aggregate_id</code>), с каким итогом (<code>outcome</code>: <code>ok</code> или код отказа), что изменилось (<code>changes</code>: поле → было и стало), какие события (<code>events</code>) и что создано (<code>created</code>). Отказ по правилу — отдельной записью. Триггеры запрещают UPDATE, DELETE и TRUNCATE.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-notifications"></a></p>
+<h2 id="18-notifications-служебная">18. <code>notifications</code> — служебная</h2>
+<p>Уведомления участникам (<a href="model.html#%D1%83%D0%B2%D0%B5%D0%B4%D0%BE%D0%BC%D0%BB%D0%B5%D0%BD%D0%B8%D1%8F">правила</a>) записываются в той же транзакции, что и изменения команды. Колонки: <code>id</code> bigserial — постоянный номер, <code>seq</code> — курсор (растёт при записи и при снятии), <code>recipient</code> — id участника, <code>event</code> — имя события, <code>text</code>, <code>link</code>, <code>key</code> — ключ для снятия, <code>withdrawn</code> — снято, <code>created_at</code>. Индексы: (<code>recipient</code>, <code>seq</code>) — «мои после курсора», (<code>key</code>) — снятие.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+
+</main>
+<script type="module">
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs';
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+mermaid.initialize({ startOnLoad: true, theme: dark ? 'dark' : 'default', securityLevel: 'strict' });
+</script>
+</body>
+</html>

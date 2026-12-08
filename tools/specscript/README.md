@@ -44,6 +44,7 @@ Go-код — в каталоге `go/`; другой — `project.goDir: kno-se
 | `storage.schema, naming, audit, versionColumn, comments, onDelete` | схема, имена объектов, служебные колонки, комментарии, ON DELETE | [база](docs/storage.md#база-по-регламенту-схема-имена-служебные-колонки-комментарии) |
 | `storage.keys` | `bigint` — числовые ключи из базы | [ключи](docs/storage.md#ключи-числовые-uuid-свой-ключ-суррогатный-ключ) |
 | `storage.idPrefix` | префикс id в сценариях: `{ KnoCase: case }` → `case_1` | [id в сценариях](#id-в-сценариях-и-образцах-агрегат_число) |
+| `render: { html: true }` | читаемый вид ещё и в HTML: `out/html/` (`index.html`, `model.html`, `scenarios.html`, `schema.html`, `api.html`) — меню документов и оглавление, светлая и тёмная тема; диаграммы — Mermaid с CDN (для них нужен интернет) | — |
 | `storage.sqlDir` | папка SQL-дополнений к схеме (`*.sql`: индексы по выражению, представления, начальные строки), по умолчанию `storage` | [SQL-дополнения](docs/storage.md#sql-дополнения-к-схеме-storagesql) |
 | `storage.migrations` | `{ dir: db/migrations, embed: true }` — папка миграций (по умолчанию `migrations`) и встраивать ли их в Go (`pg.Migrate`; по умолчанию нет — применяет развёртывание) | — |
 | `storage.serverLogic, appRole` | тонкая база: без функций и триггеров генератора, защита — правами рабочей учётной записи (выдаёт администратор: `pg/zz_grants.sql`; в миграциях ролей и прав нет) | [тонкая база](docs/storage.md#тонкая-база-без-функций-и-триггеров) |
@@ -77,6 +78,7 @@ specscript evolve                # что изменилось со времен
 specscript evolve --write <имя>  # записать migrations/NNNN_<имя>.sql и снимок
                                  #   миграции применяет развёртывание (init-контейнер, свой инструмент); встроить их в Go
                                  #   (pg.Migrations, pg.Migrate) — storage.migrations: { embed: true }, по умолчанию нет
+specscript render                # читаемый вид: out/*.md; при render.html — и out/html/*.html
 specscript verify [--ci]         # всё: сценарии напрямую, через HTTP, на Postgres и Kafka в Docker; детерминизм
                                  #   и Go: gofmt (impl/ — отформатирован), go vet, staticcheck — если установлен
 ```

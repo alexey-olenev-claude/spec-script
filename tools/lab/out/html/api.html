@@ -1,0 +1,3428 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTTP API</title>
+<style>
+:root{--bg:#ffffff;--fg:#1f2328;--muted:#59636e;--line:#d1d9e0;--soft:#f6f8fa;--link:#0969da;--cur:#ddf4ff}
+@media (prefers-color-scheme: dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9198a1;--line:#3d444d;--soft:#151b23;--link:#4493f8;--cur:#122d42}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;display:grid;grid-template-columns:300px minmax(0,1fr)}
+aside{position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid var(--line);background:var(--soft);padding:16px;font-size:14px}
+main{padding:24px 40px 80px;max-width:1100px;min-width:0}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+.docs{display:flex;flex-direction:column;gap:2px;margin-bottom:16px}
+.docs a{padding:6px 10px;border-radius:6px;color:var(--fg)}.docs a.cur{background:var(--cur);font-weight:600}
+.toc summary{cursor:pointer;color:var(--muted);margin-bottom:6px}
+.toc ol{list-style:none;padding-left:0;margin:0}.toc ol ol{padding-left:14px}
+.toc li{margin:2px 0}.toc a{color:var(--fg)}
+h1,h2,h3,h4{line-height:1.25;margin:1.6em 0 .6em}h1{font-size:1.9em;margin-top:0}h2{font-size:1.45em;border-bottom:1px solid var(--line);padding-bottom:.3em}
+h2,h3,h4,[id]{scroll-margin-top:16px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--soft);padding:.15em .35em;border-radius:4px}
+pre{background:var(--soft);padding:12px 14px;border-radius:6px;overflow:auto}pre code{background:none;padding:0}
+pre.mermaid{background:none;text-align:center}
+.table{overflow-x:auto;margin:1em 0}
+table{border-collapse:collapse;font-size:14px}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}th{background:var(--soft)}
+blockquote{margin:1em 0;padding:0 1em;color:var(--muted);border-left:4px solid var(--line)}
+hr{border:0;border-top:1px solid var(--line);margin:2em 0}
+@media (max-width:860px){body{display:block}aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}.toc{display:none}main{padding:16px}}
+</style>
+</head>
+<body>
+<aside>
+<nav class="docs"><a class="doc" href="index.html">lab: документация</a><a class="doc cur" href="api.html">HTTP API</a><a class="doc" href="model.html">Модель системы</a><a class="doc" href="scenarios.html">Сценарии</a><a class="doc" href="schema.html">Реляционная схема (PostgreSQL)</a></nav>
+<details class="toc" open><summary>Разделы</summary><ol><li><a href="#содержание">Содержание</a><li><a href="#1-casetype">1. `CaseType`</a><ol><li><a href="#1-1-get-case-types-id-casetype-по-id">1.1. GET `/case-types/{id}` — CaseType по id</a></li><li><a href="#1-2-get-case-types-views-case-type-list-casetypelist">1.2. GET `/case-types/views/case-type-list` — CaseTypeList</a></li><li><a href="#1-3-post-case-types-createcasetype">1.3. POST `/case-types` — CreateCaseType</a></li><li><a href="#1-4-post-case-types-id-update-updatecasetype">1.4. POST `/case-types/{id}/update` — UpdateCaseType</a></li><li><a href="#1-5-post-case-types-id-set-case-type-active-setcasetypeactive">1.5. POST `/case-types/{id}/set-case-type-active` — SetCaseTypeActive</a></li></ol></li><li><a href="#2-unit">2. `Unit`</a><ol><li><a href="#2-1-get-units-id-unit-по-id">2.1. GET `/units/{id}` — Unit по id</a></li><li><a href="#2-2-post-units-createunit">2.2. POST `/units` — CreateUnit</a></li></ol></li><li><a href="#3-staff">3. `Staff`</a><ol><li><a href="#3-1-get-staffs-id-staff-по-id">3.1. GET `/staffs/{id}` — Staff по id</a></li><li><a href="#3-2-post-staffs-createstaff">3.2. POST `/staffs` — CreateStaff</a></li></ol></li><li><a href="#4-board">4. `Board`</a><ol><li><a href="#4-1-get-boards-id-board-по-id">4.1. GET `/boards/{id}` — Board по id</a></li><li><a href="#4-2-get-boards-views-boards-of-expert-boardsofexpert">4.2. GET `/boards/views/boards-of-expert` — BoardsOfExpert</a></li><li><a href="#4-3-post-boards-createboard">4.3. POST `/boards` — CreateBoard</a></li><li><a href="#4-4-post-boards-id-add-expert-addexpert">4.4. POST `/boards/{id}/add-expert` — AddExpert</a></li></ol></li><li><a href="#5-review">5. `Review`</a><ol><li><a href="#5-1-get-reviews-id-review-по-id">5.1. GET `/reviews/{id}` — Review по id</a></li><li><a href="#5-2-get-reviews-views-reviews-done-reviewsdone">5.2. GET `/reviews/views/reviews-done` — ReviewsDone</a></li><li><a href="#5-3-post-reviews-id-finish-finishreview">5.3. POST `/reviews/{id}/finish` — FinishReview</a></li><li><a href="#5-4-post-reviews-id-rescore-rescore">5.4. POST `/reviews/{id}/rescore` — Rescore</a></li></ol></li><li><a href="#6-task">6. `Task`</a><ol><li><a href="#6-1-get-tasks-id-task-по-id">6.1. GET `/tasks/{id}` — Task по id</a></li><li><a href="#6-2-get-tasks-views-tasks-of-case-tasksofcase">6.2. GET `/tasks/views/tasks-of-case` — TasksOfCase</a></li><li><a href="#6-3-get-tasks-views-task-dues-taskdues">6.3. GET `/tasks/views/task-dues` — TaskDues</a></li><li><a href="#6-4-post-tasks-id-finish-finish">6.4. POST `/tasks/{id}/finish` — Finish</a></li></ol></li><li><a href="#7-заявка-case">7. Заявка · `Case`</a><ol><li><a href="#7-1-get-cases-id-заявка-по-id">7.1. GET `/cases/{id}` — Заявка по id</a></li><li><a href="#7-2-get-cases-views-overdue-overdue">7.2. GET `/cases/views/overdue` — Overdue</a></li><li><a href="#7-3-get-cases-views-high-priority-highpriority">7.3. GET `/cases/views/high-priority` — HighPriority</a></li><li><a href="#7-4-get-cases-views-closed-since-closedsince">7.4. GET `/cases/views/closed-since` — ClosedSince</a></li><li><a href="#7-5-get-cases-views-cases-of-unit-casesofunit">7.5. GET `/cases/views/cases-of-unit` — CasesOfUnit</a></li><li><a href="#7-6-get-cases-views-registry-registry">7.6. GET `/cases/views/registry` — Registry</a></li><li><a href="#7-7-get-cases-views-by-archived-byarchived">7.7. GET `/cases/views/by-archived` — ByArchived</a></li><li><a href="#7-8-get-cases-views-search-search">7.8. GET `/cases/views/search` — Search</a></li><li><a href="#7-9-get-cases-views-not-owned-by-notownedby">7.9. GET `/cases/views/not-owned-by` — NotOwnedBy</a></li><li><a href="#7-10-get-cases-views-by-deadline-bydeadline">7.10. GET `/cases/views/by-deadline` — ByDeadline</a></li><li><a href="#7-11-post-cases-open">7.11. POST `/cases` — Open</a></li><li><a href="#7-12-post-cases-id-add-task-addtask">7.12. POST `/cases/{id}/add-task` — AddTask</a></li><li><a href="#7-13-post-cases-id-remark-remark">7.13. POST `/cases/{id}/remark` — Remark</a></li><li><a href="#7-14-post-cases-id-close-close">7.14. POST `/cases/{id}/close` — Close</a></li><li><a href="#7-15-post-cases-id-plan-plan">7.15. POST `/cases/{id}/plan` — Plan</a></li><li><a href="#7-16-post-cases-id-fork-fork">7.16. POST `/cases/{id}/fork` — Fork</a></li><li><a href="#7-17-post-cases-id-start-review-startreview">7.17. POST `/cases/{id}/start-review` — StartReview</a></li><li><a href="#7-18-post-cases-id-request-extension-requestextension">7.18. POST `/cases/{id}/request-extension` — RequestExtension</a></li><li><a href="#7-19-post-cases-id-set-kind-setkind">7.19. POST `/cases/{id}/set-kind` — SetKind</a></li><li><a href="#7-20-post-cases-id-set-channels-setchannels">7.20. POST `/cases/{id}/set-channels` — SetChannels</a></li><li><a href="#7-21-post-cases-id-escalate-escalate">7.21. POST `/cases/{id}/escalate` — Escalate</a></li><li><a href="#7-22-post-cases-id-split-split">7.22. POST `/cases/{id}/split` — Split</a></li><li><a href="#7-23-post-cases-id-archive-archive">7.23. POST `/cases/{id}/archive` — Archive</a></li><li><a href="#7-24-post-cases-id-set-deadline-setdeadline">7.24. POST `/cases/{id}/set-deadline` — SetDeadline</a></li><li><a href="#7-25-post-cases-id-update-extra-updateextra">7.25. POST `/cases/{id}/update-extra` — UpdateExtra</a></li><li><a href="#7-26-post-cases-id-retitle-retitle">7.26. POST `/cases/{id}/retitle` — Retitle</a></li><li><a href="#7-27-post-cases-id-take-takecase">7.27. POST `/cases/{id}/take` — TakeCase</a></li><li><a href="#7-28-post-cases-id-give-givecase">7.28. POST `/cases/{id}/give` — GiveCase</a></li></ol></li><li><a href="#8-workcalendar">8. `WorkCalendar`</a><ol><li><a href="#8-1-get-work-calendars-id-workcalendar-по-id">8.1. GET `/work-calendars/{id}` — WorkCalendar по id</a></li><li><a href="#8-2-post-work-calendars-publishyear">8.2. POST `/work-calendars` — PublishYear</a></li></ol></li><li><a href="#9-link">9. `Link`</a><ol><li><a href="#9-1-get-links-id-link-по-id">9.1. GET `/links/{id}` — Link по id</a></li></ol></li><li><a href="#10-region">10. `Region`</a><ol><li><a href="#10-1-get-regions-id-region-по-id">10.1. GET `/regions/{id}` — Region по id</a></li><li><a href="#10-2-post-regions-createregion">10.2. POST `/regions` — CreateRegion</a></li></ol></li><li><a href="#11-period">11. `Period`</a><ol><li><a href="#11-1-get-periods-id-period-по-id">11.1. GET `/periods/{id}` — Period по id</a></li><li><a href="#11-2-get-periods-views-periods-of-region-periodsofregion">11.2. GET `/periods/views/periods-of-region` — PeriodsOfRegion</a></li><li><a href="#11-3-post-periods-openperiod">11.3. POST `/periods` — OpenPeriod</a></li><li><a href="#11-4-post-periods-id-rename-renameperiod">11.4. POST `/periods/{id}/rename` — RenamePeriod</a></li></ol></li><li><a href="#12-dictcasekind">12. `DictCaseKind`</a><ol><li><a href="#12-1-get-dict-case-kinds-id-dictcasekind-по-id">12.1. GET `/dict-case-kinds/{id}` — DictCaseKind по id</a></li><li><a href="#12-2-get-dict-case-kinds-views-dict-case-kind-list-dictcasekindlist">12.2. GET `/dict-case-kinds/views/dict-case-kind-list` — DictCaseKindList</a></li><li><a href="#12-3-post-dict-case-kinds-id-update-updatedictcasekind">12.3. POST `/dict-case-kinds/{id}/update` — UpdateDictCaseKind</a></li><li><a href="#12-4-post-dict-case-kinds-id-set-dict-case-kind-active-setdictcasekindactive">12.4. POST `/dict-case-kinds/{id}/set-dict-case-kind-active` — SetDictCaseKindActive</a></li></ol></li><li><a href="#13-канал-dictchannel">13. Канал · `DictChannel`</a><ol><li><a href="#13-1-get-dict-channels-id-канал-по-id">13.1. GET `/dict-channels/{id}` — Канал по id</a></li><li><a href="#13-2-get-dict-channels-views-dict-channel-list-dictchannellist">13.2. GET `/dict-channels/views/dict-channel-list` — DictChannelList</a></li><li><a href="#13-3-post-dict-channels-id-update-updatedictchannel">13.3. POST `/dict-channels/{id}/update` — UpdateDictChannel</a></li><li><a href="#13-4-post-dict-channels-id-set-dict-channel-active-setdictchannelactive">13.4. POST `/dict-channels/{id}/set-dict-channel-active` — SetDictChannelActive</a></li></ol></li><li><a href="#14-прочее">14. Прочее</a><ol><li><a href="#14-1-get-cases-views-cases-of-unit-count-casesofunitcount-сколько-записей-count">14.1. GET `/cases/views/cases-of-unit/count` — CasesOfUnitCount: сколько записей (@count)</a></li><li><a href="#14-2-get-cases-views-registry-count-registrycount-сколько-записей-count">14.2. GET `/cases/views/registry/count` — RegistryCount: сколько записей (@count)</a></li><li><a href="#14-3-get-cases-views-search-count-searchcount-сколько-записей-count">14.3. GET `/cases/views/search/count` — SearchCount: сколько записей (@count)</a></li><li><a href="#14-4-get-notifications-уведомления-участника">14.4. GET `/notifications` — Уведомления участника</a></li></ol></li><li><a href="#15-схемы">15. Схемы</a><ol><li><a href="#15-1-taskdueview">15.1. `TaskDueView`</a></li><li><a href="#15-2-casetypeview">15.2. `CaseTypeView`</a></li><li><a href="#15-3-unitview">15.3. `UnitView`</a></li><li><a href="#15-4-staffview">15.4. `StaffView`</a></li><li><a href="#15-5-boardview">15.5. `BoardView`</a></li><li><a href="#15-6-reviewview">15.6. `ReviewView`</a></li><li><a href="#15-7-taskview">15.7. `TaskView`</a></li><li><a href="#15-8-caseview">15.8. `CaseView`</a></li><li><a href="#15-9-workcalendarview">15.9. `WorkCalendarView`</a></li><li><a href="#15-10-linkview">15.10. `LinkView`</a></li><li><a href="#15-11-regionview">15.11. `RegionView`</a></li><li><a href="#15-12-periodview">15.12. `PeriodView`</a></li><li><a href="#15-13-dictcasekindview">15.13. `DictCaseKindView`</a></li><li><a href="#15-14-dictchannelview">15.14. `DictChannelView`</a></li><li><a href="#15-15-createcasetyperequest">15.15. `CreateCaseTypeRequest`</a></li><li><a href="#15-16-updatecasetyperequest">15.16. `UpdateCaseTypeRequest`</a></li><li><a href="#15-17-setcasetypeactiverequest">15.17. `SetCaseTypeActiveRequest`</a></li><li><a href="#15-18-createunitrequest">15.18. `CreateUnitRequest`</a></li><li><a href="#15-19-createstaffrequest">15.19. `CreateStaffRequest`</a></li><li><a href="#15-20-createboardrequest">15.20. `CreateBoardRequest`</a></li><li><a href="#15-21-addexpertrequest">15.21. `AddExpertRequest`</a></li><li><a href="#15-22-finishreviewrequest">15.22. `FinishReviewRequest`</a></li><li><a href="#15-23-rescorerequest">15.23. `RescoreRequest`</a></li><li><a href="#15-24-finishrequest">15.24. `FinishRequest`</a></li><li><a href="#15-25-openrequest">15.25. `OpenRequest`</a></li><li><a href="#15-26-addtaskrequest">15.26. `AddTaskRequest`</a></li><li><a href="#15-27-remarkrequest">15.27. `RemarkRequest`</a></li><li><a href="#15-28-closerequest">15.28. `CloseRequest`</a></li><li><a href="#15-29-planrequest">15.29. `PlanRequest`</a></li><li><a href="#15-30-forkrequest">15.30. `ForkRequest`</a></li><li><a href="#15-31-startreviewrequest">15.31. `StartReviewRequest`</a></li><li><a href="#15-32-requestextensionrequest">15.32. `RequestExtensionRequest`</a></li><li><a href="#15-33-setkindrequest">15.33. `SetKindRequest`</a></li><li><a href="#15-34-setchannelsrequest">15.34. `SetChannelsRequest`</a></li><li><a href="#15-35-escalaterequest">15.35. `EscalateRequest`</a></li><li><a href="#15-36-splitrequest">15.36. `SplitRequest`</a></li><li><a href="#15-37-archiverequest">15.37. `ArchiveRequest`</a></li><li><a href="#15-38-setdeadlinerequest">15.38. `SetDeadlineRequest`</a></li><li><a href="#15-39-updateextrarequest">15.39. `UpdateExtraRequest`</a></li><li><a href="#15-40-retitlerequest">15.40. `RetitleRequest`</a></li><li><a href="#15-41-takecaserequest">15.41. `TakeCaseRequest`</a></li><li><a href="#15-42-givecaserequest">15.42. `GiveCaseRequest`</a></li><li><a href="#15-43-publishyearrequest">15.43. `PublishYearRequest`</a></li><li><a href="#15-44-createregionrequest">15.44. `CreateRegionRequest`</a></li><li><a href="#15-45-openperiodrequest">15.45. `OpenPeriodRequest`</a></li><li><a href="#15-46-renameperiodrequest">15.46. `RenamePeriodRequest`</a></li><li><a href="#15-47-updatedictcasekindrequest">15.47. `UpdateDictCaseKindRequest`</a></li><li><a href="#15-48-setdictcasekindactiverequest">15.48. `SetDictCaseKindActiveRequest`</a></li><li><a href="#15-49-updatedictchannelrequest">15.49. `UpdateDictChannelRequest`</a></li><li><a href="#15-50-setdictchannelactiverequest">15.50. `SetDictChannelActiveRequest`</a></li><li><a href="#15-51-error">15.51. `Error`</a></li><li><a href="#15-52-casetypelist">15.52. `CaseTypeList`</a></li><li><a href="#15-53-boardlist">15.53. `BoardList`</a></li><li><a href="#15-54-reviewlist">15.54. `ReviewList`</a></li><li><a href="#15-55-tasklist">15.55. `TaskList`</a></li><li><a href="#15-56-taskduelist">15.56. `TaskDueList`</a></li><li><a href="#15-57-caselist">15.57. `CaseList`</a></li><li><a href="#15-58-periodlist">15.58. `PeriodList`</a></li><li><a href="#15-59-dictcasekindlist">15.59. `DictCaseKindList`</a></li><li><a href="#15-60-dictchannellist">15.60. `DictChannelList`</a></li><li><a href="#15-61-notificationview">15.61. `NotificationView`</a></li><li><a href="#15-62-notificationlist">15.62. `NotificationList`</a></li></ol></li></ol></details>
+</aside>
+<main>
+<!-- Сгенерировано из go/api/zz_openapi.json и модели командой specscript render / gen. Не редактировать. --><h1 id="http-api">HTTP API</h1>
+<p>Участник — по умолчанию заголовки X-Actor и X-Actor-Id (api.WithActor — свой способ). Машиночитаемый контракт — <code>go/api/zz_openapi.json</code> (и <code>GET /openapi.json</code> у сервиса). Ошибка — JSON <code>{ &quot;error&quot;: код, &quot;field&quot;?, &quot;detail&quot;? }</code>; коды отказов по правилам модели — в ответе 422. Команды возвращают агрегат после команды и его версию в <code>ETag</code>; <code>If-Match</code> — выполнить, только если версия не менялась.</p>
+<p><a id="codes"></a><strong>Коды ответов:</strong></p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Код</th>
+<th>Когда</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>400</td>
+<td>параметр не соответствует типу или неизвестен; запрос не соответствует DTO или значение вне типа</td>
+</tr>
+<tr>
+<td>401</td>
+<td>нет участника</td>
+</tr>
+<tr>
+<td>403</td>
+<td>роль не читает этот агрегат; представление не разрешено участнику; команда не разрешена участнику; участник без идентификатора</td>
+</tr>
+<tr>
+<td>404</td>
+<td>не найден или не виден участнику; не найден связанный агрегат; не найден</td>
+</tr>
+<tr>
+<td>409</td>
+<td>агрегат с таким id уже есть; изменён одновременно другим запросом</td>
+</tr>
+<tr>
+<td>412</td>
+<td>If-Match не совпал с версией</td>
+</tr>
+<tr>
+<td>422</td>
+<td>отказ по правилу модели</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="содержание"></a></p>
+<h2 id="содержание">Содержание</h2>
+<ul>
+<li><a href="#api-casetype">1. CaseType</a> — <a href="#op-getcasetype">GET /case-types/{id}</a> · <a href="#op-casetypelist">GET /case-types/views/case-type-list</a> · <a href="#op-createcasetype">POST /case-types</a> · <a href="#op-updatecasetype">POST /case-types/{id}/update</a> · <a href="#op-setcasetypeactive">POST /case-types/{id}/set-case-type-active</a></li>
+<li><a href="#api-unit">2. Unit</a> — <a href="#op-getunit">GET /units/{id}</a> · <a href="#op-createunit">POST /units</a></li>
+<li><a href="#api-staff">3. Staff</a> — <a href="#op-getstaff">GET /staffs/{id}</a> · <a href="#op-createstaff">POST /staffs</a></li>
+<li><a href="#api-board">4. Board</a> — <a href="#op-getboard">GET /boards/{id}</a> · <a href="#op-boardsofexpert">GET /boards/views/boards-of-expert</a> · <a href="#op-createboard">POST /boards</a> · <a href="#op-addexpert">POST /boards/{id}/add-expert</a></li>
+<li><a href="#api-review">5. Review</a> — <a href="#op-getreview">GET /reviews/{id}</a> · <a href="#op-reviewsdone">GET /reviews/views/reviews-done</a> · <a href="#op-finishreview">POST /reviews/{id}/finish</a> · <a href="#op-rescore">POST /reviews/{id}/rescore</a></li>
+<li><a href="#api-task">6. Task</a> — <a href="#op-gettask">GET /tasks/{id}</a> · <a href="#op-tasksofcase">GET /tasks/views/tasks-of-case</a> · <a href="#op-taskdues">GET /tasks/views/task-dues</a> · <a href="#op-finish">POST /tasks/{id}/finish</a></li>
+<li><a href="#api-case">7. Заявка</a> — <a href="#op-getcase">GET /cases/{id}</a> · <a href="#op-overdue">GET /cases/views/overdue</a> · <a href="#op-highpriority">GET /cases/views/high-priority</a> · <a href="#op-closedsince">GET /cases/views/closed-since</a> · <a href="#op-casesofunit">GET /cases/views/cases-of-unit</a> · <a href="#op-registry">GET /cases/views/registry</a> · <a href="#op-byarchived">GET /cases/views/by-archived</a> · <a href="#op-search">GET /cases/views/search</a> · <a href="#op-notownedby">GET /cases/views/not-owned-by</a> · <a href="#op-bydeadline">GET /cases/views/by-deadline</a> · <a href="#op-open">POST /cases</a> · <a href="#op-addtask">POST /cases/{id}/add-task</a> · <a href="#op-remark">POST /cases/{id}/remark</a> · <a href="#op-close">POST /cases/{id}/close</a> · <a href="#op-plan">POST /cases/{id}/plan</a> · <a href="#op-fork">POST /cases/{id}/fork</a> · <a href="#op-startreview">POST /cases/{id}/start-review</a> · <a href="#op-requestextension">POST /cases/{id}/request-extension</a> · <a href="#op-setkind">POST /cases/{id}/set-kind</a> · <a href="#op-setchannels">POST /cases/{id}/set-channels</a> · <a href="#op-escalate">POST /cases/{id}/escalate</a> · <a href="#op-split">POST /cases/{id}/split</a> · <a href="#op-archive">POST /cases/{id}/archive</a> · <a href="#op-setdeadline">POST /cases/{id}/set-deadline</a> · <a href="#op-updateextra">POST /cases/{id}/update-extra</a> · <a href="#op-retitle">POST /cases/{id}/retitle</a> · <a href="#op-takecase">POST /cases/{id}/take</a> · <a href="#op-givecase">POST /cases/{id}/give</a></li>
+<li><a href="#api-workcalendar">8. WorkCalendar</a> — <a href="#op-getworkcalendar">GET /work-calendars/{id}</a> · <a href="#op-publishyear">POST /work-calendars</a></li>
+<li><a href="#api-link">9. Link</a> — <a href="#op-getlink">GET /links/{id}</a></li>
+<li><a href="#api-region">10. Region</a> — <a href="#op-getregion">GET /regions/{id}</a> · <a href="#op-createregion">POST /regions</a></li>
+<li><a href="#api-period">11. Period</a> — <a href="#op-getperiod">GET /periods/{id}</a> · <a href="#op-periodsofregion">GET /periods/views/periods-of-region</a> · <a href="#op-openperiod">POST /periods</a> · <a href="#op-renameperiod">POST /periods/{id}/rename</a></li>
+<li><a href="#api-dictcasekind">12. DictCaseKind</a> — <a href="#op-getdictcasekind">GET /dict-case-kinds/{id}</a> · <a href="#op-dictcasekindlist">GET /dict-case-kinds/views/dict-case-kind-list</a> · <a href="#op-updatedictcasekind">POST /dict-case-kinds/{id}/update</a> · <a href="#op-setdictcasekindactive">POST /dict-case-kinds/{id}/set-dict-case-kind-active</a></li>
+<li><a href="#api-dictchannel">13. Канал</a> — <a href="#op-getdictchannel">GET /dict-channels/{id}</a> · <a href="#op-dictchannellist">GET /dict-channels/views/dict-channel-list</a> · <a href="#op-updatedictchannel">POST /dict-channels/{id}/update</a> · <a href="#op-setdictchannelactive">POST /dict-channels/{id}/set-dict-channel-active</a></li>
+<li><a href="#api-other">14. Прочее</a> — <a href="#op-casesofunitcount">GET /cases/views/cases-of-unit/count</a> · <a href="#op-registrycount">GET /cases/views/registry/count</a> · <a href="#op-searchcount">GET /cases/views/search/count</a> · <a href="#op-listnotifications">GET /notifications</a></li>
+<li><a href="#api-schemas">15. Схемы</a> — <a href="#s-taskdueview">TaskDueView</a> · <a href="#s-casetypeview">CaseTypeView</a> · <a href="#s-unitview">UnitView</a> · <a href="#s-staffview">StaffView</a> · <a href="#s-boardview">BoardView</a> · <a href="#s-reviewview">ReviewView</a> · <a href="#s-taskview">TaskView</a> · <a href="#s-caseview">CaseView</a> · <a href="#s-workcalendarview">WorkCalendarView</a> · <a href="#s-linkview">LinkView</a> · <a href="#s-regionview">RegionView</a> · <a href="#s-periodview">PeriodView</a> · <a href="#s-dictcasekindview">DictCaseKindView</a> · <a href="#s-dictchannelview">DictChannelView</a> · <a href="#s-createcasetyperequest">CreateCaseTypeRequest</a> · <a href="#s-updatecasetyperequest">UpdateCaseTypeRequest</a> · <a href="#s-setcasetypeactiverequest">SetCaseTypeActiveRequest</a> · <a href="#s-createunitrequest">CreateUnitRequest</a> · <a href="#s-createstaffrequest">CreateStaffRequest</a> · <a href="#s-createboardrequest">CreateBoardRequest</a> · <a href="#s-addexpertrequest">AddExpertRequest</a> · <a href="#s-finishreviewrequest">FinishReviewRequest</a> · <a href="#s-rescorerequest">RescoreRequest</a> · <a href="#s-finishrequest">FinishRequest</a> · <a href="#s-openrequest">OpenRequest</a> · <a href="#s-addtaskrequest">AddTaskRequest</a> · <a href="#s-remarkrequest">RemarkRequest</a> · <a href="#s-closerequest">CloseRequest</a> · <a href="#s-planrequest">PlanRequest</a> · <a href="#s-forkrequest">ForkRequest</a> · <a href="#s-startreviewrequest">StartReviewRequest</a> · <a href="#s-requestextensionrequest">RequestExtensionRequest</a> · <a href="#s-setkindrequest">SetKindRequest</a> · <a href="#s-setchannelsrequest">SetChannelsRequest</a> · <a href="#s-escalaterequest">EscalateRequest</a> · <a href="#s-splitrequest">SplitRequest</a> · <a href="#s-archiverequest">ArchiveRequest</a> · <a href="#s-setdeadlinerequest">SetDeadlineRequest</a> · <a href="#s-updateextrarequest">UpdateExtraRequest</a> · <a href="#s-retitlerequest">RetitleRequest</a> · <a href="#s-takecaserequest">TakeCaseRequest</a> · <a href="#s-givecaserequest">GiveCaseRequest</a> · <a href="#s-publishyearrequest">PublishYearRequest</a> · <a href="#s-createregionrequest">CreateRegionRequest</a> · <a href="#s-openperiodrequest">OpenPeriodRequest</a> · <a href="#s-renameperiodrequest">RenamePeriodRequest</a> · <a href="#s-updatedictcasekindrequest">UpdateDictCaseKindRequest</a> · <a href="#s-setdictcasekindactiverequest">SetDictCaseKindActiveRequest</a> · <a href="#s-updatedictchannelrequest">UpdateDictChannelRequest</a> · <a href="#s-setdictchannelactiverequest">SetDictChannelActiveRequest</a> · <a href="#s-error">Error</a> · <a href="#s-casetypelist">CaseTypeList</a> · <a href="#s-boardlist">BoardList</a> · <a href="#s-reviewlist">ReviewList</a> · <a href="#s-tasklist">TaskList</a> · <a href="#s-taskduelist">TaskDueList</a> · <a href="#s-caselist">CaseList</a> · <a href="#s-periodlist">PeriodList</a> · <a href="#s-dictcasekindlist">DictCaseKindList</a> · <a href="#s-dictchannellist">DictChannelList</a> · <a href="#s-notificationview">NotificationView</a> · <a href="#s-notificationlist">NotificationList</a></li>
+</ul>
+<p><a id="api-casetype"></a></p>
+<h2 id="1-casetype">1. <code>CaseType</code></h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Метод</th>
+<th>Путь</th>
+<th>Что</th>
+<th>Кто</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GET</td>
+<td><a href="#op-getcasetype"><code>/case-types/{id}</code></a></td>
+<td>CaseType по id</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><a href="#op-casetypelist"><code>/case-types/views/case-type-list</code></a></td>
+<td>CaseTypeList</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-createcasetype"><code>/case-types</code></a></td>
+<td>CreateCaseType</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-updatecasetype"><code>/case-types/{id}/update</code></a></td>
+<td>UpdateCaseType</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-setcasetypeactive"><code>/case-types/{id}/set-case-type-active</code></a></td>
+<td>SetCaseTypeActive</td>
+<td>Clerk</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="op-getcasetype"></a></p>
+<h3 id="1-1-get-case-types-id-casetype-по-id">1.1. GET <code>/case-types/{id}</code> — CaseType по id</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#casetype">CaseType по id</a>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> CaseType — <a href="#s-casetypeview">CaseTypeView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-casetypelist"></a></p>
+<h3 id="1-2-get-case-types-views-case-type-list-casetypelist">1.2. GET <code>/case-types/views/case-type-list</code> — CaseTypeList</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#casetypelist">CaseTypeList</a> — <code>CaseTypeList: true</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> CaseType по порядку — <a href="#s-casetypelist">CaseTypeList</a>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-createcasetype"></a></p>
+<h3 id="1-3-post-case-types-createcasetype">1.3. POST <code>/case-types</code> — CreateCaseType</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#createcasetype">CreateCaseType</a> — <code>CreateCaseType: создаёт CaseType → Active</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Тело:</strong> <a href="#s-createcasetyperequest">CreateCaseTypeRequest</a> (можно пустое).</li>
+<li><strong>Ответ 201:</strong> создан CaseType — <a href="#s-casetypeview">CaseTypeView</a>; заголовки <code>ETag</code>, <code>Location</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#dictionarycodeinvalid">DictionaryCodeInvalid</a> <code>DictionaryCodeInvalid</code>, <a href="model.html#dictionaryperiodinvalid">DictionaryPeriodInvalid</a> <code>DictionaryPeriodInvalid</code>.</li>
+</ul>
+<p><a id="op-updatecasetype"></a></p>
+<h3 id="1-4-post-case-types-id-update-updatecasetype">1.4. POST <code>/case-types/{id}/update</code> — UpdateCaseType</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#updatecasetype">UpdateCaseType</a> — <code>UpdateCaseType: Active, Inactive → статус не меняется</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-updatecasetyperequest">UpdateCaseTypeRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> CaseType после команды — <a href="#s-casetypeview">CaseTypeView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#dictionaryperiodinvalid">DictionaryPeriodInvalid</a> <code>DictionaryPeriodInvalid</code>.</li>
+</ul>
+<p><a id="op-setcasetypeactive"></a></p>
+<h3 id="1-5-post-case-types-id-set-case-type-active-setcasetypeactive">1.5. POST <code>/case-types/{id}/set-case-type-active</code> — SetCaseTypeActive</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#setcasetypeactive">SetCaseTypeActive</a> — <code>SetCaseTypeActive: Active, Inactive → Active | Inactive</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-setcasetypeactiverequest">SetCaseTypeActiveRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> CaseType после команды — <a href="#s-casetypeview">CaseTypeView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a>.</li>
+</ul>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="api-unit"></a></p>
+<h2 id="2-unit">2. <code>Unit</code></h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Метод</th>
+<th>Путь</th>
+<th>Что</th>
+<th>Кто</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GET</td>
+<td><a href="#op-getunit"><code>/units/{id}</code></a></td>
+<td>Unit по id</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-createunit"><code>/units</code></a></td>
+<td>CreateUnit</td>
+<td>Clerk</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="op-getunit"></a></p>
+<h3 id="2-1-get-units-id-unit-по-id">2.1. GET <code>/units/{id}</code> — Unit по id</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#unit">Unit по id</a>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Unit — <a href="#s-unitview">UnitView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-createunit"></a></p>
+<h3 id="2-2-post-units-createunit">2.2. POST <code>/units</code> — CreateUnit</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#createunit">CreateUnit</a> — <code>CreateUnit: создаёт Unit → Active</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Тело:</strong> <a href="#s-createunitrequest">CreateUnitRequest</a> (можно пустое).</li>
+<li><strong>Ответ 201:</strong> создан Unit — <a href="#s-unitview">UnitView</a>; заголовки <code>ETag</code>, <code>Location</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a>.</li>
+</ul>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="api-staff"></a></p>
+<h2 id="3-staff">3. <code>Staff</code></h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Метод</th>
+<th>Путь</th>
+<th>Что</th>
+<th>Кто</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GET</td>
+<td><a href="#op-getstaff"><code>/staffs/{id}</code></a></td>
+<td>Staff по id</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-createstaff"><code>/staffs</code></a></td>
+<td>CreateStaff</td>
+<td>Clerk</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="op-getstaff"></a></p>
+<h3 id="3-1-get-staffs-id-staff-по-id">3.1. GET <code>/staffs/{id}</code> — Staff по id</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#staff">Staff по id</a>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Staff — <a href="#s-staffview">StaffView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-createstaff"></a></p>
+<h3 id="3-2-post-staffs-createstaff">3.2. POST <code>/staffs</code> — CreateStaff</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#createstaff">CreateStaff</a> — <code>CreateStaff: создаёт Staff → Active</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Тело:</strong> <a href="#s-createstaffrequest">CreateStaffRequest</a> (можно пустое).</li>
+<li><strong>Ответ 201:</strong> создан Staff — <a href="#s-staffview">StaffView</a>; заголовки <code>ETag</code>, <code>Location</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a>.</li>
+</ul>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="api-board"></a></p>
+<h2 id="4-board">4. <code>Board</code></h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Метод</th>
+<th>Путь</th>
+<th>Что</th>
+<th>Кто</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GET</td>
+<td><a href="#op-getboard"><code>/boards/{id}</code></a></td>
+<td>Board по id</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><a href="#op-boardsofexpert"><code>/boards/views/boards-of-expert</code></a></td>
+<td>BoardsOfExpert</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-createboard"><code>/boards</code></a></td>
+<td>CreateBoard</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-addexpert"><code>/boards/{id}/add-expert</code></a></td>
+<td>AddExpert</td>
+<td>Clerk</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="op-getboard"></a></p>
+<h3 id="4-1-get-boards-id-board-по-id">4.1. GET <code>/boards/{id}</code> — Board по id</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#board">Board по id</a>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Board — <a href="#s-boardview">BoardView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-boardsofexpert"></a></p>
+<h3 id="4-2-get-boards-views-boards-of-expert-boardsofexpert">4.2. GET <code>/boards/views/boards-of-expert</code> — BoardsOfExpert</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#boardsofexpert">BoardsOfExpert</a> — <code>BoardsOfExpert: input.staffId in self.expertIds</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>staffId</code> (в запросе, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Board по порядку — <a href="#s-boardlist">BoardList</a>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-createboard"></a></p>
+<h3 id="4-3-post-boards-createboard">4.3. POST <code>/boards</code> — CreateBoard</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#createboard">CreateBoard</a> — <code>CreateBoard: создаёт Board → Open</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Тело:</strong> <a href="#s-createboardrequest">CreateBoardRequest</a> (можно пустое).</li>
+<li><strong>Ответ 201:</strong> создан Board — <a href="#s-boardview">BoardView</a>; заголовки <code>ETag</code>, <code>Location</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a>.</li>
+</ul>
+<p><a id="op-addexpert"></a></p>
+<h3 id="4-4-post-boards-id-add-expert-addexpert">4.4. POST <code>/boards/{id}/add-expert</code> — AddExpert</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#addexpert">AddExpert</a> — <code>AddExpert: Open → </code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-addexpertrequest">AddExpertRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Board после команды — <a href="#s-boardview">BoardView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a>.</li>
+</ul>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="api-review"></a></p>
+<h2 id="5-review">5. <code>Review</code></h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Метод</th>
+<th>Путь</th>
+<th>Что</th>
+<th>Кто</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GET</td>
+<td><a href="#op-getreview"><code>/reviews/{id}</code></a></td>
+<td>Review по id</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><a href="#op-reviewsdone"><code>/reviews/views/reviews-done</code></a></td>
+<td>ReviewsDone</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-finishreview"><code>/reviews/{id}/finish</code></a></td>
+<td>FinishReview</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-rescore"><code>/reviews/{id}/rescore</code></a></td>
+<td>Rescore</td>
+<td>Clerk</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="op-getreview"></a></p>
+<h3 id="5-1-get-reviews-id-review-по-id">5.1. GET <code>/reviews/{id}</code> — Review по id</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#review">Review по id</a>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Review — <a href="#s-reviewview">ReviewView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-reviewsdone"></a></p>
+<h3 id="5-2-get-reviews-views-reviews-done-reviewsdone">5.2. GET <code>/reviews/views/reviews-done</code> — ReviewsDone</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#reviewsdone">ReviewsDone</a> — <code>ReviewsDone: self.status == &#39;Done&#39;</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Review по порядку — <a href="#s-reviewlist">ReviewList</a>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-finishreview"></a></p>
+<h3 id="5-3-post-reviews-id-finish-finishreview">5.3. POST <code>/reviews/{id}/finish</code> — FinishReview</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#finishreview">FinishReview</a> — <code>FinishReview: Open → Done</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-finishreviewrequest">FinishReviewRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Review после команды — <a href="#s-reviewview">ReviewView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#reviewexists">ReviewExists</a> <code>ReviewExists</code>.</li>
+</ul>
+<p><a id="op-rescore"></a></p>
+<h3 id="5-4-post-reviews-id-rescore-rescore">5.4. POST <code>/reviews/{id}/rescore</code> — Rescore</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#rescore">Rescore</a> — <code>Rescore: Open → статус не меняется</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-rescorerequest">RescoreRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Review после команды — <a href="#s-reviewview">ReviewView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#reviewexists">ReviewExists</a> <code>ReviewExists</code>.</li>
+</ul>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="api-task"></a></p>
+<h2 id="6-task">6. <code>Task</code></h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Метод</th>
+<th>Путь</th>
+<th>Что</th>
+<th>Кто</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GET</td>
+<td><a href="#op-gettask"><code>/tasks/{id}</code></a></td>
+<td>Task по id</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><a href="#op-tasksofcase"><code>/tasks/views/tasks-of-case</code></a></td>
+<td>TasksOfCase</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><a href="#op-taskdues"><code>/tasks/views/task-dues</code></a></td>
+<td>TaskDues</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-finish"><code>/tasks/{id}/finish</code></a></td>
+<td>Finish</td>
+<td>Clerk</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="op-gettask"></a></p>
+<h3 id="6-1-get-tasks-id-task-по-id">6.1. GET <code>/tasks/{id}</code> — Task по id</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#task">Task по id</a>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Task — <a href="#s-taskview">TaskView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-tasksofcase"></a></p>
+<h3 id="6-2-get-tasks-views-tasks-of-case-tasksofcase">6.2. GET <code>/tasks/views/tasks-of-case</code> — TasksOfCase</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#tasksofcase">TasksOfCase</a> — <code>TasksOfCase: self.caseId == input.caseId</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>caseId</code> (в запросе, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Task по порядку — <a href="#s-tasklist">TaskList</a>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-taskdues"></a></p>
+<h3 id="6-3-get-tasks-views-task-dues-taskdues">6.3. GET <code>/tasks/views/task-dues</code> — TaskDues</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#taskdues">TaskDues</a> — <code>TaskDues: self.caseId == input.caseId</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>caseId</code> (в запросе, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> TaskDue по порядку — <a href="#s-taskduelist">TaskDueList</a>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-finish"></a></p>
+<h3 id="6-4-post-tasks-id-finish-finish">6.4. POST <code>/tasks/{id}/finish</code> — Finish</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#finish">Finish</a> — <code>Finish: New → Done</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-finishrequest">FinishRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Task после команды — <a href="#s-taskview">TaskView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>.</li>
+</ul>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="api-case"></a></p>
+<h2 id="7-заявка-case">7. Заявка · <code>Case</code></h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Метод</th>
+<th>Путь</th>
+<th>Что</th>
+<th>Кто</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GET</td>
+<td><a href="#op-getcase"><code>/cases/{id}</code></a></td>
+<td>Заявка по id</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><a href="#op-overdue"><code>/cases/views/overdue</code></a></td>
+<td>Overdue</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><a href="#op-highpriority"><code>/cases/views/high-priority</code></a></td>
+<td>HighPriority</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><a href="#op-closedsince"><code>/cases/views/closed-since</code></a></td>
+<td>ClosedSince</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><a href="#op-casesofunit"><code>/cases/views/cases-of-unit</code></a></td>
+<td>CasesOfUnit</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><a href="#op-registry"><code>/cases/views/registry</code></a></td>
+<td>Registry</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><a href="#op-byarchived"><code>/cases/views/by-archived</code></a></td>
+<td>ByArchived</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><a href="#op-search"><code>/cases/views/search</code></a></td>
+<td>Search</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><a href="#op-notownedby"><code>/cases/views/not-owned-by</code></a></td>
+<td>NotOwnedBy</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><a href="#op-bydeadline"><code>/cases/views/by-deadline</code></a></td>
+<td>ByDeadline</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-open"><code>/cases</code></a></td>
+<td>Open</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-addtask"><code>/cases/{id}/add-task</code></a></td>
+<td>AddTask</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-remark"><code>/cases/{id}/remark</code></a></td>
+<td>Remark</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-close"><code>/cases/{id}/close</code></a></td>
+<td>Close</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-plan"><code>/cases/{id}/plan</code></a></td>
+<td>Plan</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-fork"><code>/cases/{id}/fork</code></a></td>
+<td>Fork</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-startreview"><code>/cases/{id}/start-review</code></a></td>
+<td>StartReview</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-requestextension"><code>/cases/{id}/request-extension</code></a></td>
+<td>RequestExtension</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-setkind"><code>/cases/{id}/set-kind</code></a></td>
+<td>SetKind</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-setchannels"><code>/cases/{id}/set-channels</code></a></td>
+<td>SetChannels</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-escalate"><code>/cases/{id}/escalate</code></a></td>
+<td>Escalate</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-split"><code>/cases/{id}/split</code></a></td>
+<td>Split</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-archive"><code>/cases/{id}/archive</code></a></td>
+<td>Archive</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-setdeadline"><code>/cases/{id}/set-deadline</code></a></td>
+<td>SetDeadline</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-updateextra"><code>/cases/{id}/update-extra</code></a></td>
+<td>UpdateExtra</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-retitle"><code>/cases/{id}/retitle</code></a></td>
+<td>Retitle</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-takecase"><code>/cases/{id}/take</code></a></td>
+<td>TakeCase</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-givecase"><code>/cases/{id}/give</code></a></td>
+<td>GiveCase</td>
+<td>Clerk</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="op-getcase"></a></p>
+<h3 id="7-1-get-cases-id-заявка-по-id">7.1. GET <code>/cases/{id}</code> — Заявка по id</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#case">Заявка по id</a>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Case — <a href="#s-caseview">CaseView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-overdue"></a></p>
+<h3 id="7-2-get-cases-views-overdue-overdue">7.2. GET <code>/cases/views/overdue</code> — Overdue</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#overdue">Overdue</a> — <code>Overdue: has(self.deadlineAt) &amp;&amp; self.deadlineAt &lt; now</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Case по порядку — <a href="#s-caselist">CaseList</a>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-highpriority"></a></p>
+<h3 id="7-3-get-cases-views-high-priority-highpriority">7.3. GET <code>/cases/views/high-priority</code> — HighPriority</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#highpriority">HighPriority</a> — <code>HighPriority: has(self.extra.priority) &amp;&amp; self.extra.priority == &#39;high&#39;</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Case по порядку — <a href="#s-caselist">CaseList</a>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-closedsince"></a></p>
+<h3 id="7-4-get-cases-views-closed-since-closedsince">7.4. GET <code>/cases/views/closed-since</code> — ClosedSince</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#closedsince">ClosedSince</a> — <code>ClosedSince: has(self.closedAt) &amp;&amp; self.closedAt &gt;= input.since</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>since</code> (в запросе, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Case по порядку — <a href="#s-caselist">CaseList</a>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-casesofunit"></a></p>
+<h3 id="7-5-get-cases-views-cases-of-unit-casesofunit">7.5. GET <code>/cases/views/cases-of-unit</code> — CasesOfUnit</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#casesofunit">CasesOfUnit</a> — <code>CasesOfUnit: has(self.unitId) &amp;&amp; self.unitId == input.unitId &amp;&amp; unit.name != &#39;&#39;</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>unitId</code> (в запросе, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Case по порядку — <a href="#s-caselist">CaseList</a>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-registry"></a></p>
+<h3 id="7-6-get-cases-views-registry-registry">7.6. GET <code>/cases/views/registry</code> — Registry</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#registry">Registry</a> — <code>Registry: (!has(input.status) || self.status == input.status) &amp;&amp; (!has(input.q) || self.title.contains(input.q))</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>status</code> (в запросе, строка (<code>Open</code>, <code>Closed</code>), необязательный); <code>q</code> (в запросе, строка, необязательный); <code>after</code> (в запросе, строка, необязательный); <code>limit</code> (в запросе, целое, необязательный).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Case по порядку — <a href="#s-caselist">CaseList</a>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-byarchived"></a></p>
+<h3 id="7-7-get-cases-views-by-archived-byarchived">7.7. GET <code>/cases/views/by-archived</code> — ByArchived</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#byarchived">ByArchived</a> — <code>ByArchived: все</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>after</code> (в запросе, строка, необязательный); <code>limit</code> (в запросе, целое, необязательный).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Case по порядку — <a href="#s-caselist">CaseList</a>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-search"></a></p>
+<h3 id="7-8-get-cases-views-search-search">7.8. GET <code>/cases/views/search</code> — Search</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#search">Search</a> — <code>Search: (!has(input.q) || self.title.lower().contains(input.q.lower())) &amp;&amp; (!has(input.key) || (input.key in self.extra &amp;&amp; (!has(input.value) || self.extra[input.key] == input.value))) &amp;&amp; (!has(input.owner) || (has(self.ownerId) &amp;&amp; owner.name.lower().startsWith(input.owner.lower()))) &amp;&amp; (!has(input.dueBefore) || (has(self.deadlineAt) &amp;&amp; self.deadlineAt &lt; input.dueBefore))</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>q</code> (в запросе, строка, необязательный); <code>key</code> (в запросе, строка, необязательный); <code>value</code> (в запросе, строка, необязательный); <code>owner</code> (в запросе, строка, необязательный); <code>dueBefore</code> (в запросе, строка, необязательный); <code>after</code> (в запросе, строка, необязательный); <code>limit</code> (в запросе, целое, необязательный).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Case по порядку — <a href="#s-caselist">CaseList</a>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-notownedby"></a></p>
+<h3 id="7-9-get-cases-views-not-owned-by-notownedby">7.9. GET <code>/cases/views/not-owned-by</code> — NotOwnedBy</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#notownedby">NotOwnedBy</a> — <code>NotOwnedBy: self.status == &#39;Open&#39; &amp;&amp; (!has(self.ownerId) || self.ownerId != input.who)</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>who</code> (в запросе, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Case по порядку — <a href="#s-caselist">CaseList</a>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-bydeadline"></a></p>
+<h3 id="7-10-get-cases-views-by-deadline-bydeadline">7.10. GET <code>/cases/views/by-deadline</code> — ByDeadline</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#bydeadline">ByDeadline</a> — <code>ByDeadline: self.status == &#39;Open&#39;</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>after</code> (в запросе, строка, необязательный); <code>limit</code> (в запросе, целое, необязательный).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Case по порядку — <a href="#s-caselist">CaseList</a>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-open"></a></p>
+<h3 id="7-11-post-cases-open">7.11. POST <code>/cases</code> — Open</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#open">Open</a> — <code>Open: создаёт Case → Open</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Тело:</strong> <a href="#s-openrequest">OpenRequest</a> (можно пустое).</li>
+<li><strong>Ответ 201:</strong> создан Case — <a href="#s-caseview">CaseView</a>; заголовки <code>ETag</code>, <code>Location</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>, <a href="model.html#linkexists">LinkExists</a> <code>LinkExists</code>.</li>
+</ul>
+<p><a id="op-addtask"></a></p>
+<h3 id="7-12-post-cases-id-add-task-addtask">7.12. POST <code>/cases/{id}/add-task</code> — AddTask</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#addtask">AddTask</a> — <code>AddTask: Open → статус не меняется</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-addtaskrequest">AddTaskRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Case после команды — <a href="#s-caseview">CaseView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ответ 201:</strong> создан Task — <a href="#s-taskview">TaskView</a>; заголовки <code>ETag</code>, <code>Location</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>.</li>
+</ul>
+<p><a id="op-remark"></a></p>
+<h3 id="7-13-post-cases-id-remark-remark">7.13. POST <code>/cases/{id}/remark</code> — Remark</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#remark">Remark</a> — <code>Remark: Open → </code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-remarkrequest">RemarkRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Case после команды — <a href="#s-caseview">CaseView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ответ 201:</strong> создан Task — <a href="#s-taskview">TaskView</a>; заголовки <code>ETag</code>, <code>Location</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>.</li>
+</ul>
+<p><a id="op-close"></a></p>
+<h3 id="7-14-post-cases-id-close-close">7.14. POST <code>/cases/{id}/close</code> — Close</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#close">Close</a> — <code>Close: Open → Closed</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-closerequest">CloseRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Case после команды — <a href="#s-caseview">CaseView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>.</li>
+</ul>
+<p><a id="op-plan"></a></p>
+<h3 id="7-15-post-cases-id-plan-plan">7.15. POST <code>/cases/{id}/plan</code> — Plan</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#plan">Plan</a> — <code>Plan: Open → </code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-planrequest">PlanRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Case после команды — <a href="#s-caseview">CaseView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>.</li>
+</ul>
+<p><a id="op-fork"></a></p>
+<h3 id="7-16-post-cases-id-fork-fork">7.16. POST <code>/cases/{id}/fork</code> — Fork</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#fork">Fork</a> — <code>Fork: Open → статус не меняется</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-forkrequest">ForkRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Case после команды — <a href="#s-caseview">CaseView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>, <a href="model.html#linkexists">LinkExists</a> <code>LinkExists</code>.</li>
+</ul>
+<p><a id="op-startreview"></a></p>
+<h3 id="7-17-post-cases-id-start-review-startreview">7.17. POST <code>/cases/{id}/start-review</code> — StartReview</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#startreview">StartReview</a> — <code>StartReview: Open → статус не меняется</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-startreviewrequest">StartReviewRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Case после команды — <a href="#s-caseview">CaseView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ответ 201:</strong> создан Review — <a href="#s-reviewview">ReviewView</a>; заголовки <code>ETag</code>, <code>Location</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>, <a href="model.html#reviewexists">ReviewExists</a> <code>ReviewExists</code>.</li>
+</ul>
+<p><a id="op-requestextension"></a></p>
+<h3 id="7-18-post-cases-id-request-extension-requestextension">7.18. POST <code>/cases/{id}/request-extension</code> — RequestExtension</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#requestextension">RequestExtension</a> — <code>RequestExtension: Open → </code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-requestextensionrequest">RequestExtensionRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Case после команды — <a href="#s-caseview">CaseView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>, <a href="model.html#extensiontoolate">ExtensionTooLate</a> <code>ExtensionTooLate</code>.</li>
+</ul>
+<p><a id="op-setkind"></a></p>
+<h3 id="7-19-post-cases-id-set-kind-setkind">7.19. POST <code>/cases/{id}/set-kind</code> — SetKind</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#setkind">SetKind</a> — <code>SetKind: Open → статус не меняется</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-setkindrequest">SetKindRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Case после команды — <a href="#s-caseview">CaseView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>, <a href="model.html#kindleveldown">KindLevelDown</a> <code>KindLevelDown</code>.</li>
+</ul>
+<p><a id="op-setchannels"></a></p>
+<h3 id="7-20-post-cases-id-set-channels-setchannels">7.20. POST <code>/cases/{id}/set-channels</code> — SetChannels</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#setchannels">SetChannels</a> — <code>SetChannels: Open → статус не меняется</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-setchannelsrequest">SetChannelsRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Case после команды — <a href="#s-caseview">CaseView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>, <a href="model.html#fieldsmissing">FieldsMissing</a> <code>FieldsMissing</code>.</li>
+</ul>
+<p><a id="op-escalate"></a></p>
+<h3 id="7-21-post-cases-id-escalate-escalate">7.21. POST <code>/cases/{id}/escalate</code> — Escalate</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#escalate">Escalate</a> — <code>Escalate: Open → </code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-escalaterequest">EscalateRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Case после команды — <a href="#s-caseview">CaseView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>, <a href="model.html#linkexists">LinkExists</a> <code>LinkExists</code>.</li>
+</ul>
+<p><a id="op-split"></a></p>
+<h3 id="7-22-post-cases-id-split-split">7.22. POST <code>/cases/{id}/split</code> — Split</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#split">Split</a> — <code>Split: Open → </code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-splitrequest">SplitRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Case после команды — <a href="#s-caseview">CaseView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>, <a href="model.html#linkexists">LinkExists</a> <code>LinkExists</code>.</li>
+</ul>
+<p><a id="op-archive"></a></p>
+<h3 id="7-23-post-cases-id-archive-archive">7.23. POST <code>/cases/{id}/archive</code> — Archive</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#archive">Archive</a> — <code>Archive: Closed → статус не меняется</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-archiverequest">ArchiveRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Case после команды — <a href="#s-caseview">CaseView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>, <a href="model.html#tooearlytoarchive">TooEarlyToArchive</a> <code>TooEarlyToArchive</code>.</li>
+</ul>
+<p><a id="op-setdeadline"></a></p>
+<h3 id="7-24-post-cases-id-set-deadline-setdeadline">7.24. POST <code>/cases/{id}/set-deadline</code> — SetDeadline</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#setdeadline">SetDeadline</a> — <code>SetDeadline: Open → статус не меняется</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-setdeadlinerequest">SetDeadlineRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Case после команды — <a href="#s-caseview">CaseView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>.</li>
+</ul>
+<p><a id="op-updateextra"></a></p>
+<h3 id="7-25-post-cases-id-update-extra-updateextra">7.25. POST <code>/cases/{id}/update-extra</code> — UpdateExtra</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#updateextra">UpdateExtra</a> — <code>UpdateExtra: Open → статус не меняется</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-updateextrarequest">UpdateExtraRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Case после команды — <a href="#s-caseview">CaseView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>, <a href="model.html#extrainvalid">ExtraInvalid</a> <code>ExtraInvalid</code>.</li>
+</ul>
+<p><a id="op-retitle"></a></p>
+<h3 id="7-26-post-cases-id-retitle-retitle">7.26. POST <code>/cases/{id}/retitle</code> — Retitle</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#retitle">Retitle</a> — <code>Retitle: Open → </code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-retitlerequest">RetitleRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Case после команды — <a href="#s-caseview">CaseView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>.</li>
+</ul>
+<p><a id="op-takecase"></a></p>
+<h3 id="7-27-post-cases-id-take-takecase">7.27. POST <code>/cases/{id}/take</code> — TakeCase</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#takecase">TakeCase</a> — <code>TakeCase: Open → статус не меняется</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-takecaserequest">TakeCaseRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Case после команды — <a href="#s-caseview">CaseView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>.</li>
+</ul>
+<p><a id="op-givecase"></a></p>
+<h3 id="7-28-post-cases-id-give-givecase">7.28. POST <code>/cases/{id}/give</code> — GiveCase</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#givecase">GiveCase</a> — <code>GiveCase: Open → статус не меняется</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-givecaserequest">GiveCaseRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Case после команды — <a href="#s-caseview">CaseView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>.</li>
+</ul>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="api-workcalendar"></a></p>
+<h2 id="8-workcalendar">8. <code>WorkCalendar</code></h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Метод</th>
+<th>Путь</th>
+<th>Что</th>
+<th>Кто</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GET</td>
+<td><a href="#op-getworkcalendar"><code>/work-calendars/{id}</code></a></td>
+<td>WorkCalendar по id</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-publishyear"><code>/work-calendars</code></a></td>
+<td>PublishYear</td>
+<td>Clerk</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="op-getworkcalendar"></a></p>
+<h3 id="8-1-get-work-calendars-id-workcalendar-по-id">8.1. GET <code>/work-calendars/{id}</code> — WorkCalendar по id</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#workcalendar">WorkCalendar по id</a>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> WorkCalendar — <a href="#s-workcalendarview">WorkCalendarView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-publishyear"></a></p>
+<h3 id="8-2-post-work-calendars-publishyear">8.2. POST <code>/work-calendars</code> — PublishYear</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#publishyear">PublishYear</a> — <code>PublishYear: создаёт WorkCalendar → Active</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Тело:</strong> <a href="#s-publishyearrequest">PublishYearRequest</a> (можно пустое).</li>
+<li><strong>Ответ 201:</strong> создан WorkCalendar — <a href="#s-workcalendarview">WorkCalendarView</a>; заголовки <code>ETag</code>, <code>Location</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a>.</li>
+</ul>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="api-link"></a></p>
+<h2 id="9-link">9. <code>Link</code></h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Метод</th>
+<th>Путь</th>
+<th>Что</th>
+<th>Кто</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GET</td>
+<td><a href="#op-getlink"><code>/links/{id}</code></a></td>
+<td>Link по id</td>
+<td>Clerk</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="op-getlink"></a></p>
+<h3 id="9-1-get-links-id-link-по-id">9.1. GET <code>/links/{id}</code> — Link по id</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#link">Link по id</a>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Link — <a href="#s-linkview">LinkView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="api-region"></a></p>
+<h2 id="10-region">10. <code>Region</code></h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Метод</th>
+<th>Путь</th>
+<th>Что</th>
+<th>Кто</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GET</td>
+<td><a href="#op-getregion"><code>/regions/{id}</code></a></td>
+<td>Region по id</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-createregion"><code>/regions</code></a></td>
+<td>CreateRegion</td>
+<td>Clerk</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="op-getregion"></a></p>
+<h3 id="10-1-get-regions-id-region-по-id">10.1. GET <code>/regions/{id}</code> — Region по id</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#region">Region по id</a>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Region — <a href="#s-regionview">RegionView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-createregion"></a></p>
+<h3 id="10-2-post-regions-createregion">10.2. POST <code>/regions</code> — CreateRegion</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#createregion">CreateRegion</a> — <code>CreateRegion: создаёт Region → Active</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Тело:</strong> <a href="#s-createregionrequest">CreateRegionRequest</a> (можно пустое).</li>
+<li><strong>Ответ 201:</strong> создан Region — <a href="#s-regionview">RegionView</a>; заголовки <code>ETag</code>, <code>Location</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a>.</li>
+</ul>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="api-period"></a></p>
+<h2 id="11-period">11. <code>Period</code></h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Метод</th>
+<th>Путь</th>
+<th>Что</th>
+<th>Кто</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GET</td>
+<td><a href="#op-getperiod"><code>/periods/{id}</code></a></td>
+<td>Period по id</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><a href="#op-periodsofregion"><code>/periods/views/periods-of-region</code></a></td>
+<td>PeriodsOfRegion</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-openperiod"><code>/periods</code></a></td>
+<td>OpenPeriod</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-renameperiod"><code>/periods/{id}/rename</code></a></td>
+<td>RenamePeriod</td>
+<td>Clerk</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="op-getperiod"></a></p>
+<h3 id="11-1-get-periods-id-period-по-id">11.1. GET <code>/periods/{id}</code> — Period по id</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#period">Period по id</a>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Period — <a href="#s-periodview">PeriodView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-periodsofregion"></a></p>
+<h3 id="11-2-get-periods-views-periods-of-region-periodsofregion">11.2. GET <code>/periods/views/periods-of-region</code> — PeriodsOfRegion</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#periodsofregion">PeriodsOfRegion</a> — <code>PeriodsOfRegion: has(self.regionId) &amp;&amp; self.regionId == input.regionId</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>regionId</code> (в запросе, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> Period по порядку — <a href="#s-periodlist">PeriodList</a>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-openperiod"></a></p>
+<h3 id="11-3-post-periods-openperiod">11.3. POST <code>/periods</code> — OpenPeriod</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#openperiod">OpenPeriod</a> — <code>OpenPeriod: создаёт Period → Active</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Тело:</strong> <a href="#s-openperiodrequest">OpenPeriodRequest</a> (можно пустое).</li>
+<li><strong>Ответ 201:</strong> создан Period — <a href="#s-periodview">PeriodView</a>; заголовки <code>ETag</code>, <code>Location</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a>.</li>
+</ul>
+<p><a id="op-renameperiod"></a></p>
+<h3 id="11-4-post-periods-id-rename-renameperiod">11.4. POST <code>/periods/{id}/rename</code> — RenamePeriod</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#renameperiod">RenamePeriod</a> — <code>RenamePeriod: Active → </code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-renameperiodrequest">RenamePeriodRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Period после команды — <a href="#s-periodview">PeriodView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>.</li>
+</ul>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="api-dictcasekind"></a></p>
+<h2 id="12-dictcasekind">12. <code>DictCaseKind</code></h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Метод</th>
+<th>Путь</th>
+<th>Что</th>
+<th>Кто</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GET</td>
+<td><a href="#op-getdictcasekind"><code>/dict-case-kinds/{id}</code></a></td>
+<td>DictCaseKind по id</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><a href="#op-dictcasekindlist"><code>/dict-case-kinds/views/dict-case-kind-list</code></a></td>
+<td>DictCaseKindList</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-updatedictcasekind"><code>/dict-case-kinds/{id}/update</code></a></td>
+<td>UpdateDictCaseKind</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-setdictcasekindactive"><code>/dict-case-kinds/{id}/set-dict-case-kind-active</code></a></td>
+<td>SetDictCaseKindActive</td>
+<td>Clerk</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="op-getdictcasekind"></a></p>
+<h3 id="12-1-get-dict-case-kinds-id-dictcasekind-по-id">12.1. GET <code>/dict-case-kinds/{id}</code> — DictCaseKind по id</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#dictcasekind">DictCaseKind по id</a>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> DictCaseKind — <a href="#s-dictcasekindview">DictCaseKindView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-dictcasekindlist"></a></p>
+<h3 id="12-2-get-dict-case-kinds-views-dict-case-kind-list-dictcasekindlist">12.2. GET <code>/dict-case-kinds/views/dict-case-kind-list</code> — DictCaseKindList</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#dictcasekindlist">DictCaseKindList</a> — <code>DictCaseKindList: true</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> DictCaseKind по порядку — <a href="#s-dictcasekindlist">DictCaseKindList</a>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-updatedictcasekind"></a></p>
+<h3 id="12-3-post-dict-case-kinds-id-update-updatedictcasekind">12.3. POST <code>/dict-case-kinds/{id}/update</code> — UpdateDictCaseKind</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#updatedictcasekind">UpdateDictCaseKind</a> — <code>UpdateDictCaseKind: Active, Inactive → статус не меняется</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-updatedictcasekindrequest">UpdateDictCaseKindRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> DictCaseKind после команды — <a href="#s-dictcasekindview">DictCaseKindView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#dictionaryperiodinvalid">DictionaryPeriodInvalid</a> <code>DictionaryPeriodInvalid</code>.</li>
+</ul>
+<p><a id="op-setdictcasekindactive"></a></p>
+<h3 id="12-4-post-dict-case-kinds-id-set-dict-case-kind-active-setdictcasekindactive">12.4. POST <code>/dict-case-kinds/{id}/set-dict-case-kind-active</code> — SetDictCaseKindActive</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#setdictcasekindactive">SetDictCaseKindActive</a> — <code>SetDictCaseKindActive: Active, Inactive → Active | Inactive</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-setdictcasekindactiverequest">SetDictCaseKindActiveRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> DictCaseKind после команды — <a href="#s-dictcasekindview">DictCaseKindView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a>.</li>
+</ul>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="api-dictchannel"></a></p>
+<h2 id="13-канал-dictchannel">13. Канал · <code>DictChannel</code></h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Метод</th>
+<th>Путь</th>
+<th>Что</th>
+<th>Кто</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GET</td>
+<td><a href="#op-getdictchannel"><code>/dict-channels/{id}</code></a></td>
+<td>Канал по id</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><a href="#op-dictchannellist"><code>/dict-channels/views/dict-channel-list</code></a></td>
+<td>DictChannelList</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-updatedictchannel"><code>/dict-channels/{id}/update</code></a></td>
+<td>UpdateDictChannel</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><a href="#op-setdictchannelactive"><code>/dict-channels/{id}/set-dict-channel-active</code></a></td>
+<td>SetDictChannelActive</td>
+<td>Clerk</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="op-getdictchannel"></a></p>
+<h3 id="13-1-get-dict-channels-id-канал-по-id">13.1. GET <code>/dict-channels/{id}</code> — Канал по id</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#dictchannel">Канал по id</a>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> DictChannel — <a href="#s-dictchannelview">DictChannelView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-dictchannellist"></a></p>
+<h3 id="13-2-get-dict-channels-views-dict-channel-list-dictchannellist">13.2. GET <code>/dict-channels/views/dict-channel-list</code> — DictChannelList</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#dictchannellist">DictChannelList</a> — <code>DictChannelList: true</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> DictChannel по порядку — <a href="#s-dictchannellist">DictChannelList</a>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-updatedictchannel"></a></p>
+<h3 id="13-3-post-dict-channels-id-update-updatedictchannel">13.3. POST <code>/dict-channels/{id}/update</code> — UpdateDictChannel</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#updatedictchannel">UpdateDictChannel</a> — <code>UpdateDictChannel: Active, Inactive → статус не меняется</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-updatedictchannelrequest">UpdateDictChannelRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> DictChannel после команды — <a href="#s-dictchannelview">DictChannelView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#dictionaryperiodinvalid">DictionaryPeriodInvalid</a> <code>DictionaryPeriodInvalid</code>.</li>
+</ul>
+<p><a id="op-setdictchannelactive"></a></p>
+<h3 id="13-4-post-dict-channels-id-set-dict-channel-active-setdictchannelactive">13.4. POST <code>/dict-channels/{id}/set-dict-channel-active</code> — SetDictChannelActive</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#setdictchannelactive">SetDictChannelActive</a> — <code>SetDictChannelActive: Active, Inactive → Active | Inactive</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-setdictchannelactiverequest">SetDictChannelActiveRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> DictChannel после команды — <a href="#s-dictchannelview">DictChannelView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a>.</li>
+</ul>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="api-other"></a></p>
+<h2 id="14-прочее">14. Прочее</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Метод</th>
+<th>Путь</th>
+<th>Что</th>
+<th>Кто</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GET</td>
+<td><a href="#op-casesofunitcount"><code>/cases/views/cases-of-unit/count</code></a></td>
+<td>CasesOfUnitCount: сколько записей (@count)</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><a href="#op-registrycount"><code>/cases/views/registry/count</code></a></td>
+<td>RegistryCount: сколько записей (@count)</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><a href="#op-searchcount"><code>/cases/views/search/count</code></a></td>
+<td>SearchCount: сколько записей (@count)</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><a href="#op-listnotifications"><code>/notifications</code></a></td>
+<td>Уведомления участника</td>
+<td>Clerk</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="op-casesofunitcount"></a></p>
+<h3 id="14-1-get-cases-views-cases-of-unit-count-casesofunitcount-сколько-записей-count">14.1. GET <code>/cases/views/cases-of-unit/count</code> — CasesOfUnitCount: сколько записей (@count)</h3>
+<ul>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>unitId</code> (в запросе, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> сколько записей — объект.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-registrycount"></a></p>
+<h3 id="14-2-get-cases-views-registry-count-registrycount-сколько-записей-count">14.2. GET <code>/cases/views/registry/count</code> — RegistryCount: сколько записей (@count)</h3>
+<ul>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>status</code> (в запросе, строка (<code>Open</code>, <code>Closed</code>), необязательный); <code>q</code> (в запросе, строка, необязательный).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> сколько записей — объект.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-searchcount"></a></p>
+<h3 id="14-3-get-cases-views-search-count-searchcount-сколько-записей-count">14.3. GET <code>/cases/views/search/count</code> — SearchCount: сколько записей (@count)</h3>
+<ul>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>q</code> (в запросе, строка, необязательный); <code>key</code> (в запросе, строка, необязательный); <code>value</code> (в запросе, строка, необязательный); <code>owner</code> (в запросе, строка, необязательный); <code>dueBefore</code> (в запросе, строка, необязательный).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> сколько записей — объект.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
+</ul>
+<p><a id="op-listnotifications"></a></p>
+<h3 id="14-4-get-notifications-уведомления-участника">14.4. GET <code>/notifications</code> — Уведомления участника</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#%D1%83%D0%B2%D0%B5%D0%B4%D0%BE%D0%BC%D0%BB%D0%B5%D0%BD%D0%B8%D1%8F">Уведомления участника</a> — <code>Уведомления участника запроса после курсора</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>after</code> (в запросе, целое, необязательный); <code>limit</code> (в запросе, целое, необязательный).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
+<li><strong>Ответ 200:</strong> уведомления по возрастанию курсора — <a href="#s-notificationlist">NotificationList</a>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a>.</li>
+</ul>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="api-schemas"></a></p>
+<h2 id="15-схемы">15. Схемы</h2>
+<p>Тела запросов и ответов (JSON). Поля — как в модели; «только чтение» — вычисляемые.</p>
+<p><a id="s-taskdueview"></a></p>
+<h3 id="15-1-taskdueview">15.1. <code>TaskDueView</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>note</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>dueOn</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-casetypeview"></a></p>
+<h3 id="15-2-casetypeview">15.2. <code>CaseTypeView</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>строка (<code>Active</code>, <code>Inactive</code>)</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>sortOrder</code></td>
+<td>целое</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>строка, может быть null</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>validFrom</code></td>
+<td>дата, может быть null</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>validTo</code></td>
+<td>дата, может быть null</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>region</code></td>
+<td>строка, может быть null</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>allowed</code></td>
+<td>список: строка (<code>UpdateCaseType</code>, <code>SetCaseTypeActive</code>)</td>
+<td>да</td>
+<td>только чтение; команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-unitview"></a></p>
+<h3 id="15-3-unitview">15.3. <code>UnitView</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>строка (<code>Active</code>)</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>allowed</code></td>
+<td>список: строка</td>
+<td>да</td>
+<td>только чтение; команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-staffview"></a></p>
+<h3 id="15-4-staffview">15.4. <code>StaffView</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>строка (<code>Active</code>)</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>allowed</code></td>
+<td>список: строка</td>
+<td>да</td>
+<td>только чтение; команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-boardview"></a></p>
+<h3 id="15-5-boardview">15.5. <code>BoardView</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>строка (<code>Open</code>)</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>expertIds</code></td>
+<td>список: строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>headIds</code></td>
+<td>список: строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>allowed</code></td>
+<td>список: строка (<code>AddExpert</code>)</td>
+<td>да</td>
+<td>только чтение; команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-reviewview"></a></p>
+<h3 id="15-6-reviewview">15.6. <code>ReviewView</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>строка (<code>Open</code>, <code>Done</code>)</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>caseId</code></td>
+<td>строка</td>
+<td>да</td>
+<td>ID: Case</td>
+</tr>
+<tr>
+<td><code>score</code></td>
+<td>целое</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>startedOn</code></td>
+<td>дата</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>note</code></td>
+<td>строка, может быть null</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>reviewerId</code></td>
+<td>строка, может быть null</td>
+<td>да</td>
+<td>ID: Staff</td>
+</tr>
+<tr>
+<td><code>allowed</code></td>
+<td>список: строка (<code>FinishReview</code>, <code>Rescore</code>)</td>
+<td>да</td>
+<td>только чтение; команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-taskview"></a></p>
+<h3 id="15-7-taskview">15.7. <code>TaskView</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>строка (<code>New</code>, <code>Done</code>, <code>Cancelled</code>)</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>caseId</code></td>
+<td>строка</td>
+<td>да</td>
+<td>ID: Case</td>
+</tr>
+<tr>
+<td><code>note</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>caseTypeCode</code></td>
+<td>строка, может быть null</td>
+<td>да</td>
+<td>ID: CaseType</td>
+</tr>
+<tr>
+<td><code>dueOn</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>versionNo</code></td>
+<td>целое, может быть null</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>parentTaskId</code></td>
+<td>строка, может быть null</td>
+<td>да</td>
+<td>ID: Task</td>
+</tr>
+<tr>
+<td><code>reviewId</code></td>
+<td>строка, может быть null</td>
+<td>да</td>
+<td>ID: Review</td>
+</tr>
+<tr>
+<td><code>allowed</code></td>
+<td>список: строка (<code>Finish</code>)</td>
+<td>да</td>
+<td>только чтение; команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-caseview"></a></p>
+<h3 id="15-8-caseview">15.8. <code>CaseView</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>строка (<code>Open</code>, <code>Closed</code>)</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>number</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>unitId</code></td>
+<td>строка, может быть null</td>
+<td>да</td>
+<td>ID: Unit</td>
+</tr>
+<tr>
+<td><code>tags</code></td>
+<td>список: строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>outChannels</code></td>
+<td>список: строка (<code>Mail</code>, <code>Sms</code>)</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>unitIds</code></td>
+<td>список: строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>previousId</code></td>
+<td>строка, может быть null</td>
+<td>да</td>
+<td>ID: Case</td>
+</tr>
+<tr>
+<td><code>boardId</code></td>
+<td>строка, может быть null</td>
+<td>да</td>
+<td>ID: Board</td>
+</tr>
+<tr>
+<td><code>closedAt</code></td>
+<td>строка, может быть null</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>archivedAt</code></td>
+<td>строка, может быть null</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>closedMinutes</code></td>
+<td>целое, может быть null</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>extra</code></td>
+<td>объект</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>deadlineAt</code></td>
+<td>строка, может быть null</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>ownerId</code></td>
+<td>строка, может быть null</td>
+<td>да</td>
+<td>ID: Staff</td>
+</tr>
+<tr>
+<td><code>caseTypeCode</code></td>
+<td>строка, может быть null</td>
+<td>да</td>
+<td>ID: CaseType</td>
+</tr>
+<tr>
+<td><code>lastTaskId</code></td>
+<td>строка, может быть null</td>
+<td>да</td>
+<td>ID: Task</td>
+</tr>
+<tr>
+<td><code>kind</code></td>
+<td>строка (<code>Complaint</code>, <code>Request</code>)</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>inChannel</code></td>
+<td>строка (<code>Mail</code>, <code>Portal</code>)</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>outChannel</code></td>
+<td>строка (<code>Mail</code>, <code>Sms</code>), может быть null</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>allowed</code></td>
+<td>список: строка (<code>AddTask</code>, <code>Remark</code>, <code>Close</code>, <code>Plan</code>, <code>Fork</code>, <code>StartReview</code>, <code>RequestExtension</code>, <code>SetKind</code>, <code>SetChannels</code>, <code>Escalate</code>, <code>Split</code>, <code>Archive</code>, <code>SetDeadline</code>, <code>UpdateExtra</code>, <code>Retitle</code>, <code>TakeCase</code>, <code>GiveCase</code>)</td>
+<td>да</td>
+<td>только чтение; команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-workcalendarview"></a></p>
+<h3 id="15-9-workcalendarview">15.9. <code>WorkCalendarView</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>строка (<code>Active</code>)</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>holidays</code></td>
+<td>список: дата</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>workdays</code></td>
+<td>список: дата</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>shortHours</code></td>
+<td>список: целое</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>allowed</code></td>
+<td>список: строка</td>
+<td>да</td>
+<td>только чтение; команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-linkview"></a></p>
+<h3 id="15-10-linkview">15.10. <code>LinkView</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>строка (<code>Active</code>)</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>childCaseId</code></td>
+<td>строка</td>
+<td>да</td>
+<td>ID: Case</td>
+</tr>
+<tr>
+<td><code>parentCaseId</code></td>
+<td>строка</td>
+<td>да</td>
+<td>ID: Case</td>
+</tr>
+<tr>
+<td><code>allowed</code></td>
+<td>список: строка</td>
+<td>да</td>
+<td>только чтение; команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-regionview"></a></p>
+<h3 id="15-11-regionview">15.11. <code>RegionView</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>строка (<code>Active</code>)</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>allowed</code></td>
+<td>список: строка</td>
+<td>да</td>
+<td>только чтение; команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-periodview"></a></p>
+<h3 id="15-12-periodview">15.12. <code>PeriodView</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>строка (<code>Active</code>)</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>note</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>regionId</code></td>
+<td>строка, может быть null</td>
+<td>да</td>
+<td>ID: Region</td>
+</tr>
+<tr>
+<td><code>previousId</code></td>
+<td>строка, может быть null</td>
+<td>да</td>
+<td>ID: Period</td>
+</tr>
+<tr>
+<td><code>allowed</code></td>
+<td>список: строка (<code>RenamePeriod</code>)</td>
+<td>да</td>
+<td>только чтение; команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-dictcasekindview"></a></p>
+<h3 id="15-13-dictcasekindview">15.13. <code>DictCaseKindView</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>строка (<code>Active</code>, <code>Inactive</code>)</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>sortOrder</code></td>
+<td>целое</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>строка, может быть null</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>validFrom</code></td>
+<td>дата, может быть null</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>validTo</code></td>
+<td>дата, может быть null</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>isExternal</code></td>
+<td>да/нет</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>level</code></td>
+<td>целое</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>allowed</code></td>
+<td>список: строка (<code>UpdateDictCaseKind</code>, <code>SetDictCaseKindActive</code>)</td>
+<td>да</td>
+<td>только чтение; команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-dictchannelview"></a></p>
+<h3 id="15-14-dictchannelview">15.14. <code>DictChannelView</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>строка (<code>Active</code>, <code>Inactive</code>)</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>sortOrder</code></td>
+<td>целое</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>строка, может быть null</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>validFrom</code></td>
+<td>дата, может быть null</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>validTo</code></td>
+<td>дата, может быть null</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>allowed</code></td>
+<td>список: строка (<code>UpdateDictChannel</code>, <code>SetDictChannelActive</code>)</td>
+<td>да</td>
+<td>только чтение; команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-createcasetyperequest"></a></p>
+<h3 id="15-15-createcasetyperequest">15.15. <code>CreateCaseTypeRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>code</code></td>
+<td>строка</td>
+<td>да</td>
+<td>сервер нормализует: убирает пробелы по краям</td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>sortOrder</code></td>
+<td>целое</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>строка, может быть null</td>
+<td>нет</td>
+<td></td>
+</tr>
+<tr>
+<td><code>validFrom</code></td>
+<td>дата, может быть null</td>
+<td>нет</td>
+<td></td>
+</tr>
+<tr>
+<td><code>validTo</code></td>
+<td>дата, может быть null</td>
+<td>нет</td>
+<td></td>
+</tr>
+<tr>
+<td><code>region</code></td>
+<td>строка, может быть null</td>
+<td>нет</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-updatecasetyperequest"></a></p>
+<h3 id="15-16-updatecasetyperequest">15.16. <code>UpdateCaseTypeRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>title</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>sortOrder</code></td>
+<td>целое</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>строка, может быть null</td>
+<td>нет</td>
+<td></td>
+</tr>
+<tr>
+<td><code>validFrom</code></td>
+<td>дата, может быть null</td>
+<td>нет</td>
+<td></td>
+</tr>
+<tr>
+<td><code>validTo</code></td>
+<td>дата, может быть null</td>
+<td>нет</td>
+<td></td>
+</tr>
+<tr>
+<td><code>region</code></td>
+<td>строка, может быть null</td>
+<td>нет</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-setcasetypeactiverequest"></a></p>
+<h3 id="15-17-setcasetypeactiverequest">15.17. <code>SetCaseTypeActiveRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>active</code></td>
+<td>да/нет</td>
+<td>нет</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-createunitrequest"></a></p>
+<h3 id="15-18-createunitrequest">15.18. <code>CreateUnitRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>name</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-createstaffrequest"></a></p>
+<h3 id="15-19-createstaffrequest">15.19. <code>CreateStaffRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>code</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-createboardrequest"></a></p>
+<h3 id="15-20-createboardrequest">15.20. <code>CreateBoardRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>name</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-addexpertrequest"></a></p>
+<h3 id="15-21-addexpertrequest">15.21. <code>AddExpertRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>staffId</code></td>
+<td>строка</td>
+<td>да</td>
+<td>ID: Staff</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-finishreviewrequest"></a></p>
+<h3 id="15-22-finishreviewrequest">15.22. <code>FinishReviewRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>note</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-rescorerequest"></a></p>
+<h3 id="15-23-rescorerequest">15.23. <code>RescoreRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>score</code></td>
+<td>целое</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-finishrequest"></a></p>
+<h3 id="15-24-finishrequest">15.24. <code>FinishRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+</table>
+</div>
+<p><a id="s-openrequest"></a></p>
+<h3 id="15-25-openrequest">15.25. <code>OpenRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>title</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>unitId</code></td>
+<td>строка, может быть null</td>
+<td>нет</td>
+<td>ID: Unit</td>
+</tr>
+<tr>
+<td><code>unitIds</code></td>
+<td>список: строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>tags</code></td>
+<td>список: строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>previousId</code></td>
+<td>строка, может быть null</td>
+<td>нет</td>
+<td></td>
+</tr>
+<tr>
+<td><code>caseTypeCode</code></td>
+<td>строка, может быть null</td>
+<td>нет</td>
+<td>ID: CaseType</td>
+</tr>
+<tr>
+<td><code>kind</code></td>
+<td>строка (<code>Complaint</code>, <code>Request</code>)</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>inChannel</code></td>
+<td>строка (<code>Mail</code>, <code>Portal</code>)</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>outChannel</code></td>
+<td>строка (<code>Mail</code>, <code>Sms</code>), может быть null</td>
+<td>нет</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-addtaskrequest"></a></p>
+<h3 id="15-26-addtaskrequest">15.26. <code>AddTaskRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>note</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>dueOn</code></td>
+<td>дата</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-remarkrequest"></a></p>
+<h3 id="15-27-remarkrequest">15.27. <code>RemarkRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>urgent</code></td>
+<td>да/нет</td>
+<td>нет</td>
+<td></td>
+</tr>
+<tr>
+<td><code>remark</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-closerequest"></a></p>
+<h3 id="15-28-closerequest">15.28. <code>CloseRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+</table>
+</div>
+<p><a id="s-planrequest"></a></p>
+<h3 id="15-29-planrequest">15.29. <code>PlanRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+</table>
+</div>
+<p><a id="s-forkrequest"></a></p>
+<h3 id="15-30-forkrequest">15.30. <code>ForkRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+</table>
+</div>
+<p><a id="s-startreviewrequest"></a></p>
+<h3 id="15-31-startreviewrequest">15.31. <code>StartReviewRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>score</code></td>
+<td>целое</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-requestextensionrequest"></a></p>
+<h3 id="15-32-requestextensionrequest">15.32. <code>RequestExtensionRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+</table>
+</div>
+<p><a id="s-setkindrequest"></a></p>
+<h3 id="15-33-setkindrequest">15.33. <code>SetKindRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>kind</code></td>
+<td>строка (<code>Complaint</code>, <code>Request</code>)</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-setchannelsrequest"></a></p>
+<h3 id="15-34-setchannelsrequest">15.34. <code>SetChannelsRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>outChannels</code></td>
+<td>список: строка (<code>Mail</code>, <code>Sms</code>)</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-escalaterequest"></a></p>
+<h3 id="15-35-escalaterequest">15.35. <code>EscalateRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+</table>
+</div>
+<p><a id="s-splitrequest"></a></p>
+<h3 id="15-36-splitrequest">15.36. <code>SplitRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+</table>
+</div>
+<p><a id="s-archiverequest"></a></p>
+<h3 id="15-37-archiverequest">15.37. <code>ArchiveRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+</table>
+</div>
+<p><a id="s-setdeadlinerequest"></a></p>
+<h3 id="15-38-setdeadlinerequest">15.38. <code>SetDeadlineRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>days</code></td>
+<td>целое</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-updateextrarequest"></a></p>
+<h3 id="15-39-updateextrarequest">15.39. <code>UpdateExtraRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>extra</code></td>
+<td>объект</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-retitlerequest"></a></p>
+<h3 id="15-40-retitlerequest">15.40. <code>RetitleRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>title</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-takecaserequest"></a></p>
+<h3 id="15-41-takecaserequest">15.41. <code>TakeCaseRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+</table>
+</div>
+<p><a id="s-givecaserequest"></a></p>
+<h3 id="15-42-givecaserequest">15.42. <code>GiveCaseRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ownerId</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-publishyearrequest"></a></p>
+<h3 id="15-43-publishyearrequest">15.43. <code>PublishYearRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>year</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>holidays</code></td>
+<td>список: дата</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>workdays</code></td>
+<td>список: дата</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>shortHours</code></td>
+<td>список: целое</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-createregionrequest"></a></p>
+<h3 id="15-44-createregionrequest">15.44. <code>CreateRegionRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>code</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-openperiodrequest"></a></p>
+<h3 id="15-45-openperiodrequest">15.45. <code>OpenPeriodRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>year</code></td>
+<td>целое</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>note</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>regionId</code></td>
+<td>строка, может быть null</td>
+<td>нет</td>
+<td>ID: Region</td>
+</tr>
+<tr>
+<td><code>previousId</code></td>
+<td>строка, может быть null</td>
+<td>нет</td>
+<td>ID: Period</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-renameperiodrequest"></a></p>
+<h3 id="15-46-renameperiodrequest">15.46. <code>RenamePeriodRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>note</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-updatedictcasekindrequest"></a></p>
+<h3 id="15-47-updatedictcasekindrequest">15.47. <code>UpdateDictCaseKindRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>title</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>sortOrder</code></td>
+<td>целое</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>строка, может быть null</td>
+<td>нет</td>
+<td></td>
+</tr>
+<tr>
+<td><code>validFrom</code></td>
+<td>дата, может быть null</td>
+<td>нет</td>
+<td></td>
+</tr>
+<tr>
+<td><code>validTo</code></td>
+<td>дата, может быть null</td>
+<td>нет</td>
+<td></td>
+</tr>
+<tr>
+<td><code>level</code></td>
+<td>целое</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-setdictcasekindactiverequest"></a></p>
+<h3 id="15-48-setdictcasekindactiverequest">15.48. <code>SetDictCaseKindActiveRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>active</code></td>
+<td>да/нет</td>
+<td>нет</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-updatedictchannelrequest"></a></p>
+<h3 id="15-49-updatedictchannelrequest">15.49. <code>UpdateDictChannelRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>title</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>sortOrder</code></td>
+<td>целое</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>строка, может быть null</td>
+<td>нет</td>
+<td></td>
+</tr>
+<tr>
+<td><code>validFrom</code></td>
+<td>дата, может быть null</td>
+<td>нет</td>
+<td></td>
+</tr>
+<tr>
+<td><code>validTo</code></td>
+<td>дата, может быть null</td>
+<td>нет</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-setdictchannelactiverequest"></a></p>
+<h3 id="15-50-setdictchannelactiverequest">15.50. <code>SetDictChannelActiveRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>active</code></td>
+<td>да/нет</td>
+<td>нет</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-error"></a></p>
+<h3 id="15-51-error">15.51. <code>Error</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>error</code></td>
+<td>строка</td>
+<td>да</td>
+<td>код ошибки</td>
+</tr>
+<tr>
+<td><code>field</code></td>
+<td>строка</td>
+<td>нет</td>
+<td></td>
+</tr>
+<tr>
+<td><code>detail</code></td>
+<td>строка</td>
+<td>нет</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-casetypelist"></a></p>
+<h3 id="15-52-casetypelist">15.52. <code>CaseTypeList</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>items</code></td>
+<td>список: <a href="#s-casetypeview">CaseTypeView</a></td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-boardlist"></a></p>
+<h3 id="15-53-boardlist">15.53. <code>BoardList</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>items</code></td>
+<td>список: <a href="#s-boardview">BoardView</a></td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-reviewlist"></a></p>
+<h3 id="15-54-reviewlist">15.54. <code>ReviewList</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>items</code></td>
+<td>список: <a href="#s-reviewview">ReviewView</a></td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-tasklist"></a></p>
+<h3 id="15-55-tasklist">15.55. <code>TaskList</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>items</code></td>
+<td>список: <a href="#s-taskview">TaskView</a></td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-taskduelist"></a></p>
+<h3 id="15-56-taskduelist">15.56. <code>TaskDueList</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>items</code></td>
+<td>список: <a href="#s-taskdueview">TaskDueView</a></td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-caselist"></a></p>
+<h3 id="15-57-caselist">15.57. <code>CaseList</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>items</code></td>
+<td>список: <a href="#s-caseview">CaseView</a></td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>cursor</code></td>
+<td>строка</td>
+<td>нет</td>
+<td>следующая страница (@page): передать в after; нет — дальше записей нет</td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-periodlist"></a></p>
+<h3 id="15-58-periodlist">15.58. <code>PeriodList</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>items</code></td>
+<td>список: <a href="#s-periodview">PeriodView</a></td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-dictcasekindlist"></a></p>
+<h3 id="15-59-dictcasekindlist">15.59. <code>DictCaseKindList</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>items</code></td>
+<td>список: <a href="#s-dictcasekindview">DictCaseKindView</a></td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-dictchannellist"></a></p>
+<h3 id="15-60-dictchannellist">15.60. <code>DictChannelList</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>items</code></td>
+<td>список: <a href="#s-dictchannelview">DictChannelView</a></td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-notificationview"></a></p>
+<h3 id="15-61-notificationview">15.61. <code>NotificationView</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>целое</td>
+<td>да</td>
+<td>постоянный номер уведомления</td>
+</tr>
+<tr>
+<td><code>seq</code></td>
+<td>целое</td>
+<td>да</td>
+<td>курсор: растёт при записи и при снятии</td>
+</tr>
+<tr>
+<td><code>event</code></td>
+<td>строка</td>
+<td>да</td>
+<td>событие модели</td>
+</tr>
+<tr>
+<td><code>text</code></td>
+<td>строка</td>
+<td>да</td>
+<td>текст</td>
+</tr>
+<tr>
+<td><code>link</code></td>
+<td>строка</td>
+<td>да</td>
+<td>куда ведёт (может быть пустым)</td>
+</tr>
+<tr>
+<td><code>key</code></td>
+<td>строка</td>
+<td>да</td>
+<td>ключ для снятия (может быть пустым)</td>
+</tr>
+<tr>
+<td><code>withdrawn</code></td>
+<td>да/нет</td>
+<td>да</td>
+<td>снято: убрать у получателя</td>
+</tr>
+<tr>
+<td><code>at</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="s-notificationlist"></a></p>
+<h3 id="15-62-notificationlist">15.62. <code>NotificationList</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>items</code></td>
+<td>список: <a href="#s-notificationview">NotificationView</a></td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>cursor</code></td>
+<td>целое</td>
+<td>да</td>
+<td>значение after для следующего запроса</td>
+</tr>
+</tbody></table>
+</div>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+
+</main>
+
+</body>
+</html>

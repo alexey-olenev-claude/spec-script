@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lab: документация</title>
+<style>
+:root{--bg:#ffffff;--fg:#1f2328;--muted:#59636e;--line:#d1d9e0;--soft:#f6f8fa;--link:#0969da;--cur:#ddf4ff}
+@media (prefers-color-scheme: dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9198a1;--line:#3d444d;--soft:#151b23;--link:#4493f8;--cur:#122d42}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;display:grid;grid-template-columns:300px minmax(0,1fr)}
+aside{position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid var(--line);background:var(--soft);padding:16px;font-size:14px}
+main{padding:24px 40px 80px;max-width:1100px;min-width:0}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+.docs{display:flex;flex-direction:column;gap:2px;margin-bottom:16px}
+.docs a{padding:6px 10px;border-radius:6px;color:var(--fg)}.docs a.cur{background:var(--cur);font-weight:600}
+.toc summary{cursor:pointer;color:var(--muted);margin-bottom:6px}
+.toc ol{list-style:none;padding-left:0;margin:0}.toc ol ol{padding-left:14px}
+.toc li{margin:2px 0}.toc a{color:var(--fg)}
+h1,h2,h3,h4{line-height:1.25;margin:1.6em 0 .6em}h1{font-size:1.9em;margin-top:0}h2{font-size:1.45em;border-bottom:1px solid var(--line);padding-bottom:.3em}
+h2,h3,h4,[id]{scroll-margin-top:16px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--soft);padding:.15em .35em;border-radius:4px}
+pre{background:var(--soft);padding:12px 14px;border-radius:6px;overflow:auto}pre code{background:none;padding:0}
+pre.mermaid{background:none;text-align:center}
+.table{overflow-x:auto;margin:1em 0}
+table{border-collapse:collapse;font-size:14px}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}th{background:var(--soft)}
+blockquote{margin:1em 0;padding:0 1em;color:var(--muted);border-left:4px solid var(--line)}
+hr{border:0;border-top:1px solid var(--line);margin:2em 0}
+@media (max-width:860px){body{display:block}aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}.toc{display:none}main{padding:16px}}
+</style>
+</head>
+<body>
+<aside>
+<nav class="docs"><a class="doc cur" href="index.html">lab: документация</a><a class="doc" href="api.html">HTTP API</a><a class="doc" href="model.html">Модель системы</a><a class="doc" href="scenarios.html">Сценарии</a><a class="doc" href="schema.html">Реляционная схема (PostgreSQL)</a></nav>
+
+</aside>
+<main>
+<!-- Сгенерировано из модели, сценариев и профиля командой specscript render / gen. Не редактировать. --><h1 id="lab-документация">lab: документация</h1>
+<p>Всё в <code>out/</code> сгенерировано из модели (<code>tsp/</code>), сценариев (<code>spec/</code>) и <code>profile.yaml</code>; правки — там, а не здесь.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Документ</th>
+<th>Что внутри</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="model.html">Модель системы</a></td>
+<td>агрегаты: CaseType, Unit, Staff, Board, Review, Task, Заявка, WorkCalendar, Link, Region, Period, DictCaseKind, Канал; поля, статусы, команды, проверки, события, ошибки</td>
+</tr>
+<tr>
+<td><a href="scenarios.html">Сценарии</a></td>
+<td>94 бизнес-сценариев в 1 главах: Заявки с числовыми ключами</td>
+</tr>
+<tr>
+<td><a href="schema.html">Реляционная схема</a></td>
+<td>таблицы PostgreSQL: 16 + служебная outbox</td>
+</tr>
+<tr>
+<td><a href="api.html">HTTP API</a></td>
+<td>операций: 70, схем: 62</td>
+</tr>
+</tbody></table>
+</div>
+<p>Порядок чтения: бизнес — <strong>модель</strong> и <strong>сценарии</strong>; разработка — ещё <strong>схема</strong> и <strong>API</strong>.</p>
+
+</main>
+
+</body>
+</html>

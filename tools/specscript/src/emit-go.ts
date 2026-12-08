@@ -576,8 +576,12 @@ for (const [name, a] of aggs) {
     } else s += emitBranch(bs[0], '\t');
 
     s += `\n\tif err := check${name}(x); err != nil {\n\t\treturn nil, err\n\t}\n`;
-    s += `\tif err := ${repo(name)}.${F ? 'Create' : 'Save'}(ctx, x); err != nil {\n\t\treturn nil, err\n\t}\n`;
-    s += `\tfor _, create := range created {\n\t\tif err := create(); err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t}\n`;
+    // созданные — после своего агрегата (фабрика: на него ссылаются); с backlink у существующего — до него: ссылка на
+    // созданного с суррогатным ключом (UUID, табельный номер) ищется в базе при записи своей строки
+    const saveSelf = `\tif err := ${repo(name)}.${F ? 'Create' : 'Save'}(ctx, x); err != nil {\n\t\treturn nil, err\n\t}\n`;
+    const saveCreated = `\tfor _, create := range created {\n\t\tif err := create(); err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t}\n`;
+    const backlinked = !F && branchesOf(c).some((b: any) => createsOf(b).some((cr: any) => cr.backlink));
+    s += backlinked ? saveCreated + saveSelf : saveSelf + saveCreated;
     s += `\treturn out, nil\n}\n\n`;
     s = s.slice(0, cmdStart) + guarded(s.slice(cmdStart), { t: '\t', named: `res_ *${RT}.Outcome, err_ error`, plain: `*${RT}.Outcome, error`, err: 'err_', calendar: calUse ? calendarDecl('\t') : undefined });
   }

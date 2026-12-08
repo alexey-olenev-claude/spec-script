@@ -25,6 +25,7 @@ type VisitView struct {
 	ServiceCodes  []string           `json:"serviceCodes"`
 	VaccineCodes  []string           `json:"vaccineCodes"`
 	CompletedAt   *string            `json:"completedAt"`
+	InvoiceID     *string            `json:"invoiceId"`
 
 	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedVisit); заполняет обработчик
 }
@@ -45,6 +46,7 @@ func visitView(x *domain.Visit) VisitView {
 		ServiceCodes:  specrt.Map(x.ServiceCodes, func(e string) string { return e }),
 		VaccineCodes:  specrt.Map(x.VaccineCodes, func(e string) string { return e }),
 		CompletedAt:   x.CompletedAt,
+		InvoiceID:     x.InvoiceID,
 	}
 }
 
@@ -444,9 +446,20 @@ func cmdComplete(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		id := r.PathValue("id")
-		_, err = svc.Complete(r.Context(), actor, id, in, opts...)
+		out, err := svc.Complete(r.Context(), actor, id, in, opts...)
 		if err != nil {
 			specrt.WriteError(w, err)
+			return
+		}
+		// создан агрегат — 201, Location и его представление; иначе — VisitView после команды
+		if cid, ok := out.CreatedOf("Invoice"); ok {
+			n, err := svc.GetInvoice(r.Context(), cid)
+			if err != nil {
+				specrt.WriteError(w, err)
+				return
+			}
+			w.Header().Set("Location", "/invoices/"+cid)
+			writeInvoice(w, r, svc, actor, http.StatusCreated, n)
 			return
 		}
 		x, err := svc.GetVisit(r.Context(), id)

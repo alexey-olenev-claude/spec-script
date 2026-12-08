@@ -1,0 +1,413 @@
+title: "Счёт и оплата"
+intro: >
+  Счёт выставляется при завершении приёма — по оказанным услугам прейскуранта, без скидок. Регистратура принимает оплату
+  частями: наличными, картой, страховкой; больше суммы счёта заплатить нельзя. Неоплаченный счёт управляющий может
+  отменить, оплаченный — вернуть целиком. Бухгалтерия получает события счетов.
+
+sections:
+  pay:
+    title: Оплата
+    text: >
+      Оплату принимают регистратура или управляющий филиала — всю сумму или часть. Когда оплачено всё, счёт оплачен;
+      переплатить нельзя.
+  insurance:
+    title: Страховка
+    text: >
+      Страховая подтверждает сумму покрытия по полису — на неё записывается платёж «страховка», остаток платит владелец.
+      Страховку по счёту применяют один раз.
+  cancel:
+    title: Отмена и возврат
+    text: >
+      Счёт без платежей управляющий филиала может отменить с причиной. Если по счёту платили, его не отменяют, а
+      возвращают всё оплаченное целиком — тоже управляющий; владельцу приходит сообщение.
+  access:
+    title: Кто что видит
+    text: >
+      Владелец видит свои счета; регистратура и управляющий — счета своего филиала, неоплаченные — отдельным списком.
+      Управляющий видит выручку филиала по месяцам: сколько выставлено и сколько оплачено.
+
+scenarios:
+  # ---------- оплата ----------
+  - id: inv/pay-part
+    section: pay
+    title: Часть суммы картой — счёт частично оплачен
+    given:
+      Invoice: { status: Issued }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+    when:
+      Pay: { method: Card, amount: 100000 }
+      by: Receptionist
+      as: "1003"
+      at: 2026-11-10T10:45:00+03:00
+    then:
+      Invoice: { status: PartiallyPaid, paid: 100000, payments: [{ method: Card, amount: 100000, paidAt: 2026-11-10T07:45:00Z }] }
+      events: [PaymentReceived]
+
+  - id: inv/pay-rest
+    section: pay
+    title: Остаток наличными — счёт оплачен
+    given:
+      Invoice: { id: invoice_1, status: PartiallyPaid }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+    when:
+      Pay: { method: Cash, amount: 130000 }
+      by: Receptionist
+      as: "1003"
+      at: 2026-11-10T10:50:00+03:00
+    then:
+      Invoice:
+        status: Paid
+        paid: 230000
+        payments:
+          - { method: Card, amount: 100000, paidAt: 2026-11-10T07:45:00Z }
+          - { method: Cash, amount: 130000, paidAt: 2026-11-10T07:50:00Z }
+      events: [PaymentReceived, InvoicePaid]
+      withdrawn: ["inv:invoice_1"]
+
+  - id: inv/pay-full
+    section: pay
+    title: Вся сумма сразу — счёт оплачен
+    given:
+      Invoice: { status: Issued }
+      Clinic: { status: Open, managerIds: ["1004"] }
+    when:
+      Pay: { method: Card, amount: 230000 }
+      by: Manager
+      as: "1004"
+    then:
+      Invoice: { status: Paid, paid: 230000 }
+      events: [PaymentReceived, InvoicePaid]
+
+  - id: inv/overpay
+    section: pay
+    title: Больше остатка заплатить нельзя
+    given:
+      Invoice: { status: PartiallyPaid }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+    when:
+      Pay: { method: Cash, amount: 200000 }
+      by: Receptionist
+      as: "1003"
+    then: { error: Overpayment }
+
+  - id: inv/pay-zero
+    section: pay
+    title: Сумма платежа — больше нуля
+    given:
+      Invoice: { status: Issued }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+    when:
+      Pay: { method: Cash, amount: 0 }
+      by: Receptionist
+      as: "1003"
+    then: { error: AmountInvalid }
+
+  - id: inv/pay-insurance-method
+    section: pay
+    title: Страховкой — отдельной командой, с полисом
+    given:
+      Invoice: { status: Issued }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+    when:
+      Pay: { method: Insurance, amount: 100000 }
+      by: Receptionist
+      as: "1003"
+    then: { error: UseInsurancePayment }
+
+  - id: inv/pay-paid
+    section: pay
+    title: Оплаченный счёт больше не оплачивают
+    given:
+      Invoice: { status: Paid }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+    when:
+      Pay: { method: Cash, amount: 100 }
+      by: Receptionist
+      as: "1003"
+    then: { error: AlreadyPaid }
+
+  - id: inv/pay-other-clinic
+    section: pay
+    title: Регистратура другого филиала оплату не принимает
+    given:
+      Invoice: { status: Issued }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+    when:
+      Pay: { method: Cash, amount: 100000 }
+      by: Receptionist
+      as: "1099"
+    then: { error: NotClinicStaff }
+
+  # ---------- страховка ----------
+  - id: inv/insurance
+    section: insurance
+    title: Страховая покрывает часть — остаток платит владелец
+    given:
+      Invoice: { status: Issued }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+    when:
+      PayByInsurance: { policyNumber: VET-123456, amount: 150000 }
+      by: Receptionist
+      as: "1003"
+      at: 2026-11-10T10:45:00+03:00
+    then:
+      Invoice: { status: PartiallyPaid, paid: 150000, insurancePolicy: VET-123456,
+        payments: [{ method: Insurance, amount: 150000, paidAt: 2026-11-10T07:45:00Z }] }
+      events: [InsurancePaymentReceived]
+
+  - id: inv/insurance-full
+    section: insurance
+    title: Страховая покрывает остаток — счёт оплачен
+    given:
+      Invoice: { status: PartiallyPaid }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+    when:
+      PayByInsurance: { policyNumber: VET-123456, amount: 130000 }
+      by: Receptionist
+      as: "1003"
+    then:
+      Invoice: { status: Paid, paid: 230000 }
+      events: [InsurancePaymentReceived, InvoicePaid]
+
+  - id: inv/insurance-denied
+    section: insurance
+    title: Страховая не подтвердила сумму — платежа нет
+    given:
+      Invoice: { status: Issued }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+      rules: { insuranceCovers: false }
+    when:
+      PayByInsurance: { policyNumber: VET-123456, amount: 230000 }
+      by: Receptionist
+      as: "1003"
+    then: { error: InsuranceDenied }
+
+  - id: inv/insurance-twice
+    section: insurance
+    title: Страховку по счёту применяют один раз
+    given:
+      Invoice: { status: PartiallyPaid, paid: 100000, insurancePolicy: VET-123456,
+        payments: [{ method: Insurance, amount: 100000, paidAt: 2026-11-10T07:45:00Z }] }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+    when:
+      PayByInsurance: { policyNumber: VET-654321, amount: 50000 }
+      by: Receptionist
+      as: "1003"
+    then: { error: InsuranceAlreadyUsed }
+
+  - id: inv/insurance-overpay
+    section: insurance
+    title: Страховкой — не больше остатка
+    given:
+      Invoice: { status: Issued }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+    when:
+      PayByInsurance: { policyNumber: VET-123456, amount: 300000 }
+      by: Receptionist
+      as: "1003"
+    then: { error: Overpayment }
+
+  - id: inv/insurance-paid
+    section: insurance
+    title: Оплаченный счёт страховкой не оплачивают
+    given:
+      Invoice: { status: Paid }
+      Clinic: { status: Open, receptionistIds: ["1003"] }
+    when:
+      PayByInsurance: { policyNumber: VET-123456, amount: 100 }
+      by: Receptionist
+      as: "1003"
+    then: { error: AlreadyPaid }
+
+  # ---------- отмена и возврат ----------
+  - id: inv/cancel
+    section: cancel
+    title: Управляющий отменяет неоплаченный счёт
+    given:
+      Invoice: { id: invoice_1, status: Issued }
+      Clinic: { status: Open, managerIds: ["1004"] }
+    when:
+      CancelInvoice: { reason: услуги отмечены ошибочно }
+      by: Manager
+      as: "1004"
+    then:
+      Invoice: { status: Cancelled, cancelReason: услуги отмечены ошибочно }
+      events: [InvoiceCancelled]
+      withdrawn: ["inv:invoice_1"]
+
+  - id: inv/cancel-partly-paid
+    section: cancel
+    title: Счёт с платежами не отменяют
+    given:
+      Invoice: { status: PartiallyPaid }
+      Clinic: { status: Open, managerIds: ["1004"] }
+    when:
+      CancelInvoice: { reason: ошибка }
+      by: Manager
+      as: "1004"
+    then: { error: HasPayments }
+
+  - id: inv/cancel-paid
+    section: cancel
+    title: Оплаченный счёт не отменяют — только возврат
+    given:
+      Invoice: { status: Paid }
+      Clinic: { status: Open, managerIds: ["1004"] }
+    when:
+      CancelInvoice: { reason: ошибка }
+      by: Manager
+      as: "1004"
+    then: { error: HasPayments }
+
+  - id: inv/cancel-other-clinic
+    section: cancel
+    title: Управляющий другого филиала счёт не отменит
+    given:
+      Invoice: { status: Issued }
+      Clinic: { status: Open, managerIds: ["1004"] }
+    when:
+      CancelInvoice: { reason: ошибка }
+      by: Manager
+      as: "1099"
+    then: { error: NotClinicStaff }
+
+  - id: inv/refund
+    section: cancel
+    title: Возврат оплаченного счёта — целиком
+    given:
+      Invoice: { status: Paid }
+      Clinic: { status: Open, managerIds: ["1004"] }
+    when:
+      Refund: { reason: жалоба владельца }
+      by: Manager
+      as: "1004"
+    then:
+      Invoice: { status: Refunded, paid: 230000, refundReason: жалоба владельца }
+      events: [InvoiceRefunded]
+      notified: [{ to: owner_1, text: "Оплата по счёту СЧ-2026-00001 возвращена" }]
+
+  - id: inv/refund-partly-paid
+    section: cancel
+    title: Частично оплаченный — возвращается всё оплаченное
+    given:
+      Invoice: { status: PartiallyPaid }
+      Clinic: { status: Open, managerIds: ["1004"] }
+    when:
+      Refund: { reason: владелец отказался }
+      by: Manager
+      as: "1004"
+    then:
+      Invoice: { status: Refunded, paid: 100000 }
+      events: [InvoiceRefunded]
+
+  - id: inv/refund-unpaid
+    section: cancel
+    title: Без платежей возвращать нечего
+    given:
+      Invoice: { status: Issued }
+      Clinic: { status: Open, managerIds: ["1004"] }
+    when:
+      Refund: { reason: ошибка }
+      by: Manager
+      as: "1004"
+    then: { error: NothingToRefund }
+
+  - id: inv/refund-other-clinic
+    section: cancel
+    title: Управляющий другого филиала возврат не делает
+    given:
+      Invoice: { status: Paid }
+      Clinic: { status: Open, managerIds: ["1004"] }
+    when:
+      Refund: { reason: ошибка }
+      by: Manager
+      as: "1099"
+    then: { error: NotClinicStaff }
+
+  - id: inv/closed
+    section: cancel
+    title: Отменённый счёт не оплачивают
+    given:
+      Invoice: { status: Cancelled }
+    when:
+      Pay: { method: Cash, amount: 100000 }
+      by: Receptionist
+      as: "1003"
+    then: { error: InvoiceClosed }
+
+  # ---------- кто что видит ----------
+  - id: inv/of-owner
+    section: access
+    title: Владелец видит свои счета — последние первыми
+    given:
+      Invoice:
+        - { id: invoice_1, status: Paid, ownerId: owner_1, issuedAt: 2026-10-01T07:00:00Z }
+        - { id: invoice_2, status: Issued, ownerId: owner_1, issuedAt: 2026-11-10T07:00:00Z }
+        - { id: invoice_3, status: Issued, ownerId: owner_2, issuedAt: 2026-11-11T07:00:00Z }
+    query:
+      InvoicesOfOwner: { ownerId: owner_1 }
+      by: Owner
+      as: owner_1
+    then: { ids: [invoice_2, invoice_1] }
+
+  - id: inv/of-owner-other
+    section: access
+    title: Чужие счета владелец не видит
+    query:
+      InvoicesOfOwner: { ownerId: owner_1 }
+      by: Owner
+      as: owner_2
+    then: { error: NotYourRecord }
+
+  - id: inv/unpaid
+    section: access
+    title: Неоплаченные счета филиала
+    given:
+      Invoice:
+        - { id: invoice_1, status: Paid, issuedAt: 2026-11-10T07:00:00Z }
+        - { id: invoice_2, status: PartiallyPaid, issuedAt: 2026-11-10T08:00:00Z }
+        - { id: invoice_3, status: Issued, issuedAt: 2026-11-10T07:30:00Z }
+        - { id: invoice_4, status: Cancelled, issuedAt: 2026-11-10T06:00:00Z }
+    query:
+      UnpaidInvoices: { clinicId: msk_center }
+      by: Receptionist
+      as: "1003"
+    then: { ids: [invoice_3, invoice_2] }
+
+  - id: inv/revenue
+    section: access
+    title: Выручка филиала по месяцам
+    given:
+      Invoice:
+        - { id: invoice_1, status: Paid, issuedAt: 2026-10-20T07:00:00Z }
+        - { id: invoice_2, status: Paid, issuedAt: 2026-11-10T07:00:00Z }
+        - { id: invoice_3, status: PartiallyPaid, issuedAt: 2026-11-12T07:00:00Z }
+        - { id: invoice_4, status: Cancelled, issuedAt: 2026-11-13T07:00:00Z }
+        - { id: invoice_5, status: Refunded, issuedAt: 2026-11-14T07:00:00Z }
+    query:
+      ClinicRevenue: { clinicId: msk_center }
+      by: Manager
+      as: "1004"
+    then:
+      rows:
+        - { month: "2026-10", invoices: 1, billed: 230000, collected: 230000 }
+        - { month: "2026-11", invoices: 2, billed: 460000, collected: 330000 }
+
+  - id: inv/read-owner
+    section: access
+    title: Владелец открывает свой счёт
+    given:
+      Invoice: { id: invoice_1, status: Issued, ownerId: owner_1 }
+      Clinic: { status: Open }
+    read: { Invoice: invoice_1, by: Owner, as: owner_1 }
+    then:
+      Invoice: { id: invoice_1, number: СЧ-2026-00001, total: 230000 }
+
+  - id: inv/read-other-owner
+    section: access
+    title: Чужой счёт для владельца не существует
+    given:
+      Invoice: { id: invoice_1, status: Issued, ownerId: owner_1 }
+      Clinic: { status: Open }
+    read: { Invoice: invoice_1, by: Owner, as: owner_2 }
+    then: { error: NotFound }

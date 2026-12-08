@@ -1,6 +1,6 @@
 {
   "_comment": "Состояние модели после последней миграции. Пишет specscript evolve --write.",
-  "migration": 5,
+  "migration": 6,
   "rel": {
     "tables": [
       {
@@ -527,6 +527,274 @@
         "noDelete": true
       },
       {
+        "name": "invoice",
+        "comment": "Счёт. Счёт владельцу за приём — по услугам прейскуранта, отмеченным на приёме, без скидок. Оплачивают частями: наличными, картой, страховкой (один раз на счёт); больше суммы счёта заплатить нельзя. Номер — «СЧ-год-номер», наружу — UUID.",
+        "aggregate": "Invoice",
+        "role": "root",
+        "id": {
+          "sql": "uuid",
+          "column": "external_uuid",
+          "surrogate": true,
+          "issued": "code"
+        },
+        "columns": [
+          {
+            "name": "external_uuid",
+            "path": [
+              "id"
+            ],
+            "nullable": false,
+            "kind": "uuid",
+            "idOf": "Invoice",
+            "comment": "внешний идентификатор (UUIDv7): его получают другие системы"
+          },
+          {
+            "name": "status",
+            "path": [
+              "status"
+            ],
+            "nullable": false,
+            "kind": "text",
+            "check": [
+              "Issued",
+              "PartiallyPaid",
+              "Paid",
+              "Cancelled",
+              "Refunded"
+            ],
+            "enum": "InvoiceStatus",
+            "comment": "статус"
+          },
+          {
+            "name": "number",
+            "path": [
+              "number"
+            ],
+            "nullable": false,
+            "kind": "text",
+            "comment": "номер"
+          },
+          {
+            "name": "visit_id",
+            "path": [
+              "visitId"
+            ],
+            "nullable": false,
+            "kind": "bigint",
+            "references": "visit",
+            "idOf": "Visit",
+            "comment": "приём"
+          },
+          {
+            "name": "clinic_id",
+            "path": [
+              "clinicId"
+            ],
+            "nullable": false,
+            "kind": "text",
+            "references": "clinic",
+            "referencesColumn": "code",
+            "comment": "филиал"
+          },
+          {
+            "name": "pet_id",
+            "path": [
+              "petId"
+            ],
+            "nullable": false,
+            "kind": "bigint",
+            "references": "pet",
+            "idOf": "Pet",
+            "comment": "питомец"
+          },
+          {
+            "name": "owner_id",
+            "path": [
+              "ownerId"
+            ],
+            "nullable": false,
+            "kind": "bigint",
+            "references": "owner",
+            "idOf": "Owner",
+            "comment": "владелец"
+          },
+          {
+            "name": "total",
+            "path": [
+              "total"
+            ],
+            "nullable": false,
+            "kind": "bigint",
+            "comment": "сумма, коп."
+          },
+          {
+            "name": "paid",
+            "path": [
+              "paid"
+            ],
+            "nullable": false,
+            "kind": "bigint",
+            "comment": "оплачено, коп."
+          },
+          {
+            "name": "issued_at",
+            "path": [
+              "issuedAt"
+            ],
+            "nullable": false,
+            "kind": "timestamptz",
+            "comment": "выставлен"
+          },
+          {
+            "name": "insurance_policy",
+            "path": [
+              "insurancePolicy"
+            ],
+            "nullable": true,
+            "kind": "text",
+            "comment": "страховой полис"
+          },
+          {
+            "name": "cancel_reason",
+            "path": [
+              "cancelReason"
+            ],
+            "nullable": true,
+            "kind": "text",
+            "comment": "причина отмены"
+          },
+          {
+            "name": "refund_reason",
+            "path": [
+              "refundReason"
+            ],
+            "nullable": true,
+            "kind": "text",
+            "comment": "причина возврата"
+          }
+        ],
+        "indexes": [
+          [
+            "visit_id"
+          ],
+          [
+            "clinic_id"
+          ],
+          [
+            "pet_id"
+          ],
+          [
+            "owner_id"
+          ]
+        ],
+        "unique": [
+          {
+            "columns": [
+              "number"
+            ],
+            "error": "InvoiceNumberTaken"
+          }
+        ],
+        "noDelete": true,
+        "extras": [
+          {
+            "kind": "sequence",
+            "name": "invoice_number_seq",
+            "def": "sequence",
+            "create": "CREATE SEQUENCE invoice_number_seq OWNED BY invoice.number;",
+            "drop": "DROP SEQUENCE IF EXISTS invoice_number_seq;"
+          }
+        ]
+      },
+      {
+        "name": "invoice_lines",
+        "aggregate": "Invoice",
+        "role": "list",
+        "field": "lines",
+        "elem": {
+          "model": "InvoiceLine"
+        },
+        "parentColumn": "invoice_id",
+        "columns": [
+          {
+            "name": "service_code",
+            "path": [
+              "serviceCode"
+            ],
+            "nullable": false,
+            "kind": "text",
+            "comment": "услуга"
+          },
+          {
+            "name": "title",
+            "path": [
+              "title"
+            ],
+            "nullable": false,
+            "kind": "text",
+            "comment": "название"
+          },
+          {
+            "name": "price",
+            "path": [
+              "price"
+            ],
+            "nullable": false,
+            "kind": "bigint",
+            "comment": "цена, коп."
+          }
+        ],
+        "indexes": [],
+        "comment": "Счёт: строки"
+      },
+      {
+        "name": "invoice_payments",
+        "aggregate": "Invoice",
+        "role": "list",
+        "field": "payments",
+        "elem": {
+          "model": "Payment"
+        },
+        "parentColumn": "invoice_id",
+        "columns": [
+          {
+            "name": "method",
+            "path": [
+              "method"
+            ],
+            "nullable": false,
+            "kind": "text",
+            "check": [
+              "Cash",
+              "Card",
+              "Insurance"
+            ],
+            "enum": "PaymentMethod",
+            "comment": "способ"
+          },
+          {
+            "name": "amount",
+            "path": [
+              "amount"
+            ],
+            "nullable": false,
+            "kind": "bigint",
+            "comment": "сумма, коп."
+          },
+          {
+            "name": "paid_at",
+            "path": [
+              "paidAt"
+            ],
+            "nullable": false,
+            "kind": "timestamptz",
+            "comment": "когда"
+          }
+        ],
+        "indexes": [],
+        "comment": "Счёт: платежи"
+      },
+      {
         "name": "visit",
         "comment": "Приём. Приём пришедшего питомца: осмотр, диагноз, назначения, оказанные услуги и прививки. Начинает его врач филиала из записи; завершает — тоже врач филиала, после осмотра: запись на приём тогда завершается.",
         "aggregate": "Visit",
@@ -653,6 +921,17 @@
             "nullable": true,
             "kind": "timestamptz",
             "comment": "завершён"
+          },
+          {
+            "name": "invoice_id",
+            "path": [
+              "invoiceId"
+            ],
+            "nullable": true,
+            "kind": "bigint",
+            "references": "invoice",
+            "idOf": "Invoice",
+            "comment": "счёт"
           }
         ],
         "indexes": [
@@ -673,6 +952,9 @@
           ],
           [
             "diagnosis_code"
+          ],
+          [
+            "invoice_id"
           ]
         ],
         "noDelete": true
@@ -2135,6 +2417,108 @@
           }
         }
       },
+      "/invoices/{id}": {
+        "get": {
+          "operationId": "getInvoice",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Admin",
+                  "Owner",
+                  "Receptionist",
+                  "Vet",
+                  "Nurse",
+                  "Manager"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "description": "Кто видит: Owner, Receptionist, Manager, Admin; условие: actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || (actor.id in clinic.receptionistIds || actor.id in clinic.managerIds).",
+          "x-read": {
+            "roles": [
+              "Owner",
+              "Receptionist",
+              "Manager",
+              "Admin"
+            ],
+            "guards": [
+              "actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || (actor.id in clinic.receptionistIds || actor.id in clinic.managerIds)"
+            ]
+          },
+          "responses": {
+            "200": {
+              "description": "Invoice",
+              "headers": {
+                "ETag": {
+                  "description": "версия агрегата",
+                  "schema": {
+                    "type": "string"
+                  }
+                }
+              },
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvoiceView"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "роль не читает этот агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден или не виден участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "/visits/{id}": {
         "get": {
           "operationId": "getVisit",
@@ -3243,6 +3627,311 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/OwnerList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/invoices/views/invoices-of-owner": {
+        "get": {
+          "operationId": "invoicesOfOwner",
+          "summary": "InvoicesOfOwner: self.ownerId == input.ownerId",
+          "description": "Кто может: Owner, Receptionist, Manager. Порядок: -issuedAt, id.",
+          "parameters": [
+            {
+              "name": "ownerId",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Admin",
+                  "Owner",
+                  "Receptionist",
+                  "Vet",
+                  "Nurse",
+                  "Manager"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Invoice по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvoiceList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "отказ по правилу модели",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Error"
+                      },
+                      {
+                        "properties": {
+                          "error": {
+                            "enum": [
+                              "NotYourRecord"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/invoices/views/unpaid-invoices": {
+        "get": {
+          "operationId": "unpaidInvoices",
+          "summary": "UnpaidInvoices: self.clinicId == input.clinicId && self.status in ['Issued', 'PartiallyPaid']",
+          "description": "Кто может: Receptionist, Manager. Порядок: issuedAt, id.",
+          "parameters": [
+            {
+              "name": "clinicId",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Admin",
+                  "Owner",
+                  "Receptionist",
+                  "Vet",
+                  "Nurse",
+                  "Manager"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Invoice по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvoiceList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/invoices/views/clinic-revenue": {
+        "get": {
+          "operationId": "clinicRevenue",
+          "summary": "ClinicRevenue: self.clinicId == input.clinicId && self.status in ['Issued', 'PartiallyPaid', 'Paid']",
+          "description": "Кто может: Manager, Admin. Порядок: id.",
+          "parameters": [
+            {
+              "name": "clinicId",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Admin",
+                  "Owner",
+                  "Receptionist",
+                  "Vet",
+                  "Nurse",
+                  "Manager"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "RevenueRow по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/RevenueRowList"
                   }
                 }
               }
@@ -7321,6 +8010,684 @@
           }
         }
       },
+      "/invoices/{id}/pay": {
+        "post": {
+          "operationId": "pay",
+          "summary": "Pay: Issued, PartiallyPaid → Paid | PartiallyPaid",
+          "description": "Кто может: Receptionist, Manager.",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Admin",
+                  "Owner",
+                  "Receptionist",
+                  "Vet",
+                  "Nurse",
+                  "Manager"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            },
+            {
+              "name": "If-Match",
+              "in": "header",
+              "required": false,
+              "description": "ETag из GET: выполнить, только если агрегат не менялся",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "required": false,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayRequest"
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Invoice после команды",
+              "headers": {
+                "ETag": {
+                  "description": "версия агрегата",
+                  "schema": {
+                    "type": "string"
+                  }
+                }
+              },
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvoiceView"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "запрос не соответствует DTO или значение вне типа",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "команда не разрешена участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "изменён одновременно другим запросом",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "412": {
+              "description": "If-Match не совпал с версией",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "отказ по правилу модели",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Error"
+                      },
+                      {
+                        "properties": {
+                          "error": {
+                            "enum": [
+                              "AlreadyPaid",
+                              "AmountInvalid",
+                              "InvoiceClosed",
+                              "InvoiceNumberTaken",
+                              "NotClinicStaff",
+                              "Overpayment",
+                              "UseInsurancePayment"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/invoices/{id}/pay-by-insurance": {
+        "post": {
+          "operationId": "payByInsurance",
+          "summary": "PayByInsurance: Issued, PartiallyPaid → Paid | PartiallyPaid",
+          "description": "Кто может: Receptionist, Manager.",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Admin",
+                  "Owner",
+                  "Receptionist",
+                  "Vet",
+                  "Nurse",
+                  "Manager"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            },
+            {
+              "name": "If-Match",
+              "in": "header",
+              "required": false,
+              "description": "ETag из GET: выполнить, только если агрегат не менялся",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "required": false,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayByInsuranceRequest"
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Invoice после команды",
+              "headers": {
+                "ETag": {
+                  "description": "версия агрегата",
+                  "schema": {
+                    "type": "string"
+                  }
+                }
+              },
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvoiceView"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "запрос не соответствует DTO или значение вне типа",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "команда не разрешена участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "изменён одновременно другим запросом",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "412": {
+              "description": "If-Match не совпал с версией",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "отказ по правилу модели",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Error"
+                      },
+                      {
+                        "properties": {
+                          "error": {
+                            "enum": [
+                              "AlreadyPaid",
+                              "AmountInvalid",
+                              "InsuranceAlreadyUsed",
+                              "InsuranceDenied",
+                              "InvoiceClosed",
+                              "InvoiceNumberTaken",
+                              "NotClinicStaff",
+                              "Overpayment",
+                              "PolicyEmpty"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/invoices/{id}/cancel": {
+        "post": {
+          "operationId": "cancelInvoice",
+          "summary": "CancelInvoice: Issued → Cancelled",
+          "description": "Кто может: Manager.",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Admin",
+                  "Owner",
+                  "Receptionist",
+                  "Vet",
+                  "Nurse",
+                  "Manager"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            },
+            {
+              "name": "If-Match",
+              "in": "header",
+              "required": false,
+              "description": "ETag из GET: выполнить, только если агрегат не менялся",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "required": false,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelInvoiceRequest"
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Invoice после команды",
+              "headers": {
+                "ETag": {
+                  "description": "версия агрегата",
+                  "schema": {
+                    "type": "string"
+                  }
+                }
+              },
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvoiceView"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "запрос не соответствует DTO или значение вне типа",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "команда не разрешена участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "изменён одновременно другим запросом",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "412": {
+              "description": "If-Match не совпал с версией",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "отказ по правилу модели",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Error"
+                      },
+                      {
+                        "properties": {
+                          "error": {
+                            "enum": [
+                              "HasPayments",
+                              "InvoiceClosed",
+                              "InvoiceNumberTaken",
+                              "NotClinicStaff",
+                              "ReasonEmpty"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/invoices/{id}/refund": {
+        "post": {
+          "operationId": "refund",
+          "summary": "Refund: Paid, PartiallyPaid → Refunded",
+          "description": "Кто может: Manager.",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Admin",
+                  "Owner",
+                  "Receptionist",
+                  "Vet",
+                  "Nurse",
+                  "Manager"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            },
+            {
+              "name": "If-Match",
+              "in": "header",
+              "required": false,
+              "description": "ETag из GET: выполнить, только если агрегат не менялся",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "required": false,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundRequest"
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Invoice после команды",
+              "headers": {
+                "ETag": {
+                  "description": "версия агрегата",
+                  "schema": {
+                    "type": "string"
+                  }
+                }
+              },
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvoiceView"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "запрос не соответствует DTO или значение вне типа",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "команда не разрешена участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "изменён одновременно другим запросом",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "412": {
+              "description": "If-Match не совпал с версией",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "отказ по правилу модели",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Error"
+                      },
+                      {
+                        "properties": {
+                          "error": {
+                            "enum": [
+                              "InvoiceClosed",
+                              "InvoiceNumberTaken",
+                              "NotClinicStaff",
+                              "NothingToRefund",
+                              "ReasonEmpty"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "/visits/{id}/record-exam": {
         "post": {
           "operationId": "recordExam",
@@ -8260,6 +9627,29 @@
                 }
               }
             },
+            "201": {
+              "description": "создан Invoice",
+              "headers": {
+                "ETag": {
+                  "description": "версия агрегата",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "Location": {
+                  "schema": {
+                    "type": "string"
+                  }
+                }
+              },
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvoiceView"
+                  }
+                }
+              }
+            },
             "400": {
               "description": "запрос не соответствует DTO или значение вне типа",
               "content": {
@@ -8336,6 +9726,7 @@
                               "AppointmentClosed",
                               "AppointmentNumberTaken",
                               "ExamMissing",
+                              "InvoiceNumberTaken",
                               "NotCheckedIn",
                               "NotClinicVet",
                               "SlotTaken",
@@ -12052,6 +13443,54 @@
     },
     "components": {
       "schemas": {
+        "InvoiceLineView": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "serviceCode",
+            "title",
+            "price"
+          ],
+          "properties": {
+            "serviceCode": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "price": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "PaymentView": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "method",
+            "amount",
+            "paidAt"
+          ],
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": [
+                "Cash",
+                "Card",
+                "Insurance"
+              ]
+            },
+            "amount": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "paidAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        },
         "PrescriptionView": {
           "type": "object",
           "additionalProperties": false,
@@ -12111,6 +13550,33 @@
             },
             "ownerPhone": {
               "type": "string"
+            }
+          }
+        },
+        "RevenueRowView": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "month",
+            "invoices",
+            "billed",
+            "collected"
+          ],
+          "properties": {
+            "month": {
+              "type": "string"
+            },
+            "invoices": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "billed": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "collected": {
+              "type": "integer",
+              "format": "int64"
             }
           }
         },
@@ -12507,6 +13973,119 @@
             }
           }
         },
+        "InvoiceView": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "status",
+            "number",
+            "visitId",
+            "clinicId",
+            "petId",
+            "ownerId",
+            "lines",
+            "total",
+            "paid",
+            "payments",
+            "issuedAt",
+            "insurancePolicy",
+            "cancelReason",
+            "refundReason",
+            "allowed"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "Issued",
+                "PartiallyPaid",
+                "Paid",
+                "Cancelled",
+                "Refunded"
+              ]
+            },
+            "number": {
+              "type": "string"
+            },
+            "visitId": {
+              "type": "string",
+              "description": "ID: Visit"
+            },
+            "clinicId": {
+              "type": "string",
+              "description": "ID: Clinic"
+            },
+            "petId": {
+              "type": "string",
+              "description": "ID: Pet"
+            },
+            "ownerId": {
+              "type": "string",
+              "description": "ID: Owner"
+            },
+            "lines": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/InvoiceLineView"
+              }
+            },
+            "total": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "paid": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "payments": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/PaymentView"
+              }
+            },
+            "issuedAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "insurancePolicy": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "cancelReason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "refundReason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "allowed": {
+              "type": "array",
+              "readOnly": true,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "Pay",
+                  "PayByInsurance",
+                  "CancelInvoice",
+                  "Refund"
+                ]
+              },
+              "description": "команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)"
+            }
+          }
+        },
         "VisitView": {
           "type": "object",
           "additionalProperties": false,
@@ -12525,6 +14104,7 @@
             "serviceCodes",
             "vaccineCodes",
             "completedAt",
+            "invoiceId",
             "allowed"
           ],
           "properties": {
@@ -12584,7 +14164,8 @@
             "serviceCodes": {
               "type": "array",
               "items": {
-                "type": "string"
+                "type": "string",
+                "description": "ID: PriceItem"
               }
             },
             "vaccineCodes": {
@@ -12599,6 +14180,13 @@
                 "null"
               ],
               "format": "date-time"
+            },
+            "invoiceId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "ID: Invoice"
             },
             "allowed": {
               "type": "array",
@@ -13640,6 +15228,77 @@
           "required": [],
           "properties": {}
         },
+        "PayRequest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "method",
+            "amount"
+          ],
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": [
+                "Cash",
+                "Card",
+                "Insurance"
+              ]
+            },
+            "amount": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        },
+        "PayByInsuranceRequest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "policyNumber",
+            "amount"
+          ],
+          "properties": {
+            "policyNumber": {
+              "type": "string",
+              "minLength": 1,
+              "description": "сервер нормализует: убирает пробелы по краям"
+            },
+            "amount": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        },
+        "CancelInvoiceRequest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reason"
+          ],
+          "properties": {
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "description": "сервер нормализует: убирает пробелы по краям"
+            }
+          }
+        },
+        "RefundRequest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reason"
+          ],
+          "properties": {
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "description": "сервер нормализует: убирает пробелы по краям"
+            }
+          }
+        },
         "RecordExamRequest": {
           "type": "object",
           "additionalProperties": false,
@@ -14234,6 +15893,34 @@
             }
           }
         },
+        "InvoiceList": {
+          "type": "object",
+          "required": [
+            "items"
+          ],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/InvoiceView"
+              }
+            }
+          }
+        },
+        "RevenueRowList": {
+          "type": "object",
+          "required": [
+            "items"
+          ],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/RevenueRowView"
+              }
+            }
+          }
+        },
         "VisitList": {
           "type": "object",
           "required": [
@@ -14434,6 +16121,30 @@
           }
         }
       },
+      "invoice": {
+        "address": "vetclinic.invoice",
+        "description": "события Invoice; ключ — ID агрегата",
+        "messages": {
+          "PaymentReceived": {
+            "$ref": "#/components/messages/PaymentReceived"
+          },
+          "InvoicePaid": {
+            "$ref": "#/components/messages/InvoicePaid"
+          },
+          "InsurancePaymentReceived": {
+            "$ref": "#/components/messages/InsurancePaymentReceived"
+          },
+          "InvoiceCancelled": {
+            "$ref": "#/components/messages/InvoiceCancelled"
+          },
+          "InvoiceRefunded": {
+            "$ref": "#/components/messages/InvoiceRefunded"
+          },
+          "InvoiceIssued": {
+            "$ref": "#/components/messages/InvoiceIssued"
+          }
+        }
+      },
       "visit": {
         "address": "vetclinic.visit",
         "description": "события Visit; ключ — ID агрегата",
@@ -14527,6 +16238,32 @@
         "messages": [
           {
             "$ref": "#/channels/owner/messages/OwnerRegistered"
+          }
+        ]
+      },
+      "sendInvoiceEvents": {
+        "action": "send",
+        "channel": {
+          "$ref": "#/channels/invoice"
+        },
+        "messages": [
+          {
+            "$ref": "#/channels/invoice/messages/PaymentReceived"
+          },
+          {
+            "$ref": "#/channels/invoice/messages/InvoicePaid"
+          },
+          {
+            "$ref": "#/channels/invoice/messages/InsurancePaymentReceived"
+          },
+          {
+            "$ref": "#/channels/invoice/messages/InvoiceCancelled"
+          },
+          {
+            "$ref": "#/channels/invoice/messages/InvoiceRefunded"
+          },
+          {
+            "$ref": "#/channels/invoice/messages/InvoiceIssued"
           }
         ]
       },
@@ -15149,6 +16886,186 @@
               }
             ]
           }
+        },
+        "PaymentReceived": {
+          "name": "PaymentReceived",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "PaymentReceived"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "PaymentReceived"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/PaymentReceived"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "InsurancePaymentReceived": {
+          "name": "InsurancePaymentReceived",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "InsurancePaymentReceived"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "InsurancePaymentReceived"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/InsurancePaymentReceived"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "InvoiceCancelled": {
+          "name": "InvoiceCancelled",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "InvoiceCancelled"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "InvoiceCancelled"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/InvoiceCancelled"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "InvoiceRefunded": {
+          "name": "InvoiceRefunded",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "InvoiceRefunded"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "InvoiceRefunded"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/InvoiceRefunded"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "InvoiceIssued": {
+          "name": "InvoiceIssued",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "InvoiceIssued"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "InvoiceIssued"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/InvoiceIssued"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "InvoicePaid": {
+          "name": "InvoicePaid",
+          "contentType": "application/json",
+          "headers": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "InvoicePaid"
+              }
+            }
+          },
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "const": "InvoicePaid"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/InvoicePaid"
+                  }
+                }
+              }
+            ]
+          }
         }
       },
       "schemas": {
@@ -15647,6 +17564,184 @@
             "dueOn": {
               "type": "string",
               "format": "date"
+            }
+          }
+        },
+        "PaymentReceived": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "invoiceId",
+            "number",
+            "clinicId",
+            "method",
+            "amount"
+          ],
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            },
+            "number": {
+              "type": "string"
+            },
+            "clinicId": {
+              "type": "string"
+            },
+            "method": {
+              "type": "string",
+              "enum": [
+                "Cash",
+                "Card",
+                "Insurance"
+              ]
+            },
+            "amount": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "InsurancePaymentReceived": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "invoiceId",
+            "number",
+            "clinicId",
+            "policyNumber",
+            "amount"
+          ],
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            },
+            "number": {
+              "type": "string"
+            },
+            "clinicId": {
+              "type": "string"
+            },
+            "policyNumber": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "InvoiceCancelled": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "invoiceId",
+            "number",
+            "clinicId",
+            "cancelReason"
+          ],
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            },
+            "number": {
+              "type": "string"
+            },
+            "clinicId": {
+              "type": "string"
+            },
+            "cancelReason": {
+              "type": "string"
+            }
+          }
+        },
+        "InvoiceRefunded": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "invoiceId",
+            "number",
+            "clinicId",
+            "ownerId",
+            "paid",
+            "refundReason"
+          ],
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            },
+            "number": {
+              "type": "string"
+            },
+            "clinicId": {
+              "type": "string"
+            },
+            "ownerId": {
+              "type": "string"
+            },
+            "paid": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "refundReason": {
+              "type": "string"
+            }
+          }
+        },
+        "InvoiceIssued": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "invoiceId",
+            "number",
+            "clinicId",
+            "petId",
+            "ownerId",
+            "total"
+          ],
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            },
+            "number": {
+              "type": "string"
+            },
+            "clinicId": {
+              "type": "string"
+            },
+            "petId": {
+              "type": "string"
+            },
+            "ownerId": {
+              "type": "string"
+            },
+            "total": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "InvoicePaid": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "invoiceId",
+            "number",
+            "clinicId",
+            "total"
+          ],
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            },
+            "number": {
+              "type": "string"
+            },
+            "clinicId": {
+              "type": "string"
+            },
+            "total": {
+              "type": "integer",
+              "format": "int64"
             }
           }
         }

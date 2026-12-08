@@ -92,6 +92,24 @@ const (
 	OwnerStatusBlocked OwnerStatus = "Blocked"
 )
 
+type InvoiceStatus string
+
+const (
+	InvoiceStatusIssued        InvoiceStatus = "Issued"
+	InvoiceStatusPartiallyPaid InvoiceStatus = "PartiallyPaid"
+	InvoiceStatusPaid          InvoiceStatus = "Paid"
+	InvoiceStatusCancelled     InvoiceStatus = "Cancelled"
+	InvoiceStatusRefunded      InvoiceStatus = "Refunded"
+)
+
+type PaymentMethod string
+
+const (
+	PaymentMethodCash      PaymentMethod = "Cash"
+	PaymentMethodCard      PaymentMethod = "Card"
+	PaymentMethodInsurance PaymentMethod = "Insurance"
+)
+
 type VisitStatus string
 
 const (
@@ -147,6 +165,18 @@ const (
 	DictSpeciesStatusInactive DictSpeciesStatus = "Inactive"
 )
 
+type InvoiceLine struct {
+	ServiceCode string `json:"serviceCode"`
+	Title       string `json:"title"`
+	Price       int64  `json:"price"`
+}
+
+type Payment struct {
+	Method PaymentMethod `json:"method"`
+	Amount int64         `json:"amount"`
+	PaidAt string        `json:"paidAt"`
+}
+
 type Prescription struct {
 	Drug   string `json:"drug"`
 	Dosage string `json:"dosage"`
@@ -160,6 +190,13 @@ type AppointmentSlot struct {
 	PetName    string            `json:"petName"`
 	VetName    string            `json:"vetName"`
 	OwnerPhone string            `json:"ownerPhone"`
+}
+
+type RevenueRow struct {
+	Month     string `json:"month"`
+	Invoices  int64  `json:"invoices"`
+	Billed    int64  `json:"billed"`
+	Collected int64  `json:"collected"`
 }
 
 // Breed — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
@@ -233,6 +270,26 @@ type Owner struct {
 	Version     int64       `json:"version"`
 }
 
+// Invoice — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
+type Invoice struct {
+	ID              string        `json:"id"`
+	Status          InvoiceStatus `json:"status"`
+	Number          string        `json:"number"`
+	VisitID         string        `json:"visitId"`
+	ClinicID        string        `json:"clinicId"`
+	PetID           string        `json:"petId"`
+	OwnerID         string        `json:"ownerId"`
+	Lines           []InvoiceLine `json:"lines"`
+	Total           int64         `json:"total"`
+	Paid            int64         `json:"paid"`
+	Payments        []Payment     `json:"payments"`
+	IssuedAt        string        `json:"issuedAt"`
+	InsurancePolicy *string       `json:"insurancePolicy,omitempty"`
+	CancelReason    *string       `json:"cancelReason,omitempty"`
+	RefundReason    *string       `json:"refundReason,omitempty"`
+	Version         int64         `json:"version"`
+}
+
 // Visit — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type Visit struct {
 	ID            string         `json:"id"`
@@ -249,6 +306,7 @@ type Visit struct {
 	ServiceCodes  []string       `json:"serviceCodes"`
 	VaccineCodes  []string       `json:"vaccineCodes"`
 	CompletedAt   *string        `json:"completedAt,omitempty"`
+	InvoiceID     *string        `json:"invoiceId,omitempty"`
 	Version       int64          `json:"version"`
 }
 

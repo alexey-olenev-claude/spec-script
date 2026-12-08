@@ -1107,13 +1107,13 @@ func (s *AppointmentService) startVisit(ctx context.Context, st Store, actor Act
 	if err := CheckAppointment(x); err != nil {
 		return nil, err
 	}
-	if err := st.Appointments().Save(ctx, x); err != nil {
-		return nil, err
-	}
 	for _, create := range created {
 		if err := create(); err != nil {
 			return nil, err
 		}
+	}
+	if err := st.Appointments().Save(ctx, x); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

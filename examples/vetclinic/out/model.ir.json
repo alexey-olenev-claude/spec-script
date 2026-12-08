@@ -1502,6 +1502,565 @@
         }
       }
     },
+    "Invoice": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "InvoiceStatus",
+          "values": [
+            "Issued",
+            "PartiallyPaid",
+            "Paid",
+            "Cancelled",
+            "Refunded"
+          ]
+        },
+        "number": {
+          "type": "string",
+          "number": "СЧ-{yyyy}-{seq:5}"
+        },
+        "visitId": {
+          "type": "ref:Visit"
+        },
+        "clinicId": {
+          "type": "ref:Clinic"
+        },
+        "petId": {
+          "type": "ref:Pet"
+        },
+        "ownerId": {
+          "type": "ref:Owner"
+        },
+        "lines": {
+          "type": "list",
+          "of": {
+            "type": "model",
+            "model": "InvoiceLine"
+          }
+        },
+        "total": {
+          "type": "int"
+        },
+        "paid": {
+          "type": "int"
+        },
+        "payments": {
+          "type": "list",
+          "of": {
+            "type": "model",
+            "model": "Payment"
+          }
+        },
+        "issuedAt": {
+          "type": "utcDateTime"
+        },
+        "insurancePolicy": {
+          "type": "string",
+          "optional": true
+        },
+        "cancelReason": {
+          "type": "string",
+          "optional": true
+        },
+        "refundReason": {
+          "type": "string",
+          "optional": true
+        }
+      },
+      "stateField": "status",
+      "initial": "Issued",
+      "terminal": [
+        "Cancelled",
+        "Refunded"
+      ],
+      "terminalError": "InvoiceClosed",
+      "relations": {
+        "visit": {
+          "aggregate": "Visit",
+          "field": "visitId"
+        },
+        "clinic": {
+          "aggregate": "Clinic",
+          "field": "clinicId"
+        },
+        "pet": {
+          "aggregate": "Pet",
+          "field": "petId"
+        },
+        "owner": {
+          "aggregate": "Owner",
+          "field": "ownerId"
+        }
+      },
+      "unique": [
+        {
+          "field": "number",
+          "error": "InvoiceNumberTaken"
+        }
+      ],
+      "rules": {
+        "clinicDesk": {
+          "expr": "actor.id in clinic.receptionistIds || actor.id in clinic.managerIds"
+        },
+        "clinicManager": {
+          "expr": "actor.id in clinic.managerIds"
+        },
+        "canSee": {
+          "expr": "actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || clinicDesk"
+        }
+      },
+      "examples": {
+        "base": {
+          "id": "00000000-0000-7000-8000-000000000001",
+          "number": "СЧ-2026-00001",
+          "visitId": "1",
+          "clinicId": "msk_center",
+          "petId": "1",
+          "ownerId": "1",
+          "lines": [
+            {
+              "serviceCode": "exam",
+              "title": "Осмотр",
+              "price": 150000
+            },
+            {
+              "serviceCode": "ear_cleaning",
+              "title": "Чистка ушей",
+              "price": 80000
+            }
+          ],
+          "total": 230000,
+          "paid": 0,
+          "payments": [],
+          "issuedAt": "2026-11-10T07:40:00Z"
+        },
+        "PartiallyPaid": {
+          "paid": 100000,
+          "payments": [
+            {
+              "method": "Card",
+              "amount": 100000,
+              "paidAt": "2026-11-10T07:45:00Z"
+            }
+          ]
+        },
+        "Paid": {
+          "paid": 230000,
+          "payments": [
+            {
+              "method": "Card",
+              "amount": 230000,
+              "paidAt": "2026-11-10T07:45:00Z"
+            }
+          ]
+        },
+        "Cancelled": {
+          "cancelReason": "услуги отмечены ошибочно"
+        },
+        "Refunded": {
+          "paid": 230000,
+          "payments": [
+            {
+              "method": "Card",
+              "amount": 230000,
+              "paidAt": "2026-11-10T07:45:00Z"
+            }
+          ],
+          "refundReason": "жалоба владельца"
+        }
+      },
+      "invariants": [
+        {
+          "id": "inv-total",
+          "expr": "self.total == sum(self.lines.map(l, l.price))"
+        },
+        {
+          "id": "inv-paid",
+          "expr": "self.paid == sum(self.payments.map(p, p.amount))"
+        },
+        {
+          "id": "inv-no-overpay",
+          "expr": "self.paid <= self.total"
+        },
+        {
+          "id": "inv-issued-unpaid",
+          "expr": "!(self.status in ['Issued', 'Cancelled']) || self.paid == 0"
+        },
+        {
+          "id": "inv-partial",
+          "expr": "self.status != 'PartiallyPaid' || (self.paid > 0 && self.paid < self.total)"
+        },
+        {
+          "id": "inv-paid-full",
+          "expr": "self.status != 'Paid' || self.paid == self.total"
+        },
+        {
+          "id": "inv-cancel-reason",
+          "expr": "(self.status == 'Cancelled') == has(self.cancelReason)"
+        },
+        {
+          "id": "inv-refund-reason",
+          "expr": "(self.status == 'Refunded') == has(self.refundReason)"
+        }
+      ],
+      "commands": {
+        "Pay": {
+          "actors": [
+            "Receptionist",
+            "Manager"
+          ],
+          "from": [
+            "Issued",
+            "PartiallyPaid"
+          ],
+          "forbidden": {
+            "Paid": "AlreadyPaid"
+          },
+          "guards": [
+            {
+              "expr": "input.amount >= 1",
+              "error": "AmountInvalid",
+              "param": "amount"
+            },
+            {
+              "expr": "actor.id in clinic.receptionistIds || actor.id in clinic.managerIds",
+              "error": "NotClinicStaff"
+            },
+            {
+              "expr": "input.method != 'Insurance'",
+              "error": "UseInsurancePayment"
+            },
+            {
+              "expr": "self.paid + input.amount <= self.total",
+              "error": "Overpayment"
+            }
+          ],
+          "params": {
+            "method": {
+              "type": "enum",
+              "enum": "PaymentMethod",
+              "values": [
+                "Cash",
+                "Card",
+                "Insurance"
+              ]
+            },
+            "amount": {
+              "type": "int",
+              "checks": [
+                {
+                  "kind": "atLeast",
+                  "value": 1,
+                  "error": "AmountInvalid"
+                }
+              ]
+            }
+          },
+          "branches": [
+            {
+              "when": "self.paid + input.amount == self.total",
+              "to": "Paid",
+              "emits": [
+                "PaymentReceived",
+                "InvoicePaid"
+              ],
+              "set": {
+                "paid": "self.paid + input.amount",
+                "payments": "self.payments + [{'method': input.method, 'amount': input.amount, 'paidAt': now}]"
+              }
+            },
+            {
+              "to": "PartiallyPaid",
+              "emits": [
+                "PaymentReceived"
+              ],
+              "set": {
+                "paid": "self.paid + input.amount",
+                "payments": "self.payments + [{'method': input.method, 'amount': input.amount, 'paidAt': now}]"
+              }
+            }
+          ]
+        },
+        "PayByInsurance": {
+          "actors": [
+            "Receptionist",
+            "Manager"
+          ],
+          "from": [
+            "Issued",
+            "PartiallyPaid"
+          ],
+          "forbidden": {
+            "Paid": "AlreadyPaid"
+          },
+          "guards": [
+            {
+              "expr": "size(input.policyNumber) > 0",
+              "error": "PolicyEmpty",
+              "param": "policyNumber"
+            },
+            {
+              "expr": "input.amount >= 1",
+              "error": "AmountInvalid",
+              "param": "amount"
+            },
+            {
+              "expr": "actor.id in clinic.receptionistIds || actor.id in clinic.managerIds",
+              "error": "NotClinicStaff"
+            },
+            {
+              "expr": "!has(self.insurancePolicy)",
+              "error": "InsuranceAlreadyUsed"
+            },
+            {
+              "expr": "self.paid + input.amount <= self.total",
+              "error": "Overpayment"
+            },
+            {
+              "expr": "insuranceCovers(self, input.policyNumber, input.amount)",
+              "error": "InsuranceDenied"
+            }
+          ],
+          "params": {
+            "policyNumber": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ],
+              "checks": [
+                {
+                  "kind": "nonEmpty",
+                  "error": "PolicyEmpty"
+                }
+              ]
+            },
+            "amount": {
+              "type": "int",
+              "checks": [
+                {
+                  "kind": "atLeast",
+                  "value": 1,
+                  "error": "AmountInvalid"
+                }
+              ]
+            }
+          },
+          "branches": [
+            {
+              "when": "self.paid + input.amount == self.total",
+              "to": "Paid",
+              "emits": [
+                "InsurancePaymentReceived",
+                "InvoicePaid"
+              ],
+              "set": {
+                "paid": "self.paid + input.amount",
+                "payments": "self.payments + [{'method': 'Insurance', 'amount': input.amount, 'paidAt': now}]",
+                "insurancePolicy": "input.policyNumber"
+              }
+            },
+            {
+              "to": "PartiallyPaid",
+              "emits": [
+                "InsurancePaymentReceived"
+              ],
+              "set": {
+                "paid": "self.paid + input.amount",
+                "payments": "self.payments + [{'method': 'Insurance', 'amount': input.amount, 'paidAt': now}]",
+                "insurancePolicy": "input.policyNumber"
+              }
+            }
+          ]
+        },
+        "CancelInvoice": {
+          "actors": [
+            "Manager"
+          ],
+          "from": [
+            "Issued"
+          ],
+          "to": "Cancelled",
+          "forbidden": {
+            "PartiallyPaid": "HasPayments",
+            "Paid": "HasPayments"
+          },
+          "guards": [
+            {
+              "expr": "size(input.reason) > 0",
+              "error": "ReasonEmpty",
+              "param": "reason"
+            },
+            {
+              "expr": "actor.id in clinic.managerIds",
+              "error": "NotClinicStaff"
+            }
+          ],
+          "emits": [
+            "InvoiceCancelled"
+          ],
+          "set": {
+            "cancelReason": "input.reason"
+          },
+          "params": {
+            "reason": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ],
+              "checks": [
+                {
+                  "kind": "nonEmpty",
+                  "error": "ReasonEmpty"
+                }
+              ]
+            }
+          }
+        },
+        "Refund": {
+          "actors": [
+            "Manager"
+          ],
+          "from": [
+            "Paid",
+            "PartiallyPaid"
+          ],
+          "to": "Refunded",
+          "forbidden": {
+            "Issued": "NothingToRefund"
+          },
+          "guards": [
+            {
+              "expr": "size(input.reason) > 0",
+              "error": "ReasonEmpty",
+              "param": "reason"
+            },
+            {
+              "expr": "actor.id in clinic.managerIds",
+              "error": "NotClinicStaff"
+            }
+          ],
+          "emits": [
+            "InvoiceRefunded"
+          ],
+          "set": {
+            "refundReason": "input.reason"
+          },
+          "params": {
+            "reason": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ],
+              "checks": [
+                {
+                  "kind": "nonEmpty",
+                  "error": "ReasonEmpty"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "read": {
+        "actors": [
+          "Owner",
+          "Receptionist",
+          "Manager",
+          "Admin"
+        ],
+        "guards": [
+          "actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || (actor.id in clinic.receptionistIds || actor.id in clinic.managerIds)"
+        ]
+      },
+      "noDelete": true,
+      "externalId": true,
+      "views": {
+        "InvoicesOfOwner": {
+          "actors": [
+            "Owner",
+            "Receptionist",
+            "Manager"
+          ],
+          "params": {
+            "ownerId": {
+              "type": "string"
+            }
+          },
+          "guards": [
+            {
+              "expr": "actor.role != 'Owner' || input.ownerId == actor.id",
+              "error": "NotYourRecord"
+            }
+          ],
+          "filter": "self.ownerId == input.ownerId",
+          "order": [
+            {
+              "field": "issuedAt",
+              "desc": true
+            }
+          ]
+        },
+        "UnpaidInvoices": {
+          "actors": [
+            "Receptionist",
+            "Manager"
+          ],
+          "params": {
+            "clinicId": {
+              "type": "string"
+            }
+          },
+          "filter": "self.clinicId == input.clinicId && self.status in ['Issued', 'PartiallyPaid']",
+          "order": [
+            {
+              "field": "issuedAt"
+            }
+          ]
+        },
+        "ClinicRevenue": {
+          "actors": [
+            "Manager",
+            "Admin"
+          ],
+          "params": {
+            "clinicId": {
+              "type": "string"
+            }
+          },
+          "filter": "self.clinicId == input.clinicId && self.status in ['Issued', 'PartiallyPaid', 'Paid']",
+          "order": [],
+          "summary": {
+            "model": "RevenueRow",
+            "keys": [
+              {
+                "name": "month",
+                "field": "issuedAt",
+                "fn": "month"
+              }
+            ],
+            "totals": [
+              {
+                "name": "invoices",
+                "fn": "count"
+              },
+              {
+                "name": "billed",
+                "fn": "sum",
+                "field": "total"
+              },
+              {
+                "name": "collected",
+                "fn": "sum",
+                "field": "paid"
+              }
+            ]
+          }
+        }
+      }
+    },
     "Visit": {
       "fields": {
         "id": {
@@ -1551,7 +2110,7 @@
         "serviceCodes": {
           "type": "list",
           "of": {
-            "type": "string"
+            "type": "ref:PriceItem"
           }
         },
         "vaccineCodes": {
@@ -1562,6 +2121,10 @@
         },
         "completedAt": {
           "type": "utcDateTime",
+          "optional": true
+        },
+        "invoiceId": {
+          "type": "ref:Invoice",
           "optional": true
         }
       },
@@ -1595,6 +2158,16 @@
         "diagnosis": {
           "aggregate": "Diagnosis",
           "field": "diagnosisCode",
+          "optional": true
+        },
+        "services": {
+          "aggregate": "PriceItem",
+          "field": "serviceCodes",
+          "many": true
+        },
+        "invoice": {
+          "aggregate": "Invoice",
+          "field": "invoiceId",
           "optional": true
         }
       },
@@ -1912,6 +2485,26 @@
                   "args": {}
                 }
               ],
+              "creates": {
+                "aggregate": "Invoice",
+                "status": "Issued",
+                "when": "size(self.serviceCodes) > 0",
+                "backlink": "invoiceId",
+                "emits": [
+                  "InvoiceIssued"
+                ],
+                "set": {
+                  "visitId": "self.id",
+                  "clinicId": "self.clinicId",
+                  "petId": "self.petId",
+                  "ownerId": "self.ownerId",
+                  "lines": "services.map(s, {'serviceCode': s.id, 'title': s.title, 'price': s.price})",
+                  "total": "sum(services.map(s, s.price))",
+                  "paid": "0",
+                  "payments": "[]",
+                  "issuedAt": "now"
+                }
+              },
               "set": {
                 "completedAt": "now"
               }
@@ -4144,6 +4737,34 @@
     }
   },
   "types": {
+    "InvoiceLine": {
+      "serviceCode": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "price": {
+        "type": "int"
+      }
+    },
+    "Payment": {
+      "method": {
+        "type": "enum",
+        "enum": "PaymentMethod",
+        "values": [
+          "Cash",
+          "Card",
+          "Insurance"
+        ]
+      },
+      "amount": {
+        "type": "int"
+      },
+      "paidAt": {
+        "type": "utcDateTime"
+      }
+    },
     "Prescription": {
       "drug": {
         "type": "string"
@@ -4184,6 +4805,20 @@
       "ownerPhone": {
         "type": "string"
       }
+    },
+    "RevenueRow": {
+      "month": {
+        "type": "string"
+      },
+      "invoices": {
+        "type": "int"
+      },
+      "billed": {
+        "type": "int"
+      },
+      "collected": {
+        "type": "int"
+      }
     }
   },
   "enums": {
@@ -4222,6 +4857,18 @@
     "OwnerStatus": [
       "Active",
       "Blocked"
+    ],
+    "InvoiceStatus": [
+      "Issued",
+      "PartiallyPaid",
+      "Paid",
+      "Cancelled",
+      "Refunded"
+    ],
+    "PaymentMethod": [
+      "Cash",
+      "Card",
+      "Insurance"
     ],
     "VisitStatus": [
       "InProgress",
@@ -4530,6 +5177,114 @@
       "dueOn": {
         "type": "plainDate"
       }
+    },
+    "PaymentReceived": {
+      "invoiceId": {
+        "type": "string"
+      },
+      "number": {
+        "type": "string"
+      },
+      "clinicId": {
+        "type": "string"
+      },
+      "method": {
+        "type": "enum",
+        "enum": "PaymentMethod",
+        "values": [
+          "Cash",
+          "Card",
+          "Insurance"
+        ]
+      },
+      "amount": {
+        "type": "int"
+      }
+    },
+    "InsurancePaymentReceived": {
+      "invoiceId": {
+        "type": "string"
+      },
+      "number": {
+        "type": "string"
+      },
+      "clinicId": {
+        "type": "string"
+      },
+      "policyNumber": {
+        "type": "string"
+      },
+      "amount": {
+        "type": "int"
+      }
+    },
+    "InvoiceCancelled": {
+      "invoiceId": {
+        "type": "string"
+      },
+      "number": {
+        "type": "string"
+      },
+      "clinicId": {
+        "type": "string"
+      },
+      "cancelReason": {
+        "type": "string"
+      }
+    },
+    "InvoiceRefunded": {
+      "invoiceId": {
+        "type": "string"
+      },
+      "number": {
+        "type": "string"
+      },
+      "clinicId": {
+        "type": "string"
+      },
+      "ownerId": {
+        "type": "string"
+      },
+      "paid": {
+        "type": "int"
+      },
+      "refundReason": {
+        "type": "string"
+      }
+    },
+    "InvoiceIssued": {
+      "invoiceId": {
+        "type": "string"
+      },
+      "number": {
+        "type": "string"
+      },
+      "clinicId": {
+        "type": "string"
+      },
+      "petId": {
+        "type": "string"
+      },
+      "ownerId": {
+        "type": "string"
+      },
+      "total": {
+        "type": "int"
+      }
+    },
+    "InvoicePaid": {
+      "invoiceId": {
+        "type": "string"
+      },
+      "number": {
+        "type": "string"
+      },
+      "clinicId": {
+        "type": "string"
+      },
+      "total": {
+        "type": "int"
+      }
     }
   },
   "errors": [
@@ -4540,6 +5295,8 @@
     "PhoneTaken",
     "ChipTaken",
     "PetDeceased",
+    "InvoiceNumberTaken",
+    "InvoiceClosed",
     "VisitClosed",
     "VaccinationRenewed",
     "AppointmentClosed",
@@ -4593,10 +5350,35 @@
     "AlreadyRemindedSoon",
     "AlreadyRemindedDue",
     "AlreadyOverdue",
+    "AmountInvalid",
+    "Overpayment",
+    "UseInsurancePayment",
+    "PolicyEmpty",
+    "InsuranceAlreadyUsed",
+    "InsuranceDenied",
+    "AlreadyPaid",
+    "HasPayments",
+    "NothingToRefund",
     "DictionaryPeriodInvalid",
     "DictionaryCodeInvalid"
   ],
   "participant": "Staff",
+  "rules": {
+    "insuranceCovers": {
+      "params": {
+        "invoice": {
+          "type": "model",
+          "model": "Invoice"
+        },
+        "policyNumber": {
+          "type": "string"
+        },
+        "amount": {
+          "type": "int"
+        }
+      }
+    }
+  },
   "eventRelations": {
     "AppointmentConfirmed": {
       "clinic": {
@@ -4632,6 +5414,12 @@
       "vaccine": {
         "aggregate": "Vaccine",
         "field": "vaccineCode"
+      }
+    },
+    "InvoiceIssued": {
+      "pet": {
+        "aggregate": "Pet",
+        "field": "petId"
       }
     }
   },
@@ -4674,6 +5462,18 @@
       "text": "'Сегодня срок прививки «' + vaccine.title + '» у питомца ' + pet.name + ' — запишитесь на приём'",
       "link": "'/pets/' + event.petId",
       "key": "'vacc:' + event.vaccinationId"
+    },
+    {
+      "event": "InvoiceRefunded",
+      "to": "event.ownerId",
+      "text": "'Оплата по счёту ' + event.number + ' возвращена'"
+    },
+    {
+      "event": "InvoiceIssued",
+      "to": "event.ownerId",
+      "text": "'Выставлен счёт ' + event.number + ' за приём питомца ' + pet.name",
+      "link": "'/invoices/' + event.invoiceId",
+      "key": "'inv:' + event.invoiceId"
     }
   ],
   "unnotify": [
@@ -4688,6 +5488,14 @@
     {
       "event": "VaccinationReplaced",
       "key": "'vacc:' + event.vaccinationId"
+    },
+    {
+      "event": "InvoiceCancelled",
+      "key": "'inv:' + event.invoiceId"
+    },
+    {
+      "event": "InvoicePaid",
+      "key": "'inv:' + event.invoiceId"
     }
   ],
   "roleEnum": "Actor",
@@ -4712,6 +5520,11 @@
   "exprSrc": {
     "Owner": {
       "actor.role != 'Owner' || self.id == actor.id": "ownRecord"
+    },
+    "Invoice": {
+      "actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || (actor.id in clinic.receptionistIds || actor.id in clinic.managerIds)": "canSee",
+      "actor.id in clinic.receptionistIds || actor.id in clinic.managerIds": "clinicDesk",
+      "actor.id in clinic.managerIds": "clinicManager"
     },
     "Visit": {
       "actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || (actor.id in clinic.vetIds || actor.id in clinic.nurseIds) || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds": "canSee",
@@ -4749,6 +5562,9 @@
     "Owner.phone": "Телефон — по нему владельца находят в регистратуре; у двух владельцев одного номера не бывает.",
     "OwnerStatus": "Владелец активен или заблокирован управляющим (например, за неоплаченные счета): заблокированный не записывается и не заводит питомцев.",
     "Actor": "Кто действует в системе.",
+    "Invoice": "Счёт владельцу за приём — по услугам прейскуранта, отмеченным на приёме, без скидок. Оплачивают частями: наличными, картой, страховкой (один раз на счёт); больше суммы счёта заплатить нельзя. Номер — «СЧ-год-номер», наружу — UUID.",
+    "InvoiceStatus": "Счёт выставлен → оплачивается частями → оплачен; неоплаченный можно отменить, оплаченный — вернуть целиком.",
+    "InvoiceLine": "Строка счёта — услуга прейскуранта по цене на момент выставления.",
     "Visit": "Приём пришедшего питомца: осмотр, диагноз, назначения, оказанные услуги и прививки. Начинает его врач филиала из записи; завершает — тоже врач филиала, после осмотра: запись на приём тогда завершается.",
     "Visit.examination": "Что врач увидел на осмотре — свободным текстом.",
     "Visit.serviceCodes": "Услуги прейскуранта, оказанные на приёме: по ним выставляется счёт.",
@@ -4793,11 +5609,15 @@
     "Visit.RecordExam": "Записать осмотр и диагноз; повторная запись заменяет прежнюю.",
     "Visit.AddService": "Отметить оказанную услугу прейскуранта — она попадёт в счёт.",
     "Visit.Vaccinate": "Сделать прививку: у питомца появляется прививка со сроком следующей (интервал — по виду животного), прежняя прививка той же вакциной заменяется новой.",
-    "Visit.Complete": "Завершить приём после осмотра: запись на приём завершается.",
+    "Visit.Complete": "Завершить приём после осмотра: запись на приём завершается, по оказанным услугам выставляется счёт.",
     "Vaccination.RemindSoon": "Напоминание за 7 дней до срока следующей прививки — один раз. Запускает таймер.",
     "Vaccination.RemindDue": "Напоминание в день срока — один раз. Запускает таймер.",
     "Vaccination.MarkOverdue": "На следующий день после срока прививка просрочена. Запускает таймер.",
     "Vaccination.Renew": "Сделали новую прививку той же вакциной — прежняя заменена (вызывает «Сделать прививку»).",
+    "Invoice.Pay": "Принять оплату наличными или картой — всю сумму или часть.",
+    "Invoice.PayByInsurance": "Оплата страховкой: страховая подтверждает сумму покрытия, остаток платит владелец.",
+    "Invoice.CancelInvoice": "Отменить неоплаченный счёт — управляющий филиала.",
+    "Invoice.Refund": "Вернуть всё оплаченное (только целиком) — управляющий филиала.",
     "Staff.StaffByPosition": "Действующие сотрудники по должности — для назначения в филиал.",
     "Clinic.OpenClinics": "Работающие филиалы — для записи на приём.",
     "Clinic.ClinicsOfStaff": "Филиалы, где работает сотрудник.",
@@ -4815,6 +5635,10 @@
     "Vaccination.DueSoonVaccinations": "Кому напомнить за неделю.",
     "Vaccination.DueVaccinations": "Кому напомнить в день срока.",
     "Vaccination.OverdueVaccinations": "Срок прошёл — пора отметить просрочку.",
+    "Invoice.InvoicesOfOwner": "Счета владельца — в приложении, последние первыми.",
+    "Invoice.UnpaidInvoices": "Неоплаченные счета филиала — для регистратуры.",
+    "RevenueRow": "Выручка филиала за месяц: сколько выставлено и сколько оплачено (без отменённых и возвращённых).",
+    "rule.insuranceCovers": "Страховая компания подтверждает, что покрывает эту сумму по полису (запрос к страховой — в impl/).",
     "DictionaryPeriodInvalid": "У значения справочника «действует по» раньше, чем «действует с».",
     "DictionaryCodeInvalid": "Код значения справочника не подходит под формат.",
     "Breed.CreateBreed": "Добавить значение справочника: код задаётся один раз и не меняется.",
@@ -4837,6 +5661,7 @@
     "DictSpecies.SetDictSpeciesActive": "Включить или отключить значение справочника (active: да — действует).",
     "DictSpecies.DictSpeciesList": "Все значения справочника — по порядку, затем по коду.",
     "StaffIsDismissed": "Уволенного не меняют: если человек вернулся — его принимают заново.",
+    "InvoiceClosed": "Счёт отменён или возвращён — он больше не меняется.",
     "VisitClosed": "Приём завершён — он больше не меняется.",
     "VaccinationRenewed": "Прививку заменила новая — она больше не меняется.",
     "AppointmentClosed": "Запись завершена, отменена или питомец не пришёл — она больше не меняется.",
@@ -4844,7 +5669,13 @@
     "CancelTooLate": "Владелец отменяет запись не позже чем за 2 часа до начала; позже — только регистратура.",
     "TooEarlyToExpire": "Время приёма ещё не наступило — заявку можно подтвердить.",
     "ExamMissing": "Завершить приём можно только после осмотра.",
-    "AlreadyVaccinated": "Эту прививку на приёме уже сделали."
+    "AlreadyVaccinated": "Эту прививку на приёме уже сделали.",
+    "Overpayment": "Больше суммы счёта заплатить нельзя.",
+    "UseInsurancePayment": "Страховкой платят отдельной командой — с номером полиса.",
+    "InsuranceAlreadyUsed": "Страховку по счёту применяют один раз.",
+    "InsuranceDenied": "Страховая не подтвердила покрытие этой суммы.",
+    "HasPayments": "Счёт с платежами не отменяют — по нему делают возврат.",
+    "NothingToRefund": "По счёту ничего не заплачено — его отменяют, а не возвращают."
   },
   "labels": {
     "Breed": "Порода",
@@ -4925,6 +5756,44 @@
     "Actor.Vet": "врач",
     "Actor.Nurse": "медсестра",
     "Actor.Manager": "управляющий филиалом",
+    "Invoice": "Счёт",
+    "Invoice.id": "счёт",
+    "Invoice.status": "статус",
+    "Invoice.number": "номер",
+    "Invoice.visitId": "приём",
+    "Invoice.clinicId": "филиал",
+    "Invoice.petId": "питомец",
+    "Invoice.ownerId": "владелец",
+    "Invoice.lines": "строки",
+    "Invoice.total": "сумма, коп.",
+    "Invoice.paid": "оплачено, коп.",
+    "Invoice.payments": "платежи",
+    "Invoice.issuedAt": "выставлен",
+    "Invoice.insurancePolicy": "страховой полис",
+    "Invoice.cancelReason": "причина отмены",
+    "Invoice.refundReason": "причина возврата",
+    "InvoiceStatus": "Статус счёта",
+    "InvoiceStatus.Issued": "выставлен",
+    "InvoiceStatus.PartiallyPaid": "частично оплачен",
+    "InvoiceStatus.Paid": "оплачен",
+    "InvoiceStatus.Cancelled": "отменён",
+    "InvoiceStatus.Refunded": "возвращён",
+    "InvoiceLine": "Строка счёта",
+    "InvoiceLine.serviceCode": "услуга",
+    "InvoiceLine.title": "название",
+    "InvoiceLine.price": "цена, коп.",
+    "Payment": "Платёж",
+    "Payment.method": "способ",
+    "Payment.amount": "сумма, коп.",
+    "Payment.paidAt": "когда",
+    "PaymentMethod": "Способ оплаты",
+    "PaymentMethod.Cash": "наличные",
+    "PaymentMethod.Card": "карта",
+    "PaymentMethod.Insurance": "страховка",
+    "Invoice.clinicDesk": "регистратура или управляющий филиала",
+    "Invoice.clinicManager": "управляющий филиала",
+    "Invoice.canSee": "свой счёт или регистратура и управляющий филиала",
+    "Actor.Admin": "администратор сети",
     "Visit": "Приём",
     "Visit.id": "приём",
     "Visit.status": "статус",
@@ -4940,6 +5809,7 @@
     "Visit.serviceCodes": "услуги",
     "Visit.vaccineCodes": "прививки",
     "Visit.completedAt": "завершён",
+    "Visit.invoiceId": "счёт",
     "VisitStatus": "Статус приёма",
     "VisitStatus.InProgress": "идёт",
     "VisitStatus.Completed": "завершён",
@@ -4950,7 +5820,6 @@
     "Visit.clinicVet": "врач филиала",
     "Visit.clinicMedic": "врач или медсестра филиала",
     "Visit.canSee": "свой питомец или персонал филиала",
-    "Actor.Admin": "администратор сети",
     "Vaccination": "Прививка",
     "Vaccination.id": "прививка",
     "Vaccination.status": "статус",
@@ -5092,6 +5961,16 @@
     "Vaccination.RemindDue": "Напомнить в срок",
     "Vaccination.MarkOverdue": "Отметить просрочку",
     "Vaccination.Renew": "Заменить новой",
+    "Invoice.Pay": "Принять оплату",
+    "Invoice.Pay.method": "способ",
+    "Invoice.Pay.amount": "сумма, коп.",
+    "Invoice.PayByInsurance": "Оплатить страховкой",
+    "Invoice.PayByInsurance.policyNumber": "номер полиса",
+    "Invoice.PayByInsurance.amount": "сумма покрытия, коп.",
+    "Invoice.CancelInvoice": "Отменить счёт",
+    "Invoice.CancelInvoice.reason": "причина",
+    "Invoice.Refund": "Вернуть оплату",
+    "Invoice.Refund.reason": "причина",
     "Staff.StaffByPosition": "Сотрудники по должности",
     "Clinic.OpenClinics": "Работающие филиалы",
     "Clinic.ClinicsOfStaff": "Филиалы сотрудника",
@@ -5115,6 +5994,14 @@
     "Vaccination.DueSoonVaccinations": "Скоро срок прививки",
     "Vaccination.DueVaccinations": "Срок прививки",
     "Vaccination.OverdueVaccinations": "Просроченные прививки",
+    "Invoice.InvoicesOfOwner": "Мои счета",
+    "Invoice.UnpaidInvoices": "К оплате",
+    "Invoice.ClinicRevenue": "Выручка филиала по месяцам",
+    "RevenueRow": "Выручка за месяц",
+    "RevenueRow.month": "месяц",
+    "RevenueRow.invoices": "счетов",
+    "RevenueRow.billed": "выставлено, коп.",
+    "RevenueRow.collected": "оплачено, коп.",
     "Breed.CreateBreed": "Добавить значение",
     "Breed.UpdateBreed": "Исправить значение",
     "Breed.SetBreedActive": "Действует / не действует",
@@ -5146,6 +6033,12 @@
     "VaccinationDue": "Срок прививки",
     "VaccinationOverdue": "Прививка просрочена",
     "VaccinationReplaced": "Прививка заменена новой",
-    "VaccinationGiven": "Прививка сделана"
+    "VaccinationGiven": "Прививка сделана",
+    "PaymentReceived": "Платёж принят",
+    "InsurancePaymentReceived": "Оплата страховкой",
+    "InvoiceCancelled": "Счёт отменён",
+    "InvoiceRefunded": "Оплата возвращена",
+    "InvoiceIssued": "Счёт выставлен",
+    "InvoicePaid": "Счёт оплачен"
   }
 }

@@ -141,6 +141,40 @@ func (r BlockRequest) input() (in domain.BlockInput, err error) {
 	return in, nil
 }
 
+// PayRequest — тело POST /invoices/{id}/pay.
+type PayRequest struct {
+	Method *string `json:"method"`
+	Amount *int64  `json:"amount"`
+}
+
+func (r PayRequest) input() (in domain.PayInput, err error) {
+	method, err := specrt.Required("method", r.Method)
+	if err != nil {
+		return in, err
+	}
+	in.Method = domain.PaymentMethod(method)
+	amount, err := specrt.Required("amount", r.Amount)
+	if err != nil {
+		return in, err
+	}
+	in.Amount = amount
+	return in, nil
+}
+
+// RefundRequest — тело POST /invoices/{id}/refund.
+type RefundRequest struct {
+	Reason *string `json:"reason"`
+}
+
+func (r RefundRequest) input() (in domain.RefundInput, err error) {
+	reason, err := specrt.Required("reason", r.Reason)
+	if err != nil {
+		return in, err
+	}
+	in.Reason = reason
+	return in, nil
+}
+
 // RequestRequest — тело POST /appointments/request.
 type RequestRequest struct {
 	ClinicID *string `json:"clinicId"`

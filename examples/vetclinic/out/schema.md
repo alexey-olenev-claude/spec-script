@@ -14,32 +14,42 @@
 - [4. dict_vaccine](#t-dict_vaccine) — Вакцина — `Vaccine`
 - [5. staff](#t-staff) — Сотрудник — `Staff`
 - [6. owner](#t-owner) — Владелец — `Owner`
-- [7. visit](#t-visit) — Приём — `Visit`
-- [8. visit_prescriptions](#t-visit_prescriptions) — Приём: список «назначения» — `Visit.prescriptions`
-- [9. visit_service_codes](#t-visit_service_codes) — Приём: список «услуги» — `Visit.serviceCodes`
-- [10. visit_vaccine_codes](#t-visit_vaccine_codes) — Приём: список «прививки» — `Visit.vaccineCodes`
-- [11. vaccination](#t-vaccination) — Прививка — `Vaccination`
-- [12. pet](#t-pet) — Питомец — `Pet`
-- [13. appointment](#t-appointment) — Запись на приём — `Appointment`
-- [14. clinic](#t-clinic) — Филиал — `Clinic`
-- [15. clinic_staff](#t-clinic_staff) — Филиал: члены — списки «врачи», «медсёстры», «администраторы регистратуры», «управляющие»
-- [16. clinic_staff_role](#t-clinic_staff_role) — Филиал: роли членов
-- [17. dict_species](#t-dict_species) — Вид животного — `DictSpecies`
-- [18. outbox](#t-outbox) — служебная: события до отправки
+- [7. invoice](#t-invoice) — Счёт — `Invoice`
+- [8. invoice_lines](#t-invoice_lines) — Счёт: список «строки» — `Invoice.lines`
+- [9. invoice_payments](#t-invoice_payments) — Счёт: список «платежи» — `Invoice.payments`
+- [10. visit](#t-visit) — Приём — `Visit`
+- [11. visit_prescriptions](#t-visit_prescriptions) — Приём: список «назначения» — `Visit.prescriptions`
+- [12. visit_service_codes](#t-visit_service_codes) — Приём: список «услуги» — `Visit.serviceCodes`
+- [13. visit_vaccine_codes](#t-visit_vaccine_codes) — Приём: список «прививки» — `Visit.vaccineCodes`
+- [14. vaccination](#t-vaccination) — Прививка — `Vaccination`
+- [15. pet](#t-pet) — Питомец — `Pet`
+- [16. appointment](#t-appointment) — Запись на приём — `Appointment`
+- [17. clinic](#t-clinic) — Филиал — `Clinic`
+- [18. clinic_staff](#t-clinic_staff) — Филиал: члены — списки «врачи», «медсёстры», «администраторы регистратуры», «управляющие»
+- [19. clinic_staff_role](#t-clinic_staff_role) — Филиал: роли членов
+- [20. dict_species](#t-dict_species) — Вид животного — `DictSpecies`
+- [21. outbox](#t-outbox) — служебная: события до отправки
 - [journal](#t-journal) — служебная: журнал действий
-- [19. notifications](#t-notifications) — служебная: уведомления участникам
+- [22. notifications](#t-notifications) — служебная: уведомления участникам
 
 **Связи:**
 
 ```mermaid
 erDiagram
   dict_species ||--o{ dict_breed : "species"
+  visit ||--o{ invoice : "visit_id"
+  clinic ||--o{ invoice : "clinic_id"
+  pet ||--o{ invoice : "pet_id"
+  owner ||--o{ invoice : "owner_id"
+  invoice ||--o{ invoice_lines : "строки"
+  invoice ||--o{ invoice_payments : "платежи"
   appointment ||--o{ visit : "appointment_id"
   clinic ||--o{ visit : "clinic_id"
   pet ||--o{ visit : "pet_id"
   owner ||--o{ visit : "owner_id"
   staff ||--o{ visit : "vet_id"
   dict_diagnosis |o--o{ visit : "diagnosis_code"
+  invoice |o--o{ visit : "invoice_id"
   visit ||--o{ visit_prescriptions : "назначения"
   visit ||--o{ visit_service_codes : "услуги"
   visit ||--o{ visit_vaccine_codes : "прививки"
@@ -112,6 +122,35 @@ erDiagram
     text email
     text block_reason
   }
+  invoice {
+    uuid external_uuid
+    text status
+    text number
+    bigint visit_id FK
+    text clinic_id FK
+    bigint pet_id FK
+    bigint owner_id FK
+    bigint total
+    bigint paid
+    timestamptz issued_at
+    text insurance_policy
+    text cancel_reason
+    text refund_reason
+  }
+  invoice_lines {
+    text invoice_id FK
+    integer pos
+    text service_code
+    text title
+    bigint price
+  }
+  invoice_payments {
+    text invoice_id FK
+    integer pos
+    text method
+    bigint amount
+    timestamptz paid_at
+  }
   visit {
     bigint id PK
     text status
@@ -124,6 +163,7 @@ erDiagram
     text examination
     text diagnosis_code FK
     timestamptz completed_at
+    bigint invoice_id FK
   }
   visit_prescriptions {
     text visit_id FK
@@ -343,9 +383,76 @@ erDiagram
 
 [↑ к содержанию](#содержание)
 
+<a id="t-invoice"></a>
+
+## 7. `invoice` — Счёт — `Invoice`
+
+Строка — один агрегат «Счёт» ([в модели](model.md#invoice)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `external_uuid` | uuid | нет | счёт `id` |  |
+| `status` | text | нет | статус `status` | одно из: «выставлен» `Issued`, «частично оплачен» `PartiallyPaid`, «оплачен» `Paid`, «отменён» `Cancelled`, «возвращён» `Refunded` — `invoice_status_check` |
+| `number` | text | нет | номер `number` | **уникально** (иначе InvoiceNumberTaken) |
+| `visit_id` | bigint | нет | приём `visitId` | ссылка → [visit](#t-visit) — `invoice_visit_id_fk` |
+| `clinic_id` | text | нет | филиал `clinicId` | ссылка → [clinic](#t-clinic) — `invoice_clinic_id_fk` |
+| `pet_id` | bigint | нет | питомец `petId` | ссылка → [pet](#t-pet) — `invoice_pet_id_fk` |
+| `owner_id` | bigint | нет | владелец `ownerId` | ссылка → [owner](#t-owner) — `invoice_owner_id_fk` |
+| `total` | bigint | нет | сумма, коп. `total` |  |
+| `paid` | bigint | нет | оплачено, коп. `paid` |  |
+| `issued_at` | timestamptz | нет | выставлен `issuedAt` |  |
+| `insurance_policy` | text | да | страховой полис `insurancePolicy` |  |
+| `cancel_reason` | text | да | причина отмены `cancelReason` |  |
+| `refund_reason` | text | да | причина возврата `refundReason` |  |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+**Индексы и ограничения:**
+- `invoice_visit_id_idx` — поиск по `visit_id`
+- `invoice_clinic_id_idx` — поиск по `clinic_id`
+- `invoice_pet_id_idx` — поиск по `pet_id`
+- `invoice_owner_id_idx` — поиск по `owner_id`
+- `invoice_number_key` — **уникально** `number`; нарушение — ошибка «InvoiceNumberTaken»
+- `invoice_number_seq` — поиск: `CREATE SEQUENCE invoice_number_seq OWNED BY invoice.number`
+
+**Строки не удаляются** (`@noDelete`): триггеры `specscript_no_delete` и `specscript_no_truncate` запрещают DELETE и TRUNCATE.
+
+[↑ к содержанию](#содержание)
+
+<a id="t-invoice_lines"></a>
+
+## 8. `invoice_lines` — Счёт: список «строки» — `Invoice.lines`
+
+Строка — элемент списка, по порядку `pos`; удаляется вместе с агрегатом ([invoice](#t-invoice)).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `service_code` | text | нет | услуга `serviceCode` |  |
+| `title` | text | нет | название `title` |  |
+| `price` | bigint | нет | цена, коп. `price` |  |
+| `invoice_id` | text | нет | — | ссылка → [invoice](#t-invoice), удаление каскадом; первичный ключ вместе с `pos` |
+| `pos` | integer | нет | — | порядок в списке |
+
+[↑ к содержанию](#содержание)
+
+<a id="t-invoice_payments"></a>
+
+## 9. `invoice_payments` — Счёт: список «платежи» — `Invoice.payments`
+
+Строка — элемент списка, по порядку `pos`; удаляется вместе с агрегатом ([invoice](#t-invoice)).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `method` | text | нет | способ `method` | одно из: «наличные» `Cash`, «карта» `Card`, «страховка» `Insurance` — `invoice_payments_method_check` |
+| `amount` | bigint | нет | сумма, коп. `amount` |  |
+| `paid_at` | timestamptz | нет | когда `paidAt` |  |
+| `invoice_id` | text | нет | — | ссылка → [invoice](#t-invoice), удаление каскадом; первичный ключ вместе с `pos` |
+| `pos` | integer | нет | — | порядок в списке |
+
+[↑ к содержанию](#содержание)
+
 <a id="t-visit"></a>
 
-## 7. `visit` — Приём — `Visit`
+## 10. `visit` — Приём — `Visit`
 
 Строка — один агрегат «Приём» ([в модели](model.md#visit)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -362,6 +469,7 @@ erDiagram
 | `examination` | text | да | осмотр `examination` |  |
 | `diagnosis_code` | text | да | диагноз `diagnosisCode` | ссылка → [dict_diagnosis](#t-dict_diagnosis) — `visit_diagnosis_code_fk` |
 | `completed_at` | timestamptz | да | завершён `completedAt` |  |
+| `invoice_id` | bigint | да | счёт `invoiceId` | ссылка → [invoice](#t-invoice) — `visit_invoice_id_fk` |
 | `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
 
 **Индексы:**
@@ -371,6 +479,7 @@ erDiagram
 - `visit_owner_id_idx` — поиск по `owner_id`
 - `visit_vet_id_idx` — поиск по `vet_id`
 - `visit_diagnosis_code_idx` — поиск по `diagnosis_code`
+- `visit_invoice_id_idx` — поиск по `invoice_id`
 
 **Строки не удаляются** (`@noDelete`): триггеры `specscript_no_delete` и `specscript_no_truncate` запрещают DELETE и TRUNCATE.
 
@@ -378,7 +487,7 @@ erDiagram
 
 <a id="t-visit_prescriptions"></a>
 
-## 8. `visit_prescriptions` — Приём: список «назначения» — `Visit.prescriptions`
+## 11. `visit_prescriptions` — Приём: список «назначения» — `Visit.prescriptions`
 
 Строка — элемент списка, по порядку `pos`; удаляется вместе с агрегатом ([visit](#t-visit)).
 
@@ -394,7 +503,7 @@ erDiagram
 
 <a id="t-visit_service_codes"></a>
 
-## 9. `visit_service_codes` — Приём: список «услуги» — `Visit.serviceCodes`
+## 12. `visit_service_codes` — Приём: список «услуги» — `Visit.serviceCodes`
 
 Строка — элемент списка, по порядку `pos`; удаляется вместе с агрегатом ([visit](#t-visit)).
 
@@ -408,7 +517,7 @@ erDiagram
 
 <a id="t-visit_vaccine_codes"></a>
 
-## 10. `visit_vaccine_codes` — Приём: список «прививки» — `Visit.vaccineCodes`
+## 13. `visit_vaccine_codes` — Приём: список «прививки» — `Visit.vaccineCodes`
 
 Строка — элемент списка, по порядку `pos`; удаляется вместе с агрегатом ([visit](#t-visit)).
 
@@ -422,7 +531,7 @@ erDiagram
 
 <a id="t-vaccination"></a>
 
-## 11. `vaccination` — Прививка — `Vaccination`
+## 14. `vaccination` — Прививка — `Vaccination`
 
 Строка — один агрегат «Прививка» ([в модели](model.md#vaccination)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -454,7 +563,7 @@ erDiagram
 
 <a id="t-pet"></a>
 
-## 12. `pet` — Питомец — `Pet`
+## 15. `pet` — Питомец — `Pet`
 
 Строка — один агрегат «Питомец» ([в модели](model.md#pet)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -486,7 +595,7 @@ erDiagram
 
 <a id="t-appointment"></a>
 
-## 13. `appointment` — Запись на приём — `Appointment`
+## 16. `appointment` — Запись на приём — `Appointment`
 
 Строка — один агрегат «Запись на приём» ([в модели](model.md#appointment)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -523,7 +632,7 @@ erDiagram
 
 <a id="t-clinic"></a>
 
-## 14. `clinic` — Филиал — `Clinic`
+## 17. `clinic` — Филиал — `Clinic`
 
 Строка — один агрегат «Филиал» ([в модели](model.md#clinic)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -542,7 +651,7 @@ erDiagram
 
 <a id="t-clinic_staff"></a>
 
-## 15. `clinic_staff` — Филиал: члены — списки «врачи», «медсёстры», «администраторы регистратуры», «управляющие»
+## 18. `clinic_staff` — Филиал: члены — списки «врачи», «медсёстры», «администраторы регистратуры», «управляющие»
 
 Строка — член агрегата ([clinic](#t-clinic)): пара «агрегат + `staff_id`» не повторяется. Член без ролей удаляется.
 
@@ -554,7 +663,7 @@ erDiagram
 
 <a id="t-clinic_staff_role"></a>
 
-## 16. `clinic_staff_role` — Филиал: роли членов
+## 19. `clinic_staff_role` — Филиал: роли членов
 
 Строка — роль члена ([clinic_staff](#t-clinic_staff)); роль у члена — один раз. Список модели — члены с этой ролью: `Vet` — «врачи», `Nurse` — «медсёстры», `Receptionist` — «администраторы регистратуры», `Manager` — «управляющие».
 
@@ -565,7 +674,7 @@ erDiagram
 
 <a id="t-dict_species"></a>
 
-## 17. `dict_species` — Вид животного — `DictSpecies`
+## 20. `dict_species` — Вид животного — `DictSpecies`
 
 Строка — один агрегат «Вид животного» ([в модели](model.md#dictspecies)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -595,7 +704,7 @@ ON CONFLICT (code) DO NOTHING`
 
 <a id="t-outbox"></a>
 
-## 18. `outbox` — служебная
+## 21. `outbox` — служебная
 
 События команд записываются в той же транзакции, что и агрегат, и потом отправляются (outbox). Колонки: `id` bigserial, `name` — имя события, `aggregate`, `aggregate_id`, `data` jsonb, `created_at`. Ещё одна служебная — `schema_migrations` (применённые миграции). Таблицы `impl/` — в миграциях с `-- impl:`, модель их не описывает.
 
@@ -611,7 +720,7 @@ ON CONFLICT (code) DO NOTHING`
 
 <a id="t-notifications"></a>
 
-## 19. `notifications` — служебная
+## 22. `notifications` — служебная
 
 Уведомления участникам ([правила](model.md#уведомления)) записываются в той же транзакции, что и изменения команды. Колонки: `id` bigserial — постоянный номер, `seq` — курсор (растёт при записи и при снятии), `recipient` — id участника, `event` — имя события, `text`, `link`, `key` — ключ для снятия, `withdrawn` — снято, `created_at`. Индексы: (`recipient`, `seq`) — «мои после курсора», (`key`) — снятие.
 

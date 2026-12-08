@@ -3,6 +3,7 @@
 package tests
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -30,6 +31,8 @@ type store interface {
 	Staff(id string) *domain.Staff
 	PutOwner(*domain.Owner)
 	Owner(id string) *domain.Owner
+	PutInvoice(*domain.Invoice)
+	Invoice(id string) *domain.Invoice
 	PutVisit(*domain.Visit)
 	Visit(id string) *domain.Visit
 	PutVaccination(*domain.Vaccination)
@@ -61,7 +64,21 @@ func (h *harness) journaled(command, outcome, actorID, role string) {
 	}
 }
 
-var testIDs = specrt.NewScenarioIDs(map[string]string{"Owner": specrt.IDNumber, "Visit": specrt.IDNumber, "Vaccination": specrt.IDNumber, "Pet": specrt.IDNumber, "Appointment": specrt.IDNumber})
+var testIDs = specrt.NewScenarioIDs(map[string]string{"Owner": specrt.IDNumber, "Invoice": specrt.IDUUID, "Visit": specrt.IDNumber, "Vaccination": specrt.IDNumber, "Pet": specrt.IDNumber, "Appointment": specrt.IDNumber})
+
+// testRules — заглушка внешних правил: результат из сценария (given.rules), по умолчанию выполнено.
+type testRules map[string]bool
+
+func (r testRules) ok(name string) (bool, string, error) {
+	if v, set := r[name]; set && !v {
+		return false, "заглушка сценария: " + name + " не выполнено", nil
+	}
+	return true, "", nil
+}
+
+func (r testRules) InsuranceCovers(context.Context, *domain.Invoice, string, int64) (bool, string, error) {
+	return r.ok("insuranceCovers")
+}
 
 // ensure — заготовки агрегата для id сценария (Postgres: Fixtures.Ensure<Агрегат>; в памяти не нужны).
 func (h *harness) ensure(aggregate string, ids ...string) {

@@ -448,6 +448,8 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
   for (const e of branch.emits) events.push({ name: e, data: eventData(e, type, cmd, me, c.input) });
   // события о созданных — после событий самого агрегата, по порядку создания
   for (const m of made) for (const e of m.emits) events.push({ name: e, data: eventData(e, m.type, cmd, m.state, c.input) });
+  // вызовы подменили next[type] копией из своего мира: свой агрегат — с изменениями после них (backlink и т. п.), как в Go
+  next[type][id!] = me;
   // фабрика: новый агрегат — первый из созданных, а не изменённый
   if (factory) { delete next[type][id!]; created.unshift({ type, state: me }); }
   created.push(...made.map(({ type: t, state: st }) => ({ type: t, state: st })));

@@ -51,7 +51,7 @@ func ForTest(t testing.TB, url string) *Fixtures {
 		}
 		pools[url] = db
 	}
-	if _, err := db.Exec(ctx, "BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM dict_breed; DELETE FROM dict_service; DELETE FROM dict_diagnosis; DELETE FROM dict_vaccine; DELETE FROM staff; DELETE FROM owner; DELETE FROM visit; DELETE FROM visit_prescriptions; DELETE FROM visit_service_codes; DELETE FROM visit_vaccine_codes; DELETE FROM vaccination; DELETE FROM pet; DELETE FROM appointment; DELETE FROM clinic; DELETE FROM clinic_staff; DELETE FROM clinic_staff_role; DELETE FROM dict_species; DELETE FROM outbox; DELETE FROM notification; DELETE FROM journal; SELECT setval(s.oid, 1, false) FROM pg_class s JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i') JOIN pg_class t ON t.oid = d.refobjid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE s.relkind = 'S' AND n.nspname = current_schema() AND t.relname IN ('dict_breed', 'dict_service', 'dict_diagnosis', 'dict_vaccine', 'staff', 'owner', 'visit', 'visit_prescriptions', 'visit_service_codes', 'visit_vaccine_codes', 'vaccination', 'pet', 'appointment', 'clinic', 'clinic_staff', 'clinic_staff_role', 'dict_species', 'outbox', 'notification', 'journal'); INSERT INTO dict_species (code, title, sort_order, is_active, vaccination_interval_days) VALUES\n  ('Dog', 'собака', 1, TRUE, 365),\n  ('Cat', 'кошка', 2, TRUE, 365),\n  ('Bird', 'птица', 3, TRUE, 180),\n  ('Rodent', 'грызун', 4, TRUE, 180)\nON CONFLICT (code) DO NOTHING; COMMIT"); err != nil {
+	if _, err := db.Exec(ctx, "BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM dict_breed; DELETE FROM dict_service; DELETE FROM dict_diagnosis; DELETE FROM dict_vaccine; DELETE FROM staff; DELETE FROM owner; DELETE FROM invoice; DELETE FROM invoice_lines; DELETE FROM invoice_payments; DELETE FROM visit; DELETE FROM visit_prescriptions; DELETE FROM visit_service_codes; DELETE FROM visit_vaccine_codes; DELETE FROM vaccination; DELETE FROM pet; DELETE FROM appointment; DELETE FROM clinic; DELETE FROM clinic_staff; DELETE FROM clinic_staff_role; DELETE FROM dict_species; DELETE FROM outbox; DELETE FROM notification; DELETE FROM journal; SELECT setval(s.oid, 1, false) FROM pg_class s JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i') JOIN pg_class t ON t.oid = d.refobjid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE s.relkind = 'S' AND n.nspname = current_schema() AND t.relname IN ('dict_breed', 'dict_service', 'dict_diagnosis', 'dict_vaccine', 'staff', 'owner', 'invoice', 'invoice_lines', 'invoice_payments', 'visit', 'visit_prescriptions', 'visit_service_codes', 'visit_vaccine_codes', 'vaccination', 'pet', 'appointment', 'clinic', 'clinic_staff', 'clinic_staff_role', 'dict_species', 'outbox', 'notification', 'journal'); INSERT INTO dict_species (code, title, sort_order, is_active, vaccination_interval_days) VALUES\n  ('Dog', 'собака', 1, TRUE, 365),\n  ('Cat', 'кошка', 2, TRUE, 365),\n  ('Bird', 'птица', 3, TRUE, 180),\n  ('Rodent', 'грызун', 4, TRUE, 180)\nON CONFLICT (code) DO NOTHING; COMMIT"); err != nil {
 		t.Fatal(err)
 	}
 	return &Fixtures{Store: New(db), t: t, stubs: map[string]bool{}}
@@ -379,6 +379,64 @@ func (f *Fixtures) Owner(id string) *domain.Owner {
 	return x
 }
 
+func (f *Fixtures) PutInvoice(x *domain.Invoice) {
+	f.t.Helper()
+	if f.stubs["Invoice|"+x.ID] { // была заготовкой: строка остаётся, значения — настоящие
+		delete(f.stubs, "Invoice|"+x.ID)
+		f.put(func(ctx context.Context, st domain.Store) error {
+			tx, v := st.(*txStore).tx, x.Version
+			if err := tx.QueryRow(ctx, "SELECT version FROM invoice WHERE external_uuid = $1::uuid", x.ID).Scan(&x.Version); err != nil {
+				return err
+			}
+			if err := st.Invoices().Save(ctx, x); err != nil {
+				return err
+			}
+			x.Version = v
+			_, err := tx.Exec(ctx, "UPDATE invoice SET version = $2 WHERE external_uuid = $1::uuid", x.ID, v)
+			return err
+		})
+		return
+	}
+	f.put(func(ctx context.Context, st domain.Store) error { return st.Invoices().Create(ctx, x) })
+}
+
+// stubInvoice: заготовка записи Invoice с этим id — по образцу начального статуса.
+func (f *Fixtures) stubInvoice(id string) {
+	if id == "" || f.stubs["Invoice|"+id] || f.Invoice(id) != nil {
+		return
+	}
+	x := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	x.ID = id
+	x.Number += " " + id
+	f.stubs["Invoice|"+id] = true // до вставки: ссылки образцов друг на друга не зациклят
+	f.put(func(ctx context.Context, st domain.Store) error { return st.Invoices().Create(ctx, x) })
+}
+
+// EnsureInvoice: заготовки Invoice для id, которые сценарий упоминает (участник, параметры команды, образцы) — команда может записать ссылку.
+func (f *Fixtures) EnsureInvoice(ids ...string) {
+	f.t.Helper()
+	for _, id := range ids {
+		f.stubInvoice(id)
+	}
+}
+
+// Invoice читает агрегат; nil, если его нет.
+func (f *Fixtures) Invoice(id string) *domain.Invoice {
+	f.t.Helper()
+	var x *domain.Invoice
+	err := f.Do(context.Background(), func(st domain.Store) (err error) {
+		x, err = st.Invoices().Get(context.Background(), id)
+		return err
+	})
+	if errors.Is(err, specrt.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return x
+}
+
 func (f *Fixtures) PutVisit(x *domain.Visit) {
 	f.t.Helper()
 	f.refsVisit(x)
@@ -390,6 +448,12 @@ func (f *Fixtures) refsVisit(x *domain.Visit) {
 	f.stubStaff(x.VetID)
 	if x.DiagnosisCode != nil {
 		f.stubDiagnosis(*x.DiagnosisCode)
+	}
+	for _, id := range x.ServiceCodes {
+		f.stubPriceItem(id)
+	}
+	if x.InvoiceID != nil {
+		f.stubInvoice(*x.InvoiceID)
 	}
 }
 
@@ -614,7 +678,7 @@ func (f *Fixtures) Notifications() []specrt.Notification {
 // SeedNumber: последний выданный номер поля (номера из given уже заняты).
 func (f *Fixtures) SeedNumber(key string, n int64) {
 	f.t.Helper()
-	seq := map[string]string{"Appointment.number": "appointment_number_seq"}[key]
+	seq := map[string]string{"Invoice.number": "invoice_number_seq", "Appointment.number": "appointment_number_seq"}[key]
 	if _, err := f.db.Exec(context.Background(), "SELECT setval($1::regclass, $2)", seq, n); err != nil {
 		f.t.Fatal(err)
 	}

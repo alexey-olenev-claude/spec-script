@@ -49,6 +49,8 @@ func (i IDs) New(aggregate, source string) string {
 		return i.next("pet")
 	case "Appointment":
 		return i.next("appointment")
+	case "Invoice":
+		return specrt.UUIDv7()
 	}
 	panic("pg.IDs: нет агрегата " + aggregate)
 }
@@ -108,6 +110,8 @@ func (t *txStore) Staffs() domain.StaffRepo { return staffRepo{t} }
 
 func (t *txStore) Owners() domain.OwnerRepo { return ownerRepo{t} }
 
+func (t *txStore) Invoices() domain.InvoiceRepo { return invoiceRepo{t} }
+
 func (t *txStore) Visits() domain.VisitRepo { return visitRepo{t} }
 
 func (t *txStore) Vaccinations() domain.VaccinationRepo { return vaccinationRepo{t} }
@@ -147,6 +151,12 @@ func pgErr(err error) error {
 		return specrt.ErrAlreadyExists
 	case "owner_phone_key":
 		return domain.ErrPhoneTaken
+	case "invoice_pkey":
+		return specrt.ErrAlreadyExists
+	case "invoice_external_uuid_key":
+		return specrt.ErrAlreadyExists
+	case "invoice_number_key":
+		return domain.ErrInvoiceNumberTaken
 	case "visit_pkey":
 		return specrt.ErrAlreadyExists
 	case "vaccination_pkey":
@@ -235,7 +245,7 @@ type numbers struct{ tx pgx.Tx }
 
 // Next: очередной номер из последовательности поля (@number) — в транзакции команды; откат номер не возвращает (пропуск в нумерации).
 func (n numbers) Next(ctx context.Context, key, template string) (string, error) {
-	seq := map[string]string{"Appointment.number": "appointment_number_seq"}[key]
+	seq := map[string]string{"Invoice.number": "invoice_number_seq", "Appointment.number": "appointment_number_seq"}[key]
 	var v int64
 	if err := n.tx.QueryRow(ctx, "SELECT nextval($1::regclass)", seq).Scan(&v); err != nil {
 		return "", err

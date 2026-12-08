@@ -19,6 +19,7 @@ type memData struct {
 	Vaccines     map[string]*Vaccine
 	Staffs       map[string]*Staff
 	Owners       map[string]*Owner
+	Invoices     map[string]*Invoice
 	Visits       map[string]*Visit
 	Vaccinations map[string]*Vaccination
 	Pets         map[string]*Pet
@@ -36,7 +37,7 @@ type memData struct {
 type MemStore struct{ d memData }
 
 func NewMemStore() *MemStore {
-	m := &MemStore{d: memData{Breeds: map[string]*Breed{}, PriceItems: map[string]*PriceItem{}, Diagnosiss: map[string]*Diagnosis{}, Vaccines: map[string]*Vaccine{}, Staffs: map[string]*Staff{}, Owners: map[string]*Owner{}, Visits: map[string]*Visit{}, Vaccinations: map[string]*Vaccination{}, Pets: map[string]*Pet{}, Appointments: map[string]*Appointment{}, Clinics: map[string]*Clinic{}, DictSpeciess: map[string]*DictSpecies{}}}
+	m := &MemStore{d: memData{Breeds: map[string]*Breed{}, PriceItems: map[string]*PriceItem{}, Diagnosiss: map[string]*Diagnosis{}, Vaccines: map[string]*Vaccine{}, Staffs: map[string]*Staff{}, Owners: map[string]*Owner{}, Invoices: map[string]*Invoice{}, Visits: map[string]*Visit{}, Vaccinations: map[string]*Vaccination{}, Pets: map[string]*Pet{}, Appointments: map[string]*Appointment{}, Clinics: map[string]*Clinic{}, DictSpeciess: map[string]*DictSpecies{}}}
 	m.d.DictSpeciess["Dog"] = &DictSpecies{ID: "Dog", Status: DictSpeciesStatusActive, Title: "собака", SortOrder: 1, VaccinationIntervalDays: 365}
 	m.d.DictSpeciess["Cat"] = &DictSpecies{ID: "Cat", Status: DictSpeciesStatusActive, Title: "кошка", SortOrder: 2, VaccinationIntervalDays: 365}
 	m.d.DictSpeciess["Bird"] = &DictSpecies{ID: "Bird", Status: DictSpeciesStatusActive, Title: "птица", SortOrder: 3, VaccinationIntervalDays: 180}
@@ -570,6 +571,102 @@ func (r memOwnerRepo) all() []*Owner {
 func (m *MemStore) PutOwner(x *Owner) { m.d.Owners[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Owner(id string) *Owner { return m.d.Owners[id] }
+
+func (t *memTx) Invoices() InvoiceRepo { return memInvoiceRepo{t.d.Invoices} }
+
+type memInvoiceRepo struct{ m map[string]*Invoice }
+
+func (r memInvoiceRepo) Peek(ctx context.Context, id string) (*Invoice, error) { return r.Get(ctx, id) }
+
+func (r memInvoiceRepo) PeekMany(ctx context.Context, ids []string) ([]*Invoice, error) {
+	out := []*Invoice{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+func (r memInvoiceRepo) Get(_ context.Context, id string) (*Invoice, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
+
+// Save записывает, только если версия не менялась с чтения, и увеличивает её.
+func (r memInvoiceRepo) Save(_ context.Context, x *Invoice) error {
+	cur, ok := r.m[x.ID]
+	if !ok {
+		return specrt.ErrNotFound
+	}
+	if cur.Version != x.Version {
+		return specrt.ErrConflict
+	}
+	if err := r.unique(x); err != nil {
+		return err
+	}
+	x.Version++
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+func (r memInvoiceRepo) Create(_ context.Context, x *Invoice) error {
+	if _, ok := r.m[x.ID]; ok {
+		return specrt.ErrAlreadyExists
+	}
+	if err := r.unique(x); err != nil {
+		return err
+	}
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+func (r memInvoiceRepo) unique(x *Invoice) error {
+	for id, o := range r.m {
+		if id == x.ID {
+			continue
+		}
+		if x.Number == o.Number {
+			return ErrInvoiceNumberTaken
+		}
+	}
+	return nil
+}
+
+// InvoicesOfOwner: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memInvoiceRepo) InvoicesOfOwner(_ context.Context, _ InvoicesOfOwnerQuery) ([]*Invoice, bool, error) {
+	return r.all(), false, nil
+}
+
+// UnpaidInvoices: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memInvoiceRepo) UnpaidInvoices(_ context.Context, _ UnpaidInvoicesQuery) ([]*Invoice, bool, error) {
+	return r.all(), false, nil
+}
+
+// ClinicRevenue: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memInvoiceRepo) ClinicRevenue(_ context.Context, _ ClinicRevenueQuery) ([]*Invoice, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memInvoiceRepo) ClinicRevenueSummary(_ context.Context, _ ClinicRevenueQuery) ([]RevenueRow, bool, error) {
+	return nil, false, nil // считает Service
+}
+
+func (r memInvoiceRepo) all() []*Invoice {
+	out := make([]*Invoice, 0, len(r.m))
+	for _, id := range slices.Sorted(maps.Keys(r.m)) {
+		out = append(out, specrt.Clone(r.m[id]))
+	}
+	return out
+}
+
+// PutInvoice кладёт агрегат напрямую (для тестов). Invoice читает его обратно.
+func (m *MemStore) PutInvoice(x *Invoice) { m.d.Invoices[x.ID] = specrt.Clone(x) }
+
+func (m *MemStore) Invoice(id string) *Invoice { return m.d.Invoices[id] }
 
 func (t *memTx) Visits() VisitRepo { return memVisitRepo{t.d.Visits} }
 

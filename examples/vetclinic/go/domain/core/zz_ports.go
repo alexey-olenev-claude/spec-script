@@ -93,6 +93,28 @@ type OwnerRepo interface {
 	OwnerByPhone(ctx context.Context, q OwnerByPhoneQuery) ([]*Owner, bool, error)
 }
 
+type InvoiceRepo interface {
+	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
+	Get(ctx context.Context, id string) (*Invoice, error)
+	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
+	Peek(ctx context.Context, id string) (*Invoice, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Invoice, error)
+	Save(ctx context.Context, x *Invoice) error
+	Create(ctx context.Context, x *Invoice) error
+	// InvoicesOfOwner — кандидаты для представления InvoicesOfOwner: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	InvoicesOfOwner(ctx context.Context, q InvoicesOfOwnerQuery) ([]*Invoice, bool, error)
+	// UnpaidInvoices — кандидаты для представления UnpaidInvoices: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	UnpaidInvoices(ctx context.Context, q UnpaidInvoicesQuery) ([]*Invoice, bool, error)
+	// ClinicRevenue — кандидаты для представления ClinicRevenue: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	ClinicRevenue(ctx context.Context, q ClinicRevenueQuery) ([]*Invoice, bool, error)
+	// ClinicRevenueSummary — строки сводки, если её целиком считает хранилище (второй результат — true); иначе считает Service.
+	ClinicRevenueSummary(ctx context.Context, q ClinicRevenueQuery) ([]RevenueRow, bool, error)
+}
+
 type VisitRepo interface {
 	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
 	Get(ctx context.Context, id string) (*Visit, error)
@@ -249,6 +271,7 @@ type Store interface {
 	Vaccines() VaccineRepo
 	Staffs() StaffRepo
 	Owners() OwnerRepo
+	Invoices() InvoiceRepo
 	Visits() VisitRepo
 	Vaccinations() VaccinationRepo
 	Pets() PetRepo
@@ -266,8 +289,18 @@ type UnitOfWork interface {
 	Do(ctx context.Context, fn func(Store) error) error
 }
 
-type Effects struct {
+// Rules — внешние правила модели (@externalRule): реализует impl/. Результат: выполнено ли и, если нет, почему
+// (пояснение уходит в ответ с ошибкой). error — сбой самой проверки (нет связи и т. п.), а не отказ.
+type Rules interface {
+	InsuranceCovers(ctx context.Context, invoice *Invoice, policyNumber string, amount int64) (ok bool, why string, err error)
 }
+
+type Effects struct {
+	Rules Rules // внешние правила (@externalRule)
+}
+
+// SetRules — внешние правила (тесты из сценариев: заглушка given.rules).
+func (s *Base) SetRules(r Rules) { s.Fx.Rules = r }
 
 // Base — общая часть сервиса: транзакции, id, внешние эффекты, часы. In — команды агрегатов для вызова из другого агрегата.
 type Base struct {
@@ -364,6 +397,17 @@ func (s *Base) GetOwner(ctx context.Context, id string) (*Owner, error) {
 	err := s.UOW.Do(ctx, func(st Store) error {
 		var err error
 		x, err = st.Owners().Peek(ctx, id)
+		return err
+	})
+	return x, err
+}
+
+// GetInvoice читает агрегат (для API).
+func (s *Base) GetInvoice(ctx context.Context, id string) (*Invoice, error) {
+	var x *Invoice
+	err := s.UOW.Do(ctx, func(st Store) error {
+		var err error
+		x, err = st.Invoices().Peek(ctx, id)
 		return err
 	})
 	return x, err

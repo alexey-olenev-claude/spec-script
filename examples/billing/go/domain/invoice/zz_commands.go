@@ -418,13 +418,13 @@ func (s *InvoiceService) replaceInvoice(ctx context.Context, st Store, actor Act
 	if err := CheckInvoice(x); err != nil {
 		return nil, err
 	}
-	if err := st.Invoices().Save(ctx, x); err != nil {
-		return nil, err
-	}
 	for _, create := range created {
 		if err := create(); err != nil {
 			return nil, err
 		}
+	}
+	if err := st.Invoices().Save(ctx, x); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

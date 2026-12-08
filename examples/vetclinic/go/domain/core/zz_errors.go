@@ -14,6 +14,8 @@ var (
 	ErrPhoneTaken              = &specrt.DomainError{Code: "PhoneTaken"}
 	ErrChipTaken               = &specrt.DomainError{Code: "ChipTaken"}
 	ErrPetDeceased             = &specrt.DomainError{Code: "PetDeceased"}
+	ErrInvoiceNumberTaken      = &specrt.DomainError{Code: "InvoiceNumberTaken"}
+	ErrInvoiceClosed           = &specrt.DomainError{Code: "InvoiceClosed"}
 	ErrVisitClosed             = &specrt.DomainError{Code: "VisitClosed"}
 	ErrVaccinationRenewed      = &specrt.DomainError{Code: "VaccinationRenewed"}
 	ErrAppointmentClosed       = &specrt.DomainError{Code: "AppointmentClosed"}
@@ -67,6 +69,15 @@ var (
 	ErrAlreadyRemindedSoon     = &specrt.DomainError{Code: "AlreadyRemindedSoon"}
 	ErrAlreadyRemindedDue      = &specrt.DomainError{Code: "AlreadyRemindedDue"}
 	ErrAlreadyOverdue          = &specrt.DomainError{Code: "AlreadyOverdue"}
+	ErrAmountInvalid           = &specrt.DomainError{Code: "AmountInvalid"}
+	ErrOverpayment             = &specrt.DomainError{Code: "Overpayment"}
+	ErrUseInsurancePayment     = &specrt.DomainError{Code: "UseInsurancePayment"}
+	ErrPolicyEmpty             = &specrt.DomainError{Code: "PolicyEmpty"}
+	ErrInsuranceAlreadyUsed    = &specrt.DomainError{Code: "InsuranceAlreadyUsed"}
+	ErrInsuranceDenied         = &specrt.DomainError{Code: "InsuranceDenied"}
+	ErrAlreadyPaid             = &specrt.DomainError{Code: "AlreadyPaid"}
+	ErrHasPayments             = &specrt.DomainError{Code: "HasPayments"}
+	ErrNothingToRefund         = &specrt.DomainError{Code: "NothingToRefund"}
 	ErrDictionaryPeriodInvalid = &specrt.DomainError{Code: "DictionaryPeriodInvalid"}
 	ErrDictionaryCodeInvalid   = &specrt.DomainError{Code: "DictionaryCodeInvalid"}
 )

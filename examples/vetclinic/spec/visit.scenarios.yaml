@@ -22,7 +22,9 @@ sections:
       (календарные дни; интервал ведёт администратор сети). Новая прививка той же вакциной заменяет прежнюю.
   complete:
     title: Завершение приёма
-    text: Приём завершает врач после осмотра; запись на приём завершается, завершённый приём не меняется.
+    text: >
+      Приём завершает врач после осмотра; запись на приём завершается, по оказанным услугам выставляется счёт
+      (без услуг — без счёта). Завершённый приём не меняется.
   reminders:
     title: Сроки прививок
     text: >
@@ -334,19 +336,44 @@ scenarios:
   # ---------- завершение ----------
   - id: visit/complete
     section: complete
-    title: Врач завершает приём — запись завершена
+    title: Врач завершает приём — запись завершена, выставлен счёт по услугам
     given:
       Clinic: { status: Open }
-      Visit: { id: visit_1, status: InProgress, examination: "здоров", serviceCodes: [exam] }
+      Owner: { id: owner_1, status: Active }
+      Pet: { id: pet_1, status: Alive }
+      Visit: { id: visit_1, status: InProgress, examination: "здоров", serviceCodes: [exam, ear_cleaning] }
       Appointment: { id: appointment_1, status: CheckedIn, visitId: visit_1 }
+      PriceItem:
+        - { id: exam, status: Active, title: Осмотр, price: 150000 }
+        - { id: ear_cleaning, status: Active, title: Чистка ушей, price: 80000 }
     when:
       Complete: {}
       by: Vet
       as: "1001"
       at: 2026-11-10T10:40:00+03:00
     then:
-      Visit: { status: Completed, completedAt: 2026-11-10T07:40:00Z }
+      Visit: { status: Completed, completedAt: 2026-11-10T07:40:00Z, invoiceId: invoice_1 }
       Appointment: { status: Completed }
+      created:
+        Invoice: { id: invoice_1, status: Issued, number: СЧ-2026-00001, visitId: visit_1, ownerId: owner_1, total: 230000, paid: 0,
+          lines: [{ serviceCode: exam, title: Осмотр, price: 150000 }, { serviceCode: ear_cleaning, title: Чистка ушей, price: 80000 }],
+          issuedAt: 2026-11-10T07:40:00Z }
+      events: [VisitCompleted, InvoiceIssued]
+      notified: [{ to: owner_1, text: "Выставлен счёт СЧ-2026-00001 за приём питомца Рекс", key: "inv:invoice_1" }]
+
+  - id: visit/complete-no-services
+    section: complete
+    title: Без оказанных услуг счёт не выставляется
+    given:
+      Clinic: { status: Open }
+      Visit: { id: visit_1, status: InProgress, examination: "здоров" }
+      Appointment: { id: appointment_1, status: CheckedIn, visitId: visit_1 }
+    when:
+      Complete: {}
+      by: Vet
+      as: "1001"
+    then:
+      Visit: { status: Completed, invoiceId: null }
       events: [VisitCompleted]
 
   - id: visit/complete-no-exam

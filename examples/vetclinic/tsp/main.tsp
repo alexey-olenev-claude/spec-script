@@ -7,6 +7,7 @@ import "./pet.tsp";
 import "./appointment.tsp";
 import "./visit.tsp";
 import "./vaccination.tsp";
+import "./invoice.tsp";
 
 using SpecScript;
 

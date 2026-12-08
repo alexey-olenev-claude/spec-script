@@ -153,28 +153,88 @@ type VaccinationGiven struct {
 	DueOn         string `json:"dueOn"`
 }
 
+// PaymentReceived — данные события (поле Data у Event).
+type PaymentReceived struct {
+	InvoiceID string        `json:"invoiceId"`
+	Number    string        `json:"number"`
+	ClinicID  string        `json:"clinicId"`
+	Method    PaymentMethod `json:"method"`
+	Amount    int64         `json:"amount"`
+}
+
+// InsurancePaymentReceived — данные события (поле Data у Event).
+type InsurancePaymentReceived struct {
+	InvoiceID    string `json:"invoiceId"`
+	Number       string `json:"number"`
+	ClinicID     string `json:"clinicId"`
+	PolicyNumber string `json:"policyNumber"`
+	Amount       int64  `json:"amount"`
+}
+
+// InvoiceCancelled — данные события (поле Data у Event).
+type InvoiceCancelled struct {
+	InvoiceID    string `json:"invoiceId"`
+	Number       string `json:"number"`
+	ClinicID     string `json:"clinicId"`
+	CancelReason string `json:"cancelReason"`
+}
+
+// InvoiceRefunded — данные события (поле Data у Event).
+type InvoiceRefunded struct {
+	InvoiceID    string `json:"invoiceId"`
+	Number       string `json:"number"`
+	ClinicID     string `json:"clinicId"`
+	OwnerID      string `json:"ownerId"`
+	Paid         int64  `json:"paid"`
+	RefundReason string `json:"refundReason"`
+}
+
+// InvoiceIssued — данные события (поле Data у Event).
+type InvoiceIssued struct {
+	InvoiceID string `json:"invoiceId"`
+	Number    string `json:"number"`
+	ClinicID  string `json:"clinicId"`
+	PetID     string `json:"petId"`
+	OwnerID   string `json:"ownerId"`
+	Total     int64  `json:"total"`
+}
+
+// InvoicePaid — данные события (поле Data у Event).
+type InvoicePaid struct {
+	InvoiceID string `json:"invoiceId"`
+	Number    string `json:"number"`
+	ClinicID  string `json:"clinicId"`
+	Total     int64  `json:"total"`
+}
+
 // Subscribers — обработчики событий внутри процесса (без брокера): поле на каждое событие модели.
 // Publish — specrt.Publisher для Relay (outbox): доставка «хотя бы один раз», обработчик идемпотентен,
 // ошибку возвращает, только если повтор может помочь (подробнее — specrt.Deliver).
 type Subscribers struct {
-	StaffDismissed       []func(context.Context, StaffDismissed) error
-	StaffHired           []func(context.Context, StaffHired) error
-	OwnerRegistered      []func(context.Context, OwnerRegistered) error
-	PetRegistered        []func(context.Context, PetRegistered) error
-	PetDied              []func(context.Context, PetDied) error
-	AppointmentConfirmed []func(context.Context, AppointmentConfirmed) error
-	AppointmentCancelled []func(context.Context, AppointmentCancelled) error
-	AppointmentCheckedIn []func(context.Context, AppointmentCheckedIn) error
-	AppointmentReminder  []func(context.Context, AppointmentReminder) error
-	AppointmentMissed    []func(context.Context, AppointmentMissed) error
-	AppointmentRequested []func(context.Context, AppointmentRequested) error
-	VisitStarted         []func(context.Context, VisitStarted) error
-	VisitCompleted       []func(context.Context, VisitCompleted) error
-	VaccinationDueSoon   []func(context.Context, VaccinationDueSoon) error
-	VaccinationDue       []func(context.Context, VaccinationDue) error
-	VaccinationOverdue   []func(context.Context, VaccinationOverdue) error
-	VaccinationReplaced  []func(context.Context, VaccinationReplaced) error
-	VaccinationGiven     []func(context.Context, VaccinationGiven) error
+	StaffDismissed           []func(context.Context, StaffDismissed) error
+	StaffHired               []func(context.Context, StaffHired) error
+	OwnerRegistered          []func(context.Context, OwnerRegistered) error
+	PetRegistered            []func(context.Context, PetRegistered) error
+	PetDied                  []func(context.Context, PetDied) error
+	AppointmentConfirmed     []func(context.Context, AppointmentConfirmed) error
+	AppointmentCancelled     []func(context.Context, AppointmentCancelled) error
+	AppointmentCheckedIn     []func(context.Context, AppointmentCheckedIn) error
+	AppointmentReminder      []func(context.Context, AppointmentReminder) error
+	AppointmentMissed        []func(context.Context, AppointmentMissed) error
+	AppointmentRequested     []func(context.Context, AppointmentRequested) error
+	VisitStarted             []func(context.Context, VisitStarted) error
+	VisitCompleted           []func(context.Context, VisitCompleted) error
+	VaccinationDueSoon       []func(context.Context, VaccinationDueSoon) error
+	VaccinationDue           []func(context.Context, VaccinationDue) error
+	VaccinationOverdue       []func(context.Context, VaccinationOverdue) error
+	VaccinationReplaced      []func(context.Context, VaccinationReplaced) error
+	VaccinationGiven         []func(context.Context, VaccinationGiven) error
+	PaymentReceived          []func(context.Context, PaymentReceived) error
+	InsurancePaymentReceived []func(context.Context, InsurancePaymentReceived) error
+	InvoiceCancelled         []func(context.Context, InvoiceCancelled) error
+	InvoiceRefunded          []func(context.Context, InvoiceRefunded) error
+	InvoiceIssued            []func(context.Context, InvoiceIssued) error
+	InvoicePaid              []func(context.Context, InvoicePaid) error
 	// Bad — данные события не разобрать (повтор не поможет): событие пропускается. По умолчанию — молча.
 	Bad func(e specrt.Envelope, err error)
 }
@@ -220,6 +280,18 @@ func (s *Subscribers) Publish(ctx context.Context, events []specrt.Envelope) err
 			err = specrt.Deliver(ctx, e, s.VaccinationReplaced, s.Bad)
 		case "VaccinationGiven":
 			err = specrt.Deliver(ctx, e, s.VaccinationGiven, s.Bad)
+		case "PaymentReceived":
+			err = specrt.Deliver(ctx, e, s.PaymentReceived, s.Bad)
+		case "InsurancePaymentReceived":
+			err = specrt.Deliver(ctx, e, s.InsurancePaymentReceived, s.Bad)
+		case "InvoiceCancelled":
+			err = specrt.Deliver(ctx, e, s.InvoiceCancelled, s.Bad)
+		case "InvoiceRefunded":
+			err = specrt.Deliver(ctx, e, s.InvoiceRefunded, s.Bad)
+		case "InvoiceIssued":
+			err = specrt.Deliver(ctx, e, s.InvoiceIssued, s.Bad)
+		case "InvoicePaid":
+			err = specrt.Deliver(ctx, e, s.InvoicePaid, s.Bad)
 		}
 		if err != nil {
 			return err

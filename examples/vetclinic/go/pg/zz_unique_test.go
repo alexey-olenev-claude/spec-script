@@ -47,6 +47,42 @@ func TestUnique_Owner_phone(t *testing.T) {
 	}
 }
 
+func TestUnique_Invoice_number(t *testing.T) {
+	url := os.Getenv("SPEC_PG_URL")
+	if url == "" {
+		t.Skip("нет SPEC_PG_URL")
+	}
+	f := ForTest(t, url)
+	ctx := context.Background()
+	errs := make(chan error, 2)
+	for _, id := range []string{"00000000-0000-7000-8000-000000000901", "00000000-0000-7000-8000-000000000902"} {
+		go func() {
+			x := domain.SampleInvoice(domain.InvoiceStatusIssued) // одно значение number у обоих
+			x.ID = id
+			errs <- f.Do(ctx, func(st domain.Store) error {
+				if _, err := st.(*txStore).tx.Exec(ctx, "SET LOCAL session_replication_role = replica"); err != nil {
+					return err
+				}
+				return st.Invoices().Create(ctx, x)
+			})
+		}()
+	}
+	ok, taken := 0, 0
+	for range 2 {
+		switch err := <-errs; {
+		case err == nil:
+			ok++
+		case errors.Is(err, domain.ErrInvoiceNumberTaken):
+			taken++
+		default:
+			t.Fatal(err)
+		}
+	}
+	if ok != 1 || taken != 1 {
+		t.Fatalf("успешно %d, InvoiceNumberTaken %d — ожидалось 1 и 1", ok, taken)
+	}
+}
+
 func TestUnique_Appointment_number(t *testing.T) {
 	url := os.Getenv("SPEC_PG_URL")
 	if url == "" {

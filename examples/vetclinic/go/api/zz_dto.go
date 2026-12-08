@@ -7,6 +7,20 @@ import (
 	"specdev/vetclinic/domain"
 )
 
+type PaymentView struct {
+	Method string `json:"method"`
+	Amount int64  `json:"amount"`
+	PaidAt string `json:"paidAt"`
+}
+
+func paymentView(x domain.Payment) PaymentView {
+	return PaymentView{
+		Method: string(x.Method),
+		Amount: x.Amount,
+		PaidAt: x.PaidAt,
+	}
+}
+
 type PrescriptionView struct {
 	Drug   string `json:"drug"`
 	Dosage string `json:"dosage"`
@@ -19,6 +33,27 @@ func prescriptionView(x domain.Prescription) PrescriptionView {
 		Dosage: x.Dosage,
 		Days:   x.Days,
 	}
+}
+
+type RevenueRowView struct {
+	Month     string `json:"month"`
+	Invoices  int64  `json:"invoices"`
+	Billed    int64  `json:"billed"`
+	Collected int64  `json:"collected"`
+}
+
+func revenueRowView(x domain.RevenueRow) RevenueRowView {
+	return RevenueRowView{
+		Month:     x.Month,
+		Invoices:  x.Invoices,
+		Billed:    x.Billed,
+		Collected: x.Collected,
+	}
+}
+
+// RevenueRowList — ответ представления: проекции по порядку.
+type RevenueRowList struct {
+	Items []RevenueRowView `json:"items"`
 }
 
 // View — представление значения домена в API (агрегат — с вычисляемыми полями). Для тестов.
@@ -36,6 +71,8 @@ func View(x any) any {
 		return staffView(v)
 	case *domain.Owner:
 		return ownerView(v)
+	case *domain.Invoice:
+		return invoiceView(v)
 	case *domain.Visit:
 		return visitView(v)
 	case *domain.Vaccination:
@@ -48,10 +85,16 @@ func View(x any) any {
 		return clinicView(v)
 	case *domain.DictSpecies:
 		return dictSpeciesView(v)
+	case domain.InvoiceLine:
+		return invoiceLineView(v)
+	case domain.Payment:
+		return paymentView(v)
 	case domain.Prescription:
 		return prescriptionView(v)
 	case domain.AppointmentSlot:
 		return appointmentSlotView(v)
+	case domain.RevenueRow:
+		return revenueRowView(v)
 	}
 	return x
 }

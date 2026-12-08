@@ -115,6 +115,37 @@ func (s *Base) Notify(ctx context.Context, st Store, events []specrt.Event) erro
 			if err := st.Notifications().Withdraw(ctx, []string{"vacc:" + ev.VaccinationID}); err != nil {
 				return err
 			}
+		case InvoiceCancelled:
+			_ = ev
+			// снять: 'inv:' + event.invoiceId
+			if err := st.Notifications().Withdraw(ctx, []string{"inv:" + ev.InvoiceID}); err != nil {
+				return err
+			}
+		case InvoiceRefunded:
+			_ = ev
+			// кому: event.ownerId; текст: 'Оплата по счёту ' + event.number + ' возвращена'
+			if err := st.Notifications().Add(ctx, specrt.Notes("InvoiceRefunded", []string{ev.OwnerID}, "Оплата по счёту "+ev.Number+" возвращена", "", "")); err != nil {
+				return err
+			}
+		case InvoiceIssued:
+			_ = ev
+			pet, err := st.Pets().Peek(ctx, ev.PetID)
+			if errors.Is(err, specrt.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			// кому: event.ownerId; текст: 'Выставлен счёт ' + event.number + ' за приём питомца ' + pet.name
+			if err := st.Notifications().Add(ctx, specrt.Notes("InvoiceIssued", []string{ev.OwnerID}, "Выставлен счёт "+ev.Number+" за приём питомца "+pet.Name, "/invoices/"+ev.InvoiceID, "inv:"+ev.InvoiceID)); err != nil {
+				return err
+			}
+		case InvoicePaid:
+			_ = ev
+			// снять: 'inv:' + event.invoiceId
+			if err := st.Notifications().Withdraw(ctx, []string{"inv:" + ev.InvoiceID}); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

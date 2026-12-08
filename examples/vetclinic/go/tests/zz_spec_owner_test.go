@@ -13,6 +13,7 @@ import (
 func TestScenario_owner_register(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
 	h.ensure("Diagnosis", "code-1")
@@ -38,6 +39,7 @@ func TestScenario_owner_register(t *testing.T) {
 func TestScenario_owner_register_no_email(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
 	h.ensure("Diagnosis", "code-1")
@@ -58,6 +60,7 @@ func TestScenario_owner_register_no_email(t *testing.T) {
 func TestScenario_owner_register_phone_taken(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	owner := domain.SampleOwner(domain.OwnerStatusActive)
 	h.patch(owner, `{"phone":"+79160000001"}`)
 	h.st.PutOwner(owner)
@@ -81,6 +84,7 @@ func TestScenario_owner_register_phone_taken(t *testing.T) {
 func TestScenario_owner_register_email(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	h.ensure("Breed", "code-1")
 	h.ensure("PriceItem", "code-1")
 	h.ensure("Diagnosis", "code-1")
@@ -101,6 +105,7 @@ func TestScenario_owner_register_email(t *testing.T) {
 func TestScenario_owner_contacts_self(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	owner := domain.SampleOwner(domain.OwnerStatusActive)
 	h.patch(owner, `{"id":"1"}`)
 	h.st.PutOwner(owner)
@@ -131,6 +136,7 @@ func TestScenario_owner_contacts_self(t *testing.T) {
 func TestScenario_owner_contacts_other(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	owner := domain.SampleOwner(domain.OwnerStatusActive)
 	h.patch(owner, `{"id":"1"}`)
 	h.st.PutOwner(owner)
@@ -158,6 +164,7 @@ func TestScenario_owner_contacts_other(t *testing.T) {
 func TestScenario_owner_block(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	owner := domain.SampleOwner(domain.OwnerStatusActive)
 	h.st.PutOwner(owner)
 	h.ensure("Breed", "code-1")
@@ -185,6 +192,7 @@ func TestScenario_owner_block(t *testing.T) {
 func TestScenario_owner_block_twice(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	owner := domain.SampleOwner(domain.OwnerStatusBlocked)
 	h.st.PutOwner(owner)
 	h.ensure("Breed", "code-1")
@@ -209,6 +217,7 @@ func TestScenario_owner_block_twice(t *testing.T) {
 func TestScenario_owner_unblock(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	owner := domain.SampleOwner(domain.OwnerStatusBlocked)
 	h.st.PutOwner(owner)
 	h.ensure("Breed", "code-1")
@@ -235,6 +244,7 @@ func TestScenario_owner_unblock(t *testing.T) {
 func TestScenario_owner_unblock_active(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	owner := domain.SampleOwner(domain.OwnerStatusActive)
 	h.st.PutOwner(owner)
 	h.ensure("Breed", "code-1")
@@ -258,6 +268,7 @@ func TestScenario_owner_unblock_active(t *testing.T) {
 func TestScenario_owner_by_phone(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	owner := domain.SampleOwner(domain.OwnerStatusActive)
 	h.patch(owner, `{"id":"1","phone":"+79160000001"}`)
 	h.st.PutOwner(owner)
@@ -278,6 +289,7 @@ func TestScenario_owner_by_phone(t *testing.T) {
 func TestScenario_pet_add(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	owner := domain.SampleOwner(domain.OwnerStatusActive)
 	h.patch(owner, `{"id":"1"}`)
 	h.st.PutOwner(owner)
@@ -315,6 +327,7 @@ func TestScenario_pet_add(t *testing.T) {
 func TestScenario_pet_add_breed_species(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	owner := domain.SampleOwner(domain.OwnerStatusActive)
 	h.patch(owner, `{"id":"1"}`)
 	h.st.PutOwner(owner)
@@ -343,6 +356,7 @@ func TestScenario_pet_add_breed_species(t *testing.T) {
 func TestScenario_pet_add_blocked(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	owner := domain.SampleOwner(domain.OwnerStatusBlocked)
 	h.patch(owner, `{"id":"1"}`)
 	h.st.PutOwner(owner)
@@ -368,6 +382,7 @@ func TestScenario_pet_add_blocked(t *testing.T) {
 func TestScenario_pet_add_other(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	owner := domain.SampleOwner(domain.OwnerStatusActive)
 	h.patch(owner, `{"id":"1"}`)
 	h.st.PutOwner(owner)
@@ -395,6 +410,7 @@ func TestScenario_pet_add_other(t *testing.T) {
 func TestScenario_pet_update(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	pet := domain.SamplePet(domain.PetStatusAlive)
 	h.patch(pet, `{"id":"1","ownerId":"1"}`)
 	h.st.PutPet(pet)
@@ -425,6 +441,7 @@ func TestScenario_pet_update(t *testing.T) {
 func TestScenario_pet_update_other(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	pet := domain.SamplePet(domain.PetStatusAlive)
 	h.patch(pet, `{"id":"1","ownerId":"1"}`)
 	h.st.PutPet(pet)
@@ -452,6 +469,7 @@ func TestScenario_pet_update_other(t *testing.T) {
 func TestScenario_pet_chip(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	pet := domain.SamplePet(domain.PetStatusAlive)
 	h.st.PutPet(pet)
 	h.ensure("Breed", "code-1")
@@ -481,6 +499,7 @@ func TestScenario_pet_chip(t *testing.T) {
 func TestScenario_pet_chip_taken(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	pet := domain.SamplePet(domain.PetStatusAlive)
 	h.patch(pet, `{"id":"1"}`)
 	h.st.PutPet(pet)
@@ -509,6 +528,7 @@ func TestScenario_pet_chip_taken(t *testing.T) {
 func TestScenario_pet_chip_invalid(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	pet := domain.SamplePet(domain.PetStatusAlive)
 	h.st.PutPet(pet)
 	h.ensure("Breed", "code-1")
@@ -533,6 +553,7 @@ func TestScenario_pet_chip_invalid(t *testing.T) {
 func TestScenario_pet_allergy(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	pet := domain.SamplePet(domain.PetStatusAlive)
 	h.patch(pet, `{"allergies":["пенициллин"]}`)
 	h.st.PutPet(pet)
@@ -561,6 +582,7 @@ func TestScenario_pet_allergy(t *testing.T) {
 func TestScenario_pet_allergy_known(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	pet := domain.SamplePet(domain.PetStatusAlive)
 	h.patch(pet, `{"allergies":["курица"]}`)
 	h.st.PutPet(pet)
@@ -586,6 +608,7 @@ func TestScenario_pet_allergy_known(t *testing.T) {
 func TestScenario_pet_allergy_remove(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	pet := domain.SamplePet(domain.PetStatusAlive)
 	h.patch(pet, `{"allergies":["пенициллин","курица"]}`)
 	h.st.PutPet(pet)
@@ -614,6 +637,7 @@ func TestScenario_pet_allergy_remove(t *testing.T) {
 func TestScenario_pet_allergy_remove_unknown(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	pet := domain.SamplePet(domain.PetStatusAlive)
 	h.patch(pet, `{"allergies":[]}`)
 	h.st.PutPet(pet)
@@ -639,6 +663,7 @@ func TestScenario_pet_allergy_remove_unknown(t *testing.T) {
 func TestScenario_pet_extra(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	pet := domain.SamplePet(domain.PetStatusAlive)
 	h.patch(pet, `{"extra":{"passport":"RU-123","showName":"Рекс Великолепный"}}`)
 	h.st.PutPet(pet)
@@ -667,6 +692,7 @@ func TestScenario_pet_extra(t *testing.T) {
 func TestScenario_pet_died(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-11-05T07:00:00Z"))
+	h.svc.SetRules(testRules{})
 	pet := domain.SamplePet(domain.PetStatusAlive)
 	h.patch(pet, `{"id":"1","ownerId":"1"}`)
 	h.st.PutPet(pet)
@@ -695,6 +721,7 @@ func TestScenario_pet_died(t *testing.T) {
 func TestScenario_pet_deceased_update(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	pet := domain.SamplePet(domain.PetStatusDeceased)
 	h.st.PutPet(pet)
 	h.ensure("Breed", "code-1")
@@ -719,6 +746,7 @@ func TestScenario_pet_deceased_update(t *testing.T) {
 func TestScenario_pet_of_owner(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	pet := domain.SamplePet(domain.PetStatusAlive)
 	h.patch(pet, `{"id":"1","ownerId":"1","name":"Рекс"}`)
 	h.st.PutPet(pet)
@@ -742,6 +770,7 @@ func TestScenario_pet_of_owner(t *testing.T) {
 func TestScenario_pet_of_other_owner(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	pet := domain.SamplePet(domain.PetStatusAlive)
 	h.patch(pet, `{"id":"1","ownerId":"1"}`)
 	h.st.PutPet(pet)
@@ -758,6 +787,7 @@ func TestScenario_pet_of_other_owner(t *testing.T) {
 func TestScenario_pet_by_chip(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	pet := domain.SamplePet(domain.PetStatusAlive)
 	h.patch(pet, `{"id":"1","chipNumber":"643094100123456"}`)
 	h.st.PutPet(pet)
@@ -778,6 +808,7 @@ func TestScenario_pet_by_chip(t *testing.T) {
 func TestScenario_owner_read_self(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	owner := domain.SampleOwner(domain.OwnerStatusActive)
 	h.patch(owner, `{"id":"1"}`)
 	h.st.PutOwner(owner)
@@ -792,6 +823,7 @@ func TestScenario_owner_read_self(t *testing.T) {
 func TestScenario_owner_read_other(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	owner := domain.SampleOwner(domain.OwnerStatusActive)
 	h.patch(owner, `{"id":"1"}`)
 	h.st.PutOwner(owner)
@@ -805,6 +837,7 @@ func TestScenario_owner_read_other(t *testing.T) {
 func TestScenario_pet_read_own(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	pet := domain.SamplePet(domain.PetStatusAlive)
 	h.patch(pet, `{"id":"1","ownerId":"1"}`)
 	h.st.PutPet(pet)
@@ -819,6 +852,7 @@ func TestScenario_pet_read_own(t *testing.T) {
 func TestScenario_pet_read_other(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
 	pet := domain.SamplePet(domain.PetStatusAlive)
 	h.patch(pet, `{"id":"1","ownerId":"1"}`)
 	h.st.PutPet(pet)

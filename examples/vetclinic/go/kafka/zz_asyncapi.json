@@ -28,6 +28,30 @@
         }
       }
     },
+    "invoice": {
+      "address": "vetclinic.invoice",
+      "description": "события Invoice; ключ — ID агрегата",
+      "messages": {
+        "PaymentReceived": {
+          "$ref": "#/components/messages/PaymentReceived"
+        },
+        "InvoicePaid": {
+          "$ref": "#/components/messages/InvoicePaid"
+        },
+        "InsurancePaymentReceived": {
+          "$ref": "#/components/messages/InsurancePaymentReceived"
+        },
+        "InvoiceCancelled": {
+          "$ref": "#/components/messages/InvoiceCancelled"
+        },
+        "InvoiceRefunded": {
+          "$ref": "#/components/messages/InvoiceRefunded"
+        },
+        "InvoiceIssued": {
+          "$ref": "#/components/messages/InvoiceIssued"
+        }
+      }
+    },
     "visit": {
       "address": "vetclinic.visit",
       "description": "события Visit; ключ — ID агрегата",
@@ -121,6 +145,32 @@
       "messages": [
         {
           "$ref": "#/channels/owner/messages/OwnerRegistered"
+        }
+      ]
+    },
+    "sendInvoiceEvents": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/invoice"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/invoice/messages/PaymentReceived"
+        },
+        {
+          "$ref": "#/channels/invoice/messages/InvoicePaid"
+        },
+        {
+          "$ref": "#/channels/invoice/messages/InsurancePaymentReceived"
+        },
+        {
+          "$ref": "#/channels/invoice/messages/InvoiceCancelled"
+        },
+        {
+          "$ref": "#/channels/invoice/messages/InvoiceRefunded"
+        },
+        {
+          "$ref": "#/channels/invoice/messages/InvoiceIssued"
         }
       ]
     },
@@ -743,6 +793,186 @@
             }
           ]
         }
+      },
+      "PaymentReceived": {
+        "name": "PaymentReceived",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "PaymentReceived"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "PaymentReceived"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/PaymentReceived"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "InsurancePaymentReceived": {
+        "name": "InsurancePaymentReceived",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "InsurancePaymentReceived"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "InsurancePaymentReceived"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/InsurancePaymentReceived"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "InvoiceCancelled": {
+        "name": "InvoiceCancelled",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "InvoiceCancelled"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "InvoiceCancelled"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/InvoiceCancelled"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "InvoiceRefunded": {
+        "name": "InvoiceRefunded",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "InvoiceRefunded"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "InvoiceRefunded"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/InvoiceRefunded"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "InvoiceIssued": {
+        "name": "InvoiceIssued",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "InvoiceIssued"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "InvoiceIssued"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/InvoiceIssued"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "InvoicePaid": {
+        "name": "InvoicePaid",
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "InvoicePaid"
+            }
+          }
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "InvoicePaid"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/InvoicePaid"
+                }
+              }
+            }
+          ]
+        }
       }
     },
     "schemas": {
@@ -1241,6 +1471,184 @@
           "dueOn": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "PaymentReceived": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "invoiceId",
+          "number",
+          "clinicId",
+          "method",
+          "amount"
+        ],
+        "properties": {
+          "invoiceId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "clinicId": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "Cash",
+              "Card",
+              "Insurance"
+            ]
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "InsurancePaymentReceived": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "invoiceId",
+          "number",
+          "clinicId",
+          "policyNumber",
+          "amount"
+        ],
+        "properties": {
+          "invoiceId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "clinicId": {
+            "type": "string"
+          },
+          "policyNumber": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "InvoiceCancelled": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "invoiceId",
+          "number",
+          "clinicId",
+          "cancelReason"
+        ],
+        "properties": {
+          "invoiceId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "clinicId": {
+            "type": "string"
+          },
+          "cancelReason": {
+            "type": "string"
+          }
+        }
+      },
+      "InvoiceRefunded": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "invoiceId",
+          "number",
+          "clinicId",
+          "ownerId",
+          "paid",
+          "refundReason"
+        ],
+        "properties": {
+          "invoiceId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "clinicId": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "paid": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "refundReason": {
+            "type": "string"
+          }
+        }
+      },
+      "InvoiceIssued": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "invoiceId",
+          "number",
+          "clinicId",
+          "petId",
+          "ownerId",
+          "total"
+        ],
+        "properties": {
+          "invoiceId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "clinicId": {
+            "type": "string"
+          },
+          "petId": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "InvoicePaid": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "invoiceId",
+          "number",
+          "clinicId",
+          "total"
+        ],
+        "properties": {
+          "invoiceId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "clinicId": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       }

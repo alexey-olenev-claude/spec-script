@@ -26,14 +26,15 @@
 - [4. Вакцина](#api-vaccine) — [GET /vaccines/{id}](#op-getvaccine) · [GET /vaccines/views/vaccine-list](#op-vaccinelist) · [POST /vaccines](#op-createvaccine) · [POST /vaccines/{id}/update](#op-updatevaccine) · [POST /vaccines/{id}/set-vaccine-active](#op-setvaccineactive)
 - [5. Сотрудник](#api-staff) — [GET /staffs/{id}](#op-getstaff) · [GET /staffs/views/staff-by-position](#op-staffbyposition) · [POST /staffs](#op-hire) · [POST /staffs/{id}/change-position](#op-changeposition) · [POST /staffs/{id}/dismiss](#op-dismiss)
 - [6. Владелец](#api-owner) — [GET /owners/{id}](#op-getowner) · [GET /owners/views/owner-by-phone](#op-ownerbyphone) · [POST /owners](#op-register) · [POST /owners/{id}/update-contacts](#op-updatecontacts) · [POST /owners/{id}/add-pet](#op-addpet) · [POST /owners/{id}/block](#op-block) · [POST /owners/{id}/unblock](#op-unblock)
-- [7. Приём](#api-visit) — [GET /visits/{id}](#op-getvisit) · [GET /visits/views/visits-of-pet](#op-visitsofpet) · [POST /visits/{id}/record-exam](#op-recordexam) · [POST /visits/{id}/prescribe](#op-prescribe) · [POST /visits/{id}/add-service](#op-addservice) · [POST /visits/{id}/remove-service](#op-removeservice) · [POST /visits/{id}/vaccinate](#op-vaccinate) · [POST /visits/{id}/complete](#op-complete)
-- [8. Прививка](#api-vaccination) — [GET /vaccinations/{id}](#op-getvaccination) · [GET /vaccinations/views/vaccinations-of-pet](#op-vaccinationsofpet)
-- [9. Питомец](#api-pet) — [GET /pets/{id}](#op-getpet) · [GET /pets/views/pets-of-owner](#op-petsofowner) · [GET /pets/views/pet-by-chip](#op-petbychip) · [POST /pets/{id}/update](#op-updatepet) · [POST /pets/{id}/set-chip](#op-setchip) · [POST /pets/{id}/add-allergy](#op-addallergy) · [POST /pets/{id}/remove-allergy](#op-removeallergy) · [POST /pets/{id}/update-extra](#op-updateextra) · [POST /pets/{id}/mark-deceased](#op-markdeceased)
-- [10. Запись на приём](#api-appointment) — [GET /appointments/{id}](#op-getappointment) · [GET /appointments/views/appointments-of-owner](#op-appointmentsofowner) · [GET /appointments/views/clinic-day](#op-clinicday) · [POST /appointments/request](#op-request) · [POST /appointments/book](#op-book) · [POST /appointments/walk-in](#op-walkin) · [POST /appointments/{id}/confirm](#op-confirm) · [POST /appointments/{id}/cancel](#op-cancel) · [POST /appointments/{id}/check-in](#op-checkin) · [POST /appointments/{id}/reschedule](#op-reschedule) · [POST /appointments/{id}/start-visit](#op-startvisit)
-- [11. Филиал](#api-clinic) — [GET /clinics/{id}](#op-getclinic) · [GET /clinics/views/open-clinics](#op-openclinics) · [GET /clinics/views/clinics-of-staff](#op-clinicsofstaff) · [POST /clinics](#op-openclinic) · [POST /clinics/{id}/update-info](#op-updateinfo) · [POST /clinics/{id}/assign-staff](#op-assignstaff) · [POST /clinics/{id}/unassign-staff](#op-unassignstaff) · [POST /clinics/{id}/suspend](#op-suspend) · [POST /clinics/{id}/resume](#op-resume)
-- [12. Вид животного](#api-dictspecies) — [GET /dict-specieses/{id}](#op-getdictspecies) · [GET /dict-specieses/views/dict-species-list](#op-dictspecieslist) · [POST /dict-specieses/{id}/update](#op-updatedictspecies) · [POST /dict-specieses/{id}/set-dict-species-active](#op-setdictspeciesactive)
-- [13. Прочее](#api-other) — [GET /notifications](#op-listnotifications)
-- [14. Схемы](#api-schemas) — [PrescriptionView](#s-prescriptionview) · [AppointmentSlotView](#s-appointmentslotview) · [BreedView](#s-breedview) · [PriceItemView](#s-priceitemview) · [DiagnosisView](#s-diagnosisview) · [VaccineView](#s-vaccineview) · [StaffView](#s-staffview) · [OwnerView](#s-ownerview) · [VisitView](#s-visitview) · [VaccinationView](#s-vaccinationview) · [PetView](#s-petview) · [AppointmentView](#s-appointmentview) · [ClinicView](#s-clinicview) · [DictSpeciesView](#s-dictspeciesview) · [CreateBreedRequest](#s-createbreedrequest) · [UpdateBreedRequest](#s-updatebreedrequest) · [SetBreedActiveRequest](#s-setbreedactiverequest) · [CreatePriceItemRequest](#s-createpriceitemrequest) · [UpdatePriceItemRequest](#s-updatepriceitemrequest) · [SetPriceItemActiveRequest](#s-setpriceitemactiverequest) · [CreateDiagnosisRequest](#s-creatediagnosisrequest) · [UpdateDiagnosisRequest](#s-updatediagnosisrequest) · [SetDiagnosisActiveRequest](#s-setdiagnosisactiverequest) · [CreateVaccineRequest](#s-createvaccinerequest) · [UpdateVaccineRequest](#s-updatevaccinerequest) · [SetVaccineActiveRequest](#s-setvaccineactiverequest) · [HireRequest](#s-hirerequest) · [ChangePositionRequest](#s-changepositionrequest) · [DismissRequest](#s-dismissrequest) · [RegisterRequest](#s-registerrequest) · [UpdateContactsRequest](#s-updatecontactsrequest) · [AddPetRequest](#s-addpetrequest) · [BlockRequest](#s-blockrequest) · [UnblockRequest](#s-unblockrequest) · [RecordExamRequest](#s-recordexamrequest) · [PrescribeRequest](#s-prescriberequest) · [AddServiceRequest](#s-addservicerequest) · [RemoveServiceRequest](#s-removeservicerequest) · [VaccinateRequest](#s-vaccinaterequest) · [CompleteRequest](#s-completerequest) · [UpdatePetRequest](#s-updatepetrequest) · [SetChipRequest](#s-setchiprequest) · [AddAllergyRequest](#s-addallergyrequest) · [RemoveAllergyRequest](#s-removeallergyrequest) · [UpdateExtraRequest](#s-updateextrarequest) · [MarkDeceasedRequest](#s-markdeceasedrequest) · [RequestRequest](#s-requestrequest) · [BookRequest](#s-bookrequest) · [WalkInRequest](#s-walkinrequest) · [ConfirmRequest](#s-confirmrequest) · [CancelRequest](#s-cancelrequest) · [CheckInRequest](#s-checkinrequest) · [RescheduleRequest](#s-reschedulerequest) · [StartVisitRequest](#s-startvisitrequest) · [OpenClinicRequest](#s-openclinicrequest) · [UpdateInfoRequest](#s-updateinforequest) · [AssignStaffRequest](#s-assignstaffrequest) · [UnassignStaffRequest](#s-unassignstaffrequest) · [SuspendRequest](#s-suspendrequest) · [ResumeRequest](#s-resumerequest) · [UpdateDictSpeciesRequest](#s-updatedictspeciesrequest) · [SetDictSpeciesActiveRequest](#s-setdictspeciesactiverequest) · [Error](#s-error) · [BreedList](#s-breedlist) · [PriceItemList](#s-priceitemlist) · [DiagnosisList](#s-diagnosislist) · [VaccineList](#s-vaccinelist) · [StaffList](#s-stafflist) · [OwnerList](#s-ownerlist) · [VisitList](#s-visitlist) · [VaccinationList](#s-vaccinationlist) · [PetList](#s-petlist) · [AppointmentList](#s-appointmentlist) · [AppointmentSlotList](#s-appointmentslotlist) · [ClinicList](#s-cliniclist) · [DictSpeciesList](#s-dictspecieslist) · [NotificationView](#s-notificationview) · [NotificationList](#s-notificationlist)
+- [7. Счёт](#api-invoice) — [GET /invoices/{id}](#op-getinvoice) · [GET /invoices/views/invoices-of-owner](#op-invoicesofowner) · [GET /invoices/views/unpaid-invoices](#op-unpaidinvoices) · [GET /invoices/views/clinic-revenue](#op-clinicrevenue) · [POST /invoices/{id}/pay](#op-pay) · [POST /invoices/{id}/pay-by-insurance](#op-paybyinsurance) · [POST /invoices/{id}/cancel](#op-cancelinvoice) · [POST /invoices/{id}/refund](#op-refund)
+- [8. Приём](#api-visit) — [GET /visits/{id}](#op-getvisit) · [GET /visits/views/visits-of-pet](#op-visitsofpet) · [POST /visits/{id}/record-exam](#op-recordexam) · [POST /visits/{id}/prescribe](#op-prescribe) · [POST /visits/{id}/add-service](#op-addservice) · [POST /visits/{id}/remove-service](#op-removeservice) · [POST /visits/{id}/vaccinate](#op-vaccinate) · [POST /visits/{id}/complete](#op-complete)
+- [9. Прививка](#api-vaccination) — [GET /vaccinations/{id}](#op-getvaccination) · [GET /vaccinations/views/vaccinations-of-pet](#op-vaccinationsofpet)
+- [10. Питомец](#api-pet) — [GET /pets/{id}](#op-getpet) · [GET /pets/views/pets-of-owner](#op-petsofowner) · [GET /pets/views/pet-by-chip](#op-petbychip) · [POST /pets/{id}/update](#op-updatepet) · [POST /pets/{id}/set-chip](#op-setchip) · [POST /pets/{id}/add-allergy](#op-addallergy) · [POST /pets/{id}/remove-allergy](#op-removeallergy) · [POST /pets/{id}/update-extra](#op-updateextra) · [POST /pets/{id}/mark-deceased](#op-markdeceased)
+- [11. Запись на приём](#api-appointment) — [GET /appointments/{id}](#op-getappointment) · [GET /appointments/views/appointments-of-owner](#op-appointmentsofowner) · [GET /appointments/views/clinic-day](#op-clinicday) · [POST /appointments/request](#op-request) · [POST /appointments/book](#op-book) · [POST /appointments/walk-in](#op-walkin) · [POST /appointments/{id}/confirm](#op-confirm) · [POST /appointments/{id}/cancel](#op-cancel) · [POST /appointments/{id}/check-in](#op-checkin) · [POST /appointments/{id}/reschedule](#op-reschedule) · [POST /appointments/{id}/start-visit](#op-startvisit)
+- [12. Филиал](#api-clinic) — [GET /clinics/{id}](#op-getclinic) · [GET /clinics/views/open-clinics](#op-openclinics) · [GET /clinics/views/clinics-of-staff](#op-clinicsofstaff) · [POST /clinics](#op-openclinic) · [POST /clinics/{id}/update-info](#op-updateinfo) · [POST /clinics/{id}/assign-staff](#op-assignstaff) · [POST /clinics/{id}/unassign-staff](#op-unassignstaff) · [POST /clinics/{id}/suspend](#op-suspend) · [POST /clinics/{id}/resume](#op-resume)
+- [13. Вид животного](#api-dictspecies) — [GET /dict-specieses/{id}](#op-getdictspecies) · [GET /dict-specieses/views/dict-species-list](#op-dictspecieslist) · [POST /dict-specieses/{id}/update](#op-updatedictspecies) · [POST /dict-specieses/{id}/set-dict-species-active](#op-setdictspeciesactive)
+- [14. Прочее](#api-other) — [GET /notifications](#op-listnotifications)
+- [15. Схемы](#api-schemas) — [InvoiceLineView](#s-invoicelineview) · [PaymentView](#s-paymentview) · [PrescriptionView](#s-prescriptionview) · [AppointmentSlotView](#s-appointmentslotview) · [RevenueRowView](#s-revenuerowview) · [BreedView](#s-breedview) · [PriceItemView](#s-priceitemview) · [DiagnosisView](#s-diagnosisview) · [VaccineView](#s-vaccineview) · [StaffView](#s-staffview) · [OwnerView](#s-ownerview) · [InvoiceView](#s-invoiceview) · [VisitView](#s-visitview) · [VaccinationView](#s-vaccinationview) · [PetView](#s-petview) · [AppointmentView](#s-appointmentview) · [ClinicView](#s-clinicview) · [DictSpeciesView](#s-dictspeciesview) · [CreateBreedRequest](#s-createbreedrequest) · [UpdateBreedRequest](#s-updatebreedrequest) · [SetBreedActiveRequest](#s-setbreedactiverequest) · [CreatePriceItemRequest](#s-createpriceitemrequest) · [UpdatePriceItemRequest](#s-updatepriceitemrequest) · [SetPriceItemActiveRequest](#s-setpriceitemactiverequest) · [CreateDiagnosisRequest](#s-creatediagnosisrequest) · [UpdateDiagnosisRequest](#s-updatediagnosisrequest) · [SetDiagnosisActiveRequest](#s-setdiagnosisactiverequest) · [CreateVaccineRequest](#s-createvaccinerequest) · [UpdateVaccineRequest](#s-updatevaccinerequest) · [SetVaccineActiveRequest](#s-setvaccineactiverequest) · [HireRequest](#s-hirerequest) · [ChangePositionRequest](#s-changepositionrequest) · [DismissRequest](#s-dismissrequest) · [RegisterRequest](#s-registerrequest) · [UpdateContactsRequest](#s-updatecontactsrequest) · [AddPetRequest](#s-addpetrequest) · [BlockRequest](#s-blockrequest) · [UnblockRequest](#s-unblockrequest) · [PayRequest](#s-payrequest) · [PayByInsuranceRequest](#s-paybyinsurancerequest) · [CancelInvoiceRequest](#s-cancelinvoicerequest) · [RefundRequest](#s-refundrequest) · [RecordExamRequest](#s-recordexamrequest) · [PrescribeRequest](#s-prescriberequest) · [AddServiceRequest](#s-addservicerequest) · [RemoveServiceRequest](#s-removeservicerequest) · [VaccinateRequest](#s-vaccinaterequest) · [CompleteRequest](#s-completerequest) · [UpdatePetRequest](#s-updatepetrequest) · [SetChipRequest](#s-setchiprequest) · [AddAllergyRequest](#s-addallergyrequest) · [RemoveAllergyRequest](#s-removeallergyrequest) · [UpdateExtraRequest](#s-updateextrarequest) · [MarkDeceasedRequest](#s-markdeceasedrequest) · [RequestRequest](#s-requestrequest) · [BookRequest](#s-bookrequest) · [WalkInRequest](#s-walkinrequest) · [ConfirmRequest](#s-confirmrequest) · [CancelRequest](#s-cancelrequest) · [CheckInRequest](#s-checkinrequest) · [RescheduleRequest](#s-reschedulerequest) · [StartVisitRequest](#s-startvisitrequest) · [OpenClinicRequest](#s-openclinicrequest) · [UpdateInfoRequest](#s-updateinforequest) · [AssignStaffRequest](#s-assignstaffrequest) · [UnassignStaffRequest](#s-unassignstaffrequest) · [SuspendRequest](#s-suspendrequest) · [ResumeRequest](#s-resumerequest) · [UpdateDictSpeciesRequest](#s-updatedictspeciesrequest) · [SetDictSpeciesActiveRequest](#s-setdictspeciesactiverequest) · [Error](#s-error) · [BreedList](#s-breedlist) · [PriceItemList](#s-priceitemlist) · [DiagnosisList](#s-diagnosislist) · [VaccineList](#s-vaccinelist) · [StaffList](#s-stafflist) · [OwnerList](#s-ownerlist) · [InvoiceList](#s-invoicelist) · [RevenueRowList](#s-revenuerowlist) · [VisitList](#s-visitlist) · [VaccinationList](#s-vaccinationlist) · [PetList](#s-petlist) · [AppointmentList](#s-appointmentlist) · [AppointmentSlotList](#s-appointmentslotlist) · [ClinicList](#s-cliniclist) · [DictSpeciesList](#s-dictspecieslist) · [NotificationView](#s-notificationview) · [NotificationList](#s-notificationlist)
 
 <a id="api-breed"></a>
 
@@ -500,9 +501,123 @@
 
 [↑ к содержанию](#содержание)
 
+<a id="api-invoice"></a>
+
+## 7. Счёт · `Invoice`
+
+| Метод | Путь | Что | Кто |
+| --- | --- | --- | --- |
+| GET | [`/invoices/{id}`](#op-getinvoice) | Счёт по id | владелец питомца, администратор регистратуры, управляющий филиалом, администратор сети |
+| GET | [`/invoices/views/invoices-of-owner`](#op-invoicesofowner) | Мои счета | владелец питомца, администратор регистратуры, управляющий филиалом |
+| GET | [`/invoices/views/unpaid-invoices`](#op-unpaidinvoices) | К оплате | администратор регистратуры, управляющий филиалом |
+| GET | [`/invoices/views/clinic-revenue`](#op-clinicrevenue) | Выручка филиала по месяцам | управляющий филиалом, администратор сети |
+| POST | [`/invoices/{id}/pay`](#op-pay) | Принять оплату | администратор регистратуры, управляющий филиалом |
+| POST | [`/invoices/{id}/pay-by-insurance`](#op-paybyinsurance) | Оплатить страховкой | администратор регистратуры, управляющий филиалом |
+| POST | [`/invoices/{id}/cancel`](#op-cancelinvoice) | Отменить счёт | управляющий филиалом |
+| POST | [`/invoices/{id}/refund`](#op-refund) | Вернуть оплату | управляющий филиалом |
+
+<a id="op-getinvoice"></a>
+
+### 7.1. GET `/invoices/{id}` — Счёт по id
+
+- **В модели:** [Счёт по id](model.md#invoice).
+- **Кто:** владелец питомца, администратор регистратуры, управляющий филиалом, администратор сети.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Invoice — [InvoiceView](#s-invoiceview); заголовки `ETag`.
+- **Ошибки:** [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-invoicesofowner"></a>
+
+### 7.2. GET `/invoices/views/invoices-of-owner` — Мои счета
+
+- **В модели:** [Мои счета](model.md#invoicesofowner) — `InvoicesOfOwner: self.ownerId == input.ownerId`.
+- **Кто:** владелец питомца, администратор регистратуры, управляющий филиалом.
+- **Параметры:** `ownerId` (в запросе, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Invoice по порядку — [InvoiceList](#s-invoicelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [NotYourRecord](model.md#notyourrecord) `NotYourRecord`.
+
+<a id="op-unpaidinvoices"></a>
+
+### 7.3. GET `/invoices/views/unpaid-invoices` — К оплате
+
+- **В модели:** [К оплате](model.md#unpaidinvoices) — `UnpaidInvoices: self.clinicId == input.clinicId && self.status in ['Issued', 'PartiallyPaid']`.
+- **Кто:** администратор регистратуры, управляющий филиалом.
+- **Параметры:** `clinicId` (в запросе, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Invoice по порядку — [InvoiceList](#s-invoicelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-clinicrevenue"></a>
+
+### 7.4. GET `/invoices/views/clinic-revenue` — Выручка филиала по месяцам
+
+- **В модели:** [Выручка филиала по месяцам](model.md#clinicrevenue) — `ClinicRevenue: self.clinicId == input.clinicId && self.status in ['Issued', 'PartiallyPaid', 'Paid']`.
+- **Кто:** управляющий филиалом, администратор сети.
+- **Параметры:** `clinicId` (в запросе, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** RevenueRow по порядку — [RevenueRowList](#s-revenuerowlist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-pay"></a>
+
+### 7.5. POST `/invoices/{id}/pay` — Принять оплату
+
+- **В модели:** [Принять оплату](model.md#pay) — `Pay: Issued, PartiallyPaid → Paid | PartiallyPaid`.
+- **Кто:** администратор регистратуры, управляющий филиалом.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
+- **Тело:** [PayRequest](#s-payrequest) (можно пустое).
+- **Ответ 200:** Invoice после команды — [InvoiceView](#s-invoiceview); заголовки `ETag`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [AlreadyPaid](model.md#alreadypaid) `AlreadyPaid`, [AmountInvalid](model.md#amountinvalid) `AmountInvalid`, [InvoiceClosed](model.md#invoiceclosed) `InvoiceClosed`, [InvoiceNumberTaken](model.md#invoicenumbertaken) `InvoiceNumberTaken`, [NotClinicStaff](model.md#notclinicstaff) `NotClinicStaff`, [Overpayment](model.md#overpayment) `Overpayment`, [UseInsurancePayment](model.md#useinsurancepayment) `UseInsurancePayment`.
+
+<a id="op-paybyinsurance"></a>
+
+### 7.6. POST `/invoices/{id}/pay-by-insurance` — Оплатить страховкой
+
+- **В модели:** [Оплатить страховкой](model.md#paybyinsurance) — `PayByInsurance: Issued, PartiallyPaid → Paid | PartiallyPaid`.
+- **Кто:** администратор регистратуры, управляющий филиалом.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
+- **Тело:** [PayByInsuranceRequest](#s-paybyinsurancerequest) (можно пустое).
+- **Ответ 200:** Invoice после команды — [InvoiceView](#s-invoiceview); заголовки `ETag`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [AlreadyPaid](model.md#alreadypaid) `AlreadyPaid`, [AmountInvalid](model.md#amountinvalid) `AmountInvalid`, [InsuranceAlreadyUsed](model.md#insurancealreadyused) `InsuranceAlreadyUsed`, [InsuranceDenied](model.md#insurancedenied) `InsuranceDenied`, [InvoiceClosed](model.md#invoiceclosed) `InvoiceClosed`, [InvoiceNumberTaken](model.md#invoicenumbertaken) `InvoiceNumberTaken`, [NotClinicStaff](model.md#notclinicstaff) `NotClinicStaff`, [Overpayment](model.md#overpayment) `Overpayment`, [PolicyEmpty](model.md#policyempty) `PolicyEmpty`.
+
+<a id="op-cancelinvoice"></a>
+
+### 7.7. POST `/invoices/{id}/cancel` — Отменить счёт
+
+- **В модели:** [Отменить счёт](model.md#cancelinvoice) — `CancelInvoice: Issued → Cancelled`.
+- **Кто:** управляющий филиалом.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
+- **Тело:** [CancelInvoiceRequest](#s-cancelinvoicerequest) (можно пустое).
+- **Ответ 200:** Invoice после команды — [InvoiceView](#s-invoiceview); заголовки `ETag`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [HasPayments](model.md#haspayments) `HasPayments`, [InvoiceClosed](model.md#invoiceclosed) `InvoiceClosed`, [InvoiceNumberTaken](model.md#invoicenumbertaken) `InvoiceNumberTaken`, [NotClinicStaff](model.md#notclinicstaff) `NotClinicStaff`, [ReasonEmpty](model.md#reasonempty) `ReasonEmpty`.
+
+<a id="op-refund"></a>
+
+### 7.8. POST `/invoices/{id}/refund` — Вернуть оплату
+
+- **В модели:** [Вернуть оплату](model.md#refund) — `Refund: Paid, PartiallyPaid → Refunded`.
+- **Кто:** управляющий филиалом.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
+- **Тело:** [RefundRequest](#s-refundrequest) (можно пустое).
+- **Ответ 200:** Invoice после команды — [InvoiceView](#s-invoiceview); заголовки `ETag`.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [InvoiceClosed](model.md#invoiceclosed) `InvoiceClosed`, [InvoiceNumberTaken](model.md#invoicenumbertaken) `InvoiceNumberTaken`, [NotClinicStaff](model.md#notclinicstaff) `NotClinicStaff`, [NothingToRefund](model.md#nothingtorefund) `NothingToRefund`, [ReasonEmpty](model.md#reasonempty) `ReasonEmpty`.
+
+[↑ к содержанию](#содержание)
+
 <a id="api-visit"></a>
 
-## 7. Приём · `Visit`
+## 8. Приём · `Visit`
 
 | Метод | Путь | Что | Кто |
 | --- | --- | --- | --- |
@@ -517,7 +632,7 @@
 
 <a id="op-getvisit"></a>
 
-### 7.1. GET `/visits/{id}` — Приём по id
+### 8.1. GET `/visits/{id}` — Приём по id
 
 - **В модели:** [Приём по id](model.md#visit).
 - **Кто:** владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом, администратор сети.
@@ -528,7 +643,7 @@
 
 <a id="op-visitsofpet"></a>
 
-### 7.2. GET `/visits/views/visits-of-pet` — Приёмы питомца
+### 8.2. GET `/visits/views/visits-of-pet` — Приёмы питомца
 
 - **В модели:** [Приёмы питомца](model.md#visitsofpet) — `VisitsOfPet: self.petId == input.petId`.
 - **Кто:** владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом.
@@ -540,7 +655,7 @@
 
 <a id="op-recordexam"></a>
 
-### 7.3. POST `/visits/{id}/record-exam` — Записать осмотр
+### 8.3. POST `/visits/{id}/record-exam` — Записать осмотр
 
 - **В модели:** [Записать осмотр](model.md#recordexam) — `RecordExam: InProgress → статус не меняется`.
 - **Кто:** врач.
@@ -553,7 +668,7 @@
 
 <a id="op-prescribe"></a>
 
-### 7.4. POST `/visits/{id}/prescribe` — Назначить лечение
+### 8.4. POST `/visits/{id}/prescribe` — Назначить лечение
 
 - **В модели:** [Назначить лечение](model.md#prescribe) — `Prescribe: InProgress → статус не меняется`.
 - **Кто:** врач.
@@ -566,7 +681,7 @@
 
 <a id="op-addservice"></a>
 
-### 7.5. POST `/visits/{id}/add-service` — Добавить услугу
+### 8.5. POST `/visits/{id}/add-service` — Добавить услугу
 
 - **В модели:** [Добавить услугу](model.md#addservice) — `AddService: InProgress → статус не меняется`.
 - **Кто:** врач, медсестра.
@@ -579,7 +694,7 @@
 
 <a id="op-removeservice"></a>
 
-### 7.6. POST `/visits/{id}/remove-service` — Убрать услугу
+### 8.6. POST `/visits/{id}/remove-service` — Убрать услугу
 
 - **В модели:** [Убрать услугу](model.md#removeservice) — `RemoveService: InProgress → статус не меняется`.
 - **Кто:** врач, медсестра.
@@ -592,7 +707,7 @@
 
 <a id="op-vaccinate"></a>
 
-### 7.7. POST `/visits/{id}/vaccinate` — Сделать прививку
+### 8.7. POST `/visits/{id}/vaccinate` — Сделать прививку
 
 - **В модели:** [Сделать прививку](model.md#vaccinate) — `Vaccinate: InProgress → InProgress`.
 - **Кто:** врач, медсестра.
@@ -606,7 +721,7 @@
 
 <a id="op-complete"></a>
 
-### 7.8. POST `/visits/{id}/complete` — Завершить приём
+### 8.8. POST `/visits/{id}/complete` — Завершить приём
 
 - **В модели:** [Завершить приём](model.md#complete) — `Complete: InProgress → Completed`.
 - **Кто:** врач.
@@ -614,14 +729,15 @@
 - **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
 - **Тело:** [CompleteRequest](#s-completerequest) (можно пустое).
 - **Ответ 200:** Visit после команды — [VisitView](#s-visitview); заголовки `ETag`.
+- **Ответ 201:** создан Invoice — [InvoiceView](#s-invoiceview); заголовки `ETag`, `Location`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [AppointmentClosed](model.md#appointmentclosed) `AppointmentClosed`, [AppointmentNumberTaken](model.md#appointmentnumbertaken) `AppointmentNumberTaken`, [ExamMissing](model.md#exammissing) `ExamMissing`, [NotCheckedIn](model.md#notcheckedin) `NotCheckedIn`, [NotClinicVet](model.md#notclinicvet) `NotClinicVet`, [SlotTaken](model.md#slottaken) `SlotTaken`, [VisitClosed](model.md#visitclosed) `VisitClosed`.
+- **Отказы по правилам (422):** [AppointmentClosed](model.md#appointmentclosed) `AppointmentClosed`, [AppointmentNumberTaken](model.md#appointmentnumbertaken) `AppointmentNumberTaken`, [ExamMissing](model.md#exammissing) `ExamMissing`, [InvoiceNumberTaken](model.md#invoicenumbertaken) `InvoiceNumberTaken`, [NotCheckedIn](model.md#notcheckedin) `NotCheckedIn`, [NotClinicVet](model.md#notclinicvet) `NotClinicVet`, [SlotTaken](model.md#slottaken) `SlotTaken`, [VisitClosed](model.md#visitclosed) `VisitClosed`.
 
 [↑ к содержанию](#содержание)
 
 <a id="api-vaccination"></a>
 
-## 8. Прививка · `Vaccination`
+## 9. Прививка · `Vaccination`
 
 | Метод | Путь | Что | Кто |
 | --- | --- | --- | --- |
@@ -630,7 +746,7 @@
 
 <a id="op-getvaccination"></a>
 
-### 8.1. GET `/vaccinations/{id}` — Прививка по id
+### 9.1. GET `/vaccinations/{id}` — Прививка по id
 
 - **В модели:** [Прививка по id](model.md#vaccination).
 - **Кто:** владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом, администратор сети.
@@ -641,7 +757,7 @@
 
 <a id="op-vaccinationsofpet"></a>
 
-### 8.2. GET `/vaccinations/views/vaccinations-of-pet` — Прививки питомца
+### 9.2. GET `/vaccinations/views/vaccinations-of-pet` — Прививки питомца
 
 - **В модели:** [Прививки питомца](model.md#vaccinationsofpet) — `VaccinationsOfPet: self.petId == input.petId && self.status != 'Renewed'`.
 - **Кто:** владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом.
@@ -655,7 +771,7 @@
 
 <a id="api-pet"></a>
 
-## 9. Питомец · `Pet`
+## 10. Питомец · `Pet`
 
 | Метод | Путь | Что | Кто |
 | --- | --- | --- | --- |
@@ -671,7 +787,7 @@
 
 <a id="op-getpet"></a>
 
-### 9.1. GET `/pets/{id}` — Питомец по id
+### 10.1. GET `/pets/{id}` — Питомец по id
 
 - **В модели:** [Питомец по id](model.md#pet).
 - **Кто:** владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом.
@@ -682,7 +798,7 @@
 
 <a id="op-petsofowner"></a>
 
-### 9.2. GET `/pets/views/pets-of-owner` — Питомцы владельца
+### 10.2. GET `/pets/views/pets-of-owner` — Питомцы владельца
 
 - **В модели:** [Питомцы владельца](model.md#petsofowner) — `PetsOfOwner: self.ownerId == input.ownerId`.
 - **Кто:** владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом.
@@ -694,7 +810,7 @@
 
 <a id="op-petbychip"></a>
 
-### 9.3. GET `/pets/views/pet-by-chip` — Питомец по чипу
+### 10.3. GET `/pets/views/pet-by-chip` — Питомец по чипу
 
 - **В модели:** [Питомец по чипу](model.md#petbychip) — `PetByChip: has(self.chipNumber) && self.chipNumber == input.chipNumber`.
 - **Кто:** администратор регистратуры, врач, медсестра.
@@ -705,7 +821,7 @@
 
 <a id="op-updatepet"></a>
 
-### 9.4. POST `/pets/{id}/update` — Изменить сведения
+### 10.4. POST `/pets/{id}/update` — Изменить сведения
 
 - **В модели:** [Изменить сведения](model.md#updatepet) — `UpdatePet: Alive → статус не меняется`.
 - **Кто:** владелец питомца, администратор регистратуры, врач.
@@ -718,7 +834,7 @@
 
 <a id="op-setchip"></a>
 
-### 9.5. POST `/pets/{id}/set-chip` — Записать чип
+### 10.5. POST `/pets/{id}/set-chip` — Записать чип
 
 - **В модели:** [Записать чип](model.md#setchip) — `SetChip: Alive → статус не меняется`.
 - **Кто:** врач, медсестра.
@@ -731,7 +847,7 @@
 
 <a id="op-addallergy"></a>
 
-### 9.6. POST `/pets/{id}/add-allergy` — Добавить аллергию
+### 10.6. POST `/pets/{id}/add-allergy` — Добавить аллергию
 
 - **В модели:** [Добавить аллергию](model.md#addallergy) — `AddAllergy: Alive → статус не меняется`.
 - **Кто:** врач, медсестра.
@@ -744,7 +860,7 @@
 
 <a id="op-removeallergy"></a>
 
-### 9.7. POST `/pets/{id}/remove-allergy` — Убрать аллергию
+### 10.7. POST `/pets/{id}/remove-allergy` — Убрать аллергию
 
 - **В модели:** [Убрать аллергию](model.md#removeallergy) — `RemoveAllergy: Alive → статус не меняется`.
 - **Кто:** врач.
@@ -757,7 +873,7 @@
 
 <a id="op-updateextra"></a>
 
-### 9.8. POST `/pets/{id}/update-extra` — Изменить дополнительные сведения
+### 10.8. POST `/pets/{id}/update-extra` — Изменить дополнительные сведения
 
 - **В модели:** [Изменить дополнительные сведения](model.md#updateextra) — `UpdateExtra: Alive → статус не меняется`.
 - **Кто:** администратор регистратуры, врач.
@@ -770,7 +886,7 @@
 
 <a id="op-markdeceased"></a>
 
-### 9.9. POST `/pets/{id}/mark-deceased` — Отметить смерть
+### 10.9. POST `/pets/{id}/mark-deceased` — Отметить смерть
 
 - **В модели:** [Отметить смерть](model.md#markdeceased) — `MarkDeceased: Alive → Deceased`.
 - **Кто:** врач, администратор регистратуры.
@@ -785,7 +901,7 @@
 
 <a id="api-appointment"></a>
 
-## 10. Запись на приём · `Appointment`
+## 11. Запись на приём · `Appointment`
 
 | Метод | Путь | Что | Кто |
 | --- | --- | --- | --- |
@@ -803,7 +919,7 @@
 
 <a id="op-getappointment"></a>
 
-### 10.1. GET `/appointments/{id}` — Запись на приём по id
+### 11.1. GET `/appointments/{id}` — Запись на приём по id
 
 - **В модели:** [Запись на приём по id](model.md#appointment).
 - **Кто:** владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом, администратор сети.
@@ -814,7 +930,7 @@
 
 <a id="op-appointmentsofowner"></a>
 
-### 10.2. GET `/appointments/views/appointments-of-owner` — Мои записи
+### 11.2. GET `/appointments/views/appointments-of-owner` — Мои записи
 
 - **В модели:** [Мои записи](model.md#appointmentsofowner) — `AppointmentsOfOwner: self.ownerId == input.ownerId`.
 - **Кто:** владелец питомца, администратор регистратуры.
@@ -826,7 +942,7 @@
 
 <a id="op-clinicday"></a>
 
-### 10.3. GET `/appointments/views/clinic-day` — Расписание филиала на день
+### 11.3. GET `/appointments/views/clinic-day` — Расписание филиала на день
 
 - **В модели:** [Расписание филиала на день](model.md#clinicday) — `ClinicDay: self.clinicId == input.clinicId && date(self.startsAt) == input.day && self.status != 'Cancelled'`.
 - **Кто:** администратор регистратуры, врач, медсестра, управляющий филиалом.
@@ -837,7 +953,7 @@
 
 <a id="op-request"></a>
 
-### 10.4. POST `/appointments/request` — Записаться
+### 11.4. POST `/appointments/request` — Записаться
 
 - **В модели:** [Записаться](model.md#request) — `Request: создаёт Appointment → Requested`.
 - **Кто:** владелец питомца.
@@ -849,7 +965,7 @@
 
 <a id="op-book"></a>
 
-### 10.5. POST `/appointments/book` — Записать
+### 11.5. POST `/appointments/book` — Записать
 
 - **В модели:** [Записать](model.md#book) — `Book: создаёт Appointment → Confirmed`.
 - **Кто:** администратор регистратуры.
@@ -861,7 +977,7 @@
 
 <a id="op-walkin"></a>
 
-### 10.6. POST `/appointments/walk-in` — Принять без записи
+### 11.6. POST `/appointments/walk-in` — Принять без записи
 
 - **В модели:** [Принять без записи](model.md#walkin) — `WalkIn: создаёт Appointment → CheckedIn`.
 - **Кто:** администратор регистратуры.
@@ -873,7 +989,7 @@
 
 <a id="op-confirm"></a>
 
-### 10.7. POST `/appointments/{id}/confirm` — Подтвердить
+### 11.7. POST `/appointments/{id}/confirm` — Подтвердить
 
 - **В модели:** [Подтвердить](model.md#confirm) — `Confirm: Requested → Confirmed`.
 - **Кто:** администратор регистратуры.
@@ -886,7 +1002,7 @@
 
 <a id="op-cancel"></a>
 
-### 10.8. POST `/appointments/{id}/cancel` — Отменить
+### 11.8. POST `/appointments/{id}/cancel` — Отменить
 
 - **В модели:** [Отменить](model.md#cancel) — `Cancel: Requested, Confirmed → Cancelled`.
 - **Кто:** владелец питомца, администратор регистратуры.
@@ -899,7 +1015,7 @@
 
 <a id="op-checkin"></a>
 
-### 10.9. POST `/appointments/{id}/check-in` — Отметить приход
+### 11.9. POST `/appointments/{id}/check-in` — Отметить приход
 
 - **В модели:** [Отметить приход](model.md#checkin) — `CheckIn: Confirmed → CheckedIn`.
 - **Кто:** администратор регистратуры.
@@ -912,7 +1028,7 @@
 
 <a id="op-reschedule"></a>
 
-### 10.10. POST `/appointments/{id}/reschedule` — Перенести
+### 11.10. POST `/appointments/{id}/reschedule` — Перенести
 
 - **В модели:** [Перенести](model.md#reschedule) — `Reschedule: Requested, Confirmed → статус не меняется`.
 - **Кто:** администратор регистратуры.
@@ -925,7 +1041,7 @@
 
 <a id="op-startvisit"></a>
 
-### 10.11. POST `/appointments/{id}/start-visit` — Начать приём
+### 11.11. POST `/appointments/{id}/start-visit` — Начать приём
 
 - **В модели:** [Начать приём](model.md#startvisit) — `StartVisit: CheckedIn → статус не меняется`.
 - **Кто:** врач.
@@ -941,7 +1057,7 @@
 
 <a id="api-clinic"></a>
 
-## 11. Филиал · `Clinic`
+## 12. Филиал · `Clinic`
 
 | Метод | Путь | Что | Кто |
 | --- | --- | --- | --- |
@@ -957,7 +1073,7 @@
 
 <a id="op-getclinic"></a>
 
-### 11.1. GET `/clinics/{id}` — Филиал по id
+### 12.1. GET `/clinics/{id}` — Филиал по id
 
 - **В модели:** [Филиал по id](model.md#clinic).
 - **Кто:** администратор сети, владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом.
@@ -968,7 +1084,7 @@
 
 <a id="op-openclinics"></a>
 
-### 11.2. GET `/clinics/views/open-clinics` — Работающие филиалы
+### 12.2. GET `/clinics/views/open-clinics` — Работающие филиалы
 
 - **В модели:** [Работающие филиалы](model.md#openclinics) — `OpenClinics: self.status == 'Open'`.
 - **Кто:** владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом, администратор сети.
@@ -978,7 +1094,7 @@
 
 <a id="op-clinicsofstaff"></a>
 
-### 11.3. GET `/clinics/views/clinics-of-staff` — Филиалы сотрудника
+### 12.3. GET `/clinics/views/clinics-of-staff` — Филиалы сотрудника
 
 - **В модели:** [Филиалы сотрудника](model.md#clinicsofstaff) — `ClinicsOfStaff: input.staffId in self.vetIds || input.staffId in self.nurseIds || input.staffId in self.receptionistIds || input.staffId in self.managerIds`.
 - **Кто:** администратор сети, управляющий филиалом.
@@ -989,7 +1105,7 @@
 
 <a id="op-openclinic"></a>
 
-### 11.4. POST `/clinics` — Открыть филиал
+### 12.4. POST `/clinics` — Открыть филиал
 
 - **В модели:** [Открыть филиал](model.md#openclinic) — `OpenClinic: создаёт Clinic → Open`.
 - **Кто:** администратор сети.
@@ -1001,7 +1117,7 @@
 
 <a id="op-updateinfo"></a>
 
-### 11.5. POST `/clinics/{id}/update-info` — Изменить сведения
+### 12.5. POST `/clinics/{id}/update-info` — Изменить сведения
 
 - **В модели:** [Изменить сведения](model.md#updateinfo) — `UpdateInfo: Open, Suspended → статус не меняется`.
 - **Кто:** администратор сети, управляющий филиалом.
@@ -1014,7 +1130,7 @@
 
 <a id="op-assignstaff"></a>
 
-### 11.6. POST `/clinics/{id}/assign-staff` — Включить в персонал
+### 12.6. POST `/clinics/{id}/assign-staff` — Включить в персонал
 
 - **В модели:** [Включить в персонал](model.md#assignstaff) — `AssignStaff: Open, Suspended → статус не меняется`.
 - **Кто:** администратор сети, управляющий филиалом.
@@ -1027,7 +1143,7 @@
 
 <a id="op-unassignstaff"></a>
 
-### 11.7. POST `/clinics/{id}/unassign-staff` — Исключить из персонала
+### 12.7. POST `/clinics/{id}/unassign-staff` — Исключить из персонала
 
 - **В модели:** [Исключить из персонала](model.md#unassignstaff) — `UnassignStaff: Open, Suspended → статус не меняется`.
 - **Кто:** администратор сети, управляющий филиалом.
@@ -1040,7 +1156,7 @@
 
 <a id="op-suspend"></a>
 
-### 11.8. POST `/clinics/{id}/suspend` — Временно закрыть
+### 12.8. POST `/clinics/{id}/suspend` — Временно закрыть
 
 - **В модели:** [Временно закрыть](model.md#suspend) — `Suspend: Open → Suspended`.
 - **Кто:** администратор сети, управляющий филиалом.
@@ -1053,7 +1169,7 @@
 
 <a id="op-resume"></a>
 
-### 11.9. POST `/clinics/{id}/resume` — Открыть снова
+### 12.9. POST `/clinics/{id}/resume` — Открыть снова
 
 - **В модели:** [Открыть снова](model.md#resume) — `Resume: Suspended → Open`.
 - **Кто:** администратор сети, управляющий филиалом.
@@ -1068,7 +1184,7 @@
 
 <a id="api-dictspecies"></a>
 
-## 12. Вид животного · `DictSpecies`
+## 13. Вид животного · `DictSpecies`
 
 | Метод | Путь | Что | Кто |
 | --- | --- | --- | --- |
@@ -1079,7 +1195,7 @@
 
 <a id="op-getdictspecies"></a>
 
-### 12.1. GET `/dict-specieses/{id}` — Вид животного по id
+### 13.1. GET `/dict-specieses/{id}` — Вид животного по id
 
 - **В модели:** [Вид животного по id](model.md#dictspecies).
 - **Кто:** администратор сети, владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом.
@@ -1090,7 +1206,7 @@
 
 <a id="op-dictspecieslist"></a>
 
-### 12.2. GET `/dict-specieses/views/dict-species-list` — DictSpeciesList
+### 13.2. GET `/dict-specieses/views/dict-species-list` — DictSpeciesList
 
 - **В модели:** [DictSpeciesList](model.md#dictspecieslist) — `DictSpeciesList: true`.
 - **Кто:** владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом, администратор сети.
@@ -1100,7 +1216,7 @@
 
 <a id="op-updatedictspecies"></a>
 
-### 12.3. POST `/dict-specieses/{id}/update` — Исправить значение
+### 13.3. POST `/dict-specieses/{id}/update` — Исправить значение
 
 - **В модели:** [Исправить значение](model.md#updatedictspecies) — `UpdateDictSpecies: Active, Inactive → статус не меняется`.
 - **Кто:** администратор сети.
@@ -1113,7 +1229,7 @@
 
 <a id="op-setdictspeciesactive"></a>
 
-### 12.4. POST `/dict-specieses/{id}/set-dict-species-active` — Действует / не действует
+### 13.4. POST `/dict-specieses/{id}/set-dict-species-active` — Действует / не действует
 
 - **В модели:** [Действует / не действует](model.md#setdictspeciesactive) — `SetDictSpeciesActive: Active, Inactive → Active | Inactive`.
 - **Кто:** администратор сети.
@@ -1127,7 +1243,7 @@
 
 <a id="api-other"></a>
 
-## 13. Прочее
+## 14. Прочее
 
 | Метод | Путь | Что | Кто |
 | --- | --- | --- | --- |
@@ -1135,7 +1251,7 @@
 
 <a id="op-listnotifications"></a>
 
-### 13.1. GET `/notifications` — Уведомления участника
+### 14.1. GET `/notifications` — Уведомления участника
 
 - **В модели:** [Уведомления участника](model.md#уведомления) — `Уведомления участника запроса после курсора`.
 - **Кто:** администратор сети, владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом.
@@ -1148,13 +1264,33 @@
 
 <a id="api-schemas"></a>
 
-## 14. Схемы
+## 15. Схемы
 
 Тела запросов и ответов (JSON). Поля — как в модели; «только чтение» — вычисляемые.
 
+<a id="s-invoicelineview"></a>
+
+### 15.1. `InvoiceLineView`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `serviceCode` | строка | да |  |
+| `title` | строка | да |  |
+| `price` | целое | да |  |
+
+<a id="s-paymentview"></a>
+
+### 15.2. `PaymentView`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `method` | строка (`Cash`, `Card`, `Insurance`) | да |  |
+| `amount` | целое | да |  |
+| `paidAt` | строка | да |  |
+
 <a id="s-prescriptionview"></a>
 
-### 14.1. `PrescriptionView`
+### 15.3. `PrescriptionView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1164,7 +1300,7 @@
 
 <a id="s-appointmentslotview"></a>
 
-### 14.2. `AppointmentSlotView`
+### 15.4. `AppointmentSlotView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1175,9 +1311,20 @@
 | `vetName` | строка | да |  |
 | `ownerPhone` | строка | да |  |
 
+<a id="s-revenuerowview"></a>
+
+### 15.5. `RevenueRowView`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `month` | строка | да |  |
+| `invoices` | целое | да |  |
+| `billed` | целое | да |  |
+| `collected` | целое | да |  |
+
 <a id="s-breedview"></a>
 
-### 14.3. `BreedView`
+### 15.6. `BreedView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1193,7 +1340,7 @@
 
 <a id="s-priceitemview"></a>
 
-### 14.4. `PriceItemView`
+### 15.7. `PriceItemView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1209,7 +1356,7 @@
 
 <a id="s-diagnosisview"></a>
 
-### 14.5. `DiagnosisView`
+### 15.8. `DiagnosisView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1224,7 +1371,7 @@
 
 <a id="s-vaccineview"></a>
 
-### 14.6. `VaccineView`
+### 15.9. `VaccineView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1239,7 +1386,7 @@
 
 <a id="s-staffview"></a>
 
-### 14.7. `StaffView`
+### 15.10. `StaffView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1252,7 +1399,7 @@
 
 <a id="s-ownerview"></a>
 
-### 14.8. `OwnerView`
+### 15.11. `OwnerView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1264,9 +1411,32 @@
 | `blockReason` | строка, может быть null | да |  |
 | `allowed` | список: строка (`UpdateContacts`, `AddPet`, `Block`, `Unblock`) | да | только чтение; команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове) |
 
+<a id="s-invoiceview"></a>
+
+### 15.12. `InvoiceView`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `id` | строка | да |  |
+| `status` | строка (`Issued`, `PartiallyPaid`, `Paid`, `Cancelled`, `Refunded`) | да |  |
+| `number` | строка | да |  |
+| `visitId` | строка | да | ID: Visit |
+| `clinicId` | строка | да | ID: Clinic |
+| `petId` | строка | да | ID: Pet |
+| `ownerId` | строка | да | ID: Owner |
+| `lines` | список: [InvoiceLineView](#s-invoicelineview) | да |  |
+| `total` | целое | да |  |
+| `paid` | целое | да |  |
+| `payments` | список: [PaymentView](#s-paymentview) | да |  |
+| `issuedAt` | строка | да |  |
+| `insurancePolicy` | строка, может быть null | да |  |
+| `cancelReason` | строка, может быть null | да |  |
+| `refundReason` | строка, может быть null | да |  |
+| `allowed` | список: строка (`Pay`, `PayByInsurance`, `CancelInvoice`, `Refund`) | да | только чтение; команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове) |
+
 <a id="s-visitview"></a>
 
-### 14.9. `VisitView`
+### 15.13. `VisitView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1284,11 +1454,12 @@
 | `serviceCodes` | список: строка | да |  |
 | `vaccineCodes` | список: строка | да |  |
 | `completedAt` | строка, может быть null | да |  |
+| `invoiceId` | строка, может быть null | да | ID: Invoice |
 | `allowed` | список: строка (`RecordExam`, `Prescribe`, `AddService`, `RemoveService`, `Vaccinate`, `Complete`) | да | только чтение; команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове) |
 
 <a id="s-vaccinationview"></a>
 
-### 14.10. `VaccinationView`
+### 15.14. `VaccinationView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1307,7 +1478,7 @@
 
 <a id="s-petview"></a>
 
-### 14.11. `PetView`
+### 15.15. `PetView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1329,7 +1500,7 @@
 
 <a id="s-appointmentview"></a>
 
-### 14.12. `AppointmentView`
+### 15.16. `AppointmentView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1350,7 +1521,7 @@
 
 <a id="s-clinicview"></a>
 
-### 14.13. `ClinicView`
+### 15.17. `ClinicView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1367,7 +1538,7 @@
 
 <a id="s-dictspeciesview"></a>
 
-### 14.14. `DictSpeciesView`
+### 15.18. `DictSpeciesView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1383,7 +1554,7 @@
 
 <a id="s-createbreedrequest"></a>
 
-### 14.15. `CreateBreedRequest`
+### 15.19. `CreateBreedRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1397,7 +1568,7 @@
 
 <a id="s-updatebreedrequest"></a>
 
-### 14.16. `UpdateBreedRequest`
+### 15.20. `UpdateBreedRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1410,7 +1581,7 @@
 
 <a id="s-setbreedactiverequest"></a>
 
-### 14.17. `SetBreedActiveRequest`
+### 15.21. `SetBreedActiveRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1418,7 +1589,7 @@
 
 <a id="s-createpriceitemrequest"></a>
 
-### 14.18. `CreatePriceItemRequest`
+### 15.22. `CreatePriceItemRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1432,7 +1603,7 @@
 
 <a id="s-updatepriceitemrequest"></a>
 
-### 14.19. `UpdatePriceItemRequest`
+### 15.23. `UpdatePriceItemRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1445,7 +1616,7 @@
 
 <a id="s-setpriceitemactiverequest"></a>
 
-### 14.20. `SetPriceItemActiveRequest`
+### 15.24. `SetPriceItemActiveRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1453,7 +1624,7 @@
 
 <a id="s-creatediagnosisrequest"></a>
 
-### 14.21. `CreateDiagnosisRequest`
+### 15.25. `CreateDiagnosisRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1466,7 +1637,7 @@
 
 <a id="s-updatediagnosisrequest"></a>
 
-### 14.22. `UpdateDiagnosisRequest`
+### 15.26. `UpdateDiagnosisRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1478,7 +1649,7 @@
 
 <a id="s-setdiagnosisactiverequest"></a>
 
-### 14.23. `SetDiagnosisActiveRequest`
+### 15.27. `SetDiagnosisActiveRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1486,7 +1657,7 @@
 
 <a id="s-createvaccinerequest"></a>
 
-### 14.24. `CreateVaccineRequest`
+### 15.28. `CreateVaccineRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1499,7 +1670,7 @@
 
 <a id="s-updatevaccinerequest"></a>
 
-### 14.25. `UpdateVaccineRequest`
+### 15.29. `UpdateVaccineRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1511,7 +1682,7 @@
 
 <a id="s-setvaccineactiverequest"></a>
 
-### 14.26. `SetVaccineActiveRequest`
+### 15.30. `SetVaccineActiveRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1519,7 +1690,7 @@
 
 <a id="s-hirerequest"></a>
 
-### 14.27. `HireRequest`
+### 15.31. `HireRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1529,7 +1700,7 @@
 
 <a id="s-changepositionrequest"></a>
 
-### 14.28. `ChangePositionRequest`
+### 15.32. `ChangePositionRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1537,14 +1708,14 @@
 
 <a id="s-dismissrequest"></a>
 
-### 14.29. `DismissRequest`
+### 15.33. `DismissRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 
 <a id="s-registerrequest"></a>
 
-### 14.30. `RegisterRequest`
+### 15.34. `RegisterRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1554,7 +1725,7 @@
 
 <a id="s-updatecontactsrequest"></a>
 
-### 14.31. `UpdateContactsRequest`
+### 15.35. `UpdateContactsRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1564,7 +1735,7 @@
 
 <a id="s-addpetrequest"></a>
 
-### 14.32. `AddPetRequest`
+### 15.36. `AddPetRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1576,7 +1747,7 @@
 
 <a id="s-blockrequest"></a>
 
-### 14.33. `BlockRequest`
+### 15.37. `BlockRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1584,14 +1755,48 @@
 
 <a id="s-unblockrequest"></a>
 
-### 14.34. `UnblockRequest`
+### 15.38. `UnblockRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 
+<a id="s-payrequest"></a>
+
+### 15.39. `PayRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `method` | строка (`Cash`, `Card`, `Insurance`) | да |  |
+| `amount` | целое | да |  |
+
+<a id="s-paybyinsurancerequest"></a>
+
+### 15.40. `PayByInsuranceRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `policyNumber` | строка | да | сервер нормализует: убирает пробелы по краям |
+| `amount` | целое | да |  |
+
+<a id="s-cancelinvoicerequest"></a>
+
+### 15.41. `CancelInvoiceRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `reason` | строка | да | сервер нормализует: убирает пробелы по краям |
+
+<a id="s-refundrequest"></a>
+
+### 15.42. `RefundRequest`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `reason` | строка | да | сервер нормализует: убирает пробелы по краям |
+
 <a id="s-recordexamrequest"></a>
 
-### 14.35. `RecordExamRequest`
+### 15.43. `RecordExamRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1600,7 +1805,7 @@
 
 <a id="s-prescriberequest"></a>
 
-### 14.36. `PrescribeRequest`
+### 15.44. `PrescribeRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1610,7 +1815,7 @@
 
 <a id="s-addservicerequest"></a>
 
-### 14.37. `AddServiceRequest`
+### 15.45. `AddServiceRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1618,7 +1823,7 @@
 
 <a id="s-removeservicerequest"></a>
 
-### 14.38. `RemoveServiceRequest`
+### 15.46. `RemoveServiceRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1626,7 +1831,7 @@
 
 <a id="s-vaccinaterequest"></a>
 
-### 14.39. `VaccinateRequest`
+### 15.47. `VaccinateRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1634,14 +1839,14 @@
 
 <a id="s-completerequest"></a>
 
-### 14.40. `CompleteRequest`
+### 15.48. `CompleteRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 
 <a id="s-updatepetrequest"></a>
 
-### 14.41. `UpdatePetRequest`
+### 15.49. `UpdatePetRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1652,7 +1857,7 @@
 
 <a id="s-setchiprequest"></a>
 
-### 14.42. `SetChipRequest`
+### 15.50. `SetChipRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1660,7 +1865,7 @@
 
 <a id="s-addallergyrequest"></a>
 
-### 14.43. `AddAllergyRequest`
+### 15.51. `AddAllergyRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1668,7 +1873,7 @@
 
 <a id="s-removeallergyrequest"></a>
 
-### 14.44. `RemoveAllergyRequest`
+### 15.52. `RemoveAllergyRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1676,7 +1881,7 @@
 
 <a id="s-updateextrarequest"></a>
 
-### 14.45. `UpdateExtraRequest`
+### 15.53. `UpdateExtraRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1684,14 +1889,14 @@
 
 <a id="s-markdeceasedrequest"></a>
 
-### 14.46. `MarkDeceasedRequest`
+### 15.54. `MarkDeceasedRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 
 <a id="s-requestrequest"></a>
 
-### 14.47. `RequestRequest`
+### 15.55. `RequestRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1704,7 +1909,7 @@
 
 <a id="s-bookrequest"></a>
 
-### 14.48. `BookRequest`
+### 15.56. `BookRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1717,7 +1922,7 @@
 
 <a id="s-walkinrequest"></a>
 
-### 14.49. `WalkInRequest`
+### 15.57. `WalkInRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1729,14 +1934,14 @@
 
 <a id="s-confirmrequest"></a>
 
-### 14.50. `ConfirmRequest`
+### 15.58. `ConfirmRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 
 <a id="s-cancelrequest"></a>
 
-### 14.51. `CancelRequest`
+### 15.59. `CancelRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1744,14 +1949,14 @@
 
 <a id="s-checkinrequest"></a>
 
-### 14.52. `CheckInRequest`
+### 15.60. `CheckInRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 
 <a id="s-reschedulerequest"></a>
 
-### 14.53. `RescheduleRequest`
+### 15.61. `RescheduleRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1760,14 +1965,14 @@
 
 <a id="s-startvisitrequest"></a>
 
-### 14.54. `StartVisitRequest`
+### 15.62. `StartVisitRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 
 <a id="s-openclinicrequest"></a>
 
-### 14.55. `OpenClinicRequest`
+### 15.63. `OpenClinicRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1778,7 +1983,7 @@
 
 <a id="s-updateinforequest"></a>
 
-### 14.56. `UpdateInfoRequest`
+### 15.64. `UpdateInfoRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1788,7 +1993,7 @@
 
 <a id="s-assignstaffrequest"></a>
 
-### 14.57. `AssignStaffRequest`
+### 15.65. `AssignStaffRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1796,7 +2001,7 @@
 
 <a id="s-unassignstaffrequest"></a>
 
-### 14.58. `UnassignStaffRequest`
+### 15.66. `UnassignStaffRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1804,21 +2009,21 @@
 
 <a id="s-suspendrequest"></a>
 
-### 14.59. `SuspendRequest`
+### 15.67. `SuspendRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 
 <a id="s-resumerequest"></a>
 
-### 14.60. `ResumeRequest`
+### 15.68. `ResumeRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 
 <a id="s-updatedictspeciesrequest"></a>
 
-### 14.61. `UpdateDictSpeciesRequest`
+### 15.69. `UpdateDictSpeciesRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1831,7 +2036,7 @@
 
 <a id="s-setdictspeciesactiverequest"></a>
 
-### 14.62. `SetDictSpeciesActiveRequest`
+### 15.70. `SetDictSpeciesActiveRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1839,7 +2044,7 @@
 
 <a id="s-error"></a>
 
-### 14.63. `Error`
+### 15.71. `Error`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1850,7 +2055,7 @@
 
 <a id="s-breedlist"></a>
 
-### 14.64. `BreedList`
+### 15.72. `BreedList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1858,7 +2063,7 @@
 
 <a id="s-priceitemlist"></a>
 
-### 14.65. `PriceItemList`
+### 15.73. `PriceItemList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1866,7 +2071,7 @@
 
 <a id="s-diagnosislist"></a>
 
-### 14.66. `DiagnosisList`
+### 15.74. `DiagnosisList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1874,7 +2079,7 @@
 
 <a id="s-vaccinelist"></a>
 
-### 14.67. `VaccineList`
+### 15.75. `VaccineList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1882,7 +2087,7 @@
 
 <a id="s-stafflist"></a>
 
-### 14.68. `StaffList`
+### 15.76. `StaffList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1890,15 +2095,31 @@
 
 <a id="s-ownerlist"></a>
 
-### 14.69. `OwnerList`
+### 15.77. `OwnerList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 | `items` | список: [OwnerView](#s-ownerview) | да |  |
 
+<a id="s-invoicelist"></a>
+
+### 15.78. `InvoiceList`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `items` | список: [InvoiceView](#s-invoiceview) | да |  |
+
+<a id="s-revenuerowlist"></a>
+
+### 15.79. `RevenueRowList`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `items` | список: [RevenueRowView](#s-revenuerowview) | да |  |
+
 <a id="s-visitlist"></a>
 
-### 14.70. `VisitList`
+### 15.80. `VisitList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1906,7 +2127,7 @@
 
 <a id="s-vaccinationlist"></a>
 
-### 14.71. `VaccinationList`
+### 15.81. `VaccinationList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1914,7 +2135,7 @@
 
 <a id="s-petlist"></a>
 
-### 14.72. `PetList`
+### 15.82. `PetList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1922,7 +2143,7 @@
 
 <a id="s-appointmentlist"></a>
 
-### 14.73. `AppointmentList`
+### 15.83. `AppointmentList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1930,7 +2151,7 @@
 
 <a id="s-appointmentslotlist"></a>
 
-### 14.74. `AppointmentSlotList`
+### 15.84. `AppointmentSlotList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1938,7 +2159,7 @@
 
 <a id="s-cliniclist"></a>
 
-### 14.75. `ClinicList`
+### 15.85. `ClinicList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1946,7 +2167,7 @@
 
 <a id="s-dictspecieslist"></a>
 
-### 14.76. `DictSpeciesList`
+### 15.86. `DictSpeciesList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1954,7 +2175,7 @@
 
 <a id="s-notificationview"></a>
 
-### 14.77. `NotificationView`
+### 15.87. `NotificationView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1969,7 +2190,7 @@
 
 <a id="s-notificationlist"></a>
 
-### 14.78. `NotificationList`
+### 15.88. `NotificationList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |

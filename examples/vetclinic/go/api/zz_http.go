@@ -67,6 +67,7 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /vaccines/{id}
 //	GET  /staffs/{id}
 //	GET  /owners/{id}
+//	GET  /invoices/{id}
 //	GET  /visits/{id}
 //	GET  /vaccinations/{id}
 //	GET  /pets/{id}
@@ -79,6 +80,9 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /vaccines/views/vaccine-list
 //	GET  /staffs/views/staff-by-position
 //	GET  /owners/views/owner-by-phone
+//	GET  /invoices/views/invoices-of-owner
+//	GET  /invoices/views/unpaid-invoices
+//	GET  /invoices/views/clinic-revenue
 //	GET  /visits/views/visits-of-pet
 //	GET  /vaccinations/views/vaccinations-of-pet
 //	GET  /pets/views/pets-of-owner
@@ -108,6 +112,10 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	POST /owners/{id}/add-pet
 //	POST /owners/{id}/block
 //	POST /owners/{id}/unblock
+//	POST /invoices/{id}/pay
+//	POST /invoices/{id}/pay-by-insurance
+//	POST /invoices/{id}/cancel
+//	POST /invoices/{id}/refund
 //	POST /visits/{id}/record-exam
 //	POST /visits/{id}/prescribe
 //	POST /visits/{id}/add-service
@@ -152,6 +160,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /vaccines/{id}", getVaccine(svc, c))
 	mux.HandleFunc("GET /staffs/{id}", getStaff(svc, c))
 	mux.HandleFunc("GET /owners/{id}", getOwner(svc, c))
+	mux.HandleFunc("GET /invoices/{id}", getInvoice(svc, c))
 	mux.HandleFunc("GET /visits/{id}", getVisit(svc, c))
 	mux.HandleFunc("GET /vaccinations/{id}", getVaccination(svc, c))
 	mux.HandleFunc("GET /pets/{id}", getPet(svc, c))
@@ -164,6 +173,9 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /vaccines/views/vaccine-list", viewVaccineList(svc, c))
 	mux.HandleFunc("GET /staffs/views/staff-by-position", viewStaffByPosition(svc, c))
 	mux.HandleFunc("GET /owners/views/owner-by-phone", viewOwnerByPhone(svc, c))
+	mux.HandleFunc("GET /invoices/views/invoices-of-owner", viewInvoicesOfOwner(svc, c))
+	mux.HandleFunc("GET /invoices/views/unpaid-invoices", viewUnpaidInvoices(svc, c))
+	mux.HandleFunc("GET /invoices/views/clinic-revenue", viewClinicRevenue(svc, c))
 	mux.HandleFunc("GET /visits/views/visits-of-pet", viewVisitsOfPet(svc, c))
 	mux.HandleFunc("GET /vaccinations/views/vaccinations-of-pet", viewVaccinationsOfPet(svc, c))
 	mux.HandleFunc("GET /pets/views/pets-of-owner", viewPetsOfOwner(svc, c))
@@ -193,6 +205,10 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("POST /owners/{id}/add-pet", cmdAddPet(svc, c))
 	mux.HandleFunc("POST /owners/{id}/block", cmdBlock(svc, c))
 	mux.HandleFunc("POST /owners/{id}/unblock", cmdUnblock(svc, c))
+	mux.HandleFunc("POST /invoices/{id}/pay", cmdPay(svc, c))
+	mux.HandleFunc("POST /invoices/{id}/pay-by-insurance", cmdPayByInsurance(svc, c))
+	mux.HandleFunc("POST /invoices/{id}/cancel", cmdCancelInvoice(svc, c))
+	mux.HandleFunc("POST /invoices/{id}/refund", cmdRefund(svc, c))
 	mux.HandleFunc("POST /visits/{id}/record-exam", cmdRecordExam(svc, c))
 	mux.HandleFunc("POST /visits/{id}/prescribe", cmdPrescribe(svc, c))
 	mux.HandleFunc("POST /visits/{id}/add-service", cmdAddService(svc, c))

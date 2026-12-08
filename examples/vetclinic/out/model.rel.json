@@ -525,6 +525,274 @@
       "noDelete": true
     },
     {
+      "name": "invoice",
+      "comment": "Счёт. Счёт владельцу за приём — по услугам прейскуранта, отмеченным на приёме, без скидок. Оплачивают частями: наличными, картой, страховкой (один раз на счёт); больше суммы счёта заплатить нельзя. Номер — «СЧ-год-номер», наружу — UUID.",
+      "aggregate": "Invoice",
+      "role": "root",
+      "id": {
+        "sql": "uuid",
+        "column": "external_uuid",
+        "surrogate": true,
+        "issued": "code"
+      },
+      "columns": [
+        {
+          "name": "external_uuid",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "uuid",
+          "idOf": "Invoice",
+          "comment": "внешний идентификатор (UUIDv7): его получают другие системы"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Issued",
+            "PartiallyPaid",
+            "Paid",
+            "Cancelled",
+            "Refunded"
+          ],
+          "enum": "InvoiceStatus",
+          "comment": "статус"
+        },
+        {
+          "name": "number",
+          "path": [
+            "number"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "номер"
+        },
+        {
+          "name": "visit_id",
+          "path": [
+            "visitId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "visit",
+          "idOf": "Visit",
+          "comment": "приём"
+        },
+        {
+          "name": "clinic_id",
+          "path": [
+            "clinicId"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "references": "clinic",
+          "referencesColumn": "code",
+          "comment": "филиал"
+        },
+        {
+          "name": "pet_id",
+          "path": [
+            "petId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "pet",
+          "idOf": "Pet",
+          "comment": "питомец"
+        },
+        {
+          "name": "owner_id",
+          "path": [
+            "ownerId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "owner",
+          "idOf": "Owner",
+          "comment": "владелец"
+        },
+        {
+          "name": "total",
+          "path": [
+            "total"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "comment": "сумма, коп."
+        },
+        {
+          "name": "paid",
+          "path": [
+            "paid"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "comment": "оплачено, коп."
+        },
+        {
+          "name": "issued_at",
+          "path": [
+            "issuedAt"
+          ],
+          "nullable": false,
+          "kind": "timestamptz",
+          "comment": "выставлен"
+        },
+        {
+          "name": "insurance_policy",
+          "path": [
+            "insurancePolicy"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "страховой полис"
+        },
+        {
+          "name": "cancel_reason",
+          "path": [
+            "cancelReason"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "причина отмены"
+        },
+        {
+          "name": "refund_reason",
+          "path": [
+            "refundReason"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "причина возврата"
+        }
+      ],
+      "indexes": [
+        [
+          "visit_id"
+        ],
+        [
+          "clinic_id"
+        ],
+        [
+          "pet_id"
+        ],
+        [
+          "owner_id"
+        ]
+      ],
+      "unique": [
+        {
+          "columns": [
+            "number"
+          ],
+          "error": "InvoiceNumberTaken"
+        }
+      ],
+      "noDelete": true,
+      "extras": [
+        {
+          "kind": "sequence",
+          "name": "invoice_number_seq",
+          "def": "sequence",
+          "create": "CREATE SEQUENCE invoice_number_seq OWNED BY invoice.number;",
+          "drop": "DROP SEQUENCE IF EXISTS invoice_number_seq;"
+        }
+      ]
+    },
+    {
+      "name": "invoice_lines",
+      "aggregate": "Invoice",
+      "role": "list",
+      "field": "lines",
+      "elem": {
+        "model": "InvoiceLine"
+      },
+      "parentColumn": "invoice_id",
+      "columns": [
+        {
+          "name": "service_code",
+          "path": [
+            "serviceCode"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "услуга"
+        },
+        {
+          "name": "title",
+          "path": [
+            "title"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "название"
+        },
+        {
+          "name": "price",
+          "path": [
+            "price"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "comment": "цена, коп."
+        }
+      ],
+      "indexes": [],
+      "comment": "Счёт: строки"
+    },
+    {
+      "name": "invoice_payments",
+      "aggregate": "Invoice",
+      "role": "list",
+      "field": "payments",
+      "elem": {
+        "model": "Payment"
+      },
+      "parentColumn": "invoice_id",
+      "columns": [
+        {
+          "name": "method",
+          "path": [
+            "method"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Cash",
+            "Card",
+            "Insurance"
+          ],
+          "enum": "PaymentMethod",
+          "comment": "способ"
+        },
+        {
+          "name": "amount",
+          "path": [
+            "amount"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "comment": "сумма, коп."
+        },
+        {
+          "name": "paid_at",
+          "path": [
+            "paidAt"
+          ],
+          "nullable": false,
+          "kind": "timestamptz",
+          "comment": "когда"
+        }
+      ],
+      "indexes": [],
+      "comment": "Счёт: платежи"
+    },
+    {
       "name": "visit",
       "comment": "Приём. Приём пришедшего питомца: осмотр, диагноз, назначения, оказанные услуги и прививки. Начинает его врач филиала из записи; завершает — тоже врач филиала, после осмотра: запись на приём тогда завершается.",
       "aggregate": "Visit",
@@ -651,6 +919,17 @@
           "nullable": true,
           "kind": "timestamptz",
           "comment": "завершён"
+        },
+        {
+          "name": "invoice_id",
+          "path": [
+            "invoiceId"
+          ],
+          "nullable": true,
+          "kind": "bigint",
+          "references": "invoice",
+          "idOf": "Invoice",
+          "comment": "счёт"
         }
       ],
       "indexes": [
@@ -671,6 +950,9 @@
         ],
         [
           "diagnosis_code"
+        ],
+        [
+          "invoice_id"
         ]
       ],
       "noDelete": true

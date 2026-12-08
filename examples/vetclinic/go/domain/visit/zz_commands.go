@@ -556,6 +556,14 @@ func (s *VisitService) complete(ctx context.Context, st Store, actor Actor, x *V
 	if err != nil {
 		return nil, err
 	}
+	services := make([]PriceItem, 0, len(x.ServiceCodes))
+	for _, rid := range x.ServiceCodes {
+		r, err := st.PriceItems().Peek(ctx, rid)
+		if err != nil {
+			return nil, err
+		}
+		services = append(services, *r)
+	}
 	// actor.id in clinic.vetIds
 	if !(slices.Contains(clinic.VetIds, actor.ID)) {
 		return nil, ErrNotClinicVet
@@ -569,7 +577,36 @@ func (s *VisitService) complete(ctx context.Context, st Store, actor Actor, x *V
 
 	switch {
 	default:
-		var setCompletedAt string = now // completedAt = now
+		var setCompletedAt string = now            // completedAt = now
+		doCreate := int64(len(x.ServiceCodes)) > 0 // создать Invoice, если size(self.serviceCodes) > 0
+		var createdEvents []specrt.Event
+		if doCreate {
+			n := &Invoice{Status: InvoiceStatusIssued}
+			n.ID = s.IDs.New("Invoice", x.ID)
+			numNumber, err := st.Numbers().Next(ctx, "Invoice.number", "СЧ-{yyyy}-{seq:5}") // @number
+			if err != nil {
+				return nil, err
+			}
+			n.Number = numNumber
+			n.Lines = []InvoiceLine{}
+			n.Payments = []Payment{}
+			n.VisitID = x.ID                                                                                                                        // self.id
+			n.ClinicID = x.ClinicID                                                                                                                 // self.clinicId
+			n.PetID = x.PetID                                                                                                                       // self.petId
+			n.OwnerID = x.OwnerID                                                                                                                   // self.ownerId
+			n.Lines = specrt.Map(services, func(s PriceItem) InvoiceLine { return InvoiceLine{ServiceCode: s.ID, Title: s.Title, Price: s.Price} }) // services.map(s, {'serviceCode': s.id, 'title': s.title, 'price': s.price})
+			n.Total = specrt.Sum(specrt.Map(services, func(s PriceItem) int64 { return s.Price }))                                                  // sum(services.map(s, s.price))
+			n.Paid = 0                                                                                                                              // 0
+			n.Payments = []Payment{}                                                                                                                // []
+			n.IssuedAt = now                                                                                                                        // now
+			x.InvoiceID = &n.ID
+			if err := CheckInvoice(n); err != nil {
+				return nil, err
+			}
+			created = append(created, func() error { return st.Invoices().Create(ctx, n) })
+			out.Created = append(out.Created, specrt.Ref{Aggregate: "Invoice", ID: n.ID})
+			createdEvents = append(createdEvents, specrt.Event{Name: "InvoiceIssued", Aggregate: "Invoice", ID: n.ID, Data: InvoiceIssued{InvoiceID: n.ID, Number: n.Number, ClinicID: n.ClinicID, PetID: n.PetID, OwnerID: n.OwnerID, Total: n.Total}})
+		}
 		sub, err := s.In.CompleteVisitTx(ctx, st, ActorSystem, appointment, CompleteVisitInput{})
 		if err != nil {
 			return nil, err
@@ -578,18 +615,19 @@ func (s *VisitService) complete(ctx context.Context, st Store, actor Actor, x *V
 		x.CompletedAt = specrt.Ptr(setCompletedAt)
 		x.Status = VisitStatusCompleted
 		out.Events = append(out.Events, specrt.Event{Name: "VisitCompleted", Aggregate: "Visit", ID: x.ID, Data: VisitCompleted{VisitID: x.ID, AppointmentID: x.AppointmentID, ClinicID: x.ClinicID, PetID: x.PetID, OwnerID: x.OwnerID, ServiceCodes: x.ServiceCodes}})
+		out.Events = append(out.Events, createdEvents...)
 	}
 
 	if err := CheckVisit(x); err != nil {
-		return nil, err
-	}
-	if err := st.Visits().Save(ctx, x); err != nil {
 		return nil, err
 	}
 	for _, create := range created {
 		if err := create(); err != nil {
 			return nil, err
 		}
+	}
+	if err := st.Visits().Save(ctx, x); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

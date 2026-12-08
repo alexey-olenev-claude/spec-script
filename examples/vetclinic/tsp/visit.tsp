@@ -52,9 +52,10 @@ model Visit {
   @label("диагноз") @ref(Diagnosis, "diagnosis") diagnosisCode?: string;
   @label("назначения") prescriptions: Prescription[];
   /** Услуги прейскуранта, оказанные на приёме: по ним выставляется счёт. */
-  @label("услуги") serviceCodes: string[];
+  @label("услуги") @refs(PriceItem, "services") serviceCodes: string[];
   @label("прививки") vaccineCodes: string[];
   @label("завершён") completedAt?: utcDateTime;
+  @label("счёт") @ref(Invoice, "invoice") invoiceId?: string;
 }
 
 /** Приём завершён — он больше не меняется. */
@@ -138,14 +139,18 @@ interface VisitCommands {
     args: #{ vaccineCode: "input.vaccineCode", visitId: "self.id", clinicId: "self.clinicId" } }] })
   Vaccinate(@label("вакцина") @ref(Vaccine, "vaccine") vaccineCode: string): void;
 
-  /** Завершить приём после осмотра: запись на приём завершается. */
+  /** Завершить приём после осмотра: запись на приём завершается, по оказанным услугам выставляется счёт. */
   @label("Завершить приём")
   @by(Actor.Vet)
   @from(VisitStatus.InProgress)
   @guard("clinicVet", NotClinicVet)
   @guard("has(self.examination)", ExamMissing)
   @effect("completedAt", "now")
-  @branch(#{ to: VisitStatus.Completed, invokes: #[#{ command: "appointment.CompleteVisit" }], emits: #["VisitCompleted"] })
+  @branch(#{ to: VisitStatus.Completed, invokes: #[#{ command: "appointment.CompleteVisit" }], emits: #["VisitCompleted"],
+    creates: #{ aggregate: "Invoice", status: InvoiceStatus.Issued, when: "size(self.serviceCodes) > 0", backlink: "invoiceId", emits: #["InvoiceIssued"],
+      set: #{ visitId: "self.id", clinicId: "self.clinicId", petId: "self.petId", ownerId: "self.ownerId",
+        lines: "services.map(s, {'serviceCode': s.id, 'title': s.title, 'price': s.price})",
+        total: "sum(services.map(s, s.price))", paid: "0", payments: "[]", issuedAt: "now" } } })
   Complete(): void;
 }
 

@@ -158,6 +158,7 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	POST /labels
 //	POST /pools/{id}/load
 //	POST /deals
+//	POST /deals/{id}/touch
 //	POST /tickets
 //	POST /tickets/{id}/allocate
 //	POST /tickets/{id}/shift-deadline
@@ -280,6 +281,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("POST /labels", cmdCreateLabel(svc, c))
 	mux.HandleFunc("POST /pools/{id}/load", cmdLoad(svc, c))
 	mux.HandleFunc("POST /deals", cmdCreateDeal(svc, c))
+	mux.HandleFunc("POST /deals/{id}/touch", cmdTouch(svc, c))
 	mux.HandleFunc("POST /tickets", cmdOpenTicket(svc, c))
 	mux.HandleFunc("POST /tickets/{id}/allocate", cmdAllocate(svc, c))
 	mux.HandleFunc("POST /tickets/{id}/shift-deadline", cmdShiftDeadline(svc, c))

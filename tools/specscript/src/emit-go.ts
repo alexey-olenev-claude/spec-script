@@ -84,6 +84,13 @@ export const ruleParamGo = (pd: any) => (pd.type === 'model' && ir.aggregates[pd
   files['domain/zz_events.go'] = s;
 }
 
+// Аргумент вызова (invokes, invokesEach): обязательное значение в необязательный параметр — указателем (specrt.Ptr),
+// как при записи в необязательное поле.
+function argGo(e: string, scope: Scope, param: any, when?: string): string {
+  const want = cg.fromField(param), t = cg.translate(e, scope, want, when);
+  return cg.goOf(want) === '*' + cg.goOf(t.type) ? `${RT}.Ptr(${t.code})` : t.code;
+}
+
 // Значение поля события: правило из events.ts. v — агрегат, о котором событие (x или созданный n).
 function eventValue(event: string, about: string, cmd: any, v: string, field: string): string {
   const src = eventSource(ir, about, cmd, field)!;
@@ -534,8 +541,10 @@ for (const [name, a] of aggs) {
       let invScope: Scope = crScope;
       if (F && many) {
         const exprs = (b.invokes ?? []).flatMap((i: any) => [i.when ?? '', ...Object.values(i.args ?? {})]).join(' ');
+        // только связанные агрегаты (связи параметров): input и actor — значения, не агрегаты, вызовы их не меняют
+        const relNames = new Set(Object.keys(c.relations ?? {}));
         for (const [rn, ent] of Object.entries<any>(crScope)) {
-          if (rn === 'self' || ent?.type?.k !== 'model' || !mentions(exprs, rn)) continue;
+          if (!relNames.has(rn) || ent?.type?.k !== 'model' || !mentions(exprs, rn)) continue;
           const v = `${ent.go}Before`;
           o += `${indent}${v} := ${ent.go}\n${indent}if ${ent.go} != nil {\n${indent}\tc := *${ent.go}\n${indent}\t${v} = &c\n${indent}}\n`;
           invScope = { ...invScope, [rn]: { ...ent, go: v } };
@@ -545,7 +554,7 @@ for (const [name, a] of aggs) {
         const r = relsOf(a, c)[inv.relation];
         if (!ir.aggregates[r.aggregate].commands[inv.command]) throw new Error(`нет команды ${r.aggregate}.${inv.command}`);
         const tp = ir.aggregates[r.aggregate].commands[inv.command].params;
-        const argList = Object.entries<string>(inv.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, F ? invScope : scope, cg.fromField(tp[p]), allOf(b.when, inv.when)).code}`).join(', ');
+        const argList = Object.entries<string>(inv.args ?? {}).map(([p, e]) => `${pascal(p)}: ${argGo(e, F ? invScope : scope, tp[p], allOf(b.when, inv.when))}`).join(', ');
         if (F) {
           // фабрика: вызов — после записи нового агрегата; when и args — по нему после set (self), как у creates
           const call = `sub, err := s.${goName(lower(inv.command))}(ctx, st, ActorSystem, ${goName(inv.relation)}, ${inv.command}Input{${argList}})\nif err != nil {\n\treturn err\n}\ncalls.Add(sub)\n`;
@@ -567,7 +576,7 @@ for (const [name, a] of aggs) {
         const src = `eachIDs${N}`;
         const isc: Scope = { ...scope, item: { go: 'item', type: { k: 'model', name: T } } };
         const tp = ir.aggregates[T].commands[ie.command].params;
-        const argList = Object.entries<string>(ie.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, isc, cg.fromField(tp[p])).code}`).join(', ');
+        const argList = Object.entries<string>(ie.args ?? {}).map(([p, e]) => `${pascal(p)}: ${argGo(e, isc, tp[p])}`).join(', ');
         // каждый связанный агрегат — его собственной командой, в той же транзакции
         const skip = ie.when ? `${indent}\t// ${ie.when}\n${indent}\tif !(${boolExpr(ie.when, isc)}) {\n${indent}\t\tcontinue\n${indent}\t}\n` : '';
         o += `${indent}for _, rid := range ${src} {\n${indent}\titem, err := ${repo(T)}.Get(ctx, rid)\n${indent}\tif err != nil {\n${indent}\t\treturn nil, err\n${indent}\t}\n` + skip +

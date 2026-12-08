@@ -11,22 +11,26 @@ import (
 
 // PoolView — ответ GET /pools/{id}: поля и вычисляемые значения.
 type PoolView struct {
-	ID     string `json:"id"`
-	Status string `json:"status"`
-	Name   string `json:"name"`
-	Free   int64  `json:"free"`
-	Wagons int64  `json:"wagons"`
+	ID         string  `json:"id"`
+	Status     string  `json:"status"`
+	Name       string  `json:"name"`
+	Free       int64   `json:"free"`
+	Wagons     int64   `json:"wagons"`
+	Note       *string `json:"note"`
+	LastDealID *string `json:"lastDealId"`
 
 	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedPool); заполняет обработчик
 }
 
 func poolView(x *domain.Pool) PoolView {
 	return PoolView{
-		ID:     x.ID,
-		Status: string(x.Status),
-		Name:   x.Name,
-		Free:   x.Free,
-		Wagons: x.Wagons,
+		ID:         x.ID,
+		Status:     string(x.Status),
+		Name:       x.Name,
+		Free:       x.Free,
+		Wagons:     x.Wagons,
+		Note:       x.Note,
+		LastDealID: x.LastDealID,
 	}
 }
 

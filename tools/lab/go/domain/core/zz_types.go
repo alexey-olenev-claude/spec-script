@@ -344,12 +344,14 @@ type Label struct {
 
 // Pool — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type Pool struct {
-	ID      string     `json:"id"`
-	Status  PoolStatus `json:"status"`
-	Name    string     `json:"name"`
-	Free    int64      `json:"free"`
-	Wagons  int64      `json:"wagons"`
-	Version int64      `json:"version"`
+	ID         string     `json:"id"`
+	Status     PoolStatus `json:"status"`
+	Name       string     `json:"name"`
+	Free       int64      `json:"free"`
+	Wagons     int64      `json:"wagons"`
+	Note       *string    `json:"note,omitempty"`
+	LastDealID *string    `json:"lastDealId,omitempty"`
+	Version    int64      `json:"version"`
 }
 
 // Deal — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).

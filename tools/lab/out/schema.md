@@ -193,6 +193,8 @@ erDiagram
     text name
     integer free
     integer wagons
+    text note
+    text last_deal_id
   }
   deal {
     bigint id PK
@@ -576,6 +578,8 @@ erDiagram
 | `name` | text | нет | name `name` |  |
 | `free` | integer | нет | free `free` |  |
 | `wagons` | integer | нет | wagons `wagons` |  |
+| `note` | text | да | note `note` |  |
+| `last_deal_id` | text | да | lastDealId `lastDealId` |  |
 | `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
 
 [↑ к содержанию](#содержание)

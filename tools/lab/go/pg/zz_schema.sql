@@ -362,6 +362,8 @@ CREATE TABLE pool (
   name text NOT NULL,
   free integer NOT NULL,
   wagons integer NOT NULL,
+  note text,
+  last_deal_id text,
   row_version bigint NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
@@ -372,6 +374,8 @@ COMMENT ON COLUMN pool.status IS 'status';
 COMMENT ON COLUMN pool.name IS 'name';
 COMMENT ON COLUMN pool.free IS 'free';
 COMMENT ON COLUMN pool.wagons IS 'wagons';
+COMMENT ON COLUMN pool.note IS 'note';
+COMMENT ON COLUMN pool.last_deal_id IS 'lastDealId';
 COMMENT ON COLUMN pool.row_version IS 'номер изменения строки (оптимистичная блокировка)';
 COMMENT ON COLUMN pool.created_at IS 'когда строка создана';
 COMMENT ON COLUMN pool.updated_at IS 'когда строка изменена';

@@ -35,8 +35,15 @@ func (s *DealService) ReadDeal(ctx context.Context, actor Actor, id string) (*De
 // Проверки ввода (input.*) — только при вызове.
 func (s *DealService) AllowedDeal(ctx context.Context, actor Actor, xs ...*Deal) ([][]string, error) {
 	res := make([][]string, len(xs))
-	for i := range xs {
-		res[i] = []string{}
-	}
-	return res, nil
+	err := s.UOW.Do(ctx, func(st Store) error {
+		for i, x := range xs {
+			ok := []string{}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, DealStatusOpen) {
+				ok = append(ok, "Touch")
+			}
+			res[i] = ok
+		}
+		return nil
+	})
+	return res, err
 }

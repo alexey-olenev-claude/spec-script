@@ -2,7 +2,7 @@
 
 # Сценарии
 
-Бизнес-сценарии — источник истины для поведения: 158, из них отказов 28. Каждый — «Дано / Когда / Тогда»; по ним проверяются симулятор модели и сгенерированный код. Описание модели — [model.md](model.md).
+Бизнес-сценарии — источник истины для поведения: 159, из них отказов 28. Каждый — «Дано / Когда / Тогда»; по ним проверяются симулятор модели и сгенерированный код. Описание модели — [model.md](model.md).
 
 <a id="содержание"></a>
 
@@ -18,8 +18,8 @@
    - [4.1. Партия груза](#ch-lot-lot) (9, из них отказов 3)
 - [5. Сверка условий — симулятор, Go в памяти, Postgres](#ch-probe) (19)
    - [5.1. Условия представлений на пустых значениях](#ch-probe-probe) (19)
-- [6. Сверка симулятора и Go — вызовы и параметры](#ch-sim) (3, из них отказов 1)
-   - [6.1. Параметры](#ch-sim-sim) (3, из них отказов 1)
+- [6. Сверка симулятора и Go — вызовы и параметры](#ch-sim) (4, из них отказов 1)
+   - [6.1. Параметры](#ch-sim-sim) (4, из них отказов 1)
 
 <a id="ch-case"></a>
 
@@ -2149,6 +2149,7 @@
    - [6.1.1. Параметр wagons, который читает эффект, не перезаписывает поле wagons](#sc-sim-param-read)
    - [6.1.2. Фабрика вызывает две команды — args второй по состоянию до команды](#sc-sim-factory-two-invokes)
    - [6.1.3. Вызванная отказала — сделки нет, склады не тронуты](#sc-sim-factory-invoke-refused) — отказ «NothingFree»
+   - [6.1.4. Обычная команда передаёт id сделки в необязательный параметр вызванной](#sc-sim-invoke-optional-param)
 
 <a id="ch-sim-sim"></a>
 
@@ -2173,8 +2174,8 @@
 ```
 Дано:   pool «Open» { id: pool_1, free: 10 }
         pool «Open» { id: pool_2, free: 6 }
-Когда:  Clerk — CreateDeal { aId: pool_1, bId: pool_2 }
-Тогда:  pool { id: pool_1, free: 4 }
+Когда:  Clerk — CreateDeal { aId: pool_1, bId: pool_2, tag: срочно }
+Тогда:  pool { id: pool_1, free: 4, note: срочно, lastDealId: deal_1 }
         + pool { id: pool_2, free: 0 }
         + создан: deal { id: deal_1, aId: pool_1, bId: pool_2, qty: 6 }
 ```
@@ -2188,8 +2189,20 @@
 ```
 Дано:   pool «Open» { id: pool_1, free: 5 }
         pool «Open» { id: pool_2, free: 0 }
-Когда:  Clerk — CreateDeal { aId: pool_1, bId: pool_2 }
+Когда:  Clerk — CreateDeal { aId: pool_1, bId: pool_2, tag: срочно }
 Тогда:  отказ «NothingFree»
+```
+
+<a id="sc-sim-invoke-optional-param"></a>
+
+#### 6.1.4. Обычная команда передаёт id сделки в необязательный параметр вызванной
+
+```
+Дано:   deal «Open» { id: deal_1, aId: pool_1, bId: pool_2 }
+        pool «Open» { id: pool_1 }
+        pool «Open» { id: pool_2 }
+Когда:  Clerk — Touch
+Тогда:  pool { id: pool_2, lastDealId: deal_1 }
 ```
 
 [↑ к содержанию](#содержание)

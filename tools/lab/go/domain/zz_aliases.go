@@ -190,6 +190,7 @@ type LotTotalsInput = core.LotTotalsInput
 type LotTotalsQuery = core.LotTotalsQuery
 type LotTotalsRow = core.LotTotalsRow
 type LotWeight = core.LotWeight
+type MarkInput = core.MarkInput
 type Notifications = core.Notifications
 type NotOwnedByInput = core.NotOwnedByInput
 type NotOwnedByQuery = core.NotOwnedByQuery
@@ -364,6 +365,7 @@ const TicketStatusClosed = core.TicketStatusClosed
 const TicketStatusNew = core.TicketStatusNew
 const TimeZone = core.TimeZone
 
+type TouchInput = core.TouchInput
 type Unit = core.Unit
 type UnitAttached = core.UnitAttached
 type UnitCreated = core.UnitCreated

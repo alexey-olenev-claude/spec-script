@@ -34,6 +34,7 @@ func dealView(x *domain.Deal) DealView {
 type CreateDealRequest struct {
 	AID *string `json:"aId"`
 	BID *string `json:"bId"`
+	Tag *string `json:"tag"`
 }
 
 func (r CreateDealRequest) input() (in domain.CreateDealInput, err error) {
@@ -47,6 +48,19 @@ func (r CreateDealRequest) input() (in domain.CreateDealInput, err error) {
 		return in, err
 	}
 	in.BID = bID
+	tag, err := specrt.Required("tag", r.Tag)
+	if err != nil {
+		return in, err
+	}
+	in.Tag = tag
+	return in, nil
+}
+
+// TouchRequest — тело POST /deals/{id}/touch.
+type TouchRequest struct {
+}
+
+func (r TouchRequest) input() (in domain.TouchInput, err error) {
 	return in, nil
 }
 
@@ -111,5 +125,43 @@ func cmdCreateDeal(svc *domain.Service, c config) http.HandlerFunc {
 		}
 		w.Header().Set("Location", "/deals/"+id)
 		writeDeal(w, r, svc, actor, http.StatusCreated, x)
+	}
+}
+
+// cmdTouch: POST /deals/{id}/touch -> Touch.
+func cmdTouch(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req TouchRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		_, err = svc.Touch(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		x, err := svc.GetDeal(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeDeal(w, r, svc, actor, http.StatusOK, x)
 	}
 }

@@ -168,3 +168,75 @@ func (s *PoolService) TakeTx(ctx context.Context, st Store, actor Actor, x *Pool
 	}
 	return out, nil
 }
+
+// Mark: Open → статус не меняется. Внутренняя команда.
+func (s *PoolService) Mark(ctx context.Context, actor Actor, id string, in MarkInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Mark" || done.Aggregate != "Pool" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
+		x, err := st.Pools().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.MarkTx(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Mark", "Pool", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.Notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.Refused(ctx, actor, "Mark", "Pool", id, err)
+	}
+	return res, err
+}
+
+func (s *PoolService) MarkTx(ctx context.Context, st Store, actor Actor, x *Pool, in MarkInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor.Role, RoleSystem) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case PoolStatusOpen:
+	default:
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
+	}
+
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	var setNote *string = in.Note         // note = input.note
+	var setLastDealID *string = in.DealID // lastDealId = input.dealId
+	x.Note = setNote
+	x.LastDealID = setLastDealID
+
+	if err := CheckPool(x); err != nil {
+		return nil, err
+	}
+	if err := st.Pools().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}

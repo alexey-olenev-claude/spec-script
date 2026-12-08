@@ -29,4 +29,8 @@ func SampleDeal(status DealStatus) *Deal {
 type CreateDealInput struct {
 	AID string `json:"aId"`
 	BID string `json:"bId"`
+	Tag string `json:"tag"`
+}
+
+type TouchInput struct {
 }

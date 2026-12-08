@@ -122,6 +122,14 @@ func (s *DealService) createDeal(ctx context.Context, st Store, actor Actor, in 
 			calls.Add(sub)
 			return nil
 		})
+		invoked = append(invoked, func() error { // a.Mark
+			sub, err := s.In.MarkTx(ctx, st, ActorSystem, a, MarkInput{Note: specrt.Ptr(in.Tag), DealID: specrt.Ptr(x.ID)})
+			if err != nil {
+				return err
+			}
+			calls.Add(sub)
+			return nil
+		})
 	}
 
 	if err := CheckDeal(x); err != nil {
@@ -137,6 +145,87 @@ func (s *DealService) createDeal(ctx context.Context, st Store, actor Actor, in 
 	}
 	out.Events = append(calls.Events, out.Events...)
 	out.Created = slices.Insert(out.Created, 1, calls.Created...)
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// Touch: Open → Open.
+func (s *DealService) Touch(ctx context.Context, actor Actor, id string, in TouchInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "Touch" || done.Aggregate != "Deal" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
+		x, err := st.Deals().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.touch(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Touch", "Deal", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.Notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.Refused(ctx, actor, "Touch", "Deal", id, err)
+	}
+	return res, err
+}
+
+func (s *DealService) touch(ctx context.Context, st Store, actor Actor, x *Deal, in TouchInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor.Role, RoleClerk) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case DealStatusOpen:
+	default:
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
+	}
+
+	b, err := st.Pools().Get(ctx, x.BID)
+	if err != nil {
+		return nil, err
+	}
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	switch {
+	default:
+		sub, err := s.In.MarkTx(ctx, st, ActorSystem, b, MarkInput{DealID: specrt.Ptr(x.ID)})
+		if err != nil {
+			return nil, err
+		}
+		out.Add(sub)
+		x.Status = DealStatusOpen
+	}
+
+	if err := CheckDeal(x); err != nil {
+		return nil, err
+	}
+	if err := st.Deals().Save(ctx, x); err != nil {
+		return nil, err
+	}
 	for _, create := range created {
 		if err := create(); err != nil {
 			return nil, err

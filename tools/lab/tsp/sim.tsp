@@ -8,7 +8,9 @@ namespace Lab2;
  * Сверка симулятора и Go на вызовах и параметрах (0.12):
  * - параметр, который читает эффект (Pool.Load: input.wagons), — данные команды, а не новое значение поля wagons;
  * - фабрика с двумя вызовами (Deal.CreateDeal → a.Take, b.Take): args второго — по состоянию до команды, хотя первый
- *   вызов уже изменил «a».
+ *   вызов уже изменил «a»;
+ * - (0.12.2) фабрика с несколькими вызовами, args которых читают input (Go копировал input как агрегат), и обязательное
+ *   значение (self.id) в необязательный параметр вызванной команды (Go — без указателя): Pool.Mark.
  */
 enum PoolStatus { Open }
 
@@ -22,6 +24,8 @@ model Pool {
   name: string;
   free: int32;
   wagons: int32;
+  note?: string;
+  lastDealId?: string;
 }
 
 @error model NotEnough {}
@@ -44,6 +48,14 @@ interface PoolCommands {
   @guard("input.n <= self.free", NotEnough)
   @effect("free", "self.free - input.n")
   Take(n: int32): void;
+
+  @by(Actor.System)
+  @internalCommand
+  @from(PoolStatus.Open)
+  @keepStatus
+  @effect("note", "input.note")
+  @effect("lastDealId", "input.dealId")
+  Mark(note?: string, dealId?: string): void;
 }
 
 enum DealStatus { Open }
@@ -67,6 +79,13 @@ interface DealCommands {
   @factory
   @branch(#{ set: #{ aId: "input.aId", bId: "input.bId", qty: "a.free < b.free ? a.free : b.free" }, emits: #[],
     invokes: #[#{ command: "a.Take", args: #{ n: "a.free < b.free ? a.free : b.free" } },
-               #{ command: "b.Take", args: #{ n: "a.free < b.free ? a.free : b.free" } }] })
-  CreateDeal(@ref(Pool, "a") aId: string, @ref(Pool, "b") bId: string): void;
+               #{ command: "b.Take", args: #{ n: "a.free < b.free ? a.free : b.free" } },
+               #{ command: "a.Mark", args: #{ note: "input.tag", dealId: "self.id" } }] })
+  CreateDeal(@ref(Pool, "a") aId: string, @ref(Pool, "b") bId: string, tag: string): void;
+
+  /** Обычная команда: id сделки — в необязательный параметр вызванной. */
+  @by(Actor.Clerk)
+  @from(DealStatus.Open)
+  @branch(#{ to: DealStatus.Open, invokes: #[#{ command: "b.Mark", args: #{ dealId: "self.id" } }] })
+  Touch(): void;
 }

@@ -36,3 +36,8 @@ type LoadInput struct {
 type TakeInput struct {
 	N int64 `json:"n"`
 }
+
+type MarkInput struct {
+	Note   *string `json:"note,omitempty"`
+	DealID *string `json:"dealId,omitempty"`
+}

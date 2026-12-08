@@ -147,14 +147,14 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><a href="#pool-fields">14.1. Поля</a></li>
 <li><a href="#pool-states">14.2. Статусы</a></li>
 <li><a href="#pool-matrix">14.3. Что можно в каждом статусе</a></li>
-<li><a href="#pool-commands">14.4. Команды</a>: <a href="#load">Load</a> · <a href="#take">Take</a></li>
+<li><a href="#pool-commands">14.4. Команды</a>: <a href="#load">Load</a> · <a href="#take">Take</a> · <a href="#mark">Mark</a></li>
 </ul>
 </li>
 <li><a href="#deal">15. Deal</a><ul>
 <li><a href="#deal-fields">15.1. Поля</a></li>
 <li><a href="#deal-states">15.2. Статусы</a></li>
 <li><a href="#deal-matrix">15.3. Что можно в каждом статусе</a></li>
-<li><a href="#deal-commands">15.4. Команды</a>: <a href="#createdeal">CreateDeal</a></li>
+<li><a href="#deal-commands">15.4. Команды</a>: <a href="#createdeal">CreateDeal</a> · <a href="#touch">Touch</a></li>
 </ul>
 </li>
 <li><a href="#ticket">16. Обращение</a><ul>
@@ -2098,6 +2098,18 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <td>целое</td>
 <td></td>
 </tr>
+<tr>
+<td>note</td>
+<td><code>note</code></td>
+<td>строка, необязательное</td>
+<td></td>
+</tr>
+<tr>
+<td>lastDealId</td>
+<td><code>lastDealId</code></td>
+<td>строка, необязательное</td>
+<td></td>
+</tr>
 </tbody></table>
 </div>
 <p><a id="pool-states"></a></p>
@@ -2105,7 +2117,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <pre class="mermaid">stateDiagram-v2
   state &quot;Open&quot; as Open
   [*] --&gt; Open</pre>
-<p>Не меняют статус: <a href="#load">Load</a>, <a href="#take">Take</a>.</p>
+<p>Не меняют статус: <a href="#load">Load</a>, <a href="#take">Take</a>, <a href="#mark">Mark</a>.</p>
 <p><a id="pool-matrix"></a></p>
 <h3 id="14-3-что-можно-в-каждом-статусе">14.3. Что можно в каждом статусе</h3>
 <div class="table"><table>
@@ -2114,10 +2126,12 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <th>Статус</th>
 <th><a href="#load">Load</a></th>
 <th><a href="#take">Take</a></th>
+<th><a href="#mark">Mark</a></th>
 </tr>
 </thead>
 <tbody><tr>
 <td>Open</td>
+<td>✓</td>
 <td>✓</td>
 <td>✓</td>
 </tr>
@@ -2148,6 +2162,15 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </ol>
 </li>
 <li><strong>Меняет:</strong> <code>free</code> ← <code>free</code> − <em>n</em>.</li>
+<li><strong>Примеров нет.</strong></li>
+</ul>
+<p><a id="mark"></a></p>
+<h4 id="mark">Mark</h4>
+<ul>
+<li><strong>Кто:</strong> система (только из других команд).</li>
+<li><strong>Параметры:</strong> <em>note</em> (строка, необязательное), <em>dealId</em> (строка, необязательное).</li>
+<li><strong>Когда:</strong> «Open» — статус не меняется.</li>
+<li><strong>Меняет:</strong> <code>note</code> ← <em>note</em>; <code>lastDealId</code> ← <em>dealId</em>.</li>
 <li><strong>Примеров нет.</strong></li>
 </ul>
 <p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
@@ -2196,12 +2219,23 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <h3 id="15-2-статусы">15.2. Статусы</h3>
 <pre class="mermaid">stateDiagram-v2
   state &quot;Open&quot; as Open
-  [*] --&gt; Open</pre>
+  [*] --&gt; Open
+  Open --&gt; Open: Touch</pre>
 <p><a id="deal-matrix"></a></p>
 <h3 id="15-3-что-можно-в-каждом-статусе">15.3. Что можно в каждом статусе</h3>
-<p>| Статус |  |
-| --- |
-| Open |  |</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Статус</th>
+<th><a href="#touch">Touch</a></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Open</td>
+<td>✓</td>
+</tr>
+</tbody></table>
+</div>
 <p>✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; <strong>?</strong> — не решено.</p>
 <p><strong>Создание</strong> (статуса до команды нет): <a href="#createdeal">CreateDeal</a> → «Open».</p>
 <p><a id="deal-commands"></a></p>
@@ -2211,11 +2245,20 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <p>Сделка берёт из обоих складов меньшее из свободного — по состоянию до сделки.</p>
 <ul>
 <li><strong>Кто:</strong> Clerk.</li>
-<li><strong>Параметры:</strong> <em>aId</em> (ссылка: pool), <em>bId</em> (ссылка: pool).</li>
+<li><strong>Параметры:</strong> <em>aId</em> (ссылка: pool), <em>bId</em> (ссылка: pool), <em>tag</em> (строка).</li>
 <li><strong>Создаёт:</strong> «Deal»; id — новый.</li>
-<li><strong>Меняет:</strong> <code>aId</code> ← <em>aId</em>; <code>bId</code> ← <em>bId</em>; <code>qty</code> ← если <code>aId.free</code> &lt; <code>bId.free</code>, то <code>aId.free</code>, иначе <code>bId.free</code>; вызывает: <a href="#take">Take</a> (aId); вызывает: <a href="#take">Take</a> (bId).</li>
+<li><strong>Меняет:</strong> <code>aId</code> ← <em>aId</em>; <code>bId</code> ← <em>bId</em>; <code>qty</code> ← если <code>aId.free</code> &lt; <code>bId.free</code>, то <code>aId.free</code>, иначе <code>bId.free</code>; вызывает: <a href="#take">Take</a> (aId); вызывает: <a href="#take">Take</a> (bId); вызывает: <a href="#mark">Mark</a> (aId).</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-sim-factory-two-invokes">Фабрика вызывает две команды — args второй по состоянию до команды</a></li>
 <li><strong>Отказы:</strong> <a href="scenarios.html#sc-sim-factory-invoke-refused">Вызванная отказала — сделки нет, склады не тронуты</a> (NothingFree)</li>
+</ul>
+<p><a id="touch"></a></p>
+<h4 id="touch">Touch</h4>
+<p>Обычная команда: id сделки — в необязательный параметр вызванной.</p>
+<ul>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Когда:</strong> «Open» → «Open».</li>
+<li><strong>Меняет:</strong> вызывает: <a href="#mark">Mark</a>.</li>
+<li><strong>Примеры:</strong> <a href="scenarios.html#sc-sim-invoke-optional-param">Обычная команда передаёт id сделки в необязательный параметр вызванной</a></li>
 </ul>
 <p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
 <p><a id="ticket"></a></p>
@@ -3131,7 +3174,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </ul>
 <p><a id="poolstatus"></a></p>
 <h3 id="poolstatus">PoolStatus</h3>
-<p>Сверка симулятора и Go на вызовах и параметрах (0.12): - параметр, который читает эффект (Pool.Load: input.wagons), — данные команды, а не новое значение поля wagons; - фабрика с двумя вызовами (Deal.CreateDeal → a.Take, b.Take): args второго — по состоянию до команды, хотя первый вызов уже изменил «a».</p>
+<p>Сверка симулятора и Go на вызовах и параметрах (0.12): - параметр, который читает эффект (Pool.Load: input.wagons), — данные команды, а не новое значение поля wagons; - фабрика с двумя вызовами (Deal.CreateDeal → a.Take, b.Take): args второго — по состоянию до команды, хотя первый вызов уже изменил «a»; - (0.12.2) фабрика с несколькими вызовами, args которых читают input (Go копировал input как агрегат), и обязательное значение (self.id) в необязательный параметр вызванной команды (Go — без указателя): Pool.Mark.</p>
 <ul>
 <li>«Open» — <code>Open</code></li>
 </ul>

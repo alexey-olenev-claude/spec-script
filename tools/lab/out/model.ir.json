@@ -2688,6 +2688,14 @@
         "wagons": {
           "type": "int",
           "bits": 32
+        },
+        "note": {
+          "type": "string",
+          "optional": true
+        },
+        "lastDealId": {
+          "type": "string",
+          "optional": true
         }
       },
       "stateField": "status",
@@ -2747,6 +2755,30 @@
             "n": {
               "type": "int",
               "bits": 32
+            }
+          }
+        },
+        "Mark": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "Open"
+          ],
+          "keepStatus": true,
+          "internal": true,
+          "set": {
+            "note": "input.note",
+            "lastDealId": "input.dealId"
+          },
+          "params": {
+            "note": {
+              "type": "string",
+              "optional": true
+            },
+            "dealId": {
+              "type": "string",
+              "optional": true
             }
           }
         }
@@ -2810,6 +2842,9 @@
             },
             "bId": {
               "type": "ref:Pool"
+            },
+            "tag": {
+              "type": "string"
             }
           },
           "relations": {
@@ -2844,6 +2879,38 @@
                   "command": "Take",
                   "args": {
                     "n": "a.free < b.free ? a.free : b.free"
+                  }
+                },
+                {
+                  "relation": "a",
+                  "command": "Mark",
+                  "args": {
+                    "note": "input.tag",
+                    "dealId": "self.id"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "Touch": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "params": {},
+          "branches": [
+            {
+              "to": "Open",
+              "emits": [],
+              "invokes": [
+                {
+                  "relation": "b",
+                  "command": "Mark",
+                  "args": {
+                    "dealId": "self.id"
                   }
                 }
               ]
@@ -3900,13 +3967,14 @@
     "Period": "Отчётный период: ключ — год (колонка `year`).",
     "ProbeStatus": "Сверка трёх исполнителей условий (симулятор check, Go в памяти, Postgres): одно условие",
     "LabelStatus": "Конструкции, которых нет в примере examples/vetclinic: проверки параметров",
-    "PoolStatus": "Сверка симулятора и Go на вызовах и параметрах (0.12): - параметр, который читает эффект (Pool.Load: input.wagons), — данные команды, а не новое значение поля wagons; - фабрика с двумя вызовами (Deal.CreateDeal → a.Take, b.Take): args второго — по состоянию до команды, хотя первый вызов уже изменил «a».",
+    "PoolStatus": "Сверка симулятора и Go на вызовах и параметрах (0.12): - параметр, который читает эффект (Pool.Load: input.wagons), — данные команды, а не новое значение поля wagons; - фабрика с двумя вызовами (Deal.CreateDeal → a.Take, b.Take): args второго — по состоянию до команды, хотя первый вызов уже изменил «a»; - (0.12.2) фабрика с несколькими вызовами, args которых читают input (Go копировал input как агрегат), и обязательное значение (self.id) в необязательный параметр вызванной команды (Go — без указателя): Pool.Mark.",
     "TicketStatus": "Рабочие часы по производственному календарю (addWorkHours, workHoursBetween) и замена по выражению (replace): срок обращения в рабочих часах, сигнал «сутки работы без движения», напоминание раз в 4 рабочих часа.",
     "Lot": "Партия груза: числа с фиксированной точкой — вес в сотых тонны (6000 = 60,00 т), влажность в десятых процента. Хранятся и считаются целыми: вес партии — вагоны × норма вагона (норма уже в сотых).",
     "DictCaseKind": "Виды заявок — системный справочник.",
     "DictChannel": "Каналы связи с заявителем.",
     "Pool.Load": "Привезли вагоны — свободного больше; поле wagons параметр не трогает.",
     "Deal.CreateDeal": "Сделка берёт из обоих складов меньшее из свободного — по состоянию до сделки.",
+    "Deal.Touch": "Обычная команда: id сделки — в необязательный параметр вызванной.",
     "ReviewStatsRow": "L-74: строка сводки проверок — по статусу.",
     "TaskDue": "Подзадача заявки.",
     "CaseFlowRow": "L-74: строка сводки заявок — вид и месяц архива.",

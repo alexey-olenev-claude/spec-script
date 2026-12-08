@@ -1411,6 +1411,24 @@
           "nullable": false,
           "kind": "int",
           "comment": "wagons"
+        },
+        {
+          "name": "note",
+          "path": [
+            "note"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "note"
+        },
+        {
+          "name": "last_deal_id",
+          "path": [
+            "lastDealId"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "lastDealId"
         }
       ],
       "indexes": []

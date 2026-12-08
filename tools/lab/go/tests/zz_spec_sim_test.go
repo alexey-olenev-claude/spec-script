@@ -50,15 +50,15 @@ func TestScenario_sim_factory_two_invokes(t *testing.T) {
 	h.ensure("Staff", "exp-1")
 	testIDs.Start(map[string]int64{"Pool": 2})
 	var in domain.CreateDealInput
-	h.patch(&in, `{"aId":"1","bId":"2"}`)
-	err := h.call(domain.ActorClerk, "/deals", `{"aId":"1","bId":"2"}`, func() error {
+	h.patch(&in, `{"aId":"1","bId":"2","tag":"срочно"}`)
+	err := h.call(domain.ActorClerk, "/deals", `{"aId":"1","bId":"2","tag":"срочно"}`, func() error {
 		_, err := h.svc.CreateDeal(h.ctx, domain.ActorClerk, in)
 		return err
 	})
 	h.ok(err)
 	h.journaled("CreateDeal", "ok", "", "Clerk")
-	h.expect(h.st.Pool("1"), `{"id":"1","free":4}`)
-	h.view(h.st.Pool("1"), `{"id":"1","free":4}`)
+	h.expect(h.st.Pool("1"), `{"id":"1","free":4,"note":"срочно","lastDealId":"1"}`)
+	h.view(h.st.Pool("1"), `{"id":"1","free":4,"note":"срочно","lastDealId":"1"}`)
 	h.expect(h.st.Pool("2"), `{"id":"2","free":0}`)
 	h.view(h.st.Pool("2"), `{"id":"2","free":0}`)
 	h.expect(h.st.Deal("1"), `{"id":"1","aId":"1","bId":"2","qty":6}`)
@@ -82,11 +82,42 @@ func TestScenario_sim_factory_invoke_refused(t *testing.T) {
 	h.ensure("Staff", "exp-1")
 	testIDs.Start(map[string]int64{"Pool": 2})
 	var in domain.CreateDealInput
-	h.patch(&in, `{"aId":"1","bId":"2"}`)
-	err := h.call(domain.ActorClerk, "/deals", `{"aId":"1","bId":"2"}`, func() error {
+	h.patch(&in, `{"aId":"1","bId":"2","tag":"срочно"}`)
+	err := h.call(domain.ActorClerk, "/deals", `{"aId":"1","bId":"2","tag":"срочно"}`, func() error {
 		_, err := h.svc.CreateDeal(h.ctx, domain.ActorClerk, in)
 		return err
 	})
 	h.isErr(err, domain.ErrNothingFree)
 	h.journaled("CreateDeal", "NothingFree", "", "Clerk")
+}
+
+// Обычная команда передаёт id сделки в необязательный параметр вызванной
+func TestScenario_sim_invoke_optional_param(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	deal := domain.SampleDeal(domain.DealStatusOpen)
+	h.patch(deal, `{"id":"1","aId":"1","bId":"2"}`)
+	pool := domain.SamplePool(domain.PoolStatusOpen)
+	h.patch(pool, `{"id":"1"}`)
+	pool2 := domain.SamplePool(domain.PoolStatusOpen)
+	h.patch(pool2, `{"id":"2"}`)
+	h.st.PutPool(pool)
+	h.st.PutPool(pool2)
+	h.st.PutDeal(deal)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Deal": 1, "Pool": 2})
+	var in domain.TouchInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedDeal(h.ctx, domain.ActorClerk, deal) })
+	err := h.call(domain.ActorClerk, "/deals/"+deal.ID+"/touch", `{}`, func() error {
+		_, err := h.svc.Touch(h.ctx, domain.ActorClerk, deal.ID, in)
+		return err
+	})
+	h.allowedAgrees("Touch", allowed, err, false)
+	h.ok(err)
+	h.journaled("Touch", "ok", "", "Clerk")
+	h.expect(h.st.Pool("2"), `{"id":"2","lastDealId":"1"}`)
+	h.view(h.st.Pool("2"), `{"id":"2","lastDealId":"1"}`)
+	h.events()
 }

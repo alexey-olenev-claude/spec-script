@@ -89,12 +89,12 @@
    - [14.1. Поля](#pool-fields)
    - [14.2. Статусы](#pool-states)
    - [14.3. Что можно в каждом статусе](#pool-matrix)
-   - [14.4. Команды](#pool-commands): [Load](#load) · [Take](#take)
+   - [14.4. Команды](#pool-commands): [Load](#load) · [Take](#take) · [Mark](#mark)
 - [15. Deal](#deal)
    - [15.1. Поля](#deal-fields)
    - [15.2. Статусы](#deal-states)
    - [15.3. Что можно в каждом статусе](#deal-matrix)
-   - [15.4. Команды](#deal-commands): [CreateDeal](#createdeal)
+   - [15.4. Команды](#deal-commands): [CreateDeal](#createdeal) · [Touch](#touch)
 - [16. Обращение](#ticket)
    - [16.1. Поля](#ticket-fields)
    - [16.2. Статусы](#ticket-states)
@@ -1671,6 +1671,8 @@ stateDiagram-v2
 | name | `name` | строка |  |
 | free | `free` | целое |  |
 | wagons | `wagons` | целое |  |
+| note | `note` | строка, необязательное |  |
+| lastDealId | `lastDealId` | строка, необязательное |  |
 
 <a id="pool-states"></a>
 
@@ -1682,15 +1684,15 @@ stateDiagram-v2
   [*] --> Open
 ```
 
-Не меняют статус: [Load](#load), [Take](#take).
+Не меняют статус: [Load](#load), [Take](#take), [Mark](#mark).
 
 <a id="pool-matrix"></a>
 
 ### 14.3. Что можно в каждом статусе
 
-| Статус | [Load](#load) | [Take](#take) |
-| --- | --- | --- |
-| Open | ✓ | ✓ |
+| Статус | [Load](#load) | [Take](#take) | [Mark](#mark) |
+| --- | --- | --- | --- |
+| Open | ✓ | ✓ | ✓ |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
@@ -1723,6 +1725,16 @@ stateDiagram-v2
 - **Меняет:** `free` ← `free` − *n*.
 - **Примеров нет.**
 
+<a id="mark"></a>
+
+#### Mark
+
+- **Кто:** система (только из других команд).
+- **Параметры:** *note* (строка, необязательное), *dealId* (строка, необязательное).
+- **Когда:** «Open» — статус не меняется.
+- **Меняет:** `note` ← *note*; `lastDealId` ← *dealId*.
+- **Примеров нет.**
+
 [↑ к содержанию](#содержание)
 
 <a id="deal"></a>
@@ -1752,15 +1764,16 @@ stateDiagram-v2
 stateDiagram-v2
   state "Open" as Open
   [*] --> Open
+  Open --> Open: Touch
 ```
 
 <a id="deal-matrix"></a>
 
 ### 15.3. Что можно в каждом статусе
 
-| Статус |  |
-| --- |
-| Open |  |
+| Статус | [Touch](#touch) |
+| --- | --- |
+| Open | ✓ |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
@@ -1777,11 +1790,22 @@ stateDiagram-v2
 Сделка берёт из обоих складов меньшее из свободного — по состоянию до сделки.
 
 - **Кто:** Clerk.
-- **Параметры:** *aId* (ссылка: pool), *bId* (ссылка: pool).
+- **Параметры:** *aId* (ссылка: pool), *bId* (ссылка: pool), *tag* (строка).
 - **Создаёт:** «Deal»; id — новый.
-- **Меняет:** `aId` ← *aId*; `bId` ← *bId*; `qty` ← если `aId.free` < `bId.free`, то `aId.free`, иначе `bId.free`; вызывает: [Take](#take) (aId); вызывает: [Take](#take) (bId).
+- **Меняет:** `aId` ← *aId*; `bId` ← *bId*; `qty` ← если `aId.free` < `bId.free`, то `aId.free`, иначе `bId.free`; вызывает: [Take](#take) (aId); вызывает: [Take](#take) (bId); вызывает: [Mark](#mark) (aId).
 - **Примеры:** [Фабрика вызывает две команды — args второй по состоянию до команды](scenarios.md#sc-sim-factory-two-invokes)
 - **Отказы:** [Вызванная отказала — сделки нет, склады не тронуты](scenarios.md#sc-sim-factory-invoke-refused) (NothingFree)
+
+<a id="touch"></a>
+
+#### Touch
+
+Обычная команда: id сделки — в необязательный параметр вызванной.
+
+- **Кто:** Clerk.
+- **Когда:** «Open» → «Open».
+- **Меняет:** вызывает: [Mark](#mark).
+- **Примеры:** [Обычная команда передаёт id сделки в необязательный параметр вызванной](scenarios.md#sc-sim-invoke-optional-param)
 
 [↑ к содержанию](#содержание)
 
@@ -2476,7 +2500,7 @@ stateDiagram-v2
 
 ### PoolStatus
 
-Сверка симулятора и Go на вызовах и параметрах (0.12): - параметр, который читает эффект (Pool.Load: input.wagons), — данные команды, а не новое значение поля wagons; - фабрика с двумя вызовами (Deal.CreateDeal → a.Take, b.Take): args второго — по состоянию до команды, хотя первый вызов уже изменил «a».
+Сверка симулятора и Go на вызовах и параметрах (0.12): - параметр, который читает эффект (Pool.Load: input.wagons), — данные команды, а не новое значение поля wagons; - фабрика с двумя вызовами (Deal.CreateDeal → a.Take, b.Take): args второго — по состоянию до команды, хотя первый вызов уже изменил «a»; - (0.12.2) фабрика с несколькими вызовами, args которых читают input (Go копировал input как агрегат), и обязательное значение (self.id) в необязательный параметр вызванной команды (Go — без указателя): Pool.Mark.
 
 - «Open» — `Open`
 

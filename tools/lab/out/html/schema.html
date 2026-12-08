@@ -224,6 +224,8 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
     text name
     integer free
     integer wagons
+    text note
+    text last_deal_id
   }
   deal {
     bigint id PK
@@ -1344,6 +1346,20 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <td>integer</td>
 <td>нет</td>
 <td>wagons <code>wagons</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>note</code></td>
+<td>text</td>
+<td>да</td>
+<td>note <code>note</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>last_deal_id</code></td>
+<td>text</td>
+<td>да</td>
+<td>lastDealId <code>lastDealId</code></td>
 <td></td>
 </tr>
 <tr>

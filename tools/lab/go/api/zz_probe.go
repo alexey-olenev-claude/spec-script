@@ -207,6 +207,16 @@ func viewP14NotPrefixInput(q *specrt.QueryParams) (in domain.P14NotPrefixInput, 
 	return in, q.Done()
 }
 
+// viewP17NotMineInput — параметры GET /probes/views/p17-not-mine.
+func viewP17NotMineInput(q *specrt.QueryParams) (in domain.P17NotMineInput, err error) {
+	return in, q.Done()
+}
+
+// viewP18MineInput — параметры GET /probes/views/p18-mine.
+func viewP18MineInput(q *specrt.QueryParams) (in domain.P18MineInput, err error) {
+	return in, q.Done()
+}
+
 // viewP15OptFlagInput — параметры GET /probes/views/p15-opt-flag.
 func viewP15OptFlagInput(q *specrt.QueryParams) (in domain.P15OptFlagInput, err error) {
 	if in.B, err = q.OptBool("b"); err != nil {
@@ -667,6 +677,68 @@ func viewP14NotPrefix(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		xs, err := svc.P14NotPrefix(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		items := specrt.Map(xs, probeView)
+		al, err := svc.AllowedProbe(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, ProbeList{Items: items})
+	}
+}
+
+// viewP17NotMine: GET /probes/views/p17-not-mine -> P17NotMine.
+func viewP17NotMine(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewP17NotMineInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.P17NotMine(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		items := specrt.Map(xs, probeView)
+		al, err := svc.AllowedProbe(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, ProbeList{Items: items})
+	}
+}
+
+// viewP18Mine: GET /probes/views/p18-mine -> P18Mine.
+func viewP18Mine(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewP18MineInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.P18Mine(r.Context(), actor, in)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return

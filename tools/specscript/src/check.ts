@@ -231,6 +231,13 @@ function buildWorld(sc: Scenario): World | null {
   return ok ? world : null;
 }
 
+// среднее целых с округлением до ближайшего, половина — от нуля (BigInt: точно и для больших сумм)
+function avgRound(sum: number, n: number, shift: number): number {
+  const num = BigInt(sum) * 10n ** BigInt(shift), den = BigInt(n);
+  const neg = num < 0n, a = neg ? -num : num, q = (2n * a + den) / (2n * den);
+  return Number(neg ? -q : q);
+}
+
 // ---------- 3. прогон по модели ----------
 type Created = { type: string; state: Dict };
 type Outcome =
@@ -557,7 +564,7 @@ function summarize(type: string, S: NonNullable<import('./lib.ts').View['summary
     const d = ir.aggregates[type].fields[k.field].type === 'utcDateTime' ? dateOf(String(x)) : String(x);
     return k.fn === 'day' ? d : k.fn === 'month' ? d.slice(0, 7) : Number(d.slice(0, 4));
   };
-  const groups = new Map<string, Dict>();
+  const groups = new Map<string, Dict>(), avgs = new Map<Dict, Record<string, { sum: number; n: number }>>();
   for (const self of picked) {
     const kv = S.keys.map(k => keyOf(k, self)), gk = JSON.stringify(kv);
     let row = groups.get(gk);
@@ -565,6 +572,7 @@ function summarize(type: string, S: NonNullable<import('./lib.ts').View['summary
       row = Object.fromEntries(S.keys.map((k, i) => [k.name, kv[i]]));
       for (const t of S.totals) row[t.name] = t.fn === 'count' || t.fn === 'sum' ? 0 : null;
       groups.set(gk, row);
+      avgs.set(row, Object.fromEntries(S.totals.filter(t => t.fn === 'avg').map(t => [t.name, { sum: 0, n: 0 }])));
     }
     const full = withDerived(ir.aggregates[type], self);
     for (const t of S.totals) {
@@ -572,8 +580,14 @@ function summarize(type: string, S: NonNullable<import('./lib.ts').View['summary
       const x = self[t.field!];
       if (x == null) continue;
       if (t.fn === 'sum') row[t.name] += x;
+      else if (t.fn === 'avg') { const acc = avgs.get(row)![t.name]; acc.sum += x; acc.n++; }
       else if (row[t.name] == null || (t.fn === 'min' ? x < row[t.name] : x > row[t.name])) row[t.name] = x;
     }
+  }
+  // среднее: сумма × 10^shift / количество, половина — от нуля (как round() в Postgres и specrt.AvgRound)
+  for (const [row, acc] of avgs) for (const [n, { sum, n: cnt }] of Object.entries(acc)) {
+    const t = S.totals.find(x => x.name === n)!;
+    row[n] = cnt ? avgRound(sum, cnt, (t as any).shift ?? 0) : null;
   }
   return [...groups.values()].sort((a, b) => {
     for (const k of S.keys) {

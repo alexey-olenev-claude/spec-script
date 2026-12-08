@@ -163,6 +163,18 @@ func (r probeRepo) P14NotPrefix(ctx context.Context, q domain.P14NotPrefixQuery)
 	return xs, false, err
 }
 
+// P17NotMine: в SQL — всё условие; условие целиком — в Service.
+func (r probeRepo) P17NotMine(ctx context.Context, q domain.P17NotMineQuery) ([]*domain.Probe, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM probe WHERE (NOT (owner_id IS NOT NULL) OR (owner_id <> (SELECT k.id FROM staff k WHERE k.employee_id = $1::text)) IS NOT FALSE) ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
+// P18Mine: в SQL — всё условие; условие целиком — в Service.
+func (r probeRepo) P18Mine(ctx context.Context, q domain.P18MineQuery) ([]*domain.Probe, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM probe WHERE (owner_id IS NOT NULL AND owner_id = (SELECT k.id FROM staff k WHERE k.employee_id = $1::text)) ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
 // P15OptFlag: в SQL — всё условие; условие целиком — в Service.
 func (r probeRepo) P15OptFlag(ctx context.Context, q domain.P15OptFlagQuery) ([]*domain.Probe, bool, error) {
 	xs, err := r.list(ctx, "SELECT id::text FROM probe WHERE ($1::boolean OR flag = $2::boolean) ORDER BY id", q.Args...)

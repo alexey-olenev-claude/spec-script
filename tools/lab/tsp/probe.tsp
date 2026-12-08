@@ -49,6 +49,9 @@ interface ProbeViews {
   @by(Actor.Clerk) @filter("self.day >= input.d && !(self.flag == input.b)") P12DayFlag(d: plainDate, b: boolean): Probe[];
   @by(Actor.Clerk) @filter("has(self.at) && self.at < now") P13Past(): Probe[];
   @by(Actor.Clerk) @filter("!(self.code.startsWith(input.s)) || self.n > 3") P14NotPrefix(s: string): Probe[];
+  // L-68: участник сравнивается со ссылкой на сотрудника (суррогатный ключ); у участника может не быть строки staff
+  @by(Actor.Clerk) @filter("!has(self.ownerId) || actor.id != self.ownerId") P17NotMine(): Probe[];
+  @by(Actor.Clerk) @filter("has(self.ownerId) && actor.id == self.ownerId") P18Mine(): Probe[];
   @by(Actor.Clerk) @filter("!has(input.b) || self.flag == input.b") P15OptFlag(b?: boolean): Probe[];   // 0.12: необязательный boolean
   @by(Actor.Clerk) @filter("children.exists(c, c.flag)") P16FlaggedChild(): Probe[];   // 0.12: @hasMany по необязательной ссылке
 }

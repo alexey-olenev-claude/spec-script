@@ -1074,6 +1074,16 @@ func (r memProbeRepo) P14NotPrefix(_ context.Context, _ P14NotPrefixQuery) ([]*P
 	return r.all(), false, nil
 }
 
+// P17NotMine: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P17NotMine(_ context.Context, _ P17NotMineQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+// P18Mine: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P18Mine(_ context.Context, _ P18MineQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
 // P15OptFlag: в памяти — все (фильтр, порядок и страница — в Service).
 func (r memProbeRepo) P15OptFlag(_ context.Context, _ P15OptFlagQuery) ([]*Probe, bool, error) {
 	return r.all(), false, nil

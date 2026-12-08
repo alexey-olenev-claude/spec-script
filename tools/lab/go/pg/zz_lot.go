@@ -87,7 +87,7 @@ func (r lotRepo) HeavyLots(ctx context.Context, q domain.HeavyLotsQuery) ([]*dom
 // LotTotals: все строки; условие целиком — в Service.
 // LotTotalsSummary: сводка — GROUP BY в базе.
 func (r lotRepo) LotTotalsSummary(ctx context.Context, q domain.LotTotalsQuery) ([]domain.LotTotalsRow, bool, error) {
-	rows, err := r.t.tx.Query(ctx, "SELECT status, count(*), COALESCE(sum(tons), 0)::bigint FROM lot GROUP BY 1 ORDER BY status COLLATE \"C\" NULLS LAST", q.Args...)
+	rows, err := r.t.tx.Query(ctx, "SELECT status, count(*), COALESCE(sum(tons), 0)::bigint, round(avg(tons))::bigint, round(avg(wagons) * 10)::bigint FROM lot GROUP BY 1 ORDER BY status COLLATE \"C\" NULLS LAST", q.Args...)
 	if err != nil {
 		return nil, false, err
 	}
@@ -97,13 +97,23 @@ func (r lotRepo) LotTotalsSummary(ctx context.Context, q domain.LotTotalsQuery) 
 		var k0 string
 		var t0 int64
 		var t1 int64
-		if err := rows.Scan(&k0, &t0, &t1); err != nil {
+		var t2 *int64
+		var t3 *int64
+		if err := rows.Scan(&k0, &t0, &t1, &t2, &t3); err != nil {
 			return nil, false, err
 		}
 		var r domain.LotTotalsRow
 		r.Status = domain.LotStatus(k0)
 		r.Lots = t0
 		r.Tons = t1
+		if t2 != nil {
+			x := int64(*t2)
+			r.AvgTons = &x
+		}
+		if t3 != nil {
+			x := int64(*t3)
+			r.AvgWagons = &x
+		}
 		out = append(out, r)
 	}
 	return out, true, rows.Err()

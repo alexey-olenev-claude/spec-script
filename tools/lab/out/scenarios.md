@@ -2,7 +2,7 @@
 
 # Сценарии
 
-Бизнес-сценарии — источник истины для поведения: 159, из них отказов 28. Каждый — «Дано / Когда / Тогда»; по ним проверяются симулятор модели и сгенерированный код. Описание модели — [model.md](model.md).
+Бизнес-сценарии — источник истины для поведения: 163, из них отказов 28. Каждый — «Дано / Когда / Тогда»; по ним проверяются симулятор модели и сгенерированный код. Описание модели — [model.md](model.md).
 
 <a id="содержание"></a>
 
@@ -16,8 +16,8 @@
    - [3.1. Метки](#ch-label-label) (6, из них отказов 3)
 - [4. Числа с фиксированной точкой (@scale)](#ch-lot) (9, из них отказов 3)
    - [4.1. Партия груза](#ch-lot-lot) (9, из них отказов 3)
-- [5. Сверка условий — симулятор, Go в памяти, Postgres](#ch-probe) (19)
-   - [5.1. Условия представлений на пустых значениях](#ch-probe-probe) (19)
+- [5. Сверка условий — симулятор, Go в памяти, Postgres](#ch-probe) (23)
+   - [5.1. Условия представлений на пустых значениях](#ch-probe-probe) (23)
 - [6. Сверка симулятора и Go — вызовы и параметры](#ch-sim) (4, из них отказов 1)
    - [6.1. Параметры](#ch-sim-sim) (4, из них отказов 1)
 
@@ -1681,7 +1681,7 @@
    - [4.1.6. Отгруженную партию не меняют](#sc-lot-shipped) — отказ «LotIsShipped»
    - [4.1.7. Партия по id — вес и влажность](#sc-lot-read)
    - [4.1.8. Тяжёлые партии — параметр и элементы проекции с запятой](#sc-lot-heavy)
-   - [4.1.9. Сводка партий — общий вес по статусу](#sc-lot-totals)
+   - [4.1.9. Сводка партий — общий и средний вес, среднее вагонов по статусу](#sc-lot-totals)
 
 <a id="ch-lot-lot"></a>
 
@@ -1773,15 +1773,17 @@
 
 <a id="sc-lot-totals"></a>
 
-#### 4.1.9. Сводка партий — общий вес по статусу
+#### 4.1.9. Сводка партий — общий и средний вес, среднее вагонов по статусу
+
+*Почему:* Среднее — с точностью поля строки, половина округляется от нуля — 65,51 / 2 = 32,755 → 32,76; вагоны (3 + 2) / 2 = 2,5.
 
 ```
-Дано:   lot «Open» { id: lot_1, вес (т): 60,00 }
-        lot «Open» { id: lot_2, вес (т): 5,50 }
-        lot «Shipped» { id: lot_3, вес (т): 120,25 }
+Дано:   lot «Open» { id: lot_1, вес (т): 60,00, вагонов: 3 }
+        lot «Open» { id: lot_2, вес (т): 5,51, вагонов: 2 }
+        lot «Shipped» { id: lot_3, вес (т): 120,25, вагонов: 2 }
 Когда:  Clerk смотрит «LotTotals»
-Тогда:  1) {"status":"Open","lots":2,"tons":"65,50"}
-        2) {"status":"Shipped","lots":1,"tons":"120,25"}
+Тогда:  1) {"status":"Open","lots":2,"tons":"65,51","avgTons":"32,76","avgWagons":"2,5"}
+        2) {"status":"Shipped","lots":1,"tons":"120,25","avgTons":"120,25","avgWagons":"2,0"}
 ```
 
 [↑ к содержанию](#содержание)
@@ -1812,6 +1814,10 @@
    - [5.1.17. P15OptFlag b = false](#sc-probe-p15)
    - [5.1.18. P15OptFlag без b — все](#sc-probe-p15-none)
    - [5.1.19. P16FlaggedChild — @hasMany по необязательной ссылке (пробы без parentId ничьи)](#sc-probe-p16)
+   - [5.1.20. P17NotMine — участник есть в staff](#sc-probe-p17)
+   - [5.1.21. P17NotMine — у участника нет строки staff (L-68)](#sc-probe-p17-nostaff)
+   - [5.1.22. P18Mine — участник есть в staff](#sc-probe-p18)
+   - [5.1.23. P18Mine — у участника нет строки staff (L-68)](#sc-probe-p18-nostaff)
 
 <a id="ch-probe-probe"></a>
 
@@ -2135,6 +2141,74 @@
         probe «Active» { id: probe_5, code: e, n: 5, day: 2026-11-01, flag: нет, kind: Запрос, extra: {  }, parentId: probe_2 }
 Когда:  Clerk смотрит «P16FlaggedChild»
 Тогда:  probe: probe_1 (по порядку)
+```
+
+<a id="sc-probe-p17"></a>
+
+#### 5.1.20. P17NotMine — участник есть в staff
+
+```
+Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk exp-1 смотрит «P17NotMine»
+Тогда:  probe: probe_2, probe_3 (по порядку)
+```
+
+<a id="sc-probe-p17-nostaff"></a>
+
+#### 5.1.21. P17NotMine — у участника нет строки staff (L-68)
+
+```
+Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk exp-9 смотрит «P17NotMine»
+Тогда:  probe: probe_1, probe_2, probe_3, probe_4 (по порядку)
+```
+
+<a id="sc-probe-p18"></a>
+
+#### 5.1.22. P18Mine — участник есть в staff
+
+```
+Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk exp-1 смотрит «P18Mine»
+Тогда:  probe: probe_1, probe_4 (по порядку)
+```
+
+<a id="sc-probe-p18-nostaff"></a>
+
+#### 5.1.23. P18Mine — у участника нет строки staff (L-68)
+
+```
+Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk exp-9 смотрит «P18Mine»
+Тогда:  пусто
 ```
 
 [↑ к содержанию](#содержание)

@@ -246,6 +246,12 @@ type ProbeRepo interface {
 	// P14NotPrefix — кандидаты для представления P14NotPrefix: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	P14NotPrefix(ctx context.Context, q P14NotPrefixQuery) ([]*Probe, bool, error)
+	// P17NotMine — кандидаты для представления P17NotMine: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P17NotMine(ctx context.Context, q P17NotMineQuery) ([]*Probe, bool, error)
+	// P18Mine — кандидаты для представления P18Mine: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P18Mine(ctx context.Context, q P18MineQuery) ([]*Probe, bool, error)
 	// P15OptFlag — кандидаты для представления P15OptFlag: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	P15OptFlag(ctx context.Context, q P15OptFlagQuery) ([]*Probe, bool, error)

@@ -181,9 +181,11 @@ type LotWeight struct {
 }
 
 type LotTotalsRow struct {
-	Status LotStatus `json:"status"`
-	Lots   int64     `json:"lots"`
-	Tons   int64     `json:"tons"`
+	Status    LotStatus `json:"status"`
+	Lots      int64     `json:"lots"`
+	Tons      int64     `json:"tons"`
+	AvgTons   *int64    `json:"avgTons,omitempty"`
+	AvgWagons *int64    `json:"avgWagons,omitempty"`
 }
 
 // CaseType — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).

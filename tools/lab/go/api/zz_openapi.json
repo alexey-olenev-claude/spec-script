@@ -4817,6 +4817,168 @@
         }
       }
     },
+    "/probes/views/p17-not-mine": {
+      "get": {
+        "operationId": "p17NotMine",
+        "summary": "P17NotMine: !has(self.ownerId) || actor.id != self.ownerId",
+        "description": "Кто может: Clerk. Порядок: id.",
+        "parameters": [
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Clerk"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Probe по порядку",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProbeList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "параметр не соответствует типу или неизвестен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "представление не разрешено участнику",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "не найден связанный агрегат",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/probes/views/p18-mine": {
+      "get": {
+        "operationId": "p18Mine",
+        "summary": "P18Mine: has(self.ownerId) && actor.id == self.ownerId",
+        "description": "Кто может: Clerk. Порядок: id.",
+        "parameters": [
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Clerk"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Probe по порядку",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProbeList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "параметр не соответствует типу или неизвестен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "представление не разрешено участнику",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "не найден связанный агрегат",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/probes/views/p15-opt-flag": {
       "get": {
         "operationId": "p15OptFlag",
@@ -13059,7 +13221,9 @@
         "required": [
           "status",
           "lots",
-          "tons"
+          "tons",
+          "avgTons",
+          "avgWagons"
         ],
         "properties": {
           "status": {
@@ -13078,6 +13242,24 @@
             "format": "int64",
             "x-scale": 2,
             "description": "число с фиксированной точкой, 2 знака после запятой: передаётся целым — значение × 100 (6000 — это 60,00)"
+          },
+          "avgTons": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "x-scale": 2,
+            "description": "число с фиксированной точкой, 2 знака после запятой: передаётся целым — значение × 100 (6000 — это 60,00)"
+          },
+          "avgWagons": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "x-scale": 1,
+            "description": "число с фиксированной точкой, 1 знак после запятой: передаётся целым — значение × 10 (600 — это 60,0)"
           }
         }
       },

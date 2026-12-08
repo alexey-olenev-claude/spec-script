@@ -255,6 +255,36 @@ type P14NotPrefixQuery struct {
 	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
+type P17NotMineInput struct {
+}
+
+// P17NotMineQuery — запрос кандидатов P17NotMine у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
+type P17NotMineQuery struct {
+	In    P17NotMineInput
+	Args  []any
+	After *Probe
+	Limit int
+	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
+}
+
+type P18MineInput struct {
+}
+
+// P18MineQuery — запрос кандидатов P18Mine у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
+type P18MineQuery struct {
+	In    P18MineInput
+	Args  []any
+	After *Probe
+	Limit int
+	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
+}
+
 type P15OptFlagInput struct {
 	B *bool `json:"b,omitempty"`
 }

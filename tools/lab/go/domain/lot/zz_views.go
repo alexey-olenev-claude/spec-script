@@ -99,6 +99,8 @@ func (s *LotService) LotTotals(ctx context.Context, actor Actor, in LotTotalsInp
 		// сводка: status
 		groups := map[string]*LotTotalsRow{}
 		var rows []*LotTotalsRow
+		avgAvgTons := map[*LotTotalsRow][]int64{}   // значения для среднего по группе
+		avgAvgWagons := map[*LotTotalsRow][]int64{} // значения для среднего по группе
 		for _, x := range picked {
 			k0 := x.Status
 			gk := specrt.GroupKey(k0)
@@ -110,6 +112,16 @@ func (s *LotService) LotTotals(ctx context.Context, actor Actor, in LotTotalsInp
 			}
 			r.Lots++
 			r.Tons += int64(x.Tons)
+			avgAvgTons[r] = append(avgAvgTons[r], int64(int64(x.Tons)))
+			avgAvgWagons[r] = append(avgAvgWagons[r], int64(int64(x.Wagons)))
+		}
+		for r, vs := range avgAvgTons { // avgTons: среднее, половина — от нуля
+			v := int64(specrt.AvgRound(vs, 0))
+			r.AvgTons = &v
+		}
+		for r, vs := range avgAvgWagons { // avgWagons: среднее, половина — от нуля
+			v := int64(specrt.AvgRound(vs, 1))
+			r.AvgWagons = &v
 		}
 		slices.SortFunc(rows, func(a, b *LotTotalsRow) int {
 			if c := cmp.Compare(a.Status, b.Status); c != 0 {

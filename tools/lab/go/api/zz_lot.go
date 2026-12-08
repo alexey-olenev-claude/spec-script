@@ -22,16 +22,20 @@ func lotWeightView(x domain.LotWeight) LotWeightView {
 }
 
 type LotTotalsRowView struct {
-	Status string `json:"status"`
-	Lots   int64  `json:"lots"`
-	Tons   int64  `json:"tons"`
+	Status    string `json:"status"`
+	Lots      int64  `json:"lots"`
+	Tons      int64  `json:"tons"`
+	AvgTons   *int64 `json:"avgTons"`
+	AvgWagons *int64 `json:"avgWagons"`
 }
 
 func lotTotalsRowView(x domain.LotTotalsRow) LotTotalsRowView {
 	return LotTotalsRowView{
-		Status: string(x.Status),
-		Lots:   x.Lots,
-		Tons:   x.Tons,
+		Status:    string(x.Status),
+		Lots:      x.Lots,
+		Tons:      x.Tons,
+		AvgTons:   x.AvgTons,
+		AvgWagons: x.AvgWagons,
 	}
 }
 

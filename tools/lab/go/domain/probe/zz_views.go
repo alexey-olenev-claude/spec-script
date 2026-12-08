@@ -610,6 +610,88 @@ func (s *ProbeService) P14NotPrefix(ctx context.Context, actor Actor, in P14NotP
 	return res, err
 }
 
+// P17NotMine — представление: !has(self.ownerId) || actor.id != self.ownerId.
+// cmpP17NotMine — порядок P17NotMine: id.
+func cmpP17NotMine(a, b *Probe) int {
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
+func (s *ProbeService) P17NotMine(ctx context.Context, actor Actor, in P17NotMineInput) ([]*Probe, error) {
+	var res []*Probe
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		// значения условий для SQL (Postgres): actor.id
+		q := P17NotMineQuery{In: in, Args: []any{specrt.SQLArg(actor.ID)}, Exact: true}
+		var picked []*Probe
+		for {
+			xs, more, err := st.Probes().P17NotMine(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				// !has(self.ownerId) || actor.id != self.ownerId
+				if (x.OwnerID == nil) || (actor.ID != (*x.OwnerID)) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpP17NotMine)
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*Probe{}
+	}
+	return res, err
+}
+
+// P18Mine — представление: has(self.ownerId) && actor.id == self.ownerId.
+// cmpP18Mine — порядок P18Mine: id.
+func cmpP18Mine(a, b *Probe) int {
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
+func (s *ProbeService) P18Mine(ctx context.Context, actor Actor, in P18MineInput) ([]*Probe, error) {
+	var res []*Probe
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		// значения условий для SQL (Postgres): actor.id
+		q := P18MineQuery{In: in, Args: []any{specrt.SQLArg(actor.ID)}, Exact: true}
+		var picked []*Probe
+		for {
+			xs, more, err := st.Probes().P18Mine(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				// has(self.ownerId) && actor.id == self.ownerId
+				if (x.OwnerID != nil) && (actor.ID == (*x.OwnerID)) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpP18Mine)
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*Probe{}
+	}
+	return res, err
+}
+
 // P15OptFlag — представление: !has(input.b) || self.flag == input.b.
 // cmpP15OptFlag — порядок P15OptFlag: id.
 func cmpP15OptFlag(a, b *Probe) int {

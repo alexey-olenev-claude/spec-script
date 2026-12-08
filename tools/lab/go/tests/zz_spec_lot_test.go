@@ -186,24 +186,24 @@ func TestScenario_lot_heavy(t *testing.T) {
 	h.itemsAre(items, `[{"tons":6000,"moisture":125},{"tons":12025,"moisture":80}]`)
 }
 
-// Сводка партий — общий вес по статусу
+// Сводка партий — общий и средний вес, среднее вагонов по статусу — Среднее — с точностью поля строки, половина округляется от нуля — 65,51 / 2 = 32,755 → 32,76; вагоны (3 + 2) / 2 = 2,5.
 func TestScenario_lot_totals(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
 	h.svc.SetRules(testRules{})
 	lot := domain.SampleLot(domain.LotStatusOpen)
-	h.patch(lot, `{"id":"1","tons":6000}`)
+	h.patch(lot, `{"id":"1","tons":6000,"wagons":3}`)
 	h.st.PutLot(lot)
 	lot2 := domain.SampleLot(domain.LotStatusOpen)
-	h.patch(lot2, `{"id":"2","tons":550}`)
+	h.patch(lot2, `{"id":"2","tons":551,"wagons":2}`)
 	h.st.PutLot(lot2)
 	lot3 := domain.SampleLot(domain.LotStatusShipped)
-	h.patch(lot3, `{"id":"3","tons":12025}`)
+	h.patch(lot3, `{"id":"3","tons":12025,"wagons":2}`)
 	h.st.PutLot(lot3)
 	var in domain.LotTotalsInput
 	items, err := h.items(domain.ActorClerk, "/lots/views/lot-totals", func() (any, error) {
 		return h.svc.LotTotals(h.ctx, domain.ActorClerk, in)
 	})
 	h.ok(err)
-	h.itemsAre(items, `[{"status":"Open","lots":2,"tons":6550},{"status":"Shipped","lots":1,"tons":12025}]`)
+	h.itemsAre(items, `[{"status":"Open","lots":2,"tons":6551,"avgTons":3276,"avgWagons":25},{"status":"Shipped","lots":1,"tons":12025,"avgTons":12025,"avgWagons":20}]`)
 }

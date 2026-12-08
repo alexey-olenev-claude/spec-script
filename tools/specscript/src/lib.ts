@@ -63,7 +63,7 @@ export type View = {
   count?: true;                                 // @count: счётчик (GET …/count)
   sortable?: string[];                          // @sortable: поля сортировки по выбору клиента (параметр sort)
   // сводка (@groupBy, @totals): ключи (поле или day/month/year от него) и итоги — поля модели строки
-  summary?: { model: string; keys: { name: string; field: string; fn?: 'day' | 'month' | 'year' }[]; totals: { name: string; fn: 'count' | 'sum' | 'min' | 'max'; field?: string; cond?: string }[] };
+  summary?: { model: string; keys: { name: string; field: string; fn?: 'day' | 'month' | 'year' }[]; totals: { name: string; fn: 'count' | 'sum' | 'min' | 'max' | 'avg'; field?: string; cond?: string; shift?: number }[] };
 };
 
 export type Aggregate = {

@@ -613,8 +613,8 @@ export function buildIR(program: Program, source = 'tsp') {
             return { name: m[1] ?? m[2] ?? m[4], field: m[3] ?? m[4], ...(m[2] ? { fn: m[2] } : {}) };
           }).filter(Boolean);
           const totals = Object.entries<any>(tot ?? {}).map(([n, e]) => {
-            const m = typeof e === 'string' ? /^\s*(count|sum|min|max)\(([\s\S]*)\)\s*$/.exec(e) : null;
-            if (!m) { report(`${where}: @totals ${n} — count(), count(условие), sum(self.поле), min(self.поле), max(self.поле)`, decNode(op, 'totals')); return undefined; }
+            const m = typeof e === 'string' ? /^\s*(count|sum|min|max|avg)\(([\s\S]*)\)\s*$/.exec(e) : null;
+            if (!m) { report(`${where}: @totals ${n} — count(), count(условие), sum(self.поле), min(self.поле), max(self.поле), avg(self.поле)`, decNode(op, 'totals')); return undefined; }
             const arg = m[2].trim(), f = /^self\.(\w+)$/.exec(arg)?.[1];
             if (m[1] === 'count') return { name: n, fn: 'count', ...(arg ? { cond: arg } : {}) };
             if (!f) { report(`${where}: @totals ${n} — ${m[1]}(self.поле)`, decNode(op, 'totals')); return undefined; }
@@ -1031,7 +1031,13 @@ export function buildIR(program: Program, source = 'tsp') {
             if (t.field && (!af[t.field] || af[t.field].type !== 'int')) report(`${aName}.${vName}: @totals ${t.name} — ${t.fn} от целого поля ${aName}`, decNode(op, 'totals'));
             if (t.cond) check(t.cond, itemScope, decNode(op, 'totals'));
             if (!rf) report(`${aName}.${vName}: у ${S.model} нет поля «${t.name}» (итог сводки)`, op);
-            else if (rf.type !== 'int' || ((t.fn === 'min' || t.fn === 'max') && !rf.optional)) report(`${aName}.${vName}: ${S.model}.${t.name} — int${t.fn === 'min' || t.fn === 'max' ? ', необязательное (групп без значений — пусто)' : ''}`, op);
+            else if (rf.type !== 'int' || (['min', 'max', 'avg'].includes(t.fn) && !rf.optional)) report(`${aName}.${vName}: ${S.model}.${t.name} — int${['min', 'max', 'avg'].includes(t.fn) ? ', необязательное (групп без значений — пусто)' : ''}`, op);
+            // avg: среднее с точностью поля строки (@scale строки ≥ @scale поля): сдвиг — 10^(разница), округление — половина от нуля
+            else if (t.fn === 'avg' && af[t.field]) {
+              const shift = (rf.scale ?? 0) - (af[t.field].scale ?? 0);
+              if (shift < 0) report(`${aName}.${vName}: ${S.model}.${t.name} — @scale не меньше, чем у ${aName}.${t.field} (${af[t.field].scale})`, op);
+              else if (shift) t.shift = shift;
+            }
           }
           for (const f of Object.keys(pm)) if (!names.includes(f)) report(`${aName}.${vName}: ${S.model}.${f} — нет ни ключа, ни итога сводки с таким именем`, op);
         }

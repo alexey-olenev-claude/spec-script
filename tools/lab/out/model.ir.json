@@ -2494,6 +2494,22 @@
           "filter": "!(self.code.startsWith(input.s)) || self.n > 3",
           "order": []
         },
+        "P17NotMine": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "filter": "!has(self.ownerId) || actor.id != self.ownerId",
+          "order": []
+        },
+        "P18Mine": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "filter": "has(self.ownerId) && actor.id == self.ownerId",
+          "order": []
+        },
         "P15OptFlag": {
           "actors": [
             "Clerk"
@@ -3286,6 +3302,17 @@
                 "name": "tons",
                 "fn": "sum",
                 "field": "tons"
+              },
+              {
+                "name": "avgTons",
+                "fn": "avg",
+                "field": "tons"
+              },
+              {
+                "name": "avgWagons",
+                "fn": "avg",
+                "field": "wagons",
+                "shift": 1
               }
             ]
           }
@@ -3737,6 +3764,16 @@
       "tons": {
         "type": "int",
         "scale": 2
+      },
+      "avgTons": {
+        "type": "int",
+        "scale": 2,
+        "optional": true
+      },
+      "avgWagons": {
+        "type": "int",
+        "scale": 1,
+        "optional": true
       }
     }
   },
@@ -3979,7 +4016,7 @@
     "TaskDue": "Подзадача заявки.",
     "CaseFlowRow": "L-74: строка сводки заявок — вид и месяц архива.",
     "LotWeight": "Вес и влажность партии.",
-    "LotTotalsRow": "Сводка партий по статусу: количество и общий вес.",
+    "LotTotalsRow": "Сводка партий по статусу: количество, общий и средний вес, среднее вагонов (avg — с точностью поля строки).",
     "rule.extraValid": "Значения настраиваемых полей соответствуют профилю: поля, виды, обязательность на этом этапе.",
     "rule.fieldsFilled": "L-55: обязательные по профилю поля заполнены — правилу нужна вся заявка и список полей.",
     "DictionaryPeriodInvalid": "У значения справочника «действует по» раньше, чем «действует с».",

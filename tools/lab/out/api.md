@@ -32,7 +32,7 @@
 - [9. Link](#api-link) — [GET /links/{id}](#op-getlink)
 - [10. Region](#api-region) — [GET /regions/{id}](#op-getregion) · [POST /regions](#op-createregion)
 - [11. Period](#api-period) — [GET /periods/{id}](#op-getperiod) · [GET /periods/views/periods-of-region](#op-periodsofregion) · [POST /periods](#op-openperiod) · [POST /periods/{id}/rename](#op-renameperiod)
-- [12. Probe](#api-probe) — [GET /probes/{id}](#op-getprobe) · [GET /probes/views/p01-note-not](#op-p01notenot) · [GET /probes/views/p02-not-note-eq](#op-p02notnoteeq) · [GET /probes/views/p03-no-mor-le](#op-p03nomorle) · [GET /probes/views/p04-kind-in](#op-p04kindin) · [GET /probes/views/p05-kind-not-in](#op-p05kindnotin) · [GET /probes/views/p06-search](#op-p06search) · [GET /probes/views/p07-extra-has](#op-p07extrahas) · [GET /probes/views/p08-extra-not](#op-p08extranot) · [GET /probes/views/p09-owner-not](#op-p09ownernot) · [GET /probes/views/p10-not-open-case](#op-p10notopencase) · [GET /probes/views/p11-opt-param](#op-p11optparam) · [GET /probes/views/p12-day-flag](#op-p12dayflag) · [GET /probes/views/p13-past](#op-p13past) · [GET /probes/views/p14-not-prefix](#op-p14notprefix) · [GET /probes/views/p15-opt-flag](#op-p15optflag) · [GET /probes/views/p16-flagged-child](#op-p16flaggedchild)
+- [12. Probe](#api-probe) — [GET /probes/{id}](#op-getprobe) · [GET /probes/views/p01-note-not](#op-p01notenot) · [GET /probes/views/p02-not-note-eq](#op-p02notnoteeq) · [GET /probes/views/p03-no-mor-le](#op-p03nomorle) · [GET /probes/views/p04-kind-in](#op-p04kindin) · [GET /probes/views/p05-kind-not-in](#op-p05kindnotin) · [GET /probes/views/p06-search](#op-p06search) · [GET /probes/views/p07-extra-has](#op-p07extrahas) · [GET /probes/views/p08-extra-not](#op-p08extranot) · [GET /probes/views/p09-owner-not](#op-p09ownernot) · [GET /probes/views/p10-not-open-case](#op-p10notopencase) · [GET /probes/views/p11-opt-param](#op-p11optparam) · [GET /probes/views/p12-day-flag](#op-p12dayflag) · [GET /probes/views/p13-past](#op-p13past) · [GET /probes/views/p14-not-prefix](#op-p14notprefix) · [GET /probes/views/p17-not-mine](#op-p17notmine) · [GET /probes/views/p18-mine](#op-p18mine) · [GET /probes/views/p15-opt-flag](#op-p15optflag) · [GET /probes/views/p16-flagged-child](#op-p16flaggedchild)
 - [13. Label](#api-label) — [GET /labels/views/label-by-name](#op-labelbyname) · [POST /labels](#op-createlabel) · [POST /labels/{id}/recolor](#op-recolor)
 - [14. Pool](#api-pool) — [GET /pools/{id}](#op-getpool) · [POST /pools/{id}/load](#op-load)
 - [15. Deal](#api-deal) — [GET /deals/{id}](#op-getdeal) · [POST /deals](#op-createdeal) · [POST /deals/{id}/touch](#op-touch)
@@ -944,6 +944,8 @@
 | GET | [`/probes/views/p12-day-flag`](#op-p12dayflag) | P12DayFlag | Clerk |
 | GET | [`/probes/views/p13-past`](#op-p13past) | P13Past | Clerk |
 | GET | [`/probes/views/p14-not-prefix`](#op-p14notprefix) | P14NotPrefix | Clerk |
+| GET | [`/probes/views/p17-not-mine`](#op-p17notmine) | P17NotMine | Clerk |
+| GET | [`/probes/views/p18-mine`](#op-p18mine) | P18Mine | Clerk |
 | GET | [`/probes/views/p15-opt-flag`](#op-p15optflag) | P15OptFlag | Clerk |
 | GET | [`/probes/views/p16-flagged-child`](#op-p16flaggedchild) | P16FlaggedChild | Clerk |
 
@@ -1108,9 +1110,29 @@
 - **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
 
+<a id="op-p17notmine"></a>
+
+### 12.16. GET `/probes/views/p17-not-mine` — P17NotMine
+
+- **В модели:** [P17NotMine](model.md#p17notmine) — `P17NotMine: !has(self.ownerId) || actor.id != self.ownerId`.
+- **Кто:** Clerk.
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-p18mine"></a>
+
+### 12.17. GET `/probes/views/p18-mine` — P18Mine
+
+- **В модели:** [P18Mine](model.md#p18mine) — `P18Mine: has(self.ownerId) && actor.id == self.ownerId`.
+- **Кто:** Clerk.
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
 <a id="op-p15optflag"></a>
 
-### 12.16. GET `/probes/views/p15-opt-flag` — P15OptFlag
+### 12.18. GET `/probes/views/p15-opt-flag` — P15OptFlag
 
 - **В модели:** [P15OptFlag](model.md#p15optflag) — `P15OptFlag: !has(input.b) || self.flag == input.b`.
 - **Кто:** Clerk.
@@ -1121,7 +1143,7 @@
 
 <a id="op-p16flaggedchild"></a>
 
-### 12.17. GET `/probes/views/p16-flagged-child` — P16FlaggedChild
+### 12.19. GET `/probes/views/p16-flagged-child` — P16FlaggedChild
 
 - **В модели:** [P16FlaggedChild](model.md#p16flaggedchild) — `P16FlaggedChild: children.exists(c, c.flag)`.
 - **Кто:** Clerk.
@@ -1666,6 +1688,8 @@
 | `status` | строка (`Open`, `Shipped`) | да |  |
 | `lots` | целое | да |  |
 | `tons` | целое: значение × 100 | да | число с фиксированной точкой, 2 знака после запятой: передаётся целым — значение × 100 (6000 — это 60,00) |
+| `avgTons` | целое: значение × 100, может быть null | да | число с фиксированной точкой, 2 знака после запятой: передаётся целым — значение × 100 (6000 — это 60,00) |
+| `avgWagons` | целое: значение × 10, может быть null | да | число с фиксированной точкой, 1 знак после запятой: передаётся целым — значение × 10 (600 — это 60,0) |
 
 <a id="s-casetypeview"></a>
 

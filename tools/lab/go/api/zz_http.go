@@ -113,6 +113,8 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /probes/views/p12-day-flag
 //	GET  /probes/views/p13-past
 //	GET  /probes/views/p14-not-prefix
+//	GET  /probes/views/p17-not-mine
+//	GET  /probes/views/p18-mine
 //	GET  /probes/views/p15-opt-flag
 //	GET  /probes/views/p16-flagged-child
 //	GET  /labels/views/label-by-name
@@ -233,6 +235,8 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /probes/views/p12-day-flag", viewP12DayFlag(svc, c))
 	mux.HandleFunc("GET /probes/views/p13-past", viewP13Past(svc, c))
 	mux.HandleFunc("GET /probes/views/p14-not-prefix", viewP14NotPrefix(svc, c))
+	mux.HandleFunc("GET /probes/views/p17-not-mine", viewP17NotMine(svc, c))
+	mux.HandleFunc("GET /probes/views/p18-mine", viewP18Mine(svc, c))
 	mux.HandleFunc("GET /probes/views/p15-opt-flag", viewP15OptFlag(svc, c))
 	mux.HandleFunc("GET /probes/views/p16-flagged-child", viewP16FlaggedChild(svc, c))
 	mux.HandleFunc("GET /labels/views/label-by-name", viewLabelByName(svc, c))

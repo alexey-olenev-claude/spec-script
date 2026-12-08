@@ -26,7 +26,9 @@ export function emitViews(c: ViewCtx): string {
   // сводка (@groupBy, @totals) по кандидатам picked в Go: группы по ключам, итоги, строки — по ключам (пустые — в конце)
   const summaryGo = (S: any, sc: Scope): string => {
     const pm = ir.types[S.model], RowT = S.model, gt = (f: string) => cg.goOf(cg.fromField(pm[f])), baseT = (f: string) => gt(f).replace(/^\*/, '');
-    let o = `\t\t// сводка: ${S.keys.map((k: any) => k.fn ? `${k.fn}(${k.field})` : k.field).join(', ') || 'одна группа'}\n\t\tgroups := map[string]*${RowT}{}\n\t\tvar rows []*${RowT}\n\t\tfor _, x := range picked {\n`;
+    let o = `\t\t// сводка: ${S.keys.map((k: any) => k.fn ? `${k.fn}(${k.field})` : k.field).join(', ') || 'одна группа'}\n\t\tgroups := map[string]*${RowT}{}\n\t\tvar rows []*${RowT}\n` +
+      S.totals.filter((t: any) => t.fn === 'avg').map((t: any) => `\t\tavg${pascal(t.name)} := map[*${RowT}][]int64{} // значения для среднего по группе\n`).join('') +
+      `\t\tfor _, x := range picked {\n`;
     S.keys.forEach((k: any, i: number) => {
       const fd = a.fields[k.field], F = pascal(k.field);
       if (!k.fn) { o += `\t\t\tk${i} := x.${F}\n`; return; }
@@ -42,10 +44,16 @@ export function emitViews(c: ViewCtx): string {
       if (t.fn === 'count') { o += t.cond ? `\t\t\tif ${boolExpr(t.cond, sc)} { // ${t.cond}\n\t\t\t\tr.${N}++\n\t\t\t}\n` : `\t\t\tr.${N}++\n`; continue; }
       const fd = a.fields[t.field], F = pascal(t.field), B = baseT(t.name);
       const v = fd.optional ? `${B}(*x.${F})` : `${B}(x.${F})`, guard = (body: string) => fd.optional ? `\t\t\tif x.${F} != nil {\n${body.replace(/^/gm, '\t')}\t\t\t}\n` : body;
+      if (t.fn === 'avg') { o += guard(`\t\t\tavg${N}[r] = append(avg${N}[r], int64(${v}))\n`); continue; }
       o += guard(t.fn === 'sum' ? `\t\t\tr.${N} += ${v}\n`
         : `\t\t\tif v := ${v}; r.${N} == nil || v ${t.fn === 'min' ? '<' : '>'} *r.${N} {\n\t\t\t\tr.${N} = &v\n\t\t\t}\n`);
     }
-    o += `\t\t}\n\t\tslices.SortFunc(rows, func(a, b *${RowT}) int {\n`;
+    o += `\t\t}\n`;
+    for (const t of S.totals.filter((t: any) => t.fn === 'avg')) {
+      const N = pascal(t.name), B = baseT(t.name);
+      o += `\t\tfor r, vs := range avg${N} { // ${t.name}: среднее, половина — от нуля\n\t\t\tv := ${B}(${RT}.AvgRound(vs, ${t.shift ?? 0}))\n\t\t\tr.${N} = &v\n\t\t}\n`;
+    }
+    o += `\t\tslices.SortFunc(rows, func(a, b *${RowT}) int {\n`;
     for (const k of S.keys) {
       const K = pascal(k.name), opt = gt(k.name).startsWith('*');
       o += `\t\t\tif c := ${opt ? `${RT}.CompareOpt(a.${K}, b.${K}, false)` : pm[k.name].type === 'boolean' ? `${RT}.CompareBool(a.${K}, b.${K})` : `cmp.Compare(a.${K}, b.${K})`}; c != 0 {\n\t\t\t\treturn c\n\t\t\t}\n`;

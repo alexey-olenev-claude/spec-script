@@ -95,16 +95,17 @@ scenarios:
 
   - id: lot/totals
     section: lot
-    title: Сводка партий — общий вес по статусу
+    title: Сводка партий — общий и средний вес, среднее вагонов по статусу
+    why: Среднее — с точностью поля строки, половина округляется от нуля — 65,51 / 2 = 32,755 → 32,76; вагоны (3 + 2) / 2 = 2,5.
     given:
       Lot:
-        - { id: lot_1, status: Open, tons: 60.00 }
-        - { id: lot_2, status: Open, tons: 5.50 }
-        - { id: lot_3, status: Shipped, tons: 120.25 }
+        - { id: lot_1, status: Open, tons: 60.00, wagons: 3 }
+        - { id: lot_2, status: Open, tons: 5.51, wagons: 2 }
+        - { id: lot_3, status: Shipped, tons: 120.25, wagons: 2 }
     query:
       LotTotals: {}
       by: Clerk
     then:
       rows:
-        - { status: Open, lots: 2, tons: "65,50" }
-        - { status: Shipped, lots: 1, tons: 12025 }
+        - { status: Open, lots: 2, tons: "65,51", avgTons: "32,76", avgWagons: "2,5" }
+        - { status: Shipped, lots: 1, tons: 12025, avgTons: "120,25", avgWagons: "2,0" }

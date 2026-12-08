@@ -77,7 +77,7 @@
    - [12.2. Статусы](#probe-states)
    - [12.3. Что можно в каждом статусе](#probe-matrix)
    - [12.4. Команды](#probe-commands): 
-   - [12.5. Представления](#probe-views): [P01NoteNot](#p01notenot) · [P02NotNoteEq](#p02notnoteeq) · [P03NoMOrLe](#p03nomorle) · [P04KindIn](#p04kindin) · [P05KindNotIn](#p05kindnotin) · [P06Search](#p06search) · [P07ExtraHas](#p07extrahas) · [P08ExtraNot](#p08extranot) · [P09OwnerNot](#p09ownernot) · [P10NotOpenCase](#p10notopencase) · [P11OptParam](#p11optparam) · [P12DayFlag](#p12dayflag) · [P13Past](#p13past) · [P14NotPrefix](#p14notprefix) · [P15OptFlag](#p15optflag) · [P16FlaggedChild](#p16flaggedchild)
+   - [12.5. Представления](#probe-views): [P01NoteNot](#p01notenot) · [P02NotNoteEq](#p02notnoteeq) · [P03NoMOrLe](#p03nomorle) · [P04KindIn](#p04kindin) · [P05KindNotIn](#p05kindnotin) · [P06Search](#p06search) · [P07ExtraHas](#p07extrahas) · [P08ExtraNot](#p08extranot) · [P09OwnerNot](#p09ownernot) · [P10NotOpenCase](#p10notopencase) · [P11OptParam](#p11optparam) · [P12DayFlag](#p12dayflag) · [P13Past](#p13past) · [P14NotPrefix](#p14notprefix) · [P17NotMine](#p17notmine) · [P18Mine](#p18mine) · [P15OptFlag](#p15optflag) · [P16FlaggedChild](#p16flaggedchild)
 - [13. Label](#label)
    - [13.1. Поля](#label-fields)
    - [13.2. Вычисляемые поля](#label-derived)
@@ -1535,6 +1535,24 @@ stateDiagram-v2
 - **Порядок:** `id`.
 - **Примеры:** [P14NotPrefix s = альфа](scenarios.md#sc-probe-p14)
 
+<a id="p17notmine"></a>
+
+#### P17NotMine
+
+- **Кто:** Clerk.
+- **Показывает:** probe, где `ownerId` не указан **или** **тот, кто выполняет** ≠ `ownerId`.
+- **Порядок:** `id`.
+- **Примеры:** [P17NotMine — участник есть в staff](scenarios.md#sc-probe-p17) · [P17NotMine — у участника нет строки staff (L-68)](scenarios.md#sc-probe-p17-nostaff)
+
+<a id="p18mine"></a>
+
+#### P18Mine
+
+- **Кто:** Clerk.
+- **Показывает:** probe, где `ownerId` указан **и** **тот, кто выполняет** = `ownerId`.
+- **Порядок:** `id`.
+- **Примеры:** [P18Mine — участник есть в staff](scenarios.md#sc-probe-p18) · [P18Mine — у участника нет строки staff (L-68)](scenarios.md#sc-probe-p18-nostaff)
+
 <a id="p15optflag"></a>
 
 #### P15OptFlag
@@ -2069,8 +2087,8 @@ stateDiagram-v2
 - **Кто:** Clerk.
 - **Показывает:** lot — все.
 - **Порядок:** `id`.
-- **Сводка** (LotTotalsRow): по «status»; lots — сколько; tons — сумма «вес (т)».
-- **Примеры:** [Сводка партий — общий вес по статусу](scenarios.md#sc-lot-totals)
+- **Сводка** (LotTotalsRow): по «status»; lots — сколько; tons — сумма «вес (т)»; avgTons — среднее «вес (т)»; avgWagons — среднее «вагонов».
+- **Примеры:** [Сводка партий — общий и средний вес, среднее вагонов по статусу](scenarios.md#sc-lot-totals)
 
 [↑ к содержанию](#содержание)
 

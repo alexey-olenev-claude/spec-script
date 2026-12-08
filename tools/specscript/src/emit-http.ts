@@ -14,7 +14,7 @@ import { createCelGo, pascal, goName, withInputs, goEnum, hasNotify, type T } fr
 import { branchesOf } from './lib.ts';
 import { loadProfile, projectOf, RUNTIME, goPath } from './rel.ts';
 const PROJECT = projectOf();
-import { ref, objectOf as objectOfSchema } from './schema.ts';
+import { ref, objectOf as objectOfSchema, scaleSchema } from './schema.ts';
 import { httpRoutes, httpEnabled, actorAuth, commandErrors, allowedEnabled, allowedPlan, SYSTEM } from './http.ts';
 
 process.on('uncaughtException', e => { console.error(`✖ ${e.message}`); process.exit(1); });
@@ -460,7 +460,7 @@ for (const agg of listAggs)
     ...(pagedOf(agg) ? { cursor: { type: 'string', description: 'следующая страница (@page): передать в after; нет — дальше записей нет' } } : {}) } };
 for (const r of routes.views) {
   const v = ir.aggregates[r.agg].views[r.view];
-  const pSchema = (f: any): any => f.type === 'list' ? { type: 'array', items: pSchema(f.of) } : f.type === 'int' ? { type: 'integer', format: 'int64' } : f.type === 'boolean' ? { type: 'boolean' }
+  const pSchema = (f: any): any => f.type === 'list' ? { type: 'array', items: pSchema(f.of) } : f.type === 'int' ? { type: 'integer', format: 'int64', ...scaleSchema(f) } : f.type === 'boolean' ? { type: 'boolean' }
     : f.type === 'plainDate' ? { type: 'string', format: 'date' } : f.type === 'utcDateTime' ? { type: 'string', format: 'date-time' } : f.type === 'enum' ? { type: 'string', enum: f.values } : { type: 'string' };
   const errs = [...new Set((v.guards ?? []).map((g: any) => g.error))].sort() as string[];
   paths[r.path] = { get: {

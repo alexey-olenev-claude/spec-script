@@ -1,0 +1,62 @@
+// @scale(n): запись в сценариях, вид для людей, YAML и сравнение API.
+// node --test src/scale.test.ts
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { scaledValue, formatScaled, scaledText } from './scale.ts';
+import { parseScenarioYaml } from './lib.ts';
+import { planApi, planEvents } from './evolve.ts';
+
+test('запись значения: целое — как есть, с запятой или точкой — × 10^n', () => {
+  assert.deepEqual(scaledValue(2, 6000), { value: 6000 });
+  assert.deepEqual(scaledValue(2, '60,00'), { value: 6000 });
+  assert.deepEqual(scaledValue(2, '60.5'), { value: 6050 });
+  assert.deepEqual(scaledValue(2, 60.5), { value: 6050 });
+  assert.deepEqual(scaledValue(2, '-0,07'), { value: -7 });
+  assert.deepEqual(scaledValue(2, '1 200,50'), { value: 120050 });
+  assert.deepEqual(scaledValue(3, '0.125'), { value: 125 });
+  assert.match((scaledValue(2, '60,001') as any).error, /знаков после запятой больше 2/);
+  assert.match((scaledValue(2, 0.125) as any).error, /знаков после запятой больше 2/);
+  assert.match((scaledValue(2, '6000') as any).error, /без запятой/);
+  assert.deepEqual(scaledValue(2, 'abc'), { value: 'abc' });   // не число — сравнение покажет расхождение
+});
+
+test('вид для людей: запятая, n знаков, разряды узким пробелом от пяти цифр', () => {
+  assert.equal(formatScaled(2, 6000), '60,00');
+  assert.equal(formatScaled(2, 7), '0,07');
+  assert.equal(formatScaled(2, -7), '-0,07');
+  assert.equal(formatScaled(2, 123456), '1234,56');
+  assert.equal(formatScaled(2, 1234567), '12 345,67');
+  assert.equal(formatScaled(1, 1234567890), '123 456 789,0');
+  assert.equal(scaledText(2, '60.5'), '60,50');
+  assert.equal(scaledText(2, 'x'), 'x');
+});
+
+test('YAML сценариев: дробное без кавычек — запись как в файле', () => {
+  assert.deepEqual(parseScenarioYaml('a: 60.00\nb: 6000\nc: "60.00"\nd: [1.50, -2.0]\ne: 1e3\n'),
+    { a: '60.00', b: 6000, c: '60.00', d: ['1.50', '-2.0'], e: 1000 });
+});
+
+test('API: x-scale добавлен — совместимо, изменён или убран — несовместимо', () => {
+  const api0 = JSON.parse(readFileSync(new URL('testdata/openapi.json', import.meta.url), 'utf8'));
+  const withScale = (n: number | undefined) => {
+    const a = structuredClone(api0), p = a.components.schemas.PaymentView.properties;
+    if (n) p.amount = { ...p.amount, 'x-scale': n, description: 'пояснение' };
+    return a;
+  };
+  assert.deepEqual(planApi(withScale(undefined), withScale(2)), { breaking: [], compatible: ['PaymentView.amount: число с фиксированной точкой (x-scale: 2)'] });
+  assert.deepEqual(planApi(withScale(2), withScale(3)).breaking, ['PaymentView.amount: масштаб числа изменился (x-scale: 2 → 3) — прежние значения значат другое']);
+  assert.deepEqual(planApi(withScale(2), withScale(undefined)).breaking, ['PaymentView.amount: масштаб числа изменился (x-scale: 2 → нет) — прежние значения значат другое']);
+  // параметр представления
+  const view = (schema: any) => ({ ...api0, paths: { ...api0.paths, '/x': { get: { parameters: [{ name: 'min', in: 'query', required: true, schema }], responses: {} } } } });
+  const int = { type: 'integer', format: 'int64' };
+  assert.deepEqual(planApi(view(int), view({ ...int, 'x-scale': 2, description: 'd' })), { breaking: [], compatible: ['GET /x: параметр min: число с фиксированной точкой (x-scale: 2)'] });
+  assert.deepEqual(planApi(view({ ...int, 'x-scale': 2, description: 'd' }), view({ ...int, 'x-scale': 1, description: 'e' })).breaking,
+    ['GET /x: параметр min: масштаб числа изменился (x-scale: 2 → 1) — прежние значения значат другое']);
+  // событие
+  const ev0 = JSON.parse(readFileSync(new URL('testdata/asyncapi.json', import.meta.url), 'utf8'));
+  const ev = structuredClone(ev0);
+  ev.components.schemas.InvoicePaid.properties.paidAmount['x-scale'] = 2;
+  assert.deepEqual(planEvents(ev, ev0).breaking, ['событие InvoicePaid.paidAmount: масштаб числа изменился (x-scale: 2 → нет) — прежние значения значат другое']);
+});

@@ -2419,6 +2419,202 @@
         }
       }
     },
+    "Lot": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "LotStatus",
+          "values": [
+            "Open",
+            "Shipped"
+          ]
+        },
+        "wagons": {
+          "type": "int",
+          "bits": 32
+        },
+        "norm": {
+          "type": "int",
+          "scale": 2
+        },
+        "tons": {
+          "type": "int",
+          "scale": 2
+        },
+        "moisture": {
+          "type": "int",
+          "bits": 32,
+          "scale": 1,
+          "optional": true
+        },
+        "price": {
+          "type": "int"
+        }
+      },
+      "stateField": "status",
+      "initial": "Open",
+      "terminal": [
+        "Shipped"
+      ],
+      "terminalError": "LotIsShipped",
+      "examples": {
+        "base": {
+          "id": "1",
+          "wagons": 1,
+          "norm": 6000,
+          "tons": 6000,
+          "price": 150000
+        }
+      },
+      "invariants": [],
+      "commands": {
+        "CreateLot": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [],
+          "factory": {},
+          "params": {
+            "wagons": {
+              "type": "int",
+              "bits": 32
+            },
+            "norm": {
+              "type": "int",
+              "scale": 2,
+              "checks": [
+                {
+                  "kind": "atLeast",
+                  "value": 100,
+                  "error": "TooLight"
+                }
+              ]
+            },
+            "price": {
+              "type": "int"
+            }
+          },
+          "guards": [
+            {
+              "expr": "input.norm >= 100",
+              "error": "TooLight",
+              "param": "norm"
+            }
+          ],
+          "branches": [
+            {
+              "to": "Open",
+              "emits": [],
+              "set": {
+                "wagons": "input.wagons",
+                "norm": "input.norm",
+                "tons": "input.wagons * input.norm",
+                "price": "input.price"
+              }
+            }
+          ]
+        },
+        "SetMoisture": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "keepStatus": true,
+          "set": {
+            "moisture": "input.moisture"
+          },
+          "params": {
+            "moisture": {
+              "type": "int",
+              "bits": 32,
+              "scale": 1
+            }
+          }
+        },
+        "Ship": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "to": "Shipped",
+          "guards": [
+            {
+              "expr": "self.tons >= input.minTons",
+              "error": "TooLight"
+            }
+          ],
+          "emits": [
+            "LotShipped"
+          ],
+          "params": {
+            "minTons": {
+              "type": "int",
+              "scale": 2
+            }
+          }
+        }
+      },
+      "views": {
+        "HeavyLots": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "minTons": {
+              "type": "int",
+              "scale": 2
+            }
+          },
+          "filter": "self.tons >= input.minTons",
+          "order": [
+            {
+              "field": "tons"
+            }
+          ],
+          "projection": {
+            "model": "LotWeight",
+            "fields": {
+              "tons": "self.tons",
+              "moisture": "self.moisture"
+            }
+          }
+        },
+        "LotTotals": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "order": [],
+          "summary": {
+            "model": "LotTotalsRow",
+            "keys": [
+              {
+                "name": "status",
+                "field": "status"
+              }
+            ],
+            "totals": [
+              {
+                "name": "lots",
+                "fn": "count"
+              },
+              {
+                "name": "tons",
+                "fn": "sum",
+                "field": "tons"
+              }
+            ]
+          }
+        }
+      }
+    },
     "DictCaseKind": {
       "fields": {
         "id": {
@@ -2836,6 +3032,35 @@
       "open": {
         "type": "int"
       }
+    },
+    "LotWeight": {
+      "tons": {
+        "type": "int",
+        "scale": 2
+      },
+      "moisture": {
+        "type": "int",
+        "bits": 32,
+        "scale": 1,
+        "optional": true
+      }
+    },
+    "LotTotalsRow": {
+      "status": {
+        "type": "enum",
+        "enum": "LotStatus",
+        "values": [
+          "Open",
+          "Shipped"
+        ]
+      },
+      "lots": {
+        "type": "int"
+      },
+      "tons": {
+        "type": "int",
+        "scale": 2
+      }
     }
   },
   "enums": {
@@ -2886,6 +3111,10 @@
     "ProbeStatus": [
       "Active"
     ],
+    "LotStatus": [
+      "Open",
+      "Shipped"
+    ],
     "DictCaseKindStatus": [
       "Active",
       "Inactive"
@@ -2929,6 +3158,15 @@
       "caseId": {
         "type": "string"
       }
+    },
+    "LotShipped": {
+      "lotId": {
+        "type": "string"
+      },
+      "tons": {
+        "type": "int",
+        "scale": 2
+      }
     }
   },
   "errors": [
@@ -2941,6 +3179,8 @@
     "ExtraInvalid",
     "FieldsMissing",
     "ExtensionTooLate",
+    "LotIsShipped",
+    "TooLight",
     "DictionaryPeriodInvalid",
     "DictionaryCodeInvalid"
   ],
@@ -3013,11 +3253,14 @@
     "Region": "Регион: ключ — код, его задаёт сотрудник.",
     "Period": "Отчётный период: ключ — год (колонка `year`).",
     "ProbeStatus": "Сверка трёх исполнителей условий (симулятор check, Go в памяти, Postgres): одно условие",
+    "Lot": "Партия груза: числа с фиксированной точкой — вес в сотых тонны (6000 = 60,00 т), влажность в десятых процента. Хранятся и считаются целыми: вес партии — вагоны × норма вагона (норма уже в сотых).",
     "DictCaseKind": "Виды заявок — системный справочник.",
     "DictChannel": "Каналы связи с заявителем.",
     "ReviewStatsRow": "L-74: строка сводки проверок — по статусу.",
     "TaskDue": "Подзадача заявки.",
     "CaseFlowRow": "L-74: строка сводки заявок — вид и месяц архива.",
+    "LotWeight": "Вес и влажность партии.",
+    "LotTotalsRow": "Сводка партий по статусу: количество и общий вес.",
     "rule.extraValid": "Значения настраиваемых полей соответствуют профилю: поля, виды, обязательность на этом этапе.",
     "rule.fieldsFilled": "L-55: обязательные по профилю поля заполнены — правилу нужна вся заявка и список полей.",
     "DictionaryPeriodInvalid": "У значения справочника «действует по» раньше, чем «действует с».",
@@ -3032,6 +3275,7 @@
     "DictChannel.UpdateDictChannel": "Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.",
     "DictChannel.SetDictChannelActive": "Включить или отключить значение справочника (active: да — действует).",
     "DictChannel.DictChannelList": "Все значения справочника — по порядку, затем по коду.",
+    "LotShipped": "Партия отгружена: вес — как у партии, в сотых тонны.",
     "ExtraInvalid": "Настраиваемые поля не соответствуют профилю своей версии."
   },
   "labels": {
@@ -3066,6 +3310,11 @@
     "InChannel.Mail": "Почта",
     "InChannel.Portal": "Портал",
     "WorkCalendar.shortHours": "часы сокращённых дней",
+    "Lot.wagons": "вагонов",
+    "Lot.norm": "норма вагона (т)",
+    "Lot.tons": "вес (т)",
+    "Lot.moisture": "влажность (%)",
+    "Lot.price": "цена за тонну (коп.)",
     "DictCaseKind.isExternal": "внешний контроль",
     "DictCaseKind.id": "код",
     "DictCaseKind.status": "действует",

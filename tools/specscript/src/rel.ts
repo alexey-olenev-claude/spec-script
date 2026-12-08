@@ -360,7 +360,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
       const s = scalar(f);
       if (!s) { problems.push(`${where}.${fname}: тип ${f.type} не поддержан в реляционной модели`); continue; }
       out.push({ name, path, nullable: !!f.optional, ...s, ...(top?.dictionary && fname === 'sortOrder' ? { sqlDefault: '0' } : {}),
-        ...(st.comments ? { comment: about(`${owner}.${fname}`, fname) } : {}) });
+        ...(st.comments ? { comment: about(`${owner}.${fname}`, fname) + (f.scale ? `; хранится целым: значение × ${10 ** f.scale}` : '') } : {}) });
     }
     return out;
   }

@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { parse as parseYaml, parseDocument, visit, stringify as stringifyYaml } from 'yaml';
 import { Environment, parse as parseCel } from '@marcbachmann/cel-js';
 import { mentions } from './cel-go.ts';
 import { loadProfile } from './rel.ts';
 import { snake } from './storage-ir.ts';
 import { idWalker, plain } from './scenario-ids.ts';
+import { scaledValue } from './scale.ts';
 
 export type Dict = Record<string, any>;
 
@@ -208,7 +209,8 @@ function wrongPrefix(n: IdNotation, v: unknown, want: string | undefined, where:
 // образцы модели (@sample, @sampleFor): проверка префиксов и перевод записи — при записи IR
 export function resolveSampleIds(ir: IR, profile: any = loadProfile()): string[] {
   const n = idNotation(ir, profile), errors: string[] = [];
-  for (const a of Object.values<any>(ir.aggregates)) for (const st of Object.keys(a.examples ?? {})) a.examples[st] = momentsOf(ir, a.fields, a.examples[st]);
+  for (const [t, a] of Object.entries<any>(ir.aggregates)) for (const st of Object.keys(a.examples ?? {}))
+    a.examples[st] = momentsOf(ir, a.fields, a.examples[st], errors, `образец ${t}${st === 'base' ? '' : ` (${st})`}`);
   if (!n.re) return errors;
   const walk = idWalker(ir, plain, (_n, v, type, c) => wrongPrefix(n, v, type, c.where, errors));
   for (const [t, a] of Object.entries<any>(ir.aggregates)) for (const [st, ex] of Object.entries<any>(a.examples ?? {})) {
@@ -222,7 +224,10 @@ export function resolveSampleIds(ir: IR, profile: any = loadProfile()): string[]
 export type ScenarioIds = { errors: string[]; legend: Map<string, Set<string>> };
 export function resolveScenarioIds(ir: IR, file: ScenarioFile, profile: any = loadProfile()): Map<string, ScenarioIds> {
   const n = idNotation(ir, profile), out = new Map<string, ScenarioIds>();
-  for (const sc of file.scenarios as any[]) resolveMoments(ir, sc);
+  for (const sc of file.scenarios as any[]) {
+    const errors = resolveMoments(ir, sc);
+    if (errors.length) out.set(sc.id, { errors, legend: new Map() });
+  }
   if (!n.re) return out;
   let cur: ScenarioIds = { errors: [], legend: new Map() };
   const note = (v: unknown) => {
@@ -234,28 +239,34 @@ export function resolveScenarioIds(ir: IR, file: ScenarioFile, profile: any = lo
   const walk = idWalker(ir, plain, (_n, v, type, c) => { wrongPrefix(n, v, type, c.where, cur.errors); note(v); });
   const raw = file.rawScenarios ?? [];
   file.scenarios.forEach((sc: any, i: number) => {
-    cur = { errors: [], legend: new Map() };
+    cur = { errors: [...out.get(sc.id)?.errors ?? []], legend: new Map() };
     if (raw[i]) walk.scenario(raw[i]);
     out.set(sc.id, cur);
     for (const k of ['given', 'when', 'query', 'read', 'then']) if (sc[k]) sc[k] = resolveIdText(n, sc[k]);
   });
   return out;
 }
-// моменты сценария — к строке домена: given, параметры, then, события, when.at / query.at
-function resolveMoments(ir: IR, sc: any) {
-  const A = (t: string): any => (ir.aggregates as any)[t];
-  for (const [t, list] of Object.entries<any>(sc.given ?? {})) if (A(t)) sc.given[t] = list.map((d: any) => momentsOf(ir, A(t).fields, d));
+// моменты сценария — к строке домена, значения полей с @scale — к целому: given, параметры, then, события, when.at / query.at.
+// Результат — ошибки записи (@scale: лишние знаки после запятой).
+function resolveMoments(ir: IR, sc: any): string[] {
+  const A = (t: string): any => (ir.aggregates as any)[t], errors: string[] = [];
+  const conv = (fields: any, d: any, where: string) => momentsOf(ir, fields, d, errors, where);
+  for (const [t, list] of Object.entries<any>(sc.given ?? {})) if (A(t)) sc.given[t] = list.map((d: any) => conv(A(t).fields, d, `given.${t}`));
   const op = sc.when ?? sc.query, name = sc.when?.command ?? sc.query?.view;
   const owner = name && Object.keys(ir.aggregates).find(a => (sc.when ? A(a).commands : A(a).views)?.[name]);
-  if (owner) op.args = momentsOf(ir, (sc.when ? A(owner).commands : A(owner).views)[name].params, op.args);
+  if (owner) op.args = conv((sc.when ? A(owner).commands : A(owner).views)[name].params, op.args, `${sc.when ? 'when' : 'query'}.${name}`);
   if (op?.at !== undefined) op.at = momentOf(op.at);
   const th = sc.then ?? {};
-  for (const [t, list] of Object.entries<any>(th.states ?? {})) if (A(t)) th.states[t] = list.map((d: any) => momentsOf(ir, A(t).fields, d));
-  for (const c of th.created ?? []) if (A(c.type)) c.data = momentsOf(ir, A(c.type).fields, c.data);
-  for (const e of th.events ?? []) if (e.data) e.data = momentsOf(ir, (ir as any).events?.[e.name], e.data);
-  // элементы проекции представления — по полям её модели
-  const proj = sc.query && owner ? A(owner).views[name]?.projection?.model : undefined;
-  if (proj && Array.isArray(th.items)) th.items = th.items.map((d: any) => momentsOf(ir, (ir as any).types?.[proj], d));
+  for (const [t, list] of Object.entries<any>(th.states ?? {})) if (A(t)) th.states[t] = list.map((d: any) => conv(A(t).fields, d, `then.${t}`));
+  for (const c of th.created ?? []) if (A(c.type)) c.data = conv(A(c.type).fields, c.data, `then.created.${c.type}`);
+  for (const e of th.events ?? []) if (e.data) e.data = conv((ir as any).events?.[e.name], e.data, `then.events.${e.name}`);
+  if (sc.read && A(sc.read.type) && th.fields) th.fields = conv(A(sc.read.type).fields, th.fields, `then.${sc.read.type}`);
+  // элементы проекции представления и строки сводки — по полям их модели
+  const v = sc.query && owner ? A(owner).views[name] : undefined;
+  const proj = v?.projection?.model, sum = v?.summary?.model;
+  if (proj && Array.isArray(th.items)) th.items = th.items.map((d: any) => conv((ir as any).types?.[proj], d, 'then.items'));
+  if (sum && Array.isArray(th.rows)) th.rows = th.rows.map((d: any) => conv((ir as any).types?.[sum], d, 'then.rows'));
+  return errors;
 }
 // Сообщение об ошибке — с id так, как они записаны в сценарии: UUID заменяется записью (она одна),
 // к числу — подпись в скобках (за "1" могут стоять и unit_1, и task_1).
@@ -413,8 +424,19 @@ export function parseReadThen(o: Dict, id: string): ReadThen {
   return { fields: t[0][1] };
 }
 
+// YAML сценариев: дробное число без кавычек (60.00, 60.5) — запись как в файле, строкой: иначе 60.00 стало бы 60
+// и потерялись бы знаки после запятой. Дробных типов в модели нет — такая запись бывает только у полей с @scale.
+export function parseScenarioYaml(text: string): any {
+  const d = parseDocument(text);
+  visit(d, { Scalar(_k, node) {
+    if (node.type === 'PLAIN' && typeof node.value === 'number' && typeof node.source === 'string' && /^[+-]?\d+\.\d+$/.test(node.source)) node.value = node.source;
+  } });
+  if (d.errors.length) throw d.errors[0];
+  return d.toJS();
+}
+
 export function loadScenarios(path: string): ScenarioFile {
-  const doc = parseYaml(readFileSync(path, 'utf8'));
+  const doc = parseScenarioYaml(readFileSync(path, 'utf8'));
   // сценарии как записаны — для обхода по типам модели (src/scenario-ids.ts): вид id проверяется до упрощения записи
   doc.rawScenarios = structuredClone(doc.scenarios);
   doc.scenarios = doc.scenarios.map((s: Dict) => {
@@ -471,13 +493,15 @@ export const endOfDay = (d: string, zone = tz()) => {
 };
 // время сценария без when.at — одно для всех (команда с now пишет его)
 export const DEFAULT_AT = momentOf('2026-01-01T09:00:00+03:00') as string;
-// значения полей-моментов (и списков, и во вложенных структурах) — к строке домена
-export function momentsOf(ir: IR, fields: Record<string, any> | undefined, data: any): any {
+// значения полей-моментов (и списков, и во вложенных структурах) — к строке домена;
+// полей с @scale — к целому (запись «60,00» -> 6000); ошибки записи — в errors (where — где значение)
+export function momentsOf(ir: IR, fields: Record<string, any> | undefined, data: any, errors: string[] = [], where = ''): any {
   if (!fields || !data || typeof data !== 'object' || Array.isArray(data)) return data;
-  const conv = (f: any, v: any): any => f?.type === 'utcDateTime' ? momentOf(v)
-    : f?.type === 'list' && Array.isArray(v) ? v.map(x => conv(f.of, x))
-    : f?.type === 'model' ? momentsOf(ir, (ir as any).types?.[f.model], v) : v;
-  return Object.fromEntries(Object.entries(data).map(([k, v]) => [k, conv(fields[k], v)]));
+  const conv = (f: any, v: any, at: string): any => f?.type === 'utcDateTime' ? momentOf(v)
+    : f?.type === 'int' && f.scale ? (r => ('error' in r ? (errors.push(`${at}: ${r.error}`), v) : r.value))(scaledValue(f.scale, v))
+    : f?.type === 'list' && Array.isArray(v) ? v.map(x => conv(f.of, x, at))
+    : f?.type === 'model' ? momentsOf(ir, (ir as any).types?.[f.model], v, errors, at) : v;
+  return Object.fromEntries(Object.entries(data).map(([k, v]) => [k, conv(fields[k], v, where ? `${where}.${k}` : k)]));
 }
 
 // литералы словаря — структуры проекций (поля разных типов): без требования однородности

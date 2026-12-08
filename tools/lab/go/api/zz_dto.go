@@ -34,6 +34,8 @@ func View(x any) any {
 		return periodView(v)
 	case *domain.Probe:
 		return probeView(v)
+	case *domain.Lot:
+		return lotView(v)
 	case *domain.DictCaseKind:
 		return dictCaseKindView(v)
 	case *domain.DictChannel:
@@ -44,6 +46,10 @@ func View(x any) any {
 		return taskDueView(v)
 	case domain.CaseFlowRow:
 		return caseFlowRowView(v)
+	case domain.LotWeight:
+		return lotWeightView(v)
+	case domain.LotTotalsRow:
+		return lotTotalsRowView(v)
 	}
 	return x
 }

@@ -2,7 +2,7 @@
 
 # Сценарии
 
-Бизнес-сценарии — источник истины для поведения: 118, из них отказов 16. Каждый — «Дано / Когда / Тогда»; по ним проверяются симулятор модели и сгенерированный код. Описание модели — [model.md](model.md).
+Бизнес-сценарии — источник истины для поведения: 127, из них отказов 19. Каждый — «Дано / Когда / Тогда»; по ним проверяются симулятор модели и сгенерированный код. Описание модели — [model.md](model.md).
 
 <a id="содержание"></a>
 
@@ -10,8 +10,10 @@
 
 - [1. Заявки с числовыми ключами](#ch-case) (102, из них отказов 16)
    - [1.1. Основное](#ch-case-main) (102, из них отказов 16)
-- [2. Сверка условий — симулятор, Go в памяти, Postgres](#ch-probe) (16)
-   - [2.1. Условия представлений на пустых значениях](#ch-probe-probe) (16)
+- [2. Числа с фиксированной точкой (@scale)](#ch-lot) (9, из них отказов 3)
+   - [2.1. Партия груза](#ch-lot-lot) (9, из них отказов 3)
+- [3. Сверка условий — симулятор, Go в памяти, Postgres](#ch-probe) (16)
+   - [3.1. Условия представлений на пустых значениях](#ch-probe-probe) (16)
 
 <a id="ch-case"></a>
 
@@ -1337,37 +1339,159 @@
 
 [↑ к содержанию](#содержание)
 
+<a id="ch-lot"></a>
+
+## 2. Числа с фиксированной точкой (@scale)
+
+*Источник: `spec/lot.scenarios.yaml`*
+
+Вес партии хранится в сотых тонны, влажность — в десятых процента. В сценарии значение пишется целым (хранимое: 6000) или с запятой или точкой (60,00 · "60.5"); в читаемом виде — всегда с запятой.
+
+- **2.1. Партия груза**
+   - [2.1.1. Создать партию — вес считается целыми (вагоны × норма в сотых тонны)](#sc-lot-create)
+   - [2.1.2. Норма вагона меньше 1,00 т — отказ (ограничение ввода в сотых)](#sc-lot-create-too-light) — отказ «TooLight»
+   - [2.1.3. Влажность — один знак после запятой](#sc-lot-moisture)
+   - [2.1.4. Отгрузить партию не легче заданного веса — событие с весом](#sc-lot-ship)
+   - [2.1.5. Партия легче заданного веса — отказ](#sc-lot-ship-too-light) — отказ «TooLight»
+   - [2.1.6. Отгруженную партию не меняют](#sc-lot-shipped) — отказ «LotIsShipped»
+   - [2.1.7. Партия по id — вес и влажность](#sc-lot-read)
+   - [2.1.8. Тяжёлые партии — параметр и элементы проекции с запятой](#sc-lot-heavy)
+   - [2.1.9. Сводка партий — общий вес по статусу](#sc-lot-totals)
+
+<a id="ch-lot-lot"></a>
+
+### 2.1. Партия груза
+
+<a id="sc-lot-create"></a>
+
+#### 2.1.1. Создать партию — вес считается целыми (вагоны × норма в сотых тонны)
+
+```
+Дано:   ничего
+Когда:  Clerk — CreateLot { wagons: 3, norm: 60,50, price: 150000 }
+Тогда:  создан: lot «Open» { вагонов: 3, норма вагона (т): 60,50, вес (т): 181,50, цена за тонну (коп.): 150000 }
+```
+
+<a id="sc-lot-create-too-light"></a>
+
+#### 2.1.2. Норма вагона меньше 1,00 т — отказ (ограничение ввода в сотых) · отказ
+
+```
+Дано:   ничего
+Когда:  Clerk — CreateLot { wagons: 3, norm: 0,99, price: 150000 }
+Тогда:  отказ «TooLight»
+```
+
+<a id="sc-lot-moisture"></a>
+
+#### 2.1.3. Влажность — один знак после запятой
+
+```
+Дано:   lot «Open» { id: lot_1, вес (т): 60,00 }
+Когда:  Clerk — SetMoisture { moisture: 12,5 }
+Тогда:  lot «Open» { вес (т): 60,00, влажность (%): 12,5 }
+```
+
+<a id="sc-lot-ship"></a>
+
+#### 2.1.4. Отгрузить партию не легче заданного веса — событие с весом
+
+```
+Дано:   lot «Open» { id: lot_1, вес (т): 1200,50 }
+Когда:  Clerk — Ship { minTons: 1200,50 }
+Тогда:  lot «Shipped»
+        + событие «LotShipped» { lot: lot_1, вес (т): 1200,50 }
+```
+
+<a id="sc-lot-ship-too-light"></a>
+
+#### 2.1.5. Партия легче заданного веса — отказ · отказ
+
+```
+Дано:   lot «Open» { id: lot_1, вес (т): 59,99 }
+Когда:  Clerk — Ship { minTons: 60,00 }
+Тогда:  отказ «TooLight»
+```
+
+<a id="sc-lot-shipped"></a>
+
+#### 2.1.6. Отгруженную партию не меняют · отказ
+
+```
+Дано:   lot «Shipped» { id: lot_1, вес (т): 60,00 }
+Когда:  Clerk — SetMoisture { moisture: 12,5 }
+Тогда:  отказ «LotIsShipped»
+```
+
+<a id="sc-lot-read"></a>
+
+#### 2.1.7. Партия по id — вес и влажность
+
+```
+Дано:   lot «Open» { id: lot_1, вес (т): 60,00, влажность (%): 12,5 }
+Когда:  Clerk открывает lot lot_1
+Тогда:  lot { вес (т): 60,00, влажность (%): 12,5 }
+```
+
+<a id="sc-lot-heavy"></a>
+
+#### 2.1.8. Тяжёлые партии — параметр и элементы проекции с запятой
+
+```
+Дано:   lot «Open» { id: lot_1, вес (т): 60,00, влажность (%): 12,5 }
+        lot «Open» { id: lot_2, вес (т): 5,50 }
+        lot «Shipped» { id: lot_3, вес (т): 120,25, влажность (%): 8,0 }
+Когда:  Clerk смотрит «HeavyLots» { minTons: 50,00 }
+Тогда:  1) {"tons":"60,00","moisture":"12,5"}
+        2) {"tons":"120,25","moisture":"8,0"}
+```
+
+<a id="sc-lot-totals"></a>
+
+#### 2.1.9. Сводка партий — общий вес по статусу
+
+```
+Дано:   lot «Open» { id: lot_1, вес (т): 60,00 }
+        lot «Open» { id: lot_2, вес (т): 5,50 }
+        lot «Shipped» { id: lot_3, вес (т): 120,25 }
+Когда:  Clerk смотрит «LotTotals»
+Тогда:  1) {"status":"Open","lots":2,"tons":"65,50"}
+        2) {"status":"Shipped","lots":1,"tons":"120,25"}
+```
+
+[↑ к содержанию](#содержание)
+
 <a id="ch-probe"></a>
 
-## 2. Сверка условий — симулятор, Go в памяти, Postgres
+## 3. Сверка условий — симулятор, Go в памяти, Postgres
 
 *Источник: `spec/probe.scenarios.yaml`*
 
-- **2.1. Условия представлений на пустых значениях**
-   - [2.1.1. P01NoteNot s = x](#sc-probe-p01)
-   - [2.1.2. P02NotNoteEq s = x](#sc-probe-p02)
-   - [2.1.3. P03NoMOrLe k = 4](#sc-probe-p03)
-   - [2.1.4. P04KindIn kinds = [Complaint]](#sc-probe-p04)
-   - [2.1.5. P05KindNotIn](#sc-probe-p05)
-   - [2.1.6. P06Search s = АЛЬФА](#sc-probe-p06)
-   - [2.1.7. P07ExtraHas s = tag](#sc-probe-p07)
-   - [2.1.8. P08ExtraNot](#sc-probe-p08)
-   - [2.1.9. P09OwnerNot s = exp-1](#sc-probe-p09a)
-   - [2.1.10. P09OwnerNot s = nobody](#sc-probe-p09b)
-   - [2.1.11. P10NotOpenCase](#sc-probe-p10)
-   - [2.1.12. P11OptParam k = 2](#sc-probe-p11a)
-   - [2.1.13. P11OptParam s = бета, k = 1](#sc-probe-p11b)
-   - [2.1.14. P12DayFlag d = 2026-11-01, b = true](#sc-probe-p12)
-   - [2.1.15. P13Past](#sc-probe-p13)
-   - [2.1.16. P14NotPrefix s = альфа](#sc-probe-p14)
+- **3.1. Условия представлений на пустых значениях**
+   - [3.1.1. P01NoteNot s = x](#sc-probe-p01)
+   - [3.1.2. P02NotNoteEq s = x](#sc-probe-p02)
+   - [3.1.3. P03NoMOrLe k = 4](#sc-probe-p03)
+   - [3.1.4. P04KindIn kinds = [Complaint]](#sc-probe-p04)
+   - [3.1.5. P05KindNotIn](#sc-probe-p05)
+   - [3.1.6. P06Search s = АЛЬФА](#sc-probe-p06)
+   - [3.1.7. P07ExtraHas s = tag](#sc-probe-p07)
+   - [3.1.8. P08ExtraNot](#sc-probe-p08)
+   - [3.1.9. P09OwnerNot s = exp-1](#sc-probe-p09a)
+   - [3.1.10. P09OwnerNot s = nobody](#sc-probe-p09b)
+   - [3.1.11. P10NotOpenCase](#sc-probe-p10)
+   - [3.1.12. P11OptParam k = 2](#sc-probe-p11a)
+   - [3.1.13. P11OptParam s = бета, k = 1](#sc-probe-p11b)
+   - [3.1.14. P12DayFlag d = 2026-11-01, b = true](#sc-probe-p12)
+   - [3.1.15. P13Past](#sc-probe-p13)
+   - [3.1.16. P14NotPrefix s = альфа](#sc-probe-p14)
 
 <a id="ch-probe-probe"></a>
 
-### 2.1. Условия представлений на пустых значениях
+### 3.1. Условия представлений на пустых значениях
 
 <a id="sc-probe-p01"></a>
 
-#### 2.1.1. P01NoteNot s = x
+#### 3.1.1. P01NoteNot s = x
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1384,7 +1508,7 @@
 
 <a id="sc-probe-p02"></a>
 
-#### 2.1.2. P02NotNoteEq s = x
+#### 3.1.2. P02NotNoteEq s = x
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1401,7 +1525,7 @@
 
 <a id="sc-probe-p03"></a>
 
-#### 2.1.3. P03NoMOrLe k = 4
+#### 3.1.3. P03NoMOrLe k = 4
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1418,7 +1542,7 @@
 
 <a id="sc-probe-p04"></a>
 
-#### 2.1.4. P04KindIn kinds = [Complaint]
+#### 3.1.4. P04KindIn kinds = [Complaint]
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1435,7 +1559,7 @@
 
 <a id="sc-probe-p05"></a>
 
-#### 2.1.5. P05KindNotIn
+#### 3.1.5. P05KindNotIn
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1452,7 +1576,7 @@
 
 <a id="sc-probe-p06"></a>
 
-#### 2.1.6. P06Search s = АЛЬФА
+#### 3.1.6. P06Search s = АЛЬФА
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1469,7 +1593,7 @@
 
 <a id="sc-probe-p07"></a>
 
-#### 2.1.7. P07ExtraHas s = tag
+#### 3.1.7. P07ExtraHas s = tag
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1486,7 +1610,7 @@
 
 <a id="sc-probe-p08"></a>
 
-#### 2.1.8. P08ExtraNot
+#### 3.1.8. P08ExtraNot
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1503,7 +1627,7 @@
 
 <a id="sc-probe-p09a"></a>
 
-#### 2.1.9. P09OwnerNot s = exp-1
+#### 3.1.9. P09OwnerNot s = exp-1
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1520,7 +1644,7 @@
 
 <a id="sc-probe-p09b"></a>
 
-#### 2.1.10. P09OwnerNot s = nobody
+#### 3.1.10. P09OwnerNot s = nobody
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1537,7 +1661,7 @@
 
 <a id="sc-probe-p10"></a>
 
-#### 2.1.11. P10NotOpenCase
+#### 3.1.11. P10NotOpenCase
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1554,7 +1678,7 @@
 
 <a id="sc-probe-p11a"></a>
 
-#### 2.1.12. P11OptParam k = 2
+#### 3.1.12. P11OptParam k = 2
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1571,7 +1695,7 @@
 
 <a id="sc-probe-p11b"></a>
 
-#### 2.1.13. P11OptParam s = бета, k = 1
+#### 3.1.13. P11OptParam s = бета, k = 1
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1588,7 +1712,7 @@
 
 <a id="sc-probe-p12"></a>
 
-#### 2.1.14. P12DayFlag d = 2026-11-01, b = true
+#### 3.1.14. P12DayFlag d = 2026-11-01, b = true
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1605,7 +1729,7 @@
 
 <a id="sc-probe-p13"></a>
 
-#### 2.1.15. P13Past
+#### 3.1.15. P13Past
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1622,7 +1746,7 @@
 
 <a id="sc-probe-p14"></a>
 
-#### 2.1.16. P14NotPrefix s = альфа
+#### 3.1.16. P14NotPrefix s = альфа
 
 ```
 Дано:   staff «Active» { id: exp-1 }

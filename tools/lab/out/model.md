@@ -78,22 +78,28 @@
    - [12.3. Что можно в каждом статусе](#probe-matrix)
    - [12.4. Команды](#probe-commands): 
    - [12.5. Представления](#probe-views): [P01NoteNot](#p01notenot) · [P02NotNoteEq](#p02notnoteeq) · [P03NoMOrLe](#p03nomorle) · [P04KindIn](#p04kindin) · [P05KindNotIn](#p05kindnotin) · [P06Search](#p06search) · [P07ExtraHas](#p07extrahas) · [P08ExtraNot](#p08extranot) · [P09OwnerNot](#p09ownernot) · [P10NotOpenCase](#p10notopencase) · [P11OptParam](#p11optparam) · [P12DayFlag](#p12dayflag) · [P13Past](#p13past) · [P14NotPrefix](#p14notprefix)
-- [13. DictCaseKind](#dictcasekind) — Виды заявок — системный справочник.
-   - [13.1. Поля](#dictcasekind-fields)
-   - [13.2. Статусы](#dictcasekind-states)
-   - [13.3. Что можно в каждом статусе](#dictcasekind-matrix)
-   - [13.4. Команды](#dictcasekind-commands): [Исправить значение](#updatedictcasekind) · [Действует / не действует](#setdictcasekindactive)
-   - [13.5. Представления](#dictcasekind-views): [DictCaseKindList](#dictcasekindlist)
-- [14. Канал связи](#dictchannel) — Каналы связи с заявителем.
-   - [14.1. Поля](#dictchannel-fields)
-   - [14.2. Статусы](#dictchannel-states)
-   - [14.3. Что можно в каждом статусе](#dictchannel-matrix)
-   - [14.4. Команды](#dictchannel-commands): [Исправить значение](#updatedictchannel) · [Используется / не используется](#setdictchannelactive)
-   - [14.5. Представления](#dictchannel-views): [DictChannelList](#dictchannellist)
-- [15. События](#события): [CaseOpened](#caseopened) · [TaskAdded](#taskadded) · [TaskCancelled](#taskcancelled) · [TaskTaken](#tasktaken) · [CaseClosed](#caseclosed)
-- [16. Уведомления](#уведомления)
-- [17. Ошибки](#ошибки)
-- [18. Перечисления](#перечисления): [CaseTypeStatus](#casetypestatus) · [UnitStatus](#unitstatus) · [StaffStatus](#staffstatus) · [BoardStatus](#boardstatus) · [ReviewStatus](#reviewstatus) · [TaskStatus](#taskstatus) · [CaseStatus](#casestatus) · [OutChannel](#outchannel) · [CaseKind](#casekind) · [InChannel](#inchannel) · [CalendarStatus](#calendarstatus) · [LinkStatus](#linkstatus) · [ProbeStatus](#probestatus) · [DictCaseKindStatus](#dictcasekindstatus) · [DictChannelStatus](#dictchannelstatus)
+- [13. Lot](#lot) — Партия груза: числа с фиксированной точкой — вес в сотых тонны (6000 = 60,00 т), влажность в десятых процента. Хранятся и считаются целыми: вес партии — вагоны × норма вагона (норма уже в сотых).
+   - [13.1. Поля](#lot-fields)
+   - [13.2. Статусы](#lot-states)
+   - [13.3. Что можно в каждом статусе](#lot-matrix)
+   - [13.4. Команды](#lot-commands): [CreateLot](#createlot) · [SetMoisture](#setmoisture) · [Ship](#ship)
+   - [13.5. Представления](#lot-views): [HeavyLots](#heavylots) · [LotTotals](#lottotals)
+- [14. DictCaseKind](#dictcasekind) — Виды заявок — системный справочник.
+   - [14.1. Поля](#dictcasekind-fields)
+   - [14.2. Статусы](#dictcasekind-states)
+   - [14.3. Что можно в каждом статусе](#dictcasekind-matrix)
+   - [14.4. Команды](#dictcasekind-commands): [Исправить значение](#updatedictcasekind) · [Действует / не действует](#setdictcasekindactive)
+   - [14.5. Представления](#dictcasekind-views): [DictCaseKindList](#dictcasekindlist)
+- [15. Канал связи](#dictchannel) — Каналы связи с заявителем.
+   - [15.1. Поля](#dictchannel-fields)
+   - [15.2. Статусы](#dictchannel-states)
+   - [15.3. Что можно в каждом статусе](#dictchannel-matrix)
+   - [15.4. Команды](#dictchannel-commands): [Исправить значение](#updatedictchannel) · [Используется / не используется](#setdictchannelactive)
+   - [15.5. Представления](#dictchannel-views): [DictChannelList](#dictchannellist)
+- [16. События](#события): [CaseOpened](#caseopened) · [TaskAdded](#taskadded) · [TaskCancelled](#taskcancelled) · [TaskTaken](#tasktaken) · [CaseClosed](#caseclosed) · [LotShipped](#lotshipped)
+- [17. Уведомления](#уведомления)
+- [18. Ошибки](#ошибки)
+- [19. Перечисления](#перечисления): [CaseTypeStatus](#casetypestatus) · [UnitStatus](#unitstatus) · [StaffStatus](#staffstatus) · [BoardStatus](#boardstatus) · [ReviewStatus](#reviewstatus) · [TaskStatus](#taskstatus) · [CaseStatus](#casestatus) · [OutChannel](#outchannel) · [CaseKind](#casekind) · [InChannel](#inchannel) · [CalendarStatus](#calendarstatus) · [LinkStatus](#linkstatus) · [ProbeStatus](#probestatus) · [LotStatus](#lotstatus) · [DictCaseKindStatus](#dictcasekindstatus) · [DictChannelStatus](#dictchannelstatus)
 
 <a id="casetype"></a>
 
@@ -1489,9 +1495,136 @@ stateDiagram-v2
 
 [↑ к содержанию](#содержание)
 
+<a id="lot"></a>
+
+## 13. Lot
+
+Партия груза: числа с фиксированной точкой — вес в сотых тонны (6000 = 60,00 т), влажность в десятых процента. Хранятся и считаются целыми: вес партии — вагоны × норма вагона (норма уже в сотых).
+
+Статус — `status`: начальный «Open», конечные «Shipped».
+
+**Кто видит по id:** Clerk (правила чтения нет).
+
+<a id="lot-fields"></a>
+
+### 13.1. Поля
+
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| id | `id` | строка |  |
+| вагонов | `wagons` | целое |  |
+| норма вагона (т) | `norm` | число, 2 знака после запятой; хранится целым × 100 |  |
+| вес (т) | `tons` | число, 2 знака после запятой; хранится целым × 100 |  |
+| влажность (%) | `moisture` | число, 1 знак после запятой; хранится целым × 10, необязательное |  |
+| цена за тонну (коп.) | `price` | целое |  |
+
+<a id="lot-states"></a>
+
+### 13.2. Статусы
+
+```mermaid
+stateDiagram-v2
+  state "Open" as Open
+  state "Shipped" as Shipped
+  [*] --> Open
+  Open --> Shipped: Ship
+  Shipped --> [*]
+```
+
+Не меняют статус: [SetMoisture](#setmoisture).
+
+<a id="lot-matrix"></a>
+
+### 13.3. Что можно в каждом статусе
+
+| Статус | [SetMoisture](#setmoisture) | [Ship](#ship) |
+| --- | --- | --- |
+| Open | ✓ | → Shipped |
+| Shipped | ✗ LotIsShipped | ✗ LotIsShipped |
+
+✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
+
+**Создание** (статуса до команды нет): [CreateLot](#createlot) → «Open».
+
+<a id="lot-commands"></a>
+
+### 13.4. Команды
+
+<a id="createlot"></a>
+
+#### CreateLot
+
+- **Кто:** Clerk.
+- **Параметры:**
+   - *wagons* (целое)
+   - *norm* (число, 2 знака после запятой; хранится целым × 100): не меньше 1,00 — иначе [TooLight](#toolight)
+   - *price* (целое)
+- **Создаёт:** «Lot»; id — новый.
+- **Отказ по статусу:** «Shipped» — [LotIsShipped](#lotisshipped) (конечные).
+- **Меняет:** `вагонов` ← *wagons*; `норма вагона (т)` ← *norm*; `вес (т)` ← *wagons* × *norm*; `цена за тонну (коп.)` ← *price*.
+- **Примеры:** [Создать партию — вес считается целыми (вагоны × норма в сотых тонны)](scenarios.md#sc-lot-create)
+- **Отказы:** [Норма вагона меньше 1,00 т — отказ (ограничение ввода в сотых)](scenarios.md#sc-lot-create-too-light) (TooLight)
+
+<a id="setmoisture"></a>
+
+#### SetMoisture
+
+- **Кто:** Clerk.
+- **Параметры:** *moisture* (число, 1 знак после запятой; хранится целым × 10).
+- **Когда:** «Open» — статус не меняется.
+- **Отказ по статусу:** «Shipped» — [LotIsShipped](#lotisshipped) (конечные).
+- **Меняет:** `влажность (%)` ← *moisture*.
+- **Примеры:** [Влажность — один знак после запятой](scenarios.md#sc-lot-moisture)
+- **Отказы:** [Отгруженную партию не меняют](scenarios.md#sc-lot-shipped) (LotIsShipped)
+
+<a id="ship"></a>
+
+#### Ship
+
+- **Кто:** Clerk.
+- **Параметры:** *minTons* (число, 2 знака после запятой; хранится целым × 100).
+- **Когда:** «Open» → «Shipped».
+- **Отказ по статусу:** «Shipped» — [LotIsShipped](#lotisshipped) (конечные).
+- **Проверки:**
+   1. `вес (т)` ≥ *minTons* — иначе [TooLight](#toolight) *(только при вызове: кнопка может показаться, а команда — отказать)*
+- **События:** [LotShipped](#lotshipped).
+- **Примеры:** [Отгрузить партию не легче заданного веса — событие с весом](scenarios.md#sc-lot-ship)
+- **Отказы:** [Партия легче заданного веса — отказ](scenarios.md#sc-lot-ship-too-light) (TooLight)
+
+<a id="lot-views"></a>
+
+### 13.5. Представления
+
+Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
+
+<a id="heavylots"></a>
+
+#### HeavyLots
+
+- **Кто:** Clerk.
+- **Параметры:** *minTons* (число, 2 знака после запятой; хранится целым × 100).
+- **Показывает:** по одному на каждый «Lot», где `вес (т)` ≥ *minTons*.
+- **Состав** (LotWeight):
+   - tons `tons` ← `вес (т)`
+   - moisture `moisture` ← `влажность (%)`
+- **Порядок:** `вес (т)`, `id`.
+- **Примеры:** [Тяжёлые партии — параметр и элементы проекции с запятой](scenarios.md#sc-lot-heavy)
+
+<a id="lottotals"></a>
+
+#### LotTotals
+
+- **Кто:** Clerk.
+- **Показывает:** lot — все.
+- **Порядок:** `id`.
+- **Сводка** (LotTotalsRow): по «status»; lots — сколько; tons — сумма «вес (т)».
+- **Примеры:** [Сводка партий — общий вес по статусу](scenarios.md#sc-lot-totals)
+
+[↑ к содержанию](#содержание)
+
 <a id="dictcasekind"></a>
 
-## 13. DictCaseKind
+## 14. DictCaseKind
 
 Виды заявок — системный справочник.
 
@@ -1505,7 +1638,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-fields"></a>
 
-### 13.1. Поля
+### 14.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
@@ -1520,7 +1653,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-states"></a>
 
-### 13.2. Статусы
+### 14.2. Статусы
 
 ```mermaid
 stateDiagram-v2
@@ -1537,7 +1670,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-matrix"></a>
 
-### 13.3. Что можно в каждом статусе
+### 14.3. Что можно в каждом статусе
 
 | Статус | [Исправить значение](#updatedictcasekind) | [Действует / не действует](#setdictcasekindactive) |
 | --- | --- | --- |
@@ -1548,7 +1681,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-commands"></a>
 
-### 13.4. Команды
+### 14.4. Команды
 
 <a id="updatedictcasekind"></a>
 
@@ -1581,7 +1714,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-views"></a>
 
-### 13.5. Представления
+### 14.5. Представления
 
 Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
 
@@ -1600,7 +1733,7 @@ stateDiagram-v2
 
 <a id="dictchannel"></a>
 
-## 14. Канал связи · `DictChannel`
+## 15. Канал связи · `DictChannel`
 
 Каналы связи с заявителем.
 
@@ -1614,7 +1747,7 @@ stateDiagram-v2
 
 <a id="dictchannel-fields"></a>
 
-### 14.1. Поля
+### 15.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
@@ -1627,7 +1760,7 @@ stateDiagram-v2
 
 <a id="dictchannel-states"></a>
 
-### 14.2. Статусы
+### 15.2. Статусы
 
 ```mermaid
 stateDiagram-v2
@@ -1644,7 +1777,7 @@ stateDiagram-v2
 
 <a id="dictchannel-matrix"></a>
 
-### 14.3. Что можно в каждом статусе
+### 15.3. Что можно в каждом статусе
 
 | Статус | [Исправить значение](#updatedictchannel) | [Используется / не используется](#setdictchannelactive) |
 | --- | --- | --- |
@@ -1655,7 +1788,7 @@ stateDiagram-v2
 
 <a id="dictchannel-commands"></a>
 
-### 14.4. Команды
+### 15.4. Команды
 
 <a id="updatedictchannel"></a>
 
@@ -1687,7 +1820,7 @@ stateDiagram-v2
 
 <a id="dictchannel-views"></a>
 
-### 14.5. Представления
+### 15.5. Представления
 
 Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
 
@@ -1706,7 +1839,7 @@ stateDiagram-v2
 
 <a id="события"></a>
 
-## 15. События
+## 16. События
 
 <a id="caseopened"></a>
 
@@ -1743,9 +1876,18 @@ stateDiagram-v2
 - **Поля:** заявка — `caseId` (строка).
 - **Публикуют:** [Close](#close).
 
+<a id="lotshipped"></a>
+
+### LotShipped
+
+Партия отгружена: вес — как у партии, в сотых тонны.
+
+- **Поля:** lot — `lotId` (строка), вес (т) — `tons` (число, 2 знака после запятой; хранится целым × 100).
+- **Публикуют:** [Ship](#ship).
+
 <a id="уведомления"></a>
 
-## 16. Уведомления
+## 17. Уведомления
 
 Кому и о чём сообщить, когда произошло событие. Уведомление записывается вместе с изменениями команды (та же транзакция); значения — по состоянию после команды. Участник получает свои уведомления запросом `GET /notifications?after=<курсор>`.
 
@@ -1760,7 +1902,7 @@ stateDiagram-v2
 
 <a id="ошибки"></a>
 
-## 17. Ошибки
+## 18. Ошибки
 
 | Ошибка | В коде | Описание | Где |
 | --- | --- | --- | --- |
@@ -1773,12 +1915,14 @@ stateDiagram-v2
 | <a id="extrainvalid"></a>ExtraInvalid | `ExtraInvalid` | Настраиваемые поля не соответствуют профилю своей версии. | [UpdateExtra](#updateextra) |
 | <a id="fieldsmissing"></a>FieldsMissing | `FieldsMissing` | *пример:* [Внешнее правило по всей заявке не выполнено — отказ](scenarios.md#sc-l55-fields-missing) | [SetChannels](#setchannels) |
 | <a id="extensiontoolate"></a>ExtensionTooLate | `ExtensionTooLate` | *пример:* [В последний рабочий день продлить нельзя](scenarios.md#sc-l61-extension-late) | [RequestExtension](#requestextension) |
+| <a id="lotisshipped"></a>LotIsShipped | `LotIsShipped` | *пример:* [Отгруженную партию не меняют](scenarios.md#sc-lot-shipped) | [CreateLot](#createlot), [SetMoisture](#setmoisture), [Ship](#ship) |
+| <a id="toolight"></a>TooLight | `TooLight` | *пример:* [Норма вагона меньше 1,00 т — отказ (ограничение ввода в сотых)](scenarios.md#sc-lot-create-too-light) | [CreateLot](#createlot), [Ship](#ship) |
 | <a id="dictionaryperiodinvalid"></a>DictionaryPeriodInvalid | `DictionaryPeriodInvalid` | У значения справочника «действует по» раньше, чем «действует с». | [Добавить значение](#createcasetype), [Исправить значение](#updatecasetype), [Исправить значение](#updatedictcasekind), [Исправить значение](#updatedictchannel) |
 | <a id="dictionarycodeinvalid"></a>DictionaryCodeInvalid | `DictionaryCodeInvalid` | Код значения справочника не подходит под формат. | [Добавить значение](#createcasetype) |
 
 <a id="перечисления"></a>
 
-## 18. Перечисления
+## 19. Перечисления
 
 <a id="casetypestatus"></a>
 
@@ -1871,6 +2015,13 @@ stateDiagram-v2
 Сверка трёх исполнителей условий (симулятор check, Go в памяти, Postgres): одно условие
 
 - «Active» — `Active`
+
+<a id="lotstatus"></a>
+
+### LotStatus
+
+- «Open» — `Open`
+- «Shipped» — `Shipped`
 
 <a id="dictcasekindstatus"></a>
 

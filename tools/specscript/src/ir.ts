@@ -66,16 +66,19 @@ export function buildIR(program: Program, source = 'tsp') {
       default: return { type: t.kind };
     }
   }
+  // @scale(n) — целое с фиксированной точкой: в IR у поля scale (хранится целым, значение × 10^n)
+  const scaleOf = (p: Type) => (get('scale', p) !== undefined ? { scale: get('scale', p) } : {});
+  const propType = (p: any) => ({ ...fieldType(p.type), ...scaleOf(p), ...(p.optional ? { optional: true } : {}) });
   function addType(m: Model) {
     if (ir.types[m.name] || has('aggregate', m)) return;
     ir.types[m.name] = {};
     doc(m.name, m);
     for (const [pname, p] of m.properties) doc(`${m.name}.${pname}`, p);
     for (const [pname, p] of m.properties)
-      ir.types[m.name][pname] = { ...fieldType(p.type), ...(p.optional ? { optional: true } : {}) };
+      ir.types[m.name][pname] = propType(p);
   }
   const propsOf = (m: Model) => Object.fromEntries([...m.properties].map(([pname, p]) =>
-    [pname, { ...fieldType(p.type), ...(p.optional ? { optional: true } : {}) }]));
+    [pname, propType(p)]));
 
   // ---------- справочники (@dictionary): агрегат со стандартными полями, командами ведения и представлением ----------
   const DICT_LABELS: Record<string, string> = { id: 'код', status: 'действует', title: 'название', sortOrder: 'порядок', description: 'описание', validFrom: 'действует с', validTo: 'действует по' };
@@ -106,7 +109,7 @@ export function buildIR(program: Program, source = 'tsp') {
     for (const [pname, p] of m.properties) {
       if (dict && fields[pname]) { report(`${m.name}.${pname}: у справочника это стандартное поле — объявлять не нужно`, p); continue; }
       if (dict && has('status', p)) { report(`${m.name}.${pname}: @status у справочника не нужен — статус (Active | Inactive) стандартный`, p); continue; }
-      fields[pname] = { ...fieldType(p.type), ...(p.optional ? { optional: true } : {}) };
+      fields[pname] = propType(p);
       if (has('status', p)) stateField = pname;
       // @number: номер из последовательности — при создании
       if (get('number', p) !== undefined) {
@@ -255,7 +258,7 @@ export function buildIR(program: Program, source = 'tsp') {
       const own: Record<string, any> = {}, editable: string[] = [];
       for (const [pname, p] of fm?.properties ?? []) {
         dictEditable.add(p);
-        const ft = fieldType(p.type);
+        const ft = { ...fieldType(p.type), ...scaleOf(p) };
         if (!['string', 'int', 'boolean'].includes(ft.type) || p.optional) report(`${fm.name}.${pname}: поле системного справочника — обязательное string, int или boolean`, p);
         else { own[pname] = ft; doc(`${n}.${pname}`, p); if (has('editable', p)) editable.push(pname); }
       }
@@ -643,7 +646,7 @@ export function buildIR(program: Program, source = 'tsp') {
     if (op.kind !== 'Operation') { report('@externalRule — на op: @externalRule op имя(параметры): boolean;', t); continue; }
     if (fieldType(op.returnType).type !== 'boolean') report(`${op.name}: @externalRule — результат boolean`, op);
     (ir as any).rules ??= {};
-    (ir as any).rules[op.name] = { params: Object.fromEntries([...op.parameters.properties].map(([pn, p]) => [pn, { ...fieldType(p.type), ...(p.optional ? { optional: true } : {}) }])) };
+    (ir as any).rules[op.name] = { params: Object.fromEntries([...op.parameters.properties].map(([pn, p]) => [pn, propType(p)])) };
     doc(`rule.${op.name}`, op);
   }
   // справочники: стандартные команды ведения и представление (standard: true — сценарии для них необязательны)
@@ -755,6 +758,12 @@ export function buildIR(program: Program, source = 'tsp') {
       if (!dn) problems.push({ message: `${where}: @ref(${r.enum}) — у ${r.enum} нет системного справочника (@dictionary на enum)`, target: undefined });
       else r.aggregate = dn;
     }
+  // @scale(n): только целое поле (int16/int32/int64, не список), n — от 1 до 6
+  for (const [t, n] of all('scale')) {
+    const p: any = t, ty = p.type, at = `${p.model?.name ? p.model.name + '.' : ''}${p.name}`;
+    if (!(ty?.kind === 'Scalar' && ['int16', 'int32', 'int64'].includes(ty.name))) report(`${at}: @scale — только у целого поля (int32, int64), не у ${ty?.name ?? ty?.kind}`, decNode(t, 'scale'));
+    if (!Number.isInteger(n) || n < 1 || n > 6) report(`${at}: @scale(${n}) — знаков после запятой от 1 до 6`, decNode(t, 'scale'));
+  }
   for (const [t] of all('editable')) if (![...dictEditable].includes(t)) report(`${(t as any).name}: @editable — только у поля модели fields системного справочника`, t);
 
   // creates задаёт обязательные поля без нулевого значения: enum и ссылку ("" — не значение enum и не id) —

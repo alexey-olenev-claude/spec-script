@@ -1,6 +1,8 @@
 // Названия для людей из IR (@label в модели): общие для читаемого вида модели и сценариев.
 // Без @label — имя из кода.
 
+import { scaledText } from './scale.ts';
+
 export const labelOf = (ir: any, key: string, fallback = key.split('.').pop()!): string => ir?.labels?.[key] ?? fallback;
 
 // поле события называется как поле агрегата или параметр команды; <агрегат>Id — сам агрегат
@@ -13,11 +15,12 @@ export function eventFieldLabel(ir: any, f: string): string {
   return agg ? labelOf(ir, agg, agg).toLowerCase() : f;
 }
 
-/** Значение для людей: enum — название значения, да/нет, вложенные модели — с названиями полей. */
+/** Значение для людей: enum — название значения, да/нет, число с @scale — с запятой, вложенные модели — с названиями полей. */
 export function valueText(ir: any, ty: any, v: unknown): string {
   if (v === null || v === undefined) return '—';
   if (ty?.type === 'enum' && typeof v === 'string') return labelOf(ir, `${ty.enum}.${v}`, v);
   if (typeof v === 'boolean') return v ? 'да' : 'нет';
+  if (ty?.type === 'int' && ty.scale && (typeof v === 'number' || typeof v === 'string')) return scaledText(ty.scale, v);   // @scale: 6000 -> 60,00
   if (Array.isArray(v)) return v.length ? `[${v.map(x => valueText(ir, ty?.type === 'list' ? ty.of : undefined, x)).join('; ')}]` : '[]';
   if (typeof v === 'object') {
     const fields = ty?.type === 'model' ? ir.types[ty.model] ?? ir.aggregates[ty.model]?.fields : undefined;

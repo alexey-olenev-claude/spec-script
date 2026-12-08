@@ -246,6 +246,25 @@ type ProbeRepo interface {
 	P14NotPrefix(ctx context.Context, q P14NotPrefixQuery) ([]*Probe, bool, error)
 }
 
+type LotRepo interface {
+	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
+	Get(ctx context.Context, id string) (*Lot, error)
+	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
+	Peek(ctx context.Context, id string) (*Lot, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Lot, error)
+	Save(ctx context.Context, x *Lot) error
+	Create(ctx context.Context, x *Lot) error
+	// HeavyLots — кандидаты для представления HeavyLots: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	HeavyLots(ctx context.Context, q HeavyLotsQuery) ([]*Lot, bool, error)
+	// LotTotals — кандидаты для представления LotTotals: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	LotTotals(ctx context.Context, q LotTotalsQuery) ([]*Lot, bool, error)
+	// LotTotalsSummary — строки сводки, если её целиком считает хранилище (второй результат — true); иначе считает Service.
+	LotTotalsSummary(ctx context.Context, q LotTotalsQuery) ([]LotTotalsRow, bool, error)
+}
+
 type DictCaseKindRepo interface {
 	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
 	Get(ctx context.Context, id string) (*DictCaseKind, error)
@@ -317,6 +336,7 @@ type Store interface {
 	Regions() RegionRepo
 	Periods() PeriodRepo
 	Probes() ProbeRepo
+	Lots() LotRepo
 	DictCaseKinds() DictCaseKindRepo
 	DictChannels() DictChannelRepo
 	Outbox() Outbox
@@ -514,6 +534,17 @@ func (s *Base) GetProbe(ctx context.Context, id string) (*Probe, error) {
 	err := s.UOW.Do(ctx, func(st Store) error {
 		var err error
 		x, err = st.Probes().Peek(ctx, id)
+		return err
+	})
+	return x, err
+}
+
+// GetLot читает агрегат (для API).
+func (s *Base) GetLot(ctx context.Context, id string) (*Lot, error) {
+	var x *Lot
+	err := s.UOW.Do(ctx, func(st Store) error {
+		var err error
+		x, err = st.Lots().Peek(ctx, id)
 		return err
 	})
 	return x, err

@@ -285,6 +285,84 @@ type P18MineQuery struct {
 	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
+type P19SuffixInput struct {
+	S string `json:"s"`
+}
+
+// P19SuffixQuery — запрос кандидатов P19Suffix у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
+type P19SuffixQuery struct {
+	In    P19SuffixInput
+	Args  []any
+	After *Probe
+	Limit int
+	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
+}
+
+type P20LowerStartInput struct {
+}
+
+// P20LowerStartQuery — запрос кандидатов P20LowerStart у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
+type P20LowerStartQuery struct {
+	In    P20LowerStartInput
+	Args  []any
+	After *Probe
+	Limit int
+	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
+}
+
+type P21AsciiInput struct {
+	S string `json:"s"`
+}
+
+// P21AsciiQuery — запрос кандидатов P21Ascii у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
+type P21AsciiQuery struct {
+	In    P21AsciiInput
+	Args  []any
+	After *Probe
+	Limit int
+	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
+}
+
+type P22WorkDaysInput struct {
+	K int64 `json:"k"`
+}
+
+// P22WorkDaysQuery — запрос кандидатов P22WorkDays у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
+type P22WorkDaysQuery struct {
+	In    P22WorkDaysInput
+	Args  []any
+	After *Probe
+	Limit int
+	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
+}
+
+type P23AllChildrenFlaggedInput struct {
+}
+
+// P23AllChildrenFlaggedQuery — запрос кандидатов P23AllChildrenFlagged у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
+type P23AllChildrenFlaggedQuery struct {
+	In    P23AllChildrenFlaggedInput
+	Args  []any
+	After *Probe
+	Limit int
+	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
+}
+
 type P15OptFlagInput struct {
 	B *bool `json:"b,omitempty"`
 }

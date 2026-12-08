@@ -399,3 +399,61 @@ func TestScenario_hours_due_within(t *testing.T) {
 	h.ok(err)
 	h.ids(ids, "1")
 }
+
+// Распределённую заявку не распределить снова
+func TestScenario_hours_allocate_twice(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	ticket := domain.SampleTicket(domain.TicketStatusAllocated)
+	h.st.PutTicket(ticket)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Ticket": 1})
+	var in domain.AllocateInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedTicket(h.ctx, domain.ActorClerk, ticket) })
+	err := h.call(domain.ActorClerk, "/tickets/"+ticket.ID+"/allocate", `{}`, func() error {
+		_, err := h.svc.Allocate(h.ctx, domain.ActorClerk, ticket.ID, in)
+		return err
+	})
+	h.allowedAgrees("Allocate", allowed, err, true)
+	h.isErr(err, domain.ErrAlreadyAllocated)
+	h.journaled("Allocate", "AlreadyAllocated", "", "Clerk")
+}
+
+// Нераспределённой заявке не напоминают
+func TestScenario_hours_remind_new(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	ticket := domain.SampleTicket(domain.TicketStatusNew)
+	h.st.PutTicket(ticket)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Ticket": 1})
+	var in domain.RemindInput
+	_, err := h.svc.Remind(h.ctx, domain.ActorSystem, ticket.ID, in)
+	h.isErr(err, domain.ErrNotAllocated)
+	h.journaled("Remind", "NotAllocated", "", "System")
+}
+
+// Нераспределённую заявку не закрыть
+func TestScenario_hours_close_new(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	ticket := domain.SampleTicket(domain.TicketStatusNew)
+	h.st.PutTicket(ticket)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Ticket": 1})
+	var in domain.CloseTicketInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedTicket(h.ctx, domain.ActorClerk, ticket) })
+	err := h.call(domain.ActorClerk, "/tickets/"+ticket.ID+"/close", `{}`, func() error {
+		_, err := h.svc.CloseTicket(h.ctx, domain.ActorClerk, ticket.ID, in)
+		return err
+	})
+	h.allowedAgrees("CloseTicket", allowed, err, true)
+	h.isErr(err, domain.ErrNotAllocated)
+	h.journaled("CloseTicket", "NotAllocated", "", "Clerk")
+}

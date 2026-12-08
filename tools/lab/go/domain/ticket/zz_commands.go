@@ -146,8 +146,12 @@ func (s *TicketService) allocate(ctx context.Context, st Store, actor Actor, x *
 	}
 	switch x.Status {
 	case TicketStatusNew:
+	case TicketStatusAllocated:
+		return nil, ErrAlreadyAllocated
+	case TicketStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	out := &specrt.Outcome{}
@@ -228,8 +232,12 @@ func (s *TicketService) remind(ctx context.Context, st Store, actor Actor, x *Ti
 	}
 	switch x.Status {
 	case TicketStatusAllocated:
+	case TicketStatusNew:
+		return nil, ErrNotAllocated
+	case TicketStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	// has(self.remindedAt) && workHoursBetween(self.remindedAt, now) >= 4
@@ -313,8 +321,10 @@ func (s *TicketService) shiftDeadline(ctx context.Context, st Store, actor Actor
 	}
 	switch x.Status {
 	case TicketStatusNew, TicketStatusAllocated:
+	case TicketStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	out := &specrt.Outcome{}
@@ -396,8 +406,12 @@ func (s *TicketService) closeTicket(ctx context.Context, st Store, actor Actor, 
 	}
 	switch x.Status {
 	case TicketStatusAllocated:
+	case TicketStatusNew:
+		return nil, ErrNotAllocated
+	case TicketStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	out := &specrt.Outcome{}

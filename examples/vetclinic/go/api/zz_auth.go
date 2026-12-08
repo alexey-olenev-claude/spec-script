@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"specdev/specscript/authrt"
@@ -70,7 +71,7 @@ func AuthActor(a *authrt.Authenticator) ActorFunc {
 	}
 }
 
-// staffResolve — участник схемы staff: id — claim preferred_username; роли из claim realm_access.roles; роли из Staff.position.
+// staffResolve — участник схемы staff: id — claim preferred_username; роли из claim realm_access.roles; роли из Staff.position; вход — только в статусах Active.
 func staffResolve(svc *domain.Service) authrt.Resolve {
 	return func(ctx context.Context, c authrt.Claims) (authrt.Identity, error) {
 		v := c.String("preferred_username")
@@ -80,6 +81,13 @@ func staffResolve(svc *domain.Service) authrt.Resolve {
 		id := v
 		var roles []string
 		roles = append(roles, authrt.MapRoles(c.Strings("realm_access.roles"), map[string]string{"vetclinic-admin": "Admin"}, []string{"Owner", "Receptionist", "Vet", "Nurse", "Manager", "Admin", "System"})...)
+		me, err := svc.GetStaff(ctx, id)
+		if err != nil && !errors.Is(err, specrt.ErrNotFound) {
+			return authrt.Identity{}, err
+		}
+		if me != nil && !slices.Contains([]string{"Active"}, string(me.Status)) {
+			return authrt.Identity{}, authrt.Forbidden("Staff " + id + " не действует: " + string(me.Status))
+		}
 		p, err := svc.GetStaff(ctx, id)
 		if err != nil && !errors.Is(err, specrt.ErrNotFound) {
 			return authrt.Identity{}, err

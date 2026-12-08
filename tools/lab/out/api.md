@@ -32,7 +32,7 @@
 - [9. Link](#api-link) — [GET /links/{id}](#op-getlink)
 - [10. Region](#api-region) — [GET /regions/{id}](#op-getregion) · [POST /regions](#op-createregion)
 - [11. Period](#api-period) — [GET /periods/{id}](#op-getperiod) · [GET /periods/views/periods-of-region](#op-periodsofregion) · [POST /periods](#op-openperiod) · [POST /periods/{id}/rename](#op-renameperiod)
-- [12. Probe](#api-probe) — [GET /probes/{id}](#op-getprobe) · [GET /probes/views/p01-note-not](#op-p01notenot) · [GET /probes/views/p02-not-note-eq](#op-p02notnoteeq) · [GET /probes/views/p03-no-mor-le](#op-p03nomorle) · [GET /probes/views/p04-kind-in](#op-p04kindin) · [GET /probes/views/p05-kind-not-in](#op-p05kindnotin) · [GET /probes/views/p06-search](#op-p06search) · [GET /probes/views/p07-extra-has](#op-p07extrahas) · [GET /probes/views/p08-extra-not](#op-p08extranot) · [GET /probes/views/p09-owner-not](#op-p09ownernot) · [GET /probes/views/p10-not-open-case](#op-p10notopencase) · [GET /probes/views/p11-opt-param](#op-p11optparam) · [GET /probes/views/p12-day-flag](#op-p12dayflag) · [GET /probes/views/p13-past](#op-p13past) · [GET /probes/views/p14-not-prefix](#op-p14notprefix) · [GET /probes/views/p17-not-mine](#op-p17notmine) · [GET /probes/views/p18-mine](#op-p18mine) · [GET /probes/views/p15-opt-flag](#op-p15optflag) · [GET /probes/views/p16-flagged-child](#op-p16flaggedchild)
+- [12. Probe](#api-probe) — [GET /probes/{id}](#op-getprobe) · [GET /probes/views/p01-note-not](#op-p01notenot) · [GET /probes/views/p02-not-note-eq](#op-p02notnoteeq) · [GET /probes/views/p03-no-mor-le](#op-p03nomorle) · [GET /probes/views/p04-kind-in](#op-p04kindin) · [GET /probes/views/p05-kind-not-in](#op-p05kindnotin) · [GET /probes/views/p06-search](#op-p06search) · [GET /probes/views/p07-extra-has](#op-p07extrahas) · [GET /probes/views/p08-extra-not](#op-p08extranot) · [GET /probes/views/p09-owner-not](#op-p09ownernot) · [GET /probes/views/p10-not-open-case](#op-p10notopencase) · [GET /probes/views/p11-opt-param](#op-p11optparam) · [GET /probes/views/p12-day-flag](#op-p12dayflag) · [GET /probes/views/p13-past](#op-p13past) · [GET /probes/views/p14-not-prefix](#op-p14notprefix) · [GET /probes/views/p17-not-mine](#op-p17notmine) · [GET /probes/views/p18-mine](#op-p18mine) · [GET /probes/views/p19-suffix](#op-p19suffix) · [GET /probes/views/p20-lower-start](#op-p20lowerstart) · [GET /probes/views/p21-ascii](#op-p21ascii) · [GET /probes/views/p22-work-days](#op-p22workdays) · [GET /probes/views/p23-all-children-flagged](#op-p23allchildrenflagged) · [GET /probes/views/p15-opt-flag](#op-p15optflag) · [GET /probes/views/p16-flagged-child](#op-p16flaggedchild)
 - [13. Label](#api-label) — [GET /labels/views/label-by-name](#op-labelbyname) · [POST /labels](#op-createlabel) · [POST /labels/{id}/recolor](#op-recolor)
 - [14. Pool](#api-pool) — [GET /pools/{id}](#op-getpool) · [POST /pools/{id}/load](#op-load)
 - [15. Deal](#api-deal) — [GET /deals/{id}](#op-getdeal) · [POST /deals](#op-createdeal) · [POST /deals/{id}/touch](#op-touch)
@@ -294,7 +294,7 @@
 - **Тело:** [FinishReviewRequest](#s-finishreviewrequest) (можно пустое).
 - **Ответ 200:** Review после команды — [ReviewView](#s-reviewview); заголовки `ETag`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [ReviewExists](model.md#reviewexists) `ReviewExists`.
+- **Отказы по правилам (422):** [RecordClosed](model.md#recordclosed) `RecordClosed`, [ReviewExists](model.md#reviewexists) `ReviewExists`.
 
 <a id="op-rescore"></a>
 
@@ -307,7 +307,7 @@
 - **Тело:** [RescoreRequest](#s-rescorerequest) (можно пустое).
 - **Ответ 200:** Review после команды — [ReviewView](#s-reviewview); заголовки `ETag`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [ReviewExists](model.md#reviewexists) `ReviewExists`.
+- **Отказы по правилам (422):** [RecordClosed](model.md#recordclosed) `RecordClosed`, [ReviewExists](model.md#reviewexists) `ReviewExists`.
 
 [↑ к содержанию](#содержание)
 
@@ -366,7 +366,7 @@
 - **Тело:** [FinishRequest](#s-finishrequest) (можно пустое).
 - **Ответ 200:** Task после команды — [TaskView](#s-taskview); заголовки `ETag`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`.
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 [↑ к содержанию](#содержание)
 
@@ -535,7 +535,7 @@
 - **Тело:** [OpenRequest](#s-openrequest) (можно пустое).
 - **Ответ 201:** создан Case — [CaseView](#s-caseview); заголовки `ETag`, `Location`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [LinkExists](model.md#linkexists) `LinkExists`.
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [LinkExists](model.md#linkexists) `LinkExists`, [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 <a id="op-addtask"></a>
 
@@ -549,7 +549,7 @@
 - **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
 - **Ответ 201:** создан Task — [TaskView](#s-taskview); заголовки `ETag`, `Location`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`.
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 <a id="op-addtasktaken"></a>
 
@@ -563,7 +563,7 @@
 - **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
 - **Ответ 201:** создан Task — [TaskView](#s-taskview); заголовки `ETag`, `Location`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`.
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 <a id="op-remark"></a>
 
@@ -577,7 +577,7 @@
 - **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
 - **Ответ 201:** создан Task — [TaskView](#s-taskview); заголовки `ETag`, `Location`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`.
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 <a id="op-close"></a>
 
@@ -590,7 +590,7 @@
 - **Тело:** [CloseRequest](#s-closerequest) (можно пустое).
 - **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`.
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 <a id="op-plan"></a>
 
@@ -603,7 +603,7 @@
 - **Тело:** [PlanRequest](#s-planrequest) (можно пустое).
 - **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`.
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 <a id="op-fork"></a>
 
@@ -616,7 +616,7 @@
 - **Тело:** [ForkRequest](#s-forkrequest) (можно пустое).
 - **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [LinkExists](model.md#linkexists) `LinkExists`.
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [LinkExists](model.md#linkexists) `LinkExists`, [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 <a id="op-startreview"></a>
 
@@ -630,7 +630,7 @@
 - **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
 - **Ответ 201:** создан Review — [ReviewView](#s-reviewview); заголовки `ETag`, `Location`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [ReviewExists](model.md#reviewexists) `ReviewExists`.
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [RecordClosed](model.md#recordclosed) `RecordClosed`, [ReviewExists](model.md#reviewexists) `ReviewExists`.
 
 <a id="op-requestextension"></a>
 
@@ -643,7 +643,7 @@
 - **Тело:** [RequestExtensionRequest](#s-requestextensionrequest) (можно пустое).
 - **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [ExtensionTooLate](model.md#extensiontoolate) `ExtensionTooLate`.
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [ExtensionTooLate](model.md#extensiontoolate) `ExtensionTooLate`, [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 <a id="op-setkind"></a>
 
@@ -656,7 +656,7 @@
 - **Тело:** [SetKindRequest](#s-setkindrequest) (можно пустое).
 - **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [KindLevelDown](model.md#kindleveldown) `KindLevelDown`.
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [KindLevelDown](model.md#kindleveldown) `KindLevelDown`, [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 <a id="op-setchannels"></a>
 
@@ -669,7 +669,7 @@
 - **Тело:** [SetChannelsRequest](#s-setchannelsrequest) (можно пустое).
 - **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [FieldsMissing](model.md#fieldsmissing) `FieldsMissing`.
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [FieldsMissing](model.md#fieldsmissing) `FieldsMissing`, [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 <a id="op-escalate"></a>
 
@@ -682,7 +682,7 @@
 - **Тело:** [EscalateRequest](#s-escalaterequest) (можно пустое).
 - **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [LinkExists](model.md#linkexists) `LinkExists`.
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [LinkExists](model.md#linkexists) `LinkExists`, [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 <a id="op-split"></a>
 
@@ -695,7 +695,7 @@
 - **Тело:** [SplitRequest](#s-splitrequest) (можно пустое).
 - **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [LinkExists](model.md#linkexists) `LinkExists`.
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [LinkExists](model.md#linkexists) `LinkExists`, [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 <a id="op-archive"></a>
 
@@ -708,7 +708,7 @@
 - **Тело:** [ArchiveRequest](#s-archiverequest) (можно пустое).
 - **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [TooEarlyToArchive](model.md#tooearlytoarchive) `TooEarlyToArchive`.
+- **Отказы по правилам (422):** [CaseNotClosed](model.md#casenotclosed) `CaseNotClosed`, [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [TooEarlyToArchive](model.md#tooearlytoarchive) `TooEarlyToArchive`.
 
 <a id="op-setdeadline"></a>
 
@@ -721,7 +721,7 @@
 - **Тело:** [SetDeadlineRequest](#s-setdeadlinerequest) (можно пустое).
 - **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`.
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 <a id="op-updateextra"></a>
 
@@ -734,7 +734,7 @@
 - **Тело:** [UpdateExtraRequest](#s-updateextrarequest) (можно пустое).
 - **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [ExtraInvalid](model.md#extrainvalid) `ExtraInvalid`.
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [ExtraInvalid](model.md#extrainvalid) `ExtraInvalid`, [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 <a id="op-retitle"></a>
 
@@ -747,7 +747,7 @@
 - **Тело:** [RetitleRequest](#s-retitlerequest) (можно пустое).
 - **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`.
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 <a id="op-takecase"></a>
 
@@ -760,7 +760,7 @@
 - **Тело:** [TakeCaseRequest](#s-takecaserequest) (можно пустое).
 - **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`.
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 <a id="op-givecase"></a>
 
@@ -773,7 +773,7 @@
 - **Тело:** [GiveCaseRequest](#s-givecaserequest) (можно пустое).
 - **Ответ 200:** Case после команды — [CaseView](#s-caseview); заголовки `ETag`.
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
-- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`.
+- **Отказы по правилам (422):** [CaseNotOpen](model.md#casenotopen) `CaseNotOpen`, [DuplicateCase](model.md#duplicatecase) `DuplicateCase`, [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 [↑ к содержанию](#содержание)
 
@@ -946,6 +946,11 @@
 | GET | [`/probes/views/p14-not-prefix`](#op-p14notprefix) | P14NotPrefix | Clerk |
 | GET | [`/probes/views/p17-not-mine`](#op-p17notmine) | P17NotMine | Clerk |
 | GET | [`/probes/views/p18-mine`](#op-p18mine) | P18Mine | Clerk |
+| GET | [`/probes/views/p19-suffix`](#op-p19suffix) | P19Suffix | Clerk |
+| GET | [`/probes/views/p20-lower-start`](#op-p20lowerstart) | P20LowerStart | Clerk |
+| GET | [`/probes/views/p21-ascii`](#op-p21ascii) | P21Ascii | Clerk |
+| GET | [`/probes/views/p22-work-days`](#op-p22workdays) | P22WorkDays | Clerk |
+| GET | [`/probes/views/p23-all-children-flagged`](#op-p23allchildrenflagged) | P23AllChildrenFlagged | Clerk |
 | GET | [`/probes/views/p15-opt-flag`](#op-p15optflag) | P15OptFlag | Clerk |
 | GET | [`/probes/views/p16-flagged-child`](#op-p16flaggedchild) | P16FlaggedChild | Clerk |
 
@@ -1130,9 +1135,62 @@
 - **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
 
+<a id="op-p19suffix"></a>
+
+### 12.18. GET `/probes/views/p19-suffix` — P19Suffix
+
+- **В модели:** [P19Suffix](model.md#p19suffix) — `P19Suffix: self.code.endsWith(input.s)`.
+- **Кто:** Clerk.
+- **Параметры:** `s` (в запросе, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-p20lowerstart"></a>
+
+### 12.19. GET `/probes/views/p20-lower-start` — P20LowerStart
+
+- **В модели:** [P20LowerStart](model.md#p20lowerstart) — `P20LowerStart: self.code.matches('^[a-zа-я]')`.
+- **Кто:** Clerk.
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-p21ascii"></a>
+
+### 12.20. GET `/probes/views/p21-ascii` — P21Ascii
+
+- **В модели:** [P21Ascii](model.md#p21ascii) — `P21Ascii: self.code.lowerAscii() == input.s`.
+- **Кто:** Clerk.
+- **Параметры:** `s` (в запросе, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-p22workdays"></a>
+
+### 12.21. GET `/probes/views/p22-work-days` — P22WorkDays
+
+- **В модели:** [P22WorkDays](model.md#p22workdays) — `P22WorkDays: workDaysBetween(self.day, date(now)) >= input.k`.
+- **Кто:** Clerk.
+- **Параметры:** `k` (в запросе, целое).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-p23allchildrenflagged"></a>
+
+### 12.22. GET `/probes/views/p23-all-children-flagged` — P23AllChildrenFlagged
+
+- **В модели:** [P23AllChildrenFlagged](model.md#p23allchildrenflagged) — `P23AllChildrenFlagged: size(children) > 0 && children.all(c, c.flag)`.
+- **Кто:** Clerk.
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
 <a id="op-p15optflag"></a>
 
-### 12.18. GET `/probes/views/p15-opt-flag` — P15OptFlag
+### 12.23. GET `/probes/views/p15-opt-flag` — P15OptFlag
 
 - **В модели:** [P15OptFlag](model.md#p15optflag) — `P15OptFlag: !has(input.b) || self.flag == input.b`.
 - **Кто:** Clerk.
@@ -1143,7 +1201,7 @@
 
 <a id="op-p16flaggedchild"></a>
 
-### 12.19. GET `/probes/views/p16-flagged-child` — P16FlaggedChild
+### 12.24. GET `/probes/views/p16-flagged-child` — P16FlaggedChild
 
 - **В модели:** [P16FlaggedChild](model.md#p16flaggedchild) — `P16FlaggedChild: children.exists(c, c.flag)`.
 - **Кто:** Clerk.
@@ -1335,7 +1393,8 @@
 - **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
 - **Тело:** [OpenTicketRequest](#s-openticketrequest) (можно пустое).
 - **Ответ 201:** создан Ticket — [TicketView](#s-ticketview); заголовки `ETag`, `Location`.
-- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 <a id="op-allocate"></a>
 
@@ -1347,7 +1406,8 @@
 - **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
 - **Тело:** [AllocateRequest](#s-allocaterequest) (можно пустое).
 - **Ответ 200:** Ticket после команды — [TicketView](#s-ticketview); заголовки `ETag`.
-- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [AlreadyAllocated](model.md#alreadyallocated) `AlreadyAllocated`, [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 <a id="op-shiftdeadline"></a>
 
@@ -1359,7 +1419,8 @@
 - **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
 - **Тело:** [ShiftDeadlineRequest](#s-shiftdeadlinerequest) (можно пустое).
 - **Ответ 200:** Ticket после команды — [TicketView](#s-ticketview); заголовки `ETag`.
-- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 <a id="op-closeticket"></a>
 
@@ -1371,7 +1432,8 @@
 - **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
 - **Тело:** [CloseTicketRequest](#s-closeticketrequest) (можно пустое).
 - **Ответ 200:** Ticket после команды — [TicketView](#s-ticketview); заголовки `ETag`.
-- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [409](#codes) · [412](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [NotAllocated](model.md#notallocated) `NotAllocated`, [RecordClosed](model.md#recordclosed) `RecordClosed`.
 
 [↑ к содержанию](#содержание)
 

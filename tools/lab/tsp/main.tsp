@@ -47,6 +47,7 @@ enum OutChannel { @label("Электронная почта") Mail, @label("СМ
 @externalId
 @initial(CaseStatus.Open)
 @terminal(CaseStatus.Closed)
+@terminalError(RecordClosed)
 @hasMany("tasks", Task, "caseId")
 @uniqueBy(#["title", "inChannel", "kind", "unitId"], DuplicateCase, "has(self.unitId)")
 @sample(#{ id: "case_1", title: "Заявка", number: "КНО-2026-00900", kind: CaseKind.Request, inChannel: InChannel.Mail, tags: #[], unitIds: #[] })
@@ -84,6 +85,7 @@ model TaskDue {
 @aggregate
 @initial(TaskStatus.New)
 @terminal(TaskStatus.Done, TaskStatus.Cancelled)
+@terminalError(RecordClosed)
 @sample(#{ id: "task_11", caseId: "case_1", note: "проверить", dueOn: "2026-11-12T20:59:59Z" })
 model Task {
   id: string;
@@ -107,9 +109,12 @@ model Unit {
   name: string;
 }
 
+/** Запись в конечном статусе больше не меняется (общая ошибка конечного статуса lab). */
+@error model RecordClosed {}
 @error model CaseNotOpen {}
 @error model KindLevelDown {}
 @error model TooEarlyToArchive {}
+@error model CaseNotClosed {}
 @error model LinkExists {}
 /** Настраиваемые поля не соответствуют профилю своей версии. */
 @error model ExtraInvalid {}
@@ -129,6 +134,7 @@ enum ReviewStatus { Open, Done }
 @aggregate
 @initial(ReviewStatus.Open)
 @terminal(ReviewStatus.Done)
+@terminalError(RecordClosed)
 @sample(#{ id: "review_1", caseId: "case_1", score: 0, startedOn: "2026-11-01" })
 @sampleFor(ReviewStatus.Done, #{ note: "ок" })
 model Review {
@@ -386,6 +392,7 @@ interface CaseCommands {
   // L-47: now в проверке без параметров — считается и для allowed
   @by(Actor.Clerk)
   @from(CaseStatus.Closed)
+  @forbidden(CaseStatus.Open, CaseNotClosed)
   @keepStatus
   @guard("has(self.closedAt) && addDays(date(self.closedAt), 30) <= date(now)", TooEarlyToArchive)
   @effect("archivedAt", "now")

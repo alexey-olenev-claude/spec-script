@@ -13,6 +13,7 @@ enum TicketStatus { New, Allocated, Closed }
 @aggregate
 @initial(TicketStatus.New)
 @terminal(TicketStatus.Closed)
+@terminalError(RecordClosed)
 @sample(#{ id: "ticket_1", name: "ООО «Ромашка»", shortName: "Ромашка" })
 @label("Обращение")
 model Ticket {
@@ -27,6 +28,8 @@ model Ticket {
 }
 
 @error model TooEarlyToRemind {}
+@error model AlreadyAllocated {}
+@error model NotAllocated {}
 
 @commands(Ticket)
 interface TicketCommands {
@@ -42,6 +45,7 @@ interface TicketCommands {
 
   @by(Actor.Clerk)
   @from(TicketStatus.New)
+  @forbidden(TicketStatus.Allocated, AlreadyAllocated)
   @to(TicketStatus.Allocated)
   @effect("allocatedAt", "now")
   @effect("remindedAt", "now")
@@ -50,6 +54,7 @@ interface TicketCommands {
   // напоминание — не чаще раза в 4 рабочих часа
   @by(Actor.System)
   @from(TicketStatus.Allocated)
+  @forbidden(TicketStatus.New, NotAllocated)
   @keepStatus
   @guard("has(self.remindedAt) && workHoursBetween(self.remindedAt, now) >= 4", TooEarlyToRemind)
   @effect("remindedAt", "now")
@@ -64,6 +69,7 @@ interface TicketCommands {
 
   @by(Actor.Clerk)
   @from(TicketStatus.Allocated)
+  @forbidden(TicketStatus.New, NotAllocated)
   @to(TicketStatus.Closed)
   @effect("hoursSpent", "has(self.allocatedAt) ? workHoursBetween(self.allocatedAt, now) : 0")
   CloseTicket(): void;

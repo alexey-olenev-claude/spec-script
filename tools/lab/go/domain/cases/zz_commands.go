@@ -175,8 +175,10 @@ func (s *CaseService) addTask(ctx context.Context, st Store, actor Actor, x *Cas
 	}
 	switch x.Status {
 	case CaseStatusOpen:
+	case CaseStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	out := &specrt.Outcome{}
@@ -255,8 +257,10 @@ func (s *CaseService) addTaskTaken(ctx context.Context, st Store, actor Actor, x
 	}
 	switch x.Status {
 	case CaseStatusOpen:
+	case CaseStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	out := &specrt.Outcome{}
@@ -336,8 +340,10 @@ func (s *CaseService) remark(ctx context.Context, st Store, actor Actor, x *Case
 	}
 	switch x.Status {
 	case CaseStatusOpen:
+	case CaseStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	out := &specrt.Outcome{}
@@ -425,8 +431,10 @@ func (s *CaseService) close_(ctx context.Context, st Store, actor Actor, x *Case
 	}
 	switch x.Status {
 	case CaseStatusOpen:
+	case CaseStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	var previous *Case
@@ -533,8 +541,10 @@ func (s *CaseService) plan(ctx context.Context, st Store, actor Actor, x *Case, 
 	}
 	switch x.Status {
 	case CaseStatusOpen:
+	case CaseStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	out := &specrt.Outcome{}
@@ -627,8 +637,10 @@ func (s *CaseService) fork(ctx context.Context, st Store, actor Actor, x *Case, 
 	}
 	switch x.Status {
 	case CaseStatusOpen:
+	case CaseStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	out := &specrt.Outcome{}
@@ -721,8 +733,10 @@ func (s *CaseService) startReview(ctx context.Context, st Store, actor Actor, x 
 	}
 	switch x.Status {
 	case CaseStatusOpen:
+	case CaseStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	out := &specrt.Outcome{}
@@ -808,8 +822,10 @@ func (s *CaseService) requestExtension(ctx context.Context, st Store, actor Acto
 	}
 	switch x.Status {
 	case CaseStatusOpen:
+	case CaseStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	// has(self.deadlineAt) && date(now) <= addWorkDays(date(self.deadlineAt), -1)
@@ -890,8 +906,10 @@ func (s *CaseService) setKind(ctx context.Context, st Store, actor Actor, x *Cas
 	}
 	switch x.Status {
 	case CaseStatusOpen:
+	case CaseStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	kindRow, err := st.DictCaseKinds().Peek(ctx, string(x.Kind))
@@ -977,8 +995,10 @@ func (s *CaseService) setChannels(ctx context.Context, st Store, actor Actor, x 
 	}
 	switch x.Status {
 	case CaseStatusOpen:
+	case CaseStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	// fieldsFilled(self, (has(self.unitId) ? ['unitId'] : []) + ['title'])
@@ -1062,8 +1082,10 @@ func (s *CaseService) escalate(ctx context.Context, st Store, actor Actor, x *Ca
 	}
 	switch x.Status {
 	case CaseStatusOpen:
+	case CaseStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	out := &specrt.Outcome{}
@@ -1166,8 +1188,10 @@ func (s *CaseService) split(ctx context.Context, st Store, actor Actor, x *Case,
 	}
 	switch x.Status {
 	case CaseStatusOpen:
+	case CaseStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	out := &specrt.Outcome{}
@@ -1261,8 +1285,10 @@ func (s *CaseService) archive(ctx context.Context, st Store, actor Actor, x *Cas
 	}
 	switch x.Status {
 	case CaseStatusClosed:
+	case CaseStatusOpen:
+		return nil, ErrCaseNotClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	// has(self.closedAt) && addDays(date(self.closedAt), 30) <= date(now)
@@ -1346,8 +1372,10 @@ func (s *CaseService) setDeadline(ctx context.Context, st Store, actor Actor, x 
 	}
 	switch x.Status {
 	case CaseStatusOpen:
+	case CaseStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	out := &specrt.Outcome{}
@@ -1421,8 +1449,10 @@ func (s *CaseService) updateExtra(ctx context.Context, st Store, actor Actor, x 
 	}
 	switch x.Status {
 	case CaseStatusOpen:
+	case CaseStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	// extraValid(self.status, input.extra)
@@ -1500,8 +1530,10 @@ func (s *CaseService) retitle(ctx context.Context, st Store, actor Actor, x *Cas
 	}
 	switch x.Status {
 	case CaseStatusOpen:
+	case CaseStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	out := &specrt.Outcome{}
@@ -1593,8 +1625,10 @@ func (s *CaseService) takeCase(ctx context.Context, st Store, actor Actor, x *Ca
 	}
 	switch x.Status {
 	case CaseStatusOpen:
+	case CaseStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	out := &specrt.Outcome{}
@@ -1747,8 +1781,10 @@ func (s *CaseService) giveCase(ctx context.Context, st Store, actor Actor, x *Ca
 	}
 	switch x.Status {
 	case CaseStatusOpen:
+	case CaseStatusClosed:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	out := &specrt.Outcome{}

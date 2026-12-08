@@ -17,3 +17,14 @@ test('каждый декоратор — в examples/vetclinic или tools/lab
   const src = tspOf(vet) + '\n' + tspOf(lab);
   assert.deepEqual(decorators.filter(d => !uses(src, d)), []);
 });
+
+// Функции и методы CEL, которые переводит Go (cel-go.ts): каждая — хотя бы в одном выражении примера или lab.
+test('каждая функция и метод CEL — в examples/vetclinic или tools/lab', { skip: !existsSync(vet) || !existsSync(lab) }, () => {
+  const go = readFileSync(join(T, 'src/cel-go.ts'), 'utf8');
+  const fns = [...new Set([...go.matchAll(/name === '(\w+)'/g)].map(m => m[1]))];
+  const methods = Object.keys(Object.fromEntries([...go.slice(go.indexOf('const STRING_METHODS'), go.indexOf('};', go.indexOf('const STRING_METHODS')))
+    .matchAll(/^\s+(\w+):/gm)].map(m => [m[1], 1])));
+  const src = tspOf(vet) + '\n' + tspOf(lab);
+  const missing = [...fns.filter(f => !new RegExp(`(?<![\\w])${f}\\(`).test(src)), ...methods.filter(m => !new RegExp(`\\.${m}\\(`).test(src)).map(m => `.${m}()`)];
+  assert.deepEqual(missing, []);
+});

@@ -43,6 +43,7 @@ api:
       audience: env:VET_STAFF_AUDIENCE       # необязательно: пусто — aud не проверяется
       login: { clientId: env:VET_STAFF_CLIENT_ID, clientSecret: env:VET_STAFF_CLIENT_SECRET, redirect: env:VET_STAFF_REDIRECT_URL }
       id: { claim: preferred_username }
+      active: [Active]                       # уволенный сотрудник с живой учётной записью Keycloak — 403
       roles:
         field: position                      # должность сотрудника в базе: врач, медсестра, регистратура, управляющий
         claim: realm_access.roles            # администратор сети — ролью realm

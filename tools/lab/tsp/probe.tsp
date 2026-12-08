@@ -52,6 +52,12 @@ interface ProbeViews {
   // L-68: участник сравнивается со ссылкой на сотрудника (суррогатный ключ); у участника может не быть строки staff
   @by(Actor.Clerk) @filter("!has(self.ownerId) || actor.id != self.ownerId") P17NotMine(): Probe[];
   @by(Actor.Clerk) @filter("has(self.ownerId) && actor.id == self.ownerId") P18Mine(): Probe[];
+  // функции CEL, которых нет в примере: окончание строки, выражение, нижний регистр ASCII, рабочие дни
+  @by(Actor.Clerk) @filter("self.code.endsWith(input.s)") P19Suffix(s: string): Probe[];
+  @by(Actor.Clerk) @filter("self.code.matches('^[a-zа-я]')") P20LowerStart(): Probe[];
+  @by(Actor.Clerk) @filter("self.code.lowerAscii() == input.s") P21Ascii(s: string): Probe[];
+  @by(Actor.Clerk) @filter("workDaysBetween(self.day, date(now)) >= input.k") P22WorkDays(k: int32): Probe[];
+  @by(Actor.Clerk) @filter("size(children) > 0 && children.all(c, c.flag)") P23AllChildrenFlagged(): Probe[];
   @by(Actor.Clerk) @filter("!has(input.b) || self.flag == input.b") P15OptFlag(b?: boolean): Probe[];   // 0.12: необязательный boolean
   @by(Actor.Clerk) @filter("children.exists(c, c.flag)") P16FlaggedChild(): Probe[];   // 0.12: @hasMany по необязательной ссылке
 }

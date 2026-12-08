@@ -52,6 +52,7 @@ export type AuthScheme = {
   role?: string;                                                          // одна роль у всех токенов схемы
   roles?: { claim?: string; field?: string; map?: Record<string, string> };  // роли из токена и (или) поля участника
   id?: { claim: string; view?: string };                                  // id участника: claim или представление «по значению»
+  active?: string[];                                                      // статусы записи участника, в которых вход разрешён (записи нет — роли из токена)
   // выведено по модели
   participant?: string;                                                   // агрегат участника (для roles.field)
   view?: { agg: string; name: string; param: string };
@@ -60,8 +61,8 @@ export type AuthScheme = {
 
 const KINDS = ['oidc', 'oauth2', 'headers'] as const;
 const KEYS: Record<string, string[]> = {
-  oidc: ['kind', 'issuer', 'audience', 'login', 'role', 'roles', 'id'],
-  oauth2: ['kind', 'introspect', 'clientId', 'clientSecret', 'role', 'roles', 'id'],
+  oidc: ['kind', 'issuer', 'audience', 'login', 'role', 'roles', 'id', 'active'],
+  oauth2: ['kind', 'introspect', 'clientId', 'clientSecret', 'role', 'roles', 'id', 'active'],
   headers: ['kind', 'enabled', 'roles'],
 };
 
@@ -159,6 +160,16 @@ export function authSchemes(p: Profile, ir: any): AuthScheme[] | undefined {
         s.participant = pa;
         s.possible.push(...vals.map(v => map[v] ?? v).filter(v => roles.includes(v)));
       }
+    }
+    // вход только у действующего участника: запись есть — её статус из списка (уволенный с живой учётной записью — 403);
+    // записи нет (администратор, который не сотрудник) — роли только из токена
+    if (x.active !== undefined) {
+      const pa = s.view?.agg ?? ir.participant, A = pa ? ir.aggregates[pa] : undefined;
+      if (!A) throw new Error(`profile.yaml: ${at}.active — статусы записи участника: нужен @participant в модели или id.view`);
+      const vals: string[] = A.fields[A.stateField]?.values ?? [];
+      if (!Array.isArray(x.active) || !x.active.length || x.active.some((v: unknown) => !vals.includes(v as string)))
+        throw new Error(`profile.yaml: ${at}.active — список статусов ${pa} (${vals.join(', ')})`);
+      s.active = x.active; s.participant = pa;
     }
     if (!s.possible.length) throw new Error(`profile.yaml: ${at} — откуда роль: role, roles.claim или roles.field`);
     s.possible = roles.filter(r => s.possible.includes(r));

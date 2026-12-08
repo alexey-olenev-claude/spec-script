@@ -1427,6 +1427,29 @@ func TestScenario_l47_archive(t *testing.T) {
 	h.events()
 }
 
+// Открытую заявку в архив не перенести
+func TestScenario_l47_archive_open(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1})
+	var in domain.ArchiveInput
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/archive", `{}`, func() error {
+		_, err := h.svc.Archive(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("Archive", allowed, err, true)
+	h.isErr(err, domain.ErrCaseNotClosed)
+	h.journaled("Archive", "CaseNotClosed", "", "Clerk")
+}
+
 // Раньше 30 дней после закрытия — в архив нельзя
 func TestScenario_l47_too_early(t *testing.T) {
 	h := newHarness(t)
@@ -2022,6 +2045,37 @@ func TestScenario_l66_finish_review(t *testing.T) {
 	h.journaled("FinishReview", "ok", "", "Clerk")
 	h.expect(h.st.Review("1"), `{"id":"1","status":"Done","note":"замечаний нет"}`)
 	h.view(h.st.Review("1"), `{"id":"1","status":"Done","note":"замечаний нет"}`)
+	h.events()
+}
+
+// Переоценить проверку
+func TestScenario_l66_rescore(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	review := domain.SampleReview(domain.ReviewStatusOpen)
+	h.patch(review, `{"id":"1","caseId":"00000000-0000-7000-8000-000000000001"}`)
+	h.st.PutReview(review)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1, "Review": 1})
+	var in domain.RescoreInput
+	h.patch(&in, `{"score":7}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedReview(h.ctx, domain.ActorClerk, review) })
+	err := h.call(domain.ActorClerk, "/reviews/"+review.ID+"/rescore", `{"score":7}`, func() error {
+		_, err := h.svc.Rescore(h.ctx, domain.ActorClerk, review.ID, in)
+		return err
+	})
+	h.allowedAgrees("Rescore", allowed, err, false)
+	h.ok(err)
+	h.journaled("Rescore", "ok", "", "Clerk")
+	h.expect(h.st.Review("1"), `{"id":"1","status":"Open","score":7}`)
+	h.view(h.st.Review("1"), `{"id":"1","status":"Open","score":7}`)
 	h.events()
 }
 

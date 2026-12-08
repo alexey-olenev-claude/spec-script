@@ -77,7 +77,7 @@
    - [12.2. Статусы](#probe-states)
    - [12.3. Что можно в каждом статусе](#probe-matrix)
    - [12.4. Команды](#probe-commands): 
-   - [12.5. Представления](#probe-views): [P01NoteNot](#p01notenot) · [P02NotNoteEq](#p02notnoteeq) · [P03NoMOrLe](#p03nomorle) · [P04KindIn](#p04kindin) · [P05KindNotIn](#p05kindnotin) · [P06Search](#p06search) · [P07ExtraHas](#p07extrahas) · [P08ExtraNot](#p08extranot) · [P09OwnerNot](#p09ownernot) · [P10NotOpenCase](#p10notopencase) · [P11OptParam](#p11optparam) · [P12DayFlag](#p12dayflag) · [P13Past](#p13past) · [P14NotPrefix](#p14notprefix) · [P17NotMine](#p17notmine) · [P18Mine](#p18mine) · [P15OptFlag](#p15optflag) · [P16FlaggedChild](#p16flaggedchild)
+   - [12.5. Представления](#probe-views): [P01NoteNot](#p01notenot) · [P02NotNoteEq](#p02notnoteeq) · [P03NoMOrLe](#p03nomorle) · [P04KindIn](#p04kindin) · [P05KindNotIn](#p05kindnotin) · [P06Search](#p06search) · [P07ExtraHas](#p07extrahas) · [P08ExtraNot](#p08extranot) · [P09OwnerNot](#p09ownernot) · [P10NotOpenCase](#p10notopencase) · [P11OptParam](#p11optparam) · [P12DayFlag](#p12dayflag) · [P13Past](#p13past) · [P14NotPrefix](#p14notprefix) · [P17NotMine](#p17notmine) · [P18Mine](#p18mine) · [P19Suffix](#p19suffix) · [P20LowerStart](#p20lowerstart) · [P21Ascii](#p21ascii) · [P22WorkDays](#p22workdays) · [P23AllChildrenFlagged](#p23allchildrenflagged) · [P15OptFlag](#p15optflag) · [P16FlaggedChild](#p16flaggedchild)
 - [13. Label](#label)
    - [13.1. Поля](#label-fields)
    - [13.2. Вычисляемые поля](#label-derived)
@@ -493,7 +493,7 @@ stateDiagram-v2
 | Статус | [FinishReview](#finishreview) | [Rescore](#rescore) |
 | --- | --- | --- |
 | Open | → Done | ✓ |
-| Done | **?** | **?** |
+| Done | ✗ RecordClosed | ✗ RecordClosed |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
@@ -508,6 +508,7 @@ stateDiagram-v2
 - **Кто:** Clerk.
 - **Параметры:** *note* (строка).
 - **Когда:** «Open» → «Done».
+- **Отказ по статусу:** «Done» — [RecordClosed](#recordclosed) (конечные).
 - **Меняет:** `вывод` ← *note*.
 - **Примеры:** [Завершить проверку](scenarios.md#sc-l66-finish-review)
 
@@ -518,8 +519,9 @@ stateDiagram-v2
 - **Кто:** Clerk.
 - **Параметры:** *score* (целое).
 - **Когда:** «Open» — статус не меняется.
+- **Отказ по статусу:** «Done» — [RecordClosed](#recordclosed) (конечные).
 - **Меняет:** `оценка` ← *score*.
-- **Примеров нет.**
+- **Примеры:** [Переоценить проверку](scenarios.md#sc-l66-rescore)
 
 <a id="review-views"></a>
 
@@ -596,8 +598,8 @@ stateDiagram-v2
 | Статус | [Annotate](#annotate) | [Finish](#finish) | [Cancel](#cancel) |
 | --- | --- | --- | --- |
 | New | ✓ | → Done | → Cancelled |
-| Done | **?** | **?** | **?** |
-| Cancelled | **?** | **?** | **?** |
+| Done | ✗ RecordClosed | ✗ RecordClosed | ✗ RecordClosed |
+| Cancelled | ✗ RecordClosed | ✗ RecordClosed | ✗ RecordClosed |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
@@ -612,6 +614,7 @@ stateDiagram-v2
 - **Кто:** система (только из других команд).
 - **Параметры:** *note* (строка).
 - **Когда:** «New» — статус не меняется.
+- **Отказ по статусу:** «Done», «Cancelled» — [RecordClosed](#recordclosed) (конечные).
 - **Меняет:** `note` ← *note*.
 - **Примеров нет.**
 
@@ -621,6 +624,7 @@ stateDiagram-v2
 
 - **Кто:** Clerk.
 - **Когда:** «New» → «Done».
+- **Отказ по статусу:** «Done», «Cancelled» — [RecordClosed](#recordclosed) (конечные).
 - **Проверки:**
    1. `kase.status` = «Open» — иначе [CaseNotOpen](#casenotopen)
 - **Примеры:** [Завершить подзадачу открытой заявки](scenarios.md#sc-finish-ok) · [(проверка инструмента) нечисловой id отклоняется](scenarios.md#sc-given-bad-id) · [Заявка ссылается на подзадачу, подзадача — на заявку](scenarios.md#sc-l34-cycle) · [Две подзадачи одной заявки, сама заявка — после них](scenarios.md#sc-l34-dangling-then-given) · [Заявка ссылается на совет (UUID) и на сотрудника (суррогатный ключ)](scenarios.md#sc-key-case-refs)
@@ -632,6 +636,7 @@ stateDiagram-v2
 
 - **Кто:** система (только из других команд).
 - **Когда:** «New» → «Cancelled».
+- **Отказ по статусу:** «Done», «Cancelled» — [RecordClosed](#recordclosed) (конечные).
 - **События:** [TaskCancelled](#taskcancelled).
 - **Примеры:** [Подзадача ссылается на заявку, которой нет в given](scenarios.md#sc-l34-dangling)
 
@@ -728,8 +733,8 @@ stateDiagram-v2
 
 | Статус | [AddTask](#addtask) | [AddTaskTaken](#addtasktaken) | [Remark](#remark) | [Close](#close) | [Plan](#plan) | [Fork](#fork) | [StartReview](#startreview) | [RequestExtension](#requestextension) | [SetKind](#setkind) | [SetChannels](#setchannels) | [Escalate](#escalate) | [Split](#split) | [Archive](#archive) | [SetDeadline](#setdeadline) | [UpdateExtra](#updateextra) | [Retitle](#retitle) | [TakeCase](#takecase) | [AttachUnit](#attachunit) | [GiveCase](#givecase) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Open | ✓ | ✓ | ✓ | → Closed | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | **?** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Closed | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | ✓ | **?** | **?** | **?** | **?** | ✗ CaseNotOpen | **?** |
+| Open | ✓ | ✓ | ✓ | → Closed | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ CaseNotClosed | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Closed | ✗ RecordClosed | ✗ RecordClosed | ✗ RecordClosed | ✗ RecordClosed | ✗ RecordClosed | ✗ RecordClosed | ✗ RecordClosed | ✗ RecordClosed | ✗ RecordClosed | ✗ RecordClosed | ✗ RecordClosed | ✗ RecordClosed | ✓ | ✗ RecordClosed | ✗ RecordClosed | ✗ RecordClosed | ✗ RecordClosed | ✗ CaseNotOpen | ✗ RecordClosed |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
@@ -746,6 +751,7 @@ stateDiagram-v2
 - **Кто:** Clerk.
 - **Параметры:** *title* (строка), *unitId* (ссылка: unit, необязательное), *unitIds* (список: строка), *tags* (список: строка), *previousId* (строка, необязательное), *caseTypeCode* (ссылка: casetype, необязательное), *kind* ([CaseKind](#casekind)), *inChannel* ([InChannel](#inchannel)), *outChannel* ([OutChannel](#outchannel), необязательное).
 - **Создаёт:** «Заявка»; id — новый.
+- **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Меняет:** `название` ← *title*; `unitId` ← *unitId*; `unitIds` ← *unitIds*; `tags` ← *tags*; `previousId` ← *previousId*; `caseTypeCode` ← *caseTypeCode*; `kind` ← *kind*; `inChannel` ← *inChannel*; `outChannel` ← *outChannel*; создаёт: link в статусе «Active» (`childCaseId` ← `id`, `parentCaseId` ← `previousId`) — если `previousId` указан.
 - **События:** [CaseOpened](#caseopened).
 - **Примеры:** [Открыть заявку — id выдаёт код (UUID)](scenarios.md#sc-open-ok) · [Номера заявок из given заняты — новая получает следующий](scenarios.md#sc-l34-number-next) · [Повтор — фабрика создаёт связь, если указано предыдущее обращение](scenarios.md#sc-l36-repeat) · [Без предыдущего обращения связи нет](scenarios.md#sc-l36-no-repeat)
@@ -758,6 +764,7 @@ stateDiagram-v2
 - **Кто:** Clerk.
 - **Параметры:** *note* (строка), *dueOn* (дата).
 - **Когда:** «Open» — статус не меняется.
+- **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Меняет:** создаёт: task в статусе «New» (ссылка `caseId`; `note` ← *note*, `caseTypeCode` ← `caseTypeCode`, `срок` ← endOfDay(*dueOn*)).
 - **События:** [TaskAdded](#taskadded) (о созданном).
 - **Примеры:** [Подзадача — id выдаёт база (число), ссылка на заявку — по её UUID](scenarios.md#sc-add-task-ok) · [Подзадача получает тип заявки — значения справочника в given нет](scenarios.md#sc-l35-dict-copy) · [Срок подзадачи — конец дня по Москве, а не дата из параметра](scenarios.md#sc-l46-create-set)
@@ -769,6 +776,7 @@ stateDiagram-v2
 - **Кто:** Clerk.
 - **Параметры:** *note* (строка), *dueOn* (дата).
 - **Когда:** «Open» — статус не меняется.
+- **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Меняет:** создаёт: task в статусе «New» (ссылка `caseId`; `note` ← *note*, `срок` ← endOfDay(*dueOn*)).
 - **События:** [TaskAdded](#taskadded) (о созданном), [TaskTaken](#tasktaken) (о созданном).
 - **Примеры:** [Подзадачу сразу взяли — уведомление о ней не отправляется](scenarios.md#sc-l72-add-task-taken)
@@ -780,6 +788,7 @@ stateDiagram-v2
 - **Кто:** Clerk.
 - **Параметры:** *urgent* (да/нет), *remark* (строка).
 - **Когда:** «Open».
+- **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Варианты** (первый подходящий):
    1. если *urgent* → статус не меняется: создаёт: task в статусе «New» (ссылка `caseId`; `note` ← «срочно», `срок` ← endOfDay(date(now)))
    2. иначе → статус не меняется
@@ -792,6 +801,7 @@ stateDiagram-v2
 
 - **Кто:** Clerk.
 - **Когда:** «Open» → «Closed».
+- **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Проверки:**
    1. `previousId` не указан **или** `previous.status` = «Closed» — иначе [CaseNotOpen](#casenotopen)
 - **Меняет:** `закрыта` ← now; для каждого из `tasks`, где `task.status` = «New»: [Cancel](#cancel).
@@ -805,6 +815,7 @@ stateDiagram-v2
 
 - **Кто:** Clerk.
 - **Когда:** «Open» — статус не меняется.
+- **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Меняет:** создаёт: task в статусе «New» (ссылка `caseId`; `note` ← «работа», `срок` ← endOfDay(date(now))); создаёт: task в статусе «New» (ссылка `caseId`; `note` ← «проверка», `срок` ← endOfDay(date(now)), `parentTaskId` ← work.`id`).
 - **События:** [TaskAdded](#taskadded) (о созданном).
 - **Примеры:** [Работа и её проверка — проверка ссылается на работу, созданную в той же ветке](scenarios.md#sc-l51-plan)
@@ -815,6 +826,7 @@ stateDiagram-v2
 
 - **Кто:** Clerk.
 - **Когда:** «Open» — статус не меняется.
+- **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Меняет:** создаёт: task в статусе «New» (ссылка `caseId`; `note` ← «ответвление», `срок` ← endOfDay(date(now))); создаёт: link в статусе «Active» (`childCaseId` ← `id`, `parentCaseId` ← `previousId`) — если `previousId` указан.
 - **Примеры:** [Два @creates — создаются оба, по порядку](scenarios.md#sc-l59-fork)
 
@@ -825,6 +837,7 @@ stateDiagram-v2
 - **Кто:** Clerk.
 - **Параметры:** *score* (целое).
 - **Когда:** «Open» — статус не меняется.
+- **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Меняет:** создаёт: review в статусе «Open» (ссылка `caseId`; `оценка` ← *score*, `начата` ← date(now)).
 - **Примеры:** [Проверка заявки — одна на заявку](scenarios.md#sc-l66-start-review)
 - **Отказы:** [Вторую проверку той же заявки не начать](scenarios.md#sc-l66-start-review-twice) (ReviewExists)
@@ -835,6 +848,7 @@ stateDiagram-v2
 
 - **Кто:** Clerk.
 - **Когда:** «Open».
+- **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Проверки:**
    1. `срок ответа` указан **и** date(now) ≤ date(`срок ответа`) − 1 рабочих дней — иначе [ExtensionTooLate](#extensiontoolate)
 - **Варианты** (первый подходящий):
@@ -849,6 +863,7 @@ stateDiagram-v2
 - **Кто:** Clerk.
 - **Параметры:** *kind* ([CaseKind](#casekind)).
 - **Когда:** «Open» — статус не меняется.
+- **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Проверки:**
    1. `kind.level` ≥ `kindRow.level` — иначе [KindLevelDown](#kindleveldown) *(только при вызове: кнопка может показаться, а команда — отказать)*
 - **Меняет:** `kind` ← *kind*.
@@ -862,6 +877,7 @@ stateDiagram-v2
 - **Кто:** Clerk.
 - **Параметры:** *outChannels* (список: [OutChannel](#outchannel)).
 - **Когда:** «Open» — статус не меняется.
+- **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Проверки:**
    1. fieldsFilled(self, (если `unitId` указан, то {«unitId»}, иначе пусто) + {«title»}) — иначе [FieldsMissing](#fieldsmissing) *(только при вызове: кнопка может показаться, а команда — отказать)*
 - **Меняет:** `каналы ответа` ← *outChannels*.
@@ -874,6 +890,7 @@ stateDiagram-v2
 
 - **Кто:** Clerk.
 - **Когда:** «Open».
+- **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Варианты** (первый подходящий):
    1. если `previousId` указан → статус не меняется: создаёт: task в статусе «New» (ссылка `caseId`; `note` ← «эскалация», `срок` ← endOfDay(date(now))); создаёт: link в статусе «Active» (`childCaseId` ← `id`, `parentCaseId` ← `previousId`); события: [TaskAdded](#taskadded) (о созданном)
    2. иначе → статус не меняется: создаёт: task в статусе «New» (ссылка `caseId`; `note` ← «эскалация», `срок` ← endOfDay(date(now))); события: [TaskAdded](#taskadded) (о созданном)
@@ -885,6 +902,7 @@ stateDiagram-v2
 
 - **Кто:** Clerk.
 - **Когда:** «Open» — статус не меняется.
+- **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Меняет:** создаёт: task в статусе «New» (ссылка `caseId`; `note` ← «копия», `срок` ← endOfDay(date(now))); создаёт: link в статусе «Active» (`childCaseId` ← `id`, `parentCaseId` ← `previousId`) — если `previousId` указан.
 - **События:** [TaskAdded](#taskadded) (о созданном).
 - **Примеры:** [Список созданных — подзадача и связь, по порядку](scenarios.md#sc-l49-split-linked) · [Список созданных — связь по условию не создаётся](scenarios.md#sc-l49-split)
@@ -895,11 +913,12 @@ stateDiagram-v2
 
 - **Кто:** Clerk.
 - **Когда:** «Closed» — статус не меняется.
+- **Отказ по статусу:** «Open» — [CaseNotClosed](#casenotclosed).
 - **Проверки:**
    1. `закрыта` указан **и** date(`закрыта`) + 30 дн. ≤ date(now) — иначе [TooEarlyToArchive](#tooearlytoarchive)
 - **Меняет:** `в архиве` ← now; `минут от закрытия до архива` ← если `закрыта` указан, то полных минут от `закрыта` до now, иначе 0.
 - **Примеры:** [Закрытую больше 30 дней назад заявку можно перенести в архив](scenarios.md#sc-l47-archive)
-- **Отказы:** [Раньше 30 дней после закрытия — в архив нельзя](scenarios.md#sc-l47-too-early) (TooEarlyToArchive)
+- **Отказы:** [Открытую заявку в архив не перенести](scenarios.md#sc-l47-archive-open) (CaseNotClosed) · [Раньше 30 дней после закрытия — в архив нельзя](scenarios.md#sc-l47-too-early) (TooEarlyToArchive)
 
 <a id="setdeadline"></a>
 
@@ -908,6 +927,7 @@ stateDiagram-v2
 - **Кто:** Clerk.
 - **Параметры:** *days* (целое).
 - **Когда:** «Open» — статус не меняется.
+- **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Меняет:** `срок ответа` ← endOfDay(date(now) + *days* дн.).
 - **Примеры:** [Срок — конец дня через 15 дней по Москве](scenarios.md#sc-time-deadline)
 
@@ -918,6 +938,7 @@ stateDiagram-v2
 - **Кто:** Clerk.
 - **Параметры:** *extra* (набор значений (json)).
 - **Когда:** «Open» — статус не меняется.
+- **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Проверки:**
    1. extraValid(`status`, *extra*) — иначе [ExtraInvalid](#extrainvalid) *(только при вызове: кнопка может показаться, а команда — отказать)*
 - **Меняет:** `настраиваемые поля` ← merge(`настраиваемые поля`, *extra*).
@@ -931,6 +952,7 @@ stateDiagram-v2
 - **Кто:** Clerk.
 - **Параметры:** *title* (строка).
 - **Когда:** «Open» — статус не меняется.
+- **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Меняет:** `название` ← *title*; для каждого из `tasks`, где `task.status` = «New»: [Annotate](#annotate).
 - **Примеры:** [Новое название — в заявку, прежнее — в заметки подзадач (всё по состоянию до команды)](scenarios.md#sc-l57-retitle)
 
@@ -940,6 +962,7 @@ stateDiagram-v2
 
 - **Кто:** Clerk.
 - **Когда:** «Open» — статус не меняется.
+- **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Меняет:** `ownerId` ← **тот, кто выполняет**.
 - **Примеры:** [Участник берёт заявку себе — сотрудника нет в given](scenarios.md#sc-l44-take)
 
@@ -964,6 +987,7 @@ stateDiagram-v2
 - **Кто:** Clerk.
 - **Параметры:** *ownerId* (строка).
 - **Когда:** «Open» — статус не меняется.
+- **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Меняет:** `ownerId` ← *ownerId*.
 - **Примеры:** [Отдать заявку сотруднику из параметра — его нет в given](scenarios.md#sc-l44-give)
 
@@ -1553,6 +1577,54 @@ stateDiagram-v2
 - **Порядок:** `id`.
 - **Примеры:** [P18Mine — участник есть в staff](scenarios.md#sc-probe-p18) · [P18Mine — у участника нет строки staff (L-68)](scenarios.md#sc-probe-p18-nostaff)
 
+<a id="p19suffix"></a>
+
+#### P19Suffix
+
+- **Кто:** Clerk.
+- **Параметры:** *s* (строка).
+- **Показывает:** probe, где `code` заканчивается на *s*.
+- **Порядок:** `id`.
+- **Примеры:** [P19Suffix s = -2](scenarios.md#sc-probe-p19)
+
+<a id="p20lowerstart"></a>
+
+#### P20LowerStart
+
+- **Кто:** Clerk.
+- **Показывает:** probe, где `code` подходит под `^[a-zа-я]`.
+- **Порядок:** `id`.
+- **Примеры:** [P20LowerStart](scenarios.md#sc-probe-p20)
+
+<a id="p21ascii"></a>
+
+#### P21Ascii
+
+- **Кто:** Clerk.
+- **Параметры:** *s* (строка).
+- **Показывает:** probe, где `code` в нижнем регистре = *s*.
+- **Порядок:** `id`.
+- **Примеры:** [P21Ascii s = gamma](scenarios.md#sc-probe-p21)
+
+<a id="p22workdays"></a>
+
+#### P22WorkDays
+
+- **Кто:** Clerk.
+- **Параметры:** *k* (целое).
+- **Показывает:** probe, где рабочих дней с `day` по date(now) ≥ *k*.
+- **Порядок:** `id`.
+- **Примеры:** [P22WorkDays k = 20 на 2026-11-30](scenarios.md#sc-probe-p22)
+
+<a id="p23allchildrenflagged"></a>
+
+#### P23AllChildrenFlagged
+
+- **Кто:** Clerk.
+- **Показывает:** probe, где `children` не пусто **и** для каждого из `children`: `flag`.
+- **Порядок:** `id`.
+- **Примеры:** [P23AllChildrenFlagged — у всех детей флаг (бездетные не в счёт)](scenarios.md#sc-probe-p23)
+
 <a id="p15optflag"></a>
 
 #### P15OptFlag
@@ -1874,9 +1946,9 @@ stateDiagram-v2
 
 | Статус | [Allocate](#allocate) | [Remind](#remind) | [ShiftDeadline](#shiftdeadline) | [CloseTicket](#closeticket) |
 | --- | --- | --- | --- | --- |
-| New | → Allocated | **?** | ✓ | **?** |
-| Allocated | **?** | ✓ | ✓ | → Closed |
-| Closed | **?** | **?** | **?** | **?** |
+| New | → Allocated | ✗ NotAllocated | ✓ | ✗ NotAllocated |
+| Allocated | ✗ AlreadyAllocated | ✓ | ✓ | → Closed |
+| Closed | ✗ RecordClosed | ✗ RecordClosed | ✗ RecordClosed | ✗ RecordClosed |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
@@ -1893,6 +1965,7 @@ stateDiagram-v2
 - **Кто:** Clerk.
 - **Параметры:** *name* (строка), *hours* (целое).
 - **Создаёт:** «Обращение»; id — новый.
+- **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Меняет:** `наименование` ← *name*; `краткое наименование` ← *name* без `^(ООО|АО|ПАО|ОАО)[ ]*` без `[«»"]` без пробелов по краям; `срок` ← now + *hours* рабочих часов.
 - **Примеры:** [Срок — 36 рабочих часов с пятницы 15:00 — вторник 03:00; краткое наименование без формы собственности и кавычек](scenarios.md#sc-hours-open) · [Срок ровно на конце рабочего дня — 24:00 пятницы, а не понедельник; кавычки "…" тоже убираются](scenarios.md#sc-hours-open-end-of-day) · [Открыто в субботу — отсчёт с 00:00 понедельника](scenarios.md#sc-hours-open-weekend) · [Праздник (04.11) — ноль часов](scenarios.md#sc-hours-open-holiday) · [Рабочая суббота — сутки рабочих часов](scenarios.md#sc-hours-open-workday-saturday) · [Через Новый год — календари двух лет](scenarios.md#sc-hours-open-new-year)
 - **Отказы:** [Срок уходит в год без календаря — отказ](scenarios.md#sc-hours-open-no-calendar) (NoWorkCalendar)
@@ -1903,8 +1976,10 @@ stateDiagram-v2
 
 - **Кто:** Clerk.
 - **Когда:** «New» → «Allocated».
+- **Отказ по статусу:** «Allocated» — [AlreadyAllocated](#alreadyallocated); «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Меняет:** `выделено` ← now; `напомнено` ← now.
 - **Примеры:** [Выделено — время команды](scenarios.md#sc-hours-allocate)
+- **Отказы:** [Распределённую заявку не распределить снова](scenarios.md#sc-hours-allocate-twice) (AlreadyAllocated)
 
 <a id="remind"></a>
 
@@ -1912,11 +1987,12 @@ stateDiagram-v2
 
 - **Кто:** система.
 - **Когда:** «Allocated» — статус не меняется.
+- **Отказ по статусу:** «New» — [NotAllocated](#notallocated); «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Проверки:**
    1. `напомнено` указан **и** рабочих часов с `напомнено` по now ≥ 4 — иначе [TooEarlyToRemind](#tooearlytoremind)
 - **Меняет:** `напомнено` ← now.
 - **Примеры:** [Напоминание — прошло 4 рабочих часа и больше (пятница 9 + понедельник 2)](scenarios.md#sc-hours-remind)
-- **Отказы:** [Рано напоминать — выходные не в счёт (пятница 2 + понедельник 1)](scenarios.md#sc-hours-remind-early) (TooEarlyToRemind)
+- **Отказы:** [Рано напоминать — выходные не в счёт (пятница 2 + понедельник 1)](scenarios.md#sc-hours-remind-early) (TooEarlyToRemind) · [Нераспределённой заявке не напоминают](scenarios.md#sc-hours-remind-new) (NotAllocated)
 
 <a id="shiftdeadline"></a>
 
@@ -1925,6 +2001,7 @@ stateDiagram-v2
 - **Кто:** Clerk.
 - **Параметры:** *hours* (целое).
 - **Когда:** «New», «Allocated».
+- **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Варианты** (первый подходящий):
    1. если `срок` указан → статус не меняется: `срок` ← `срок` + *hours* рабочих часов
    2. иначе → статус не меняется
@@ -1936,8 +2013,10 @@ stateDiagram-v2
 
 - **Кто:** Clerk.
 - **Когда:** «Allocated» → «Closed».
+- **Отказ по статусу:** «New» — [NotAllocated](#notallocated); «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Меняет:** `рабочих часов в работе` ← если `выделено` указан, то рабочих часов с `выделено` по now, иначе 0.
 - **Примеры:** [Закрыто — рабочих часов в работе (пятница 9 + понедельник 24 + вторник 3, неполный час не в счёт)](scenarios.md#sc-hours-close)
+- **Отказы:** [Нераспределённую заявку не закрыть](scenarios.md#sc-hours-close-new) (NotAllocated)
 
 <a id="ticket-views"></a>
 
@@ -2394,9 +2473,11 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | <a id="casenotopen"></a>CaseNotOpen | `CaseNotOpen` | *пример:* [Предыдущая заявка открыта — отказ](scenarios.md#sc-close-previous-open) | [Finish](#finish), [Close](#close), [AttachUnit](#attachunit), [RenamePeriod](#renameperiod) |
 | <a id="reviewexists"></a>ReviewExists | `ReviewExists` | *пример:* [Вторую проверку той же заявки не начать](scenarios.md#sc-l66-start-review-twice) |  |
+| <a id="recordclosed"></a>RecordClosed | `RecordClosed` | Запись в конечном статусе больше не меняется (общая ошибка конечного статуса lab). | [FinishReview](#finishreview), [Rescore](#rescore), [Annotate](#annotate), [Finish](#finish), [Cancel](#cancel), [Open](#open), [AddTask](#addtask), [AddTaskTaken](#addtasktaken), [Remark](#remark), [Close](#close), [Plan](#plan), [Fork](#fork), [StartReview](#startreview), [RequestExtension](#requestextension), [SetKind](#setkind), [SetChannels](#setchannels), [Escalate](#escalate), [Split](#split), [SetDeadline](#setdeadline), [UpdateExtra](#updateextra), [Retitle](#retitle), [TakeCase](#takecase), [GiveCase](#givecase), [OpenTicket](#openticket), [Allocate](#allocate), [Remind](#remind), [ShiftDeadline](#shiftdeadline), [CloseTicket](#closeticket) |
 | <a id="duplicatecase"></a>DuplicateCase | `DuplicateCase` | *пример:* [Такая заявка подразделения уже есть — отказ (длинное имя индекса)](scenarios.md#sc-l34-duplicate) |  |
 | <a id="kindleveldown"></a>KindLevelDown | `KindLevelDown` | *пример:* [Ниже по уровню — нельзя](scenarios.md#sc-l50-kind-down) | [SetKind](#setkind) |
 | <a id="tooearlytoarchive"></a>TooEarlyToArchive | `TooEarlyToArchive` | *пример:* [Раньше 30 дней после закрытия — в архив нельзя](scenarios.md#sc-l47-too-early) | [Archive](#archive) |
+| <a id="casenotclosed"></a>CaseNotClosed | `CaseNotClosed` | *пример:* [Открытую заявку в архив не перенести](scenarios.md#sc-l47-archive-open) | [Archive](#archive) |
 | <a id="linkexists"></a>LinkExists | `LinkExists` |  |  |
 | <a id="extrainvalid"></a>ExtraInvalid | `ExtraInvalid` | Настраиваемые поля не соответствуют профилю своей версии. | [UpdateExtra](#updateextra) |
 | <a id="fieldsmissing"></a>FieldsMissing | `FieldsMissing` | *пример:* [Внешнее правило по всей заявке не выполнено — отказ](scenarios.md#sc-l55-fields-missing) | [SetChannels](#setchannels) |
@@ -2407,6 +2488,8 @@ stateDiagram-v2
 | <a id="notenough"></a>NotEnough | `NotEnough` |  | [Take](#take) |
 | <a id="nothingfree"></a>NothingFree | `NothingFree` | *пример:* [Вызванная отказала — сделки нет, склады не тронуты](scenarios.md#sc-sim-factory-invoke-refused) | [Take](#take) |
 | <a id="tooearlytoremind"></a>TooEarlyToRemind | `TooEarlyToRemind` | *пример:* [Рано напоминать — выходные не в счёт (пятница 2 + понедельник 1)](scenarios.md#sc-hours-remind-early) | [Remind](#remind) |
+| <a id="alreadyallocated"></a>AlreadyAllocated | `AlreadyAllocated` | *пример:* [Распределённую заявку не распределить снова](scenarios.md#sc-hours-allocate-twice) | [Allocate](#allocate) |
+| <a id="notallocated"></a>NotAllocated | `NotAllocated` | *пример:* [Нераспределённой заявке не напоминают](scenarios.md#sc-hours-remind-new) | [Remind](#remind), [CloseTicket](#closeticket) |
 | <a id="lotisshipped"></a>LotIsShipped | `LotIsShipped` | *пример:* [Отгруженную партию не меняют](scenarios.md#sc-lot-shipped) | [CreateLot](#createlot), [SetMoisture](#setmoisture), [Ship](#ship) |
 | <a id="toolight"></a>TooLight | `TooLight` | *пример:* [Норма вагона меньше 1,00 т — отказ (ограничение ввода в сотых)](scenarios.md#sc-lot-create-too-light) | [CreateLot](#createlot), [Ship](#ship) |
 | <a id="dictionaryperiodinvalid"></a>DictionaryPeriodInvalid | `DictionaryPeriodInvalid` | У значения справочника «действует по» раньше, чем «действует с». | [Добавить значение](#createcasetype), [Исправить значение](#updatecasetype), [Исправить значение](#updatedictcasekind), [Исправить значение](#updatedictchannel) |

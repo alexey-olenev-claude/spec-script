@@ -671,6 +671,16 @@ scenarios:
       Case: { status: Closed, archivedAt: 2026-11-05T09:00:00Z, closedMinutes: 50400 }
       events: []
 
+  - id: l47/archive-open
+    section: main
+    title: Открытую заявку в архив не перенести
+    given:
+      Case: { status: Open }
+    when:
+      Archive: {}
+      by: Clerk
+    then: { error: CaseNotClosed }
+
   - id: l47/too-early
     section: main
     title: Раньше 30 дней после закрытия — в архив нельзя
@@ -947,6 +957,19 @@ scenarios:
       by: Clerk
     then:
       Review: { id: review_1, status: Done, note: замечаний нет }
+      events: []
+
+  - id: l66/rescore
+    section: main
+    title: Переоценить проверку
+    given:
+      Case: { id: case_1, status: Open }
+      Review: { id: review_1, status: Open, caseId: case_1 }
+    when:
+      Rescore: { score: 7 }
+      by: Clerk
+    then:
+      Review: { id: review_1, status: Open, score: 7 }
       events: []
 
   - id: l66/reviews-done

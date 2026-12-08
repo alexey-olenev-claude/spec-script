@@ -692,6 +692,220 @@ func (s *ProbeService) P18Mine(ctx context.Context, actor Actor, in P18MineInput
 	return res, err
 }
 
+// P19Suffix — представление: self.code.endsWith(input.s).
+// cmpP19Suffix — порядок P19Suffix: id.
+func cmpP19Suffix(a, b *Probe) int {
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
+func (s *ProbeService) P19Suffix(ctx context.Context, actor Actor, in P19SuffixInput) ([]*Probe, error) {
+	var res []*Probe
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		// значения условий для SQL (Postgres): input.s
+		q := P19SuffixQuery{In: in, Args: []any{specrt.SQLArg(in.S)}, Exact: true}
+		var picked []*Probe
+		for {
+			xs, more, err := st.Probes().P19Suffix(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				// self.code.endsWith(input.s)
+				if strings.HasSuffix(x.Code, in.S) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpP19Suffix)
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*Probe{}
+	}
+	return res, err
+}
+
+// P20LowerStart — представление: self.code.matches('^[a-zа-я]').
+// cmpP20LowerStart — порядок P20LowerStart: id.
+func cmpP20LowerStart(a, b *Probe) int {
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
+func (s *ProbeService) P20LowerStart(ctx context.Context, actor Actor, in P20LowerStartInput) ([]*Probe, error) {
+	var res []*Probe
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		q := P20LowerStartQuery{In: in}
+		var picked []*Probe
+		for {
+			xs, more, err := st.Probes().P20LowerStart(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				// self.code.matches('^[a-zа-я]')
+				if specrt.Matches(x.Code, "^[a-zа-я]") {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpP20LowerStart)
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*Probe{}
+	}
+	return res, err
+}
+
+// P21Ascii — представление: self.code.lowerAscii() == input.s.
+// cmpP21Ascii — порядок P21Ascii: id.
+func cmpP21Ascii(a, b *Probe) int {
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
+func (s *ProbeService) P21Ascii(ctx context.Context, actor Actor, in P21AsciiInput) ([]*Probe, error) {
+	var res []*Probe
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		q := P21AsciiQuery{In: in}
+		var picked []*Probe
+		for {
+			xs, more, err := st.Probes().P21Ascii(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				// self.code.lowerAscii() == input.s
+				if specrt.LowerASCII(x.Code) == in.S {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpP21Ascii)
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*Probe{}
+	}
+	return res, err
+}
+
+// P22WorkDays — представление: workDaysBetween(self.day, date(now)) >= input.k.
+// cmpP22WorkDays — порядок P22WorkDays: id.
+func cmpP22WorkDays(a, b *Probe) int {
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
+func (s *ProbeService) P22WorkDays(ctx context.Context, actor Actor, in P22WorkDaysInput) ([]*Probe, error) {
+	now := s.NowMoment() // время запроса
+	var res []*Probe
+	err := s.UOW.Do(ctx, func(st Store) (err_ error) {
+		defer specrt.Recover(&err_)
+		wcal := specrt.NewWorkCalendar(func(y int) (*specrt.CalendarYear, error) {
+			c, err := st.WorkCalendars().Peek(ctx, specrt.CalendarID(y))
+			if err != nil {
+				return nil, err
+			}
+			return &specrt.CalendarYear{Holidays: c.Holidays, Workdays: c.Workdays}, nil
+		})
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		q := P22WorkDaysQuery{In: in}
+		var picked []*Probe
+		for {
+			xs, more, err := st.Probes().P22WorkDays(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				// workDaysBetween(self.day, date(now)) >= input.k
+				if wcal.WorkDaysBetween(x.Day, specrt.DateOf(now, TimeZone)) >= in.K {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpP22WorkDays)
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*Probe{}
+	}
+	return res, err
+}
+
+// P23AllChildrenFlagged — представление: size(children) > 0 && children.all(c, c.flag).
+// cmpP23AllChildrenFlagged — порядок P23AllChildrenFlagged: id.
+func cmpP23AllChildrenFlagged(a, b *Probe) int {
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
+func (s *ProbeService) P23AllChildrenFlagged(ctx context.Context, actor Actor, in P23AllChildrenFlaggedInput) ([]*Probe, error) {
+	var res []*Probe
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		q := P23AllChildrenFlaggedQuery{In: in}
+		var picked []*Probe
+		for {
+			xs, more, err := st.Probes().P23AllChildrenFlagged(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				children, err := st.Probes().ByParentID(ctx, x.ID) // @hasMany: Probe.parentId
+				if err != nil {
+					return err
+				}
+				// size(children) > 0 && children.all(c, c.flag)
+				if (int64(len(children)) > 0) && specrt.All(children, func(c Probe) bool { return c.Flag }) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpP23AllChildrenFlagged)
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*Probe{}
+	}
+	return res, err
+}
+
 // P15OptFlag — представление: !has(input.b) || self.flag == input.b.
 // cmpP15OptFlag — порядок P15OptFlag: id.
 func cmpP15OptFlag(a, b *Probe) int {

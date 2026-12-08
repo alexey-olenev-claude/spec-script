@@ -219,3 +219,33 @@ scenarios:
       by: Clerk
       at: 2026-11-06T15:00:00+03:00
     then: { ids: [ticket_1] }
+
+  - id: hours/allocate-twice
+    section: hours
+    title: Распределённую заявку не распределить снова
+    given:
+      Ticket: { status: Allocated }
+    when:
+      Allocate: {}
+      by: Clerk
+    then: { error: AlreadyAllocated }
+
+  - id: hours/remind-new
+    section: hours
+    title: Нераспределённой заявке не напоминают
+    given:
+      Ticket: { status: New }
+    when:
+      Remind: {}
+      by: System
+    then: { error: NotAllocated }
+
+  - id: hours/close-new
+    section: hours
+    title: Нераспределённую заявку не закрыть
+    given:
+      Ticket: { status: New }
+    when:
+      CloseTicket: {}
+      by: Clerk
+    then: { error: NotAllocated }

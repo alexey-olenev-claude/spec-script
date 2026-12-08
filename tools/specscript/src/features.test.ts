@@ -332,9 +332,10 @@ const AUTH_MODEL = `
 enum Actor { Clerk, Boss, Client, System }
 enum S { Active }
 enum Pos { Clerk, Boss }
-@aggregate @participant @initial(S.Active) @terminal()
+enum EmpS { Working, Fired }
+@aggregate @participant @initial(EmpS.Working) @terminal(EmpS.Fired)
 @sample(#{ id: "e-1", position: Pos.Clerk })
-model Emp { id: string; @status status: S; position: Pos; }
+model Emp { id: string; @status status: EmpS; position: Pos; }
 @aggregate @initial(S.Active) @terminal()
 @sample(#{ id: "c-1", phone: "+70000000001" })
 model Cust { id: string; @status status: S; phone: string; }
@@ -351,6 +352,7 @@ test('api.auth: схемы входа — Go (zz_auth.go), участник по
       kind: oidc
       issuer: env:T_STAFF_ISSUER
       id: { claim: preferred_username }
+      active: [Working]
       roles: { field: position, claim: realm_access.roles, map: { boss: Boss } }
     clients:
       kind: oidc
@@ -393,8 +395,11 @@ import (
 func TestAuth(t *testing.T) {
 	ctx := context.Background()
 	st := domain.NewMemStore()
-	e := domain.SampleEmp(domain.SActive)
+	e := domain.SampleEmp(domain.EmpSWorking)
 	st.PutEmp(e)
+	f := domain.SampleEmp(domain.EmpSFired)
+	f.ID = "e-2"
+	st.PutEmp(f)
 	st.PutCust(domain.SampleCust(domain.SActive))
 	svc := domain.NewService(st, specrt.NewScenarioIDs(nil), impl.Effects())
 
@@ -422,6 +427,9 @@ func TestAuth(t *testing.T) {
 	var de *specrt.DomainError
 	if _, err := staffResolve(svc)(ctx, authrt.Claims{"preferred_username": "x-1"}); !errors.As(err, &de) || de.Code != "ActorNotAllowed" {
 		t.Fatalf("без ролей: %v", err)
+	}
+	if _, err := staffResolve(svc)(ctx, authrt.Claims{"preferred_username": "e-2", "realm_access": map[string]any{"roles": []any{"boss"}}}); !errors.As(err, &de) || de.Code != "ActorNotAllowed" || !strings.Contains(err.Error(), "не действует") {
+		t.Fatalf("уволенный: %v", err)
 	}
 	if who, err := clientsResolve(svc)(ctx, authrt.Claims{"phone_number": "+70000000001"}); err != nil || who.ID != "c-1" || who.Roles[0] != "Client" {
 		t.Fatalf("клиент по телефону: %+v %v", who, err)

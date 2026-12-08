@@ -9,9 +9,11 @@ import (
 var (
 	ErrCaseNotOpen             = &specrt.DomainError{Code: "CaseNotOpen"}
 	ErrReviewExists            = &specrt.DomainError{Code: "ReviewExists"}
+	ErrRecordClosed            = &specrt.DomainError{Code: "RecordClosed"}
 	ErrDuplicateCase           = &specrt.DomainError{Code: "DuplicateCase"}
 	ErrKindLevelDown           = &specrt.DomainError{Code: "KindLevelDown"}
 	ErrTooEarlyToArchive       = &specrt.DomainError{Code: "TooEarlyToArchive"}
+	ErrCaseNotClosed           = &specrt.DomainError{Code: "CaseNotClosed"}
 	ErrLinkExists              = &specrt.DomainError{Code: "LinkExists"}
 	ErrExtraInvalid            = &specrt.DomainError{Code: "ExtraInvalid"}
 	ErrFieldsMissing           = &specrt.DomainError{Code: "FieldsMissing"}
@@ -22,6 +24,8 @@ var (
 	ErrNotEnough               = &specrt.DomainError{Code: "NotEnough"}
 	ErrNothingFree             = &specrt.DomainError{Code: "NothingFree"}
 	ErrTooEarlyToRemind        = &specrt.DomainError{Code: "TooEarlyToRemind"}
+	ErrAlreadyAllocated        = &specrt.DomainError{Code: "AlreadyAllocated"}
+	ErrNotAllocated            = &specrt.DomainError{Code: "NotAllocated"}
 	ErrLotIsShipped            = &specrt.DomainError{Code: "LotIsShipped"}
 	ErrTooLight                = &specrt.DomainError{Code: "TooLight"}
 	ErrDictionaryPeriodInvalid = &specrt.DomainError{Code: "DictionaryPeriodInvalid"}

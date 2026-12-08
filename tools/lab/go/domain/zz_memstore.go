@@ -1084,6 +1084,31 @@ func (r memProbeRepo) P18Mine(_ context.Context, _ P18MineQuery) ([]*Probe, bool
 	return r.all(), false, nil
 }
 
+// P19Suffix: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P19Suffix(_ context.Context, _ P19SuffixQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+// P20LowerStart: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P20LowerStart(_ context.Context, _ P20LowerStartQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+// P21Ascii: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P21Ascii(_ context.Context, _ P21AsciiQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+// P22WorkDays: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P22WorkDays(_ context.Context, _ P22WorkDaysQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+// P23AllChildrenFlagged: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P23AllChildrenFlagged(_ context.Context, _ P23AllChildrenFlaggedQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
 // P15OptFlag: в памяти — все (фильтр, порядок и страница — в Service).
 func (r memProbeRepo) P15OptFlag(_ context.Context, _ P15OptFlagQuery) ([]*Probe, bool, error) {
 	return r.all(), false, nil

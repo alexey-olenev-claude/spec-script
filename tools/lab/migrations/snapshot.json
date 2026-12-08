@@ -6922,6 +6922,436 @@
           }
         }
       },
+      "/probes/views/p19-suffix": {
+        "get": {
+          "operationId": "p19Suffix",
+          "summary": "P19Suffix: self.code.endsWith(input.s)",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "s",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/p20-lower-start": {
+        "get": {
+          "operationId": "p20LowerStart",
+          "summary": "P20LowerStart: self.code.matches('^[a-zа-я]')",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/p21-ascii": {
+        "get": {
+          "operationId": "p21Ascii",
+          "summary": "P21Ascii: self.code.lowerAscii() == input.s",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "s",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/p22-work-days": {
+        "get": {
+          "operationId": "p22WorkDays",
+          "summary": "P22WorkDays: workDaysBetween(self.day, date(now)) >= input.k",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "k",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/p23-all-children-flagged": {
+        "get": {
+          "operationId": "p23AllChildrenFlagged",
+          "summary": "P23AllChildrenFlagged: size(children) > 0 && children.all(c, c.flag)",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "/probes/views/p15-opt-flag": {
         "get": {
           "operationId": "p15OptFlag",
@@ -8770,6 +9200,7 @@
                         "properties": {
                           "error": {
                             "enum": [
+                              "RecordClosed",
                               "ReviewExists"
                             ]
                           }
@@ -8929,6 +9360,7 @@
                         "properties": {
                           "error": {
                             "enum": [
+                              "RecordClosed",
                               "ReviewExists"
                             ]
                           }
@@ -9088,7 +9520,8 @@
                         "properties": {
                           "error": {
                             "enum": [
-                              "CaseNotOpen"
+                              "CaseNotOpen",
+                              "RecordClosed"
                             ]
                           }
                         }
@@ -9227,7 +9660,8 @@
                             "enum": [
                               "CaseNotOpen",
                               "DuplicateCase",
-                              "LinkExists"
+                              "LinkExists",
+                              "RecordClosed"
                             ]
                           }
                         }
@@ -9410,7 +9844,8 @@
                           "error": {
                             "enum": [
                               "CaseNotOpen",
-                              "DuplicateCase"
+                              "DuplicateCase",
+                              "RecordClosed"
                             ]
                           }
                         }
@@ -9593,7 +10028,8 @@
                           "error": {
                             "enum": [
                               "CaseNotOpen",
-                              "DuplicateCase"
+                              "DuplicateCase",
+                              "RecordClosed"
                             ]
                           }
                         }
@@ -9776,7 +10212,8 @@
                           "error": {
                             "enum": [
                               "CaseNotOpen",
-                              "DuplicateCase"
+                              "DuplicateCase",
+                              "RecordClosed"
                             ]
                           }
                         }
@@ -9936,7 +10373,8 @@
                           "error": {
                             "enum": [
                               "CaseNotOpen",
-                              "DuplicateCase"
+                              "DuplicateCase",
+                              "RecordClosed"
                             ]
                           }
                         }
@@ -10096,7 +10534,8 @@
                           "error": {
                             "enum": [
                               "CaseNotOpen",
-                              "DuplicateCase"
+                              "DuplicateCase",
+                              "RecordClosed"
                             ]
                           }
                         }
@@ -10257,7 +10696,8 @@
                             "enum": [
                               "CaseNotOpen",
                               "DuplicateCase",
-                              "LinkExists"
+                              "LinkExists",
+                              "RecordClosed"
                             ]
                           }
                         }
@@ -10441,6 +10881,7 @@
                             "enum": [
                               "CaseNotOpen",
                               "DuplicateCase",
+                              "RecordClosed",
                               "ReviewExists"
                             ]
                           }
@@ -10602,7 +11043,8 @@
                             "enum": [
                               "CaseNotOpen",
                               "DuplicateCase",
-                              "ExtensionTooLate"
+                              "ExtensionTooLate",
+                              "RecordClosed"
                             ]
                           }
                         }
@@ -10763,7 +11205,8 @@
                             "enum": [
                               "CaseNotOpen",
                               "DuplicateCase",
-                              "KindLevelDown"
+                              "KindLevelDown",
+                              "RecordClosed"
                             ]
                           }
                         }
@@ -10924,7 +11367,8 @@
                             "enum": [
                               "CaseNotOpen",
                               "DuplicateCase",
-                              "FieldsMissing"
+                              "FieldsMissing",
+                              "RecordClosed"
                             ]
                           }
                         }
@@ -11085,7 +11529,8 @@
                             "enum": [
                               "CaseNotOpen",
                               "DuplicateCase",
-                              "LinkExists"
+                              "LinkExists",
+                              "RecordClosed"
                             ]
                           }
                         }
@@ -11246,7 +11691,8 @@
                             "enum": [
                               "CaseNotOpen",
                               "DuplicateCase",
-                              "LinkExists"
+                              "LinkExists",
+                              "RecordClosed"
                             ]
                           }
                         }
@@ -11405,6 +11851,7 @@
                         "properties": {
                           "error": {
                             "enum": [
+                              "CaseNotClosed",
                               "CaseNotOpen",
                               "DuplicateCase",
                               "TooEarlyToArchive"
@@ -11567,7 +12014,8 @@
                           "error": {
                             "enum": [
                               "CaseNotOpen",
-                              "DuplicateCase"
+                              "DuplicateCase",
+                              "RecordClosed"
                             ]
                           }
                         }
@@ -11728,7 +12176,8 @@
                             "enum": [
                               "CaseNotOpen",
                               "DuplicateCase",
-                              "ExtraInvalid"
+                              "ExtraInvalid",
+                              "RecordClosed"
                             ]
                           }
                         }
@@ -11888,7 +12337,8 @@
                           "error": {
                             "enum": [
                               "CaseNotOpen",
-                              "DuplicateCase"
+                              "DuplicateCase",
+                              "RecordClosed"
                             ]
                           }
                         }
@@ -12048,7 +12498,8 @@
                           "error": {
                             "enum": [
                               "CaseNotOpen",
-                              "DuplicateCase"
+                              "DuplicateCase",
+                              "RecordClosed"
                             ]
                           }
                         }
@@ -12208,7 +12659,8 @@
                           "error": {
                             "enum": [
                               "CaseNotOpen",
-                              "DuplicateCase"
+                              "DuplicateCase",
+                              "RecordClosed"
                             ]
                           }
                         }
@@ -13380,6 +13832,29 @@
                   }
                 }
               }
+            },
+            "422": {
+              "description": "отказ по правилу модели",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Error"
+                      },
+                      {
+                        "properties": {
+                          "error": {
+                            "enum": [
+                              "RecordClosed"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
             }
           }
         }
@@ -13513,6 +13988,30 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "отказ по правилу модели",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Error"
+                      },
+                      {
+                        "properties": {
+                          "error": {
+                            "enum": [
+                              "AlreadyAllocated",
+                              "RecordClosed"
+                            ]
+                          }
+                        }
+                      }
+                    ]
                   }
                 }
               }
@@ -13652,6 +14151,29 @@
                   }
                 }
               }
+            },
+            "422": {
+              "description": "отказ по правилу модели",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Error"
+                      },
+                      {
+                        "properties": {
+                          "error": {
+                            "enum": [
+                              "RecordClosed"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
             }
           }
         }
@@ -13785,6 +14307,30 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "отказ по правилу модели",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Error"
+                      },
+                      {
+                        "properties": {
+                          "error": {
+                            "enum": [
+                              "NotAllocated",
+                              "RecordClosed"
+                            ]
+                          }
+                        }
+                      }
+                    ]
                   }
                 }
               }

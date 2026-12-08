@@ -131,7 +131,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><a href="#probe-states">12.2. Статусы</a></li>
 <li><a href="#probe-matrix">12.3. Что можно в каждом статусе</a></li>
 <li><a href="#probe-commands">12.4. Команды</a>: </li>
-<li><a href="#probe-views">12.5. Представления</a>: <a href="#p01notenot">P01NoteNot</a> · <a href="#p02notnoteeq">P02NotNoteEq</a> · <a href="#p03nomorle">P03NoMOrLe</a> · <a href="#p04kindin">P04KindIn</a> · <a href="#p05kindnotin">P05KindNotIn</a> · <a href="#p06search">P06Search</a> · <a href="#p07extrahas">P07ExtraHas</a> · <a href="#p08extranot">P08ExtraNot</a> · <a href="#p09ownernot">P09OwnerNot</a> · <a href="#p10notopencase">P10NotOpenCase</a> · <a href="#p11optparam">P11OptParam</a> · <a href="#p12dayflag">P12DayFlag</a> · <a href="#p13past">P13Past</a> · <a href="#p14notprefix">P14NotPrefix</a> · <a href="#p17notmine">P17NotMine</a> · <a href="#p18mine">P18Mine</a> · <a href="#p15optflag">P15OptFlag</a> · <a href="#p16flaggedchild">P16FlaggedChild</a></li>
+<li><a href="#probe-views">12.5. Представления</a>: <a href="#p01notenot">P01NoteNot</a> · <a href="#p02notnoteeq">P02NotNoteEq</a> · <a href="#p03nomorle">P03NoMOrLe</a> · <a href="#p04kindin">P04KindIn</a> · <a href="#p05kindnotin">P05KindNotIn</a> · <a href="#p06search">P06Search</a> · <a href="#p07extrahas">P07ExtraHas</a> · <a href="#p08extranot">P08ExtraNot</a> · <a href="#p09ownernot">P09OwnerNot</a> · <a href="#p10notopencase">P10NotOpenCase</a> · <a href="#p11optparam">P11OptParam</a> · <a href="#p12dayflag">P12DayFlag</a> · <a href="#p13past">P13Past</a> · <a href="#p14notprefix">P14NotPrefix</a> · <a href="#p17notmine">P17NotMine</a> · <a href="#p18mine">P18Mine</a> · <a href="#p19suffix">P19Suffix</a> · <a href="#p20lowerstart">P20LowerStart</a> · <a href="#p21ascii">P21Ascii</a> · <a href="#p22workdays">P22WorkDays</a> · <a href="#p23allchildrenflagged">P23AllChildrenFlagged</a> · <a href="#p15optflag">P15OptFlag</a> · <a href="#p16flaggedchild">P16FlaggedChild</a></li>
 </ul>
 </li>
 <li><a href="#label">13. Label</a><ul>
@@ -636,8 +636,8 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tr>
 <tr>
 <td>Done</td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
 </tr>
 </tbody></table>
 </div>
@@ -650,6 +650,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <em>note</em> (строка).</li>
 <li><strong>Когда:</strong> «Open» → «Done».</li>
+<li><strong>Отказ по статусу:</strong> «Done» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Меняет:</strong> <code>вывод</code> ← <em>note</em>.</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-l66-finish-review">Завершить проверку</a></li>
 </ul>
@@ -659,8 +660,9 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <em>score</em> (целое).</li>
 <li><strong>Когда:</strong> «Open» — статус не меняется.</li>
+<li><strong>Отказ по статусу:</strong> «Done» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Меняет:</strong> <code>оценка</code> ← <em>score</em>.</li>
-<li><strong>Примеров нет.</strong></li>
+<li><strong>Примеры:</strong> <a href="scenarios.html#sc-l66-rescore">Переоценить проверку</a></li>
 </ul>
 <p><a id="review-views"></a></p>
 <h3 id="5-5-представления">5.5. Представления</h3>
@@ -779,15 +781,15 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tr>
 <tr>
 <td>Done</td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
 </tr>
 <tr>
 <td>Cancelled</td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
 </tr>
 </tbody></table>
 </div>
@@ -800,6 +802,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Кто:</strong> система (только из других команд).</li>
 <li><strong>Параметры:</strong> <em>note</em> (строка).</li>
 <li><strong>Когда:</strong> «New» — статус не меняется.</li>
+<li><strong>Отказ по статусу:</strong> «Done», «Cancelled» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Меняет:</strong> <code>note</code> ← <em>note</em>.</li>
 <li><strong>Примеров нет.</strong></li>
 </ul>
@@ -808,6 +811,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <ul>
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Когда:</strong> «New» → «Done».</li>
+<li><strong>Отказ по статусу:</strong> «Done», «Cancelled» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Проверки:</strong><ol>
 <li><code>kase.status</code> = «Open» — иначе <a href="#casenotopen">CaseNotOpen</a></li>
 </ol>
@@ -820,6 +824,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <ul>
 <li><strong>Кто:</strong> система (только из других команд).</li>
 <li><strong>Когда:</strong> «New» → «Cancelled».</li>
+<li><strong>Отказ по статусу:</strong> «Done», «Cancelled» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>События:</strong> <a href="#taskcancelled">TaskCancelled</a>.</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-l34-dangling">Подзадача ссылается на заявку, которой нет в given</a></li>
 </ul>
@@ -1040,7 +1045,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <td>✓</td>
 <td>✓</td>
 <td>✓</td>
-<td><strong>?</strong></td>
+<td>✗ CaseNotClosed</td>
 <td>✓</td>
 <td>✓</td>
 <td>✓</td>
@@ -1050,25 +1055,25 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tr>
 <tr>
 <td>Closed</td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
 <td>✓</td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
 <td>✗ CaseNotOpen</td>
-<td><strong>?</strong></td>
+<td>✗ RecordClosed</td>
 </tr>
 </tbody></table>
 </div>
@@ -1082,6 +1087,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <em>title</em> (строка), <em>unitId</em> (ссылка: unit, необязательное), <em>unitIds</em> (список: строка), <em>tags</em> (список: строка), <em>previousId</em> (строка, необязательное), <em>caseTypeCode</em> (ссылка: casetype, необязательное), <em>kind</em> (<a href="#casekind">CaseKind</a>), <em>inChannel</em> (<a href="#inchannel">InChannel</a>), <em>outChannel</em> (<a href="#outchannel">OutChannel</a>, необязательное).</li>
 <li><strong>Создаёт:</strong> «Заявка»; id — новый.</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Меняет:</strong> <code>название</code> ← <em>title</em>; <code>unitId</code> ← <em>unitId</em>; <code>unitIds</code> ← <em>unitIds</em>; <code>tags</code> ← <em>tags</em>; <code>previousId</code> ← <em>previousId</em>; <code>caseTypeCode</code> ← <em>caseTypeCode</em>; <code>kind</code> ← <em>kind</em>; <code>inChannel</code> ← <em>inChannel</em>; <code>outChannel</code> ← <em>outChannel</em>; создаёт: link в статусе «Active» (<code>childCaseId</code> ← <code>id</code>, <code>parentCaseId</code> ← <code>previousId</code>) — если <code>previousId</code> указан.</li>
 <li><strong>События:</strong> <a href="#caseopened">CaseOpened</a>.</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-open-ok">Открыть заявку — id выдаёт код (UUID)</a> · <a href="scenarios.html#sc-l34-number-next">Номера заявок из given заняты — новая получает следующий</a> · <a href="scenarios.html#sc-l36-repeat">Повтор — фабрика создаёт связь, если указано предыдущее обращение</a> · <a href="scenarios.html#sc-l36-no-repeat">Без предыдущего обращения связи нет</a></li>
@@ -1093,6 +1099,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <em>note</em> (строка), <em>dueOn</em> (дата).</li>
 <li><strong>Когда:</strong> «Open» — статус не меняется.</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Меняет:</strong> создаёт: task в статусе «New» (ссылка <code>caseId</code>; <code>note</code> ← <em>note</em>, <code>caseTypeCode</code> ← <code>caseTypeCode</code>, <code>срок</code> ← endOfDay(<em>dueOn</em>)).</li>
 <li><strong>События:</strong> <a href="#taskadded">TaskAdded</a> (о созданном).</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-add-task-ok">Подзадача — id выдаёт база (число), ссылка на заявку — по её UUID</a> · <a href="scenarios.html#sc-l35-dict-copy">Подзадача получает тип заявки — значения справочника в given нет</a> · <a href="scenarios.html#sc-l46-create-set">Срок подзадачи — конец дня по Москве, а не дата из параметра</a></li>
@@ -1103,6 +1110,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <em>note</em> (строка), <em>dueOn</em> (дата).</li>
 <li><strong>Когда:</strong> «Open» — статус не меняется.</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Меняет:</strong> создаёт: task в статусе «New» (ссылка <code>caseId</code>; <code>note</code> ← <em>note</em>, <code>срок</code> ← endOfDay(<em>dueOn</em>)).</li>
 <li><strong>События:</strong> <a href="#taskadded">TaskAdded</a> (о созданном), <a href="#tasktaken">TaskTaken</a> (о созданном).</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-l72-add-task-taken">Подзадачу сразу взяли — уведомление о ней не отправляется</a></li>
@@ -1113,6 +1121,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <em>urgent</em> (да/нет), <em>remark</em> (строка).</li>
 <li><strong>Когда:</strong> «Open».</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Варианты</strong> (первый подходящий):<ol>
 <li>если <em>urgent</em> → статус не меняется: создаёт: task в статусе «New» (ссылка <code>caseId</code>; <code>note</code> ← «срочно», <code>срок</code> ← endOfDay(date(now)))</li>
 <li>иначе → статус не меняется</li>
@@ -1126,6 +1135,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <ul>
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Когда:</strong> «Open» → «Closed».</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Проверки:</strong><ol>
 <li><code>previousId</code> не указан <strong>или</strong> <code>previous.status</code> = «Closed» — иначе <a href="#casenotopen">CaseNotOpen</a></li>
 </ol>
@@ -1140,6 +1150,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <ul>
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Когда:</strong> «Open» — статус не меняется.</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Меняет:</strong> создаёт: task в статусе «New» (ссылка <code>caseId</code>; <code>note</code> ← «работа», <code>срок</code> ← endOfDay(date(now))); создаёт: task в статусе «New» (ссылка <code>caseId</code>; <code>note</code> ← «проверка», <code>срок</code> ← endOfDay(date(now)), <code>parentTaskId</code> ← work.<code>id</code>).</li>
 <li><strong>События:</strong> <a href="#taskadded">TaskAdded</a> (о созданном).</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-l51-plan">Работа и её проверка — проверка ссылается на работу, созданную в той же ветке</a></li>
@@ -1149,6 +1160,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <ul>
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Когда:</strong> «Open» — статус не меняется.</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Меняет:</strong> создаёт: task в статусе «New» (ссылка <code>caseId</code>; <code>note</code> ← «ответвление», <code>срок</code> ← endOfDay(date(now))); создаёт: link в статусе «Active» (<code>childCaseId</code> ← <code>id</code>, <code>parentCaseId</code> ← <code>previousId</code>) — если <code>previousId</code> указан.</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-l59-fork">Два @creates — создаются оба, по порядку</a></li>
 </ul>
@@ -1158,6 +1170,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <em>score</em> (целое).</li>
 <li><strong>Когда:</strong> «Open» — статус не меняется.</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Меняет:</strong> создаёт: review в статусе «Open» (ссылка <code>caseId</code>; <code>оценка</code> ← <em>score</em>, <code>начата</code> ← date(now)).</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-l66-start-review">Проверка заявки — одна на заявку</a></li>
 <li><strong>Отказы:</strong> <a href="scenarios.html#sc-l66-start-review-twice">Вторую проверку той же заявки не начать</a> (ReviewExists)</li>
@@ -1167,6 +1180,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <ul>
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Когда:</strong> «Open».</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Проверки:</strong><ol>
 <li><code>срок ответа</code> указан <strong>и</strong> date(now) ≤ date(<code>срок ответа</code>) − 1 рабочих дней — иначе <a href="#extensiontoolate">ExtensionTooLate</a></li>
 </ol>
@@ -1184,6 +1198,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <em>kind</em> (<a href="#casekind">CaseKind</a>).</li>
 <li><strong>Когда:</strong> «Open» — статус не меняется.</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Проверки:</strong><ol>
 <li><code>kind.level</code> ≥ <code>kindRow.level</code> — иначе <a href="#kindleveldown">KindLevelDown</a> <em>(только при вызове: кнопка может показаться, а команда — отказать)</em></li>
 </ol>
@@ -1198,6 +1213,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <em>outChannels</em> (список: <a href="#outchannel">OutChannel</a>).</li>
 <li><strong>Когда:</strong> «Open» — статус не меняется.</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Проверки:</strong><ol>
 <li>fieldsFilled(self, (если <code>unitId</code> указан, то {«unitId»}, иначе пусто) + {«title»}) — иначе <a href="#fieldsmissing">FieldsMissing</a> <em>(только при вызове: кнопка может показаться, а команда — отказать)</em></li>
 </ol>
@@ -1211,6 +1227,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <ul>
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Когда:</strong> «Open».</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Варианты</strong> (первый подходящий):<ol>
 <li>если <code>previousId</code> указан → статус не меняется: создаёт: task в статусе «New» (ссылка <code>caseId</code>; <code>note</code> ← «эскалация», <code>срок</code> ← endOfDay(date(now))); создаёт: link в статусе «Active» (<code>childCaseId</code> ← <code>id</code>, <code>parentCaseId</code> ← <code>previousId</code>); события: <a href="#taskadded">TaskAdded</a> (о созданном)</li>
 <li>иначе → статус не меняется: создаёт: task в статусе «New» (ссылка <code>caseId</code>; <code>note</code> ← «эскалация», <code>срок</code> ← endOfDay(date(now))); события: <a href="#taskadded">TaskAdded</a> (о созданном)</li>
@@ -1223,6 +1240,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <ul>
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Когда:</strong> «Open» — статус не меняется.</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Меняет:</strong> создаёт: task в статусе «New» (ссылка <code>caseId</code>; <code>note</code> ← «копия», <code>срок</code> ← endOfDay(date(now))); создаёт: link в статусе «Active» (<code>childCaseId</code> ← <code>id</code>, <code>parentCaseId</code> ← <code>previousId</code>) — если <code>previousId</code> указан.</li>
 <li><strong>События:</strong> <a href="#taskadded">TaskAdded</a> (о созданном).</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-l49-split-linked">Список созданных — подзадача и связь, по порядку</a> · <a href="scenarios.html#sc-l49-split">Список созданных — связь по условию не создаётся</a></li>
@@ -1232,13 +1250,14 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <ul>
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Когда:</strong> «Closed» — статус не меняется.</li>
+<li><strong>Отказ по статусу:</strong> «Open» — <a href="#casenotclosed">CaseNotClosed</a>.</li>
 <li><strong>Проверки:</strong><ol>
 <li><code>закрыта</code> указан <strong>и</strong> date(<code>закрыта</code>) + 30 дн. ≤ date(now) — иначе <a href="#tooearlytoarchive">TooEarlyToArchive</a></li>
 </ol>
 </li>
 <li><strong>Меняет:</strong> <code>в архиве</code> ← now; <code>минут от закрытия до архива</code> ← если <code>закрыта</code> указан, то полных минут от <code>закрыта</code> до now, иначе 0.</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-l47-archive">Закрытую больше 30 дней назад заявку можно перенести в архив</a></li>
-<li><strong>Отказы:</strong> <a href="scenarios.html#sc-l47-too-early">Раньше 30 дней после закрытия — в архив нельзя</a> (TooEarlyToArchive)</li>
+<li><strong>Отказы:</strong> <a href="scenarios.html#sc-l47-archive-open">Открытую заявку в архив не перенести</a> (CaseNotClosed) · <a href="scenarios.html#sc-l47-too-early">Раньше 30 дней после закрытия — в архив нельзя</a> (TooEarlyToArchive)</li>
 </ul>
 <p><a id="setdeadline"></a></p>
 <h4 id="setdeadline">SetDeadline</h4>
@@ -1246,6 +1265,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <em>days</em> (целое).</li>
 <li><strong>Когда:</strong> «Open» — статус не меняется.</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Меняет:</strong> <code>срок ответа</code> ← endOfDay(date(now) + <em>days</em> дн.).</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-time-deadline">Срок — конец дня через 15 дней по Москве</a></li>
 </ul>
@@ -1255,6 +1275,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <em>extra</em> (набор значений (json)).</li>
 <li><strong>Когда:</strong> «Open» — статус не меняется.</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Проверки:</strong><ol>
 <li>extraValid(<code>status</code>, <em>extra</em>) — иначе <a href="#extrainvalid">ExtraInvalid</a> <em>(только при вызове: кнопка может показаться, а команда — отказать)</em></li>
 </ol>
@@ -1269,6 +1290,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <em>title</em> (строка).</li>
 <li><strong>Когда:</strong> «Open» — статус не меняется.</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Меняет:</strong> <code>название</code> ← <em>title</em>; для каждого из <code>tasks</code>, где <code>task.status</code> = «New»: <a href="#annotate">Annotate</a>.</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-l57-retitle">Новое название — в заявку, прежнее — в заметки подзадач (всё по состоянию до команды)</a></li>
 </ul>
@@ -1277,6 +1299,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <ul>
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Когда:</strong> «Open» — статус не меняется.</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Меняет:</strong> <code>ownerId</code> ← <strong>тот, кто выполняет</strong>.</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-l44-take">Участник берёт заявку себе — сотрудника нет в given</a></li>
 </ul>
@@ -1301,6 +1324,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <em>ownerId</em> (строка).</li>
 <li><strong>Когда:</strong> «Open» — статус не меняется.</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Меняет:</strong> <code>ownerId</code> ← <em>ownerId</em>.</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-l44-give">Отдать заявку сотруднику из параметра — его нет в given</a></li>
 </ul>
@@ -1940,6 +1964,49 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Порядок:</strong> <code>id</code>.</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-probe-p18">P18Mine — участник есть в staff</a> · <a href="scenarios.html#sc-probe-p18-nostaff">P18Mine — у участника нет строки staff (L-68)</a></li>
 </ul>
+<p><a id="p19suffix"></a></p>
+<h4 id="p19suffix">P19Suffix</h4>
+<ul>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <em>s</em> (строка).</li>
+<li><strong>Показывает:</strong> probe, где <code>code</code> заканчивается на <em>s</em>.</li>
+<li><strong>Порядок:</strong> <code>id</code>.</li>
+<li><strong>Примеры:</strong> <a href="scenarios.html#sc-probe-p19">P19Suffix s = -2</a></li>
+</ul>
+<p><a id="p20lowerstart"></a></p>
+<h4 id="p20lowerstart">P20LowerStart</h4>
+<ul>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Показывает:</strong> probe, где <code>code</code> подходит под <code>^[a-zа-я]</code>.</li>
+<li><strong>Порядок:</strong> <code>id</code>.</li>
+<li><strong>Примеры:</strong> <a href="scenarios.html#sc-probe-p20">P20LowerStart</a></li>
+</ul>
+<p><a id="p21ascii"></a></p>
+<h4 id="p21ascii">P21Ascii</h4>
+<ul>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <em>s</em> (строка).</li>
+<li><strong>Показывает:</strong> probe, где <code>code</code> в нижнем регистре = <em>s</em>.</li>
+<li><strong>Порядок:</strong> <code>id</code>.</li>
+<li><strong>Примеры:</strong> <a href="scenarios.html#sc-probe-p21">P21Ascii s = gamma</a></li>
+</ul>
+<p><a id="p22workdays"></a></p>
+<h4 id="p22workdays">P22WorkDays</h4>
+<ul>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <em>k</em> (целое).</li>
+<li><strong>Показывает:</strong> probe, где рабочих дней с <code>day</code> по date(now) ≥ <em>k</em>.</li>
+<li><strong>Порядок:</strong> <code>id</code>.</li>
+<li><strong>Примеры:</strong> <a href="scenarios.html#sc-probe-p22">P22WorkDays k = 20 на 2026-11-30</a></li>
+</ul>
+<p><a id="p23allchildrenflagged"></a></p>
+<h4 id="p23allchildrenflagged">P23AllChildrenFlagged</h4>
+<ul>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Показывает:</strong> probe, где <code>children</code> не пусто <strong>и</strong> для каждого из <code>children</code>: <code>flag</code>.</li>
+<li><strong>Порядок:</strong> <code>id</code>.</li>
+<li><strong>Примеры:</strong> <a href="scenarios.html#sc-probe-p23">P23AllChildrenFlagged — у всех детей флаг (бездетные не в счёт)</a></li>
+</ul>
 <p><a id="p15optflag"></a></p>
 <h4 id="p15optflag">P15OptFlag</h4>
 <ul>
@@ -2374,23 +2441,23 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <tbody><tr>
 <td>New</td>
 <td>→ Allocated</td>
-<td><strong>?</strong></td>
+<td>✗ NotAllocated</td>
 <td>✓</td>
-<td><strong>?</strong></td>
+<td>✗ NotAllocated</td>
 </tr>
 <tr>
 <td>Allocated</td>
-<td><strong>?</strong></td>
+<td>✗ AlreadyAllocated</td>
 <td>✓</td>
 <td>✓</td>
 <td>→ Closed</td>
 </tr>
 <tr>
 <td>Closed</td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
-<td><strong>?</strong></td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
+<td>✗ RecordClosed</td>
 </tr>
 </tbody></table>
 </div>
@@ -2404,6 +2471,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <em>name</em> (строка), <em>hours</em> (целое).</li>
 <li><strong>Создаёт:</strong> «Обращение»; id — новый.</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Меняет:</strong> <code>наименование</code> ← <em>name</em>; <code>краткое наименование</code> ← <em>name</em> без <code>^(ООО|АО|ПАО|ОАО)[ ]*</code> без <code>[«»&quot;]</code> без пробелов по краям; <code>срок</code> ← now + <em>hours</em> рабочих часов.</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-hours-open">Срок — 36 рабочих часов с пятницы 15:00 — вторник 03:00; краткое наименование без формы собственности и кавычек</a> · <a href="scenarios.html#sc-hours-open-end-of-day">Срок ровно на конце рабочего дня — 24:00 пятницы, а не понедельник; кавычки &quot;…&quot; тоже убираются</a> · <a href="scenarios.html#sc-hours-open-weekend">Открыто в субботу — отсчёт с 00:00 понедельника</a> · <a href="scenarios.html#sc-hours-open-holiday">Праздник (04.11) — ноль часов</a> · <a href="scenarios.html#sc-hours-open-workday-saturday">Рабочая суббота — сутки рабочих часов</a> · <a href="scenarios.html#sc-hours-open-new-year">Через Новый год — календари двух лет</a></li>
 <li><strong>Отказы:</strong> <a href="scenarios.html#sc-hours-open-no-calendar">Срок уходит в год без календаря — отказ</a> (NoWorkCalendar)</li>
@@ -2413,21 +2481,24 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <ul>
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Когда:</strong> «New» → «Allocated».</li>
+<li><strong>Отказ по статусу:</strong> «Allocated» — <a href="#alreadyallocated">AlreadyAllocated</a>; «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Меняет:</strong> <code>выделено</code> ← now; <code>напомнено</code> ← now.</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-hours-allocate">Выделено — время команды</a></li>
+<li><strong>Отказы:</strong> <a href="scenarios.html#sc-hours-allocate-twice">Распределённую заявку не распределить снова</a> (AlreadyAllocated)</li>
 </ul>
 <p><a id="remind"></a></p>
 <h4 id="remind">Remind</h4>
 <ul>
 <li><strong>Кто:</strong> система.</li>
 <li><strong>Когда:</strong> «Allocated» — статус не меняется.</li>
+<li><strong>Отказ по статусу:</strong> «New» — <a href="#notallocated">NotAllocated</a>; «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Проверки:</strong><ol>
 <li><code>напомнено</code> указан <strong>и</strong> рабочих часов с <code>напомнено</code> по now ≥ 4 — иначе <a href="#tooearlytoremind">TooEarlyToRemind</a></li>
 </ol>
 </li>
 <li><strong>Меняет:</strong> <code>напомнено</code> ← now.</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-hours-remind">Напоминание — прошло 4 рабочих часа и больше (пятница 9 + понедельник 2)</a></li>
-<li><strong>Отказы:</strong> <a href="scenarios.html#sc-hours-remind-early">Рано напоминать — выходные не в счёт (пятница 2 + понедельник 1)</a> (TooEarlyToRemind)</li>
+<li><strong>Отказы:</strong> <a href="scenarios.html#sc-hours-remind-early">Рано напоминать — выходные не в счёт (пятница 2 + понедельник 1)</a> (TooEarlyToRemind) · <a href="scenarios.html#sc-hours-remind-new">Нераспределённой заявке не напоминают</a> (NotAllocated)</li>
 </ul>
 <p><a id="shiftdeadline"></a></p>
 <h4 id="shiftdeadline">ShiftDeadline</h4>
@@ -2435,6 +2506,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <em>hours</em> (целое).</li>
 <li><strong>Когда:</strong> «New», «Allocated».</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Варианты</strong> (первый подходящий):<ol>
 <li>если <code>срок</code> указан → статус не меняется: <code>срок</code> ← <code>срок</code> + <em>hours</em> рабочих часов</li>
 <li>иначе → статус не меняется</li>
@@ -2447,8 +2519,10 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <ul>
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Когда:</strong> «Allocated» → «Closed».</li>
+<li><strong>Отказ по статусу:</strong> «New» — <a href="#notallocated">NotAllocated</a>; «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Меняет:</strong> <code>рабочих часов в работе</code> ← если <code>выделено</code> указан, то рабочих часов с <code>выделено</code> по now, иначе 0.</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-hours-close">Закрыто — рабочих часов в работе (пятница 9 + понедельник 24 + вторник 3, неполный час не в счёт)</a></li>
+<li><strong>Отказы:</strong> <a href="scenarios.html#sc-hours-close-new">Нераспределённую заявку не закрыть</a> (NotAllocated)</li>
 </ul>
 <p><a id="ticket-views"></a></p>
 <h3 id="16-5-представления">16.5. Представления</h3>
@@ -3013,6 +3087,12 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <td></td>
 </tr>
 <tr>
+<td><a id="recordclosed"></a>RecordClosed</td>
+<td><code>RecordClosed</code></td>
+<td>Запись в конечном статусе больше не меняется (общая ошибка конечного статуса lab).</td>
+<td><a href="#finishreview">FinishReview</a>, <a href="#rescore">Rescore</a>, <a href="#annotate">Annotate</a>, <a href="#finish">Finish</a>, <a href="#cancel">Cancel</a>, <a href="#open">Open</a>, <a href="#addtask">AddTask</a>, <a href="#addtasktaken">AddTaskTaken</a>, <a href="#remark">Remark</a>, <a href="#close">Close</a>, <a href="#plan">Plan</a>, <a href="#fork">Fork</a>, <a href="#startreview">StartReview</a>, <a href="#requestextension">RequestExtension</a>, <a href="#setkind">SetKind</a>, <a href="#setchannels">SetChannels</a>, <a href="#escalate">Escalate</a>, <a href="#split">Split</a>, <a href="#setdeadline">SetDeadline</a>, <a href="#updateextra">UpdateExtra</a>, <a href="#retitle">Retitle</a>, <a href="#takecase">TakeCase</a>, <a href="#givecase">GiveCase</a>, <a href="#openticket">OpenTicket</a>, <a href="#allocate">Allocate</a>, <a href="#remind">Remind</a>, <a href="#shiftdeadline">ShiftDeadline</a>, <a href="#closeticket">CloseTicket</a></td>
+</tr>
+<tr>
 <td><a id="duplicatecase"></a>DuplicateCase</td>
 <td><code>DuplicateCase</code></td>
 <td><em>пример:</em> <a href="scenarios.html#sc-l34-duplicate">Такая заявка подразделения уже есть — отказ (длинное имя индекса)</a></td>
@@ -3028,6 +3108,12 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <td><a id="tooearlytoarchive"></a>TooEarlyToArchive</td>
 <td><code>TooEarlyToArchive</code></td>
 <td><em>пример:</em> <a href="scenarios.html#sc-l47-too-early">Раньше 30 дней после закрытия — в архив нельзя</a></td>
+<td><a href="#archive">Archive</a></td>
+</tr>
+<tr>
+<td><a id="casenotclosed"></a>CaseNotClosed</td>
+<td><code>CaseNotClosed</code></td>
+<td><em>пример:</em> <a href="scenarios.html#sc-l47-archive-open">Открытую заявку в архив не перенести</a></td>
 <td><a href="#archive">Archive</a></td>
 </tr>
 <tr>
@@ -3089,6 +3175,18 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <td><code>TooEarlyToRemind</code></td>
 <td><em>пример:</em> <a href="scenarios.html#sc-hours-remind-early">Рано напоминать — выходные не в счёт (пятница 2 + понедельник 1)</a></td>
 <td><a href="#remind">Remind</a></td>
+</tr>
+<tr>
+<td><a id="alreadyallocated"></a>AlreadyAllocated</td>
+<td><code>AlreadyAllocated</code></td>
+<td><em>пример:</em> <a href="scenarios.html#sc-hours-allocate-twice">Распределённую заявку не распределить снова</a></td>
+<td><a href="#allocate">Allocate</a></td>
+</tr>
+<tr>
+<td><a id="notallocated"></a>NotAllocated</td>
+<td><code>NotAllocated</code></td>
+<td><em>пример:</em> <a href="scenarios.html#sc-hours-remind-new">Нераспределённой заявке не напоминают</a></td>
+<td><a href="#remind">Remind</a>, <a href="#closeticket">CloseTicket</a></td>
 </tr>
 <tr>
 <td><a id="lotisshipped"></a>LotIsShipped</td>

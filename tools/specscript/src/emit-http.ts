@@ -658,7 +658,7 @@ function authGo(schemes: AuthScheme[]): string {
   for (const s of schemes.filter(x => x.kind !== 'headers')) {
     const idc = s.id!.claim;
     g += `\n// ${s.name}Resolve — участник схемы ${s.name}: id — ${s.view ? `${s.view.agg} по представлению ${s.view.name} (${s.view.param} = claim ${idc})` : `claim ${idc}`}` +
-      `${s.role ? `; роль ${s.role}` : ''}${s.roles?.claim ? `; роли из claim ${s.roles.claim}` : ''}${s.roles?.field ? `; роли из ${s.participant}.${s.roles.field}` : ''}.\n` +
+      `${s.role ? `; роль ${s.role}` : ''}${s.roles?.claim ? `; роли из claim ${s.roles.claim}` : ''}${s.roles?.field ? `; роли из ${s.participant}.${s.roles.field}` : ''}${s.active ? `; вход — только в статусах ${s.active.join(', ')}` : ''}.\n` +
       `func ${s.name}Resolve(svc *domain.Service) authrt.Resolve {\n\treturn func(ctx context.Context, c authrt.Claims) (authrt.Identity, error) {\n` +
       `\t\tv := c.String(${goStr(idc)})\n\t\tif v == "" {\n\t\t\treturn authrt.Identity{}, authrt.Unauthenticated("в токене нет ${idc}")\n\t\t}\n`;
     if (s.view) {
@@ -670,6 +670,13 @@ function authGo(schemes: AuthScheme[]): string {
     if (s.role) g += `\t\troles = append(roles, ${goStr(s.role)})\n`;
     const mapGo = (m: Record<string, string>) => `map[string]string{${Object.entries(m).map(([k, v]) => `${goStr(k)}: ${goStr(v)}`).join(', ')}}`;
     if (s.roles?.claim) g += `\t\troles = append(roles, authrt.MapRoles(c.Strings(${goStr(s.roles.claim)}), ${mapGo(s.roles.map!)}, ${order})...)\n`;
+    if (s.active) {
+      const P = s.participant!, SF = pascal(ir.aggregates[P].stateField);
+      // active: запись есть — её статус из списка (уволенный — 403); записи нет — роли только из токена
+      g += `\t\tme, err := svc.Get${P}(ctx, id)\n\t\tif err != nil && !errors.Is(err, specrt.ErrNotFound) {\n\t\t\treturn authrt.Identity{}, err\n\t\t}\n` +
+        `\t\tif me != nil && !slices.Contains([]string{${s.active.map(goStr).join(', ')}}, string(me.${SF})) {\n` +
+        `\t\t\treturn authrt.Identity{}, authrt.Forbidden("${P} " + id + " не действует: " + string(me.${SF}))\n\t\t}\n`;
+    }
     if (s.roles?.field) {
       const P = s.participant!, f = ir.aggregates[P].fields[s.roles.field], ef = f.type === 'list' ? f.of : f;
       const m = Object.fromEntries((ef.values as string[]).map(v => [v, s.roles!.map?.[v] ?? v]).filter(([, r]) => (ir.roles as string[]).includes(r)));
@@ -696,6 +703,6 @@ if (AUTH) files['zz_auth.go'] = 'package api\n\n' + authGo(AUTH);
 mkdirSync(DIR, { recursive: true });
 for (const f of readdirSync(DIR)) if (f.startsWith('zz_')) rmSync(`${DIR}/${f}`);
 writeGo(Object.fromEntries(Object.entries(files).map(([f, b]) => [`${DIR}/${f}`, b])), HEADER, {
-  known: { errors: 'errors', fmt: 'fmt', http: 'net/http', context: 'context', strings: 'strings', time: 'time', domain: `${PROJECT.module}/domain`, specrt: `${RUNTIME}/specrt`, authrt: `${RUNTIME}/authrt` }, own: [PROJECT.module, RUNTIME] });
+  known: { errors: 'errors', fmt: 'fmt', http: 'net/http', context: 'context', strings: 'strings', time: 'time', slices: 'slices', domain: `${PROJECT.module}/domain`, specrt: `${RUNTIME}/specrt`, authrt: `${RUNTIME}/authrt` }, own: [PROJECT.module, RUNTIME] });
 writeFileSync(`${DIR}/zz_openapi.json`, openapi);
 console.log(`Записано: ${[...Object.keys(files), 'zz_openapi.json'].map(f => `${DIR}/${f}`).join(', ')}`);

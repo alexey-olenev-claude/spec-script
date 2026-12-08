@@ -61,8 +61,10 @@ func (s *TaskService) AnnotateTx(ctx context.Context, st Store, actor Actor, x *
 	}
 	switch x.Status {
 	case TaskStatusNew:
+	case TaskStatusDone, TaskStatusCancelled:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	out := &specrt.Outcome{}
@@ -131,8 +133,10 @@ func (s *TaskService) finish(ctx context.Context, st Store, actor Actor, x *Task
 	}
 	switch x.Status {
 	case TaskStatusNew:
+	case TaskStatusDone, TaskStatusCancelled:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	kase, err := st.Cases().Peek(ctx, x.CaseID)
@@ -208,8 +212,10 @@ func (s *TaskService) CancelTx(ctx context.Context, st Store, actor Actor, x *Ta
 	}
 	switch x.Status {
 	case TaskStatusNew:
+	case TaskStatusDone, TaskStatusCancelled:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	out := &specrt.Outcome{}

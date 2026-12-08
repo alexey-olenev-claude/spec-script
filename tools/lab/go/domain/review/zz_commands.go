@@ -61,8 +61,10 @@ func (s *ReviewService) finishReview(ctx context.Context, st Store, actor Actor,
 	}
 	switch x.Status {
 	case ReviewStatusOpen:
+	case ReviewStatusDone:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	out := &specrt.Outcome{}
@@ -135,8 +137,10 @@ func (s *ReviewService) rescore(ctx context.Context, st Store, actor Actor, x *R
 	}
 	switch x.Status {
 	case ReviewStatusOpen:
+	case ReviewStatusDone:
+		return nil, ErrRecordClosed
 	default:
-		return nil, specrt.ErrNotDecided
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
 	}
 
 	out := &specrt.Outcome{}

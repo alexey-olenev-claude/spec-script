@@ -175,6 +175,36 @@ func (r probeRepo) P18Mine(ctx context.Context, q domain.P18MineQuery) ([]*domai
 	return xs, false, err
 }
 
+// P19Suffix: в SQL — всё условие; условие целиком — в Service.
+func (r probeRepo) P19Suffix(ctx context.Context, q domain.P19SuffixQuery) ([]*domain.Probe, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM probe WHERE right(code, length($1::text)) = $1::text ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
+// P20LowerStart: все строки; условие целиком — в Service.
+func (r probeRepo) P20LowerStart(ctx context.Context, q domain.P20LowerStartQuery) ([]*domain.Probe, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM probe ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
+// P21Ascii: все строки; условие целиком — в Service.
+func (r probeRepo) P21Ascii(ctx context.Context, q domain.P21AsciiQuery) ([]*domain.Probe, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM probe ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
+// P22WorkDays: все строки; условие целиком — в Service.
+func (r probeRepo) P22WorkDays(ctx context.Context, q domain.P22WorkDaysQuery) ([]*domain.Probe, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM probe ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
+// P23AllChildrenFlagged: все строки; условие целиком — в Service.
+func (r probeRepo) P23AllChildrenFlagged(ctx context.Context, q domain.P23AllChildrenFlaggedQuery) ([]*domain.Probe, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM probe ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
 // P15OptFlag: в SQL — всё условие; условие целиком — в Service.
 func (r probeRepo) P15OptFlag(ctx context.Context, q domain.P15OptFlagQuery) ([]*domain.Probe, bool, error) {
 	xs, err := r.list(ctx, "SELECT id::text FROM probe WHERE ($1::boolean OR flag = $2::boolean) ORDER BY id", q.Args...)

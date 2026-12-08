@@ -252,6 +252,21 @@ type ProbeRepo interface {
 	// P18Mine — кандидаты для представления P18Mine: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	P18Mine(ctx context.Context, q P18MineQuery) ([]*Probe, bool, error)
+	// P19Suffix — кандидаты для представления P19Suffix: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P19Suffix(ctx context.Context, q P19SuffixQuery) ([]*Probe, bool, error)
+	// P20LowerStart — кандидаты для представления P20LowerStart: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P20LowerStart(ctx context.Context, q P20LowerStartQuery) ([]*Probe, bool, error)
+	// P21Ascii — кандидаты для представления P21Ascii: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P21Ascii(ctx context.Context, q P21AsciiQuery) ([]*Probe, bool, error)
+	// P22WorkDays — кандидаты для представления P22WorkDays: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P22WorkDays(ctx context.Context, q P22WorkDaysQuery) ([]*Probe, bool, error)
+	// P23AllChildrenFlagged — кандидаты для представления P23AllChildrenFlagged: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P23AllChildrenFlagged(ctx context.Context, q P23AllChildrenFlaggedQuery) ([]*Probe, bool, error)
 	// P15OptFlag — кандидаты для представления P15OptFlag: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	P15OptFlag(ctx context.Context, q P15OptFlagQuery) ([]*Probe, bool, error)

@@ -115,6 +115,11 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /probes/views/p14-not-prefix
 //	GET  /probes/views/p17-not-mine
 //	GET  /probes/views/p18-mine
+//	GET  /probes/views/p19-suffix
+//	GET  /probes/views/p20-lower-start
+//	GET  /probes/views/p21-ascii
+//	GET  /probes/views/p22-work-days
+//	GET  /probes/views/p23-all-children-flagged
 //	GET  /probes/views/p15-opt-flag
 //	GET  /probes/views/p16-flagged-child
 //	GET  /labels/views/label-by-name
@@ -237,6 +242,11 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /probes/views/p14-not-prefix", viewP14NotPrefix(svc, c))
 	mux.HandleFunc("GET /probes/views/p17-not-mine", viewP17NotMine(svc, c))
 	mux.HandleFunc("GET /probes/views/p18-mine", viewP18Mine(svc, c))
+	mux.HandleFunc("GET /probes/views/p19-suffix", viewP19Suffix(svc, c))
+	mux.HandleFunc("GET /probes/views/p20-lower-start", viewP20LowerStart(svc, c))
+	mux.HandleFunc("GET /probes/views/p21-ascii", viewP21Ascii(svc, c))
+	mux.HandleFunc("GET /probes/views/p22-work-days", viewP22WorkDays(svc, c))
+	mux.HandleFunc("GET /probes/views/p23-all-children-flagged", viewP23AllChildrenFlagged(svc, c))
 	mux.HandleFunc("GET /probes/views/p15-opt-flag", viewP15OptFlag(svc, c))
 	mux.HandleFunc("GET /probes/views/p16-flagged-child", viewP16FlaggedChild(svc, c))
 	mux.HandleFunc("GET /labels/views/label-by-name", viewLabelByName(svc, c))

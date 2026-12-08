@@ -217,6 +217,55 @@ func viewP18MineInput(q *specrt.QueryParams) (in domain.P18MineInput, err error)
 	return in, q.Done()
 }
 
+// viewP19SuffixInput — параметры GET /probes/views/p19-suffix.
+func viewP19SuffixInput(q *specrt.QueryParams) (in domain.P19SuffixInput, err error) {
+	s_, err := q.String("s")
+	if err != nil {
+		return in, err
+	}
+	if s_ == nil {
+		return in, specrt.Invalid("s", "required")
+	}
+	in.S = *s_
+	return in, q.Done()
+}
+
+// viewP20LowerStartInput — параметры GET /probes/views/p20-lower-start.
+func viewP20LowerStartInput(q *specrt.QueryParams) (in domain.P20LowerStartInput, err error) {
+	return in, q.Done()
+}
+
+// viewP21AsciiInput — параметры GET /probes/views/p21-ascii.
+func viewP21AsciiInput(q *specrt.QueryParams) (in domain.P21AsciiInput, err error) {
+	s_, err := q.String("s")
+	if err != nil {
+		return in, err
+	}
+	if s_ == nil {
+		return in, specrt.Invalid("s", "required")
+	}
+	in.S = *s_
+	return in, q.Done()
+}
+
+// viewP22WorkDaysInput — параметры GET /probes/views/p22-work-days.
+func viewP22WorkDaysInput(q *specrt.QueryParams) (in domain.P22WorkDaysInput, err error) {
+	k, err := q.Int("k")
+	if err != nil {
+		return in, err
+	}
+	if k == nil {
+		return in, specrt.Invalid("k", "required")
+	}
+	in.K = *k
+	return in, q.Done()
+}
+
+// viewP23AllChildrenFlaggedInput — параметры GET /probes/views/p23-all-children-flagged.
+func viewP23AllChildrenFlaggedInput(q *specrt.QueryParams) (in domain.P23AllChildrenFlaggedInput, err error) {
+	return in, q.Done()
+}
+
 // viewP15OptFlagInput — параметры GET /probes/views/p15-opt-flag.
 func viewP15OptFlagInput(q *specrt.QueryParams) (in domain.P15OptFlagInput, err error) {
 	if in.B, err = q.OptBool("b"); err != nil {
@@ -739,6 +788,161 @@ func viewP18Mine(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		xs, err := svc.P18Mine(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		items := specrt.Map(xs, probeView)
+		al, err := svc.AllowedProbe(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, ProbeList{Items: items})
+	}
+}
+
+// viewP19Suffix: GET /probes/views/p19-suffix -> P19Suffix.
+func viewP19Suffix(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewP19SuffixInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.P19Suffix(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		items := specrt.Map(xs, probeView)
+		al, err := svc.AllowedProbe(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, ProbeList{Items: items})
+	}
+}
+
+// viewP20LowerStart: GET /probes/views/p20-lower-start -> P20LowerStart.
+func viewP20LowerStart(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewP20LowerStartInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.P20LowerStart(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		items := specrt.Map(xs, probeView)
+		al, err := svc.AllowedProbe(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, ProbeList{Items: items})
+	}
+}
+
+// viewP21Ascii: GET /probes/views/p21-ascii -> P21Ascii.
+func viewP21Ascii(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewP21AsciiInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.P21Ascii(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		items := specrt.Map(xs, probeView)
+		al, err := svc.AllowedProbe(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, ProbeList{Items: items})
+	}
+}
+
+// viewP22WorkDays: GET /probes/views/p22-work-days -> P22WorkDays.
+func viewP22WorkDays(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewP22WorkDaysInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.P22WorkDays(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		items := specrt.Map(xs, probeView)
+		al, err := svc.AllowedProbe(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, ProbeList{Items: items})
+	}
+}
+
+// viewP23AllChildrenFlagged: GET /probes/views/p23-all-children-flagged -> P23AllChildrenFlagged.
+func viewP23AllChildrenFlagged(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewP23AllChildrenFlaggedInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.P23AllChildrenFlagged(r.Context(), actor, in)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return

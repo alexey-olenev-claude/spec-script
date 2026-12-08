@@ -4,6 +4,28 @@
 `npm run gen`. Номера L-NN — записи в `LANGUAGE-TASKS.md` проекта, из которого пришла задача.
 `scripts/release.sh` не выпускает версию без раздела в этом файле.
 
+## 0.14.0
+
+- Таймеры: `@timer(#{ view, every: "minute" | "hour" | "day", at? })` — проход генерируется: `domain.Timer<Агрегат><Команда>`
+  и `domain.RunTimers` (каждой записи из представления «кому пора» — команда от имени системы; отказ модели — не сбой).
+  `@timer` без настроек — как раньше (проход в `impl/`). Помощники — `specrt.EachRecord`, `specrt.RunTimers`, `specrt.RunAll`.
+- Сервис целиком: `go/app/zz_app.go` (при Postgres и HTTP) — база, миграции (`embed`), API, вход (`api.auth`), доставка в
+  Kafka, таймеры; `app.FromEnv`, `app.Run(ctx, log, cfg, impl.Effects(), app.Options{Routes, Background})`. Переменные —
+  с префиксом `project.envPrefix` (по умолчанию имя проекта). `specscript init` пишет `go/cmd/<имя>/main.go` на нём.
+  `gen` сам добавляет в `go.mod` нужные сервису зависимости (pgx, franz-go, go-oidc, x/oauth2). `specrt.UUIDs` — id при строковых ключах.
+- Вход: `api.auth.<схема>.active: [Active]` — запись участника есть, а статус не из списка (уволенный) — 403.
+- `check`: форма файла сценариев (понятная ошибка вместо падения); `created: {}` — ничего не создано; вычисляемые поля
+  (`@derived`) в `then` и `then.created` — и в Go-тестах (`h.derived`); при Postgres — ссылка, записанная командой на запись,
+  которой нет в `given` (в базе не прошёл бы внешний ключ).
+- `evolve`: новая команда в `allowed` — совместимое изменение API (раньше — «тип изменился» и решение в `next.yaml`).
+- Пустая модель (новый проект): `api/zz_dto.go` компилируется; `verify` нового проекта проходит.
+- Документация: README — обзор, профиль, команды и оглавление; язык по темам — `docs/model.md`, `cel.md`, `reading.md`,
+  `events.md`, `service.md` (`storage.md` — как был); главные примеры — из `examples/vetclinic`.
+- Тест покрытия: кроме декораторов — каждая функция и метод CEL встречается в `examples/vetclinic` или `tools/lab`;
+  `tools/lab` — без открытых ячеек матрицы.
+- ⚠ при обновлении: появится `go/app/zz_app.go` (не мешает своему `main`; можно перейти на него). Ветклиника: таймеры —
+  в модели (`impl/timers.go` удалён), `main.go` — на `go/app`.
+
 ## 0.13.2
 
 - Go: связь со справочником через другую связь (`preorder.productInfo.wagonNormTons`, где у Preorder

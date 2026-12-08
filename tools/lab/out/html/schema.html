@@ -88,6 +88,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
   dict_case_kind ||--o{ probe : &quot;kind&quot;
   staff |o--o{ probe : &quot;owner_id&quot;
   kno_case |o--o{ probe : &quot;case_id&quot;
+  probe |o--o{ probe : &quot;parent_id&quot;
   dict_case_type {
     text code
     boolean is_active
@@ -202,6 +203,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
     jsonb extra
     bigint owner_id FK
     bigint case_id FK
+    bigint parent_id FK
   }
   dict_case_kind {
     text code
@@ -1176,6 +1178,13 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <td>ссылка → <a href="#t-kno_case">kno_case</a> — <code>probe_case_id_fkey</code></td>
 </tr>
 <tr>
+<td><code>parent_id</code></td>
+<td>bigint</td>
+<td>да</td>
+<td>parentId <code>parentId</code></td>
+<td>ссылка → <a href="#t-probe">probe</a> — <code>probe_parent_id_fkey</code></td>
+</tr>
+<tr>
 <td><code>version</code></td>
 <td>bigint</td>
 <td>нет</td>
@@ -1189,6 +1198,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><code>idx_probe_kind</code> — поиск по <code>kind</code></li>
 <li><code>idx_probe_owner_id</code> — поиск по <code>owner_id</code></li>
 <li><code>idx_probe_case_id</code> — поиск по <code>case_id</code></li>
+<li><code>idx_probe_parent_id</code> — поиск по <code>parent_id</code></li>
 </ul>
 <p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
 <p><a id="t-dict_case_kind"></a></p>

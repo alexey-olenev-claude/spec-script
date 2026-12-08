@@ -84,7 +84,7 @@ extern dec unique(target: ModelProperty, error: Model);
 
 /**
  * Обратная связь «один ко многим» (только чтение): агрегаты aggregate, у которых поле field — id этого агрегата
- * (field: string) или содержит его (field: string[]). В CEL — список агрегатов по имени name:
+ * (field: string, может быть необязательным — запись без значения ничья) или содержит его (field: string[]). В CEL — список агрегатов по имени name:
  * `@hasMany("homeworks", Homework, "childId")` у Child → `size(homeworks.filter(h, h.status == 'Overdue'))`.
  * Доступна в @filter и @project представлений, в @readGuard и в командах — только чтение, по состоянию до команды (@guard, when,
  * set, args у invokes, creates.set): «звёзд хватает» по заданиям ребёнка. Менять связанные — по-прежнему их командами (invokes).
@@ -318,6 +318,10 @@ extern dec httpImpl(target: Operation);
  * `@ref(Child, "child") childId: string`). opts: { id?: CEL } — id нового агрегата; нет — выдаёт IDs
  * (в сценариях и тестах — «<агрегат в нижнем регистре>-new», например account-new).
  * creates в ветке фабрики видит self — новый агрегат после set: `creates: #{ aggregate: "Child", id: "self.id", ... }`.
+ * invokes в ветке фабрики — по связи параметра (@ref на параметре; связей самого агрегата у фабрики нет), when и args видят
+ * self после set: `invokes: #[#{ command: "company.AttachClientUser", when: "has(input.companyId)", args: #{ userId: "self.id" } }]`.
+ * Вызов — в той же транзакции после записи нового агрегата (self.id — настоящий, и ключ из базы): вызванная команда может
+ * сослаться на него; события вызванных — перед событиями нового агрегата. invokesEach у фабрики нет.
  * Если агрегат с таким id уже есть — AlreadyExists (HTTP 409). HTTP: POST /<агрегаты> → 201 + Location.
  */
 extern dec factory(target: Operation, opts?: valueof unknown);
@@ -343,9 +347,9 @@ extern dec creates(target: Operation, aggregate: Model, state: EnumMember, opts:
  * set — формальные эффекты: значения считаются по состоянию ДО команды и записываются в self.
  * Очистить необязательное поле — "null" («нет значения»): set: #{ homeworkId: "null" }; у обязательного поля — ошибка.
  * Литерал структуры — по типу поля: attachments: "self.attachments + [{'id': input.fileId, 'name': input.name}]".
- * invokes — команда связанного агрегата (связь поля или @ref-параметра) в той же транзакции; списком — несколько
+ * invokes — команда связанного агрегата (связь поля или @ref-параметра; у фабрики — только @ref-параметра) в той же транзакции; списком — несколько
  * по порядку: invokes: #[#{ command: "stage.Count" }, #{ command: "kid.Notify", args: #{ text: "self.title" } }].
- * Вызов по условию — when у вызова (по состоянию ДО команды): независимые «если» не размножают ветки:
+ * Вызов по условию — when у вызова (по состоянию ДО команды; у фабрики — по новому агрегату после set): независимые «если» не размножают ветки:
  *   invokes: #[#{ command: "child.RemoveFromStage", when: "self.published", args: #{ homeworkId: "self.id" } },
  *              #{ command: "school.HomeworkDeleted", when: "has(self.schoolTaskId)" }]
  * Необязательная связь — когда when ветки или вызова гарантирует значение: has(...) условием через &&.

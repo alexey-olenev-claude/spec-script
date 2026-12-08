@@ -25,11 +25,11 @@ func (r probeRepo) Get(ctx context.Context, id string) (*domain.Probe, error) {
 
 func (r probeRepo) load(ctx context.Context, id string, lock bool) (*domain.Probe, error) {
 	var x ProbeRow
-	query := "SELECT id::text, status, code, note, n, m, day, at, flag, kind, extra, (SELECT k.employee_id FROM staff k WHERE k.id = probe.owner_id), (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = probe.case_id), row_version FROM probe WHERE id = $1::bigint"
+	query := "SELECT id::text, status, code, note, n, m, day, at, flag, kind, extra, (SELECT k.employee_id FROM staff k WHERE k.id = probe.owner_id), (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = probe.case_id), parent_id::text, row_version FROM probe WHERE id = $1::bigint"
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.Code, &x.Note, &x.N, &x.M, &x.Day, &x.At, &x.Flag, &x.Kind, &x.Extra, &x.OwnerID, &x.CaseID, &x.RowVersion)
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.Code, &x.Note, &x.N, &x.M, &x.Day, &x.At, &x.Flag, &x.Kind, &x.Extra, &x.OwnerID, &x.CaseID, &x.ParentID, &x.RowVersion)
 	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
 		return nil, specrt.ErrNotFound
 	}
@@ -43,7 +43,7 @@ func (r probeRepo) loadMany(ctx context.Context, ids []string) ([]*domain.Probe,
 	if len(ids) == 0 {
 		return []*domain.Probe{}, nil
 	}
-	rows, err := r.t.tx.Query(ctx, "SELECT id::text, status, code, note, n, m, day, at, flag, kind, extra, (SELECT k.employee_id FROM staff k WHERE k.id = probe.owner_id), (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = probe.case_id), row_version, id::text FROM probe WHERE id = ANY($1::text[]::bigint[])", ids)
+	rows, err := r.t.tx.Query(ctx, "SELECT id::text, status, code, note, n, m, day, at, flag, kind, extra, (SELECT k.employee_id FROM staff k WHERE k.id = probe.owner_id), (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = probe.case_id), parent_id::text, row_version, id::text FROM probe WHERE id = ANY($1::text[]::bigint[])", ids)
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +51,7 @@ func (r probeRepo) loadMany(ctx context.Context, ids []string) ([]*domain.Probe,
 	for rows.Next() {
 		var x ProbeRow
 		var id string
-		if err := rows.Scan(&x.ID, &x.Status, &x.Code, &x.Note, &x.N, &x.M, &x.Day, &x.At, &x.Flag, &x.Kind, &x.Extra, &x.OwnerID, &x.CaseID, &x.RowVersion, &id); err != nil {
+		if err := rows.Scan(&x.ID, &x.Status, &x.Code, &x.Note, &x.N, &x.M, &x.Day, &x.At, &x.Flag, &x.Kind, &x.Extra, &x.OwnerID, &x.CaseID, &x.ParentID, &x.RowVersion, &id); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -163,6 +163,30 @@ func (r probeRepo) P14NotPrefix(ctx context.Context, q domain.P14NotPrefixQuery)
 	return xs, false, err
 }
 
+// P15OptFlag: в SQL — всё условие; условие целиком — в Service.
+func (r probeRepo) P15OptFlag(ctx context.Context, q domain.P15OptFlagQuery) ([]*domain.Probe, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM probe WHERE ($1::boolean OR flag = $2::boolean) ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
+// P16FlaggedChild: все строки; условие целиком — в Service.
+func (r probeRepo) P16FlaggedChild(ctx context.Context, q domain.P16FlaggedChildQuery) ([]*domain.Probe, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM probe ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
+func (r probeRepo) ByParentID(ctx context.Context, id string) ([]domain.Probe, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM probe WHERE parent_id = (CASE WHEN $1::text ~ '^[0-9]{1,18}$' THEN $1::text::bigint END) ORDER BY id", id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Probe, 0, len(xs))
+	for _, x := range xs {
+		out = append(out, *x)
+	}
+	return out, nil
+}
+
 func (r probeRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Probe, error) {
 	rows, err := r.t.tx.Query(ctx, query, args...)
 	if err != nil {
@@ -178,7 +202,7 @@ func (r probeRepo) list(ctx context.Context, query string, args ...any) ([]*doma
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r probeRepo) Save(ctx context.Context, x *domain.Probe) error {
 	row := probeToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE probe SET status = $2, code = $3, note = $4, n = $5, m = $6, day = $7, at = $8, flag = $9, kind = $10, extra = $11, owner_id = COALESCE((SELECT k.id FROM staff k WHERE k.employee_id = $12), (SELECT ('нет записи staff ' || $12::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM staff k WHERE k.employee_id = $12) z WHERE z.n = 0)), case_id = COALESCE((SELECT k.id FROM kno_case k WHERE k.external_uuid = $13::uuid), (SELECT ('нет записи kno_case ' || $13::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM kno_case k WHERE k.external_uuid = $13::uuid) z WHERE z.n = 0)), row_version = row_version + 1, updated_at = now() WHERE id = $1::bigint AND row_version = $14", x.ID, row.Status, row.Code, row.Note, row.N, row.M, row.Day, row.At, row.Flag, row.Kind, row.Extra, row.OwnerID, row.CaseID, x.Version)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE probe SET status = $2, code = $3, note = $4, n = $5, m = $6, day = $7, at = $8, flag = $9, kind = $10, extra = $11, owner_id = COALESCE((SELECT k.id FROM staff k WHERE k.employee_id = $12), (SELECT ('нет записи staff ' || $12::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM staff k WHERE k.employee_id = $12) z WHERE z.n = 0)), case_id = COALESCE((SELECT k.id FROM kno_case k WHERE k.external_uuid = $13::uuid), (SELECT ('нет записи kno_case ' || $13::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM kno_case k WHERE k.external_uuid = $13::uuid) z WHERE z.n = 0)), parent_id = $14::bigint, row_version = row_version + 1, updated_at = now() WHERE id = $1::bigint AND row_version = $15", x.ID, row.Status, row.Code, row.Note, row.N, row.M, row.Day, row.At, row.Flag, row.Kind, row.Extra, row.OwnerID, row.CaseID, row.ParentID, x.Version)
 	if err != nil {
 		return pgErr(err)
 	}
@@ -191,7 +215,7 @@ func (r probeRepo) Save(ctx context.Context, x *domain.Probe) error {
 
 func (r probeRepo) Create(ctx context.Context, x *domain.Probe) error {
 	row := probeToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO probe (id, status, code, note, n, m, day, at, flag, kind, extra, owner_id, case_id, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, COALESCE((SELECT k.id FROM staff k WHERE k.employee_id = $12), (SELECT ('нет записи staff ' || $12::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM staff k WHERE k.employee_id = $12) z WHERE z.n = 0)), COALESCE((SELECT k.id FROM kno_case k WHERE k.external_uuid = $13::uuid), (SELECT ('нет записи kno_case ' || $13::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM kno_case k WHERE k.external_uuid = $13::uuid) z WHERE z.n = 0)), $14)", row.ID, row.Status, row.Code, row.Note, row.N, row.M, row.Day, row.At, row.Flag, row.Kind, row.Extra, row.OwnerID, row.CaseID, row.RowVersion); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO probe (id, status, code, note, n, m, day, at, flag, kind, extra, owner_id, case_id, parent_id, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, COALESCE((SELECT k.id FROM staff k WHERE k.employee_id = $12), (SELECT ('нет записи staff ' || $12::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM staff k WHERE k.employee_id = $12) z WHERE z.n = 0)), COALESCE((SELECT k.id FROM kno_case k WHERE k.external_uuid = $13::uuid), (SELECT ('нет записи kno_case ' || $13::text || left(z.n::text, 0))::bigint FROM (SELECT count(*) AS n FROM kno_case k WHERE k.external_uuid = $13::uuid) z WHERE z.n = 0)), $14::bigint, $15)", row.ID, row.Status, row.Code, row.Note, row.N, row.M, row.Day, row.At, row.Flag, row.Kind, row.Extra, row.OwnerID, row.CaseID, row.ParentID, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
 	return insertProbeLists(ctx, r.t.tx)
@@ -216,11 +240,12 @@ type ProbeRow struct {
 	Extra      []byte
 	OwnerID    *string
 	CaseID     *string
+	ParentID   *string
 	RowVersion int64
 }
 
 func probeToRows(x *domain.Probe) (r ProbeRow) {
-	r = ProbeRow{ID: x.ID, Status: string(x.Status), Code: x.Code, Note: x.Note, N: int32(x.N), M: narrow[int32](x.M), Day: date(x.Day), At: momentPtr(x.At), Flag: x.Flag, Kind: string(x.Kind), Extra: toJSON(x.Extra), OwnerID: x.OwnerID, CaseID: x.CaseID, RowVersion: x.Version}
+	r = ProbeRow{ID: x.ID, Status: string(x.Status), Code: x.Code, Note: x.Note, N: int32(x.N), M: narrow[int32](x.M), Day: date(x.Day), At: momentPtr(x.At), Flag: x.Flag, Kind: string(x.Kind), Extra: toJSON(x.Extra), OwnerID: x.OwnerID, CaseID: x.CaseID, ParentID: x.ParentID, RowVersion: x.Version}
 	return
 }
 
@@ -239,6 +264,7 @@ func probeFromRows(r ProbeRow) *domain.Probe {
 	fromJSON(r.Extra, &x.Extra)
 	x.OwnerID = r.OwnerID
 	x.CaseID = r.CaseID
+	x.ParentID = r.ParentID
 	x.Version = r.RowVersion
 	return x
 }

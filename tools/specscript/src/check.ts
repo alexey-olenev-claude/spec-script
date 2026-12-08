@@ -385,10 +385,11 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
   const cells = [`${type}|${factory ? '*' : state[agg.stateField]}×${cmdName}`]; // в том числе ячейки вызванных команд
 
   for (const inv of branch.invokes ?? []) {
-    // вызовы команд связанных агрегатов — по порядку, та же транзакция: ошибка любого откатывает всё
-    if (inv.when && !celValue(inv.when, c)) continue;
+    // вызовы команд связанных агрегатов — по порядку, та же транзакция: ошибка любого откатывает всё.
+    // У фабрики — по связи параметра; when и args видят новый агрегат после set (cc), он уже в мире (вызванная может сослаться на него)
+    if (inv.when && !celValue(inv.when, cc)) continue;
     const r = relsOf(agg, cmd)[inv.relation];
-    const subArgs = Object.fromEntries(Object.entries(inv.args ?? {}).map(([p, e]) => [p, celValue(e, c)]));
+    const subArgs = Object.fromEntries(Object.entries(inv.args ?? {}).map(([p, e]) => [p, celValue(e, cc)]));
     const subId = relIds(r, state, input)[0];
     const sub = run(next, r.aggregate, subId, inv.command, subArgs);
     if (!('world' in sub)) return failedIn(sub, r.aggregate, next[r.aggregate]?.[subId], inv.command);

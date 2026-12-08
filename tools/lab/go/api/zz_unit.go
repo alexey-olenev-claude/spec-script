@@ -28,7 +28,8 @@ func unitView(x *domain.Unit) UnitView {
 
 // CreateUnitRequest — тело POST /units.
 type CreateUnitRequest struct {
-	Name *string `json:"name"`
+	Name   *string `json:"name"`
+	CaseID *string `json:"caseId"`
 }
 
 func (r CreateUnitRequest) input() (in domain.CreateUnitInput, err error) {
@@ -37,6 +38,7 @@ func (r CreateUnitRequest) input() (in domain.CreateUnitInput, err error) {
 		return in, err
 	}
 	in.Name = name
+	in.CaseID = r.CaseID
 	return in, nil
 }
 

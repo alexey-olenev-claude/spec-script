@@ -260,3 +260,50 @@ scenarios:
       P14NotPrefix: { s: альфа }
       by: Clerk
     then: { ids: [probe_1, probe_2, probe_4] }
+
+  - id: probe/p15
+    section: probe
+    title: P15OptFlag b = false
+    given:
+      Staff: [{ id: exp-1, status: Active }, { id: exp-2, status: Active }]
+      Case: [{ id: case_1, status: Open }, { id: case_2, status: Closed }]
+      Probe:
+        - { status: Active, id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: true, kind: Request, extra: { x: "1", tag: да }, ownerId: exp-1, caseId: case_1 }
+        - { status: Active, id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: false, kind: Complaint, extra: {}, caseId: case_2 }
+        - { status: Active, id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: true, kind: Request, extra: { x: "2", tag: нет }, ownerId: exp-2 }
+        - { status: Active, id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: false, kind: Complaint, extra: { x: 1, tag: null }, ownerId: exp-1 }
+    query:
+      P15OptFlag: { b: false }
+      by: Clerk
+    then: { ids: [probe_2, probe_4] }
+
+  - id: probe/p15-none
+    section: probe
+    title: P15OptFlag без b — все
+    given:
+      Staff: [{ id: exp-1, status: Active }, { id: exp-2, status: Active }]
+      Case: [{ id: case_1, status: Open }, { id: case_2, status: Closed }]
+      Probe:
+        - { status: Active, id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: true, kind: Request, extra: { x: "1", tag: да }, ownerId: exp-1, caseId: case_1 }
+        - { status: Active, id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: false, kind: Complaint, extra: {}, caseId: case_2 }
+        - { status: Active, id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: true, kind: Request, extra: { x: "2", tag: нет }, ownerId: exp-2 }
+        - { status: Active, id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: false, kind: Complaint, extra: { x: 1, tag: null }, ownerId: exp-1 }
+    query:
+      P15OptFlag: {}
+      by: Clerk
+    then: { ids: [probe_1, probe_2, probe_3, probe_4] }
+
+  - id: probe/p16
+    section: probe
+    title: P16FlaggedChild — @hasMany по необязательной ссылке (пробы без parentId ничьи)
+    given:
+      Probe:
+        - { status: Active, id: probe_1, code: a, n: 1, day: 2026-11-01, flag: false, kind: Request, extra: {} }
+        - { status: Active, id: probe_2, code: b, n: 2, day: 2026-11-01, flag: false, kind: Request, extra: {}, parentId: probe_1 }
+        - { status: Active, id: probe_3, code: c, n: 3, day: 2026-11-01, flag: true, kind: Request, extra: {}, parentId: probe_1 }
+        - { status: Active, id: probe_4, code: d, n: 4, day: 2026-11-01, flag: true, kind: Request, extra: {} }
+        - { status: Active, id: probe_5, code: e, n: 5, day: 2026-11-01, flag: false, kind: Request, extra: {}, parentId: probe_2 }
+    query:
+      P16FlaggedChild: {}
+      by: Clerk
+    then: { ids: [probe_1] }

@@ -143,11 +143,11 @@ export function emitMemstore(): void {
         (ir.aggregates[n].views[vn].summary ? `func (r mem${n}Repo) ${vn}Summary(_ context.Context, _ ${vn}Query) ([]${ir.aggregates[n].views[vn].summary.model}, bool, error) {\n\treturn nil, false, nil // считает Service\n}\n\n` : '') +
         (ir.aggregates[n].views[vn].count ? `func (r mem${n}Repo) ${vn}Count(_ context.Context, _ ${vn}Query) (int, bool, error) {\n\treturn 0, false, nil // считает Service\n}\n\n` : '');
     for (const f of backFields(n)) {
-      const list = ir.aggregates[n].fields[f].type === 'list';
+      const list = ir.aggregates[n].fields[f].type === 'list', opt = ir.aggregates[n].fields[f].optional;   // необязательная ссылка: nil — ничья
       s += `func (r mem${n}Repo) By${pascal(f)}(_ context.Context, id string) ([]${n}, error) {\n` +
         `\tout := []${n}{}\n` +
         `\tfor _, x := range r.all() {\n` +
-        `\t\tif ${list ? `slices.Contains(x.${pascal(f)}, id)` : `x.${pascal(f)} == id`} {\n` +
+        `\t\tif ${list ? `slices.Contains(x.${pascal(f)}, id)` : opt ? `x.${pascal(f)} != nil && *x.${pascal(f)} == id` : `x.${pascal(f)} == id`} {\n` +
         `\t\t\tout = append(out, *x)\n` +
         `\t\t}\n` +
         `\t}\n` +

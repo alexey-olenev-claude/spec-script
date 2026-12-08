@@ -104,7 +104,7 @@ scenarios:
     then:
       created:
         Unit: { status: Active, name: Новый }
-      events: []
+      events: [UnitCreated]
 
   - id: tasks/of-case
     section: main
@@ -1344,3 +1344,36 @@ scenarios:
       rows:
         - { status: Done, reviews: 2, total: 8, best: 5, worst: 3 }
         - { status: Open, reviews: 1, total: 4, best: 4, worst: 4 }
+
+  - id: unit/create-attach
+    section: main
+    title: Новый отдел сразу в заявке — фабрика вызывает команду заявки (после записи отдела, его id — из базы)
+    given:
+      Case: { id: case_1, status: Open, unitIds: [] }
+    when:
+      CreateUnit: { name: Новый, caseId: case_1 }
+      by: Clerk
+    then:
+      created:
+        Unit: { id: unit_1, status: Active, name: Новый }
+      Case: { id: case_1, unitIds: [unit_1] }
+      events: [{ UnitAttached: { caseId: case_1, newUnitId: unit_1 } }, { UnitCreated: { unitId: unit_1, name: Новый } }]
+
+  - id: unit/create-no-case
+    section: main
+    title: Заявки нет — отдел не создаётся
+    given: {}
+    when:
+      CreateUnit: { name: Новый, caseId: case_9 }
+      by: Clerk
+    then: { error: NotFound }
+
+  - id: unit/create-closed-case
+    section: main
+    title: Заявка закрыта — вызванная команда отказывает, отдел не создаётся
+    given:
+      Case: { id: case_1, status: Closed }
+    when:
+      CreateUnit: { name: Новый, caseId: case_1 }
+      by: Clerk
+    then: { error: CaseNotOpen }

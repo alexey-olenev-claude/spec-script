@@ -609,3 +609,93 @@ func (s *ProbeService) P14NotPrefix(ctx context.Context, actor Actor, in P14NotP
 	}
 	return res, err
 }
+
+// P15OptFlag — представление: !has(input.b) || self.flag == input.b.
+// cmpP15OptFlag — порядок P15OptFlag: id.
+func cmpP15OptFlag(a, b *Probe) int {
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
+func (s *ProbeService) P15OptFlag(ctx context.Context, actor Actor, in P15OptFlagInput) ([]*Probe, error) {
+	var res []*Probe
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		// значения условий для SQL (Postgres): !has(input.b); input.b
+		q := P15OptFlagQuery{In: in, Args: []any{specrt.SQLArg(in.B == nil), specrt.SQLArg(func() any {
+			if !(in.B == nil) {
+				return (*in.B)
+			}
+			return nil
+		}())}, Exact: true}
+		var picked []*Probe
+		for {
+			xs, more, err := st.Probes().P15OptFlag(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				// !has(input.b) || self.flag == input.b
+				if (in.B == nil) || (x.Flag == (*in.B)) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpP15OptFlag)
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*Probe{}
+	}
+	return res, err
+}
+
+// P16FlaggedChild — представление: children.exists(c, c.flag).
+// cmpP16FlaggedChild — порядок P16FlaggedChild: id.
+func cmpP16FlaggedChild(a, b *Probe) int {
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
+func (s *ProbeService) P16FlaggedChild(ctx context.Context, actor Actor, in P16FlaggedChildInput) ([]*Probe, error) {
+	var res []*Probe
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		q := P16FlaggedChildQuery{In: in}
+		var picked []*Probe
+		for {
+			xs, more, err := st.Probes().P16FlaggedChild(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				children, err := st.Probes().ByParentID(ctx, x.ID) // @hasMany: Probe.parentId
+				if err != nil {
+					return err
+				}
+				// children.exists(c, c.flag)
+				if specrt.Exists(children, func(c Probe) bool { return c.Flag }) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpP16FlaggedChild)
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*Probe{}
+	}
+	return res, err
+}

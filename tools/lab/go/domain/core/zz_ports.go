@@ -202,6 +202,8 @@ type ProbeRepo interface {
 	PeekMany(ctx context.Context, ids []string) ([]*Probe, error)
 	Save(ctx context.Context, x *Probe) error
 	Create(ctx context.Context, x *Probe) error
+	// ByParentID — агрегаты, у которых parentId = id (@hasMany; только чтение).
+	ByParentID(ctx context.Context, id string) ([]Probe, error)
 	// P01NoteNot — кандидаты для представления P01NoteNot: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	P01NoteNot(ctx context.Context, q P01NoteNotQuery) ([]*Probe, bool, error)
@@ -244,6 +246,12 @@ type ProbeRepo interface {
 	// P14NotPrefix — кандидаты для представления P14NotPrefix: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	P14NotPrefix(ctx context.Context, q P14NotPrefixQuery) ([]*Probe, bool, error)
+	// P15OptFlag — кандидаты для представления P15OptFlag: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P15OptFlag(ctx context.Context, q P15OptFlagQuery) ([]*Probe, bool, error)
+	// P16FlaggedChild — кандидаты для представления P16FlaggedChild: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P16FlaggedChild(ctx context.Context, q P16FlaggedChildQuery) ([]*Probe, bool, error)
 }
 
 type DictCaseKindRepo interface {

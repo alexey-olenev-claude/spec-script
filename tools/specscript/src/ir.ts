@@ -316,13 +316,14 @@ export function buildIR(program: Program, source = 'tsp') {
     ir.participant = m.name; participantNode = m;
   }
 
-  // @hasMany: поле агрегата-цели — id (string, @ref) или список id (string[], @refs)
+  // @hasMany: поле агрегата-цели — id (string, @ref; может быть необязательным — без значения запись ничья)
+  // или список id (string[], @refs)
   for (const [aName, a] of Object.entries<any>(ir.aggregates))
     for (const [hn, h] of Object.entries<any>(a.hasMany ?? {})) {
       const t = ir.aggregates[h.aggregate], f = t?.fields[h.field];
-      const ok = f && !f.optional && (f.type === 'string' || f.type.startsWith?.('ref:') || f.type === 'list' && (f.of.type === 'string' || String(f.of.type).startsWith('ref:')));
+      const ok = f && (f.type === 'string' || f.type.startsWith?.('ref:') || !f.optional && f.type === 'list' && (f.of.type === 'string' || String(f.of.type).startsWith('ref:')));
       if (!t) report(`${aName}: @hasMany «${hn}» — ${h.aggregate} не @aggregate`, aggModels.get(aName));
-      else if (!ok) report(`${aName}: @hasMany «${hn}» — у ${h.aggregate} нужно обязательное поле «${h.field}»: string или string[] с id`, aggModels.get(aName));
+      else if (!ok) report(`${aName}: @hasMany «${hn}» — у ${h.aggregate} нужно поле «${h.field}» с id: string (можно необязательное) или обязательное string[]`, aggModels.get(aName));
       else h.list = f.type === 'list' || undefined;
       if (!h.list) delete h.list;
     }
@@ -460,7 +461,8 @@ export function buildIR(program: Program, source = 'tsp') {
         if (!cmd.branches && !cmd.to) cmd.to = agg.initial;
         for (const b of cmd.branches ?? []) {
           b.to ??= agg.initial;
-          if (b.invokes || eachesOf(b).length) report(`${where}: invokes в фабрике не поддержан`, branchNode(b));
+          // invokes — по связям параметров (@ref на параметре): после записи нового агрегата, в той же транзакции
+          if (eachesOf(b).length) report(`${where}: invokesEach в фабрике не поддержан (invokes — по связи параметра)`, branchNode(b));
         }
       } else {
         if (!cmd.from.length) report(`${where}: нет @from`, op);
@@ -501,8 +503,9 @@ export function buildIR(program: Program, source = 'tsp') {
         if (b.invokes) {
           for (const inv of b.invokes) {
             if (!inv.relation || !inv.command) { report(`${where}: invokes — "связь.Команда"`, branchNode(b)); continue; }
-            const rel = { ...(agg.relations ?? {}), ...(cmd.relations ?? {}) }[inv.relation];
-            if (!rel) report(`${where}: нет связи «${inv.relation}»`, branchNode(b));
+            // фабрика: агрегата ещё нет — только связи параметров (@ref на параметре)
+            const rel = (cmd.factory ? cmd.relations ?? {} : { ...(agg.relations ?? {}), ...(cmd.relations ?? {}) })[inv.relation];
+            if (!rel) report(cmd.factory && agg.relations?.[inv.relation] ? `${where}: invokes «${inv.relation}» — в фабрике только связи параметров (@ref на параметре команды)` : `${where}: нет связи «${inv.relation}»`, branchNode(b));
             // необязательная связь — только если when ветки гарантирует значение: has(self.<поле>) / has(input.<параметр>)
             else if (rel.optional && ![b.when, inv.when].some(w => guaranteedHas(w).has(rel.param ? `input.${rel.param}` : `self.${rel.field}`)))
               report(`${where}: invokes «${inv.relation}» — необязательная связь: добавьте ${rel.param ? `has(input.${rel.param})` : `has(self.${rel.field})`} в when ветки или вызова (условием через &&)`, branchNode(b));
@@ -853,7 +856,7 @@ export function buildIR(program: Program, source = 'tsp') {
         for (const rn of Object.keys(c.relations ?? {})) if (a.hasMany?.[rn]) report(`${aName}.${cName}: связь параметра «${rn}» — имя уже занято @hasMany агрегата`, op);
         const sc: Scope = c.factory ? { ...relScope({}, '', c), ...base } : { ...self, ...relScope(a, aName, c), ...hm, ...base };
         const csc: Scope = c.factory ? { ...sc, ...self } : sc;
-        const selfHint = (e: string) => c.factory && e.includes('неизвестная переменная «self»') ? `${aName}.${cName}: в фабрике нет self — агрегат ещё создаётся (поля — из input; self есть только в creates)` : e;
+        const selfHint = (e: string) => c.factory && e.includes('неизвестная переменная «self»') ? `${aName}.${cName}: в фабрике нет self — агрегат ещё создаётся (поля — из input; self — новый агрегат после set — есть только в creates и invokes)` : e;
         hint = selfHint;
         for (const g of c.guards ?? []) {
           const node = g.param ? op : decNode(op, 'guard', ([e]) => e === orig(g.expr));
@@ -880,14 +883,15 @@ export function buildIR(program: Program, source = 'tsp') {
           }
           for (const [inv, each] of [...(b.invokes ?? []).map((i: any) => [i, false]), ...eachesOf(b).map(e => [e, true])] as [any, boolean][]) {
             if (!inv) continue;
-            const rel = each ? relOrMany(a, c, inv.relation) : relsOf(a, c)[inv.relation];
+            const rel = each ? relOrMany(a, c, inv.relation) : (c.factory ? c.relations ?? {} : relsOf(a, c))[inv.relation];
             const key = each ? 'invokesEach' : 'invokes';
             if (!rel) { report(`${aName}.${cName}: ${key} — нет связи «${inv.relation}»`, node); continue; }
             if (!!rel.many !== each) { report(`${aName}.${cName}: ${key} «${inv.relation}» — ${rel.many ? 'это @refs: нужен invokesEach' : 'это @ref: нужен invokes'}`, node); continue; }
             const target = ir.aggregates[rel.aggregate]?.commands[inv.command];
             if (!target) { report(`${aName}.${cName}: у ${rel.aggregate} нет команды ${inv.command}`, node); continue; }
-            const isc: Scope = each ? { ...sc, item: { go: 'item', type: { k: 'model', name: rel.aggregate } } } : sc;
-            if (!each && inv.when) celCheck(inv.when, sc, node, 'bool');
+            // фабрика: when и args вызова видят self — новый агрегат после set (как creates)
+            const isc: Scope = each ? { ...sc, item: { go: 'item', type: { k: 'model', name: rel.aggregate } } } : csc;
+            if (!each && inv.when) celCheck(inv.when, csc, node, 'bool');
             if (each && inv.when) celCheck(inv.when, isc, node, 'bool');
             for (const [p, e] of Object.entries<string>(inv.args ?? {})) {
               if (!target.params[p]) report(`${aName}.${cName}: у ${inv.command} нет параметра «${p}»`, node);

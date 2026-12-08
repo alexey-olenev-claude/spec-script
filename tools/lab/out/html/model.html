@@ -33,7 +33,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <body>
 <aside>
 <nav class="docs"><a class="doc" href="index.html">lab: документация</a><a class="doc" href="api.html">HTTP API</a><a class="doc cur" href="model.html">Модель системы</a><a class="doc" href="scenarios.html">Сценарии</a><a class="doc" href="schema.html">Реляционная схема (PostgreSQL)</a></nav>
-<details class="toc" open><summary>Разделы</summary><ol><li><a href="#содержание">Содержание</a><li><a href="#1-casetype">1. CaseType</a><ol><li><a href="#1-1-поля">1.1. Поля</a></li><li><a href="#1-2-статусы">1.2. Статусы</a></li><li><a href="#1-3-что-можно-в-каждом-статусе">1.3. Что можно в каждом статусе</a></li><li><a href="#1-4-команды">1.4. Команды</a></li><li><a href="#1-5-представления">1.5. Представления</a></li></ol></li><li><a href="#2-unit">2. Unit</a><ol><li><a href="#2-1-поля">2.1. Поля</a></li><li><a href="#2-2-статусы">2.2. Статусы</a></li><li><a href="#2-3-что-можно-в-каждом-статусе">2.3. Что можно в каждом статусе</a></li><li><a href="#2-4-команды">2.4. Команды</a></li></ol></li><li><a href="#3-staff">3. Staff</a><ol><li><a href="#3-1-поля">3.1. Поля</a></li><li><a href="#3-2-статусы">3.2. Статусы</a></li><li><a href="#3-3-что-можно-в-каждом-статусе">3.3. Что можно в каждом статусе</a></li><li><a href="#3-4-команды">3.4. Команды</a></li></ol></li><li><a href="#4-board">4. Board</a><ol><li><a href="#4-1-поля">4.1. Поля</a></li><li><a href="#4-2-статусы">4.2. Статусы</a></li><li><a href="#4-3-что-можно-в-каждом-статусе">4.3. Что можно в каждом статусе</a></li><li><a href="#4-4-команды">4.4. Команды</a></li><li><a href="#4-5-представления">4.5. Представления</a></li></ol></li><li><a href="#5-review">5. Review</a><ol><li><a href="#5-1-поля">5.1. Поля</a></li><li><a href="#5-2-статусы">5.2. Статусы</a></li><li><a href="#5-3-что-можно-в-каждом-статусе">5.3. Что можно в каждом статусе</a></li><li><a href="#5-4-команды">5.4. Команды</a></li><li><a href="#5-5-представления">5.5. Представления</a></li></ol></li><li><a href="#6-task">6. Task</a><ol><li><a href="#6-1-поля">6.1. Поля</a></li><li><a href="#6-2-статусы">6.2. Статусы</a></li><li><a href="#6-3-что-можно-в-каждом-статусе">6.3. Что можно в каждом статусе</a></li><li><a href="#6-4-команды">6.4. Команды</a></li><li><a href="#6-5-представления">6.5. Представления</a></li></ol></li><li><a href="#7-заявка-case">7. Заявка · `Case`</a><ol><li><a href="#7-1-поля">7.1. Поля</a></li><li><a href="#7-2-статусы">7.2. Статусы</a></li><li><a href="#7-3-что-можно-в-каждом-статусе">7.3. Что можно в каждом статусе</a></li><li><a href="#7-4-команды">7.4. Команды</a></li><li><a href="#7-5-представления">7.5. Представления</a></li></ol></li><li><a href="#8-workcalendar">8. WorkCalendar</a><ol><li><a href="#8-1-поля">8.1. Поля</a></li><li><a href="#8-2-статусы">8.2. Статусы</a></li><li><a href="#8-3-что-можно-в-каждом-статусе">8.3. Что можно в каждом статусе</a></li><li><a href="#8-4-команды">8.4. Команды</a></li></ol></li><li><a href="#9-link">9. Link</a><ol><li><a href="#9-1-поля">9.1. Поля</a></li><li><a href="#9-2-статусы">9.2. Статусы</a></li><li><a href="#9-3-что-можно-в-каждом-статусе">9.3. Что можно в каждом статусе</a></li><li><a href="#9-4-команды">9.4. Команды</a></li><li><a href="#9-5-инварианты">9.5. Инварианты</a></li></ol></li><li><a href="#10-region">10. Region</a><ol><li><a href="#10-1-поля">10.1. Поля</a></li><li><a href="#10-2-статусы">10.2. Статусы</a></li><li><a href="#10-3-что-можно-в-каждом-статусе">10.3. Что можно в каждом статусе</a></li><li><a href="#10-4-команды">10.4. Команды</a></li></ol></li><li><a href="#11-period">11. Period</a><ol><li><a href="#11-1-поля">11.1. Поля</a></li><li><a href="#11-2-статусы">11.2. Статусы</a></li><li><a href="#11-3-что-можно-в-каждом-статусе">11.3. Что можно в каждом статусе</a></li><li><a href="#11-4-команды">11.4. Команды</a></li><li><a href="#11-5-представления">11.5. Представления</a></li></ol></li><li><a href="#12-probe">12. Probe</a><ol><li><a href="#12-1-поля">12.1. Поля</a></li><li><a href="#12-2-статусы">12.2. Статусы</a></li><li><a href="#12-3-что-можно-в-каждом-статусе">12.3. Что можно в каждом статусе</a></li><li><a href="#12-4-команды">12.4. Команды</a></li><li><a href="#12-5-представления">12.5. Представления</a></li></ol></li><li><a href="#13-dictcasekind">13. DictCaseKind</a><ol><li><a href="#13-1-поля">13.1. Поля</a></li><li><a href="#13-2-статусы">13.2. Статусы</a></li><li><a href="#13-3-что-можно-в-каждом-статусе">13.3. Что можно в каждом статусе</a></li><li><a href="#13-4-команды">13.4. Команды</a></li><li><a href="#13-5-представления">13.5. Представления</a></li></ol></li><li><a href="#14-канал-связи-dictchannel">14. Канал связи · `DictChannel`</a><ol><li><a href="#14-1-поля">14.1. Поля</a></li><li><a href="#14-2-статусы">14.2. Статусы</a></li><li><a href="#14-3-что-можно-в-каждом-статусе">14.3. Что можно в каждом статусе</a></li><li><a href="#14-4-команды">14.4. Команды</a></li><li><a href="#14-5-представления">14.5. Представления</a></li></ol></li><li><a href="#15-события">15. События</a><ol><li><a href="#caseopened">CaseOpened</a></li><li><a href="#taskadded">TaskAdded</a></li><li><a href="#taskcancelled">TaskCancelled</a></li><li><a href="#tasktaken">TaskTaken</a></li><li><a href="#caseclosed">CaseClosed</a></li></ol></li><li><a href="#16-уведомления">16. Уведомления</a><li><a href="#17-ошибки">17. Ошибки</a><li><a href="#18-перечисления">18. Перечисления</a><ol><li><a href="#casetypestatus">CaseTypeStatus</a></li><li><a href="#unitstatus">UnitStatus</a></li><li><a href="#staffstatus">StaffStatus</a></li><li><a href="#boardstatus">BoardStatus</a></li><li><a href="#reviewstatus">ReviewStatus</a></li><li><a href="#taskstatus">TaskStatus</a></li><li><a href="#casestatus">CaseStatus</a></li><li><a href="#outchannel">OutChannel</a></li><li><a href="#casekind">CaseKind</a></li><li><a href="#inchannel">InChannel</a></li><li><a href="#calendarstatus">CalendarStatus</a></li><li><a href="#linkstatus">LinkStatus</a></li><li><a href="#probestatus">ProbeStatus</a></li><li><a href="#dictcasekindstatus">DictCaseKindStatus</a></li><li><a href="#dictchannelstatus">DictChannelStatus</a></li></ol></li></ol></details>
+<details class="toc" open><summary>Разделы</summary><ol><li><a href="#содержание">Содержание</a><li><a href="#1-casetype">1. CaseType</a><ol><li><a href="#1-1-поля">1.1. Поля</a></li><li><a href="#1-2-статусы">1.2. Статусы</a></li><li><a href="#1-3-что-можно-в-каждом-статусе">1.3. Что можно в каждом статусе</a></li><li><a href="#1-4-команды">1.4. Команды</a></li><li><a href="#1-5-представления">1.5. Представления</a></li></ol></li><li><a href="#2-unit">2. Unit</a><ol><li><a href="#2-1-поля">2.1. Поля</a></li><li><a href="#2-2-статусы">2.2. Статусы</a></li><li><a href="#2-3-что-можно-в-каждом-статусе">2.3. Что можно в каждом статусе</a></li><li><a href="#2-4-команды">2.4. Команды</a></li></ol></li><li><a href="#3-staff">3. Staff</a><ol><li><a href="#3-1-поля">3.1. Поля</a></li><li><a href="#3-2-статусы">3.2. Статусы</a></li><li><a href="#3-3-что-можно-в-каждом-статусе">3.3. Что можно в каждом статусе</a></li><li><a href="#3-4-команды">3.4. Команды</a></li></ol></li><li><a href="#4-board">4. Board</a><ol><li><a href="#4-1-поля">4.1. Поля</a></li><li><a href="#4-2-статусы">4.2. Статусы</a></li><li><a href="#4-3-что-можно-в-каждом-статусе">4.3. Что можно в каждом статусе</a></li><li><a href="#4-4-команды">4.4. Команды</a></li><li><a href="#4-5-представления">4.5. Представления</a></li></ol></li><li><a href="#5-review">5. Review</a><ol><li><a href="#5-1-поля">5.1. Поля</a></li><li><a href="#5-2-статусы">5.2. Статусы</a></li><li><a href="#5-3-что-можно-в-каждом-статусе">5.3. Что можно в каждом статусе</a></li><li><a href="#5-4-команды">5.4. Команды</a></li><li><a href="#5-5-представления">5.5. Представления</a></li></ol></li><li><a href="#6-task">6. Task</a><ol><li><a href="#6-1-поля">6.1. Поля</a></li><li><a href="#6-2-статусы">6.2. Статусы</a></li><li><a href="#6-3-что-можно-в-каждом-статусе">6.3. Что можно в каждом статусе</a></li><li><a href="#6-4-команды">6.4. Команды</a></li><li><a href="#6-5-представления">6.5. Представления</a></li></ol></li><li><a href="#7-заявка-case">7. Заявка · `Case`</a><ol><li><a href="#7-1-поля">7.1. Поля</a></li><li><a href="#7-2-статусы">7.2. Статусы</a></li><li><a href="#7-3-что-можно-в-каждом-статусе">7.3. Что можно в каждом статусе</a></li><li><a href="#7-4-команды">7.4. Команды</a></li><li><a href="#7-5-представления">7.5. Представления</a></li></ol></li><li><a href="#8-workcalendar">8. WorkCalendar</a><ol><li><a href="#8-1-поля">8.1. Поля</a></li><li><a href="#8-2-статусы">8.2. Статусы</a></li><li><a href="#8-3-что-можно-в-каждом-статусе">8.3. Что можно в каждом статусе</a></li><li><a href="#8-4-команды">8.4. Команды</a></li></ol></li><li><a href="#9-link">9. Link</a><ol><li><a href="#9-1-поля">9.1. Поля</a></li><li><a href="#9-2-статусы">9.2. Статусы</a></li><li><a href="#9-3-что-можно-в-каждом-статусе">9.3. Что можно в каждом статусе</a></li><li><a href="#9-4-команды">9.4. Команды</a></li><li><a href="#9-5-инварианты">9.5. Инварианты</a></li></ol></li><li><a href="#10-region">10. Region</a><ol><li><a href="#10-1-поля">10.1. Поля</a></li><li><a href="#10-2-статусы">10.2. Статусы</a></li><li><a href="#10-3-что-можно-в-каждом-статусе">10.3. Что можно в каждом статусе</a></li><li><a href="#10-4-команды">10.4. Команды</a></li></ol></li><li><a href="#11-period">11. Period</a><ol><li><a href="#11-1-поля">11.1. Поля</a></li><li><a href="#11-2-статусы">11.2. Статусы</a></li><li><a href="#11-3-что-можно-в-каждом-статусе">11.3. Что можно в каждом статусе</a></li><li><a href="#11-4-команды">11.4. Команды</a></li><li><a href="#11-5-представления">11.5. Представления</a></li></ol></li><li><a href="#12-probe">12. Probe</a><ol><li><a href="#12-1-поля">12.1. Поля</a></li><li><a href="#12-2-статусы">12.2. Статусы</a></li><li><a href="#12-3-что-можно-в-каждом-статусе">12.3. Что можно в каждом статусе</a></li><li><a href="#12-4-команды">12.4. Команды</a></li><li><a href="#12-5-представления">12.5. Представления</a></li></ol></li><li><a href="#13-dictcasekind">13. DictCaseKind</a><ol><li><a href="#13-1-поля">13.1. Поля</a></li><li><a href="#13-2-статусы">13.2. Статусы</a></li><li><a href="#13-3-что-можно-в-каждом-статусе">13.3. Что можно в каждом статусе</a></li><li><a href="#13-4-команды">13.4. Команды</a></li><li><a href="#13-5-представления">13.5. Представления</a></li></ol></li><li><a href="#14-канал-связи-dictchannel">14. Канал связи · `DictChannel`</a><ol><li><a href="#14-1-поля">14.1. Поля</a></li><li><a href="#14-2-статусы">14.2. Статусы</a></li><li><a href="#14-3-что-можно-в-каждом-статусе">14.3. Что можно в каждом статусе</a></li><li><a href="#14-4-команды">14.4. Команды</a></li><li><a href="#14-5-представления">14.5. Представления</a></li></ol></li><li><a href="#15-события">15. События</a><ol><li><a href="#caseopened">CaseOpened</a></li><li><a href="#taskadded">TaskAdded</a></li><li><a href="#taskcancelled">TaskCancelled</a></li><li><a href="#tasktaken">TaskTaken</a></li><li><a href="#caseclosed">CaseClosed</a></li><li><a href="#unitcreated">UnitCreated</a></li><li><a href="#unitattached">UnitAttached</a></li></ol></li><li><a href="#16-уведомления">16. Уведомления</a><li><a href="#17-ошибки">17. Ошибки</a><li><a href="#18-перечисления">18. Перечисления</a><ol><li><a href="#casetypestatus">CaseTypeStatus</a></li><li><a href="#unitstatus">UnitStatus</a></li><li><a href="#staffstatus">StaffStatus</a></li><li><a href="#boardstatus">BoardStatus</a></li><li><a href="#reviewstatus">ReviewStatus</a></li><li><a href="#taskstatus">TaskStatus</a></li><li><a href="#casestatus">CaseStatus</a></li><li><a href="#outchannel">OutChannel</a></li><li><a href="#casekind">CaseKind</a></li><li><a href="#inchannel">InChannel</a></li><li><a href="#calendarstatus">CalendarStatus</a></li><li><a href="#linkstatus">LinkStatus</a></li><li><a href="#probestatus">ProbeStatus</a></li><li><a href="#dictcasekindstatus">DictCaseKindStatus</a></li><li><a href="#dictchannelstatus">DictChannelStatus</a></li></ol></li></ol></details>
 </aside>
 <main>
 <!-- Сгенерировано из модели (tsp/) и сценариев (spec/) командой node src/render-model.ts. Не редактировать. --><h1 id="модель-системы">Модель системы</h1>
@@ -92,7 +92,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><a href="#case-fields">7.1. Поля</a></li>
 <li><a href="#case-states">7.2. Статусы</a></li>
 <li><a href="#case-matrix">7.3. Что можно в каждом статусе</a></li>
-<li><a href="#case-commands">7.4. Команды</a>: <a href="#open">Open</a> · <a href="#addtask">AddTask</a> · <a href="#addtasktaken">AddTaskTaken</a> · <a href="#remark">Remark</a> · <a href="#close">Close</a> · <a href="#plan">Plan</a> · <a href="#fork">Fork</a> · <a href="#startreview">StartReview</a> · <a href="#requestextension">RequestExtension</a> · <a href="#setkind">SetKind</a> · <a href="#setchannels">SetChannels</a> · <a href="#escalate">Escalate</a> · <a href="#split">Split</a> · <a href="#archive">Archive</a> · <a href="#setdeadline">SetDeadline</a> · <a href="#updateextra">UpdateExtra</a> · <a href="#retitle">Retitle</a> · <a href="#takecase">TakeCase</a> · <a href="#givecase">GiveCase</a></li>
+<li><a href="#case-commands">7.4. Команды</a>: <a href="#open">Open</a> · <a href="#addtask">AddTask</a> · <a href="#addtasktaken">AddTaskTaken</a> · <a href="#remark">Remark</a> · <a href="#close">Close</a> · <a href="#plan">Plan</a> · <a href="#fork">Fork</a> · <a href="#startreview">StartReview</a> · <a href="#requestextension">RequestExtension</a> · <a href="#setkind">SetKind</a> · <a href="#setchannels">SetChannels</a> · <a href="#escalate">Escalate</a> · <a href="#split">Split</a> · <a href="#archive">Archive</a> · <a href="#setdeadline">SetDeadline</a> · <a href="#updateextra">UpdateExtra</a> · <a href="#retitle">Retitle</a> · <a href="#takecase">TakeCase</a> · <a href="#attachunit">AttachUnit</a> · <a href="#givecase">GiveCase</a></li>
 <li><a href="#case-views">7.5. Представления</a>: <a href="#caseflow">CaseFlow</a> · <a href="#overdue">Overdue</a> · <a href="#highpriority">HighPriority</a> · <a href="#closedsince">ClosedSince</a> · <a href="#casesofunit">CasesOfUnit</a> · <a href="#registry">Registry</a> · <a href="#byarchived">ByArchived</a> · <a href="#search">Search</a> · <a href="#notownedby">NotOwnedBy</a> · <a href="#bydeadline">ByDeadline</a></li>
 </ul>
 </li>
@@ -131,7 +131,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><a href="#probe-states">12.2. Статусы</a></li>
 <li><a href="#probe-matrix">12.3. Что можно в каждом статусе</a></li>
 <li><a href="#probe-commands">12.4. Команды</a>: </li>
-<li><a href="#probe-views">12.5. Представления</a>: <a href="#p01notenot">P01NoteNot</a> · <a href="#p02notnoteeq">P02NotNoteEq</a> · <a href="#p03nomorle">P03NoMOrLe</a> · <a href="#p04kindin">P04KindIn</a> · <a href="#p05kindnotin">P05KindNotIn</a> · <a href="#p06search">P06Search</a> · <a href="#p07extrahas">P07ExtraHas</a> · <a href="#p08extranot">P08ExtraNot</a> · <a href="#p09ownernot">P09OwnerNot</a> · <a href="#p10notopencase">P10NotOpenCase</a> · <a href="#p11optparam">P11OptParam</a> · <a href="#p12dayflag">P12DayFlag</a> · <a href="#p13past">P13Past</a> · <a href="#p14notprefix">P14NotPrefix</a></li>
+<li><a href="#probe-views">12.5. Представления</a>: <a href="#p01notenot">P01NoteNot</a> · <a href="#p02notnoteeq">P02NotNoteEq</a> · <a href="#p03nomorle">P03NoMOrLe</a> · <a href="#p04kindin">P04KindIn</a> · <a href="#p05kindnotin">P05KindNotIn</a> · <a href="#p06search">P06Search</a> · <a href="#p07extrahas">P07ExtraHas</a> · <a href="#p08extranot">P08ExtraNot</a> · <a href="#p09ownernot">P09OwnerNot</a> · <a href="#p10notopencase">P10NotOpenCase</a> · <a href="#p11optparam">P11OptParam</a> · <a href="#p12dayflag">P12DayFlag</a> · <a href="#p13past">P13Past</a> · <a href="#p14notprefix">P14NotPrefix</a> · <a href="#p15optflag">P15OptFlag</a> · <a href="#p16flaggedchild">P16FlaggedChild</a></li>
 </ul>
 </li>
 <li><a href="#dictcasekind">13. DictCaseKind</a> — Виды заявок — системный справочник.<ul>
@@ -150,7 +150,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><a href="#dictchannel-views">14.5. Представления</a>: <a href="#dictchannellist">DictChannelList</a></li>
 </ul>
 </li>
-<li><a href="#%D1%81%D0%BE%D0%B1%D1%8B%D1%82%D0%B8%D1%8F">15. События</a>: <a href="#caseopened">CaseOpened</a> · <a href="#taskadded">TaskAdded</a> · <a href="#taskcancelled">TaskCancelled</a> · <a href="#tasktaken">TaskTaken</a> · <a href="#caseclosed">CaseClosed</a></li>
+<li><a href="#%D1%81%D0%BE%D0%B1%D1%8B%D1%82%D0%B8%D1%8F">15. События</a>: <a href="#caseopened">CaseOpened</a> · <a href="#taskadded">TaskAdded</a> · <a href="#taskcancelled">TaskCancelled</a> · <a href="#tasktaken">TaskTaken</a> · <a href="#caseclosed">CaseClosed</a> · <a href="#unitcreated">UnitCreated</a> · <a href="#unitattached">UnitAttached</a></li>
 <li><a href="#%D1%83%D0%B2%D0%B5%D0%B4%D0%BE%D0%BC%D0%BB%D0%B5%D0%BD%D0%B8%D1%8F">16. Уведомления</a></li>
 <li><a href="#%D0%BE%D1%88%D0%B8%D0%B1%D0%BA%D0%B8">17. Ошибки</a></li>
 <li><a href="#%D0%BF%D0%B5%D1%80%D0%B5%D1%87%D0%B8%D1%81%D0%BB%D0%B5%D0%BD%D0%B8%D1%8F">18. Перечисления</a>: <a href="#casetypestatus">CaseTypeStatus</a> · <a href="#unitstatus">UnitStatus</a> · <a href="#staffstatus">StaffStatus</a> · <a href="#boardstatus">BoardStatus</a> · <a href="#reviewstatus">ReviewStatus</a> · <a href="#taskstatus">TaskStatus</a> · <a href="#casestatus">CaseStatus</a> · <a href="#outchannel">OutChannel</a> · <a href="#casekind">CaseKind</a> · <a href="#inchannel">InChannel</a> · <a href="#calendarstatus">CalendarStatus</a> · <a href="#linkstatus">LinkStatus</a> · <a href="#probestatus">ProbeStatus</a> · <a href="#dictcasekindstatus">DictCaseKindStatus</a> · <a href="#dictchannelstatus">DictChannelStatus</a></li>
@@ -358,10 +358,12 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <h4 id="createunit">CreateUnit</h4>
 <ul>
 <li><strong>Кто:</strong> Clerk.</li>
-<li><strong>Параметры:</strong> <em>name</em> (строка).</li>
+<li><strong>Параметры:</strong> <em>name</em> (строка), <em>caseId</em> (ссылка: заявка, необязательное).</li>
 <li><strong>Создаёт:</strong> «Unit»; id — новый.</li>
-<li><strong>Меняет:</strong> <code>name</code> ← <em>name</em>.</li>
-<li><strong>Примеры:</strong> <a href="scenarios.html#sc-unit-create">Создать подразделение</a></li>
+<li><strong>Меняет:</strong> <code>name</code> ← <em>name</em>; вызывает: <a href="#attachunit">AttachUnit</a> (caseId) — если <em>caseId</em> указан.</li>
+<li><strong>События:</strong> <a href="#unitcreated">UnitCreated</a>.</li>
+<li><strong>Примеры:</strong> <a href="scenarios.html#sc-unit-create">Создать подразделение</a> · <a href="scenarios.html#sc-unit-create-attach">Новый отдел сразу в заявке — фабрика вызывает команду заявки (после записи отдела, его id — из базы)</a></li>
+<li><strong>Отказы:</strong> <a href="scenarios.html#sc-unit-create-no-case">Заявки нет — отдел не создаётся</a> (NotFound) · <a href="scenarios.html#sc-unit-create-closed-case">Заявка закрыта — вызванная команда отказывает, отдел не создаётся</a> (CaseNotOpen)</li>
 </ul>
 <p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
 <p><a id="staff"></a></p>
@@ -981,6 +983,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <th><a href="#updateextra">UpdateExtra</a></th>
 <th><a href="#retitle">Retitle</a></th>
 <th><a href="#takecase">TakeCase</a></th>
+<th><a href="#attachunit">AttachUnit</a></th>
 <th><a href="#givecase">GiveCase</a></th>
 </tr>
 </thead>
@@ -999,6 +1002,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <td>✓</td>
 <td>✓</td>
 <td><strong>?</strong></td>
+<td>✓</td>
 <td>✓</td>
 <td>✓</td>
 <td>✓</td>
@@ -1024,6 +1028,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <td><strong>?</strong></td>
 <td><strong>?</strong></td>
 <td><strong>?</strong></td>
+<td>✗ CaseNotOpen</td>
 <td><strong>?</strong></td>
 </tr>
 </tbody></table>
@@ -1235,6 +1240,21 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Когда:</strong> «Open» — статус не меняется.</li>
 <li><strong>Меняет:</strong> <code>ownerId</code> ← <strong>тот, кто выполняет</strong>.</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-l44-take">Участник берёт заявку себе — сотрудника нет в given</a></li>
+</ul>
+<p><a id="attachunit"></a></p>
+<h4 id="attachunit">AttachUnit</h4>
+<ul>
+<li><strong>Кто:</strong> система (только из других команд).</li>
+<li><strong>Параметры:</strong> <em>newUnitId</em> (ссылка: unit).</li>
+<li><strong>Когда:</strong> «Open» — статус не меняется.</li>
+<li><strong>Отказ по статусу:</strong> «Closed» — <a href="#casenotopen">CaseNotOpen</a>.</li>
+<li><strong>Проверки:</strong><ol>
+<li><code>newUnitId.status</code> = «Active» — иначе <a href="#unitnotactive">UnitNotActive</a></li>
+</ol>
+</li>
+<li><strong>Меняет:</strong> <code>unitIds</code> ← <code>unitIds</code> + {<em>newUnitId</em>}.</li>
+<li><strong>События:</strong> <a href="#unitattached">UnitAttached</a>.</li>
+<li><strong>Примеров нет.</strong></li>
 </ul>
 <p><a id="givecase"></a></p>
 <h4 id="givecase">GiveCase</h4>
@@ -1635,6 +1655,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <h2 id="12-probe">12. Probe</h2>
 <p>Статус — <code>status</code>: начальный «Active».</p>
 <p><strong>Кто видит по id:</strong> Clerk (правила чтения нет).</p>
+<p><strong>Связанные (только чтение):</strong> <code>children</code> — probe, у которых <code>parentId</code> = id.</p>
 <p><a id="probe-fields"></a></p>
 <h3 id="12-1-поля">12.1. Поля</h3>
 <div class="table"><table>
@@ -1716,6 +1737,12 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <td>caseId</td>
 <td><code>caseId</code></td>
 <td>ссылка: заявка, необязательное</td>
+<td></td>
+</tr>
+<tr>
+<td>parentId</td>
+<td><code>parentId</code></td>
+<td>ссылка: probe, необязательное</td>
 <td></td>
 </tr>
 </tbody></table>
@@ -1857,6 +1884,23 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Показывает:</strong> probe, где не (<code>code</code> начинается с <em>s</em>) <strong>или</strong> <code>n</code> &gt; 3.</li>
 <li><strong>Порядок:</strong> <code>id</code>.</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-probe-p14">P14NotPrefix s = альфа</a></li>
+</ul>
+<p><a id="p15optflag"></a></p>
+<h4 id="p15optflag">P15OptFlag</h4>
+<ul>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <em>b</em> (да/нет, необязательное).</li>
+<li><strong>Показывает:</strong> probe, где <em>b</em> не указан <strong>или</strong> <code>flag</code> = <em>b</em>.</li>
+<li><strong>Порядок:</strong> <code>id</code>.</li>
+<li><strong>Примеры:</strong> <a href="scenarios.html#sc-probe-p15">P15OptFlag b = false</a> · <a href="scenarios.html#sc-probe-p15-none">P15OptFlag без b — все</a></li>
+</ul>
+<p><a id="p16flaggedchild"></a></p>
+<h4 id="p16flaggedchild">P16FlaggedChild</h4>
+<ul>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Показывает:</strong> probe, где хотя бы для одного из <code>children</code>: <code>flag</code>.</li>
+<li><strong>Порядок:</strong> <code>id</code>.</li>
+<li><strong>Примеры:</strong> <a href="scenarios.html#sc-probe-p16">P16FlaggedChild — @hasMany по необязательной ссылке (пробы без parentId ничьи)</a></li>
 </ul>
 <p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
 <p><a id="dictcasekind"></a></p>
@@ -2170,6 +2214,18 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Поля:</strong> заявка — <code>caseId</code> (строка).</li>
 <li><strong>Публикуют:</strong> <a href="#close">Close</a>.</li>
 </ul>
+<p><a id="unitcreated"></a></p>
+<h3 id="unitcreated">UnitCreated</h3>
+<ul>
+<li><strong>Поля:</strong> unit — <code>unitId</code> (строка), name — <code>name</code> (строка).</li>
+<li><strong>Публикуют:</strong> <a href="#createunit">CreateUnit</a>.</li>
+</ul>
+<p><a id="unitattached"></a></p>
+<h3 id="unitattached">UnitAttached</h3>
+<ul>
+<li><strong>Поля:</strong> заявка — <code>caseId</code> (строка), newUnitId — <code>newUnitId</code> (строка).</li>
+<li><strong>Публикуют:</strong> <a href="#attachunit">AttachUnit</a>.</li>
+</ul>
 <p><a id="уведомления"></a></p>
 <h2 id="16-уведомления">16. Уведомления</h2>
 <p>Кому и о чём сообщить, когда произошло событие. Уведомление записывается вместе с изменениями команды (та же транзакция); значения — по состоянию после команды. Участник получает свои уведомления запросом <code>GET /notifications?after=&lt;курсор&gt;</code>.</p>
@@ -2214,7 +2270,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <td><a id="casenotopen"></a>CaseNotOpen</td>
 <td><code>CaseNotOpen</code></td>
 <td><em>пример:</em> <a href="scenarios.html#sc-close-previous-open">Предыдущая заявка открыта — отказ</a></td>
-<td><a href="#finish">Finish</a>, <a href="#close">Close</a>, <a href="#renameperiod">RenamePeriod</a></td>
+<td><a href="#finish">Finish</a>, <a href="#close">Close</a>, <a href="#attachunit">AttachUnit</a>, <a href="#renameperiod">RenamePeriod</a></td>
 </tr>
 <tr>
 <td><a id="reviewexists"></a>ReviewExists</td>
@@ -2263,6 +2319,12 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <td><code>ExtensionTooLate</code></td>
 <td><em>пример:</em> <a href="scenarios.html#sc-l61-extension-late">В последний рабочий день продлить нельзя</a></td>
 <td><a href="#requestextension">RequestExtension</a></td>
+</tr>
+<tr>
+<td><a id="unitnotactive"></a>UnitNotActive</td>
+<td><code>UnitNotActive</code></td>
+<td></td>
+<td><a href="#attachunit">AttachUnit</a></td>
 </tr>
 <tr>
 <td><a id="dictionaryperiodinvalid"></a>DictionaryPeriodInvalid</td>

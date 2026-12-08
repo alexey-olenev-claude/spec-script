@@ -263,15 +263,38 @@
           "params": {
             "name": {
               "type": "string"
+            },
+            "caseId": {
+              "type": "ref:Case",
+              "optional": true
+            }
+          },
+          "relations": {
+            "kase": {
+              "aggregate": "Case",
+              "param": "caseId",
+              "optional": true
             }
           },
           "branches": [
             {
               "to": "Active",
-              "emits": [],
+              "emits": [
+                "UnitCreated"
+              ],
               "set": {
                 "name": "input.name"
-              }
+              },
+              "invokes": [
+                {
+                  "relation": "kase",
+                  "command": "AttachUnit",
+                  "args": {
+                    "newUnitId": "self.id"
+                  },
+                  "when": "has(input.caseId)"
+                }
+              ]
             }
           ]
         }
@@ -1568,6 +1591,45 @@
           },
           "params": {}
         },
+        "AttachUnit": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "Open"
+          ],
+          "internal": true,
+          "forbidden": {
+            "Closed": "CaseNotOpen"
+          },
+          "guards": [
+            {
+              "expr": "added.status == 'Active'",
+              "error": "UnitNotActive"
+            }
+          ],
+          "params": {
+            "newUnitId": {
+              "type": "ref:Unit"
+            }
+          },
+          "relations": {
+            "added": {
+              "aggregate": "Unit",
+              "param": "newUnitId"
+            }
+          },
+          "branches": [
+            {
+              "emits": [
+                "UnitAttached"
+              ],
+              "set": {
+                "unitIds": "self.unitIds + [input.newUnitId]"
+              }
+            }
+          ]
+        },
         "GiveCase": {
           "actors": [
             "Clerk"
@@ -2217,6 +2279,10 @@
         "caseId": {
           "type": "ref:Case",
           "optional": true
+        },
+        "parentId": {
+          "type": "ref:Probe",
+          "optional": true
         }
       },
       "stateField": "status",
@@ -2231,6 +2297,11 @@
         "kase": {
           "aggregate": "Case",
           "field": "caseId",
+          "optional": true
+        },
+        "parent": {
+          "aggregate": "Probe",
+          "field": "parentId",
           "optional": true
         }
       },
@@ -2247,6 +2318,12 @@
       },
       "invariants": [],
       "commands": {},
+      "hasMany": {
+        "children": {
+          "aggregate": "Probe",
+          "field": "parentId"
+        }
+      },
       "views": {
         "P01NoteNot": {
           "actors": [
@@ -2415,6 +2492,27 @@
             }
           },
           "filter": "!(self.code.startsWith(input.s)) || self.n > 3",
+          "order": []
+        },
+        "P15OptFlag": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "b": {
+              "type": "boolean",
+              "optional": true
+            }
+          },
+          "filter": "!has(input.b) || self.flag == input.b",
+          "order": []
+        },
+        "P16FlaggedChild": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "filter": "children.exists(c, c.flag)",
           "order": []
         }
       }
@@ -2929,6 +3027,22 @@
       "caseId": {
         "type": "string"
       }
+    },
+    "UnitCreated": {
+      "unitId": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      }
+    },
+    "UnitAttached": {
+      "caseId": {
+        "type": "string"
+      },
+      "newUnitId": {
+        "type": "string"
+      }
     }
   },
   "errors": [
@@ -2941,6 +3055,7 @@
     "ExtraInvalid",
     "FieldsMissing",
     "ExtensionTooLate",
+    "UnitNotActive",
     "DictionaryPeriodInvalid",
     "DictionaryCodeInvalid"
   ],

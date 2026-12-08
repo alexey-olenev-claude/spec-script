@@ -1429,9 +1429,29 @@
           "nullable": true,
           "kind": "text",
           "comment": "lastDealId"
+        },
+        {
+          "name": "kind",
+          "path": [
+            "kind"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Complaint",
+            "Request"
+          ],
+          "enum": "CaseKind",
+          "references": "dict_case_kind",
+          "referencesColumn": "code",
+          "comment": "(0.13.2) поле-перечисление со строкой справочника: сделка читает его через связь — a.kindRow.level"
         }
       ],
-      "indexes": []
+      "indexes": [
+        [
+          "kind"
+        ]
+      ]
     },
     {
       "name": "deal",
@@ -1497,6 +1517,15 @@
           "nullable": false,
           "kind": "int",
           "comment": "qty"
+        },
+        {
+          "name": "level",
+          "path": [
+            "level"
+          ],
+          "nullable": false,
+          "kind": "int",
+          "comment": "level"
         }
       ],
       "indexes": [

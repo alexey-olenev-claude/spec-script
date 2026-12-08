@@ -1627,12 +1627,12 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <p><a id="sc-sim-factory-two-invokes"></a></p>
 <h4 id="6-1-2-фабрика-вызывает-две-команды-args-второй-по-состоянию-до-команды">6.1.2. Фабрика вызывает две команды — args второй по состоянию до команды</h4>
 <p><em>Почему:</em> Первый вызов уже уменьшил свободное «a» (10 → 4); второй всё равно берёт 6 — меньшее из свободных до сделки.</p>
-<pre><code>Дано:   pool «Open» { id: pool_1, free: 10 }
+<pre><code>Дано:   pool «Open» { id: pool_1, free: 10, kind: Жалоба }
         pool «Open» { id: pool_2, free: 6 }
 Когда:  Clerk — CreateDeal { aId: pool_1, bId: pool_2, tag: срочно }
 Тогда:  pool { id: pool_1, free: 4, note: срочно, lastDealId: deal_1 }
         + pool { id: pool_2, free: 0 }
-        + создан: deal { id: deal_1, aId: pool_1, bId: pool_2, qty: 6 }
+        + создан: deal { id: deal_1, aId: pool_1, bId: pool_2, qty: 6, level: 2 }
 </code></pre>
 <p><a id="sc-sim-factory-invoke-refused"></a></p>
 <h4 id="6-1-3-вызванная-отказала-сделки-нет-склады-не-тронуты-отказ">6.1.3. Вызванная отказала — сделки нет, склады не тронуты · отказ</h4>

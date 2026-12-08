@@ -52,7 +52,9 @@ func (s *DealService) CreateDeal(ctx context.Context, actor Actor, in CreateDeal
 	return res, err
 }
 
-func (s *DealService) createDeal(ctx context.Context, st Store, actor Actor, in CreateDealInput) (*specrt.Outcome, error) {
+func (s *DealService) createDeal(ctx context.Context, st Store, actor Actor, in CreateDealInput) (res_ *specrt.Outcome, err_ error) {
+	defer specrt.Recover(&err_)
+	loadPoolKindRow := specrt.Loader(func(id string) (*DictCaseKind, error) { return st.DictCaseKinds().Peek(ctx, id) }) // @ref Pool.kindRow
 	if !specrt.OneOf(actor.Role, RoleClerk) {
 		return nil, specrt.ErrActorNotAllowed
 	}
@@ -82,9 +84,11 @@ func (s *DealService) createDeal(ctx context.Context, st Store, actor Actor, in 
 			}
 			return b.Free
 		}() // qty = a.free < b.free ? a.free : b.free
+		var setLevel int64 = loadPoolKindRow(string(a.Kind)).Level // level = a.kindRow.level
 		x.AID = setAID
 		x.BID = setBID
 		x.Qty = setQty
+		x.Level = setLevel
 		x.Status = DealStatusOpen
 		aBefore := a
 		if a != nil {

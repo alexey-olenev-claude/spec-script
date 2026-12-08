@@ -364,6 +364,7 @@ CREATE TABLE pool (
   wagons integer NOT NULL,
   note text,
   last_deal_id text,
+  kind text NOT NULL CONSTRAINT pool_kind_check CHECK (kind IN ('Complaint', 'Request')),
   row_version bigint NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
@@ -376,9 +377,11 @@ COMMENT ON COLUMN pool.free IS 'free';
 COMMENT ON COLUMN pool.wagons IS 'wagons';
 COMMENT ON COLUMN pool.note IS 'note';
 COMMENT ON COLUMN pool.last_deal_id IS 'lastDealId';
+COMMENT ON COLUMN pool.kind IS '(0.13.2) поле-перечисление со строкой справочника: сделка читает его через связь — a.kindRow.level';
 COMMENT ON COLUMN pool.row_version IS 'номер изменения строки (оптимистичная блокировка)';
 COMMENT ON COLUMN pool.created_at IS 'когда строка создана';
 COMMENT ON COLUMN pool.updated_at IS 'когда строка изменена';
+CREATE INDEX idx_pool_kind ON pool (kind);
 
 CREATE TABLE deal (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -386,6 +389,7 @@ CREATE TABLE deal (
   a_id bigint NOT NULL,
   b_id bigint NOT NULL,
   qty integer NOT NULL,
+  level integer NOT NULL,
   row_version bigint NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
@@ -396,6 +400,7 @@ COMMENT ON COLUMN deal.status IS 'status';
 COMMENT ON COLUMN deal.a_id IS 'aId';
 COMMENT ON COLUMN deal.b_id IS 'bId';
 COMMENT ON COLUMN deal.qty IS 'qty';
+COMMENT ON COLUMN deal.level IS 'level';
 COMMENT ON COLUMN deal.row_version IS 'номер изменения строки (оптимистичная блокировка)';
 COMMENT ON COLUMN deal.created_at IS 'когда строка создана';
 COMMENT ON COLUMN deal.updated_at IS 'когда строка изменена';
@@ -541,6 +546,7 @@ ALTER TABLE probe ADD CONSTRAINT probe_kind_fkey FOREIGN KEY (kind) REFERENCES d
 ALTER TABLE probe ADD CONSTRAINT probe_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES staff(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE probe ADD CONSTRAINT probe_case_id_fkey FOREIGN KEY (case_id) REFERENCES kno_case(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE probe ADD CONSTRAINT probe_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES probe(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE pool ADD CONSTRAINT pool_kind_fkey FOREIGN KEY (kind) REFERENCES dict_case_kind(code) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE deal ADD CONSTRAINT deal_a_id_fkey FOREIGN KEY (a_id) REFERENCES pool(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE deal ADD CONSTRAINT deal_b_id_fkey FOREIGN KEY (b_id) REFERENCES pool(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE kno_case ADD CONSTRAINT kno_case_review_reviewer_id_fkey FOREIGN KEY (review_reviewer_id) REFERENCES staff(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;

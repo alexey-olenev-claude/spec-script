@@ -252,9 +252,12 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
         needs.add(`${name}.${f}`);
         if (hm) return { code: `${fn}(${obj.code}.ID)`, type: { k: 'list', of: { k: 'model', name: hm.aggregate } } };
         const id = `${obj.code}.${pascal(rel.field)}`;
-        if (rel.many) return { code: `${fn}(${id})`, type: { k: 'list', of: { k: 'model', name: rel.aggregate } } };
+        // поле-перечисление со строкой справочника (@ref(<enum>)): загрузчик ждёт строку — код значения
+        const fd = agg.fields[rel.field], isEnum = (fd?.type === 'list' ? fd.of : fd)?.type === 'enum';
+        if (rel.many) return { code: `${fn}(${isEnum ? `specrt.Strings(${id})` : id})`, type: { k: 'list', of: { k: 'model', name: rel.aggregate } } };
         if (rel.optional && !narrowed.has(id)) fail(`связь «${f}» — только под has(….${rel.field}) (поле необязательное)`);
-        return { code: `${fn}(${rel.optional ? `*${id}` : id})`, type: { k: 'model', name: rel.aggregate } };
+        const one = rel.optional ? `*${id}` : id;
+        return { code: `${fn}(${isEnum ? `string(${one})` : one})`, type: { k: 'model', name: rel.aggregate } };
       }
       return fail(`у ${name} нет поля «${f}»`);
     }

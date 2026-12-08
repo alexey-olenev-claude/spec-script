@@ -1691,6 +1691,7 @@ stateDiagram-v2
 | wagons | `wagons` | целое |  |
 | note | `note` | строка, необязательное |  |
 | lastDealId | `lastDealId` | строка, необязательное |  |
+| kind | `kind` | [CaseKind](#casekind) | (0.13.2) поле-перечисление со строкой справочника: сделка читает его через связь — a.kindRow.level |
 
 <a id="pool-states"></a>
 
@@ -1773,6 +1774,7 @@ stateDiagram-v2
 | aId | `aId` | ссылка: pool |  |
 | bId | `bId` | ссылка: pool |  |
 | qty | `qty` | целое |  |
+| level | `level` | целое |  |
 
 <a id="deal-states"></a>
 
@@ -1810,7 +1812,7 @@ stateDiagram-v2
 - **Кто:** Clerk.
 - **Параметры:** *aId* (ссылка: pool), *bId* (ссылка: pool), *tag* (строка).
 - **Создаёт:** «Deal»; id — новый.
-- **Меняет:** `aId` ← *aId*; `bId` ← *bId*; `qty` ← если `aId.free` < `bId.free`, то `aId.free`, иначе `bId.free`; вызывает: [Take](#take) (aId); вызывает: [Take](#take) (bId); вызывает: [Mark](#mark) (aId).
+- **Меняет:** `aId` ← *aId*; `bId` ← *bId*; `qty` ← если `aId.free` < `bId.free`, то `aId.free`, иначе `bId.free`; `level` ← `aId.kindRow`.`level`; вызывает: [Take](#take) (aId); вызывает: [Take](#take) (bId); вызывает: [Mark](#mark) (aId).
 - **Примеры:** [Фабрика вызывает две команды — args второй по состоянию до команды](scenarios.md#sc-sim-factory-two-invokes)
 - **Отказы:** [Вызванная отказала — сделки нет, склады не тронуты](scenarios.md#sc-sim-factory-invoke-refused) (NothingFree)
 

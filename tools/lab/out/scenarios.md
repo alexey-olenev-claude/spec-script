@@ -2246,12 +2246,12 @@
 *Почему:* Первый вызов уже уменьшил свободное «a» (10 → 4); второй всё равно берёт 6 — меньшее из свободных до сделки.
 
 ```
-Дано:   pool «Open» { id: pool_1, free: 10 }
+Дано:   pool «Open» { id: pool_1, free: 10, kind: Жалоба }
         pool «Open» { id: pool_2, free: 6 }
 Когда:  Clerk — CreateDeal { aId: pool_1, bId: pool_2, tag: срочно }
 Тогда:  pool { id: pool_1, free: 4, note: срочно, lastDealId: deal_1 }
         + pool { id: pool_2, free: 0 }
-        + создан: deal { id: deal_1, aId: pool_1, bId: pool_2, qty: 6 }
+        + создан: deal { id: deal_1, aId: pool_1, bId: pool_2, qty: 6, level: 2 }
 ```
 
 <a id="sc-sim-factory-invoke-refused"></a>

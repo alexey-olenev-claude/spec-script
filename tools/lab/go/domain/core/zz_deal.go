@@ -10,6 +10,9 @@ func CheckDeal(x *Deal) error {
 	if x.Qty < -2147483648 || x.Qty > 2147483647 {
 		return &specrt.InvariantError{Aggregate: "Deal", ID: "range-qty"}
 	}
+	if x.Level < -2147483648 || x.Level > 2147483647 {
+		return &specrt.InvariantError{Aggregate: "Deal", ID: "range-level"}
+	}
 	if !(specrt.OneOf(x.Status, DealStatusOpen)) {
 		return &specrt.InvariantError{Aggregate: "Deal", ID: "enum-status"}
 	}
@@ -19,7 +22,7 @@ func CheckDeal(x *Deal) error {
 // SampleDeal — образец агрегата в нужном статусе (база + отличия для статуса).
 func SampleDeal(status DealStatus) *Deal {
 	x := &Deal{}
-	mustJSON(x, `{"id":"1","aId":"1","bId":"2","qty":0}`)
+	mustJSON(x, `{"id":"1","aId":"1","bId":"2","qty":0,"level":0}`)
 	switch status {
 	}
 	x.Status = status

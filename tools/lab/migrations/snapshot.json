@@ -1,6 +1,6 @@
 {
   "_comment": "Состояние модели после последней миграции. Пишет specscript evolve --write.",
-  "migration": 21,
+  "migration": 22,
   "rel": {
     "tables": [
       {
@@ -1431,9 +1431,29 @@
             "nullable": true,
             "kind": "text",
             "comment": "lastDealId"
+          },
+          {
+            "name": "kind",
+            "path": [
+              "kind"
+            ],
+            "nullable": false,
+            "kind": "text",
+            "check": [
+              "Complaint",
+              "Request"
+            ],
+            "enum": "CaseKind",
+            "references": "dict_case_kind",
+            "referencesColumn": "code",
+            "comment": "(0.13.2) поле-перечисление со строкой справочника: сделка читает его через связь — a.kindRow.level"
           }
         ],
-        "indexes": []
+        "indexes": [
+          [
+            "kind"
+          ]
+        ]
       },
       {
         "name": "deal",
@@ -1499,6 +1519,15 @@
             "nullable": false,
             "kind": "int",
             "comment": "qty"
+          },
+          {
+            "name": "level",
+            "path": [
+              "level"
+            ],
+            "nullable": false,
+            "kind": "int",
+            "comment": "level"
           }
         ],
         "indexes": [
@@ -16055,6 +16084,7 @@
             "wagons",
             "note",
             "lastDealId",
+            "kind",
             "allowed"
           ],
           "properties": {
@@ -16090,6 +16120,13 @@
                 "null"
               ]
             },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "Complaint",
+                "Request"
+              ]
+            },
             "allowed": {
               "type": "array",
               "readOnly": true,
@@ -16113,6 +16150,7 @@
             "aId",
             "bId",
             "qty",
+            "level",
             "allowed"
           ],
           "properties": {
@@ -16134,6 +16172,10 @@
               "description": "ID: Pool"
             },
             "qty": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "level": {
               "type": "integer",
               "format": "int64"
             },

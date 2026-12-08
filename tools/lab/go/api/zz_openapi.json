@@ -14141,6 +14141,7 @@
           "wagons",
           "note",
           "lastDealId",
+          "kind",
           "allowed"
         ],
         "properties": {
@@ -14176,6 +14177,13 @@
               "null"
             ]
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Complaint",
+              "Request"
+            ]
+          },
           "allowed": {
             "type": "array",
             "readOnly": true,
@@ -14199,6 +14207,7 @@
           "aId",
           "bId",
           "qty",
+          "level",
           "allowed"
         ],
         "properties": {
@@ -14220,6 +14229,10 @@
             "description": "ID: Pool"
           },
           "qty": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "level": {
             "type": "integer",
             "format": "int64"
           },

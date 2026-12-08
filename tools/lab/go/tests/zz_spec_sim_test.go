@@ -41,7 +41,7 @@ func TestScenario_sim_factory_two_invokes(t *testing.T) {
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
 	h.svc.SetRules(testRules{})
 	pool := domain.SamplePool(domain.PoolStatusOpen)
-	h.patch(pool, `{"id":"1","free":10}`)
+	h.patch(pool, `{"id":"1","free":10,"kind":"Complaint"}`)
 	h.st.PutPool(pool)
 	pool2 := domain.SamplePool(domain.PoolStatusOpen)
 	h.patch(pool2, `{"id":"2","free":6}`)
@@ -61,9 +61,9 @@ func TestScenario_sim_factory_two_invokes(t *testing.T) {
 	h.view(h.st.Pool("1"), `{"id":"1","free":4,"note":"срочно","lastDealId":"1"}`)
 	h.expect(h.st.Pool("2"), `{"id":"2","free":0}`)
 	h.view(h.st.Pool("2"), `{"id":"2","free":0}`)
-	h.expect(h.st.Deal("1"), `{"id":"1","aId":"1","bId":"2","qty":6}`)
+	h.expect(h.st.Deal("1"), `{"id":"1","aId":"1","bId":"2","qty":6,"level":2}`)
 	h.createdAt("/deals/1")
-	h.view(h.st.Deal("1"), `{"id":"1","aId":"1","bId":"2","qty":6}`)
+	h.view(h.st.Deal("1"), `{"id":"1","aId":"1","bId":"2","qty":6,"level":2}`)
 	h.events()
 }
 

@@ -18,6 +18,7 @@ type PoolView struct {
 	Wagons     int64   `json:"wagons"`
 	Note       *string `json:"note"`
 	LastDealID *string `json:"lastDealId"`
+	Kind       string  `json:"kind"`
 
 	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedPool); заполняет обработчик
 }
@@ -31,6 +32,7 @@ func poolView(x *domain.Pool) PoolView {
 		Wagons:     x.Wagons,
 		Note:       x.Note,
 		LastDealID: x.LastDealID,
+		Kind:       string(x.Kind),
 	}
 }
 

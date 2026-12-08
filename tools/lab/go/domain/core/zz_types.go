@@ -353,6 +353,7 @@ type Pool struct {
 	Wagons     int64      `json:"wagons"`
 	Note       *string    `json:"note,omitempty"`
 	LastDealID *string    `json:"lastDealId,omitempty"`
+	Kind       CaseKind   `json:"kind"`
 	Version    int64      `json:"version"`
 }
 
@@ -363,6 +364,7 @@ type Deal struct {
 	AID     string     `json:"aId"`
 	BID     string     `json:"bId"`
 	Qty     int64      `json:"qty"`
+	Level   int64      `json:"level"`
 	Version int64      `json:"version"`
 }
 

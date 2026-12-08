@@ -2126,6 +2126,12 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <td>строка, необязательное</td>
 <td></td>
 </tr>
+<tr>
+<td>kind</td>
+<td><code>kind</code></td>
+<td><a href="#casekind">CaseKind</a></td>
+<td>(0.13.2) поле-перечисление со строкой справочника: сделка читает его через связь — a.kindRow.level</td>
+</tr>
 </tbody></table>
 </div>
 <p><a id="pool-states"></a></p>
@@ -2229,6 +2235,12 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <td>целое</td>
 <td></td>
 </tr>
+<tr>
+<td>level</td>
+<td><code>level</code></td>
+<td>целое</td>
+<td></td>
+</tr>
 </tbody></table>
 </div>
 <p><a id="deal-states"></a></p>
@@ -2263,7 +2275,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <em>aId</em> (ссылка: pool), <em>bId</em> (ссылка: pool), <em>tag</em> (строка).</li>
 <li><strong>Создаёт:</strong> «Deal»; id — новый.</li>
-<li><strong>Меняет:</strong> <code>aId</code> ← <em>aId</em>; <code>bId</code> ← <em>bId</em>; <code>qty</code> ← если <code>aId.free</code> &lt; <code>bId.free</code>, то <code>aId.free</code>, иначе <code>bId.free</code>; вызывает: <a href="#take">Take</a> (aId); вызывает: <a href="#take">Take</a> (bId); вызывает: <a href="#mark">Mark</a> (aId).</li>
+<li><strong>Меняет:</strong> <code>aId</code> ← <em>aId</em>; <code>bId</code> ← <em>bId</em>; <code>qty</code> ← если <code>aId.free</code> &lt; <code>bId.free</code>, то <code>aId.free</code>, иначе <code>bId.free</code>; <code>level</code> ← <code>aId.kindRow</code>.<code>level</code>; вызывает: <a href="#take">Take</a> (aId); вызывает: <a href="#take">Take</a> (bId); вызывает: <a href="#mark">Mark</a> (aId).</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-sim-factory-two-invokes">Фабрика вызывает две команды — args второй по состоянию до команды</a></li>
 <li><strong>Отказы:</strong> <a href="scenarios.html#sc-sim-factory-invoke-refused">Вызванная отказала — сделки нет, склады не тронуты</a> (NothingFree)</li>
 </ul>

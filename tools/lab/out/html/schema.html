@@ -94,6 +94,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
   staff |o--o{ probe : &quot;owner_id&quot;
   kno_case |o--o{ probe : &quot;case_id&quot;
   probe |o--o{ probe : &quot;parent_id&quot;
+  dict_case_kind ||--o{ pool : &quot;kind&quot;
   pool ||--o{ deal : &quot;a_id&quot;
   pool ||--o{ deal : &quot;b_id&quot;
   dict_case_type {
@@ -226,6 +227,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
     integer wagons
     text note
     text last_deal_id
+    text kind FK
   }
   deal {
     bigint id PK
@@ -233,6 +235,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
     bigint a_id FK
     bigint b_id FK
     integer qty
+    integer level
   }
   ticket {
     bigint id PK
@@ -1363,6 +1366,13 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <td></td>
 </tr>
 <tr>
+<td><code>kind</code></td>
+<td>text</td>
+<td>нет</td>
+<td>kind <code>kind</code></td>
+<td>одно из: «Жалоба» <code>Complaint</code>, «Запрос» <code>Request</code> — <code>pool_kind_check</code>; ссылка → <a href="#t-dict_case_kind">dict_case_kind</a> — <code>pool_kind_fkey</code></td>
+</tr>
+<tr>
 <td><code>version</code></td>
 <td>bigint</td>
 <td>нет</td>
@@ -1371,6 +1381,10 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tr>
 </tbody></table>
 </div>
+<p><strong>Индексы:</strong></p>
+<ul>
+<li><code>idx_pool_kind</code> — поиск по <code>kind</code></li>
+</ul>
 <p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
 <p><a id="t-deal"></a></p>
 <h2 id="18-deal-deal-deal">18. <code>deal</code> — Deal — <code>Deal</code></h2>
@@ -1418,6 +1432,13 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <td>integer</td>
 <td>нет</td>
 <td>qty <code>qty</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>level</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>level <code>level</code></td>
 <td></td>
 </tr>
 <tr>

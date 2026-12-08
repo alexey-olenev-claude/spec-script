@@ -24,11 +24,11 @@ func (r poolRepo) Get(ctx context.Context, id string) (*domain.Pool, error) {
 
 func (r poolRepo) load(ctx context.Context, id string, lock bool) (*domain.Pool, error) {
 	var x PoolRow
-	query := "SELECT id::text, status, name, free, wagons, note, last_deal_id, row_version FROM pool WHERE id = $1::bigint"
+	query := "SELECT id::text, status, name, free, wagons, note, last_deal_id, kind, row_version FROM pool WHERE id = $1::bigint"
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.Name, &x.Free, &x.Wagons, &x.Note, &x.LastDealID, &x.RowVersion)
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.Name, &x.Free, &x.Wagons, &x.Note, &x.LastDealID, &x.Kind, &x.RowVersion)
 	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
 		return nil, specrt.ErrNotFound
 	}
@@ -42,7 +42,7 @@ func (r poolRepo) loadMany(ctx context.Context, ids []string) ([]*domain.Pool, e
 	if len(ids) == 0 {
 		return []*domain.Pool{}, nil
 	}
-	rows, err := r.t.tx.Query(ctx, "SELECT id::text, status, name, free, wagons, note, last_deal_id, row_version, id::text FROM pool WHERE id = ANY($1::text[]::bigint[])", ids)
+	rows, err := r.t.tx.Query(ctx, "SELECT id::text, status, name, free, wagons, note, last_deal_id, kind, row_version, id::text FROM pool WHERE id = ANY($1::text[]::bigint[])", ids)
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +50,7 @@ func (r poolRepo) loadMany(ctx context.Context, ids []string) ([]*domain.Pool, e
 	for rows.Next() {
 		var x PoolRow
 		var id string
-		if err := rows.Scan(&x.ID, &x.Status, &x.Name, &x.Free, &x.Wagons, &x.Note, &x.LastDealID, &x.RowVersion, &id); err != nil {
+		if err := rows.Scan(&x.ID, &x.Status, &x.Name, &x.Free, &x.Wagons, &x.Note, &x.LastDealID, &x.Kind, &x.RowVersion, &id); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -81,7 +81,7 @@ func (r poolRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Pool, e
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r poolRepo) Save(ctx context.Context, x *domain.Pool) error {
 	row := poolToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE pool SET status = $2, name = $3, free = $4, wagons = $5, note = $6, last_deal_id = $7, row_version = row_version + 1, updated_at = now() WHERE id = $1::bigint AND row_version = $8", x.ID, row.Status, row.Name, row.Free, row.Wagons, row.Note, row.LastDealID, x.Version)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE pool SET status = $2, name = $3, free = $4, wagons = $5, note = $6, last_deal_id = $7, kind = $8, row_version = row_version + 1, updated_at = now() WHERE id = $1::bigint AND row_version = $9", x.ID, row.Status, row.Name, row.Free, row.Wagons, row.Note, row.LastDealID, row.Kind, x.Version)
 	if err != nil {
 		return pgErr(err)
 	}
@@ -94,7 +94,7 @@ func (r poolRepo) Save(ctx context.Context, x *domain.Pool) error {
 
 func (r poolRepo) Create(ctx context.Context, x *domain.Pool) error {
 	row := poolToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO pool (id, status, name, free, wagons, note, last_deal_id, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, $3, $4, $5, $6, $7, $8)", row.ID, row.Status, row.Name, row.Free, row.Wagons, row.Note, row.LastDealID, row.RowVersion); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO pool (id, status, name, free, wagons, note, last_deal_id, kind, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, $3, $4, $5, $6, $7, $8, $9)", row.ID, row.Status, row.Name, row.Free, row.Wagons, row.Note, row.LastDealID, row.Kind, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
 	return insertPoolLists(ctx, r.t.tx)
@@ -113,11 +113,12 @@ type PoolRow struct {
 	Wagons     int32
 	Note       *string
 	LastDealID *string
+	Kind       string
 	RowVersion int64
 }
 
 func poolToRows(x *domain.Pool) (r PoolRow) {
-	r = PoolRow{ID: x.ID, Status: string(x.Status), Name: x.Name, Free: int32(x.Free), Wagons: int32(x.Wagons), Note: x.Note, LastDealID: x.LastDealID, RowVersion: x.Version}
+	r = PoolRow{ID: x.ID, Status: string(x.Status), Name: x.Name, Free: int32(x.Free), Wagons: int32(x.Wagons), Note: x.Note, LastDealID: x.LastDealID, Kind: string(x.Kind), RowVersion: x.Version}
 	return
 }
 
@@ -130,6 +131,7 @@ func poolFromRows(r PoolRow) *domain.Pool {
 	x.Wagons = int64(r.Wagons)
 	x.Note = r.Note
 	x.LastDealID = r.LastDealID
+	x.Kind = domain.CaseKind(r.Kind)
 	x.Version = r.RowVersion
 	return x
 }

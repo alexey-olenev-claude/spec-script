@@ -63,6 +63,7 @@ erDiagram
   staff |o--o{ probe : "owner_id"
   kno_case |o--o{ probe : "case_id"
   probe |o--o{ probe : "parent_id"
+  dict_case_kind ||--o{ pool : "kind"
   pool ||--o{ deal : "a_id"
   pool ||--o{ deal : "b_id"
   dict_case_type {
@@ -195,6 +196,7 @@ erDiagram
     integer wagons
     text note
     text last_deal_id
+    text kind FK
   }
   deal {
     bigint id PK
@@ -202,6 +204,7 @@ erDiagram
     bigint a_id FK
     bigint b_id FK
     integer qty
+    integer level
   }
   ticket {
     bigint id PK
@@ -580,7 +583,11 @@ erDiagram
 | `wagons` | integer | нет | wagons `wagons` |  |
 | `note` | text | да | note `note` |  |
 | `last_deal_id` | text | да | lastDealId `lastDealId` |  |
+| `kind` | text | нет | kind `kind` | одно из: «Жалоба» `Complaint`, «Запрос» `Request` — `pool_kind_check`; ссылка → [dict_case_kind](#t-dict_case_kind) — `pool_kind_fkey` |
 | `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+**Индексы:**
+- `idx_pool_kind` — поиск по `kind`
 
 [↑ к содержанию](#содержание)
 
@@ -597,6 +604,7 @@ erDiagram
 | `a_id` | bigint | нет | aId `aId` | ссылка → [pool](#t-pool) — `deal_a_id_fkey` |
 | `b_id` | bigint | нет | bId `bId` | ссылка → [pool](#t-pool) — `deal_b_id_fkey` |
 | `qty` | integer | нет | qty `qty` |  |
+| `level` | integer | нет | level `level` |  |
 | `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
 
 **Индексы:**

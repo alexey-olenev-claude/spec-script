@@ -24,11 +24,11 @@ func (r dealRepo) Get(ctx context.Context, id string) (*domain.Deal, error) {
 
 func (r dealRepo) load(ctx context.Context, id string, lock bool) (*domain.Deal, error) {
 	var x DealRow
-	query := "SELECT id::text, status, a_id::text, b_id::text, qty, row_version FROM deal WHERE id = $1::bigint"
+	query := "SELECT id::text, status, a_id::text, b_id::text, qty, level, row_version FROM deal WHERE id = $1::bigint"
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.AID, &x.BID, &x.Qty, &x.RowVersion)
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.AID, &x.BID, &x.Qty, &x.Level, &x.RowVersion)
 	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
 		return nil, specrt.ErrNotFound
 	}
@@ -42,7 +42,7 @@ func (r dealRepo) loadMany(ctx context.Context, ids []string) ([]*domain.Deal, e
 	if len(ids) == 0 {
 		return []*domain.Deal{}, nil
 	}
-	rows, err := r.t.tx.Query(ctx, "SELECT id::text, status, a_id::text, b_id::text, qty, row_version, id::text FROM deal WHERE id = ANY($1::text[]::bigint[])", ids)
+	rows, err := r.t.tx.Query(ctx, "SELECT id::text, status, a_id::text, b_id::text, qty, level, row_version, id::text FROM deal WHERE id = ANY($1::text[]::bigint[])", ids)
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +50,7 @@ func (r dealRepo) loadMany(ctx context.Context, ids []string) ([]*domain.Deal, e
 	for rows.Next() {
 		var x DealRow
 		var id string
-		if err := rows.Scan(&x.ID, &x.Status, &x.AID, &x.BID, &x.Qty, &x.RowVersion, &id); err != nil {
+		if err := rows.Scan(&x.ID, &x.Status, &x.AID, &x.BID, &x.Qty, &x.Level, &x.RowVersion, &id); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -81,7 +81,7 @@ func (r dealRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Deal, e
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r dealRepo) Save(ctx context.Context, x *domain.Deal) error {
 	row := dealToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE deal SET status = $2, a_id = $3::bigint, b_id = $4::bigint, qty = $5, row_version = row_version + 1, updated_at = now() WHERE id = $1::bigint AND row_version = $6", x.ID, row.Status, row.AID, row.BID, row.Qty, x.Version)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE deal SET status = $2, a_id = $3::bigint, b_id = $4::bigint, qty = $5, level = $6, row_version = row_version + 1, updated_at = now() WHERE id = $1::bigint AND row_version = $7", x.ID, row.Status, row.AID, row.BID, row.Qty, row.Level, x.Version)
 	if err != nil {
 		return pgErr(err)
 	}
@@ -94,7 +94,7 @@ func (r dealRepo) Save(ctx context.Context, x *domain.Deal) error {
 
 func (r dealRepo) Create(ctx context.Context, x *domain.Deal) error {
 	row := dealToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO deal (id, status, a_id, b_id, qty, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, $3::bigint, $4::bigint, $5, $6)", row.ID, row.Status, row.AID, row.BID, row.Qty, row.RowVersion); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO deal (id, status, a_id, b_id, qty, level, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, $3::bigint, $4::bigint, $5, $6, $7)", row.ID, row.Status, row.AID, row.BID, row.Qty, row.Level, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
 	return insertDealLists(ctx, r.t.tx)
@@ -111,11 +111,12 @@ type DealRow struct {
 	AID        string
 	BID        string
 	Qty        int32
+	Level      int32
 	RowVersion int64
 }
 
 func dealToRows(x *domain.Deal) (r DealRow) {
-	r = DealRow{ID: x.ID, Status: string(x.Status), AID: x.AID, BID: x.BID, Qty: int32(x.Qty), RowVersion: x.Version}
+	r = DealRow{ID: x.ID, Status: string(x.Status), AID: x.AID, BID: x.BID, Qty: int32(x.Qty), Level: int32(x.Level), RowVersion: x.Version}
 	return
 }
 
@@ -126,6 +127,7 @@ func dealFromRows(r DealRow) *domain.Deal {
 	x.AID = r.AID
 	x.BID = r.BID
 	x.Qty = int64(r.Qty)
+	x.Level = int64(r.Level)
 	x.Version = r.RowVersion
 	return x
 }

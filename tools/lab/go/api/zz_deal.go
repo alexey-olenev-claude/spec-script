@@ -16,6 +16,7 @@ type DealView struct {
 	AID    string `json:"aId"`
 	BID    string `json:"bId"`
 	Qty    int64  `json:"qty"`
+	Level  int64  `json:"level"`
 
 	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedDeal); заполняет обработчик
 }
@@ -27,6 +28,7 @@ func dealView(x *domain.Deal) DealView {
 		AID:    x.AID,
 		BID:    x.BID,
 		Qty:    x.Qty,
+		Level:  x.Level,
 	}
 }
 

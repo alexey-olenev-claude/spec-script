@@ -20,14 +20,14 @@ scenarios:
     why: Первый вызов уже уменьшил свободное «a» (10 → 4); второй всё равно берёт 6 — меньшее из свободных до сделки.
     given:
       Pool:
-        - { id: pool_1, status: Open, free: 10 }
+        - { id: pool_1, status: Open, free: 10, kind: Complaint }
         - { id: pool_2, status: Open, free: 6 }
     when:
       CreateDeal: { aId: pool_1, bId: pool_2, tag: срочно }
       by: Clerk
     then:
       created:
-        Deal: { id: deal_1, aId: pool_1, bId: pool_2, qty: 6 }
+        Deal: { id: deal_1, aId: pool_1, bId: pool_2, qty: 6, level: 2 }
       Pool:
         - { id: pool_1, free: 4, note: срочно, lastDealId: deal_1 }
         - { id: pool_2, free: 0 }

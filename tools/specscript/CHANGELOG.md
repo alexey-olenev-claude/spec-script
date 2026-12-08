@@ -4,6 +4,12 @@
 `npm run gen`. Номера L-NN — записи в `LANGUAGE-TASKS.md` проекта, из которого пришла задача.
 `scripts/release.sh` не выпускает версию без раздела в этом файле.
 
+## 0.13.2
+
+- Go: связь со справочником через другую связь (`preorder.productInfo.wagonNormTons`, где у Preorder
+  `@ref(Product, "productInfo") product: Product` — поле-перечисление) не компилировалась: загрузчику передаётся код значения
+  (`string(…)`, у списка — `specrt.Strings`). `tools/lab`: `Deal.CreateDeal` читает `a.kindRow.level`.
+
 ## 0.13.1 — L-68, L-74 (задачи КНО 08.12)
 
 - Сводки: `avg(self.поле)` в `@totals` — среднее с точностью поля строки (`@scale`), половина округляется от нуля; в Postgres —

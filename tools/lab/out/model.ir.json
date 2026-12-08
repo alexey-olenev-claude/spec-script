@@ -2712,17 +2712,33 @@
         "lastDealId": {
           "type": "string",
           "optional": true
+        },
+        "kind": {
+          "type": "enum",
+          "enum": "CaseKind",
+          "values": [
+            "Complaint",
+            "Request"
+          ]
         }
       },
       "stateField": "status",
       "initial": "Open",
       "terminal": [],
+      "relations": {
+        "kindRow": {
+          "aggregate": "DictCaseKind",
+          "field": "kind",
+          "enum": "CaseKind"
+        }
+      },
       "examples": {
         "base": {
           "id": "1",
           "name": "склад",
           "free": 10,
-          "wagons": 0
+          "wagons": 0,
+          "kind": "Request"
         }
       },
       "invariants": [],
@@ -2821,6 +2837,10 @@
         "qty": {
           "type": "int",
           "bits": 32
+        },
+        "level": {
+          "type": "int",
+          "bits": 32
         }
       },
       "stateField": "status",
@@ -2841,7 +2861,8 @@
           "id": "1",
           "aId": "1",
           "bId": "2",
-          "qty": 0
+          "qty": 0,
+          "level": 0
         }
       },
       "invariants": [],
@@ -2880,7 +2901,8 @@
               "set": {
                 "aId": "input.aId",
                 "bId": "input.bId",
-                "qty": "a.free < b.free ? a.free : b.free"
+                "qty": "a.free < b.free ? a.free : b.free",
+                "level": "a.kindRow.level"
               },
               "invokes": [
                 {
@@ -4004,6 +4026,7 @@
     "Period": "Отчётный период: ключ — год (колонка `year`).",
     "ProbeStatus": "Сверка трёх исполнителей условий (симулятор check, Go в памяти, Postgres): одно условие",
     "LabelStatus": "Конструкции, которых нет в примере examples/vetclinic: проверки параметров",
+    "Pool.kind": "(0.13.2) поле-перечисление со строкой справочника: сделка читает его через связь — a.kindRow.level",
     "PoolStatus": "Сверка симулятора и Go на вызовах и параметрах (0.12): - параметр, который читает эффект (Pool.Load: input.wagons), — данные команды, а не новое значение поля wagons; - фабрика с двумя вызовами (Deal.CreateDeal → a.Take, b.Take): args второго — по состоянию до команды, хотя первый вызов уже изменил «a»; - (0.12.2) фабрика с несколькими вызовами, args которых читают input (Go копировал input как агрегат), и обязательное значение (self.id) в необязательный параметр вызванной команды (Go — без указателя): Pool.Mark.",
     "TicketStatus": "Рабочие часы по производственному календарю (addWorkHours, workHoursBetween) и замена по выражению (replace): срок обращения в рабочих часах, сигнал «сутки работы без движения», напоминание раз в 4 рабочих часа.",
     "Lot": "Партия груза: числа с фиксированной точкой — вес в сотых тонны (6000 = 60,00 т), влажность в десятых процента. Хранятся и считаются целыми: вес партии — вагоны × норма вагона (норма уже в сотых).",

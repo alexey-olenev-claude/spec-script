@@ -16,13 +16,16 @@ func CheckPool(x *Pool) error {
 	if !(specrt.OneOf(x.Status, PoolStatusOpen)) {
 		return &specrt.InvariantError{Aggregate: "Pool", ID: "enum-status"}
 	}
+	if !(specrt.OneOf(x.Kind, CaseKindComplaint, CaseKindRequest)) {
+		return &specrt.InvariantError{Aggregate: "Pool", ID: "enum-kind"}
+	}
 	return nil
 }
 
 // SamplePool — образец агрегата в нужном статусе (база + отличия для статуса).
 func SamplePool(status PoolStatus) *Pool {
 	x := &Pool{}
-	mustJSON(x, `{"id":"1","name":"склад","free":10,"wagons":0}`)
+	mustJSON(x, `{"id":"1","name":"склад","free":10,"wagons":0,"kind":"Request"}`)
 	switch status {
 	}
 	x.Status = status

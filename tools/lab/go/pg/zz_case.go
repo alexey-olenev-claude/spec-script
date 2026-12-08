@@ -5,12 +5,13 @@ package pg
 import (
 	"context"
 	"errors"
+	"strconv"
+	"time"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"specdev/lab/domain"
 	"specdev/specscript/specrt"
-	"strconv"
-	"time"
 )
 
 // Open — пул соединений со схемой в пути поиска (search_path). Схемы нет — создаётся (это делает владелец при первой миграции);
@@ -208,7 +209,7 @@ func (r caseRepo) RegistryCount(ctx context.Context, q domain.RegistryQuery) (in
 	return n, err == nil, err
 }
 
-// registrySortCols — колонки полей сортировки Registry (@sortable).
+// registrySortCols — колонки полей порядка Registry (@orderBy, @sortable).
 var registrySortCols = map[string]specrt.SortCol{
 	"title":      {Expr: "title COLLATE \"C\"", Param: "%[1]s::text"},
 	"status":     {Expr: "status COLLATE \"C\"", Param: "%[1]s::text"},
@@ -235,16 +236,26 @@ func (r caseRepo) Registry(ctx context.Context, q domain.RegistryQuery) ([]*doma
 }
 
 // ByArchived: все строки; условие целиком — в Service.
+// byArchivedSortCols — колонки полей порядка ByArchived (@orderBy, @sortable).
+var byArchivedSortCols = map[string]specrt.SortCol{
+	"archivedAt": {Expr: "archived_at", Param: "%[1]s::text::timestamptz", Nullable: true},
+}
+
 func (r caseRepo) ByArchived(ctx context.Context, q domain.ByArchivedQuery) ([]*domain.Case, bool, error) {
-	if q.Limit == 0 {
+	order, after, ok := specrt.Keyset(byArchivedSortCols, specrt.SortCol{Expr: "external_uuid", Param: "(CASE WHEN %[1]s::text ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN %[1]s::text::uuid END)"}, q.Sort, len(q.Args)+1)
+	if q.Limit == 0 || !ok {
 		xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case ORDER BY id", q.Args...)
 		return xs, false, err
 	}
-	args, query := append([]any{}, q.Args...), "SELECT external_uuid::text FROM kno_case ORDER BY archived_at DESC NULLS LAST, external_uuid LIMIT $1"
+	query, args := "SELECT external_uuid::text FROM kno_case", append([]any{}, q.Args...)
 	if q.After != nil {
-		query = "SELECT external_uuid::text FROM kno_case WHERE (($1::text::timestamptz IS NOT NULL AND (archived_at IS NULL OR archived_at < $1::text::timestamptz)) OR (archived_at IS NOT DISTINCT FROM $1::text::timestamptz AND external_uuid > (CASE WHEN $2::text ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN $2::text::uuid END))) ORDER BY archived_at DESC NULLS LAST, external_uuid LIMIT $3"
-		args = append(args, specrt.SQLArg(q.After.ArchivedAt), specrt.SQLArg(q.After.ID))
+		query += " WHERE " + after
+		for _, k := range q.Sort {
+			args = append(args, specrt.SQLArg(domain.ByArchivedSortValue(q.After, k.Field)))
+		}
+		args = append(args, q.After.ID)
 	}
+	query += " ORDER BY " + order + " LIMIT $" + strconv.Itoa(len(args)+1)
 	xs, err := r.list(ctx, query, append(args, q.Limit)...)
 	return xs, len(xs) == q.Limit, err
 }
@@ -260,16 +271,26 @@ func (r caseRepo) SearchCount(ctx context.Context, q domain.SearchQuery) (int, b
 	return n, err == nil, err
 }
 
+// searchSortCols — колонки полей порядка Search (@orderBy, @sortable).
+var searchSortCols = map[string]specrt.SortCol{
+	"title": {Expr: "title COLLATE \"C\"", Param: "%[1]s::text"},
+}
+
 func (r caseRepo) Search(ctx context.Context, q domain.SearchQuery) ([]*domain.Case, bool, error) {
-	if q.Limit == 0 {
+	order, after, ok := specrt.Keyset(searchSortCols, specrt.SortCol{Expr: "external_uuid", Param: "(CASE WHEN %[1]s::text ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN %[1]s::text::uuid END)"}, q.Sort, len(q.Args)+1)
+	if q.Limit == 0 || !ok {
 		xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case WHERE ($1::boolean OR strpos(lower(title COLLATE \"und-x-icu\"), $2::text) > 0) AND ($3::boolean OR (COALESCE(jsonb_typeof(extra->$4::text), 'null') <> 'null' AND ($5::boolean OR COALESCE(extra->>$6::text, '') = $7::text))) AND ($8::boolean OR (owner_id IS NOT NULL AND EXISTS (SELECT 1 FROM staff p1 WHERE p1.id = owner_id AND starts_with(lower(p1.name COLLATE \"und-x-icu\"), $9::text)))) ORDER BY id", q.Args...)
 		return xs, false, err
 	}
-	args, query := append([]any{}, q.Args...), "SELECT external_uuid::text FROM kno_case WHERE ($1::boolean OR strpos(lower(title COLLATE \"und-x-icu\"), $2::text) > 0) AND ($3::boolean OR (COALESCE(jsonb_typeof(extra->$4::text), 'null') <> 'null' AND ($5::boolean OR COALESCE(extra->>$6::text, '') = $7::text))) AND ($8::boolean OR (owner_id IS NOT NULL AND EXISTS (SELECT 1 FROM staff p1 WHERE p1.id = owner_id AND starts_with(lower(p1.name COLLATE \"und-x-icu\"), $9::text)))) ORDER BY title COLLATE \"C\", external_uuid LIMIT $10"
+	query, args := "SELECT external_uuid::text FROM kno_case WHERE ($1::boolean OR strpos(lower(title COLLATE \"und-x-icu\"), $2::text) > 0) AND ($3::boolean OR (COALESCE(jsonb_typeof(extra->$4::text), 'null') <> 'null' AND ($5::boolean OR COALESCE(extra->>$6::text, '') = $7::text))) AND ($8::boolean OR (owner_id IS NOT NULL AND EXISTS (SELECT 1 FROM staff p1 WHERE p1.id = owner_id AND starts_with(lower(p1.name COLLATE \"und-x-icu\"), $9::text))))", append([]any{}, q.Args...)
 	if q.After != nil {
-		query = "SELECT external_uuid::text FROM kno_case WHERE ($1::boolean OR strpos(lower(title COLLATE \"und-x-icu\"), $2::text) > 0) AND ($3::boolean OR (COALESCE(jsonb_typeof(extra->$4::text), 'null') <> 'null' AND ($5::boolean OR COALESCE(extra->>$6::text, '') = $7::text))) AND ($8::boolean OR (owner_id IS NOT NULL AND EXISTS (SELECT 1 FROM staff p1 WHERE p1.id = owner_id AND starts_with(lower(p1.name COLLATE \"und-x-icu\"), $9::text)))) AND (title COLLATE \"C\" > $10::text OR (title COLLATE \"C\" = $10::text AND external_uuid > (CASE WHEN $11::text ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN $11::text::uuid END))) ORDER BY title COLLATE \"C\", external_uuid LIMIT $12"
-		args = append(args, specrt.SQLArg(q.After.Title), specrt.SQLArg(q.After.ID))
+		query += " AND " + after
+		for _, k := range q.Sort {
+			args = append(args, specrt.SQLArg(domain.SearchSortValue(q.After, k.Field)))
+		}
+		args = append(args, q.After.ID)
 	}
+	query += " ORDER BY " + order + " LIMIT $" + strconv.Itoa(len(args)+1)
 	xs, err := r.list(ctx, query, append(args, q.Limit)...)
 	return xs, len(xs) == q.Limit, err
 }
@@ -281,9 +302,26 @@ func (r caseRepo) NotOwnedBy(ctx context.Context, q domain.NotOwnedByQuery) ([]*
 }
 
 // ByDeadline: в SQL — всё условие; условие целиком — в Service.
+// byDeadlineSortCols — колонки полей порядка ByDeadline (@orderBy, @sortable).
+var byDeadlineSortCols = map[string]specrt.SortCol{}
+
 func (r caseRepo) ByDeadline(ctx context.Context, q domain.ByDeadlineQuery) ([]*domain.Case, bool, error) {
-	xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case WHERE status = 'Open' ORDER BY id", q.Args...)
-	return xs, false, err
+	order, after, ok := specrt.Keyset(byDeadlineSortCols, specrt.SortCol{Expr: "external_uuid", Param: "(CASE WHEN %[1]s::text ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN %[1]s::text::uuid END)"}, q.Sort, len(q.Args)+1)
+	if q.Limit == 0 || !ok {
+		xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case WHERE status = 'Open' ORDER BY id", q.Args...)
+		return xs, false, err
+	}
+	query, args := "SELECT external_uuid::text FROM kno_case WHERE status = 'Open'", append([]any{}, q.Args...)
+	if q.After != nil {
+		query += " AND " + after
+		for _, k := range q.Sort {
+			args = append(args, specrt.SQLArg(domain.ByDeadlineSortValue(q.After, k.Field)))
+		}
+		args = append(args, q.After.ID)
+	}
+	query += " ORDER BY " + order + " LIMIT $" + strconv.Itoa(len(args)+1)
+	xs, err := r.list(ctx, query, append(args, q.Limit)...)
+	return xs, len(xs) == q.Limit, err
 }
 
 func (r caseRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Case, error) {

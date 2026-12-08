@@ -19,6 +19,7 @@ import { schemaSQL, grantsSQL, uniqueName, pkName, versionColumn, useRel, keyFnN
 import { sqlFilter, sqlCondition, type SqlKeys } from './sql-filter.ts';
 import { goType } from './go-ctx.ts';
 import { splitByAggregate, mergeGo } from './go-split.ts';
+import { writeGo } from './go-write.ts';
 import { IMPL_MARK, implTables } from './evolve.ts';
 
 process.on('uncaughtException', e => { console.error(`✖ ${e.message}`); process.exit(1); });
@@ -176,30 +177,6 @@ const memberParentRd = (root: Table, alias: string) => { const col = `${alias}.$
 // Членство (storage.tables.<Агрегат>.members): поля-списки агрегата — строки «член + роль».
 // Чтение — одним запросом, по ролям; запись — разницей: новые члены и роли добавляются, лишние роли снимаются,
 // член без ролей удаляется. Строка члена (и её id) живёт, пока у него есть хоть одна роль.
-// @page: запрос кандидатов страницы — первой и после курсора. Порядок как в Go (cmp<Вид>): строки побайтно (COLLATE "C"),
-// пустые — в конце, последний ключ — id. Поле порядка не колонкой (jsonb, ссылка, справочник) — undefined: страницу считает Go.
-function pageSql(t: Table, v: any, where: string[], nArgs: number): { first: string; after: string; keys: string[] } | undefined {
-  const a = ir.aggregates[t.aggregate], k = keyOf(t);
-  type K = { expr: string; desc: boolean; nullable: boolean; param: (p: string) => string; go: string };
-  const keys: K[] = [];
-  for (const o of v.order) {
-    const c = t.columns.find(x => x.path.length === 1 && x.path[0] === o.field && !x.json && !x.flag && !x.array && !x.idOf && x.default === undefined);
-    const st = c && ({ text: 'text', bigint: 'bigint', int: 'bigint', smallint: 'bigint', boolean: 'boolean', date: 'date', timestamptz: 'timestamptz' } as Record<string, string>)[c.kind];
-    if (!c || !st) return;
-    keys.push({ expr: `${qid(c.name)}${st === 'text' ? ' COLLATE "C"' : ''}`, desc: !!o.desc, nullable: !!a.fields[o.field].optional,
-      param: p => (['text', 'bigint', 'boolean'].includes(st) ? `${p}::${st}` : `${p}::text::${st}`), go: pascal(o.field) });
-  }
-  keys.push({ expr: `${qid(k.column)}${k.sql === 'text' ? ' COLLATE "C"' : ''}`, desc: false, nullable: false, param: p => asKeyE(k, `${p}::text`), go: 'ID' });
-  const order = keys.map(x => `${x.expr}${x.desc ? ' DESC' : ''}${x.nullable ? ' NULLS LAST' : ''}`).join(', ');
-  const gt = (x: K, p: string) => { const c = `${x.expr} ${x.desc ? '<' : '>'} ${p}`;
-    return x.nullable ? `(${p} IS NOT NULL AND (${x.expr} IS NULL OR ${c}))` : c; };
-  const eq = (x: K, p: string) => (x.nullable ? `${x.expr} IS NOT DISTINCT FROM ${p}` : `${x.expr} = ${p}`);
-  const ps = keys.map((x, i) => x.param(`$${nArgs + i + 1}`));
-  const after = keys.reduceRight((rest, x, i) => (rest ? `(${gt(x, ps[i])} OR (${eq(x, ps[i])} AND ${rest}))` : gt(x, ps[i])), '');
-  const sel = (w: string[], n: number) => `SELECT ${idRd(t)} FROM ${t.name}${w.length ? ' WHERE ' + w.join(' AND ') : ''} ORDER BY ${order} LIMIT $${n}`;
-  return { first: sel(where, nArgs + 1), after: sel([...where, after], nArgs + keys.length + 1), keys: keys.map(x => x.go) };
-}
-
 // сводка (@groupBy, @totals): GROUP BY в базе — условие @filter должно целиком переводиться в SQL (иначе сводка считалась бы
 // в Go по всем строкам таблицы). Ключи: колонка (ссылка — id домена), day/month/year — в поясе проекта; итоги — count, sum, min, max.
 function summaryRepo(t: Table, vn: string, v: any, where: string[], f: { exact: boolean; exactIf?: string }, R: string): string {
@@ -243,10 +220,11 @@ function summaryRepo(t: Table, vn: string, v: any, where: string[], f: { exact: 
     scan.map(x => x.set).join('') + `\t\tout = append(out, r)\n\t}\n\treturn out, true, rows.Err()\n}\n\n`;
 }
 
-// @sortable: порядок приходит с запросом — ORDER BY и условие «после курсора» собирает specrt.Keyset по колонкам ключей.
-// Поле не колонкой (jsonb, справочник-флаг, ссылка) — колонки нет: такую страницу считает Go (хранилище отдаёт всех кандидатов).
-function sortableRepo(t: Table, vn: string, v: any, where: string[], sqlAll: string, R: string): string {
-  const A = t.aggregate, a = ir.aggregates[A], k = keyOf(t), fields = [...new Set([...v.sortable, ...v.order.map((o: any) => o.field)])];
+// @page: ORDER BY и условие «после курсора» собирает specrt.Keyset по колонкам ключей порядка — @orderBy или выбранного
+// клиентом (@sortable, q.Sort). Поле не колонкой (jsonb, справочник-флаг, ссылка) — колонки нет: страницу считает Go
+// (хранилище отдаёт всех кандидатов). Порядок — как в Go (cmp<Вид>): строки побайтно (COLLATE "C"), пустые — в конце.
+function pagedRepo(t: Table, vn: string, v: any, where: string[], sqlAll: string, R: string): string {
+  const A = t.aggregate, a = ir.aggregates[A], k = keyOf(t), fields = [...new Set([...(v.sortable ?? []), ...v.order.map((o: any) => o.field)])];
   const ST: Record<string, string> = { text: 'text', bigint: 'bigint', int: 'bigint', smallint: 'bigint', boolean: 'boolean', date: 'date', timestamptz: 'timestamptz' };
   const cols: string[] = [];
   for (const f of fields) {
@@ -257,7 +235,7 @@ function sortableRepo(t: Table, vn: string, v: any, where: string[], sqlAll: str
   }
   const idCol = `specrt.SortCol{Expr: ${q(`${qid(k.column)}${k.sql === 'text' ? ' COLLATE "C"' : ''}`)}, Param: ${q(asKeyE(k, '%[1]s::text'))}}`;
   const base = `SELECT ${idRd(t)} FROM ${t.name}${where.length ? ' WHERE ' + where.join(' AND ') : ''}`, lc = vn[0].toLowerCase() + vn.slice(1);
-  return `// ${lc}SortCols — колонки полей сортировки ${vn} (@sortable).\nvar ${lc}SortCols = map[string]specrt.SortCol{\n${cols.join('')}}\n\n` +
+  return `// ${lc}SortCols — колонки полей порядка ${vn} (@orderBy, @sortable).\nvar ${lc}SortCols = map[string]specrt.SortCol{\n${cols.join('')}}\n\n` +
     `func (r ${R}) ${vn}(ctx context.Context, q domain.${vn}Query) ([]*domain.${A}, bool, error) {\n` +
     `\torder, after, ok := specrt.Keyset(${lc}SortCols, ${idCol}, q.Sort, len(q.Args)+1)\n` +
     `\tif q.Limit == 0 || !ok {\n\t\txs, err := r.list(ctx, ${q(sqlAll)}, q.Args...)\n\t\treturn xs, false, err\n\t}\n` +
@@ -573,18 +551,8 @@ for (const t of roots) {
         `\terr := r.t.tx.QueryRow(ctx, ${q(`SELECT count(*) FROM ${t.name}${where.length ? ' WHERE ' + where.join(' AND ') : ''}`)}, q.Args...).Scan(&n)\n\treturn n, err == nil, err\n}\n\n`
       : `// ${vn}Count: условие не целиком в SQL — считает Service.\nfunc (r ${R}) ${vn}Count(ctx context.Context, q domain.${vn}Query) (int, bool, error) {\n\treturn 0, false, nil\n}\n\n`;
     if (v.summary) st += summaryRepo(t, vn, v, where, f, R);
-    if (v.page && v.sortable) { st += sortableRepo(t, vn, v, where, sql, R); continue; }
-    const pg = v.page ? pageSql(t, v, where, f.args.length) : undefined;
-    if (!pg) {
-      st += `func (r ${R}) ${vn}(ctx context.Context, q domain.${vn}Query) ([]*domain.${A}, bool, error) {\n\txs, err := r.list(ctx, ${q(sql)}, q.Args...)\n\treturn xs, false, err\n}\n\n`;
-      continue;
-    }
-    // @page: порядок представления в SQL (ORDER BY … LIMIT), после курсора — по ключам порядка и id
-    st += `func (r ${R}) ${vn}(ctx context.Context, q domain.${vn}Query) ([]*domain.${A}, bool, error) {\n` +
-      `\tif q.Limit == 0 {\n\t\txs, err := r.list(ctx, ${q(sql)}, q.Args...)\n\t\treturn xs, false, err\n\t}\n` +
-      `\targs, query := append([]any{}, q.Args...), ${q(pg.first)}\n` +
-      `\tif q.After != nil {\n\t\tquery = ${q(pg.after)}\n\t\targs = append(args, ${pg.keys.map(k => `specrt.SQLArg(q.After.${k})`).join(', ')})\n\t}\n` +
-      `\txs, err := r.list(ctx, query, append(args, q.Limit)...)\n\treturn xs, len(xs) == q.Limit, err\n}\n\n`;
+    if (v.page) { st += pagedRepo(t, vn, v, where, sql, R); continue; }   // страница: ORDER BY и «после курсора» — specrt.Keyset
+    st += `func (r ${R}) ${vn}(ctx context.Context, q domain.${vn}Query) ([]*domain.${A}, bool, error) {\n\txs, err := r.list(ctx, ${q(sql)}, q.Args...)\n\treturn xs, false, err\n}\n\n`;
   }
   // обратные связи (@hasMany): по колонке корневой таблицы или по дочерней таблице списка
   for (const f of backs) {
@@ -1153,21 +1121,7 @@ if (rel.appRole) {
   }
 }
 if (ut) goFiles['zz_unique_test.go'] = `package pg\n\nimport (\n\t"context"\n\t"errors"\n\t"os"\n\t"testing"\n\n\t"${MOD}/domain"\n)\n\n` + ut;
-// импорты без использования (модель без агрегатов, без дат) убираются: Go их не допускает
-function pruneImports(src: string): string {
-  return src.replace(/^import \(\n([\s\S]*?)\n\)/m, (_, block: string) => {
-    const rest = src.slice(src.indexOf(block) + block.length);
-    const keep = block.split('\n').filter(l => {
-      const m = l.match(/^\t(?:(\w+) )?"([^"]+)"$/);
-      if (!m) return true;
-      if (m[1] === '_') return true;
-      const alias = m[1] ?? m[2].split('/').filter(x => !/^v\d+$/.test(x)).pop()!;
-      return new RegExp(`\\b${alias}\\.`).test(rest);
-    });
-    return `import (\n${keep.join('\n').replace(/\n{2,}/g, '\n\n').trim()}\n)`;
-  });
-}
-for (const [f, body] of Object.entries(goFiles)) writeFileSync(`${DIR}/${f}`, HEADER + pruneImports(body));
+// импорты без использования (модель без агрегатов, без дат) убираются: Go их не допускает (go-write.ts)
 const tmpl = writeTemplates('pg', HEADER);
-execFileSync('gofmt', ['-w', ...Object.keys(goFiles).map(f => `${DIR}/${f}`), ...tmpl]);
+writeGo(Object.fromEntries(Object.entries(goFiles).map(([f, b]) => [`${DIR}/${f}`, b])), HEADER, { own: [MOD, RUNTIME], extra: tmpl });
 console.log(`Записано: ${DIR}/zz_schema.sql, ${[...Object.keys(goFiles).map(f => `${DIR}/${f}`), ...tmpl].join(', ')}, out/model.rel.json`);

@@ -14,7 +14,7 @@ storage:
   onDelete: restrict
   refsForeignKeys: true
   serverLogic: none           # L-63: тонкая база — без функций и триггеров генератора
-  appRole: lab_app            # рабочая учётная запись: права вместо триггеров
+  testRole: lab_app            # учётная запись тестового стенда: права вместо триггеров (на стендах — pg/zz_grants.sql)
   naming:
     tables: singular
     foreignKey: "{table}_{column}_fkey"

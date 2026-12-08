@@ -447,7 +447,7 @@ const trimRe = new RegExp(`^${SPACE}+|${SPACE}+$`, 'gu');
 const reCache = new Map<string, RegExp>();
 // нормализация параметра (@trim, @lowerAscii) — те же функции, что trim()/lowerAscii() в CEL
 export const NORMALIZE: Record<string, (x: string) => string> = {
-  trim: x => x.replace(trimRe, ''), lowerAscii: x => x.replace(/[A-Z]/g, c => c.toLowerCase()) };
+  trim: x => x.replace(trimRe, ''), lowerAscii: x => x.replace(/[A-Z]/g, c => c.toLowerCase()), lower: x => x.toLowerCase() };
 // ---------- момент (utcDateTime): строка в UTC до секунды — как specrt.Moment в Go ----------
 // Момент сценария: RFC 3339 с поясом; без пояса или не момент — как есть (сравнение покажет расхождение).
 export const momentOf = (s: unknown): unknown => {

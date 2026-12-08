@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const TOOLS = join(dirname(fileURLToPath(import.meta.url)), '..');
+import { RENDER, GEN, ALL } from '../src/steps.ts';
 const src = (f: string) => join(TOOLS, 'src', f);
 
 function run(cmd: string, args: string[], quiet = false): void {
@@ -24,13 +25,14 @@ function run(cmd: string, args: string[], quiet = false): void {
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
 const node = (f: string, args: string[] = [], quiet = false) => run(process.execPath, [src(f), ...args], quiet);
-const gen = (quiet = false) => ['emit-go.ts', 'emit-pg.ts', 'emit-http.ts', 'emit-events.ts', 'render-tech.ts', 'render-html.ts'].forEach(f => node(f, [], quiet));
+const gen = (quiet = false) => GEN.forEach(f => node(f, [], quiet));
 
 const [cmd, ...args] = process.argv.slice(2);
 switch (cmd) {
   case 'ir': node('tsp-to-ir.ts', args); break;
   case 'check': node('tsp-to-ir.ts'); node('check.ts', args); break;
-  case 'render': node('tsp-to-ir.ts', [], true); node('render.ts'); node('render-model.ts'); node('render-tech.ts'); node('render-html.ts'); break;
+  case 'render': node('tsp-to-ir.ts', [], true); RENDER.forEach(f => node(f)); break;
+  case 'steps': ALL.forEach(f => node(f)); break;   // все шаги генерации (verify; модель уже собрана)
   case 'gen': node('tsp-to-ir.ts'); gen(); break;
   // --write добавляет миграцию в папку миграций: при storage.migrations.embed встроенный список (go/pg/zz_migrations.go) — заново
   case 'evolve': node('tsp-to-ir.ts', [], true); gen(true); node('evolve.ts', args); if (args[0] === '--write' || args[0] === '--impl') node('emit-pg.ts', [], true); break;

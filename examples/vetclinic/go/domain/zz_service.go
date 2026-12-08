@@ -4,9 +4,6 @@ package domain
 
 import (
 	"specdev/specscript/specrt"
-)
-
-import (
 	"specdev/vetclinic/domain/appointment"
 	"specdev/vetclinic/domain/clinic"
 	"specdev/vetclinic/domain/core"

@@ -5,10 +5,11 @@ package pg
 import (
 	"context"
 	"errors"
+	"time"
+
 	"github.com/jackc/pgx/v5"
 	"specdev/specscript/specrt"
 	"specdev/vetclinic/domain"
-	"time"
 )
 
 type appointmentRepo struct{ t *txStore }

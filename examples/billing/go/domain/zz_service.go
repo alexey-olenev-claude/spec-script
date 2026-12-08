@@ -3,14 +3,11 @@
 package domain
 
 import (
-	"specdev/specscript/specrt"
-)
-
-import (
 	"specdev/billing/domain/core"
 	"specdev/billing/domain/invoice"
 	"specdev/billing/domain/payment"
 	"specdev/billing/domain/refund"
+	"specdev/specscript/specrt"
 )
 
 // Service — сервис модели: общая часть (core.Base) и сервисы агрегатов; их методы — методы Service.

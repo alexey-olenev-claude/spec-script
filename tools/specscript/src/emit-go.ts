@@ -15,6 +15,7 @@ import { allowedPlan, SYSTEM } from './http.ts';
 import { writeTemplates } from './templates.ts';
 import { sqlFilter } from './sql-filter.ts';
 import { splitDomain } from './go-split.ts';
+import { writeGo } from './go-write.ts';
 import { writeFileSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { emitNotify } from './emit-go-notify.ts';
@@ -235,7 +236,7 @@ const numbersGo = (agg: string, v: string, t: string) => NUMBERS.filter(([a]) =>
 
 // @trim, @lowerAscii у параметров команды и представления: дальше (проверки, запрос, фильтр) in.<параметр> — нормализованный
 const normalizeParams = (params: Dict, t: string) => Object.entries<any>(params).filter(([, pd]) => pd.normalize).map(([pn, pd]) => {
-  const fn = (v: string) => pd.normalize.reduce((x: string, f: string) => (f === 'trim' ? `strings.TrimSpace(${x})` : `${RT}.LowerASCII(${x})`), v);
+  const fn = (v: string) => pd.normalize.reduce((x: string, f: string) => (f === 'trim' ? `strings.TrimSpace(${x})` : f === 'lower' ? `strings.ToLower(${x})` : `${RT}.LowerASCII(${x})`), v);
   const P = pascal(pn);
   return pd.optional ? `${t}if in.${P} != nil {\n${t}\tv := ${fn(`*in.${P}`)}\n${t}\tin.${P} = &v\n${t}}\n` : `${t}in.${P} = ${fn(`in.${P}`)}\n`;
 }).join('');
@@ -846,6 +847,9 @@ func ${lc}After(s string, keys []${RT}.SortKey) (*${T}, error) {
 
 `;
     } else if (PG) {
+      // значения ключей порядка — для условия «после курсора» в хранилище (specrt.Keyset)
+      s += `// ${vn}SortValue — значение ключа порядка записи (условие «после курсора» в хранилище).\nfunc ${vn}SortValue(x *${T}, field string) any {\n\tswitch field {\n` +
+        v.order.map((o: any) => `\tcase ${q(o.field)}:\n\t\treturn x.${pascal(o.field)}\n`).join('') + `\t}\n\treturn nil\n}\n\n`;
       const keys = [...v.order.map((o: any) => `x.${pascal(o.field)}`), 'x.ID'];
       s += `// ${vn}Cursor — курсор страницы ${vn} после записи x (ключи порядка и id): specrt.Page.After.\n` +
         `func ${vn}Cursor(x *${T}) string {\n\treturn ${RT}.Cursor(${keys.join(', ')})\n}\n\n` +
@@ -910,7 +914,8 @@ func ${lc}After(s string, keys []${RT}.SortKey) (*${T}, error) {
       const SK = !!(PG && SORT);   // порядок из запроса
       if (PG) s += `\t\t// страница: после записи из курсора, не больше limit; кандидатов — на одного больше (есть ли следующая)\n` +
         (SK ? `\t\tkeys, err := ${RT}.ParseSort(page.Sort, ${vn}Sortable, ${lc}Default)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t\tcmpK := cmp${vn}By(keys)\n\t\tq.Sort = keys\n`
-          : `\t\tif page.Sort != "" {\n\t\t\treturn &${RT}.InputError{Field: "sort", Detail: "у этого представления порядок не выбирается"}\n\t\t}\n`) +
+          : `\t\tif page.Sort != "" {\n\t\t\treturn &${RT}.InputError{Field: "sort", Detail: "у этого представления порядок не выбирается"}\n\t\t}\n` +
+            `\t\tq.Sort = []${RT}.SortKey{${v.order.map((o: any) => `{Field: ${q(o.field)}${o.desc ? ', Desc: true' : ''}}`).join(', ')}} // @orderBy\n`) +
         `\t\tafter, err := ${lc}After(page.After${SK ? ', keys' : ''})\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
         `\t\tlimit, err := ${RT}.PageLimit(page.Limit, ${PG.size}, ${PG.max})\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
         `\t\tq.After, q.Limit = after, limit+1\n`;
@@ -1008,21 +1013,6 @@ const KNOWN: Record<string, string> = {
   context: 'context', time: 'time', strconv: 'strconv', errors: 'errors', json: 'encoding/json', cmp: 'cmp', maps: 'maps', url: 'net/url', strings: 'strings', utf8: 'unicode/utf8', http: 'net/http', api: `${MOD}/api`, slices: 'slices', testing: 'testing', os: 'os', pg: `${MOD}/pg`,
   [RT]: `${RUNTIME}/${RT}`, domain: `${MOD}/domain`,
 };
-function withImports(body: string): string {
-  const code = body.replace(/^\s*\/\/.*$/gm, '');   // комментарии не в счёт: «пакета domain.» — не импорт
-  const used = Object.entries(KNOWN).filter(([alias]) => new RegExp(`\\b${alias}\\.`).test(code)).map(([, p]) => p);
-  if (!used.length) return body;
-  const isOwn = (p: string) => p.startsWith(MOD + '/') || p.startsWith(RUNTIME + '/');
-  const std = used.filter(p => !isOwn(p)).sort(), own = used.filter(isOwn).sort();
-  const block = [...std.map(p => `\t"${p}"`), ...(std.length && own.length ? [''] : []), ...own.map(p => `\t"${p}"`)].join('\n');
-  return body.replace(/^(package \w+\n\n)/, `$1import (\n${block}\n)\n\n`);
-}
-for (const [path, body] of Object.entries(files)) {
-  const full = goPath(path);
-  mkdirSync(full.slice(0, full.lastIndexOf('/')), { recursive: true });
-  writeFileSync(full, HEADER + withImports(body));
-}
 const tmpl = writeTemplates('tests', HEADER);
-execFileSync('gofmt', ['-w', ...Object.keys(files).map(p => goPath(p)), ...tmpl]);
-const written = [...Object.keys(files).map(p => goPath(p)), ...tmpl];
+const written = writeGo(Object.fromEntries(Object.entries(files).map(([p, b]) => [goPath(p), b])), HEADER, { known: KNOWN, own: [MOD, RUNTIME], extra: tmpl });
 console.log(`Записано файлов: ${written.length}\n` + written.map(p => `  ${p}`).join('\n'));

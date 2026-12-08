@@ -41,6 +41,22 @@ func Must[T any](v T, err error) T {
 	return v
 }
 
+// Cached — чтение по id с запоминанием: связанный агрегат читается один раз на представление.
+func Cached[T any](get func(id string) (*T, error)) func(id string) (*T, error) {
+	seen := map[string]*T{}
+	return func(id string) (*T, error) {
+		if x, ok := seen[id]; ok {
+			return x, nil
+		}
+		x, err := get(id)
+		if err != nil {
+			return nil, err
+		}
+		seen[id] = x
+		return x, nil
+	}
+}
+
 // Loader — связанный агрегат по id для выражений: читается один раз, сбой чтения прерывает вычисление.
 func Loader[T any](get func(id string) (*T, error)) func(id string) *T {
 	cached := Cached(get)
@@ -50,4 +66,53 @@ func Loader[T any](get func(id string) (*T, error)) func(id string) *T {
 // ListLoader — связанные агрегаты (по списку id или обратная связь) для выражений; сбой чтения прерывает вычисление.
 func ListLoader[K any, T any](get func(k K) ([]T, error)) func(k K) []T {
 	return func(k K) []T { return Must(get(k)) }
+}
+
+// Related — связанные агрегаты для представления: каждый читается один раз (кеш по id), Prime — заранее, пачкой
+// (одним запросом на таблицу вместо запроса на каждую запись).
+type Related[T any] struct {
+	seen map[string]*T
+	get  func(id string) (*T, error)
+	many func(ids []string) ([]*T, error)
+	id   func(x *T) string
+}
+
+func NewRelated[T any](get func(id string) (*T, error), many func(ids []string) ([]*T, error), id func(x *T) string) *Related[T] {
+	return &Related[T]{seen: map[string]*T{}, get: get, many: many, id: id}
+}
+
+// Get — из кеша или по одному.
+func (l *Related[T]) Get(id string) (*T, error) {
+	if x, ok := l.seen[id]; ok {
+		return x, nil
+	}
+	x, err := l.get(id)
+	if err != nil {
+		return nil, err
+	}
+	l.seen[id] = x
+	return x, nil
+}
+
+// Prime — прочитать пачкой те, которых ещё нет в кеше; отсутствующие не ошибка (Get скажет NotFound).
+func (l *Related[T]) Prime(ids []string) error {
+	var need []string
+	asked := map[string]bool{}
+	for _, id := range ids {
+		if _, ok := l.seen[id]; !ok && !asked[id] {
+			asked[id] = true
+			need = append(need, id)
+		}
+	}
+	if len(need) == 0 {
+		return nil
+	}
+	xs, err := l.many(need)
+	if err != nil {
+		return err
+	}
+	for _, x := range xs {
+		l.seen[l.id(x)] = x
+	}
+	return nil
 }

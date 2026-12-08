@@ -53,6 +53,7 @@ export const $decorators = {
     derived: (ctx, t, name, expr, label) => push(ctx, 'derived', t, { name, expr, label }),
     trim: (ctx, t) => push(ctx, 'normalize', t, 'trim'),
     lowerAscii: (ctx, t) => push(ctx, 'normalize', t, 'lowerAscii'),
+    lower: (ctx, t) => push(ctx, 'normalize', t, 'lower'),
     rule: (ctx, t, name, expr, label) => push(ctx, 'rule', t, { name, expr, label }),
     nonEmpty: (ctx, t, error) => push(ctx, 'paramCheck', t, { kind: 'nonEmpty', error }),
     atMost: (ctx, t, n, error) => push(ctx, 'paramCheck', t, { kind: 'atMost', value: num(n), error }),

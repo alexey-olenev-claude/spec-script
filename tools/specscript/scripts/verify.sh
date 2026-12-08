@@ -12,7 +12,7 @@ GO="$(node --input-type=module -e "const m = await import('$T/src/rel.ts'); cons
 GEN=(out "$GO/domain" "$GO/tests" "$GO/pg" "$GO/api" "$GO/kafka")
 # только существующие каталоги: find по отсутствующему (нет go/kafka) — ошибка, и pipefail молча оборвал бы verify
 hash() { local d=(); for x in "${GEN[@]}"; do [ -d "$x" ] && d+=("$x"); done; find "${d[@]}" -type f \( -name 'zz_*' -o -path 'out/*' \) | sort | xargs cat | shasum; }
-gen() { for f in render.ts render-model.ts emit-go.ts emit-pg.ts emit-http.ts emit-events.ts render-tech.ts render-html.ts; do node "$T/src/$f"; done; }
+gen() { node "$T/bin/specscript.ts" steps; }   # шаги — src/steps.ts
 
 step "Модель (TypeSpec + проверки SpecScript) -> IR"
 node "$T/src/tsp-to-ir.ts"

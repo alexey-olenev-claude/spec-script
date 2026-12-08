@@ -282,7 +282,7 @@ extern dec forbidden(target: Operation, state: EnumMember, error: Model);
  * Условие на CEL; если ложно — ошибка. Можно несколько: проверяются сверху вниз. В CEL доступны self, связи, input — параметры команды
  * и actor.id — кто именно выполняет команду (в сценарии — `as:` рядом с `by:`), actor.role — его роль.
  * Необязательное поле — только после has() в том же выражении: has(self.f) && …, !has(self.f) || …, has(self.f) ? … : ….
- * Строки: trim(), lowerAscii(), matches('литерал RE2'), startsWith/endsWith/contains, size() — в символах (README инструментов).
+ * Строки: trim(), lowerAscii(), lower() (Unicode), matches('литерал RE2'), startsWith/endsWith/contains, size() — в символах (README инструментов).
  */
 extern dec guard(target: Operation, expr: valueof string, error: Model);
 
@@ -383,6 +383,9 @@ extern dec oneOf(target: ModelProperty, values: valueof unknown, error: Model);
 extern dec trim(target: ModelProperty);
 /** Привести A–Z к нижнему регистру (как lowerAscii() в CEL). */
 extern dec lowerAscii(target: ModelProperty);
+
+/** Привести к нижнему регистру по Unicode, кириллица тоже (как lower() в CEL). */
+extern dec lower(target: ModelProperty);
 
 // ---------- представления ----------
 

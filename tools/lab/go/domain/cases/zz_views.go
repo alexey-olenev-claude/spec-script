@@ -343,6 +343,64 @@ func cmpRegistry(a, b *Case) int {
 	return cmp.Compare(a.ID, b.ID)
 }
 
+// cmpRegistryBy — порядок Registry по ключам (последний — id; пустые — в конце).
+func cmpRegistryBy(keys []specrt.SortKey) func(a, b *Case) int {
+	return func(a, b *Case) int {
+		for _, k := range keys {
+			c := 0
+			switch k.Field {
+			case "title":
+				c = cmp.Compare(a.Title, b.Title)
+				if k.Desc {
+					c = -c
+				}
+			case "status":
+				c = cmp.Compare(a.Status, b.Status)
+				if k.Desc {
+					c = -c
+				}
+			case "archivedAt":
+				c = specrt.CompareOpt(a.ArchivedAt, b.ArchivedAt, k.Desc)
+			case "deadlineAt":
+				c = specrt.CompareOpt(a.DeadlineAt, b.DeadlineAt, k.Desc)
+			}
+			if c != 0 {
+				return c
+			}
+		}
+		return cmp.Compare(a.ID, b.ID)
+	}
+}
+
+// RegistrySortValue — значение ключа порядка записи (условие «после курсора» в хранилище).
+func RegistrySortValue(x *Case, field string) any {
+	switch field {
+	case "title":
+		return x.Title
+	case "status":
+		return x.Status
+	case "archivedAt":
+		return x.ArchivedAt
+	case "deadlineAt":
+		return x.DeadlineAt
+	}
+	return nil
+}
+
+func registrySortPtr(x *Case, field string) any {
+	switch field {
+	case "title":
+		return &x.Title
+	case "status":
+		return &x.Status
+	case "archivedAt":
+		return &x.ArchivedAt
+	case "deadlineAt":
+		return &x.DeadlineAt
+	}
+	return nil
+}
+
 // RegistryCursor — курсор страницы Registry после записи x при порядке sort (как в specrt.Page.Sort; пусто — по умолчанию).
 func RegistryCursor(x *Case, sort string) string {
 	keys, err := specrt.ParseSort(sort, RegistrySortable, RegistryDefault)
@@ -350,6 +408,14 @@ func RegistryCursor(x *Case, sort string) string {
 		return ""
 	}
 	return registryCursorBy(x, keys)
+}
+
+func registryCursorBy(x *Case, keys []specrt.SortKey) string {
+	vals := []any{specrt.SortSpec(keys)}
+	for _, k := range keys {
+		vals = append(vals, RegistrySortValue(x, k.Field))
+	}
+	return specrt.Cursor(append(vals, x.ID)...)
 }
 
 // registryAfter — запись из курсора; курсор от другого порядка — неверный запрос.
@@ -548,6 +614,15 @@ func cmpByArchived(a, b *Case) int {
 	return cmp.Compare(a.ID, b.ID)
 }
 
+// ByArchivedSortValue — значение ключа порядка записи (условие «после курсора» в хранилище).
+func ByArchivedSortValue(x *Case, field string) any {
+	switch field {
+	case "archivedAt":
+		return x.ArchivedAt
+	}
+	return nil
+}
+
 // ByArchivedCursor — курсор страницы ByArchived после записи x (ключи порядка и id): specrt.Page.After.
 func ByArchivedCursor(x *Case) string {
 	return specrt.Cursor(x.ArchivedAt, x.ID)
@@ -576,6 +651,7 @@ func (s *CaseService) ByArchived(ctx context.Context, actor Actor, in ByArchived
 		if page.Sort != "" {
 			return &specrt.InputError{Field: "sort", Detail: "у этого представления порядок не выбирается"}
 		}
+		q.Sort = []specrt.SortKey{{Field: "archivedAt", Desc: true}} // @orderBy
 		after, err := byArchivedAfter(page.After)
 		if err != nil {
 			return err
@@ -657,6 +733,15 @@ func cmpSearch(a, b *Case) int {
 	return cmp.Compare(a.ID, b.ID)
 }
 
+// SearchSortValue — значение ключа порядка записи (условие «после курсора» в хранилище).
+func SearchSortValue(x *Case, field string) any {
+	switch field {
+	case "title":
+		return x.Title
+	}
+	return nil
+}
+
 // SearchCursor — курсор страницы Search после записи x (ключи порядка и id): specrt.Page.After.
 func SearchCursor(x *Case) string {
 	return specrt.Cursor(x.Title, x.ID)
@@ -717,6 +802,7 @@ func (s *CaseService) Search(ctx context.Context, actor Actor, in SearchInput, p
 		if page.Sort != "" {
 			return &specrt.InputError{Field: "sort", Detail: "у этого представления порядок не выбирается"}
 		}
+		q.Sort = []specrt.SortKey{{Field: "title"}} // @orderBy
 		after, err := searchAfter(page.After)
 		if err != nil {
 			return err
@@ -1007,6 +1093,15 @@ func cmpByDeadline(a, b *Case) int {
 	return cmp.Compare(a.ID, b.ID)
 }
 
+// ByDeadlineSortValue — значение ключа порядка записи (условие «после курсора» в хранилище).
+func ByDeadlineSortValue(x *Case, field string) any {
+	switch field {
+	case "deadlineAt":
+		return x.DeadlineAt
+	}
+	return nil
+}
+
 // ByDeadlineCursor — курсор страницы ByDeadline после записи x (ключи порядка и id): specrt.Page.After.
 func ByDeadlineCursor(x *Case) string {
 	return specrt.Cursor(x.DeadlineAt, x.ID)
@@ -1035,6 +1130,7 @@ func (s *CaseService) ByDeadline(ctx context.Context, actor Actor, in ByDeadline
 		if page.Sort != "" {
 			return &specrt.InputError{Field: "sort", Detail: "у этого представления порядок не выбирается"}
 		}
+		q.Sort = []specrt.SortKey{{Field: "deadlineAt"}} // @orderBy
 		after, err := byDeadlineAfter(page.After)
 		if err != nil {
 			return err

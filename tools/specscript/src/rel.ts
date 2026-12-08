@@ -162,7 +162,9 @@ export type Profile = {
     // их применяет развёртывание (init-контейнер, свой инструмент), а не сервис
     migrations?: { dir?: string; embed?: boolean };
     sqlDir?: string;            // папка SQL-дополнений к схеме (*.sql), по умолчанию storage
-    appRole?: string;           // учётная запись тестового стенда: права — скрипт pg/zz_grants.sql для администратора (с serverLogic: none — обязательно)
+    testRole?: string;          // учётная запись тестового стенда: на ней тесты проверяют права (с serverLogic: none — обязательно);
+                                // на стендах роль и права — у администратора (pg/zz_grants.sql)
+    appRole?: string;           // прежнее имя testRole
     idPrefix?: Record<string, string>;   // префикс id агрегата в сценариях и образцах: { KnoCase: case } -> case_1 (по умолчанию — kno_case_1)
     keys?: 'bigint';            // числовые ключи: id bigint GENERATED ALWAYS AS IDENTITY, внешние ключи — bigint; id агрегата — это число
                                 // (у агрегата с @externalId — UUIDv7 в колонке external_uuid)
@@ -277,9 +279,10 @@ export function buildRel(ir: any, profile: Profile): Rel {
       problems.push(`${an}.${cn}: ${cr.aggregate} создаётся в ветке несколько раз — при строковых id задайте id каждому (creates.id)`);
   }
   if (st.serverLogic !== undefined && st.serverLogic !== 'none') problems.push('профиль: storage.serverLogic — none (или не задавать: функции и триггеры генератора)');
-  if (st.appRole !== undefined && !/^[a-z][a-z0-9_]*$/.test(String(st.appRole))) problems.push('профиль: storage.appRole — имя роли Postgres (латиница в нижнем регистре)');
-  if (st.serverLogic === 'none' && !st.appRole && (profile.journal || Object.values<any>(ir.aggregates).some(a => a.noDelete)))
-    problems.push('профиль: storage.serverLogic: none — защиту @noDelete и журнала дают права: задайте storage.appRole (учётная запись тестового стенда; на стендах права выдаёт администратор скриптом pg/zz_grants.sql)');
+  const testRole = st.testRole ?? st.appRole;   // appRole — прежнее имя
+  if (testRole !== undefined && !/^[a-z][a-z0-9_]*$/.test(String(testRole))) problems.push('профиль: storage.testRole — имя роли Postgres (латиница в нижнем регистре)');
+  if (st.serverLogic === 'none' && !testRole && (profile.journal || Object.values<any>(ir.aggregates).some(a => a.noDelete)))
+    problems.push('профиль: storage.serverLogic: none — защиту @noDelete и журнала дают права: задайте storage.testRole (учётная запись тестового стенда; на стендах права выдаёт администратор скриптом pg/zz_grants.sql)');
   if (st.refsForeignKeys !== undefined && typeof st.refsForeignKeys !== 'boolean') problems.push('профиль: storage.refsForeignKeys — true или false');
   if ((st as any).autoTargets !== undefined) problems.push(`профиль: storage.autoTargets убран (0.7) — участник объявляется в модели: @participant у агрегата${(st as any).autoTargets?.[0] ? ` ${(st as any).autoTargets[0]}` : ''}`);
   if (st.onDelete !== undefined && st.onDelete !== 'restrict') problems.push('профиль: storage.onDelete — restrict (или не задавать)');
@@ -701,7 +704,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
     ...(notifications && cls ? { notificationClass: true as const } : {}),
     ...(profile.journal ? { journal: true as const, journalRequestKey: true as const, journalReplay: true as const } : {}),
     ...(st.serverLogic === 'none' ? { serverLogic: 'none' as const } : {}),
-    ...(st.appRole ? { appRole: st.appRole } : {}),
+    ...(testRole ? { appRole: testRole } : {}),   // в снимке — прежнее имя поля
   };
 }
 

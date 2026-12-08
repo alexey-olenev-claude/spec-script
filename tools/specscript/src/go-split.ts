@@ -68,7 +68,9 @@ export function splitDomain(files: Record<string, string>, opts: { mod: string; 
   const fileInAgg = (agg: string, d: Decl) => {
     const vs = opts.views[agg] ?? [];
     const n = d.name;
-    if (vs.some(v => [v, `${v}Count`, `${v}All`, `cmp${v}`, `${v}Cursor`, `${lowerName(v)}After`].includes(n))) return 'zz_views.go';
+    const views = (v: string) => [v, `${v}Count`, `${v}All`, `cmp${v}`, `cmp${v}By`, `${v}Cursor`, `${v}SortValue`, `${v}Sortable`,
+      `${lowerName(v)}After`, `${lowerName(v)}SortPtr`, `${lowerName(v)}Default`, `${lowerName(v)}CursorBy`];
+    if (vs.some(v => views(v).includes(n))) return 'zz_views.go';
     if ([`Read${agg}`, `Allowed${agg}`, `Get${agg}`].includes(n)) return 'zz_read.go';
     return 'zz_commands.go';
   };

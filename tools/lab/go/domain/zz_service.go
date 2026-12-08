@@ -3,10 +3,6 @@
 package domain
 
 import (
-	"specdev/specscript/specrt"
-)
-
-import (
 	"specdev/lab/domain/board"
 	"specdev/lab/domain/cases"
 	"specdev/lab/domain/core"
@@ -19,6 +15,7 @@ import (
 	"specdev/lab/domain/task"
 	"specdev/lab/domain/unit"
 	"specdev/lab/domain/workcalendar"
+	"specdev/specscript/specrt"
 )
 
 // Service — сервис модели: общая часть (core.Base) и сервисы агрегатов; их методы — методы Service.

@@ -3,7 +3,6 @@
 package cases
 
 import (
-	"cmp"
 	"context"
 
 	"specdev/specscript/specrt"
@@ -1686,70 +1685,4 @@ func (s *CaseService) giveCase(ctx context.Context, st Store, actor Actor, x *Ca
 		}
 	}
 	return out, nil
-}
-
-// cmpRegistryBy — порядок Registry по ключам (последний — id; пустые — в конце).
-func cmpRegistryBy(keys []specrt.SortKey) func(a, b *Case) int {
-	return func(a, b *Case) int {
-		for _, k := range keys {
-			c := 0
-			switch k.Field {
-			case "title":
-				c = cmp.Compare(a.Title, b.Title)
-				if k.Desc {
-					c = -c
-				}
-			case "status":
-				c = cmp.Compare(a.Status, b.Status)
-				if k.Desc {
-					c = -c
-				}
-			case "archivedAt":
-				c = specrt.CompareOpt(a.ArchivedAt, b.ArchivedAt, k.Desc)
-			case "deadlineAt":
-				c = specrt.CompareOpt(a.DeadlineAt, b.DeadlineAt, k.Desc)
-			}
-			if c != 0 {
-				return c
-			}
-		}
-		return cmp.Compare(a.ID, b.ID)
-	}
-}
-
-// RegistrySortValue — значение ключа порядка записи (условие «после курсора» в хранилище).
-func RegistrySortValue(x *Case, field string) any {
-	switch field {
-	case "title":
-		return x.Title
-	case "status":
-		return x.Status
-	case "archivedAt":
-		return x.ArchivedAt
-	case "deadlineAt":
-		return x.DeadlineAt
-	}
-	return nil
-}
-
-func registrySortPtr(x *Case, field string) any {
-	switch field {
-	case "title":
-		return &x.Title
-	case "status":
-		return &x.Status
-	case "archivedAt":
-		return &x.ArchivedAt
-	case "deadlineAt":
-		return &x.DeadlineAt
-	}
-	return nil
-}
-
-func registryCursorBy(x *Case, keys []specrt.SortKey) string {
-	vals := []any{specrt.SortSpec(keys)}
-	for _, k := range keys {
-		vals = append(vals, RegistrySortValue(x, k.Field))
-	}
-	return specrt.Cursor(append(vals, x.ID)...)
 }

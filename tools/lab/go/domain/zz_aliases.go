@@ -264,7 +264,10 @@ type WorkCalendar = core.WorkCalendar
 type WorkCalendarRepo = core.WorkCalendarRepo
 
 var ByArchivedCursor = cases.ByArchivedCursor
+var ByArchivedSortValue = cases.ByArchivedSortValue
 var ByDeadlineCursor = cases.ByDeadlineCursor
+var ByDeadlineSortValue = cases.ByDeadlineSortValue
 var RegistryCursor = cases.RegistryCursor
 var RegistrySortValue = cases.RegistrySortValue
 var SearchCursor = cases.SearchCursor
+var SearchSortValue = cases.SearchSortValue

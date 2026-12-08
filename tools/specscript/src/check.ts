@@ -664,24 +664,17 @@ function checkQuery(sc: QueryScenario) {
   } else if ('error' in out) fail(sc.id, `ожидался список, а модель даёт ошибку ${out.error}${out.error === 'NotFound' ? ' — нет агрегата по id из параметра: добавьте его в given' : ''}`);
   else if ('count' in sc.then) {
     if (out.ids.length !== sc.then.count) fail(sc.id, `then.count: ${sc.then.count}, модель: ${out.ids.length}`);
-  } else if ('items' in sc.then) {
-    if (!out.items) { fail(sc.id, `then.items — у проекции; ${sc.query.view} отдаёт агрегаты: then: { ids: [...] }`); return; }
-    if (out.items.length !== sc.then.items.length) fail(sc.id, `then: ${sc.then.items.length} элемент(ов), модель даёт ${out.items.length}: ${JSON.stringify(out.items)}`);
-    else sc.then.items.forEach((want, i) => {
-      for (const [k, x] of Object.entries(want))
-        if (!(k in out.items![i])) fail(sc.id, `then.items[${i}]: у проекции нет поля «${k}»`);
-        else if (!partial(out.items![i][k], x)) fail(sc.id, `then.items[${i}].${k} = ${JSON.stringify(x)}, модель даёт ${JSON.stringify(out.items![i][k])}`);
+  } else if ('items' in sc.then || 'rows' in sc.then) {
+    // строки результата: проекция или сводка; в сценарии items и rows — одно и то же (сравниваются указанные поля, по порядку)
+    const want: Dict[] = (sc.then as any).items ?? (sc.then as any).rows, got: Dict[] | undefined = out.items ?? out.rows;
+    if (!got) { fail(sc.id, `then.items / then.rows — у проекции (@project) или сводки (@groupBy); ${sc.query.view} отдаёт агрегаты: then: { ids: [...] }`); return; }
+    if (got.length !== want.length) fail(sc.id, `then: ${want.length} строк(и), модель даёт ${got.length}: ${JSON.stringify(got)}`);
+    else want.forEach((w, i) => {
+      for (const [k, x] of Object.entries(w))
+        if (!(k in got[i])) fail(sc.id, `then[${i}]: в строке нет поля «${k}»`);
+        else if (!partial(got[i][k], x)) fail(sc.id, `then[${i}].${k} = ${JSON.stringify(x)}, модель даёт ${JSON.stringify(got[i][k])}`);
     });
-  } else if ('rows' in sc.then) {
-    if (!out.rows) { fail(sc.id, `then.rows — у сводки (@groupBy, @totals); ${sc.query.view} — не сводка`); return; }
-    if (out.rows.length !== sc.then.rows.length) fail(sc.id, `then.rows: ${sc.then.rows.length} строк(и), модель даёт ${out.rows.length}: ${JSON.stringify(out.rows)}`);
-    else sc.then.rows.forEach((want, i) => {
-      for (const [k, x] of Object.entries(want))
-        if (!(k in out.rows![i])) fail(sc.id, `then.rows[${i}]: у строки сводки нет поля «${k}»`);
-        else if (!partial(out.rows![i][k], x)) fail(sc.id, `then.rows[${i}].${k} = ${JSON.stringify(x)}, модель даёт ${JSON.stringify(out.rows![i][k])}`);
-    });
-  } else if (out.rows) fail(sc.id, `${sc.query.view} — сводка: then: { rows: [{ поля }, ...] }`);
-  else if (out.items) fail(sc.id, `${sc.query.view} — проекция: then: { items: [{ поля }, ...] }`);
+  } else if (out.items || out.rows) fail(sc.id, `${sc.query.view} — ${out.rows ? 'сводка' : 'проекция'}: then: { rows: [{ поля }, ...] } (или items)`);
   else if (out.ids.join(',') !== sc.then.ids.join(','))
     fail(sc.id, `then: ids [${sc.then.ids.join(', ')}], модель даёт [${out.ids.join(', ')}]`);
   else if (sc.then.more !== undefined && out.more !== sc.then.more)

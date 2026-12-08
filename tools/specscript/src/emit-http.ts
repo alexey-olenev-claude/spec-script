@@ -8,6 +8,7 @@
 
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { splitByAggregate, mergeGo } from './go-split.ts';
+import { writeGo } from './go-write.ts';
 import { execFileSync } from 'node:child_process';
 import { createCelGo, pascal, goName, withInputs, goEnum, hasNotify, type T } from './cel-go.ts';
 import { branchesOf } from './lib.ts';
@@ -581,12 +582,7 @@ for (const [f, body] of [['zz_dto.go', dto], ['zz_http.go', h]] as const)
   for (const [k, v] of Object.entries(splitByAggregate(body, { file: f, ir }))) files[k] = mergeGo(files[k], v);
 mkdirSync(DIR, { recursive: true });
 for (const f of readdirSync(DIR)) if (f.startsWith('zz_')) rmSync(`${DIR}/${f}`);
-const imports = (body: string) => {
-  const std = [...(/go:embed/.test(body) ? ['_ "embed"'] : []), ...(/\berrors\./.test(body) ? ['"errors"'] : []), ...(/\bfmt\./.test(body) ? ['"fmt"'] : []), ...(/\bhttp\./.test(body) ? ['"net/http"'] : [])];
-  const own = [`${PROJECT.module}/domain`, `${RUNTIME}/specrt`].filter(p => new RegExp(`\\b${p.split('/').pop()}\\.`).test(body));
-  return body.replace(/^(package \w+\n\n)/, `$1import (\n${[...std.map(p => `\t${p}`), ...(std.length ? [''] : []), ...own.map(p => `\t"${p}"`)].join('\n')}\n)\n\n`);
-};
-for (const [f, body] of Object.entries(files)) writeFileSync(`${DIR}/${f}`, HEADER + imports(body));
+writeGo(Object.fromEntries(Object.entries(files).map(([f, b]) => [`${DIR}/${f}`, b])), HEADER, {
+  known: { errors: 'errors', fmt: 'fmt', http: 'net/http', domain: `${PROJECT.module}/domain`, specrt: `${RUNTIME}/specrt` }, own: [PROJECT.module, RUNTIME] });
 writeFileSync(`${DIR}/zz_openapi.json`, openapi);
-execFileSync('gofmt', ['-w', ...Object.keys(files).map(f => `${DIR}/${f}`)]);
 console.log(`Записано: ${[...Object.keys(files), 'zz_openapi.json'].map(f => `${DIR}/${f}`).join(', ')}`);

@@ -21,7 +21,149 @@ func cmpInvoicesOfOwner(a, b *Invoice) int {
 	return cmp.Compare(a.ID, b.ID)
 }
 
-func (s *InvoiceService) InvoicesOfOwner(ctx context.Context, actor Actor, in InvoicesOfOwnerInput) ([]*Invoice, error) {
+// cmpInvoicesOfOwnerBy — порядок InvoicesOfOwner по ключам (последний — id; пустые — в конце).
+func cmpInvoicesOfOwnerBy(keys []specrt.SortKey) func(a, b *Invoice) int {
+	return func(a, b *Invoice) int {
+		for _, k := range keys {
+			c := 0
+			switch k.Field {
+			case "issuedAt":
+				c = cmp.Compare(a.IssuedAt, b.IssuedAt)
+				if k.Desc {
+					c = -c
+				}
+			case "total":
+				c = cmp.Compare(a.Total, b.Total)
+				if k.Desc {
+					c = -c
+				}
+			}
+			if c != 0 {
+				return c
+			}
+		}
+		return cmp.Compare(a.ID, b.ID)
+	}
+}
+
+// InvoicesOfOwnerSortValue — значение ключа порядка записи (условие «после курсора» в хранилище).
+func InvoicesOfOwnerSortValue(x *Invoice, field string) any {
+	switch field {
+	case "issuedAt":
+		return x.IssuedAt
+	case "total":
+		return x.Total
+	}
+	return nil
+}
+
+func invoicesOfOwnerSortPtr(x *Invoice, field string) any {
+	switch field {
+	case "issuedAt":
+		return &x.IssuedAt
+	case "total":
+		return &x.Total
+	}
+	return nil
+}
+
+// InvoicesOfOwnerCursor — курсор страницы InvoicesOfOwner после записи x при порядке sort (как в specrt.Page.Sort; пусто — по умолчанию).
+func InvoicesOfOwnerCursor(x *Invoice, sort string) string {
+	keys, err := specrt.ParseSort(sort, InvoicesOfOwnerSortable, InvoicesOfOwnerDefault)
+	if err != nil {
+		return ""
+	}
+	return invoicesOfOwnerCursorBy(x, keys)
+}
+
+func invoicesOfOwnerCursorBy(x *Invoice, keys []specrt.SortKey) string {
+	vals := []any{specrt.SortSpec(keys)}
+	for _, k := range keys {
+		vals = append(vals, InvoicesOfOwnerSortValue(x, k.Field))
+	}
+	return specrt.Cursor(append(vals, x.ID)...)
+}
+
+// invoicesOfOwnerAfter — запись из курсора; курсор от другого порядка — неверный запрос.
+func invoicesOfOwnerAfter(s string, keys []specrt.SortKey) (*Invoice, error) {
+	if s == "" {
+		return nil, nil
+	}
+	x := &Invoice{}
+	var spec string
+	ptrs := []any{&spec}
+	for _, k := range keys {
+		ptrs = append(ptrs, invoicesOfOwnerSortPtr(x, k.Field))
+	}
+	if err := specrt.FromCursor(s, append(ptrs, &x.ID)...); err != nil || spec != specrt.SortSpec(keys) {
+		return nil, specrt.Invalid("after", "cursorOrder")
+	}
+	return x, nil
+}
+
+func (s *InvoiceService) InvoicesOfOwner(ctx context.Context, actor Actor, in InvoicesOfOwnerInput, page specrt.Page) (specrt.PageOf[*Invoice], error) {
+	var res []*Invoice
+	var next string
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleOwner, RoleReceptionist, RoleManager) {
+			return specrt.ErrActorNotAllowed
+		}
+		// actor.role != 'Owner' || input.ownerId == actor.id
+		if !((actor.Role != RoleOwner) || (in.OwnerID == actor.ID)) {
+			return ErrNotYourRecord
+		}
+		// значения условий для SQL (Postgres): input.ownerId
+		q := InvoicesOfOwnerQuery{In: in, Args: []any{specrt.SQLArg(in.OwnerID)}, Exact: true}
+		// страница: после записи из курсора, не больше limit; кандидатов — на одного больше (есть ли следующая)
+		keys, err := specrt.ParseSort(page.Sort, InvoicesOfOwnerSortable, InvoicesOfOwnerDefault)
+		if err != nil {
+			return err
+		}
+		cmpK := cmpInvoicesOfOwnerBy(keys)
+		q.Sort = keys
+		after, err := invoicesOfOwnerAfter(page.After, keys)
+		if err != nil {
+			return err
+		}
+		limit, err := specrt.PageLimit(page.Limit, 20, 100)
+		if err != nil {
+			return err
+		}
+		q.After, q.Limit = after, limit+1
+		var picked []*Invoice
+		for {
+			xs, more, err := st.Invoices().InvoicesOfOwner(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				// self.ownerId == input.ownerId
+				if x.OwnerID == in.OwnerID && (after == nil || cmpK(x, after) > 0) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 || len(picked) > limit {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpK)
+		next = ""
+		if len(picked) > limit {
+			picked = picked[:limit]
+			next = invoicesOfOwnerCursorBy(picked[limit-1], keys)
+		}
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*Invoice{}
+	}
+	return specrt.PageOf[*Invoice]{Items: res, Cursor: next}, err
+}
+
+// InvoicesOfOwnerAll — InvoicesOfOwner целиком, без страниц (выгрузка в impl/).
+func (s *InvoiceService) InvoicesOfOwnerAll(ctx context.Context, actor Actor, in InvoicesOfOwnerInput) ([]*Invoice, error) {
 	var res []*Invoice
 	err := s.UOW.Do(ctx, func(st Store) error {
 		if !specrt.OneOf(actor.Role, RoleOwner, RoleReceptionist, RoleManager) {
@@ -102,6 +244,44 @@ func (s *InvoiceService) UnpaidInvoices(ctx context.Context, actor Actor, in Unp
 		res = []*Invoice{}
 	}
 	return res, err
+}
+
+// UnpaidInvoicesCount — сколько записей в UnpaidInvoices (@count), без страниц.
+func (s *InvoiceService) UnpaidInvoicesCount(ctx context.Context, actor Actor, in UnpaidInvoicesInput) (int, error) {
+	var n int
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleReceptionist, RoleManager) {
+			return specrt.ErrActorNotAllowed
+		}
+		// значения условий для SQL (Postgres): input.clinicId
+		q := UnpaidInvoicesQuery{In: in, Args: []any{specrt.SQLArg(in.ClinicID)}, Exact: true}
+		if c, exact, err := st.Invoices().UnpaidInvoicesCount(ctx, q); err != nil {
+			return err
+		} else if exact {
+			n = c
+			return nil
+		}
+		var picked []*Invoice
+		for {
+			xs, more, err := st.Invoices().UnpaidInvoices(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				// self.clinicId == input.clinicId && self.status in ['Issued', 'PartiallyPaid']
+				if (x.ClinicID == in.ClinicID) && (x.Status == InvoiceStatusIssued || x.Status == InvoiceStatusPartiallyPaid) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		n = len(picked)
+		return nil
+	})
+	return n, err
 }
 
 // ClinicRevenue — представление: self.clinicId == input.clinicId && self.status in ['Issued', 'PartiallyPaid', 'Paid']; проекция RevenueRow.

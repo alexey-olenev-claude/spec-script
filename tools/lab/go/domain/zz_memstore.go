@@ -25,6 +25,7 @@ type memData struct {
 	Regions       map[string]*Region
 	Periods       map[string]*Period
 	Probes        map[string]*Probe
+	Labels        map[string]*Label
 	DictCaseKinds map[string]*DictCaseKind
 	DictChannels  map[string]*DictChannel
 	Events        []specrt.Event
@@ -38,7 +39,7 @@ type memData struct {
 type MemStore struct{ d memData }
 
 func NewMemStore() *MemStore {
-	m := &MemStore{d: memData{CaseTypes: map[string]*CaseType{}, Units: map[string]*Unit{}, Staffs: map[string]*Staff{}, Boards: map[string]*Board{}, Reviews: map[string]*Review{}, Tasks: map[string]*Task{}, Cases: map[string]*Case{}, WorkCalendars: map[string]*WorkCalendar{}, Links: map[string]*Link{}, Regions: map[string]*Region{}, Periods: map[string]*Period{}, Probes: map[string]*Probe{}, DictCaseKinds: map[string]*DictCaseKind{}, DictChannels: map[string]*DictChannel{}}}
+	m := &MemStore{d: memData{CaseTypes: map[string]*CaseType{}, Units: map[string]*Unit{}, Staffs: map[string]*Staff{}, Boards: map[string]*Board{}, Reviews: map[string]*Review{}, Tasks: map[string]*Task{}, Cases: map[string]*Case{}, WorkCalendars: map[string]*WorkCalendar{}, Links: map[string]*Link{}, Regions: map[string]*Region{}, Periods: map[string]*Period{}, Probes: map[string]*Probe{}, Labels: map[string]*Label{}, DictCaseKinds: map[string]*DictCaseKind{}, DictChannels: map[string]*DictChannel{}}}
 	m.d.DictCaseKinds["Complaint"] = &DictCaseKind{ID: "Complaint", Status: DictCaseKindStatusActive, Title: "Жалоба", SortOrder: 1, IsExternal: true, Level: 2}
 	m.d.DictCaseKinds["Request"] = &DictCaseKind{ID: "Request", Status: DictCaseKindStatusActive, Title: "Запрос", SortOrder: 2, IsExternal: false, Level: 1}
 	m.d.DictChannels["Mail"] = &DictChannel{ID: "Mail", Status: DictChannelStatusActive, Title: "Почта", SortOrder: 1}
@@ -1081,6 +1082,70 @@ func (r memProbeRepo) all() []*Probe {
 func (m *MemStore) PutProbe(x *Probe) { m.d.Probes[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Probe(id string) *Probe { return m.d.Probes[id] }
+
+func (t *memTx) Labels() LabelRepo { return memLabelRepo{t.d.Labels} }
+
+type memLabelRepo struct{ m map[string]*Label }
+
+func (r memLabelRepo) Peek(ctx context.Context, id string) (*Label, error) { return r.Get(ctx, id) }
+
+func (r memLabelRepo) PeekMany(ctx context.Context, ids []string) ([]*Label, error) {
+	out := []*Label{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+func (r memLabelRepo) Get(_ context.Context, id string) (*Label, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
+
+// Save записывает, только если версия не менялась с чтения, и увеличивает её.
+func (r memLabelRepo) Save(_ context.Context, x *Label) error {
+	cur, ok := r.m[x.ID]
+	if !ok {
+		return specrt.ErrNotFound
+	}
+	if cur.Version != x.Version {
+		return specrt.ErrConflict
+	}
+	x.Version++
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+func (r memLabelRepo) Create(_ context.Context, x *Label) error {
+	if _, ok := r.m[x.ID]; ok {
+		return specrt.ErrAlreadyExists
+	}
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+// LabelByName: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memLabelRepo) LabelByName(_ context.Context, _ LabelByNameQuery) ([]*Label, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memLabelRepo) all() []*Label {
+	out := make([]*Label, 0, len(r.m))
+	for _, id := range slices.Sorted(maps.Keys(r.m)) {
+		out = append(out, specrt.Clone(r.m[id]))
+	}
+	return out
+}
+
+// PutLabel кладёт агрегат напрямую (для тестов). Label читает его обратно.
+func (m *MemStore) PutLabel(x *Label) { m.d.Labels[x.ID] = specrt.Clone(x) }
+
+func (m *MemStore) Label(id string) *Label { return m.d.Labels[id] }
 
 func (t *memTx) DictCaseKinds() DictCaseKindRepo { return memDictCaseKindRepo{t.d.DictCaseKinds} }
 

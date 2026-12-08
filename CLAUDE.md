@@ -4,7 +4,7 @@
 Концепция и решения: `docs/concept.md`.
 
 - `tools/specscript/` — инструменты: язык SpecScript, генераторы, команда `specscript`, общий Go-код (см. его README).
-- `examples/billing/` — пример проекта на инструментах.
+- `examples/vetclinic/` — пример проекта на инструментах (ветклиника: запись, приём, прививки, счета); вместе с `tools/lab` использует каждый декоратор языка.
 - `tools/lab/` — проверочный проект инструментов: все конструкции языка на Postgres (не пример — тест; гоняет release.sh).
 
 ## Как устроен проект
@@ -23,7 +23,7 @@
 - `npm run verify` — всё целиком, включая go test и детерминизм. Должен проходить перед коммитом.
 - `npm run evolve` — разница схемы и API с последней миграцией; `npm run evolve -- --write <имя>` — записать миграцию.
 - `npx specscript ir` — только проверка модели.
-- Изменили инструменты — `npm test` в `tools/specscript/` и `npm run verify` в `examples/billing` и `tools/lab`; `git diff` по их сгенерированному — что поменялось в выводе.
+- Изменили инструменты — `npm test` в `tools/specscript/` и `npm run verify` в `examples/vetclinic` и `tools/lab`; `git diff` по их сгенерированному — что поменялось в выводе.
 
 ## Правила
 

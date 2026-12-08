@@ -2,7 +2,7 @@
 
 # Сценарии
 
-Бизнес-сценарии — источник истины для поведения: 118, из них отказов 16. Каждый — «Дано / Когда / Тогда»; по ним проверяются симулятор модели и сгенерированный код. Описание модели — [model.md](model.md).
+Бизнес-сценарии — источник истины для поведения: 124, из них отказов 19. Каждый — «Дано / Когда / Тогда»; по ним проверяются симулятор модели и сгенерированный код. Описание модели — [model.md](model.md).
 
 <a id="содержание"></a>
 
@@ -10,8 +10,10 @@
 
 - [1. Заявки с числовыми ключами](#ch-case) (102, из них отказов 16)
    - [1.1. Основное](#ch-case-main) (102, из них отказов 16)
-- [2. Сверка условий — симулятор, Go в памяти, Postgres](#ch-probe) (16)
-   - [2.1. Условия представлений на пустых значениях](#ch-probe-probe) (16)
+- [2. Метки — проверки параметров, @noRead, @httpImpl, @derived](#ch-label) (6, из них отказов 3)
+   - [2.1. Метки](#ch-label-label) (6, из них отказов 3)
+- [3. Сверка условий — симулятор, Go в памяти, Postgres](#ch-probe) (16)
+   - [3.1. Условия представлений на пустых значениях](#ch-probe-probe) (16)
 
 <a id="ch-case"></a>
 
@@ -1337,37 +1339,118 @@
 
 [↑ к содержанию](#содержание)
 
+<a id="ch-label"></a>
+
+## 2. Метки — проверки параметров, @noRead, @httpImpl, @derived
+
+*Источник: `spec/label.scenarios.yaml`*
+
+- **2.1. Метки**
+   - [2.1.1. Название — без пробелов по краям и в нижнем регистре](#sc-label-create)
+   - [2.1.2. Название — не длиннее 20 символов](#sc-label-create-long) — отказ «LabelNameTooLong»
+   - [2.1.3. Цвет — из списка](#sc-label-create-color) — отказ «LabelColorInvalid»
+   - [2.1.4. Сменить цвет (маршрут HTTP — в impl/)](#sc-label-recolor)
+   - [2.1.5. Цвет — из списка и при смене](#sc-label-recolor-color) — отказ «LabelColorInvalid»
+   - [2.1.6. Поиск по названию — без учёта регистра параметра](#sc-label-by-name)
+
+<a id="ch-label-label"></a>
+
+### 2.1. Метки
+
+<a id="sc-label-create"></a>
+
+#### 2.1.1. Название — без пробелов по краям и в нижнем регистре
+
+```
+Дано:   ничего
+Когда:  Clerk — CreateLabel { name:   СРОЧНО , color: red }
+Тогда:  создан: label { id: label_1, name: срочно, color: red }
+```
+
+<a id="sc-label-create-long"></a>
+
+#### 2.1.2. Название — не длиннее 20 символов · отказ
+
+```
+Дано:   ничего
+Когда:  Clerk — CreateLabel { name: очень-очень-длинная-метка, color: red }
+Тогда:  отказ «LabelNameTooLong»
+```
+
+<a id="sc-label-create-color"></a>
+
+#### 2.1.3. Цвет — из списка · отказ
+
+```
+Дано:   ничего
+Когда:  Clerk — CreateLabel { name: срочно, color: blue }
+Тогда:  отказ «LabelColorInvalid»
+```
+
+<a id="sc-label-recolor"></a>
+
+#### 2.1.4. Сменить цвет (маршрут HTTP — в impl/)
+
+```
+Дано:   label «Active»
+Когда:  Clerk — Recolor { color: green }
+Тогда:  label { color: green }
+```
+
+<a id="sc-label-recolor-color"></a>
+
+#### 2.1.5. Цвет — из списка и при смене · отказ
+
+```
+Дано:   label «Active»
+Когда:  Clerk — Recolor { color: blue }
+Тогда:  отказ «LabelColorInvalid»
+```
+
+<a id="sc-label-by-name"></a>
+
+#### 2.1.6. Поиск по названию — без учёта регистра параметра
+
+```
+Дано:   label «Active» { id: label_1, name: срочно }
+        label «Active» { id: label_2, name: потом }
+Когда:  Clerk смотрит «LabelByName» { name: СРОЧНО }
+Тогда:  label: label_1 (по порядку)
+```
+
+[↑ к содержанию](#содержание)
+
 <a id="ch-probe"></a>
 
-## 2. Сверка условий — симулятор, Go в памяти, Postgres
+## 3. Сверка условий — симулятор, Go в памяти, Postgres
 
 *Источник: `spec/probe.scenarios.yaml`*
 
-- **2.1. Условия представлений на пустых значениях**
-   - [2.1.1. P01NoteNot s = x](#sc-probe-p01)
-   - [2.1.2. P02NotNoteEq s = x](#sc-probe-p02)
-   - [2.1.3. P03NoMOrLe k = 4](#sc-probe-p03)
-   - [2.1.4. P04KindIn kinds = [Complaint]](#sc-probe-p04)
-   - [2.1.5. P05KindNotIn](#sc-probe-p05)
-   - [2.1.6. P06Search s = АЛЬФА](#sc-probe-p06)
-   - [2.1.7. P07ExtraHas s = tag](#sc-probe-p07)
-   - [2.1.8. P08ExtraNot](#sc-probe-p08)
-   - [2.1.9. P09OwnerNot s = exp-1](#sc-probe-p09a)
-   - [2.1.10. P09OwnerNot s = nobody](#sc-probe-p09b)
-   - [2.1.11. P10NotOpenCase](#sc-probe-p10)
-   - [2.1.12. P11OptParam k = 2](#sc-probe-p11a)
-   - [2.1.13. P11OptParam s = бета, k = 1](#sc-probe-p11b)
-   - [2.1.14. P12DayFlag d = 2026-11-01, b = true](#sc-probe-p12)
-   - [2.1.15. P13Past](#sc-probe-p13)
-   - [2.1.16. P14NotPrefix s = альфа](#sc-probe-p14)
+- **3.1. Условия представлений на пустых значениях**
+   - [3.1.1. P01NoteNot s = x](#sc-probe-p01)
+   - [3.1.2. P02NotNoteEq s = x](#sc-probe-p02)
+   - [3.1.3. P03NoMOrLe k = 4](#sc-probe-p03)
+   - [3.1.4. P04KindIn kinds = [Complaint]](#sc-probe-p04)
+   - [3.1.5. P05KindNotIn](#sc-probe-p05)
+   - [3.1.6. P06Search s = АЛЬФА](#sc-probe-p06)
+   - [3.1.7. P07ExtraHas s = tag](#sc-probe-p07)
+   - [3.1.8. P08ExtraNot](#sc-probe-p08)
+   - [3.1.9. P09OwnerNot s = exp-1](#sc-probe-p09a)
+   - [3.1.10. P09OwnerNot s = nobody](#sc-probe-p09b)
+   - [3.1.11. P10NotOpenCase](#sc-probe-p10)
+   - [3.1.12. P11OptParam k = 2](#sc-probe-p11a)
+   - [3.1.13. P11OptParam s = бета, k = 1](#sc-probe-p11b)
+   - [3.1.14. P12DayFlag d = 2026-11-01, b = true](#sc-probe-p12)
+   - [3.1.15. P13Past](#sc-probe-p13)
+   - [3.1.16. P14NotPrefix s = альфа](#sc-probe-p14)
 
 <a id="ch-probe-probe"></a>
 
-### 2.1. Условия представлений на пустых значениях
+### 3.1. Условия представлений на пустых значениях
 
 <a id="sc-probe-p01"></a>
 
-#### 2.1.1. P01NoteNot s = x
+#### 3.1.1. P01NoteNot s = x
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1384,7 +1467,7 @@
 
 <a id="sc-probe-p02"></a>
 
-#### 2.1.2. P02NotNoteEq s = x
+#### 3.1.2. P02NotNoteEq s = x
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1401,7 +1484,7 @@
 
 <a id="sc-probe-p03"></a>
 
-#### 2.1.3. P03NoMOrLe k = 4
+#### 3.1.3. P03NoMOrLe k = 4
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1418,7 +1501,7 @@
 
 <a id="sc-probe-p04"></a>
 
-#### 2.1.4. P04KindIn kinds = [Complaint]
+#### 3.1.4. P04KindIn kinds = [Complaint]
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1435,7 +1518,7 @@
 
 <a id="sc-probe-p05"></a>
 
-#### 2.1.5. P05KindNotIn
+#### 3.1.5. P05KindNotIn
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1452,7 +1535,7 @@
 
 <a id="sc-probe-p06"></a>
 
-#### 2.1.6. P06Search s = АЛЬФА
+#### 3.1.6. P06Search s = АЛЬФА
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1469,7 +1552,7 @@
 
 <a id="sc-probe-p07"></a>
 
-#### 2.1.7. P07ExtraHas s = tag
+#### 3.1.7. P07ExtraHas s = tag
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1486,7 +1569,7 @@
 
 <a id="sc-probe-p08"></a>
 
-#### 2.1.8. P08ExtraNot
+#### 3.1.8. P08ExtraNot
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1503,7 +1586,7 @@
 
 <a id="sc-probe-p09a"></a>
 
-#### 2.1.9. P09OwnerNot s = exp-1
+#### 3.1.9. P09OwnerNot s = exp-1
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1520,7 +1603,7 @@
 
 <a id="sc-probe-p09b"></a>
 
-#### 2.1.10. P09OwnerNot s = nobody
+#### 3.1.10. P09OwnerNot s = nobody
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1537,7 +1620,7 @@
 
 <a id="sc-probe-p10"></a>
 
-#### 2.1.11. P10NotOpenCase
+#### 3.1.11. P10NotOpenCase
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1554,7 +1637,7 @@
 
 <a id="sc-probe-p11a"></a>
 
-#### 2.1.12. P11OptParam k = 2
+#### 3.1.12. P11OptParam k = 2
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1571,7 +1654,7 @@
 
 <a id="sc-probe-p11b"></a>
 
-#### 2.1.13. P11OptParam s = бета, k = 1
+#### 3.1.13. P11OptParam s = бета, k = 1
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1588,7 +1671,7 @@
 
 <a id="sc-probe-p12"></a>
 
-#### 2.1.14. P12DayFlag d = 2026-11-01, b = true
+#### 3.1.14. P12DayFlag d = 2026-11-01, b = true
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1605,7 +1688,7 @@
 
 <a id="sc-probe-p13"></a>
 
-#### 2.1.15. P13Past
+#### 3.1.15. P13Past
 
 ```
 Дано:   staff «Active» { id: exp-1 }
@@ -1622,7 +1705,7 @@
 
 <a id="sc-probe-p14"></a>
 
-#### 2.1.16. P14NotPrefix s = альфа
+#### 3.1.16. P14NotPrefix s = альфа
 
 ```
 Дано:   staff «Active» { id: exp-1 }

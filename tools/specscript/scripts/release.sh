@@ -39,7 +39,7 @@ log="$(mktemp)"   # вывод шага показывается, только �
 echo "== Тесты инструментов"
 (cd "$T" && npm test >"$log" 2>&1) || { tail -40 "$log"; echo "✖ npm test"; exit 1; }
 echo "== verify примера (рабочая копия)"
-(cd "$R/examples/billing" && npm run verify >"$log" 2>&1) || { tail -40 "$log"; echo "✖ examples/billing: npm run verify"; exit 1; }
+(cd "$R/examples/vetclinic" && npm run verify >"$log" 2>&1) || { tail -40 "$log"; echo "✖ examples/vetclinic: npm run verify"; exit 1; }
 # проверочный проект: все конструкции языка — ключи, время, json, членство, часть, участник, заготовки — на Postgres
 echo "== verify проверочного проекта (tools/lab)"
 (cd "$R/tools/lab" && npm run verify >"$log" 2>&1) || { tail -40 "$log"; echo "✖ tools/lab: npm run verify"; exit 1; }

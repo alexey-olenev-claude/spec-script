@@ -23,11 +23,12 @@
 - [13. region](#t-region) — Region — `Region`
 - [14. period](#t-period) — Period — `Period`
 - [15. probe](#t-probe) — Probe — `Probe`
-- [16. dict_case_kind](#t-dict_case_kind) — DictCaseKind — `DictCaseKind`
-- [17. dict_channel](#t-dict_channel) — Канал связи — `DictChannel`
-- [18. outbox](#t-outbox) — служебная: события до отправки
+- [16. label](#t-label) — Label — `Label`
+- [17. dict_case_kind](#t-dict_case_kind) — DictCaseKind — `DictCaseKind`
+- [18. dict_channel](#t-dict_channel) — Канал связи — `DictChannel`
+- [19. outbox](#t-outbox) — служебная: события до отправки
 - [journal](#t-journal) — служебная: журнал действий
-- [19. notifications](#t-notifications) — служебная: уведомления участникам
+- [20. notifications](#t-notifications) — служебная: уведомления участникам
 
 **Связи:**
 
@@ -171,6 +172,12 @@ erDiagram
     jsonb extra
     bigint owner_id FK
     bigint case_id FK
+  }
+  label {
+    bigint id PK
+    text status
+    text name
+    text color
   }
   dict_case_kind {
     text code
@@ -497,9 +504,25 @@ erDiagram
 
 [↑ к содержанию](#содержание)
 
+<a id="t-label"></a>
+
+## 16. `label` — Label — `Label`
+
+Строка — один агрегат «Label» ([в модели](model.md#label)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `id` | bigint | нет | id `id` | **первичный ключ** |
+| `status` | text | нет | status `status` | одно из: «Active» `Active` — `label_status_check` |
+| `name` | text | нет | name `name` |  |
+| `color` | text | нет | color `color` |  |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+[↑ к содержанию](#содержание)
+
 <a id="t-dict_case_kind"></a>
 
-## 16. `dict_case_kind` — DictCaseKind — `DictCaseKind`
+## 17. `dict_case_kind` — DictCaseKind — `DictCaseKind`
 
 Строка — один агрегат «DictCaseKind» ([в модели](model.md#dictcasekind)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -528,7 +551,7 @@ ON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external`
 
 <a id="t-dict_channel"></a>
 
-## 17. `dict_channel` — Канал связи — `DictChannel`
+## 18. `dict_channel` — Канал связи — `DictChannel`
 
 Строка — один агрегат «Канал связи» ([в модели](model.md#dictchannel)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -556,7 +579,7 @@ ON CONFLICT (code) DO NOTHING`
 
 <a id="t-outbox"></a>
 
-## 18. `outbox` — служебная
+## 19. `outbox` — служебная
 
 События команд записываются в той же транзакции, что и агрегат, и потом отправляются (outbox). Колонки: `id` bigserial, `name` — имя события, `aggregate`, `aggregate_id`, `data` jsonb, `created_at`. Ещё одна служебная — `schema_migrations` (применённые миграции). Таблицы `impl/` — в миграциях с `-- impl:`, модель их не описывает.
 
@@ -572,7 +595,7 @@ ON CONFLICT (code) DO NOTHING`
 
 <a id="t-notifications"></a>
 
-## 19. `notifications` — служебная
+## 20. `notifications` — служебная
 
 Уведомления участникам ([правила](model.md#уведомления)) записываются в той же транзакции, что и изменения команды. Колонки: `id` bigserial — постоянный номер, `seq` — курсор (растёт при записи и при снятии), `recipient` — id участника, `event` — имя события, `text`, `link`, `key` — ключ для снятия, `withdrawn` — снято, `created_at`. Индексы: (`recipient`, `seq`) — «мои после курсора», (`key`) — снятие.
 

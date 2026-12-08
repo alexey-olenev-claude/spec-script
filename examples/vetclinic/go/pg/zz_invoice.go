@@ -5,6 +5,7 @@ package pg
 import (
 	"context"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -132,12 +133,39 @@ func (r invoiceRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Invo
 }
 
 // InvoicesOfOwner: в SQL — всё условие; условие целиком — в Service.
+// invoicesOfOwnerSortCols — колонки полей порядка InvoicesOfOwner (@orderBy, @sortable).
+var invoicesOfOwnerSortCols = map[string]specrt.SortCol{
+	"issuedAt": {Expr: "issued_at", Param: "%[1]s::text::timestamptz"},
+	"total":    {Expr: "total", Param: "%[1]s::bigint"},
+}
+
 func (r invoiceRepo) InvoicesOfOwner(ctx context.Context, q domain.InvoicesOfOwnerQuery) ([]*domain.Invoice, bool, error) {
-	xs, err := r.list(ctx, "SELECT external_uuid::text FROM invoice WHERE owner_id = (CASE WHEN $1::text ~ '^[0-9]{1,18}$' THEN $1::text::bigint END) ORDER BY id", q.Args...)
-	return xs, false, err
+	order, after, ok := specrt.Keyset(invoicesOfOwnerSortCols, specrt.SortCol{Expr: "external_uuid", Param: "(CASE WHEN %[1]s::text ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN %[1]s::text::uuid END)"}, q.Sort, len(q.Args)+1)
+	if q.Limit == 0 || !ok {
+		xs, err := r.list(ctx, "SELECT external_uuid::text FROM invoice WHERE owner_id = (CASE WHEN $1::text ~ '^[0-9]{1,18}$' THEN $1::text::bigint END) ORDER BY id", q.Args...)
+		return xs, false, err
+	}
+	query, args := "SELECT external_uuid::text FROM invoice WHERE owner_id = (CASE WHEN $1::text ~ '^[0-9]{1,18}$' THEN $1::text::bigint END)", append([]any{}, q.Args...)
+	if q.After != nil {
+		query += " AND " + after
+		for _, k := range q.Sort {
+			args = append(args, specrt.SQLArg(domain.InvoicesOfOwnerSortValue(q.After, k.Field)))
+		}
+		args = append(args, q.After.ID)
+	}
+	query += " ORDER BY " + order + " LIMIT $" + strconv.Itoa(len(args)+1)
+	xs, err := r.list(ctx, query, append(args, q.Limit)...)
+	return xs, len(xs) == q.Limit, err
 }
 
 // UnpaidInvoices: в SQL — всё условие; условие целиком — в Service.
+// UnpaidInvoicesCount: всё условие — в SQL.
+func (r invoiceRepo) UnpaidInvoicesCount(ctx context.Context, q domain.UnpaidInvoicesQuery) (int, bool, error) {
+	var n int
+	err := r.t.tx.QueryRow(ctx, "SELECT count(*) FROM invoice WHERE clinic_id = $1::text AND status IN ('Issued', 'PartiallyPaid')", q.Args...).Scan(&n)
+	return n, err == nil, err
+}
+
 func (r invoiceRepo) UnpaidInvoices(ctx context.Context, q domain.UnpaidInvoicesQuery) ([]*domain.Invoice, bool, error) {
 	xs, err := r.list(ctx, "SELECT external_uuid::text FROM invoice WHERE clinic_id = $1::text AND status IN ('Issued', 'PartiallyPaid') ORDER BY id", q.Args...)
 	return xs, false, err

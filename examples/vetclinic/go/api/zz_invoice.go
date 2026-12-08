@@ -40,8 +40,8 @@ type InvoiceView struct {
 	InsurancePolicy *string           `json:"insurancePolicy"`
 	CancelReason    *string           `json:"cancelReason"`
 	RefundReason    *string           `json:"refundReason"`
-
-	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedInvoice); заполняет обработчик
+	Remaining       int64             `json:"remaining"` // вычисляемое
+	Allowed         []string          `json:"allowed"`   // команды, которые участник может вызвать сейчас (Service.AllowedInvoice); заполняет обработчик
 }
 
 func invoiceView(x *domain.Invoice) InvoiceView {
@@ -61,6 +61,7 @@ func invoiceView(x *domain.Invoice) InvoiceView {
 		InsurancePolicy: x.InsurancePolicy,
 		CancelReason:    x.CancelReason,
 		RefundReason:    x.RefundReason,
+		Remaining:       x.Remaining(),
 	}
 }
 
@@ -98,22 +99,47 @@ func (r CancelInvoiceRequest) input() (in domain.CancelInvoiceInput, err error) 
 	return in, nil
 }
 
-// InvoiceList — ответ представления: агрегаты по порядку.
+// InvoiceList — ответ представления: агрегаты по порядку; cursor — следующая страница (@page; пусто — дальше нет).
 type InvoiceList struct {
-	Items []InvoiceView `json:"items"`
+	Items  []InvoiceView `json:"items"`
+	Cursor string        `json:"cursor,omitempty"`
 }
 
-// viewInvoicesOfOwnerInput — параметры GET /invoices/views/invoices-of-owner.
-func viewInvoicesOfOwnerInput(q *specrt.QueryParams) (in domain.InvoicesOfOwnerInput, err error) {
+// viewInvoicesOfOwnerInput — параметры GET /invoices/views/invoices-of-owner; страница — after и limit.
+func viewInvoicesOfOwnerInput(q *specrt.QueryParams) (in domain.InvoicesOfOwnerInput, page specrt.Page, err error) {
+	after, err := q.String("after")
+	if err != nil {
+		return in, page, err
+	}
+	if after != nil {
+		page.After = *after
+	}
+	limit, err := q.Int("limit")
+	if err != nil {
+		return in, page, err
+	}
+	if limit != nil {
+		if *limit < 1 {
+			return in, page, specrt.Invalid("limit", "limitMin")
+		}
+		page.Limit = int(min(*limit, 100))
+	}
+	sort, err := q.String("sort")
+	if err != nil {
+		return in, page, err
+	}
+	if sort != nil {
+		page.Sort = *sort
+	}
 	ownerID, err := q.String("ownerId")
 	if err != nil {
-		return in, err
+		return in, page, err
 	}
 	if ownerID == nil {
-		return in, specrt.Invalid("ownerId", "required")
+		return in, page, specrt.Invalid("ownerId", "required")
 	}
 	in.OwnerID = *ownerID
-	return in, q.Done()
+	return in, page, q.Done()
 }
 
 // viewUnpaidInvoicesInput — параметры GET /invoices/views/unpaid-invoices.
@@ -172,6 +198,28 @@ func getInvoice(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
+// viewUnpaidInvoicesCount: GET /invoices/views/unpaid-invoices/count -> UnpaidInvoicesCount.
+func viewUnpaidInvoicesCount(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleReceptionist, domain.RoleManager)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewUnpaidInvoicesInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		n, err := svc.UnpaidInvoicesCount(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		specrt.WriteJSON(w, http.StatusOK, specrt.Count{Count: n})
+	}
+}
+
 // viewInvoicesOfOwner: GET /invoices/views/invoices-of-owner -> InvoicesOfOwner.
 func viewInvoicesOfOwner(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -180,16 +228,17 @@ func viewInvoicesOfOwner(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		in, err := viewInvoicesOfOwnerInput(specrt.Query(r))
+		in, page, err := viewInvoicesOfOwnerInput(specrt.Query(r))
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		xs, err := svc.InvoicesOfOwner(r.Context(), actor, in)
+		p, err := svc.InvoicesOfOwner(r.Context(), actor, in, page)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
+		xs := p.Items
 		items := specrt.Map(xs, invoiceView)
 		al, err := svc.AllowedInvoice(r.Context(), actor, xs...)
 		if err != nil {
@@ -199,7 +248,7 @@ func viewInvoicesOfOwner(svc *domain.Service, c config) http.HandlerFunc {
 		for i := range items {
 			items[i].Allowed = al[i]
 		}
-		specrt.WriteJSON(w, http.StatusOK, InvoiceList{Items: items})
+		specrt.WriteJSON(w, http.StatusOK, InvoiceList{Items: items, Cursor: p.Cursor})
 	}
 }
 

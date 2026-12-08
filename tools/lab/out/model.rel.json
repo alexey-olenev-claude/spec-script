@@ -1283,6 +1283,61 @@
       ]
     },
     {
+      "name": "label",
+      "comment": "Label",
+      "aggregate": "Label",
+      "role": "root",
+      "id": {
+        "sql": "bigint",
+        "column": "id",
+        "issued": "db"
+      },
+      "columns": [
+        {
+          "name": "id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "idOf": "Label",
+          "comment": "id"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Active"
+          ],
+          "enum": "LabelStatus",
+          "comment": "status"
+        },
+        {
+          "name": "name",
+          "path": [
+            "name"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "name"
+        },
+        {
+          "name": "color",
+          "path": [
+            "color"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "color"
+        }
+      ],
+      "indexes": []
+    },
+    {
       "name": "dict_case_kind",
       "comment": "Виды заявок — системный справочник.",
       "aggregate": "DictCaseKind",

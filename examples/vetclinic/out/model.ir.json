@@ -1601,6 +1601,9 @@
           "error": "InvoiceNumberTaken"
         }
       ],
+      "derived": {
+        "remaining": "self.total - self.paid"
+      },
       "rules": {
         "clinicDesk": {
           "expr": "actor.id in clinic.receptionistIds || actor.id in clinic.managerIds"
@@ -2001,6 +2004,14 @@
               "field": "issuedAt",
               "desc": true
             }
+          ],
+          "page": {
+            "size": 20,
+            "max": 100
+          },
+          "sortable": [
+            "issuedAt",
+            "total"
           ]
         },
         "UnpaidInvoices": {
@@ -2018,7 +2029,8 @@
             {
               "field": "issuedAt"
             }
-          ]
+          ],
+          "count": true
         },
         "ClinicRevenue": {
           "actors": [
@@ -5790,6 +5802,7 @@
     "PaymentMethod.Cash": "наличные",
     "PaymentMethod.Card": "карта",
     "PaymentMethod.Insurance": "страховка",
+    "Invoice.remaining": "к оплате, коп.",
     "Invoice.clinicDesk": "регистратура или управляющий филиала",
     "Invoice.clinicManager": "управляющий филиала",
     "Invoice.canSee": "свой счёт или регистратура и управляющий филиала",

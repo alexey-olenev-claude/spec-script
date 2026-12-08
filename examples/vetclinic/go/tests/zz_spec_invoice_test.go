@@ -794,12 +794,40 @@ func TestScenario_inv_of_owner(t *testing.T) {
 	h.st.SeedNumber("Invoice.number", 3)
 	var in domain.InvoicesOfOwnerInput
 	h.patch(&in, `{"ownerId":"1"}`)
-	ids, err := h.query(domain.Actor{Role: domain.RoleOwner, ID: "1"}, "/invoices/views/invoices-of-owner?ownerId=1", func() ([]string, error) {
-		xs, err := h.svc.InvoicesOfOwner(h.ctx, domain.Actor{Role: domain.RoleOwner, ID: "1"}, in)
-		return specrt.Map(xs, func(x *domain.Invoice) string { return x.ID }), err
+	ids, _, err := h.page(domain.Actor{Role: domain.RoleOwner, ID: "1"}, "/invoices/views/invoices-of-owner?ownerId=1", func() ([]string, string, error) {
+		p, err := h.svc.InvoicesOfOwner(h.ctx, domain.Actor{Role: domain.RoleOwner, ID: "1"}, in, specrt.Page{})
+		return specrt.Map(p.Items, func(x *domain.Invoice) string { return x.ID }), p.Cursor, err
 	})
 	h.ok(err)
 	h.ids(ids, "00000000-0000-7000-8000-000000000002", "00000000-0000-7000-8000-000000000001")
+}
+
+// Счета можно упорядочить по сумме — крупные первыми
+func TestScenario_inv_of_owner_by_sum(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	invoice := domain.SampleInvoice(domain.InvoiceStatusPaid)
+	h.patch(invoice, `{"id":"00000000-0000-7000-8000-000000000001","ownerId":"1","total":230000,"paid":230000,"lines":[{"serviceCode":"exam","title":"Осмотр","price":150000},{"serviceCode":"ear_cleaning","title":"Чистка ушей","price":80000}]}`)
+	invoice.Number = specrt.NumberNow("СЧ-{yyyy}-{seq:5}", 1)
+	h.st.PutInvoice(invoice)
+	invoice2 := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.patch(invoice2, `{"id":"00000000-0000-7000-8000-000000000002","ownerId":"1","total":150000,"lines":[{"serviceCode":"exam","title":"Осмотр","price":150000}]}`)
+	invoice2.Number = specrt.NumberNow("СЧ-{yyyy}-{seq:5}", 2)
+	h.st.PutInvoice(invoice2)
+	invoice3 := domain.SampleInvoice(domain.InvoiceStatusIssued)
+	h.patch(invoice3, `{"id":"00000000-0000-7000-8000-000000000003","ownerId":"1","total":300000,"lines":[{"serviceCode":"surgery","title":"Операция","price":300000}]}`)
+	invoice3.Number = specrt.NumberNow("СЧ-{yyyy}-{seq:5}", 3)
+	h.st.PutInvoice(invoice3)
+	h.st.SeedNumber("Invoice.number", 3)
+	var in domain.InvoicesOfOwnerInput
+	h.patch(&in, `{"ownerId":"1"}`)
+	ids, _, err := h.page(domain.Actor{Role: domain.RoleOwner, ID: "1"}, "/invoices/views/invoices-of-owner?ownerId=1&sort=-total", func() ([]string, string, error) {
+		p, err := h.svc.InvoicesOfOwner(h.ctx, domain.Actor{Role: domain.RoleOwner, ID: "1"}, in, specrt.Page{Sort: "-total"})
+		return specrt.Map(p.Items, func(x *domain.Invoice) string { return x.ID }), p.Cursor, err
+	})
+	h.ok(err)
+	h.ids(ids, "00000000-0000-7000-8000-000000000003", "00000000-0000-7000-8000-000000000001", "00000000-0000-7000-8000-000000000002")
 }
 
 // Чужие счета владелец не видит
@@ -809,9 +837,9 @@ func TestScenario_inv_of_owner_other(t *testing.T) {
 	h.svc.SetRules(testRules{})
 	var in domain.InvoicesOfOwnerInput
 	h.patch(&in, `{"ownerId":"1"}`)
-	_, err := h.query(domain.Actor{Role: domain.RoleOwner, ID: "2"}, "/invoices/views/invoices-of-owner?ownerId=1", func() ([]string, error) {
-		xs, err := h.svc.InvoicesOfOwner(h.ctx, domain.Actor{Role: domain.RoleOwner, ID: "2"}, in)
-		return specrt.Map(xs, func(x *domain.Invoice) string { return x.ID }), err
+	_, _, err := h.page(domain.Actor{Role: domain.RoleOwner, ID: "2"}, "/invoices/views/invoices-of-owner?ownerId=1", func() ([]string, string, error) {
+		p, err := h.svc.InvoicesOfOwner(h.ctx, domain.Actor{Role: domain.RoleOwner, ID: "2"}, in, specrt.Page{})
+		return specrt.Map(p.Items, func(x *domain.Invoice) string { return x.ID }), p.Cursor, err
 	})
 	h.isErr(err, domain.ErrNotYourRecord)
 }

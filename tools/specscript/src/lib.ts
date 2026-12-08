@@ -422,7 +422,7 @@ export function loadScenarios(path: string): ScenarioFile {
     if (s.read) return { ...s, given: typedList(s.given ?? {}), read: parseRead(s.read, s.id), then: parseReadThen(s.then ?? {}, s.id) };
     if (s.query) return { ...s, given: typedList(s.given ?? {}), query: parseQuery(s.query, s.id), then: parseQueryThen(s.then ?? {}, s.id) };
     // given.rules — заглушки внешних правил (@externalRule): { имя: true | false }, по умолчанию выполнено
-    return { ...s, given: typedList(s.given), when: parseWhen(s.when, s.id), then: parseThen(s.then, s.id), ...(s.given?.rules ? { rules: s.given.rules } : {}) };
+    return { ...s, given: typedList(s.given ?? {}), when: parseWhen(s.when, s.id), then: parseThen(s.then, s.id), ...(s.given?.rules ? { rules: s.given.rules } : {}) };
   });
   return doc;
 }

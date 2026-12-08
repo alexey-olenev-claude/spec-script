@@ -2419,6 +2419,155 @@
         }
       }
     },
+    "Label": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "LabelStatus",
+          "values": [
+            "Active"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string"
+        }
+      },
+      "stateField": "status",
+      "initial": "Active",
+      "terminal": [],
+      "derived": {
+        "display": "self.name + ' (' + self.color + ')'"
+      },
+      "examples": {
+        "base": {
+          "id": "1",
+          "name": "срочно",
+          "color": "red"
+        }
+      },
+      "invariants": [],
+      "commands": {
+        "CreateLabel": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [],
+          "factory": {},
+          "params": {
+            "name": {
+              "type": "string",
+              "normalize": [
+                "trim",
+                "lower"
+              ],
+              "checks": [
+                {
+                  "kind": "atMost",
+                  "value": 20,
+                  "error": "LabelNameTooLong"
+                }
+              ]
+            },
+            "color": {
+              "type": "string",
+              "checks": [
+                {
+                  "kind": "oneOf",
+                  "value": [
+                    "red",
+                    "green"
+                  ],
+                  "error": "LabelColorInvalid"
+                }
+              ]
+            }
+          },
+          "guards": [
+            {
+              "expr": "size(input.name) <= 20",
+              "error": "LabelNameTooLong",
+              "param": "name"
+            },
+            {
+              "expr": "input.color in ['red', 'green']",
+              "error": "LabelColorInvalid",
+              "param": "color"
+            }
+          ],
+          "branches": [
+            {
+              "to": "Active",
+              "emits": [],
+              "set": {
+                "name": "input.name",
+                "color": "input.color"
+              }
+            }
+          ]
+        },
+        "Recolor": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Active"
+          ],
+          "keepStatus": true,
+          "httpImpl": true,
+          "set": {
+            "color": "input.color"
+          },
+          "params": {
+            "color": {
+              "type": "string",
+              "checks": [
+                {
+                  "kind": "oneOf",
+                  "value": [
+                    "red",
+                    "green"
+                  ],
+                  "error": "LabelColorInvalid"
+                }
+              ]
+            }
+          },
+          "guards": [
+            {
+              "expr": "input.color in ['red', 'green']",
+              "error": "LabelColorInvalid",
+              "param": "color"
+            }
+          ]
+        }
+      },
+      "read": {
+        "none": true
+      },
+      "views": {
+        "LabelByName": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "name": {
+              "type": "string",
+              "normalize": [
+                "lower"
+              ]
+            }
+          },
+          "filter": "self.name == input.name",
+          "order": []
+        }
+      }
+    },
     "DictCaseKind": {
       "fields": {
         "id": {
@@ -2886,6 +3035,9 @@
     "ProbeStatus": [
       "Active"
     ],
+    "LabelStatus": [
+      "Active"
+    ],
     "DictCaseKindStatus": [
       "Active",
       "Inactive"
@@ -2941,6 +3093,8 @@
     "ExtraInvalid",
     "FieldsMissing",
     "ExtensionTooLate",
+    "LabelNameTooLong",
+    "LabelColorInvalid",
     "DictionaryPeriodInvalid",
     "DictionaryCodeInvalid"
   ],
@@ -3013,6 +3167,7 @@
     "Region": "Регион: ключ — код, его задаёт сотрудник.",
     "Period": "Отчётный период: ключ — год (колонка `year`).",
     "ProbeStatus": "Сверка трёх исполнителей условий (симулятор check, Go в памяти, Postgres): одно условие",
+    "LabelStatus": "Конструкции, которых нет в примере examples/vetclinic: проверки параметров",
     "DictCaseKind": "Виды заявок — системный справочник.",
     "DictChannel": "Каналы связи с заявителем.",
     "ReviewStatsRow": "L-74: строка сводки проверок — по статусу.",
@@ -3066,6 +3221,7 @@
     "InChannel.Mail": "Почта",
     "InChannel.Portal": "Портал",
     "WorkCalendar.shortHours": "часы сокращённых дней",
+    "Label.display": "подпись",
     "DictCaseKind.isExternal": "внешний контроль",
     "DictCaseKind.id": "код",
     "DictCaseKind.status": "действует",

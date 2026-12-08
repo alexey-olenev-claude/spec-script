@@ -6,9 +6,9 @@
 
 | Документ | Что внутри |
 | --- | --- |
-| [Модель системы](model.md) | агрегаты: CaseType, Unit, Staff, Board, Review, Task, Заявка, WorkCalendar, Link, Region, Period, Probe, DictCaseKind, Канал связи; поля, статусы, команды, проверки, события, ошибки |
-| [Сценарии](scenarios.md) | 118 бизнес-сценариев в 2 главах: Заявки с числовыми ключами; Сверка условий — симулятор, Go в памяти, Postgres |
-| [Реляционная схема](schema.md) | таблицы PostgreSQL: 17 + служебная outbox |
-| [HTTP API](api.md) | операций: 88, схем: 69 |
+| [Модель системы](model.md) | агрегаты: CaseType, Unit, Staff, Board, Review, Task, Заявка, WorkCalendar, Link, Region, Period, Probe, Label, DictCaseKind, Канал связи; поля, статусы, команды, проверки, события, ошибки |
+| [Сценарии](scenarios.md) | 124 бизнес-сценариев в 3 главах: Заявки с числовыми ключами; Метки — проверки параметров, @noRead, @httpImpl, @derived; Сверка условий — симулятор, Go в памяти, Postgres |
+| [Реляционная схема](schema.md) | таблицы PostgreSQL: 18 + служебная outbox |
+| [HTTP API](api.md) | операций: 91, схем: 72 |
 
 Порядок чтения: бизнес — **модель** и **сценарии**; разработка — ещё **схема** и **API**.

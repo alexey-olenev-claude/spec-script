@@ -82,6 +82,7 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /owners/views/owner-by-phone
 //	GET  /invoices/views/invoices-of-owner
 //	GET  /invoices/views/unpaid-invoices
+//	GET  /invoices/views/unpaid-invoices/count
 //	GET  /invoices/views/clinic-revenue
 //	GET  /visits/views/visits-of-pet
 //	GET  /vaccinations/views/vaccinations-of-pet
@@ -185,6 +186,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /clinics/views/open-clinics", viewOpenClinics(svc, c))
 	mux.HandleFunc("GET /clinics/views/clinics-of-staff", viewClinicsOfStaff(svc, c))
 	mux.HandleFunc("GET /dict-specieses/views/dict-species-list", viewDictSpeciesList(svc, c))
+	mux.HandleFunc("GET /invoices/views/unpaid-invoices/count", viewUnpaidInvoicesCount(svc, c))
 	mux.HandleFunc("POST /breeds", cmdCreateBreed(svc, c))
 	mux.HandleFunc("POST /breeds/{id}/update", cmdUpdateBreed(svc, c))
 	mux.HandleFunc("POST /breeds/{id}/set-breed-active", cmdSetBreedActive(svc, c))

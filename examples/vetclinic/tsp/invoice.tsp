@@ -62,6 +62,7 @@ op insuranceCovers(invoice: Invoice, policyNumber: string, amount: int64): boole
 @sampleFor(InvoiceStatus.Cancelled, #{ cancelReason: "услуги отмечены ошибочно" })
 @sampleFor(InvoiceStatus.Refunded, #{ paid: 230000, payments: #[#{ method: PaymentMethod.Card, amount: 230000, paidAt: "2026-11-10T07:45:00Z" }],
   refundReason: "жалоба владельца" })
+@derived("remaining", "self.total - self.paid", "к оплате, коп.")
 @invariant("inv-total", "self.total == sum(self.lines.map(l, l.price))")
 @invariant("inv-paid", "self.paid == sum(self.payments.map(p, p.amount))")
 @invariant("inv-no-overpay", "self.paid <= self.total")
@@ -185,6 +186,8 @@ interface InvoiceViews {
   @guard("actor.role != 'Owner' || input.ownerId == actor.id", NotYourRecord)
   @filter("self.ownerId == input.ownerId")
   @orderBy("-issuedAt")
+  @page(20, 100)
+  @sortable("issuedAt", "total")
   InvoicesOfOwner(ownerId: string): Invoice[];
 
   /** Неоплаченные счета филиала — для регистратуры. */
@@ -192,6 +195,7 @@ interface InvoiceViews {
   @by(Actor.Receptionist, Actor.Manager)
   @filter("self.clinicId == input.clinicId && self.status in ['Issued', 'PartiallyPaid']")
   @orderBy("issuedAt")
+  @count
   UnpaidInvoices(clinicId: string): Invoice[];
 
   @label("Выручка филиала по месяцам")

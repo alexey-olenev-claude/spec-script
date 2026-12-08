@@ -4,6 +4,7 @@ package domain
 
 import (
 	"specdev/vetclinic/domain/core"
+	"specdev/vetclinic/domain/invoice"
 )
 
 // Имена core и пакетов агрегатов — в пакете domain: impl/, pg, api и тесты пишут их, как раньше, без core.
@@ -207,8 +208,14 @@ type InvoiceLine = core.InvoiceLine
 type InvoicePaid = core.InvoicePaid
 type InvoiceRefunded = core.InvoiceRefunded
 type InvoiceRepo = core.InvoiceRepo
+
+var InvoicesOfOwnerDefault = core.InvoicesOfOwnerDefault
+
 type InvoicesOfOwnerInput = core.InvoicesOfOwnerInput
 type InvoicesOfOwnerQuery = core.InvoicesOfOwnerQuery
+
+var InvoicesOfOwnerSortable = core.InvoicesOfOwnerSortable
+
 type InvoiceStatus = core.InvoiceStatus
 
 const InvoiceStatusCancelled = core.InvoiceStatusCancelled
@@ -413,3 +420,6 @@ const VisitStatusCompleted = core.VisitStatusCompleted
 const VisitStatusInProgress = core.VisitStatusInProgress
 
 type WalkInInput = core.WalkInInput
+
+var InvoicesOfOwnerCursor = invoice.InvoicesOfOwnerCursor
+var InvoicesOfOwnerSortValue = invoice.InvoicesOfOwnerSortValue

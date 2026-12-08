@@ -72,6 +72,7 @@ var CheckCase = core.CheckCase
 var CheckCaseType = core.CheckCaseType
 var CheckDictCaseKind = core.CheckDictCaseKind
 var CheckDictChannel = core.CheckDictChannel
+var CheckLabel = core.CheckLabel
 var CheckLink = core.CheckLink
 var CheckPeriod = core.CheckPeriod
 var CheckRegion = core.CheckRegion
@@ -86,6 +87,7 @@ type ClosedSinceQuery = core.ClosedSinceQuery
 type CloseInput = core.CloseInput
 type CreateBoardInput = core.CreateBoardInput
 type CreateCaseTypeInput = core.CreateCaseTypeInput
+type CreateLabelInput = core.CreateLabelInput
 type CreateRegionInput = core.CreateRegionInput
 type CreateStaffInput = core.CreateStaffInput
 type CreateUnitInput = core.CreateUnitInput
@@ -117,6 +119,8 @@ var ErrExtensionTooLate = core.ErrExtensionTooLate
 var ErrExtraInvalid = core.ErrExtraInvalid
 var ErrFieldsMissing = core.ErrFieldsMissing
 var ErrKindLevelDown = core.ErrKindLevelDown
+var ErrLabelColorInvalid = core.ErrLabelColorInvalid
+var ErrLabelNameTooLong = core.ErrLabelNameTooLong
 var ErrLinkExists = core.ErrLinkExists
 var ErrReviewExists = core.ErrReviewExists
 var ErrTooEarlyToArchive = core.ErrTooEarlyToArchive
@@ -134,6 +138,14 @@ const InChannelMail = core.InChannelMail
 const InChannelPortal = core.InChannelPortal
 
 type Journal = core.Journal
+type Label = core.Label
+type LabelByNameInput = core.LabelByNameInput
+type LabelByNameQuery = core.LabelByNameQuery
+type LabelRepo = core.LabelRepo
+type LabelStatus = core.LabelStatus
+
+const LabelStatusActive = core.LabelStatusActive
+
 type Link = core.Link
 type LinkRepo = core.LinkRepo
 type LinkStatus = core.LinkStatus
@@ -194,6 +206,7 @@ type ProbeStatus = core.ProbeStatus
 const ProbeStatusActive = core.ProbeStatusActive
 
 type PublishYearInput = core.PublishYearInput
+type RecolorInput = core.RecolorInput
 type Region = core.Region
 type RegionRepo = core.RegionRepo
 
@@ -233,6 +246,7 @@ var SampleCase = core.SampleCase
 var SampleCaseType = core.SampleCaseType
 var SampleDictCaseKind = core.SampleDictCaseKind
 var SampleDictChannel = core.SampleDictChannel
+var SampleLabel = core.SampleLabel
 var SampleLink = core.SampleLink
 var SamplePeriod = core.SamplePeriod
 var SampleProbe = core.SampleProbe

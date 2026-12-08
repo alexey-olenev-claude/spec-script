@@ -350,6 +350,22 @@ scenarios:
       as: owner_1
     then: { ids: [invoice_2, invoice_1] }
 
+  - id: inv/of-owner-by-sum
+    section: access
+    title: Счета можно упорядочить по сумме — крупные первыми
+    given:
+      Invoice:
+        - { id: invoice_1, status: Paid, ownerId: owner_1, total: 230000, paid: 230000,
+            lines: [{ serviceCode: exam, title: Осмотр, price: 150000 }, { serviceCode: ear_cleaning, title: Чистка ушей, price: 80000 }] }
+        - { id: invoice_2, status: Issued, ownerId: owner_1, total: 150000, lines: [{ serviceCode: exam, title: Осмотр, price: 150000 }] }
+        - { id: invoice_3, status: Issued, ownerId: owner_1, total: 300000, lines: [{ serviceCode: surgery, title: Операция, price: 300000 }] }
+    query:
+      InvoicesOfOwner: { ownerId: owner_1 }
+      by: Owner
+      as: owner_1
+      sort: "-total"
+    then: { ids: [invoice_3, invoice_1, invoice_2] }
+
   - id: inv/of-owner-other
     section: access
     title: Чужие счета владелец не видит

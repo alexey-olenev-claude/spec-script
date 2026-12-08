@@ -646,6 +646,10 @@ func (r memInvoiceRepo) UnpaidInvoices(_ context.Context, _ UnpaidInvoicesQuery)
 	return r.all(), false, nil
 }
 
+func (r memInvoiceRepo) UnpaidInvoicesCount(_ context.Context, _ UnpaidInvoicesQuery) (int, bool, error) {
+	return 0, false, nil // считает Service
+}
+
 // ClinicRevenue: в памяти — все (фильтр, порядок и страница — в Service).
 func (r memInvoiceRepo) ClinicRevenue(_ context.Context, _ ClinicRevenueQuery) ([]*Invoice, bool, error) {
 	return r.all(), false, nil

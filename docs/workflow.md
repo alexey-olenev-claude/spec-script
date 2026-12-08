@@ -179,47 +179,58 @@ claude plugin install specscript@spec-dev
 
 ## Пример
 
-`examples/billing/` — счёт, платёж, возврат: 130 сценариев, три агрегата, Postgres, outbox и Kafka, HTTP.
-Руками написаны эффект `AddLine` и отправка письма с PDF в `go/impl/`; остальное сгенерировано.
+`examples/vetclinic/` — ветклиника: филиалы и персонал, владельцы и питомцы, запись на приём, приём и прививки, счета и
+оплата. 200 сценариев, 13 агрегатов, справочники, Postgres, outbox и Kafka, HTTP, уведомления владельцу. Руками написано
+только внешнее правило «страховая покрывает сумму» в `go/impl/`; остальное сгенерировано. Вместе с `tools/lab` пример
+использует каждый декоратор языка — это проверяет `npm test` инструментов.
 
 Сценарий:
 
 ```yaml
-- id: issue/empty
-  section: issue
-  title: Нельзя выставить пустой счёт
-  why: Пустой счёт нельзя провести в бухгалтерии.
+- id: inv/overpay
+  section: pay
+  title: Больше остатка заплатить нельзя
   given:
-    Invoice: { status: Draft, lines: [] }
+    Invoice: { status: PartiallyPaid }
+    Clinic: { status: Open, receptionistIds: ["1003"] }
   when:
-    IssueInvoice: { dueDate: 2026-12-01 }
-    by: Accountant
-  then:
-    error: InvoiceEmpty
+    Pay: { method: Cash, amount: 200000 }
+    by: Receptionist
+    as: "1003"
+  then: { error: Overpayment }
 ```
 
 Команда модели, которая его выполняет:
 
 ```tsp
-@forbidden(InvoiceStatus.Issued, AlreadyIssued)
-@guard("size(self.lines) > 0", InvoiceEmpty)
-@effect("dueDate", "input.dueDate")
-@emits(InvoiceIssued, InvoiceMailRequested)
-@label("Выставить счёт")
-IssueInvoice(@label("срок оплаты") dueDate: plainDate, @label("оплата частями") allowPartial: boolean): void;
+@label("Принять оплату")
+@by(Actor.Receptionist, Actor.Manager)
+@from(InvoiceStatus.Issued, InvoiceStatus.PartiallyPaid)
+@forbidden(InvoiceStatus.Paid, AlreadyPaid)
+@guard("clinicDesk", NotClinicStaff)
+@guard("input.method != 'Insurance'", UseInsurancePayment)
+@guard("self.paid + input.amount <= self.total", Overpayment)
+@effect("paid", "self.paid + input.amount")
+@effect("payments", "self.payments + [{'method': input.method, 'amount': input.amount, 'paidAt': now}]")
+@emits(PaymentReceived)
+@branch(#{ when: "self.paid + input.amount == self.total", to: InvoiceStatus.Paid, emits: #["InvoicePaid"] })
+@branch(#{ to: InvoiceStatus.PartiallyPaid })
+Pay(@label("способ") method: PaymentMethod, @label("сумма, коп.") @atLeast(1, AmountInvalid) amount: int64): void;
 ```
 
 Итог проверки:
 
 ```
-Матрица Refund  (→ переход, ✗ ошибка, ? не решено, * есть сценарий)
-           ConfirmRefund
-Requested  → Completed *
-Completed  ✗ (правило)
+Матрица Invoice  (→ переход, ✗ ошибка, ✗ (правило) — InvoiceClosed для конечных, ? не решено, * есть сценарий)
+               Pay                       PayByInsurance            CancelInvoice             Refund
+Issued         → Paid | PartiallyPaid *  → Paid | PartiallyPaid *  → Cancelled *             ✗ NothingToRefund *
+PartiallyPaid  → Paid | PartiallyPaid *  → Paid | PartiallyPaid *  ✗ HasPayments *           → Refunded *
+Paid           ✗ AlreadyPaid *           ✗ AlreadyPaid *           ✗ HasPayments *           → Refunded *
+Cancelled      ✗ (правило) *             ✗ (правило)               ✗ (правило)               ✗ (правило)
+Refunded       ✗ (правило)               ✗ (правило)               ✗ (правило)               ✗ (правило)
 
 Вопросы к вам (0):
 Решено, но нет сценария (0):
-Эффекты агента — код в impl/ (0, без проверки: 0):
 Ошибок: 0
 ```
 

@@ -246,6 +246,20 @@ type ProbeRepo interface {
 	P14NotPrefix(ctx context.Context, q P14NotPrefixQuery) ([]*Probe, bool, error)
 }
 
+type LabelRepo interface {
+	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
+	Get(ctx context.Context, id string) (*Label, error)
+	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
+	Peek(ctx context.Context, id string) (*Label, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Label, error)
+	Save(ctx context.Context, x *Label) error
+	Create(ctx context.Context, x *Label) error
+	// LabelByName — кандидаты для представления LabelByName: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	LabelByName(ctx context.Context, q LabelByNameQuery) ([]*Label, bool, error)
+}
+
 type DictCaseKindRepo interface {
 	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
 	Get(ctx context.Context, id string) (*DictCaseKind, error)
@@ -317,6 +331,7 @@ type Store interface {
 	Regions() RegionRepo
 	Periods() PeriodRepo
 	Probes() ProbeRepo
+	Labels() LabelRepo
 	DictCaseKinds() DictCaseKindRepo
 	DictChannels() DictChannelRepo
 	Outbox() Outbox
@@ -514,6 +529,17 @@ func (s *Base) GetProbe(ctx context.Context, id string) (*Probe, error) {
 	err := s.UOW.Do(ctx, func(st Store) error {
 		var err error
 		x, err = st.Probes().Peek(ctx, id)
+		return err
+	})
+	return x, err
+}
+
+// GetLabel читает агрегат (для API).
+func (s *Base) GetLabel(ctx context.Context, id string) (*Label, error) {
+	var x *Label
+	err := s.UOW.Do(ctx, func(st Store) error {
+		var err error
+		x, err = st.Labels().Peek(ctx, id)
 		return err
 	})
 	return x, err

@@ -421,6 +421,7 @@ func (s *ProbeService) P10NotOpenCase(ctx context.Context, actor Actor, in P10No
 					}
 					kase = r
 				}
+				_ = kase
 				// !(has(self.caseId) && kase.status == 'Open')
 				if !((x.CaseID != nil) && (kase.Status == CaseStatusOpen)) {
 					picked = append(picked, x)
@@ -906,6 +907,7 @@ func (s *ProbeService) P23AllChildrenFlagged(ctx context.Context, actor Actor, i
 				if err != nil {
 					return err
 				}
+				_ = children
 				// size(children) > 0 && children.all(c, c.flag)
 				if (int64(len(children)) > 0) && specrt.All(children, func(c Probe) bool { return c.Flag }) {
 					picked = append(picked, x)
@@ -990,6 +992,7 @@ func (s *ProbeService) S01Stats(ctx context.Context, actor Actor, in S01StatsInp
 				}
 				kase = r
 			}
+			_ = kase
 			k0 := x.Kind
 			k1v := x.Day
 			k1 := specrt.Quarter(k1v)
@@ -1032,7 +1035,7 @@ func (s *ProbeService) S01Stats(ctx context.Context, actor Actor, in S01StatsInp
 			if c := cmp.Compare(a.Kind, b.Kind); c != 0 {
 				return c
 			}
-			if c := cmp.Compare(a.Q, b.Q); c != 0 {
+			if c := specrt.CompareGroupKey(&a.Q, &b.Q); c != 0 {
 				return c
 			}
 			return 0
@@ -1102,7 +1105,7 @@ func (s *ProbeService) S02Weeks(ctx context.Context, actor Actor, in S02WeeksInp
 			r.Probes++
 		}
 		slices.SortFunc(rows, func(a, b *ProbeWeeks) int {
-			if c := specrt.CompareOpt(a.Week, b.Week, false); c != 0 {
+			if c := specrt.CompareGroupKey(a.Week, b.Week); c != 0 {
 				return c
 			}
 			return 0
@@ -1170,10 +1173,10 @@ func (s *ProbeService) S03Days(ctx context.Context, actor Actor, in S03DaysInput
 			r.Probes++
 		}
 		slices.SortFunc(rows, func(a, b *ProbeDays) int {
-			if c := cmp.Compare(a.W, b.W); c != 0 {
+			if c := specrt.CompareGroupKey(&a.W, &b.W); c != 0 {
 				return c
 			}
-			if c := cmp.Compare(a.Q, b.Q); c != 0 {
+			if c := specrt.CompareGroupKey(&a.Q, &b.Q); c != 0 {
 				return c
 			}
 			return 0
@@ -1185,6 +1188,80 @@ func (s *ProbeService) S03Days(ctx context.Context, actor Actor, in S03DaysInput
 	})
 	if res == nil {
 		res = []ProbeDays{}
+	}
+	return res, err
+}
+
+// S04Notes — представление: все; проекция ProbeNotes.
+// cmpS04Notes — порядок S04Notes: id.
+func cmpS04Notes(a, b *Probe) int {
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
+func (s *ProbeService) S04Notes(ctx context.Context, actor Actor, in S04NotesInput) ([]ProbeNotes, error) {
+	var res []ProbeNotes
+	err := s.UOW.Do(ctx, func(st Store) error {
+		res = nil // повтор транзакции — заново
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		q := S04NotesQuery{In: in, Exact: true}
+		if rows, ok, err := st.Probes().S04NotesSummary(ctx, q); err != nil {
+			return err
+		} else if ok {
+			res = rows
+			return nil
+		}
+		var picked []*Probe
+		for {
+			xs, more, err := st.Probes().S04Notes(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				picked = append(picked, x)
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		// сводка: note=has(self.note) ? self.note : '', total='все'
+		groups := map[string]*ProbeNotes{}
+		var rows []*ProbeNotes
+		for _, x := range picked {
+			k0 := func() string {
+				if x.Note != nil {
+					return (*x.Note)
+				}
+				return ""
+			}() // has(self.note) ? self.note : ''
+			k1 := "все" // 'все'
+			gk := specrt.GroupKey(k0, k1)
+			r := groups[gk]
+			if r == nil {
+				r = &ProbeNotes{Note: k0, Total: specrt.Ptr(k1)}
+				groups[gk] = r
+				rows = append(rows, r)
+			}
+			r.Probes++
+		}
+		slices.SortFunc(rows, func(a, b *ProbeNotes) int {
+			if c := specrt.CompareGroupKey(&a.Note, &b.Note); c != 0 {
+				return c
+			}
+			if c := specrt.CompareGroupKey(a.Total, b.Total); c != 0 {
+				return c
+			}
+			return 0
+		})
+		for _, r := range rows {
+			res = append(res, *r)
+		}
+		return nil
+	})
+	if res == nil {
+		res = []ProbeNotes{}
 	}
 	return res, err
 }
@@ -1278,6 +1355,7 @@ func (s *ProbeService) P16FlaggedChild(ctx context.Context, actor Actor, in P16F
 				if err != nil {
 					return err
 				}
+				_ = children
 				// children.exists(c, c.flag)
 				if specrt.Exists(children, func(c Probe) bool { return c.Flag }) {
 					picked = append(picked, x)

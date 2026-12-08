@@ -145,7 +145,7 @@ func (r caseRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Case, e
 // CaseFlow: в SQL — всё условие; условие целиком — в Service.
 // CaseFlowSummary: сводка — GROUP BY в базе.
 func (r caseRepo) CaseFlowSummary(ctx context.Context, q domain.CaseFlowQuery) ([]domain.CaseFlowRow, bool, error) {
-	rows, err := r.t.tx.Query(ctx, "SELECT kind, to_char((archived_at AT TIME ZONE 'Europe/Moscow'), 'YYYY-MM'), count(*), count(*) FILTER (WHERE status = 'Open') FROM kno_case WHERE (status = 'Open' OR status = 'Closed') GROUP BY 1, 2 ORDER BY kind COLLATE \"C\" NULLS LAST, to_char((archived_at AT TIME ZONE 'Europe/Moscow'), 'YYYY-MM') NULLS LAST", q.Args...)
+	rows, err := r.t.tx.Query(ctx, "SELECT kind, to_char((archived_at AT TIME ZONE 'Europe/Moscow'), 'YYYY-MM'), count(*), count(*) FILTER (WHERE status = 'Open') FROM kno_case WHERE (status = 'Open' OR status = 'Closed') GROUP BY 1, 2 ORDER BY NULLIF(kind, '') COLLATE \"C\" NULLS LAST, to_char((archived_at AT TIME ZONE 'Europe/Moscow'), 'YYYY-MM') NULLS LAST", q.Args...)
 	if err != nil {
 		return nil, false, err
 	}

@@ -186,7 +186,7 @@ func TestScenario_lot_heavy(t *testing.T) {
 	h.itemsAre(items, `[{"tons":6000,"moisture":125},{"tons":12025,"moisture":80}]`)
 }
 
-// Сводка партий — общий и средний вес, среднее вагонов по статусу — Среднее — с точностью поля строки, половина округляется от нуля — 65,51 / 2 = 32,755 → 32,76; вагоны (3 + 2) / 2 = 2,5.
+// Сводка партий — общий и средний вес, среднее вагонов по статусу — Среднее — с точностью поля строки, половина округляется от нуля — 65,51 / 2 = 32,755 → 32,76; вагоны (3 + 2) / 2 = 2,5; взвешенное по вагонам от выражения (масштаб — как у строки) — (60,00 × 3 + 5,51 × 2) / 5 = 38,20.
 func TestScenario_lot_totals(t *testing.T) {
 	h := newHarness(t)
 	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
@@ -205,5 +205,5 @@ func TestScenario_lot_totals(t *testing.T) {
 		return h.svc.LotTotals(h.ctx, domain.ActorClerk, in)
 	})
 	h.ok(err)
-	h.itemsAre(items, `[{"status":"Open","lots":2,"tons":6551,"avgTons":3276,"avgWagons":25},{"status":"Shipped","lots":1,"tons":12025,"avgTons":12025,"avgWagons":20}]`)
+	h.itemsAre(items, `[{"status":"Open","lots":2,"tons":6551,"avgTons":3276,"avgWagons":25,"avgTonsW":3820},{"status":"Shipped","lots":1,"tons":12025,"avgTons":12025,"avgWagons":20,"avgTonsW":12025}]`)
 }

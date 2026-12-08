@@ -1091,7 +1091,8 @@ export function buildIR(program: Program, source = 'tsp') {
             else if (rf.type !== 'int' || (['min', 'max', 'avg', 'avgWeighted'].includes(t.fn) && !rf.optional)) report(`${aName}.${vName}: ${S.model}.${t.name} — int${['min', 'max', 'avg', 'avgWeighted'].includes(t.fn) ? ', необязательное (групп без значений — пусто)' : ''}`, op);
             // avg, avgWeighted: среднее с точностью поля строки (@scale строки ≥ @scale поля): сдвиг — 10^(разница), половина — от нуля
             else if (t.fn === 'avg' || t.fn === 'avgWeighted') {
-              const shift = (rf.scale ?? 0) - (t.field ? af[t.field]?.scale ?? 0 : 0);
+              // масштаб значения: у поля — его @scale; у выражения (правило, ?:) — как у поля строки: значение не пересчитывается
+              const shift = t.field ? (rf.scale ?? 0) - (af[t.field]?.scale ?? 0) : 0;
               if (shift < 0) report(`${aName}.${vName}: ${S.model}.${t.name} — @scale не меньше, чем у ${aName}.${t.field} (${af[t.field!].scale})`, op);
               else if (shift) t.shift = shift;
             }

@@ -284,6 +284,17 @@ func (r probeRepo) S03Days(ctx context.Context, q domain.S03DaysQuery) ([]*domai
 	return xs, false, err
 }
 
+// S04Notes: все строки; условие целиком — в Service.
+// S04NotesSummary: сводку считает Service (Go) — ключ — выражение (правила, связи); отбор кандидатов — в SQL (S04Notes).
+func (r probeRepo) S04NotesSummary(ctx context.Context, q domain.S04NotesQuery) ([]domain.ProbeNotes, bool, error) {
+	return nil, false, nil
+}
+
+func (r probeRepo) S04Notes(ctx context.Context, q domain.S04NotesQuery) ([]*domain.Probe, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM probe ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
 // P15OptFlag: в SQL — всё условие; условие целиком — в Service.
 func (r probeRepo) P15OptFlag(ctx context.Context, q domain.P15OptFlagQuery) ([]*domain.Probe, bool, error) {
 	xs, err := r.list(ctx, "SELECT id::text FROM probe WHERE ($1::boolean OR flag = $2::boolean) ORDER BY id", q.Args...)

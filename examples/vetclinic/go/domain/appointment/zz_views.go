@@ -142,6 +142,9 @@ func (s *AppointmentService) ClinicDay(ctx context.Context, actor Actor, in Clin
 			if err != nil {
 				return err
 			}
+			_ = pet
+			_ = owner
+			_ = vet
 			res = append(res, AppointmentSlot{
 				Number:     x.Number,    // self.number
 				StartsAt:   x.StartsAt,  // self.startsAt

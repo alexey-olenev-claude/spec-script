@@ -39,6 +39,8 @@ model ProbeStats { kind: CaseKind; q: string; probes: int64; nn: int64; withM: i
 model ProbeWeeks { week?: string; probes: int64; }
 /** Неделя и квартал по дате — целиком в SQL (GROUP BY в базе). */
 model ProbeDays { w: string; q: string; probes: int64; }
+/** Пустой ключ ("") — в конце; необязательное поле строки под обязательным ключом. */
+model ProbeNotes { note: string; total?: string; probes: int64; }
 
 @views(Probe)
 interface ProbeViews {
@@ -73,6 +75,7 @@ interface ProbeViews {
   S01Stats(minN: int32): ProbeStats[];
   @by(Actor.Clerk) @groupBy("week=week(self.at)") @totals(#{ probes: "count()" }) S02Weeks(): ProbeWeeks[];
   @by(Actor.Clerk) @groupBy("w=week(self.day)", "q=quarter(self.day)") @totals(#{ probes: "count()" }) S03Days(): ProbeDays[];
+  @by(Actor.Clerk) @groupBy("note=has(self.note) ? self.note : ''", "total='все'") @totals(#{ probes: "count()" }) S04Notes(): ProbeNotes[];
   @by(Actor.Clerk) @filter("!has(input.b) || self.flag == input.b") P15OptFlag(b?: boolean): Probe[];   // 0.12: необязательный boolean
   @by(Actor.Clerk) @filter("children.exists(c, c.flag)") P16FlaggedChild(): Probe[];   // 0.12: @hasMany по необязательной ссылке
 }

@@ -27,6 +27,7 @@ type LotTotalsRowView struct {
 	Tons      int64  `json:"tons"`
 	AvgTons   *int64 `json:"avgTons"`
 	AvgWagons *int64 `json:"avgWagons"`
+	AvgTonsW  *int64 `json:"avgTonsW"`
 }
 
 func lotTotalsRowView(x domain.LotTotalsRow) LotTotalsRowView {
@@ -36,6 +37,7 @@ func lotTotalsRowView(x domain.LotTotalsRow) LotTotalsRowView {
 		Tons:      x.Tons,
 		AvgTons:   x.AvgTons,
 		AvgWagons: x.AvgWagons,
+		AvgTonsW:  x.AvgTonsW,
 	}
 }
 

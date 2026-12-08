@@ -56,7 +56,7 @@ interface LotCommands {
 model LotWeight { @scale(2) tons: int64; @scale(1) moisture?: int32; }
 
 /** Сводка партий по статусу: количество, общий и средний вес, среднее вагонов (avg — с точностью поля строки). */
-model LotTotalsRow { status: LotStatus; lots: int64; @scale(2) tons: int64; @scale(2) avgTons?: int64; @scale(1) avgWagons?: int64; }
+model LotTotalsRow { status: LotStatus; lots: int64; @scale(2) tons: int64; @scale(2) avgTons?: int64; @scale(1) avgWagons?: int64; @scale(2) avgTonsW?: int64; }
 
 @views(Lot)
 interface LotViews {
@@ -68,6 +68,7 @@ interface LotViews {
 
   @by(Actor.Clerk)
   @groupBy("status")
-  @totals(#{ lots: "count()", tons: "sum(self.tons)", avgTons: "avg(self.tons)", avgWagons: "avg(self.wagons)" })
+  @totals(#{ lots: "count()", tons: "sum(self.tons)", avgTons: "avg(self.tons)", avgWagons: "avg(self.wagons)",
+    avgTonsW: "avgWeighted(self.tons + 0, self.wagons)" })
   LotTotals(): LotTotalsRow[];
 }

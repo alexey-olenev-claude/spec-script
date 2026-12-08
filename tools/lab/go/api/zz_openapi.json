@@ -5752,6 +5752,87 @@
         }
       }
     },
+    "/probes/views/s04-notes": {
+      "get": {
+        "operationId": "s04Notes",
+        "summary": "S04Notes: все",
+        "description": "Кто может: Clerk. Порядок: id.",
+        "parameters": [
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Clerk"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ProbeNotes по порядку",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProbeNotesList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "параметр не соответствует типу или неизвестен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "представление не разрешено участнику",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "не найден связанный агрегат",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/probes/views/p15-opt-flag": {
       "get": {
         "operationId": "p15OptFlag",
@@ -14365,6 +14446,30 @@
           }
         }
       },
+      "ProbeNotesView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "note",
+          "total",
+          "probes"
+        ],
+        "properties": {
+          "note": {
+            "type": "string"
+          },
+          "total": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "probes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "DealStatsView": {
         "type": "object",
         "additionalProperties": false,
@@ -14500,7 +14605,8 @@
           "lots",
           "tons",
           "avgTons",
-          "avgWagons"
+          "avgWagons",
+          "avgTonsW"
         ],
         "properties": {
           "status": {
@@ -14537,6 +14643,15 @@
             "format": "int64",
             "x-scale": 1,
             "description": "число с фиксированной точкой, 1 знак после запятой: передаётся целым — значение × 10 (600 — это 60,0)"
+          },
+          "avgTonsW": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "x-scale": 2,
+            "description": "число с фиксированной точкой, 2 знака после запятой: передаётся целым — значение × 100 (6000 — это 60,00)"
           }
         }
       },
@@ -16878,6 +16993,20 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ProbeDaysView"
+            }
+          }
+        }
+      },
+      "ProbeNotesList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProbeNotesView"
             }
           }
         }

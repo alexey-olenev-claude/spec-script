@@ -59,6 +59,20 @@ func probeDaysView(x domain.ProbeDays) ProbeDaysView {
 	}
 }
 
+type ProbeNotesView struct {
+	Note   string  `json:"note"`
+	Total  *string `json:"total"`
+	Probes int64   `json:"probes"`
+}
+
+func probeNotesView(x domain.ProbeNotes) ProbeNotesView {
+	return ProbeNotesView{
+		Note:   x.Note,
+		Total:  x.Total,
+		Probes: x.Probes,
+	}
+}
+
 // ProbeView — ответ GET /probes/{id}: поля и вычисляемые значения.
 type ProbeView struct {
 	ID       string         `json:"id"`
@@ -116,6 +130,11 @@ type ProbeWeeksList struct {
 // ProbeDaysList — ответ представления: проекции по порядку.
 type ProbeDaysList struct {
 	Items []ProbeDaysView `json:"items"`
+}
+
+// ProbeNotesList — ответ представления: проекции по порядку.
+type ProbeNotesList struct {
+	Items []ProbeNotesView `json:"items"`
 }
 
 // viewP01NoteNotInput — параметры GET /probes/views/p01-note-not.
@@ -351,6 +370,11 @@ func viewS02WeeksInput(q *specrt.QueryParams) (in domain.S02WeeksInput, err erro
 
 // viewS03DaysInput — параметры GET /probes/views/s03-days.
 func viewS03DaysInput(q *specrt.QueryParams) (in domain.S03DaysInput, err error) {
+	return in, q.Done()
+}
+
+// viewS04NotesInput — параметры GET /probes/views/s04-notes.
+func viewS04NotesInput(q *specrt.QueryParams) (in domain.S04NotesInput, err error) {
 	return in, q.Done()
 }
 
@@ -1111,6 +1135,28 @@ func viewS03Days(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		specrt.WriteJSON(w, http.StatusOK, ProbeDaysList{Items: specrt.Map(xs, probeDaysView)})
+	}
+}
+
+// viewS04Notes: GET /probes/views/s04-notes -> S04Notes.
+func viewS04Notes(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewS04NotesInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.S04Notes(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		specrt.WriteJSON(w, http.StatusOK, ProbeNotesList{Items: specrt.Map(xs, probeNotesView)})
 	}
 }
 

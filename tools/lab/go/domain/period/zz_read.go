@@ -52,6 +52,7 @@ func (s *PeriodService) AllowedPeriod(ctx context.Context, actor Actor, xs ...*P
 						}
 						previous = r
 					}
+					_ = previous
 					return ((x.PreviousID == nil) || (previous.Note != "")), nil
 				}()
 				if err != nil && !errors.Is(err, specrt.ErrNotFound) {

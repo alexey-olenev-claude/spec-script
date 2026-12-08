@@ -409,6 +409,21 @@ type S03DaysQuery struct {
 	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
+type S04NotesInput struct {
+}
+
+// S04NotesQuery — запрос кандидатов S04Notes у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
+type S04NotesQuery struct {
+	In    S04NotesInput
+	Args  []any
+	After *Probe
+	Limit int
+	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
+}
+
 type P15OptFlagInput struct {
 	B *bool `json:"b,omitempty"`
 }

@@ -614,10 +614,12 @@ function summarize(type: string, S: NonNullable<import('./lib.ts').View['summary
     const t = S.totals.find(x => x.name === n)!;
     row[n] = cnt ? weightedRound(sum, cnt, t.shift ?? 0) : null;
   }
+  // пустой ключ ("" и нет значения) — в конце (как Go: specrt.CompareGroupKey, и SQL: NULLIF(…, '') NULLS LAST)
+  const empty = (x: unknown) => x == null || x === '';
   return [...groups.values()].sort((a, b) => {
     for (const k of S.keys) {
       const x = a[k.name], y = b[k.name];
-      if (x == null || y == null) { if (x == null && y == null) continue; return x == null ? 1 : -1; }
+      if (empty(x) || empty(y)) { if (empty(x) && empty(y)) continue; return empty(x) ? 1 : -1; }
       const c = cmpVal(x, y); if (c) return c;
     }
     return 0;

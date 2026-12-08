@@ -286,6 +286,11 @@ type ProbeRepo interface {
 	S03Days(ctx context.Context, q S03DaysQuery) ([]*Probe, bool, error)
 	// S03DaysSummary — строки сводки, если её целиком считает хранилище (второй результат — true); иначе считает Service.
 	S03DaysSummary(ctx context.Context, q S03DaysQuery) ([]ProbeDays, bool, error)
+	// S04Notes — кандидаты для представления S04Notes: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	S04Notes(ctx context.Context, q S04NotesQuery) ([]*Probe, bool, error)
+	// S04NotesSummary — строки сводки, если её целиком считает хранилище (второй результат — true); иначе считает Service.
+	S04NotesSummary(ctx context.Context, q S04NotesQuery) ([]ProbeNotes, bool, error)
 	// P15OptFlag — кандидаты для представления P15OptFlag: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	P15OptFlag(ctx context.Context, q P15OptFlagQuery) ([]*Probe, bool, error)

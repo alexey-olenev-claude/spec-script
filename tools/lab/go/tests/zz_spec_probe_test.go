@@ -1272,3 +1272,43 @@ func TestScenario_probe_s03(t *testing.T) {
 	h.ok(err)
 	h.itemsAre(items, `[{"w":"2026-W40","q":"2026-Q4","probes":1},{"w":"2026-W44","q":"2026-Q4","probes":1},{"w":"2026-W46","q":"2026-Q4","probes":1},{"w":"2026-W49","q":"2026-Q4","probes":1}]`)
 }
+
+// S04Notes — пустой ключ ("") — последней группой; обязательный ключ в необязательном поле строки
+func TestScenario_probe_s04(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	staff := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff, `{"id":"exp-1"}`)
+	h.st.PutStaff(staff)
+	staff2 := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff2, `{"id":"exp-2"}`)
+	h.st.PutStaff(staff2)
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusClosed)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	probe := domain.SampleProbe(domain.ProbeStatusActive)
+	h.patch(probe, `{"id":"1","code":"Альфа","note":"x","n":1,"m":5,"day":"2026-11-01","at":"2026-11-01T10:00:00Z","flag":true,"kind":"Request","extra":{"x":"1","tag":"да"},"ownerId":"exp-1","caseId":"00000000-0000-7000-8000-000000000001"}`)
+	h.st.PutProbe(probe)
+	probe2 := domain.SampleProbe(domain.ProbeStatusActive)
+	h.patch(probe2, `{"id":"2","code":"бета","n":2,"day":"2026-11-10","flag":false,"kind":"Complaint","extra":{},"caseId":"00000000-0000-7000-8000-000000000002"}`)
+	h.st.PutProbe(probe2)
+	probe3 := domain.SampleProbe(domain.ProbeStatusActive)
+	h.patch(probe3, `{"id":"3","code":"альфа-2","note":"y","n":3,"m":0,"day":"2026-12-01","flag":true,"kind":"Request","extra":{"x":"2","tag":"нет"},"ownerId":"exp-2"}`)
+	h.st.PutProbe(probe3)
+	probe4 := domain.SampleProbe(domain.ProbeStatusActive)
+	h.patch(probe4, `{"id":"4","code":"Gamma","note":"x","n":4,"m":10,"day":"2026-10-01","at":"2026-12-31T00:00:00Z","flag":false,"kind":"Complaint","extra":{"x":1,"tag":null},"ownerId":"exp-1"}`)
+	h.st.PutProbe(probe4)
+	h.st.SeedNumber("Case.number", 2)
+	var in domain.S04NotesInput
+	items, err := h.items(domain.ActorClerk, "/probes/views/s04-notes", func() (any, error) {
+		return h.svc.S04Notes(h.ctx, domain.ActorClerk, in)
+	})
+	h.ok(err)
+	h.itemsAre(items, `[{"note":"x","total":"все","probes":2},{"note":"y","total":"все","probes":1},{"note":"","total":"все","probes":1}]`)
+}

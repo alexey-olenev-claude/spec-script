@@ -63,6 +63,7 @@ func (s *ClinicService) AllowedClinic(ctx context.Context, actor Actor, xs ...*C
 					if err != nil {
 						return false, err
 					}
+					_ = appointments
 					return (!specrt.Exists(appointments, func(a Appointment) bool {
 						return (a.Status == AppointmentStatusRequested || a.Status == AppointmentStatusConfirmed) && (a.StartsAt > now)
 					})), nil

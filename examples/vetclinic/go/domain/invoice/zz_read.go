@@ -30,6 +30,7 @@ func (s *InvoiceService) ReadInvoice(ctx context.Context, actor Actor, id string
 		if err != nil {
 			return err
 		}
+		_ = clinic
 		// actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || (actor.id in clinic.receptionistIds || actor.id in clinic.managerIds)
 		if !(func() bool {
 			if actor.Role == RoleOwner {
@@ -67,6 +68,7 @@ func (s *InvoiceService) AllowedInvoice(ctx context.Context, actor Actor, xs ...
 					if err != nil {
 						return false, err
 					}
+					_ = clinic
 					return (slices.Contains(clinic.ReceptionistIds, actor.ID) || slices.Contains(clinic.ManagerIds, actor.ID)), nil
 				}()
 				if err != nil && !errors.Is(err, specrt.ErrNotFound) {
@@ -84,6 +86,7 @@ func (s *InvoiceService) AllowedInvoice(ctx context.Context, actor Actor, xs ...
 					if err != nil {
 						return false, err
 					}
+					_ = clinic
 					return (slices.Contains(clinic.ReceptionistIds, actor.ID) || slices.Contains(clinic.ManagerIds, actor.ID)) && (x.InsurancePolicy == nil), nil
 				}()
 				if err != nil && !errors.Is(err, specrt.ErrNotFound) {
@@ -100,6 +103,7 @@ func (s *InvoiceService) AllowedInvoice(ctx context.Context, actor Actor, xs ...
 					if err != nil {
 						return false, err
 					}
+					_ = clinic
 					return (slices.Contains(clinic.ManagerIds, actor.ID)), nil
 				}()
 				if err != nil && !errors.Is(err, specrt.ErrNotFound) {
@@ -116,6 +120,7 @@ func (s *InvoiceService) AllowedInvoice(ctx context.Context, actor Actor, xs ...
 					if err != nil {
 						return false, err
 					}
+					_ = clinic
 					return (slices.Contains(clinic.ManagerIds, actor.ID)), nil
 				}()
 				if err != nil && !errors.Is(err, specrt.ErrNotFound) {

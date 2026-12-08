@@ -1303,6 +1303,15 @@ func (r memProbeRepo) S03DaysSummary(_ context.Context, _ S03DaysQuery) ([]Probe
 	return nil, false, nil // считает Service
 }
 
+// S04Notes: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) S04Notes(_ context.Context, _ S04NotesQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memProbeRepo) S04NotesSummary(_ context.Context, _ S04NotesQuery) ([]ProbeNotes, bool, error) {
+	return nil, false, nil // считает Service
+}
+
 // P15OptFlag: в памяти — все (фильтр, порядок и страница — в Service).
 func (r memProbeRepo) P15OptFlag(_ context.Context, _ P15OptFlagQuery) ([]*Probe, bool, error) {
 	return r.all(), false, nil

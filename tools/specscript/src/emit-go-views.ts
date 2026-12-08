@@ -38,8 +38,10 @@ export function emitViews(c: ViewCtx): string {
       const t = cg.translate(expr!, sc), base: any = t.type.k === 'ptr' ? (t.type as any).of : t.type;
       return { code: t.code, opt: t.type.k === 'ptr', ts: !!base.ts };
     };
+    const kOpt: boolean[] = [];   // ключ может быть пустым (указатель); поле строки необязательное, а ключ нет — &значение
     S.keys.forEach((k: any, i: number) => {
       const v = value(k.field, k.expr), deref = v.opt ? `*k${i}v` : `k${i}v`;
+      kOpt[i] = v.opt;
       if (!k.fn) { o += `\t\t\tk${i} := ${v.code}${k.expr ? ` // ${k.expr}` : ''}\n`; return; }
       const date = (d: string) => (v.ts ? `${RT}.DateOf(${d}, TimeZone)` : d);
       const cut = (d: string) => k.fn === 'day' ? d : k.fn === 'month' ? `${d}[:7]` : k.fn === 'week' ? `${RT}.ISOWeek(${d})` : k.fn === 'quarter' ? `${RT}.Quarter(${d})` : `${baseT(k.name)}(${RT}.YearOf(${d}))`;
@@ -48,7 +50,7 @@ export function emitViews(c: ViewCtx): string {
       else o += `\t\t\tk${i} := ${cut(date(deref))}\n`;
     });
     o += `\t\t\tgk := ${RT}.GroupKey(${S.keys.map((_: any, i: number) => `k${i}`).join(', ')})\n\t\t\tr := groups[gk]\n\t\t\tif r == nil {\n` +
-      `\t\t\t\tr = &${RowT}{${S.keys.map((k: any, i: number) => `${pascal(k.name)}: k${i}`).join(', ')}}\n\t\t\t\tgroups[gk] = r\n\t\t\t\trows = append(rows, r)\n\t\t\t}\n`;
+      `\t\t\t\tr = &${RowT}{${S.keys.map((k: any, i: number) => `${pascal(k.name)}: ${gt(k.name).startsWith('*') && !kOpt[i] ? `${RT}.Ptr(k${i})` : `k${i}`}`).join(', ')}}\n\t\t\t\tgroups[gk] = r\n\t\t\t\trows = append(rows, r)\n\t\t\t}\n`;
     for (const t of S.totals) {
       const N = pascal(t.name);
       if (t.fn === 'count') { o += t.cond ? `\t\t\tif ${boolExpr(t.cond, sc)} { // ${t.cond}\n\t\t\t\tr.${N}++\n\t\t\t}\n` : `\t\t\tr.${N}++\n`; continue; }
@@ -76,7 +78,9 @@ export function emitViews(c: ViewCtx): string {
     o += `\t\tslices.SortFunc(rows, func(a, b *${RowT}) int {\n`;
     for (const k of S.keys) {
       const K = pascal(k.name), opt = gt(k.name).startsWith('*');
-      o += `\t\t\tif c := ${opt ? `${RT}.CompareOpt(a.${K}, b.${K}, false)` : pm[k.name].type === 'boolean' ? `${RT}.CompareBool(a.${K}, b.${K})` : `cmp.Compare(a.${K}, b.${K})`}; c != 0 {\n\t\t\t\treturn c\n\t\t\t}\n`;
+      // строковый ключ: пустой ("" и нет значения) — в конце, как в симуляторе и SQL
+      const str = pm[k.name].type === 'string' || pm[k.name].type === 'ref' || String(pm[k.name].type).startsWith('ref:');
+      o += `\t\t\tif c := ${str ? `${RT}.CompareGroupKey(${opt ? `a.${K}, b.${K}` : `&a.${K}, &b.${K}`})` : opt ? `${RT}.CompareOpt(a.${K}, b.${K}, false)` : pm[k.name].type === 'boolean' ? `${RT}.CompareBool(a.${K}, b.${K})` : `cmp.Compare(a.${K}, b.${K})`}; c != 0 {\n\t\t\t\treturn c\n\t\t\t}\n`;
     }
     o += `\t\t\treturn 0\n\t\t})\n\t\tfor _, r := range rows {\n\t\t\tres = append(res, *r)\n\t\t}\n`;
     return o;

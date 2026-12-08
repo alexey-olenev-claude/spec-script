@@ -77,7 +77,7 @@ func (s *CaseService) CaseFlow(ctx context.Context, actor Actor, in CaseFlowInpu
 			if c := cmp.Compare(a.Kind, b.Kind); c != 0 {
 				return c
 			}
-			if c := specrt.CompareOpt(a.Month, b.Month, false); c != 0 {
+			if c := specrt.CompareGroupKey(a.Month, b.Month); c != 0 {
 				return c
 			}
 			return 0
@@ -256,6 +256,7 @@ func (s *CaseService) CasesOfUnit(ctx context.Context, actor Actor, in CasesOfUn
 					}
 					unit = r
 				}
+				_ = unit
 				// has(self.unitId) && self.unitId == input.unitId && unit.name != ''
 				if ((x.UnitID != nil) && ((*x.UnitID) == in.UnitID)) && (unit.Name != "") {
 					picked = append(picked, x)
@@ -319,6 +320,7 @@ func (s *CaseService) CasesOfUnitCount(ctx context.Context, actor Actor, in Case
 					}
 					unit = r
 				}
+				_ = unit
 				// has(self.unitId) && self.unitId == input.unitId && unit.name != ''
 				if ((x.UnitID != nil) && ((*x.UnitID) == in.UnitID)) && (unit.Name != "") {
 					picked = append(picked, x)
@@ -841,6 +843,7 @@ func (s *CaseService) Search(ctx context.Context, actor Actor, in SearchInput, p
 					}
 					owner = r
 				}
+				_ = owner
 				// (!has(input.q) || self.title.lower().contains(input.q.lower())) && (!has(input.key) || (input.key in self.extra && (!has(input.value) || self.extra[input.key] == input.value))) && (!has(input.owner) || (has(self.ownerId) && owner.name.lower().startsWith(input.owner.lower()))) && (!has(input.dueBefore) || (has(self.deadlineAt) && self.deadlineAt < input.dueBefore))
 				if ((((in.Q == nil) || strings.Contains(strings.ToLower(x.Title), strings.ToLower((*in.Q)))) && ((in.Key == nil) || (specrt.JSONHas(x.Extra, (*in.Key)) && ((in.Value == nil) || (specrt.JSONString(x.Extra, (*in.Key)) == (*in.Value)))))) && ((in.Owner == nil) || ((x.OwnerID != nil) && strings.HasPrefix(strings.ToLower(owner.Name), strings.ToLower((*in.Owner)))))) && ((in.DueBefore == nil) || ((x.DeadlineAt != nil) && ((*x.DeadlineAt) < (*in.DueBefore)))) && (after == nil || cmpSearch(x, after) > 0) {
 					picked = append(picked, x)
@@ -934,6 +937,7 @@ func (s *CaseService) SearchAll(ctx context.Context, actor Actor, in SearchInput
 					}
 					owner = r
 				}
+				_ = owner
 				// (!has(input.q) || self.title.lower().contains(input.q.lower())) && (!has(input.key) || (input.key in self.extra && (!has(input.value) || self.extra[input.key] == input.value))) && (!has(input.owner) || (has(self.ownerId) && owner.name.lower().startsWith(input.owner.lower()))) && (!has(input.dueBefore) || (has(self.deadlineAt) && self.deadlineAt < input.dueBefore))
 				if ((((in.Q == nil) || strings.Contains(strings.ToLower(x.Title), strings.ToLower((*in.Q)))) && ((in.Key == nil) || (specrt.JSONHas(x.Extra, (*in.Key)) && ((in.Value == nil) || (specrt.JSONString(x.Extra, (*in.Key)) == (*in.Value)))))) && ((in.Owner == nil) || ((x.OwnerID != nil) && strings.HasPrefix(strings.ToLower(owner.Name), strings.ToLower((*in.Owner)))))) && ((in.DueBefore == nil) || ((x.DeadlineAt != nil) && ((*x.DeadlineAt) < (*in.DueBefore)))) {
 					picked = append(picked, x)
@@ -1028,6 +1032,7 @@ func (s *CaseService) SearchCount(ctx context.Context, actor Actor, in SearchInp
 					}
 					owner = r
 				}
+				_ = owner
 				// (!has(input.q) || self.title.lower().contains(input.q.lower())) && (!has(input.key) || (input.key in self.extra && (!has(input.value) || self.extra[input.key] == input.value))) && (!has(input.owner) || (has(self.ownerId) && owner.name.lower().startsWith(input.owner.lower()))) && (!has(input.dueBefore) || (has(self.deadlineAt) && self.deadlineAt < input.dueBefore))
 				if ((((in.Q == nil) || strings.Contains(strings.ToLower(x.Title), strings.ToLower((*in.Q)))) && ((in.Key == nil) || (specrt.JSONHas(x.Extra, (*in.Key)) && ((in.Value == nil) || (specrt.JSONString(x.Extra, (*in.Key)) == (*in.Value)))))) && ((in.Owner == nil) || ((x.OwnerID != nil) && strings.HasPrefix(strings.ToLower(owner.Name), strings.ToLower((*in.Owner)))))) && ((in.DueBefore == nil) || ((x.DeadlineAt != nil) && ((*x.DeadlineAt) < (*in.DueBefore)))) {
 					picked = append(picked, x)

@@ -89,7 +89,7 @@ func (r reviewRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Revie
 // ReviewStats: все строки; условие целиком — в Service.
 // ReviewStatsSummary: сводка — GROUP BY в базе.
 func (r reviewRepo) ReviewStatsSummary(ctx context.Context, q domain.ReviewStatsQuery) ([]domain.ReviewStatsRow, bool, error) {
-	rows, err := r.t.tx.Query(ctx, "SELECT review_status, count(*), COALESCE(sum(review_score), 0)::bigint, max(review_score)::bigint, min(review_score)::bigint FROM kno_case WHERE review_id IS NOT NULL GROUP BY 1 ORDER BY review_status COLLATE \"C\" NULLS LAST", q.Args...)
+	rows, err := r.t.tx.Query(ctx, "SELECT review_status, count(*), COALESCE(sum(review_score), 0)::bigint, max(review_score)::bigint, min(review_score)::bigint FROM kno_case WHERE review_id IS NOT NULL GROUP BY 1 ORDER BY NULLIF(review_status, '') COLLATE \"C\" NULLS LAST", q.Args...)
 	if err != nil {
 		return nil, false, err
 	}

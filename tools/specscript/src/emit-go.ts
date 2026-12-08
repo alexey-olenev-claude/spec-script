@@ -674,6 +674,10 @@ for (const [name, a] of aggs) {
         `${t}\tif err := ${hn}Of.Prime(ids); err != nil {\n${t}\t\treturn err\n${t}\t}\n${t}}\n`);
       per += `${t}${goName(hn)}, err := ${hn}Of.Get(x.ID) // @hasMany: ${h.aggregate}.${h.field}\n${t}if err != nil {\n${t}\treturn err\n${t}}\n`;
     }
+    // связь упомянута в тексте выражения, но в Go может не понадобиться (ветка ?: , правило, которое не вошло в код) —
+    // переменная всё равно объявлена: Go не принимает неиспользуемые
+    const bound = Object.keys(scope).filter(k => k !== 'self');
+    for (const b of bound) per += `${t}_ = ${goName(b)}\n`;
     return { pre, per, scope, prime: (xs: string) => primes.map(f => f(xs)).join('') };
   };
 

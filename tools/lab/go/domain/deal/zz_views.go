@@ -57,6 +57,7 @@ func (s *DealService) DealStatsByLevel(ctx context.Context, actor Actor, in Deal
 				if err != nil {
 					return err
 				}
+				_ = a
 				// self.qty >= input.minQty && (actor.role == 'System' || a.free >= 0)
 				if (x.Qty >= in.MinQty) && ((actor.Role == RoleSystem) || (a.Free >= 0)) {
 					picked = append(picked, x)
@@ -76,6 +77,7 @@ func (s *DealService) DealStatsByLevel(ctx context.Context, actor Actor, in Deal
 			if err != nil {
 				return err
 			}
+			_ = a
 			k0 := loadPoolKindRow(string(a.Kind)).Level // a.kindRow.level
 			k1 := func() string {
 				if (a.Free - x.Qty) < 3 {
@@ -115,7 +117,7 @@ func (s *DealService) DealStatsByLevel(ctx context.Context, actor Actor, in Deal
 			if c := cmp.Compare(a.Lvl, b.Lvl); c != 0 {
 				return c
 			}
-			if c := cmp.Compare(a.Band, b.Band); c != 0 {
+			if c := specrt.CompareGroupKey(&a.Band, &b.Band); c != 0 {
 				return c
 			}
 			return 0
@@ -188,6 +190,7 @@ func (s *DealService) DealYear(ctx context.Context, actor Actor, in DealYearInpu
 				if err != nil {
 					return err
 				}
+				_ = a
 				// has(self.day) && self.day >= input.from && self.day <= input.to && (actor.role == 'System' || a.free >= 0)
 				if (((x.Day != nil) && ((*x.Day) >= in.From)) && ((*x.Day) <= in.To)) && ((actor.Role == RoleSystem) || (a.Free >= 0)) {
 					picked = append(picked, x)
@@ -211,6 +214,8 @@ func (s *DealService) DealYear(ctx context.Context, actor Actor, in DealYearInpu
 			if err != nil {
 				return err
 			}
+			_ = a
+			_ = extras
 			k0 := loadPoolKindRow(string(a.Kind)).Level // a.kindRow.level
 			k1 := func() string {
 				if (a.Free - x.Qty) < 3 {
@@ -258,10 +263,10 @@ func (s *DealService) DealYear(ctx context.Context, actor Actor, in DealYearInpu
 			if c := cmp.Compare(a.Lvl, b.Lvl); c != 0 {
 				return c
 			}
-			if c := cmp.Compare(a.Band, b.Band); c != 0 {
+			if c := specrt.CompareGroupKey(&a.Band, &b.Band); c != 0 {
 				return c
 			}
-			if c := specrt.CompareOpt(a.Q, b.Q, false); c != 0 {
+			if c := specrt.CompareGroupKey(a.Q, b.Q); c != 0 {
 				return c
 			}
 			return 0

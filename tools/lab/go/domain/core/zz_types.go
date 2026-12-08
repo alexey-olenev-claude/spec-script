@@ -203,6 +203,12 @@ type ProbeDays struct {
 	Probes int64  `json:"probes"`
 }
 
+type ProbeNotes struct {
+	Note   string  `json:"note"`
+	Total  *string `json:"total,omitempty"`
+	Probes int64   `json:"probes"`
+}
+
 type DealStats struct {
 	Lvl        int64  `json:"lvl"`
 	Band       string `json:"band"`
@@ -236,6 +242,7 @@ type LotTotalsRow struct {
 	Tons      int64     `json:"tons"`
 	AvgTons   *int64    `json:"avgTons,omitempty"`
 	AvgWagons *int64    `json:"avgWagons,omitempty"`
+	AvgTonsW  *int64    `json:"avgTonsW,omitempty"`
 }
 
 // CaseType — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).

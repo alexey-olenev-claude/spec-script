@@ -1,6 +1,7 @@
 package specrt
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"math/big"
@@ -92,4 +93,18 @@ func (w *Weighted) Round(shift int) (int64, bool) {
 		q.Neg(q)
 	}
 	return q.Int64(), true
+}
+
+// CompareGroupKey — порядок строк сводки по строковому ключу: пустой ("" и нет значения) — в конце, остальные — побайтно.
+func CompareGroupKey[S ~string](a, b *S) int {
+	ea, eb := a == nil || *a == "", b == nil || *b == ""
+	switch {
+	case ea && eb:
+		return 0
+	case ea:
+		return 1
+	case eb:
+		return -1
+	}
+	return cmp.Compare(*a, *b)
 }

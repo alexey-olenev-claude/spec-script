@@ -227,7 +227,8 @@ function summarySql(t: Table, vn: string, v: any, where: string[], f: { exact: b
   });
   const nk = S.keys.length, by = Array.from({ length: nk }, (_, i) => String(i + 1));
   // порядок — выражениями ключей (номер колонки с COLLATE Postgres понял бы как число); строки — побайтно, как в Go
-  const order = S.keys.map((k: any, i: number) => `${sel[i]}${!k.fn && col(k.field).kind === 'text' ? ' COLLATE "C"' : ''} NULLS LAST`);
+  // строки — побайтно; пустая строка, как и NULL, — в конце (как в Go и симуляторе)
+  const order = S.keys.map((k: any, i: number) => !k.fn && col(k.field).kind === 'text' ? `NULLIF(${sel[i]}, '') COLLATE "C" NULLS LAST` : `${sel[i]} NULLS LAST`);
   const sql = `SELECT ${sel.join(', ')} FROM ${t.name}${where.length ? ' WHERE ' + where.join(' AND ') : ''}${nk ? ` GROUP BY ${by.join(', ')} ORDER BY ${order.join(', ')}` : ''}`;
   return `// ${vn}Summary: сводка — GROUP BY в базе${f.exact ? '' : ` (когда ${f.exactIf}; иначе — Go)`}.\nfunc (r ${R}) ${vn}Summary(ctx context.Context, q domain.${vn}Query) ([]domain.${S.model}, bool, error) {\n` +
     (f.exact ? '' : `\tif !q.Exact {\n\t\treturn nil, false, nil\n\t}\n`) +

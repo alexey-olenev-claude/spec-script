@@ -2679,6 +2679,32 @@
             ]
           }
         },
+        "S04Notes": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "order": [],
+          "summary": {
+            "model": "ProbeNotes",
+            "keys": [
+              {
+                "name": "note",
+                "expr": "has(self.note) ? self.note : ''"
+              },
+              {
+                "name": "total",
+                "expr": "'все'"
+              }
+            ],
+            "totals": [
+              {
+                "name": "probes",
+                "fn": "count"
+              }
+            ]
+          }
+        },
         "P15OptFlag": {
           "actors": [
             "Clerk"
@@ -3692,6 +3718,12 @@
                 "fn": "avg",
                 "field": "wagons",
                 "shift": 1
+              },
+              {
+                "name": "avgTonsW",
+                "fn": "avgWeighted",
+                "expr": "self.tons + 0",
+                "weight": "self.wagons"
               }
             ]
           }
@@ -4170,6 +4202,18 @@
         "type": "int"
       }
     },
+    "ProbeNotes": {
+      "note": {
+        "type": "string"
+      },
+      "total": {
+        "type": "string",
+        "optional": true
+      },
+      "probes": {
+        "type": "int"
+      }
+    },
     "DealStats": {
       "lvl": {
         "type": "int"
@@ -4261,6 +4305,11 @@
       "avgWagons": {
         "type": "int",
         "scale": 1,
+        "optional": true
+      },
+      "avgTonsW": {
+        "type": "int",
+        "scale": 2,
         "optional": true
       }
     }
@@ -4524,6 +4573,7 @@
     "ProbeStats": "Сводка по выражениям (0.16): ключи и итоги — выражения над записью и связями; считает Go.",
     "ProbeWeeks": "Неделя по необязательному моменту (в поясе проекта); без момента — пустой ключ.",
     "ProbeDays": "Неделя и квартал по дате — целиком в SQL (GROUP BY в базе).",
+    "ProbeNotes": "Пустой ключ (\"\") — в конце; необязательное поле строки под обязательным ключом.",
     "Deal.DealYear": "Год сделок — для замера скорости (impl/load_test.go, SPEC_LOAD=1): отбор по дате в SQL, правило и связи — в Go.",
     "DealYearRow": "Сводка по правилу и цепочке связей (0.16): как «маржа по покупателям» potok.",
     "LotWeight": "Вес и влажность партии.",

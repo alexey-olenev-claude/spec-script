@@ -30,6 +30,7 @@ func (s *AppointmentService) ReadAppointment(ctx context.Context, actor Actor, i
 		if err != nil {
 			return err
 		}
+		_ = clinic
 		// actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || (actor.id in clinic.vetIds || actor.id in clinic.nurseIds || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds)
 		if !(func() bool {
 			if actor.Role == RoleOwner {
@@ -67,6 +68,7 @@ func (s *AppointmentService) AllowedAppointment(ctx context.Context, actor Actor
 					if err != nil {
 						return false, err
 					}
+					_ = clinic
 					return (((slices.Contains(clinic.VetIds, actor.ID) || slices.Contains(clinic.NurseIds, actor.ID)) || slices.Contains(clinic.ReceptionistIds, actor.ID)) || slices.Contains(clinic.ManagerIds, actor.ID)), nil
 				}()
 				if err != nil && !errors.Is(err, specrt.ErrNotFound) {
@@ -85,6 +87,7 @@ func (s *AppointmentService) AllowedAppointment(ctx context.Context, actor Actor
 					if err != nil {
 						return false, err
 					}
+					_ = clinic
 					return ((actor.Role != RoleOwner) || (x.OwnerID == actor.ID)) && ((actor.Role != RoleOwner) || (specrt.MinutesBetween(now, x.StartsAt) >= 120)) && ((actor.Role == RoleOwner) || (((slices.Contains(clinic.VetIds, actor.ID) || slices.Contains(clinic.NurseIds, actor.ID)) || slices.Contains(clinic.ReceptionistIds, actor.ID)) || slices.Contains(clinic.ManagerIds, actor.ID))), nil
 				}()
 				if err != nil && !errors.Is(err, specrt.ErrNotFound) {
@@ -101,6 +104,7 @@ func (s *AppointmentService) AllowedAppointment(ctx context.Context, actor Actor
 					if err != nil {
 						return false, err
 					}
+					_ = clinic
 					return (((slices.Contains(clinic.VetIds, actor.ID) || slices.Contains(clinic.NurseIds, actor.ID)) || slices.Contains(clinic.ReceptionistIds, actor.ID)) || slices.Contains(clinic.ManagerIds, actor.ID)), nil
 				}()
 				if err != nil && !errors.Is(err, specrt.ErrNotFound) {
@@ -117,6 +121,7 @@ func (s *AppointmentService) AllowedAppointment(ctx context.Context, actor Actor
 					if err != nil {
 						return false, err
 					}
+					_ = clinic
 					return (((slices.Contains(clinic.VetIds, actor.ID) || slices.Contains(clinic.NurseIds, actor.ID)) || slices.Contains(clinic.ReceptionistIds, actor.ID)) || slices.Contains(clinic.ManagerIds, actor.ID)), nil
 				}()
 				if err != nil && !errors.Is(err, specrt.ErrNotFound) {
@@ -134,6 +139,7 @@ func (s *AppointmentService) AllowedAppointment(ctx context.Context, actor Actor
 					if err != nil {
 						return false, err
 					}
+					_ = clinic
 					return (slices.Contains(clinic.VetIds, actor.ID)) && (x.VisitID == nil), nil
 				}()
 				if err != nil && !errors.Is(err, specrt.ErrNotFound) {

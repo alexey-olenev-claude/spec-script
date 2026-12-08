@@ -73,6 +73,7 @@ func (s *CaseService) AllowedCase(ctx context.Context, actor Actor, xs ...*Case)
 						}
 						previous = r
 					}
+					_ = previous
 					return ((x.PreviousID == nil) || (previous.Status == CaseStatusClosed)), nil
 				}()
 				if err != nil && !errors.Is(err, specrt.ErrNotFound) {

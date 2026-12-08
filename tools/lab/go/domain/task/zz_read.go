@@ -48,6 +48,7 @@ func (s *TaskService) AllowedTask(ctx context.Context, actor Actor, xs ...*Task)
 					if err != nil {
 						return false, err
 					}
+					_ = kase
 					return (kase.Status == CaseStatusOpen), nil
 				}()
 				if err != nil && !errors.Is(err, specrt.ErrNotFound) {

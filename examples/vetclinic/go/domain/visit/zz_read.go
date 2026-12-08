@@ -30,6 +30,7 @@ func (s *VisitService) ReadVisit(ctx context.Context, actor Actor, id string) (*
 		if err != nil {
 			return err
 		}
+		_ = clinic
 		// actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || (actor.id in clinic.vetIds || actor.id in clinic.nurseIds) || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds
 		if !(func() bool {
 			if actor.Role == RoleOwner {
@@ -71,6 +72,7 @@ func (s *VisitService) AllowedVisit(ctx context.Context, actor Actor, xs ...*Vis
 					if err != nil {
 						return false, err
 					}
+					_ = clinic
 					return (slices.Contains(clinic.VetIds, actor.ID)), nil
 				}()
 				if err != nil && !errors.Is(err, specrt.ErrNotFound) {
@@ -87,6 +89,7 @@ func (s *VisitService) AllowedVisit(ctx context.Context, actor Actor, xs ...*Vis
 					if err != nil {
 						return false, err
 					}
+					_ = clinic
 					return (slices.Contains(clinic.VetIds, actor.ID)), nil
 				}()
 				if err != nil && !errors.Is(err, specrt.ErrNotFound) {
@@ -103,6 +106,7 @@ func (s *VisitService) AllowedVisit(ctx context.Context, actor Actor, xs ...*Vis
 					if err != nil {
 						return false, err
 					}
+					_ = clinic
 					return (slices.Contains(clinic.VetIds, actor.ID) || slices.Contains(clinic.NurseIds, actor.ID)), nil
 				}()
 				if err != nil && !errors.Is(err, specrt.ErrNotFound) {
@@ -119,6 +123,7 @@ func (s *VisitService) AllowedVisit(ctx context.Context, actor Actor, xs ...*Vis
 					if err != nil {
 						return false, err
 					}
+					_ = clinic
 					return (slices.Contains(clinic.VetIds, actor.ID) || slices.Contains(clinic.NurseIds, actor.ID)), nil
 				}()
 				if err != nil && !errors.Is(err, specrt.ErrNotFound) {
@@ -135,6 +140,7 @@ func (s *VisitService) AllowedVisit(ctx context.Context, actor Actor, xs ...*Vis
 					if err != nil {
 						return false, err
 					}
+					_ = clinic
 					return (slices.Contains(clinic.VetIds, actor.ID) || slices.Contains(clinic.NurseIds, actor.ID)), nil
 				}()
 				if err != nil && !errors.Is(err, specrt.ErrNotFound) {
@@ -152,6 +158,7 @@ func (s *VisitService) AllowedVisit(ctx context.Context, actor Actor, xs ...*Vis
 					if err != nil {
 						return false, err
 					}
+					_ = clinic
 					return (slices.Contains(clinic.VetIds, actor.ID)) && (x.Examination != nil), nil
 				}()
 				if err != nil && !errors.Is(err, specrt.ErrNotFound) {

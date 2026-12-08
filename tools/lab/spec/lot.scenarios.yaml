@@ -96,7 +96,7 @@ scenarios:
   - id: lot/totals
     section: lot
     title: Сводка партий — общий и средний вес, среднее вагонов по статусу
-    why: Среднее — с точностью поля строки, половина округляется от нуля — 65,51 / 2 = 32,755 → 32,76; вагоны (3 + 2) / 2 = 2,5.
+    why: Среднее — с точностью поля строки, половина округляется от нуля — 65,51 / 2 = 32,755 → 32,76; вагоны (3 + 2) / 2 = 2,5; взвешенное по вагонам от выражения (масштаб — как у строки) — (60,00 × 3 + 5,51 × 2) / 5 = 38,20.
     given:
       Lot:
         - { id: lot_1, status: Open, tons: 60.00, wagons: 3 }
@@ -107,5 +107,5 @@ scenarios:
       by: Clerk
     then:
       rows:
-        - { status: Open, lots: 2, tons: "65,51", avgTons: "32,76", avgWagons: "2,5" }
-        - { status: Shipped, lots: 1, tons: 12025, avgTons: "120,25", avgWagons: "2,0" }
+        - { status: Open, lots: 2, tons: "65,51", avgTons: "32,76", avgWagons: "2,5", avgTonsW: "38,20" }
+        - { status: Shipped, lots: 1, tons: 12025, avgTons: "120,25", avgWagons: "2,0", avgTonsW: "120,25" }

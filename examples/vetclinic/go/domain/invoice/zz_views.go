@@ -342,7 +342,7 @@ func (s *InvoiceService) ClinicRevenue(ctx context.Context, actor Actor, in Clin
 			r.Collected += int64(tCollected)
 		}
 		slices.SortFunc(rows, func(a, b *RevenueRow) int {
-			if c := cmp.Compare(a.Month, b.Month); c != 0 {
+			if c := specrt.CompareGroupKey(&a.Month, &b.Month); c != 0 {
 				return c
 			}
 			return 0

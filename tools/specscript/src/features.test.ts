@@ -448,3 +448,73 @@ test('api.auth: неверные настройки — понятные оши�
   bad('    s:\n      kind: oidc\n      issuer: env:I\n      roles: { claim: groups }\n', /roles\.claim — нужен roles\.map/);
   bad('    s:\n      kind: saml\n', /api\.auth\.s\.kind — oidc, oauth2, headers/);
 });
+
+test('сценарии: форма файла — понятные ошибки; created: {} — ничего не создано; ссылка на запись не из given (Postgres)', () => {
+  const model = COMMON + `
+@aggregate @initial(S.Active) @terminal()
+@sample(#{ id: "b-1", n: 0 })
+model Box { id: string; @status status: S; n: int32; }
+@aggregate @initial(S.Active) @terminal()
+@sample(#{ id: "i-1", boxId: "b-1" })
+model Item { id: string; @status status: S; @ref(Box, "box") boxId: string; }
+@commands(Item)
+interface ItemCommands {
+  @by(Actor.Clerk) @factory @branch(#{ set: #{ boxId: "input.boxId" }, emits: #[] }) Put(boxId: string): void;
+  @by(Actor.Clerk) @from(S.Active) @keepStatus Touch(): void;
+}
+`;
+  const run = (scen: string, pg = false) => {
+    const dir = project(model, scen);
+    if (pg) writeFileSync(join(dir, 'profile.yaml'), 'project: { name: t, module: specdev/t, model: tsp/main.tsp }\nstorage: { kind: postgres }\napi: { kind: http }\n');
+    return specscript(dir, 'check');
+  };
+  let r = run('title: t\nscenarios:\n  - { id: a/1, title: x, given: {} }\n');
+  assert.ok(!r.ok);
+  assert.match(r.out, /a\/1: нужно одно из when \(команда\), query \(представление\), read \(чтение по id\)/);
+  r = run('title: t\nscenarios:\n  - { id: a/1, title: x, when: { Touch: {}, by: Clerk }, given: { Item: 5 } }\n');
+  assert.match(r.out, /a\/1: given\.Item — объект или список объектов/);
+  r = run('title: t\nscenarios:\n  - { id: a/1, title: x, when: { Touch: {}, by: Clerk }, given: { Item: { status: Active } }, then: { created: {} } }\n  - { id: a/1, title: y, when: { Touch: {}, by: Clerk } }\n');
+  assert.match(r.out, /a\/1: id повторяется/);
+  r = run('title: t\nsections: { s: { title: Р } }\nscenarios:\n  - { id: a/1, section: s, title: x, when: { Touch: {}, by: Clerk }, given: { Item: { status: Active } }, then: { created: {} } }\n');
+  assert.ok(r.ok, r.out);
+  const put = 'title: t\nsections: { s: { title: Р } }\nscenarios:\n  - { id: put/1, section: s, title: x, when: { Put: { boxId: b-7 }, by: Clerk }, then: { created: { Item: { boxId: b-7 } } } }\n';
+  assert.ok(run(put).ok, 'в памяти — проходит');
+  r = run(put, true);
+  assert.ok(!r.ok);
+  assert.match(r.out, /put\/1: Item \(создан\)\.boxId = b-7, а Box b-7 нет в given — в Postgres внешний ключ не пройдёт/);
+});
+
+test('@timer(#{ view, every, at }): проход генерируется (domain.RunTimers), неверные настройки — ошибки модели', () => {
+  const model = (timer: string, by = 'Actor.Clerk, Actor.System') => COMMON + `
+enum T { Open, Done }
+@aggregate @initial(T.Open) @terminal(T.Done)
+@sample(#{ id: "t-1", due: "2026-11-01" })
+model Task { id: string; @status status: T; due: plainDate; }
+@commands(Task)
+interface TaskCommands {
+  @by(Actor.System) @timer(${timer}) @from(T.Open) @guard("date(now) > self.due", HasUsers) @to(T.Done) Close(): void;
+}
+@views(Task)
+interface TaskViews { @by(${by}) @filter("self.status == 'Open' && date(now) > self.due") Overdue(): Task[]; @by(Actor.Clerk) @filter("true") Mine(n: int32): Task[]; }
+`;
+  const scen = 'title: t\nsections: { s: { title: Р } }\nscenarios:\n  - { id: c/1, section: s, title: x, given: { Task: { status: Open } }, when: { Close: {}, by: System, at: 2026-11-05T10:00:00Z }, then: { Task: { status: Done } } }\n  - { id: c/2, section: s, title: y, given: { Task: { status: Open } }, when: { Close: {}, by: System, at: 2026-10-05T10:00:00Z }, then: { error: HasUsers } }\n';
+  let dir = project(model('#{ view: "Overdue", every: "day", at: "09:30" }'), scen);
+  const g = specscript(dir, 'gen');
+  assert.ok(g.ok, g.out);
+  const go = readFileSync(join(dir, 'go/domain/zz_timers.go'), 'utf8');
+  assert.match(go, /Daily: true, At: 9\*time\.Hour \+ 30\*time\.Minute/);
+  assert.match(go, /func TimerTaskClose\(ctx context\.Context, svc \*Service, log \*slog\.Logger\)/);
+  assert.match(go, /svc\.Overdue\(ctx, ActorSystem, OverdueInput\{\}\)/);
+  goTest(dir);
+  const bad = (timer: string, re: RegExp, by?: string) => {
+    const d = project(model(timer, by), scen);
+    const r = specscript(d, 'ir');
+    assert.ok(!r.ok, timer);
+    assert.match(r.out, re);
+  };
+  bad('#{ view: "Nope", every: "day" }', /Task\.Close: @timer — view: представление Task \(«кому пора»\), а не Nope/);
+  bad('#{ view: "Overdue", every: "week" }', /every: minute, hour или day/);
+  bad('#{ view: "Overdue", every: "minute", at: "10:00" }', /at: "ЧЧ:ММ" и только при every: "day"/);
+  bad('#{ view: "Mine", every: "day" }', /у представления Mine обязательные параметры/);
+  bad('#{ view: "Overdue", every: "day" }', /представление Overdue читает система: добавьте System в его @by/, 'Actor.Clerk');
+});

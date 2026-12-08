@@ -11,7 +11,7 @@ scenarios:
       by: Clerk
     then:
       created:
-        Label: { id: label_1, name: срочно, color: red }
+        Label: { id: label_1, name: срочно, color: red, display: срочно (red) }
 
   - id: label/create-long
     section: label
@@ -38,7 +38,7 @@ scenarios:
       Recolor: { color: green }
       by: Clerk
     then:
-      Label: { color: green }
+      Label: { color: green, display: срочно (green) }
 
   - id: label/recolor-color
     section: label

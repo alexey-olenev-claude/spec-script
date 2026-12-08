@@ -8,7 +8,7 @@ import (
 	"specdev/vetclinic/domain"
 )
 
-// Проход таймеров: каждой записи из «кому пора» — её команда; остальные не трогаются.
+// Проходы таймеров (сгенерированы): каждой записи из «кому пора» — её команда; остальные не трогаются.
 func TestTimers(t *testing.T) {
 	ctx := context.Background()
 	st := domain.NewMemStore()
@@ -34,11 +34,13 @@ func TestTimers(t *testing.T) {
 
 	svc := domain.NewService(st, specrt.NewScenarioIDs(nil), Effects())
 	svc.SetClock(specrt.FixedClock("2026-11-10T07:00:00Z"))
-	tm := &Timers{Svc: svc}
-	tm.Appointments(ctx)
-	if err := tm.Vaccinations(ctx, "2026-11-10"); err != nil {
-		t.Fatal(err)
-	}
+	// проходы сгенерированы по @timer(#{ view, every }) — domain/zz_timers.go
+	domain.TimerAppointmentRemind(ctx, svc, nil)
+	domain.TimerAppointmentMarkNoShow(ctx, svc, nil)
+	domain.TimerAppointmentExpireRequest(ctx, svc, nil)
+	domain.TimerVaccinationRemindSoon(ctx, svc, nil)
+	domain.TimerVaccinationRemindDue(ctx, svc, nil)
+	domain.TimerVaccinationMarkOverdue(ctx, svc, nil)
 
 	for id, want := range map[string]domain.AppointmentStatus{"1": domain.AppointmentStatusConfirmed, "2": domain.AppointmentStatusNoShow,
 		"3": domain.AppointmentStatusCancelled, "4": domain.AppointmentStatusConfirmed} {

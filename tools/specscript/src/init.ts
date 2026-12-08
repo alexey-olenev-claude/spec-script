@@ -72,6 +72,38 @@ import "${module}/domain"
 // Effects — реализация эффектов всех агрегатов.
 func Effects() domain.Effects { return domain.Effects{} }
 `,
+  // точка запуска: всё, что одинаково у проектов, собирает сгенерированный go/app (после npm run gen); здесь — выбор проекта
+  [`${GO}/cmd/${name}/main.go`]: `// Сервис ${name}: база, API, вход, события, таймеры — сгенерированный пакет app (по профилю, go/app/zz_app.go);
+// здесь — только выбор проекта: эффекты impl/, свои маршруты и фоновые задачи (app.Options).
+package main
+
+import (
+\t"context"
+\t"errors"
+\t"log/slog"
+\t"os"
+\t"os/signal"
+\t"syscall"
+
+\t"${module}/app"
+\t"${module}/impl"
+)
+
+func main() {
+\tlog := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+\tslog.SetDefault(log)
+\tctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+\tdefer stop()
+\tcfg, err := app.FromEnv(os.Getenv)
+\tif err == nil {
+\t\terr = app.Run(ctx, log, cfg, impl.Effects(), app.Options{})
+\t}
+\tif err != nil && !errors.Is(err, context.Canceled) {
+\t\tlog.Error("сервис остановлен с ошибкой", "err", err)
+\t\tos.Exit(1)
+\t}
+}
+`,
   // зависимости — те же версии, что у runtime: генерируемый код использует pgx и franz-go
   [`${GO}/go.mod`]: `module ${module}
 

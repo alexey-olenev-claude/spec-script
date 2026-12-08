@@ -1608,7 +1608,7 @@
 ```
 Дано:   ничего
 Когда:  Clerk — CreateLabel { name:   СРОЧНО , color: red }
-Тогда:  создан: label { id: label_1, name: срочно, color: red }
+Тогда:  создан: label { id: label_1, name: срочно, color: red, подпись: срочно (red) }
 ```
 
 <a id="sc-label-create-long"></a>
@@ -1638,7 +1638,7 @@
 ```
 Дано:   label «Active»
 Когда:  Clerk — Recolor { color: green }
-Тогда:  label { color: green }
+Тогда:  label { color: green, подпись: срочно (green) }
 ```
 
 <a id="sc-label-recolor-color"></a>

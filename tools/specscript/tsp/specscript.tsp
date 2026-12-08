@@ -300,8 +300,13 @@ extern dec emits(target: Operation, ...events: Model[]);
 /** Команда не меняет статус (вместо @to): в каждом статусе из @from он остаётся прежним. */
 extern dec keepStatus(target: Operation);
 
-/** Команду запускает таймер. */
-extern dec timer(target: Operation);
+/**
+ * Команду запускает таймер. С opts проход генерируется (domain.RunTimers): #{ view: "<представление этого агрегата>",
+ * every: "minute" | "hour" | "day", at?: "10:00" } — каждой записи из представления (от имени System) — эта команда;
+ * every: "day" — раз в день в at по поясу проекта (по умолчанию 00:05), иначе — раз в минуту или час. Без opts проход пишет impl/.
+ * Запись, которую успели изменить, отказывает проверкой — это не сбой; у команды нет обязательных параметров.
+ */
+extern dec timer(target: Operation, opts?: valueof unknown);
 
 /** Команда вызывается только из других команд. */
 extern dec internalCommand(target: Operation);

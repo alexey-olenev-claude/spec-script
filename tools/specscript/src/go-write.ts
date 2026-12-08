@@ -27,7 +27,7 @@ export function goImports(body: string, known: Record<string, string> = {}, own:
   if (!lines.length) return head;
   const std = [...new Set(lines.filter(l => isStd(l, own)))].sort(), other = [...new Set(lines.filter(l => !isStd(l, own)))].sort();
   const block = [...std, ...(std.length && other.length ? [''] : []), ...other].join('\n');
-  return head.replace(/^(package \w+\n\n)/, `$1import (\n${block}\n)\n\n`);
+  return head.replace(/^(package \w+\n\n)/m, `$1import (\n${block}\n)\n\n`);   // m: перед package может быть комментарий пакета
 }
 
 // files: путь -> текст (без шапки); пишет с шапкой и импортами, затем gofmt (и над extra — шаблонами)

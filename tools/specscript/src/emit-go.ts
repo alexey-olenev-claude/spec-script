@@ -754,6 +754,31 @@ emitTests();
   Object.assign(files, split);
 }
 
+// ---------- проходы таймеров (@timer(#{ view, every, at })): domain/zz_timers.go ----------
+{
+  const runs = aggs.flatMap(([an, a]) => Object.entries<any>(a.commands).filter(([, c]) => c.timerRun).map(([cn, c]) => ({ an, cn, v: a.views[c.timerRun.view], ...c.timerRun })));
+  if (runs.length) {
+    const groups = new Map<string, typeof runs>();
+    for (const r of runs) { const k = r.every === 'day' ? `day ${r.at ?? '00:05'}` : r.every; groups.set(k, [...(groups.get(k) ?? []), r]); }
+    const dur = (hm: string) => { const [h, m] = hm.split(':').map(Number); return [h ? `${h} * time.Hour` : '', m ? `${m} * time.Minute` : ''].filter(Boolean).join(' + ') || '0'; };
+    let g = `package domain\n\n// RunTimers — проходы команд-таймеров (@timer(#{ view, every })): каждой записи из представления «кому пора» — её\n` +
+      `// команда от имени системы. Работает, пока не отменят ctx; loc — пояс проекта (проходы every: day — по нему).\n` +
+      `// Запись, которую успели изменить, отказывает проверкой — это не сбой; прочие ошибки — в log, запись подождёт.\n` +
+      `func RunTimers(ctx context.Context, svc *Service, loc *time.Location, log *slog.Logger) error {\n\treturn ${RT}.RunTimers(ctx, loc, log,\n`;
+    for (const [k, rs] of groups) {
+      const t = k === 'minute' ? 'Every: time.Minute' : k === 'hour' ? 'Every: time.Hour' : `Daily: true, At: ${dur(k.slice(4))}`;
+      g += `\t\t${RT}.Timer{${t}, Run: func(ctx context.Context) {\n${rs.map(r => `\t\t\tTimer${r.an}${r.cn}(ctx, svc, log)\n`).join('')}\t\t}},\n`;
+    }
+    g += `\t)\n}\n`;
+    // один проход — функцией: её зовут RunTimers и тесты
+    for (const r of runs) g += `\n// Timer${r.an}${r.cn} — проход ${r.an}.${r.cn}: записи из ${r.view} (${r.every === 'day' ? `раз в день в ${r.at ?? '00:05'}` : r.every === 'hour' ? 'раз в час' : 'раз в минуту'}).\n` +
+      `func Timer${r.an}${r.cn}(ctx context.Context, svc *Service, log *slog.Logger) {\n\t${RT}.EachRecord(ctx, log, ${q(`${r.an}.${r.cn}`)},\n` +
+      `\t\tfunc() ([]*${r.an}, error) { return svc.${r.view}${r.v.page ? 'All' : ''}(ctx, ActorSystem, ${r.view}Input{}) },\n` +
+      `\t\tfunc(x *${r.an}) error { _, err := svc.${r.cn}(ctx, ActorSystem, x.ID, ${r.cn}Input{}); return err })\n}\n`;
+    files['domain/zz_timers.go'] = g;
+  }
+}
+
 // ---------- запись + gofmt ----------
 if (DRY) { console.log('OK: генерация прошла без ошибок'); process.exit(0); }
 // сгенерированное — в domain и его папках (пакеты агрегатов прежней модели — тоже): zz_* удаляются, пустые папки — тоже
@@ -768,7 +793,7 @@ for (const dir of [goPath('domain'), goPath('tests')]) clean(dir);
 
 const KNOWN: Record<string, string> = {
   context: 'context', time: 'time', strconv: 'strconv', errors: 'errors', json: 'encoding/json', cmp: 'cmp', maps: 'maps', url: 'net/url', strings: 'strings', utf8: 'unicode/utf8', http: 'net/http', api: `${MOD}/api`, slices: 'slices', testing: 'testing', os: 'os', pg: `${MOD}/pg`,
-  [RT]: `${RUNTIME}/${RT}`, domain: `${MOD}/domain`,
+  [RT]: `${RUNTIME}/${RT}`, domain: `${MOD}/domain`, slog: 'log/slog',
 };
 const tmpl = writeTemplates('tests', HEADER);
 const written = writeGo(Object.fromEntries(Object.entries(files).map(([p, b]) => [goPath(p), b])), HEADER, { known: KNOWN, own: [MOD, RUNTIME], extra: tmpl });

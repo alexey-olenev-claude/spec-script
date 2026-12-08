@@ -376,3 +376,12 @@ test('поля агрегата -> часть: строка части на ка
     assert.ok(sql.includes(s), `нет «${s}» в\n${sql}`);
   assert.ok(sql.indexOf('DO $$') < sql.indexOf('DROP COLUMN email'), 'перенос — до удаления колонок');
 });
+
+test('allowed: новая команда в списке — совместимо, удалённая — нет; другие списки-перечисления в ответе — как раньше', () => {
+  const api = (allowed: string[], kinds: string[]) => ({ components: { schemas: { CaseView: { type: 'object', properties: {
+    allowed: { type: 'array', readOnly: true, uniqueItems: true, items: { type: 'string', enum: allowed } },
+    kinds: { type: 'array', items: { type: 'string', enum: kinds } } } } } }, paths: {} });
+  assert.deepEqual(planApi(api(['Close'], ['A']), api(['Close', 'Reopen'], ['A'])), { breaking: [], compatible: ['CaseView.allowed: новые значения Reopen'] });
+  assert.deepEqual(planApi(api(['Close', 'Reopen'], ['A']), api(['Close'], ['A'])).breaking, ['CaseView.allowed: удалены значения Reopen']);
+  assert.deepEqual(planApi(api(['Close'], ['A']), api(['Close'], ['A', 'B'])).breaking, ['CaseView.kinds: новые значения B']);
+});

@@ -394,7 +394,12 @@ export function buildIR(program: Program, source = 'tsp') {
       const cmd: any = { actors: (get('by', op) ?? []).map(name), from: (get('from', op) ?? []).map(name) };
       if (get('to', op)) cmd.to = get('to', op).name;
       if (has('keepStatus', op)) cmd.keepStatus = true;
-      if (has('timer', op)) cmd.timer = true;
+      if (has('timer', op)) {
+        cmd.timer = true;
+        // @timer(#{ view, every, at? }) — проход генерируется; проверки — ниже, когда известны представления
+        const o = get('timer', op);
+        if (o && typeof o === 'object') cmd.timerRun = { view: o.view, every: o.every, ...(o.at !== undefined ? { at: o.at } : {}) };
+      }
       if (has('internalCommand', op)) cmd.internal = true;
       if (has('httpImpl', op)) {
         cmd.httpImpl = true;
@@ -807,6 +812,25 @@ export function buildIR(program: Program, source = 'tsp') {
         delete b._node;
       }
     }
+
+  // ---------- @timer(#{ view, every, at }): проход генерируется — представление того же агрегата, для System ----------
+  for (const [aName, a] of Object.entries<any>(ir.aggregates)) for (const [cName, c] of Object.entries<any>(a.commands)) {
+    const tr = c.timerRun;
+    if (!tr) continue;
+    const node = ops.get(`${aName}.${cName}`)!, where = `${aName}.${cName}: @timer`;
+    const v = a.views?.[tr.view];
+    if (typeof tr.view !== 'string' || !v) report(`${where} — view: представление ${aName} («кому пора»), а не ${tr.view}`, decNode(node, 'timer'));
+    else {
+      if (!v.actors.includes('System')) report(`${where} — представление ${tr.view} читает система: добавьте System в его @by`, decNode(node, 'timer'));
+      if (Object.values<any>(v.params ?? {}).some(p => !p.optional)) report(`${where} — у представления ${tr.view} обязательные параметры: проходу их взять неоткуда`, decNode(node, 'timer'));
+      if (v.projection || v.summary) report(`${where} — представление ${tr.view} должно давать записи ${aName} целиком (без @project и сводки)`, decNode(node, 'timer'));
+    }
+    if (!['minute', 'hour', 'day'].includes(tr.every)) report(`${where} — every: minute, hour или day`, decNode(node, 'timer'));
+    if (tr.at !== undefined && (tr.every !== 'day' || typeof tr.at !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(tr.at))) report(`${where} — at: "ЧЧ:ММ" и только при every: "day"`, decNode(node, 'timer'));
+    if (!c.actors.includes('System')) report(`${where} — проход выполняет система: добавьте System в @by`, decNode(node, 'timer'));
+    if (Object.values<any>(c.params ?? {}).some(p => !p.optional)) report(`${where} — у команды обязательные параметры: проходу их взять неоткуда (пишите проход в impl/)`, decNode(node, 'timer'));
+    if (c.factory) report(`${where} — у фабрики прохода нет: команда — над записью из представления`, decNode(node, 'timer'));
+  }
 
   // ---------- @rule: имена условий -> выражения (исходный текст — в ir.exprSrc для читаемого вида) ----------
   for (const [aName, a] of Object.entries<any>(ir.aggregates)) {

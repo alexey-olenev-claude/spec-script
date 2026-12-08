@@ -40,7 +40,7 @@ scenarios:
       as: "1003"
       at: 2026-11-10T10:45:00+03:00
     then:
-      Invoice: { status: PartiallyPaid, paid: 100000, payments: [{ method: Card, amount: 100000, paidAt: 2026-11-10T07:45:00Z }] }
+      Invoice: { status: PartiallyPaid, paid: 100000, remaining: 130000, payments: [{ method: Card, amount: 100000, paidAt: 2026-11-10T07:45:00Z }] }
       events: [PaymentReceived]
 
   - id: inv/pay-rest

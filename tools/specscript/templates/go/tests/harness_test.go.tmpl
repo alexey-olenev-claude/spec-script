@@ -373,6 +373,18 @@ func (h *harness) expect(got any, want string) {
 	h.fields("", g, want)
 }
 
+// derived — вычисляемое поле (@derived): значение метода агрегата, сравнение через JSON (как поля).
+func (h *harness) derived(name string, got any, want string) {
+	h.t.Helper()
+	var g, w any
+	b, _ := json.Marshal(got)
+	_ = json.Unmarshal(b, &g)
+	_ = json.Unmarshal([]byte(want), &w)
+	if !reflect.DeepEqual(noNulls(g), noNulls(w)) {
+		h.t.Errorf("%s = %v, ожидалось %v", name, g, w)
+	}
+}
+
 func (h *harness) fields(where string, g map[string]any, want string) {
 	h.t.Helper()
 	var w map[string]any

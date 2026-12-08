@@ -40,7 +40,8 @@ func TestScenario_inv_pay_part(t *testing.T) {
 	h.ok(err)
 	h.journaled("Pay", "ok", "1003", "Receptionist")
 	h.expect(h.st.Invoice(invoice.ID), `{"status":"PartiallyPaid","paid":100000,"payments":[{"method":"Card","amount":100000,"paidAt":"2026-11-10T07:45:00Z"}]}`)
-	h.view(h.st.Invoice(invoice.ID), `{"status":"PartiallyPaid","paid":100000,"payments":[{"method":"Card","amount":100000,"paidAt":"2026-11-10T07:45:00Z"}]}`)
+	h.derived("Invoice.remaining", h.st.Invoice(invoice.ID).Remaining(), `130000`)
+	h.view(h.st.Invoice(invoice.ID), `{"status":"PartiallyPaid","paid":100000,"remaining":130000,"payments":[{"method":"Card","amount":100000,"paidAt":"2026-11-10T07:45:00Z"}]}`)
 	h.events("PaymentReceived")
 }
 

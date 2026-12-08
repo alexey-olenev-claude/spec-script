@@ -5,6 +5,7 @@ project:
   module: specdev/vetclinic
   model: tsp/main.tsp
   timezone: Europe/Moscow        # «сегодня», конец дня, сроки — по Москве
+  envPrefix: VET                 # переменные окружения сервиса: VET_DATABASE_URL, VET_HTTP_ADDR, …
 
 storage:
   kind: postgres

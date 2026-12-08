@@ -1157,7 +1157,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <h4 id="3-1-1-название-без-пробелов-по-краям-и-в-нижнем-регистре">3.1.1. Название — без пробелов по краям и в нижнем регистре</h4>
 <pre><code>Дано:   ничего
 Когда:  Clerk — CreateLabel { name:   СРОЧНО , color: red }
-Тогда:  создан: label { id: label_1, name: срочно, color: red }
+Тогда:  создан: label { id: label_1, name: срочно, color: red, подпись: срочно (red) }
 </code></pre>
 <p><a id="sc-label-create-long"></a></p>
 <h4 id="3-1-2-название-не-длиннее-20-символов-отказ">3.1.2. Название — не длиннее 20 символов · отказ</h4>
@@ -1175,7 +1175,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <h4 id="3-1-4-сменить-цвет-маршрут-http-в-impl">3.1.4. Сменить цвет (маршрут HTTP — в impl/)</h4>
 <pre><code>Дано:   label «Active»
 Когда:  Clerk — Recolor { color: green }
-Тогда:  label { color: green }
+Тогда:  label { color: green, подпись: срочно (green) }
 </code></pre>
 <p><a id="sc-label-recolor-color"></a></p>
 <h4 id="3-1-5-цвет-из-списка-и-при-смене-отказ">3.1.5. Цвет — из списка и при смене · отказ</h4>

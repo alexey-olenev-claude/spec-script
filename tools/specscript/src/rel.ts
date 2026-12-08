@@ -146,6 +146,7 @@ export type Profile = {
     goDir?: string;                     // каталог Go-кода проекта (по умолчанию go): kno-service
     timezone?: string;                  // пояс проекта (по умолчанию UTC): date(момент), endOfDay(дата) — Europe/Moscow
     lang?: string;                      // язык читаемого вида (HTML: lang, подписи меню), по умолчанию ru
+    envPrefix?: string;                 // префикс переменных окружения сервиса (go/app): VET -> VET_DATABASE_URL; по умолчанию — имя
     model?: string;                     // точка входа модели; по умолчанию tsp/main.tsp
     clients?: string[];                 // то же, что clients в корне профиля
   };

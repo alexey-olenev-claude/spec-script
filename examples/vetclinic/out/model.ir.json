@@ -2680,6 +2680,11 @@
           ],
           "keepStatus": true,
           "timer": true,
+          "timerRun": {
+            "view": "DueSoonVaccinations",
+            "every": "day",
+            "at": "10:00"
+          },
           "forbidden": {
             "Overdue": "AlreadyOverdue"
           },
@@ -2710,6 +2715,11 @@
           ],
           "keepStatus": true,
           "timer": true,
+          "timerRun": {
+            "view": "DueVaccinations",
+            "every": "day",
+            "at": "10:00"
+          },
           "forbidden": {
             "Overdue": "AlreadyOverdue"
           },
@@ -2740,6 +2750,11 @@
           ],
           "to": "Overdue",
           "timer": true,
+          "timerRun": {
+            "view": "OverdueVaccinations",
+            "every": "day",
+            "at": "10:00"
+          },
           "forbidden": {
             "Overdue": "AlreadyOverdue"
           },
@@ -3891,6 +3906,10 @@
           ],
           "keepStatus": true,
           "timer": true,
+          "timerRun": {
+            "view": "DueReminders",
+            "every": "minute"
+          },
           "forbidden": {
             "Requested": "NotConfirmed",
             "CheckedIn": "AlreadyCheckedIn"
@@ -3922,6 +3941,10 @@
           ],
           "to": "NoShow",
           "timer": true,
+          "timerRun": {
+            "view": "NoShowCandidates",
+            "every": "minute"
+          },
           "forbidden": {
             "CheckedIn": "AlreadyCheckedIn"
           },
@@ -3945,6 +3968,10 @@
           ],
           "to": "Cancelled",
           "timer": true,
+          "timerRun": {
+            "view": "ExpiredRequests",
+            "every": "minute"
+          },
           "forbidden": {
             "Confirmed": "AlreadyConfirmed",
             "CheckedIn": "AlreadyCheckedIn"

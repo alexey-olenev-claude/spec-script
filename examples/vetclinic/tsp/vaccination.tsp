@@ -54,7 +54,7 @@ interface VaccinationCommands {
   /** Напоминание за 7 дней до срока следующей прививки — один раз. Запускает таймер. */
   @label("Напомнить за неделю")
   @by(Actor.System)
-  @timer
+  @timer(#{ view: "DueSoonVaccinations", every: "day", at: "10:00" })
   @from(VaccinationStatus.Active)
   @forbidden(VaccinationStatus.Overdue, AlreadyOverdue)
   @keepStatus
@@ -67,7 +67,7 @@ interface VaccinationCommands {
   /** Напоминание в день срока — один раз. Запускает таймер. */
   @label("Напомнить в срок")
   @by(Actor.System)
-  @timer
+  @timer(#{ view: "DueVaccinations", every: "day", at: "10:00" })
   @from(VaccinationStatus.Active)
   @forbidden(VaccinationStatus.Overdue, AlreadyOverdue)
   @keepStatus
@@ -80,7 +80,7 @@ interface VaccinationCommands {
   /** На следующий день после срока прививка просрочена. Запускает таймер. */
   @label("Отметить просрочку")
   @by(Actor.System)
-  @timer
+  @timer(#{ view: "OverdueVaccinations", every: "day", at: "10:00" })
   @from(VaccinationStatus.Active)
   @forbidden(VaccinationStatus.Overdue, AlreadyOverdue)
   @guard("date(now) > self.dueOn", NotOverdueYet)

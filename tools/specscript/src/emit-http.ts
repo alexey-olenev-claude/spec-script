@@ -175,9 +175,13 @@ for (const agg of listAggs)
     `${pagedOf(agg) ? '; cursor — следующая страница (@page; пусто — дальше нет)' : ''}.\ntype ${agg}List struct {\n\tItems []${view(agg)} \`json:"items"\`\n` +
     `${pagedOf(agg) ? '\tCursor string `json:"cursor,omitempty"`\n' : ''}}\n\n`;
 // View — то же представление, что отдаёт API (для тестов: сравнить поля без запроса GET)
-dto += `// View — представление значения домена в API (агрегат — с вычисляемыми полями). Для тестов.\nfunc View(x any) any {\n\tswitch v := x.(type) {\n` +
-  Object.keys(ir.aggregates).map(n => `\tcase *domain.${n}:\n\t\treturn ${viewFn(n)}(v)\n`).join('') +
-  Object.keys(ir.types).map(n => `\tcase domain.${n}:\n\t\treturn ${viewFn(n)}(v)\n`).join('') + `\t}\n\treturn x\n}\n\n`;
+{
+  const cases = Object.keys(ir.aggregates).map(n => `\tcase *domain.${n}:\n\t\treturn ${viewFn(n)}(v)\n`).join('') +
+    Object.keys(ir.types).map(n => `\tcase domain.${n}:\n\t\treturn ${viewFn(n)}(v)\n`).join('');
+  // модель пустая (новый проект) — без switch: переменная без веток не компилируется
+  dto += `// View — представление значения домена в API (агрегат — с вычисляемыми полями). Для тестов.\nfunc View(x any) any {\n` +
+    (cases ? `\tswitch v := x.(type) {\n${cases}\t}\n` : '') + `\treturn x\n}\n\n`;
+}
 for (const r of routes.views) {
   const v = ir.aggregates[r.agg].views[r.view];
   const PG = v.page;
@@ -688,12 +692,7 @@ const files: Record<string, string> = {};
 for (const [f, body] of [['zz_dto.go', dto], ['zz_http.go', h]] as const)
   for (const [k, v] of Object.entries(splitByAggregate(body, { file: f, ir }))) files[k] = mergeGo(files[k], v);
 if (AUTH) files['zz_auth.go'] = 'package api\n\n' + authGo(AUTH);
-// вход через authrt: проекту нужны библиотеки OIDC (go-oidc, x/oauth2) — те же версии, что у инструментов
-if (AUTH) {
-  const mod = readFileSync(goPath('go.mod'), 'utf8'), rt = readFileSync(new URL('../runtime/go.mod', import.meta.url), 'utf8');
-  const need = ['github.com/coreos/go-oidc/v3', 'golang.org/x/oauth2'].filter(m => !mod.includes(m + ' '));
-  if (need.length) console.log(`! api.auth: в ${goPath('go.mod')} нет ${need.join(', ')} — выполните: cd ${goPath()} && go get ${need.map(m => `${m}@${new RegExp(m.replace(/[./]/g, '\\$&') + ' (v[^\\s]+)').exec(rt)?.[1] ?? 'latest'}`).join(' ')} && go mod tidy`);
-}
+// библиотеки OIDC (go-oidc, x/oauth2) в go.mod добавляет emit-app.ts вместе с остальными зависимостями сервиса
 mkdirSync(DIR, { recursive: true });
 for (const f of readdirSync(DIR)) if (f.startsWith('zz_')) rmSync(`${DIR}/${f}`);
 writeGo(Object.fromEntries(Object.entries(files).map(([f, b]) => [`${DIR}/${f}`, b])), HEADER, {

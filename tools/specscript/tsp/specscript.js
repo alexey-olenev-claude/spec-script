@@ -41,7 +41,7 @@ export const $decorators = {
     event: set('event'),
     notify: (ctx, t, opts) => push(ctx, 'notify', t, opts),
     unnotify: (ctx, t, opts) => push(ctx, 'unnotify', t, opts),
-    timer: set('timer'),
+    timer: (ctx, t, opts) => ctx.program.stateMap(key('timer')).set(t, opts ?? true),
     internalCommand: set('internalCommand'),
     httpImpl: set('httpImpl'),
     transactional: set('transactional'),

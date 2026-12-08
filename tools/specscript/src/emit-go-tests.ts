@@ -51,6 +51,15 @@ function givenGo(sc: { given: Record<string, any[]> }): { code: string; vars: Re
   return { code: code + Object.entries(seq).map(([k, n]) => `\th.st.SeedNumber(${q(k)}, ${n})\n`).join(''), vars };
 }
 
+// агрегат после команды: поля — h.expect (JSON), вычисляемые (@derived) — значением метода (h.derived)
+function expectGo(t: string, get: string, data: Record<string, unknown>): string {
+  const der = ir.aggregates[t]?.derived ?? {};
+  const plainData = Object.fromEntries(Object.entries(data).filter(([k]) => !(k in der)));
+  let o = `\th.expect(${get}, ${bq(JSON.stringify(plainData))})\n`;
+  for (const [k, v] of Object.entries(data)) if (k in der) o += `\th.derived(${q(`${t}.${k}`)}, ${get}.${pascal(k)}(), ${bq(JSON.stringify(v))})\n`;
+  return o;
+}
+
 const KINDS = idKinds(ir);
 // Заготовки для Postgres-тестов: команда может записать ссылку на запись, которой нет в given, — участника, исполнителя
 // из параметра, значение из образца. Кому — stubPlan (rel.ts). Не тем, кого команда создаёт сама: иначе её id был бы занят.
@@ -215,7 +224,7 @@ export function emitTests(): void {
         s += `\th.ok(err)\n` + journal;
         for (const [t, list] of Object.entries(sc.then.states)) list.forEach((data, i) => {
           const ref = data.id ? q(data.id) : `${vars[t]?.[i]?.v ?? goName(lower(t))}.ID`;
-          s += `\th.expect(h.st.${t}(${ref}), ${bq(JSON.stringify(data))})\n`;
+          s += expectGo(t, `h.st.${t}(${ref})`, data);
           if (http) s += `\th.view(h.st.${t}(${ref}), ${bq(JSON.stringify(data))})\n`;
         });
         // id созданных — по тем же правилам, что в модели (DerivedIDs, id: CEL); указан в then.created — он
@@ -223,7 +232,7 @@ export function emitTests(): void {
           let cid: string;
           if (cr.data.id) cid = String(cr.data.id);
           else try { cid = createdIdOf(ir, sc, type, cr.type, cr.nth); } catch (e: any) { throw new Error(`${sc.id}: ${e.message}`); }
-          s += `\th.expect(h.st.${cr.type}(${q(cid)}), ${bq(JSON.stringify(cr.data))})\n`;
+          s += expectGo(cr.type, `h.st.${cr.type}(${q(cid)})`, cr.data);
           if (http && routeOf(routes, sc.when.command)?.creates === cr.type && sc.when.actor !== SYSTEM)
             s += `\th.createdAt(${q(routes.bases[cr.type] + '/' + cid)})\n`;
           if (http) s += `\th.view(h.st.${cr.type}(${q(cid)}), ${bq(JSON.stringify(cr.data))})\n`;

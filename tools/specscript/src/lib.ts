@@ -377,7 +377,8 @@ export function parseThen(o: Dict, id: string): Then {
   if (o.error) return { error: o.error };
   // created: { Account: {...}, Child: {...} } — созданные агрегаты; несколько одного вида — списком в порядке создания
   const created = Object.entries(typedList(o.created ?? {})).flatMap(([type, list]) => list.map((data, nth) => ({ type, data, nth })));
-  if (o.created && !created.length) throw new Error(`${id}: в then.created нет агрегата`);
+  // created: {} — явно «ничего не создано» (созданное сверх then.created и так ошибка); ключи не агрегатов — ошибка
+  if (o.created && !created.length && Object.keys(o.created).length) throw new Error(`${id}: в then.created нет агрегата (ничего не создано — created: {})`);
   const events = (o.events ?? []).map((e: any): EventExpect => {
     if (typeof e === 'string') return { name: e };
     const k = Object.keys(e ?? {});
@@ -435,8 +436,32 @@ export function parseScenarioYaml(text: string): any {
   return d.toJS();
 }
 
+// Форма файла сценариев — до разбора: понятная ошибка с файлом и id вместо «Cannot read properties of null».
+function scenarioShape(path: string, doc: any) {
+  const bad = (why: string) => { throw new Error(`${path}: ${why}`); };
+  const obj = (v: unknown) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  if (!obj(doc)) bad('файл сценариев — объект: title, sections, scenarios');
+  if (doc.scenarios == null) doc.scenarios = [];   // пустой раздел scenarios: — сценариев нет
+  if (!Array.isArray(doc.scenarios)) bad('scenarios — список сценариев (- id: …)');
+  if (doc.sections != null && !obj(doc.sections)) bad('sections — { <ключ>: { title, text? } }');
+  const ids = new Set<string>();
+  doc.scenarios.forEach((s: any, i: number) => {
+    const at = obj(s) && typeof s.id === 'string' ? s.id : `сценарий №${i + 1}`;
+    if (!obj(s)) bad(`${at}: сценарий — объект (id, title, given, when | query | read, then)`);
+    if (typeof s.id !== 'string' || !s.id) bad(`${at}: нет id`);
+    if (ids.has(s.id)) bad(`${s.id}: id повторяется`);
+    ids.add(s.id);
+    if (!s.when && !s.query && !s.read) bad(`${s.id}: нужно одно из when (команда), query (представление), read (чтение по id)`);
+    if (s.given != null && !obj(s.given)) bad(`${s.id}: given — { <Агрегат>: { … } | [ … ] }`);
+    if (s.then != null && !obj(s.then)) bad(`${s.id}: then — объект`);
+    for (const [t, v] of Object.entries<any>(obj(s.given) ? s.given : {}))
+      if (/^[A-Z]/.test(t) && v != null && !obj(v) && !(Array.isArray(v) && v.every(obj))) bad(`${s.id}: given.${t} — объект или список объектов`);
+  });
+}
+
 export function loadScenarios(path: string): ScenarioFile {
   const doc = parseScenarioYaml(readFileSync(path, 'utf8'));
+  scenarioShape(path, doc);
   // сценарии как записаны — для обхода по типам модели (src/scenario-ids.ts): вид id проверяется до упрощения записи
   doc.rawScenarios = structuredClone(doc.scenarios);
   doc.scenarios = doc.scenarios.map((s: Dict) => {

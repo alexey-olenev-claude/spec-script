@@ -75,3 +75,8 @@ func (s *ScenarioIDs) New(aggregate, source string) string {
 
 // ScenarioUUID — UUID агрегата с @externalId в сценариях и тестах: запись kno_case_7 — это ScenarioUUID(7).
 func ScenarioUUID(n int64) string { return fmt.Sprintf("00000000-0000-7000-8000-%012d", n) }
+
+// UUIDs — id новых агрегатов при строковых ключах (без storage.keys: bigint): UUIDv7, упорядоченный по времени.
+type UUIDs struct{}
+
+func (UUIDs) New(string, string) string { return UUIDv7() }

@@ -194,7 +194,7 @@ interface AppointmentCommands {
   /** Напоминание владельцу — за сутки до начала, один раз. Запускает таймер. */
   @label("Напомнить")
   @by(Actor.System)
-  @timer
+  @timer(#{ view: "DueReminders", every: "minute" })
   @from(AppointmentStatus.Confirmed)
   @forbidden(AppointmentStatus.Requested, NotConfirmed)
   @forbidden(AppointmentStatus.CheckedIn, AlreadyCheckedIn)
@@ -208,7 +208,7 @@ interface AppointmentCommands {
   /** Не пришёл: через 30 минут после начала подтверждённой записи. Запускает таймер. */
   @label("Отметить неявку")
   @by(Actor.System)
-  @timer
+  @timer(#{ view: "NoShowCandidates", every: "minute" })
   @from(AppointmentStatus.Confirmed)
   @forbidden(AppointmentStatus.CheckedIn, AlreadyCheckedIn)
   @guard("minutesBetween(self.startsAt, now) >= 30", TooEarlyForNoShow)
@@ -219,7 +219,7 @@ interface AppointmentCommands {
   /** Заявку не подтвердили до начала приёма — она отменяется сама, владельцу приходит сообщение. Запускает таймер. */
   @label("Отменить неподтверждённую")
   @by(Actor.System)
-  @timer
+  @timer(#{ view: "ExpiredRequests", every: "minute" })
   @from(AppointmentStatus.Requested)
   @forbidden(AppointmentStatus.Confirmed, AlreadyConfirmed)
   @forbidden(AppointmentStatus.CheckedIn, AlreadyCheckedIn)

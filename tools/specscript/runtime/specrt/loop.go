@@ -6,6 +6,7 @@ package specrt
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -129,4 +130,80 @@ func (d *Daily) log() *slog.Logger {
 		return d.Log
 	}
 	return slog.Default()
+}
+
+// EachRecord — проход таймера: каждой записи из списка («кому пора») — команда. Отказ модели (DomainError: запись
+// успели изменить) — не сбой; прочие ошибки — в лог, запись подождёт следующего прохода; остановка сервиса — тихо.
+func EachRecord[T any](ctx context.Context, log *slog.Logger, what string, list func() ([]T, error), run func(T) error) {
+	if log == nil {
+		log = slog.Default()
+	}
+	xs, err := list()
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil {
+		log.Error("таймер: список не прочитан", "timer", what, "err", err)
+		return
+	}
+	for _, x := range xs {
+		if ctx.Err() != nil {
+			return
+		}
+		if err := run(x); err != nil && ctx.Err() == nil {
+			var refused *DomainError
+			if errors.As(err, &refused) {
+				continue
+			}
+			log.Error("таймер: команда не выполнена", "timer", what, "err", err)
+		}
+	}
+}
+
+// Timer — один проход: раз в Every или (Daily) раз в день в At по поясу.
+type Timer struct {
+	Every time.Duration
+	Daily bool
+	At    time.Duration
+	Run   func(ctx context.Context)
+}
+
+// RunTimers — все проходы, пока не отменят ctx (domain.RunTimers генерирует их по @timer(#{ view, every })).
+func RunTimers(ctx context.Context, loc *time.Location, log *slog.Logger, timers ...Timer) error {
+	var wg sync.WaitGroup
+	for _, t := range timers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if t.Daily {
+				_ = (&Daily{Run: func(ctx context.Context, _ string) error { t.Run(ctx); return nil }, Loc: loc, At: t.At, Log: log}).Start(ctx)
+				return
+			}
+			_ = (&Loop{Drain: t.Run, Every: t.Every}).Run(ctx)
+		}()
+	}
+	wg.Wait()
+	return ctx.Err()
+}
+
+// RunAll — части сервиса (HTTP, таймеры, доставка событий) параллельно, пока не отменят ctx; ошибка одной
+// останавливает остальные и возвращается (остановка по ctx — ctx.Err()).
+func RunAll(ctx context.Context, parts ...func(ctx context.Context) error) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	var wg sync.WaitGroup
+	for _, p := range parts {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := p(ctx); err != nil && ctx.Err() == nil {
+				cancel(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if err := context.Cause(ctx); err != nil {
+		return err
+	}
+	return nil
 }

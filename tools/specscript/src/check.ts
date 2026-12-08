@@ -41,6 +41,7 @@ const reservedIn = (agg: string, v: unknown): string[] => {
   return r && v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).filter(k => k in r.keys) : [];
 };
 const reservedText = (agg: string, k: string) => `ключ «${k}» занят полем модели ${EXTRA_RESERVED[agg].keys[k]} (storage.tables.${agg}.extra)`;
+const PG = loadProfile().storage?.kind === 'postgres';
 const STUB_TARGETS = loadProfile().storage?.kind === 'postgres' ? stubPlan(ir, buildRel(ir, loadProfile())).targets : new Set<string>();   // вид id агрегата: строка, число из базы (storage.keys: bigint), UUID (@externalId)
 let errors = 0;
 const earlyRemarks: string[] = [];   // замечания, найденные при прогоне сценариев
@@ -857,8 +858,9 @@ function checkScenario(sc: any, file: any) {
       for (const [t, list] of Object.entries<Dict[]>(sc.then.states)) list.forEach((data, i) => {
         // агрегат в then — по id, иначе по порядку в given
         const tid = data.id ?? Object.keys(world[t] ?? {})[i];
-        const got = out.world[t]?.[tid];
-        if (!got) { fail(sc.id, `then: ${t} ${tid ?? `#${i + 1}`} нет в сценарии`); return; }
+        const raw = out.world[t]?.[tid];
+        if (!raw) { fail(sc.id, `then: ${t} ${tid ?? `#${i + 1}`} нет в сценарии`); return; }
+        const got = withDerived(ir.aggregates[t], raw);   // вычисляемые поля (@derived) — тоже проверяются
         const name = Object.keys(world[t]).length > 1 ? `${t} ${tid}` : t;
         for (const [k, v] of Object.entries(data))
           if (same(got[k], v)) continue;
@@ -883,15 +885,31 @@ function checkScenario(sc: any, file: any) {
       for (const x of sc.then.created) {
         const m = nthOf(x.type, x.nth);
         if (!m) { if (!x.nth) fail(sc.id, `в then.created есть ${x.type}, но команда его не создаёт`); continue; }
+        const st = withDerived(ir.aggregates[x.type], m.state);
         for (const [k, v] of Object.entries(x.data))
-          if (same(m.state[k], v)) continue;
+          if (same(st[k], v)) continue;
           else if (agentFx && !formal.created.has(k)) skip(`${type}.${sc.when.command}`, `created.${k}`, sc.id);
           else
-            fail(sc.id, `then.created: ${x.type}.${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(m.state[k])}`);
+            fail(sc.id, `then.created: ${x.type}.${k} = ${JSON.stringify(v)}, модель даёт ${JSON.stringify(st[k])}`);
       }
 
       for (const [t, byId] of Object.entries(out.world)) for (const s of Object.values(byId))
         for (const inv of violated(ir.aggregates[t], s)) fail(sc.id, `после команды ${t} ${s.id} нарушает ${inv.id}`);
+      // Postgres: ссылка, которую команда записала (новая запись или изменённое поле), должна вести на запись — внешний ключ;
+      // заготовки тестов есть только у справочников, участника и ключей-кодов (STUB_TARGETS). В памяти это проходит молча.
+      if (PG) for (const [t, st] of [...Object.entries(out.world).flatMap(([t, byId]) => Object.values(byId).map(x => [t, x] as const)),
+        ...out.created.map(c => [c.type, c.state] as const)]) {
+        const before = world[t]?.[st.id as string];
+        for (const r of Object.values<any>(ir.aggregates[t].relations ?? {})) {
+          if (!r.field || r.enum || STUB_TARGETS.has(r.aggregate) || r.aggregate === ir.participant) continue;
+          const v = st[r.field], was = before?.[r.field];
+          if (v == null || v === '' || JSON.stringify(v) === JSON.stringify(was)) continue;
+          for (const ref of (Array.isArray(v) ? v : [v]).map(String))
+            if (!out.world[r.aggregate]?.[ref] && !out.created.some(c => c.type === r.aggregate && String(c.state.id) === ref)
+              && !(Array.isArray(was) && was.map(String).includes(ref)))
+              fail(sc.id, `${t}${before ? ` ${st.id}` : ' (создан)'}.${r.field} = ${ref}, а ${r.aggregate} ${ref} нет в given — в Postgres внешний ключ не пройдёт: добавьте ${r.aggregate} в given`);
+        }
+      }
       for (const [t, byId] of Object.entries(out.world)) for (const s of Object.values(byId))
         for (const [f, fd] of Object.entries<any>(ir.aggregates[t].fields)) {
           const r = fd.type === 'int' ? intRange(fd.bits) : fd.type === 'list' && fd.of?.type === 'int' ? intRange(fd.of.bits) : undefined, v = s[f];

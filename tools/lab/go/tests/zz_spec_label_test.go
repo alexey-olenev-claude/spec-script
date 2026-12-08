@@ -26,8 +26,9 @@ func TestScenario_label_create(t *testing.T) {
 	h.ok(err)
 	h.journaled("CreateLabel", "ok", "", "Clerk")
 	h.expect(h.st.Label("1"), `{"id":"1","name":"срочно","color":"red"}`)
+	h.derived("Label.display", h.st.Label("1").Display(), `"срочно (red)"`)
 	h.createdAt("/labels/1")
-	h.view(h.st.Label("1"), `{"id":"1","name":"срочно","color":"red"}`)
+	h.view(h.st.Label("1"), `{"id":"1","name":"срочно","color":"red","display":"срочно (red)"}`)
 	h.events()
 }
 
@@ -85,7 +86,8 @@ func TestScenario_label_recolor(t *testing.T) {
 	h.ok(err)
 	h.journaled("Recolor", "ok", "", "Clerk")
 	h.expect(h.st.Label(label.ID), `{"color":"green"}`)
-	h.view(h.st.Label(label.ID), `{"color":"green"}`)
+	h.derived("Label.display", h.st.Label(label.ID).Display(), `"срочно (green)"`)
+	h.view(h.st.Label(label.ID), `{"color":"green","display":"срочно (green)"}`)
 	h.events()
 }
 

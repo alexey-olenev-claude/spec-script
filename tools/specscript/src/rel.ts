@@ -160,6 +160,7 @@ export type Profile = {
     // миграции: папка (по умолчанию migrations) и встраивать ли их в Go (pg.Migrations, pg.Migrate) — по умолчанию нет:
     // их применяет развёртывание (init-контейнер, свой инструмент), а не сервис
     migrations?: { dir?: string; embed?: boolean };
+    sqlDir?: string;            // папка SQL-дополнений к схеме (*.sql), по умолчанию storage
     appRole?: string;           // учётная запись тестового стенда: права — скрипт pg/zz_grants.sql для администратора (с serverLogic: none — обязательно)
     idPrefix?: Record<string, string>;   // префикс id агрегата в сценариях и образцах: { KnoCase: case } -> case_1 (по умолчанию — kno_case_1)
     keys?: 'bigint';            // числовые ключи: id bigint GENERATED ALWAYS AS IDENTITY, внешние ключи — bigint; id агрегата — это число
@@ -677,12 +678,12 @@ export function buildRel(ir: any, profile: Profile): Rel {
   const nm = Object.fromEntries(Object.entries(naming).filter(([k]) => k !== 'tables')) as Naming;
   // дополнения на чистом SQL (storage/*.sql): индексы по выражению, представления, триггеры, права, начальные строки —
   // к таблицам модели; свои таблицы здесь не создаются (таблицы impl/ — миграциями impl/)
-  const sql: Record<string, string> = {};
-  if (existsSync('storage')) for (const f of readdirSync('storage').filter(f => f.endsWith('.sql')).sort()) {
-    const text = readFileSync(`storage/${f}`, 'utf8').trim();
+  const sql: Record<string, string> = {}, SD = sqlDirOf(profile);   // storage.sqlDir
+  if (existsSync(SD)) for (const f of readdirSync(SD).filter(f => f.endsWith('.sql')).sort()) {
+    const text = readFileSync(`${SD}/${f}`, 'utf8').trim();
     const made = [...text.replace(/--.*$/gm, '').matchAll(/\bCREATE\s+(?:UNLOGGED\s+)?TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+"?([a-z_][a-z0-9_]*)"?/gi)].map(m => m[1].toLowerCase());
     const clash = made.filter(t => tables.some(x => x.name === t) || ['outbox', 'notifications', 'notification', 'journal', 'schema_migrations'].includes(t));
-    if (clash.length) throw new Error(`storage/${f}: таблица ${clash.join(', ')} — из модели или служебная: SQL-дополнения её не создают (только дополняют)`);
+    if (clash.length) throw new Error(`${SD}/${f}: таблица ${clash.join(', ')} — из модели или служебная: SQL-дополнения её не создают (только дополняют)`);
     if (text) sql[f] = text;
   }
   return {
@@ -705,5 +706,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
 
 // каталог Go-кода проекта (profile.yaml: project.goDir, по умолчанию go) и путь внутри него
 // папка миграций проекта и встраивать ли их в Go (storage.migrations)
+// папка SQL-дополнений к схеме (storage.sqlDir)
+export const sqlDirOf = (p: Profile | undefined = loadProfile()) => p?.storage?.sqlDir ?? 'storage';
 export const migrationsOf = (p: Profile | undefined = loadProfile()) => ({ dir: p?.storage?.migrations?.dir ?? 'migrations', embed: !!p?.storage?.migrations?.embed });
 export const goPath = (sub = '', p?: Profile) => { const d = projectOf(p).goDir; return sub ? `${d}/${sub}` : d; };

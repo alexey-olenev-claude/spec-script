@@ -11,7 +11,7 @@
 
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
-import { loadProfile, migrationsOf, upgradeRel, keyOf, pkColumn, type Column, type Rel, type Table, goPath } from './rel.ts';
+import { loadProfile, migrationsOf, sqlDirOf, upgradeRel, keyOf, pkColumn, type Column, type Rel, type Table, goPath } from './rel.ts';
 import { JOURNAL_REQUEST_KEY_INDEX, JOURNAL_REQUEST_KEY_OK, JOURNAL_GUARD, JOURNAL_GUARD_OFF, journalDDL, keyFnOff, keyFnSQL, addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff, notificationsDDL, notificationClassDDL, notesTable, notesObjects, sqlName } from './ddl.ts';
 
 export type Decisions = {
@@ -185,8 +185,9 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
   // CREATE OR REPLACE, IF NOT EXISTS, DROP … IF EXISTS перед CREATE); убранный файл — его объекты удаляет решение sql
   for (const [f, text] of Object.entries(cur.sql ?? {})) if (old.sql?.[f] !== text) B.add2.push(extraFile(f, text).trimEnd());
   for (const f of Object.keys(old.sql ?? {})) if (!cur.sql?.[f]) {
-    if (allowDrop(`storage/${f}`)) continue;
-    problems.push(`storage/${f} убран: его объекты в базе остаются — удалите их своими операторами (sql: ["DROP …"]) и подтвердите → drop: [storage/${f}]`);
+    const sf = `${sqlDirOf()}/${f}`;   // storage.sqlDir
+    if (allowDrop(sf)) continue;
+    problems.push(`${sf} убран: его объекты в базе остаются — удалите их своими операторами (sql: ["DROP …"]) и подтвердите → drop: [${sf}]`);
   }
 
   // @noDelete: добавлен — триггеры (после создания таблиц); снят — только по решению: защиту данных просто так не убирают

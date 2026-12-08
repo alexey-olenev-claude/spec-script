@@ -6,7 +6,7 @@
 
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { loadIR, loadScenarios } from './lib.ts';
-import { buildRel, loadProfile, type Column, type Table, goPath } from './rel.ts';
+import { buildRel, loadProfile, sqlDirOf, type Column, type Table, goPath } from './rel.ts';
 import { httpEnabled, httpRoutes } from './http.ts';
 import { checkName, fkName, indexName, sqlType, uniqueName } from './ddl.ts';
 import { readdirSync } from 'node:fs';
@@ -109,11 +109,12 @@ if (profile.storage?.kind === 'postgres') {
     'Колонки: `id` bigserial, `name` — имя события, `aggregate`, `aggregate_id`, `data` jsonb, `created_at`. ' +
     'Ещё одна служебная — `schema_migrations` (применённые миграции). Таблицы `impl/` — в миграциях с `-- impl:`, модель их не описывает.', toTop);
   if (rel.sql) {
-    toc.push(`- [SQL-дополнения](#t-sql) — ${Object.keys(rel.sql).map(f => code(`storage/${f}`)).join(', ')}`);
+    const SD = sqlDirOf();   // storage.sqlDir; ссылки — из out/
+    toc.push(`- [SQL-дополнения](#t-sql) — ${Object.keys(rel.sql).map(f => code(`${SD}/${f}`)).join(', ')}`);
     body.push(`<a id="t-sql"></a>\n\n## SQL-дополнения`,
       'То, что модель не выражает (индексы по выражению, представления, триггеры, права ролей, начальные строки), — файлами на чистом SQL рядом с моделью. ' +
       'Выполняются после создания таблиц модели, по порядку имён; изменение файла — миграция с его текстом.',
-      Object.entries<string>(rel.sql).map(([f, text]) => `- [${code(`storage/${f}`)}](../storage/${f}) — операторов: ${text.replace(/--.*$/gm, '').split(';').filter(x => x.trim()).length}`).join('\n'), toTop);
+      Object.entries<string>(rel.sql).map(([f, text]) => `- [${code(`${SD}/${f}`)}](../${SD}/${f}) — операторов: ${text.replace(/--.*$/gm, '').split(';').filter(x => x.trim()).length}`).join('\n'), toTop);
   }
   if (rel.journal) {
     toc.push(`- [journal](#t-journal) — служебная: журнал действий`);

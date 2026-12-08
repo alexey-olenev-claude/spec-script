@@ -2,7 +2,7 @@
 // Имена ограничений и индексов выводятся из таблицы и колонок — по ним миграции находят, что менять.
 
 import { createHash } from 'node:crypto';
-import { keyOf, pkColumn, refSqlType, type Column, type Table, type Rel } from './rel.ts';
+import { keyOf, sqlDirOf, pkColumn, refSqlType, type Column, type Table, type Rel } from './rel.ts';
 
 // Зарезервированные слова Postgres (reserved, в том числе «can be function or type»): имя колонки — в кавычках.
 // Имя поля — бизнесовое («from», «order», «user» читаются естественно), поэтому не запрещается, а квотируется.
@@ -198,7 +198,7 @@ export const noDeleteOn = (t: string) =>
 export const noDeleteOff = (t: string) => `DROP TRIGGER specscript_no_delete ON ${t};\nDROP TRIGGER specscript_no_truncate ON ${t};`;
 
 // дополнения на чистом SQL (storage/*.sql) — после всех таблиц модели, по порядку имён файлов
-export const extraFile = (f: string, text: string) => `-- storage/${f}\n${text}\n`;
+export const extraFile = (f: string, text: string) => `-- ${sqlDirOf()}/${f}\n${text}\n`;
 const extraSQL = (rel: Rel) => Object.entries(rel.sql ?? {}).map(([f, text]) => extraFile(f, text) + '\n').join('');
 
 // Полная схема: таблицы, индексы, затем внешние ключи (отложенные: агрегаты в транзакции сохраняются в любом порядке).

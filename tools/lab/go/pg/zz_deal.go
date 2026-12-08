@@ -5,11 +5,14 @@ package pg
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"specdev/lab/domain"
 	"specdev/specscript/specrt"
 )
+
+func (t *txStore) DealExtras() domain.DealExtraRepo { return dealExtraRepo{t} }
 
 type dealRepo struct{ t *txStore }
 
@@ -31,11 +34,11 @@ func (r dealRepo) Get(ctx context.Context, id string) (*domain.Deal, error) {
 
 func (r dealRepo) load(ctx context.Context, id string, lock bool) (*domain.Deal, error) {
 	var x DealRow
-	query := "SELECT id::text, status, a_id::text, b_id::text, qty, level, row_version FROM deal WHERE id = $1::bigint"
+	query := "SELECT id::text, status, a_id::text, b_id::text, qty, level, day, row_version FROM deal WHERE id = $1::bigint"
 	if lock {
 		query += " FOR UPDATE"
 	}
-	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.AID, &x.BID, &x.Qty, &x.Level, &x.RowVersion)
+	err := r.t.tx.QueryRow(ctx, query, id).Scan(&x.ID, &x.Status, &x.AID, &x.BID, &x.Qty, &x.Level, &x.Day, &x.RowVersion)
 	if errors.Is(err, pgx.ErrNoRows) || badKey(err) {
 		return nil, specrt.ErrNotFound
 	}
@@ -49,7 +52,7 @@ func (r dealRepo) loadMany(ctx context.Context, ids []string) ([]*domain.Deal, e
 	if len(ids) == 0 {
 		return []*domain.Deal{}, nil
 	}
-	rows, err := r.t.tx.Query(ctx, "SELECT id::text, status, a_id::text, b_id::text, qty, level, row_version, id::text FROM deal WHERE id = ANY($1::text[]::bigint[])", ids)
+	rows, err := r.t.tx.Query(ctx, "SELECT id::text, status, a_id::text, b_id::text, qty, level, day, row_version, id::text FROM deal WHERE id = ANY($1::text[]::bigint[])", ids)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +60,7 @@ func (r dealRepo) loadMany(ctx context.Context, ids []string) ([]*domain.Deal, e
 	for rows.Next() {
 		var x DealRow
 		var id string
-		if err := rows.Scan(&x.ID, &x.Status, &x.AID, &x.BID, &x.Qty, &x.Level, &x.RowVersion, &id); err != nil {
+		if err := rows.Scan(&x.ID, &x.Status, &x.AID, &x.BID, &x.Qty, &x.Level, &x.Day, &x.RowVersion, &id); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -85,10 +88,44 @@ func (r dealRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Deal, e
 	return r.loadMany(ctx, specrt.OnlyKeys(ids, "bigint"))
 }
 
+// DealStatsByLevel: в SQL — всё условие; условие целиком — в Service.
+// DealStatsByLevelSummary: сводку считает Service (Go) — ключ — выражение (правила, связи); отбор кандидатов — в SQL (DealStatsByLevel).
+func (r dealRepo) DealStatsByLevelSummary(ctx context.Context, q domain.DealStatsByLevelQuery) ([]domain.DealStats, bool, error) {
+	return nil, false, nil
+}
+
+func (r dealRepo) DealStatsByLevel(ctx context.Context, q domain.DealStatsByLevelQuery) ([]*domain.Deal, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM deal WHERE qty >= $1::bigint AND EXISTS (SELECT 1 FROM pool p1 WHERE p1.id = a_id AND ($2::boolean OR p1.free >= 0)) ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
+// DealYear: в SQL — всё условие; условие целиком — в Service.
+// DealYearSummary: сводку считает Service (Go) — ключ — выражение (правила, связи); отбор кандидатов — в SQL (DealYear).
+func (r dealRepo) DealYearSummary(ctx context.Context, q domain.DealYearQuery) ([]domain.DealYearRow, bool, error) {
+	return nil, false, nil
+}
+
+func (r dealRepo) DealYear(ctx context.Context, q domain.DealYearQuery) ([]*domain.Deal, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM deal WHERE (day IS NOT NULL AND day >= $1::text::date) AND (day IS NOT NULL AND day <= $2::text::date) AND EXISTS (SELECT 1 FROM pool p1 WHERE p1.id = a_id AND ($3::boolean OR p1.free >= 0)) ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
+func (r dealRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Deal, error) {
+	rows, err := r.t.tx.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	return r.loadMany(ctx, ids)
+}
+
 // Save записывает, только если версия в базе та же, что при чтении (x.Version), и увеличивает её.
 func (r dealRepo) Save(ctx context.Context, x *domain.Deal) error {
 	row := dealToRows(x)
-	tag, err := r.t.tx.Exec(ctx, "UPDATE deal SET status = $2, a_id = $3::bigint, b_id = $4::bigint, qty = $5, level = $6, row_version = row_version + 1, updated_at = now() WHERE id = $1::bigint AND row_version = $7", x.ID, row.Status, row.AID, row.BID, row.Qty, row.Level, x.Version)
+	tag, err := r.t.tx.Exec(ctx, "UPDATE deal SET status = $2, a_id = $3::bigint, b_id = $4::bigint, qty = $5, level = $6, day = $7, row_version = row_version + 1, updated_at = now() WHERE id = $1::bigint AND row_version = $8", x.ID, row.Status, row.AID, row.BID, row.Qty, row.Level, row.Day, x.Version)
 	if err != nil {
 		return pgErr(err)
 	}
@@ -101,7 +138,7 @@ func (r dealRepo) Save(ctx context.Context, x *domain.Deal) error {
 
 func (r dealRepo) Create(ctx context.Context, x *domain.Deal) error {
 	row := dealToRows(x)
-	if _, err := r.t.tx.Exec(ctx, "INSERT INTO deal (id, status, a_id, b_id, qty, level, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, $3::bigint, $4::bigint, $5, $6, $7)", row.ID, row.Status, row.AID, row.BID, row.Qty, row.Level, row.RowVersion); err != nil {
+	if _, err := r.t.tx.Exec(ctx, "INSERT INTO deal (id, status, a_id, b_id, qty, level, day, row_version) OVERRIDING SYSTEM VALUE VALUES ($1::bigint, $2, $3::bigint, $4::bigint, $5, $6, $7, $8)", row.ID, row.Status, row.AID, row.BID, row.Qty, row.Level, row.Day, row.RowVersion); err != nil {
 		return pgErr(err)
 	}
 	return insertDealLists(ctx, r.t.tx)
@@ -119,11 +156,12 @@ type DealRow struct {
 	BID        string
 	Qty        int32
 	Level      int32
+	Day        *time.Time
 	RowVersion int64
 }
 
 func dealToRows(x *domain.Deal) (r DealRow) {
-	r = DealRow{ID: x.ID, Status: string(x.Status), AID: x.AID, BID: x.BID, Qty: int32(x.Qty), Level: int32(x.Level), RowVersion: x.Version}
+	r = DealRow{ID: x.ID, Status: string(x.Status), AID: x.AID, BID: x.BID, Qty: int32(x.Qty), Level: int32(x.Level), Day: datePtr(x.Day), RowVersion: x.Version}
 	return
 }
 
@@ -135,6 +173,7 @@ func dealFromRows(r DealRow) *domain.Deal {
 	x.BID = r.BID
 	x.Qty = int64(r.Qty)
 	x.Level = int64(r.Level)
+	x.Day = dateStrPtr(r.Day)
 	x.Version = r.RowVersion
 	return x
 }

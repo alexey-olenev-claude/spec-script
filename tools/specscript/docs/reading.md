@@ -106,12 +106,35 @@ interface VaccinationViews {
 - `@sortable("registeredOn", "deadline")` — порядок по выбору клиента (со страницами): параметр `sort=-deadline,number`
   (`specrt.Page.Sort`), нет — `@orderBy`, поле не из списка — 400; курсор помнит порядок (с другим — 400). В Postgres —
   `ORDER BY` и «после курсора» по выбранным колонкам; поле не колонкой (ключ jsonb) — страницу считает Go. Сценарий — `sort: "-deadline"`.
-- **Сводка** — `@groupBy("kind", "month(self.registeredOn)")` и `@totals(#{ cases: "count()", onTime: "count(self.onTime)",
-  paid: "sum(self.paymentAmount)", best: "max(self.score)", avgPaid: "avg(self.paymentAmount)" })` (среднее — с точностью
-  поля строки, `@scale`; половина округляется от нуля), результат — список модели строки (`CaseFlow(…): CaseFlowRow[]`;
-  поля — имена ключей и итогов). Ключи — поля и `day`/`month`/`year` от даты или момента (в поясе проекта); отбор и права — как
-  у представления. В Postgres — `GROUP BY` в базе: `@filter` должен целиком переводиться в SQL, иначе ошибка генерации.
-  Сценарий — `then: { rows: [{ kind: PNO, month: "2026-11", cases: 3 }] }`.
+- **Сводка** — `@groupBy` (группы) и `@totals` (итоги), результат — список модели строки (поля — имена ключей и итогов):
+
+  ```tsp
+  model MarginByBuyerRow { buyerId?: string; tons: int64; margin: int64; revenue: int64; low: int64; avgMargin?: int64; }
+
+  @by(Actor.Director, Actor.Employee)
+  @filter("deal.stage != 'Cancelled' && deal.tradingDay >= input.from && deal.tradingDay <= input.to && (actor.role == 'Director' || deal.responsibleId == actor.id)")
+  @groupBy("deal.buyerId")                                  // ключи: поле, выражение, правило, цепочка связей
+  @totals(#{ tons: "sum(self.tons)", margin: "sum(self.tons * marginPerTon)", revenue: "sum(self.tons * self.salePerTon)",
+    low: "count(marginPerTon < 30000)", avgMargin: "avgWeighted(marginPerTon, self.tons)" })
+  MarginByBuyer(from: plainDate, to: plainDate): MarginByBuyerRow[];
+  ```
+
+  - **Ключи:** поле (`kind`), выражение над записью, её правилами и связями (`deal.buyerId`, `"band=marginPerTon < 0 ? 'lt0' : '0+'"`,
+    `"has(self.requestId) ? request.consigneeId : ''"`) и отрезки даты или момента в поясе проекта — `day`, `month`, `year`,
+    `week` (ISO 8601: `2026-W05`), `quarter` (`2026-Q1`): `"q=quarter(deal.tradingDay)"`. Имя ключа — `имя=…`; без него —
+    имя поля, функции или последнего звена (`deal.buyerId` → `buyerId`). Пустой ключ — отдельная группа, в конце.
+  - **Итоги:** `count()`, `count(условие)`, `sum`, `min`, `max`, `avg` — от выражения (поля, правила, произведения),
+    `avgWeighted(значение, вес)` — Σ(значение × вес) / Σ вес. Средние — с точностью поля строки (`@scale`), половина
+    округляется от нуля; без значений — пусто (поле строки необязательное).
+  - **Где считается.** Ключи — поля (и отрезки дат), итоги — от полей, `@filter` целиком в SQL — сводка считается в базе
+    (`GROUP BY`). Иначе отбор — в базе, насколько он переводится в SQL, связи — пачкой (запрос на таблицу, в том числе обратные
+    `@hasMany`), правила, ключи, итоги и остаток условия — Go. Результат в симуляторе, в памяти и в Postgres — один.
+  - **Скорость** (`tools/lab/go/impl/load_test.go`, `SPEC_LOAD=1`): 100 тыс. сделок за 10 лет, 1000 складов, у трети сделок —
+    по два доп. расхода; сводка за год (≈ 10 тыс. сделок) по правилу, цепочке связей и обратной связи, с кварталами —
+    50–60 мс, два года (со сравнением) — ≈ 110 мс (Postgres 16 в Docker, Apple M5 Pro). Без пакетного чтения обратной
+    связи — 2,5 с на год.
+  - Сценарий — `then: { rows: [{ buyerId: counterparty_1, tons: 24000 }] }` (указанные поля, строки — по порядку ключей);
+    в читаемом виде — ключи и итоги текстом, правила — названиями.
 - `@count` — счётчик: `GET …/count` → `{ count }`, `Service.XCount`. Условие целиком в SQL — `count(*)` в базе; часть только для Go
   под необязательным параметром (`!has(input.term) || <Go>`) — в базе, когда параметр не задан (решается на каждый запрос).
 

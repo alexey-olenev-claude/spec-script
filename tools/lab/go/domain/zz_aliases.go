@@ -101,11 +101,19 @@ type CreateRegionInput = core.CreateRegionInput
 type CreateStaffInput = core.CreateStaffInput
 type CreateUnitInput = core.CreateUnitInput
 type Deal = core.Deal
+type DealExtra = core.DealExtra
+type DealExtraRepo = core.DealExtraRepo
 type DealRepo = core.DealRepo
+type DealStats = core.DealStats
+type DealStatsByLevelInput = core.DealStatsByLevelInput
+type DealStatsByLevelQuery = core.DealStatsByLevelQuery
 type DealStatus = core.DealStatus
 
 const DealStatusOpen = core.DealStatusOpen
 
+type DealYearInput = core.DealYearInput
+type DealYearQuery = core.DealYearQuery
+type DealYearRow = core.DealYearRow
 type DictCaseKind = core.DictCaseKind
 type DictCaseKindListInput = core.DictCaseKindListInput
 type DictCaseKindListQuery = core.DictCaseKindListQuery
@@ -153,6 +161,10 @@ var ErrTooLight = core.ErrTooLight
 var ErrUnitNotActive = core.ErrUnitNotActive
 
 type EscalateInput = core.EscalateInput
+type ExtraStatus = core.ExtraStatus
+
+const ExtraStatusActive = core.ExtraStatusActive
+
 type FinishInput = core.FinishInput
 type FinishReviewInput = core.FinishReviewInput
 type ForkInput = core.ForkInput
@@ -268,11 +280,14 @@ type PoolStatus = core.PoolStatus
 const PoolStatusOpen = core.PoolStatusOpen
 
 type Probe = core.Probe
+type ProbeDays = core.ProbeDays
 type ProbeRepo = core.ProbeRepo
+type ProbeStats = core.ProbeStats
 type ProbeStatus = core.ProbeStatus
 
 const ProbeStatusActive = core.ProbeStatusActive
 
+type ProbeWeeks = core.ProbeWeeks
 type PublishYearInput = core.PublishYearInput
 type RecolorInput = core.RecolorInput
 type Region = core.Region
@@ -309,11 +324,18 @@ const RoleClerk = core.RoleClerk
 const RoleSystem = core.RoleSystem
 
 type Rules = core.Rules
+type S01StatsInput = core.S01StatsInput
+type S01StatsQuery = core.S01StatsQuery
+type S02WeeksInput = core.S02WeeksInput
+type S02WeeksQuery = core.S02WeeksQuery
+type S03DaysInput = core.S03DaysInput
+type S03DaysQuery = core.S03DaysQuery
 
 var SampleBoard = core.SampleBoard
 var SampleCase = core.SampleCase
 var SampleCaseType = core.SampleCaseType
 var SampleDeal = core.SampleDeal
+var SampleDealExtra = core.SampleDealExtra
 var SampleDictCaseKind = core.SampleDictCaseKind
 var SampleDictChannel = core.SampleDictChannel
 var SampleLabel = core.SampleLabel

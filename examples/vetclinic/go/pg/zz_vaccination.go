@@ -110,6 +110,18 @@ func (r vaccinationRepo) OverdueVaccinations(ctx context.Context, q domain.Overd
 	return xs, false, err
 }
 
+func (r vaccinationRepo) ByPetIDMany(ctx context.Context, ids []string) ([]domain.Vaccination, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM vaccination WHERE pet_id = ANY($1::text[]::bigint[]) ORDER BY id", specrt.OnlyKeys(ids, "bigint"))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Vaccination, 0, len(xs))
+	for _, x := range xs {
+		out = append(out, *x)
+	}
+	return out, nil
+}
+
 func (r vaccinationRepo) ByPetID(ctx context.Context, id string) ([]domain.Vaccination, error) {
 	xs, err := r.list(ctx, "SELECT id::text FROM vaccination WHERE pet_id = (CASE WHEN $1::text ~ '^[0-9]{1,18}$' THEN $1::text::bigint END) ORDER BY id", id)
 	if err != nil {

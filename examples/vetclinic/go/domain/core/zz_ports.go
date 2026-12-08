@@ -142,6 +142,8 @@ type VaccinationRepo interface {
 	Create(ctx context.Context, x *Vaccination) error
 	// ByPetID — агрегаты, у которых petId = id (@hasMany; только чтение).
 	ByPetID(ctx context.Context, id string) ([]Vaccination, error)
+	// ByPetIDMany — то же для нескольких id одним запросом (представления: обратная связь у всех кандидатов).
+	ByPetIDMany(ctx context.Context, ids []string) ([]Vaccination, error)
 	// VaccinationsOfPet — кандидаты для представления VaccinationsOfPet: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	VaccinationsOfPet(ctx context.Context, q VaccinationsOfPetQuery) ([]*Vaccination, bool, error)
@@ -167,6 +169,8 @@ type PetRepo interface {
 	Create(ctx context.Context, x *Pet) error
 	// ByOwnerID — агрегаты, у которых ownerId = id (@hasMany; только чтение).
 	ByOwnerID(ctx context.Context, id string) ([]Pet, error)
+	// ByOwnerIDMany — то же для нескольких id одним запросом (представления: обратная связь у всех кандидатов).
+	ByOwnerIDMany(ctx context.Context, ids []string) ([]Pet, error)
 	// PetsOfOwner — кандидаты для представления PetsOfOwner: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	PetsOfOwner(ctx context.Context, q PetsOfOwnerQuery) ([]*Pet, bool, error)
@@ -186,8 +190,12 @@ type AppointmentRepo interface {
 	Create(ctx context.Context, x *Appointment) error
 	// ByClinicID — агрегаты, у которых clinicId = id (@hasMany; только чтение).
 	ByClinicID(ctx context.Context, id string) ([]Appointment, error)
+	// ByClinicIDMany — то же для нескольких id одним запросом (представления: обратная связь у всех кандидатов).
+	ByClinicIDMany(ctx context.Context, ids []string) ([]Appointment, error)
 	// ByPetID — агрегаты, у которых petId = id (@hasMany; только чтение).
 	ByPetID(ctx context.Context, id string) ([]Appointment, error)
+	// ByPetIDMany — то же для нескольких id одним запросом (представления: обратная связь у всех кандидатов).
+	ByPetIDMany(ctx context.Context, ids []string) ([]Appointment, error)
 	// AppointmentsOfOwner — кандидаты для представления AppointmentsOfOwner: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	AppointmentsOfOwner(ctx context.Context, q AppointmentsOfOwnerQuery) ([]*Appointment, bool, error)

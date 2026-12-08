@@ -74,6 +74,7 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /periods/{id}
 //	GET  /probes/{id}
 //	GET  /pools/{id}
+//	GET  /deal-extras/{id}
 //	GET  /deals/{id}
 //	GET  /tickets/{id}
 //	GET  /lots/{id}
@@ -120,9 +121,14 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /probes/views/p21-ascii
 //	GET  /probes/views/p22-work-days
 //	GET  /probes/views/p23-all-children-flagged
+//	GET  /probes/views/s01-stats
+//	GET  /probes/views/s02-weeks
+//	GET  /probes/views/s03-days
 //	GET  /probes/views/p15-opt-flag
 //	GET  /probes/views/p16-flagged-child
 //	GET  /labels/views/label-by-name
+//	GET  /deals/views/deal-stats-by-level
+//	GET  /deals/views/deal-year
 //	GET  /tickets/views/stale-tickets
 //	GET  /tickets/views/due-within
 //	GET  /lots/views/heavy-lots
@@ -204,6 +210,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /periods/{id}", getPeriod(svc, c))
 	mux.HandleFunc("GET /probes/{id}", getProbe(svc, c))
 	mux.HandleFunc("GET /pools/{id}", getPool(svc, c))
+	mux.HandleFunc("GET /deal-extras/{id}", getDealExtra(svc, c))
 	mux.HandleFunc("GET /deals/{id}", getDeal(svc, c))
 	mux.HandleFunc("GET /tickets/{id}", getTicket(svc, c))
 	mux.HandleFunc("GET /lots/{id}", getLot(svc, c))
@@ -247,9 +254,14 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /probes/views/p21-ascii", viewP21Ascii(svc, c))
 	mux.HandleFunc("GET /probes/views/p22-work-days", viewP22WorkDays(svc, c))
 	mux.HandleFunc("GET /probes/views/p23-all-children-flagged", viewP23AllChildrenFlagged(svc, c))
+	mux.HandleFunc("GET /probes/views/s01-stats", viewS01Stats(svc, c))
+	mux.HandleFunc("GET /probes/views/s02-weeks", viewS02Weeks(svc, c))
+	mux.HandleFunc("GET /probes/views/s03-days", viewS03Days(svc, c))
 	mux.HandleFunc("GET /probes/views/p15-opt-flag", viewP15OptFlag(svc, c))
 	mux.HandleFunc("GET /probes/views/p16-flagged-child", viewP16FlaggedChild(svc, c))
 	mux.HandleFunc("GET /labels/views/label-by-name", viewLabelByName(svc, c))
+	mux.HandleFunc("GET /deals/views/deal-stats-by-level", viewDealStatsByLevel(svc, c))
+	mux.HandleFunc("GET /deals/views/deal-year", viewDealYear(svc, c))
 	mux.HandleFunc("GET /tickets/views/stale-tickets", viewStaleTickets(svc, c))
 	mux.HandleFunc("GET /tickets/views/due-within", viewDueWithin(svc, c))
 	mux.HandleFunc("GET /lots/views/heavy-lots", viewHeavyLots(svc, c))

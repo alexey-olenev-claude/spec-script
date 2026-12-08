@@ -120,6 +120,12 @@ const (
 	PoolStatusOpen PoolStatus = "Open"
 )
 
+type ExtraStatus string
+
+const (
+	ExtraStatusActive ExtraStatus = "Active"
+)
+
 type DealStatus string
 
 const (
@@ -173,6 +179,50 @@ type CaseFlowRow struct {
 	Month *string  `json:"month,omitempty"`
 	Cases int64    `json:"cases"`
 	Open  int64    `json:"open"`
+}
+
+type ProbeStats struct {
+	Kind      CaseKind `json:"kind"`
+	Q         string   `json:"q"`
+	Probes    int64    `json:"probes"`
+	Nn        int64    `json:"nn"`
+	WithM     int64    `json:"withM"`
+	AvgN      *int64   `json:"avgN,omitempty"`
+	MaxM      *int64   `json:"maxM,omitempty"`
+	OpenCases int64    `json:"openCases"`
+}
+
+type ProbeWeeks struct {
+	Week   *string `json:"week,omitempty"`
+	Probes int64   `json:"probes"`
+}
+
+type ProbeDays struct {
+	W      string `json:"w"`
+	Q      string `json:"q"`
+	Probes int64  `json:"probes"`
+}
+
+type DealStats struct {
+	Lvl        int64  `json:"lvl"`
+	Band       string `json:"band"`
+	Deals      int64  `json:"deals"`
+	Qty        int64  `json:"qty"`
+	SpareTotal int64  `json:"spareTotal"`
+	Low        int64  `json:"low"`
+	AvgSpare   *int64 `json:"avgSpare,omitempty"`
+}
+
+type DealYearRow struct {
+	Lvl        int64   `json:"lvl"`
+	Band       string  `json:"band"`
+	Q          *string `json:"q,omitempty"`
+	Deals      int64   `json:"deals"`
+	Qty        int64   `json:"qty"`
+	SpareTotal int64   `json:"spareTotal"`
+	Low        int64   `json:"low"`
+	AvgSpare   *int64  `json:"avgSpare,omitempty"`
+	Extras     int64   `json:"extras"`
 }
 
 type LotWeight struct {
@@ -357,6 +407,15 @@ type Pool struct {
 	Version    int64      `json:"version"`
 }
 
+// DealExtra — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
+type DealExtra struct {
+	ID      string      `json:"id"`
+	Status  ExtraStatus `json:"status"`
+	DealID  string      `json:"dealId"`
+	Amount  int64       `json:"amount"`
+	Version int64       `json:"version"`
+}
+
 // Deal — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type Deal struct {
 	ID      string     `json:"id"`
@@ -365,6 +424,7 @@ type Deal struct {
 	BID     string     `json:"bId"`
 	Qty     int64      `json:"qty"`
 	Level   int64      `json:"level"`
+	Day     *string    `json:"day,omitempty"`
 	Version int64      `json:"version"`
 }
 

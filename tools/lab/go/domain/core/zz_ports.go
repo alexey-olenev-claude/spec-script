@@ -89,6 +89,8 @@ type TaskRepo interface {
 	Create(ctx context.Context, x *Task) error
 	// ByCaseID — агрегаты, у которых caseId = id (@hasMany; только чтение).
 	ByCaseID(ctx context.Context, id string) ([]Task, error)
+	// ByCaseIDMany — то же для нескольких id одним запросом (представления: обратная связь у всех кандидатов).
+	ByCaseIDMany(ctx context.Context, ids []string) ([]Task, error)
 	// TasksOfCase — кандидаты для представления TasksOfCase: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	TasksOfCase(ctx context.Context, q TasksOfCaseQuery) ([]*Task, bool, error)
@@ -204,6 +206,8 @@ type ProbeRepo interface {
 	Create(ctx context.Context, x *Probe) error
 	// ByParentID — агрегаты, у которых parentId = id (@hasMany; только чтение).
 	ByParentID(ctx context.Context, id string) ([]Probe, error)
+	// ByParentIDMany — то же для нескольких id одним запросом (представления: обратная связь у всех кандидатов).
+	ByParentIDMany(ctx context.Context, ids []string) ([]Probe, error)
 	// P01NoteNot — кандидаты для представления P01NoteNot: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	P01NoteNot(ctx context.Context, q P01NoteNotQuery) ([]*Probe, bool, error)
@@ -267,6 +271,21 @@ type ProbeRepo interface {
 	// P23AllChildrenFlagged — кандидаты для представления P23AllChildrenFlagged: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	P23AllChildrenFlagged(ctx context.Context, q P23AllChildrenFlaggedQuery) ([]*Probe, bool, error)
+	// S01Stats — кандидаты для представления S01Stats: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	S01Stats(ctx context.Context, q S01StatsQuery) ([]*Probe, bool, error)
+	// S01StatsSummary — строки сводки, если её целиком считает хранилище (второй результат — true); иначе считает Service.
+	S01StatsSummary(ctx context.Context, q S01StatsQuery) ([]ProbeStats, bool, error)
+	// S02Weeks — кандидаты для представления S02Weeks: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	S02Weeks(ctx context.Context, q S02WeeksQuery) ([]*Probe, bool, error)
+	// S02WeeksSummary — строки сводки, если её целиком считает хранилище (второй результат — true); иначе считает Service.
+	S02WeeksSummary(ctx context.Context, q S02WeeksQuery) ([]ProbeWeeks, bool, error)
+	// S03Days — кандидаты для представления S03Days: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	S03Days(ctx context.Context, q S03DaysQuery) ([]*Probe, bool, error)
+	// S03DaysSummary — строки сводки, если её целиком считает хранилище (второй результат — true); иначе считает Service.
+	S03DaysSummary(ctx context.Context, q S03DaysQuery) ([]ProbeDays, bool, error)
 	// P15OptFlag — кандидаты для представления P15OptFlag: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	P15OptFlag(ctx context.Context, q P15OptFlagQuery) ([]*Probe, bool, error)
@@ -300,6 +319,21 @@ type PoolRepo interface {
 	Create(ctx context.Context, x *Pool) error
 }
 
+type DealExtraRepo interface {
+	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
+	Get(ctx context.Context, id string) (*DealExtra, error)
+	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
+	Peek(ctx context.Context, id string) (*DealExtra, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*DealExtra, error)
+	Save(ctx context.Context, x *DealExtra) error
+	Create(ctx context.Context, x *DealExtra) error
+	// ByDealID — агрегаты, у которых dealId = id (@hasMany; только чтение).
+	ByDealID(ctx context.Context, id string) ([]DealExtra, error)
+	// ByDealIDMany — то же для нескольких id одним запросом (представления: обратная связь у всех кандидатов).
+	ByDealIDMany(ctx context.Context, ids []string) ([]DealExtra, error)
+}
+
 type DealRepo interface {
 	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
 	Get(ctx context.Context, id string) (*Deal, error)
@@ -309,6 +343,16 @@ type DealRepo interface {
 	PeekMany(ctx context.Context, ids []string) ([]*Deal, error)
 	Save(ctx context.Context, x *Deal) error
 	Create(ctx context.Context, x *Deal) error
+	// DealStatsByLevel — кандидаты для представления DealStatsByLevel: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	DealStatsByLevel(ctx context.Context, q DealStatsByLevelQuery) ([]*Deal, bool, error)
+	// DealStatsByLevelSummary — строки сводки, если её целиком считает хранилище (второй результат — true); иначе считает Service.
+	DealStatsByLevelSummary(ctx context.Context, q DealStatsByLevelQuery) ([]DealStats, bool, error)
+	// DealYear — кандидаты для представления DealYear: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	DealYear(ctx context.Context, q DealYearQuery) ([]*Deal, bool, error)
+	// DealYearSummary — строки сводки, если её целиком считает хранилище (второй результат — true); иначе считает Service.
+	DealYearSummary(ctx context.Context, q DealYearQuery) ([]DealYearRow, bool, error)
 }
 
 type TicketRepo interface {
@@ -420,6 +464,7 @@ type Store interface {
 	Probes() ProbeRepo
 	Labels() LabelRepo
 	Pools() PoolRepo
+	DealExtras() DealExtraRepo
 	Deals() DealRepo
 	Tickets() TicketRepo
 	Lots() LotRepo
@@ -642,6 +687,17 @@ func (s *Base) GetPool(ctx context.Context, id string) (*Pool, error) {
 	err := s.UOW.Do(ctx, func(st Store) error {
 		var err error
 		x, err = st.Pools().Peek(ctx, id)
+		return err
+	})
+	return x, err
+}
+
+// GetDealExtra читает агрегат (для API).
+func (s *Base) GetDealExtra(ctx context.Context, id string) (*DealExtra, error) {
+	var x *DealExtra
+	err := s.UOW.Do(ctx, func(st Store) error {
+		var err error
+		x, err = st.DealExtras().Peek(ctx, id)
 		return err
 	})
 	return x, err

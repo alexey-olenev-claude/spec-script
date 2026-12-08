@@ -116,3 +116,62 @@ func (l *Related[T]) Prime(ids []string) error {
 	}
 	return nil
 }
+
+// Backs — обратная связь (@hasMany) для представления: записи, которые ссылаются на агрегат, — пачкой на всех кандидатов
+// (Prime: один запрос на таблицу), иначе — по одному (Get). keys — на какие агрегаты ссылается запись (поле или список).
+type Backs[T any] struct {
+	one  func(id string) ([]T, error)
+	many func(ids []string) ([]T, error)
+	keys func(x *T) []string
+	m    map[string][]T
+}
+
+func NewBacks[T any](one func(id string) ([]T, error), many func(ids []string) ([]T, error), keys func(x *T) []string) *Backs[T] {
+	return &Backs[T]{one: one, many: many, keys: keys, m: map[string][]T{}}
+}
+
+// Prime — прочитать пачкой для тех id, которых ещё нет в кеше; без записей — пустой список.
+func (b *Backs[T]) Prime(ids []string) error {
+	var need []string
+	for _, id := range ids {
+		if _, ok := b.m[id]; !ok {
+			b.m[id] = []T{}
+			need = append(need, id)
+		}
+	}
+	if len(need) == 0 {
+		return nil
+	}
+	xs, err := b.many(need)
+	if err != nil {
+		for _, id := range need {
+			delete(b.m, id)
+		}
+		return err
+	}
+	asked := map[string]bool{}
+	for _, id := range need {
+		asked[id] = true
+	}
+	for i := range xs {
+		for _, k := range b.keys(&xs[i]) {
+			if asked[k] {
+				b.m[k] = append(b.m[k], xs[i])
+			}
+		}
+	}
+	return nil
+}
+
+// Get — из кеша или по одному.
+func (b *Backs[T]) Get(id string) ([]T, error) {
+	if xs, ok := b.m[id]; ok {
+		return xs, nil
+	}
+	xs, err := b.one(id)
+	if err != nil {
+		return nil, err
+	}
+	b.m[id] = xs
+	return xs, nil
+}

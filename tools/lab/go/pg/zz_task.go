@@ -98,6 +98,18 @@ func (r taskRepo) TaskDues(ctx context.Context, q domain.TaskDuesQuery) ([]*doma
 	return xs, false, err
 }
 
+func (r taskRepo) ByCaseIDMany(ctx context.Context, ids []string) ([]domain.Task, error) {
+	var out []domain.Task
+	for _, id := range ids {
+		xs, err := r.ByCaseID(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, xs...)
+	}
+	return out, nil
+}
+
 func (r taskRepo) ByCaseID(ctx context.Context, id string) ([]domain.Task, error) {
 	xs, err := r.list(ctx, "SELECT id::text FROM task WHERE case_id = (SELECT k.id FROM kno_case k WHERE k.external_uuid = (CASE WHEN $1::text ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN $1::text::uuid END)) ORDER BY id", id)
 	if err != nil {

@@ -9,14 +9,63 @@ import (
 	"specdev/specscript/specrt"
 )
 
+type DealStatsView struct {
+	Lvl        int64  `json:"lvl"`
+	Band       string `json:"band"`
+	Deals      int64  `json:"deals"`
+	Qty        int64  `json:"qty"`
+	SpareTotal int64  `json:"spareTotal"`
+	Low        int64  `json:"low"`
+	AvgSpare   *int64 `json:"avgSpare"`
+}
+
+func dealStatsView(x domain.DealStats) DealStatsView {
+	return DealStatsView{
+		Lvl:        x.Lvl,
+		Band:       x.Band,
+		Deals:      x.Deals,
+		Qty:        x.Qty,
+		SpareTotal: x.SpareTotal,
+		Low:        x.Low,
+		AvgSpare:   x.AvgSpare,
+	}
+}
+
+type DealYearRowView struct {
+	Lvl        int64   `json:"lvl"`
+	Band       string  `json:"band"`
+	Q          *string `json:"q"`
+	Deals      int64   `json:"deals"`
+	Qty        int64   `json:"qty"`
+	SpareTotal int64   `json:"spareTotal"`
+	Low        int64   `json:"low"`
+	AvgSpare   *int64  `json:"avgSpare"`
+	Extras     int64   `json:"extras"`
+}
+
+func dealYearRowView(x domain.DealYearRow) DealYearRowView {
+	return DealYearRowView{
+		Lvl:        x.Lvl,
+		Band:       x.Band,
+		Q:          x.Q,
+		Deals:      x.Deals,
+		Qty:        x.Qty,
+		SpareTotal: x.SpareTotal,
+		Low:        x.Low,
+		AvgSpare:   x.AvgSpare,
+		Extras:     x.Extras,
+	}
+}
+
 // DealView — ответ GET /deals/{id}: поля и вычисляемые значения.
 type DealView struct {
-	ID     string `json:"id"`
-	Status string `json:"status"`
-	AID    string `json:"aId"`
-	BID    string `json:"bId"`
-	Qty    int64  `json:"qty"`
-	Level  int64  `json:"level"`
+	ID     string  `json:"id"`
+	Status string  `json:"status"`
+	AID    string  `json:"aId"`
+	BID    string  `json:"bId"`
+	Qty    int64   `json:"qty"`
+	Level  int64   `json:"level"`
+	Day    *string `json:"day"`
 
 	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedDeal); заполняет обработчик
 }
@@ -29,6 +78,7 @@ func dealView(x *domain.Deal) DealView {
 		BID:    x.BID,
 		Qty:    x.Qty,
 		Level:  x.Level,
+		Day:    x.Day,
 	}
 }
 
@@ -66,6 +116,56 @@ func (r TouchRequest) input() (in domain.TouchInput, err error) {
 	return in, nil
 }
 
+// DealStatsList — ответ представления: проекции по порядку.
+type DealStatsList struct {
+	Items []DealStatsView `json:"items"`
+}
+
+// DealYearRowList — ответ представления: проекции по порядку.
+type DealYearRowList struct {
+	Items []DealYearRowView `json:"items"`
+}
+
+// viewDealStatsByLevelInput — параметры GET /deals/views/deal-stats-by-level.
+func viewDealStatsByLevelInput(q *specrt.QueryParams) (in domain.DealStatsByLevelInput, err error) {
+	minQty, err := q.Int("minQty")
+	if err != nil {
+		return in, err
+	}
+	if minQty == nil {
+		return in, specrt.Invalid("minQty", "required")
+	}
+	in.MinQty = *minQty
+	return in, q.Done()
+}
+
+// viewDealYearInput — параметры GET /deals/views/deal-year.
+func viewDealYearInput(q *specrt.QueryParams) (in domain.DealYearInput, err error) {
+	from, err := q.String("from")
+	if err != nil {
+		return in, err
+	}
+	if from == nil {
+		return in, specrt.Invalid("from", "required")
+	}
+	in.From = *from
+	if err = specrt.Date("from", in.From); err != nil {
+		return in, err
+	}
+	to, err := q.String("to")
+	if err != nil {
+		return in, err
+	}
+	if to == nil {
+		return in, specrt.Invalid("to", "required")
+	}
+	in.To = *to
+	if err = specrt.Date("to", in.To); err != nil {
+		return in, err
+	}
+	return in, q.Done()
+}
+
 // writeDeal — представление с версией в ETag и командами, доступными участнику (allowed).
 func writeDeal(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.Deal) {
 	al, err := svc.AllowedDeal(r.Context(), actor, x)
@@ -93,6 +193,50 @@ func getDeal(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		writeDeal(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// viewDealStatsByLevel: GET /deals/views/deal-stats-by-level -> DealStatsByLevel.
+func viewDealStatsByLevel(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewDealStatsByLevelInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.DealStatsByLevel(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		specrt.WriteJSON(w, http.StatusOK, DealStatsList{Items: specrt.Map(xs, dealStatsView)})
+	}
+}
+
+// viewDealYear: GET /deals/views/deal-year -> DealYear.
+func viewDealYear(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewDealYearInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.DealYear(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		specrt.WriteJSON(w, http.StatusOK, DealYearRowList{Items: specrt.Map(xs, dealYearRowView)})
 	}
 }
 

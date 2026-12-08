@@ -2569,6 +2569,116 @@
           "filter": "size(children) > 0 && children.all(c, c.flag)",
           "order": []
         },
+        "S01Stats": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "minN": {
+              "type": "int",
+              "bits": 32
+            }
+          },
+          "filter": "self.n >= input.minN && self.code.lowerAscii() != 'zzz'",
+          "order": [],
+          "summary": {
+            "model": "ProbeStats",
+            "keys": [
+              {
+                "name": "kind",
+                "field": "kind"
+              },
+              {
+                "name": "q",
+                "field": "day",
+                "fn": "quarter"
+              }
+            ],
+            "totals": [
+              {
+                "name": "probes",
+                "fn": "count"
+              },
+              {
+                "name": "nn",
+                "fn": "sum",
+                "expr": "self.n * 2"
+              },
+              {
+                "name": "withM",
+                "fn": "count",
+                "cond": "has(self.m) && self.m > 0"
+              },
+              {
+                "name": "avgN",
+                "fn": "avgWeighted",
+                "field": "n",
+                "weight": "self.n"
+              },
+              {
+                "name": "maxM",
+                "fn": "max",
+                "field": "m"
+              },
+              {
+                "name": "openCases",
+                "fn": "count",
+                "cond": "has(self.caseId) && kase.status == 'Open'"
+              }
+            ]
+          }
+        },
+        "S02Weeks": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "order": [],
+          "summary": {
+            "model": "ProbeWeeks",
+            "keys": [
+              {
+                "name": "week",
+                "field": "at",
+                "fn": "week"
+              }
+            ],
+            "totals": [
+              {
+                "name": "probes",
+                "fn": "count"
+              }
+            ]
+          }
+        },
+        "S03Days": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "order": [],
+          "summary": {
+            "model": "ProbeDays",
+            "keys": [
+              {
+                "name": "w",
+                "field": "day",
+                "fn": "week"
+              },
+              {
+                "name": "q",
+                "field": "day",
+                "fn": "quarter"
+              }
+            ],
+            "totals": [
+              {
+                "name": "probes",
+                "fn": "count"
+              }
+            ]
+          }
+        },
         "P15OptFlag": {
           "actors": [
             "Clerk"
@@ -2875,6 +2985,44 @@
         }
       }
     },
+    "DealExtra": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "ExtraStatus",
+          "values": [
+            "Active"
+          ]
+        },
+        "dealId": {
+          "type": "ref:Deal"
+        },
+        "amount": {
+          "type": "int"
+        }
+      },
+      "stateField": "status",
+      "initial": "Active",
+      "terminal": [],
+      "relations": {
+        "deal": {
+          "aggregate": "Deal",
+          "field": "dealId"
+        }
+      },
+      "examples": {
+        "base": {
+          "id": "1",
+          "dealId": "1",
+          "amount": 0
+        }
+      },
+      "invariants": [],
+      "commands": {}
+    },
     "Deal": {
       "fields": {
         "id": {
@@ -2900,6 +3048,10 @@
         "level": {
           "type": "int",
           "bits": 32
+        },
+        "day": {
+          "type": "plainDate",
+          "optional": true
         }
       },
       "stateField": "status",
@@ -2913,6 +3065,14 @@
         "b": {
           "aggregate": "Pool",
           "field": "bId"
+        }
+      },
+      "rules": {
+        "spare": {
+          "expr": "a.free - self.qty"
+        },
+        "extrasTotal": {
+          "expr": "sum(extras.map(e, e.amount))"
         }
       },
       "examples": {
@@ -3013,6 +3173,134 @@
               ]
             }
           ]
+        }
+      },
+      "hasMany": {
+        "extras": {
+          "aggregate": "DealExtra",
+          "field": "dealId"
+        }
+      },
+      "views": {
+        "DealStatsByLevel": {
+          "actors": [
+            "Clerk",
+            "System"
+          ],
+          "params": {
+            "minQty": {
+              "type": "int",
+              "bits": 32
+            }
+          },
+          "filter": "self.qty >= input.minQty && (actor.role == 'System' || a.free >= 0)",
+          "order": [],
+          "summary": {
+            "model": "DealStats",
+            "keys": [
+              {
+                "name": "lvl",
+                "expr": "a.kindRow.level"
+              },
+              {
+                "name": "band",
+                "expr": "(a.free - self.qty) < 3 ? 'low' : 'high'"
+              }
+            ],
+            "totals": [
+              {
+                "name": "deals",
+                "fn": "count"
+              },
+              {
+                "name": "qty",
+                "fn": "sum",
+                "field": "qty"
+              },
+              {
+                "name": "spareTotal",
+                "fn": "sum",
+                "expr": "self.qty * (a.free - self.qty)"
+              },
+              {
+                "name": "low",
+                "fn": "count",
+                "cond": "(a.free - self.qty) < 3"
+              },
+              {
+                "name": "avgSpare",
+                "fn": "avgWeighted",
+                "expr": "a.free - self.qty",
+                "weight": "self.qty"
+              }
+            ]
+          }
+        },
+        "DealYear": {
+          "actors": [
+            "Clerk",
+            "System"
+          ],
+          "params": {
+            "from": {
+              "type": "plainDate"
+            },
+            "to": {
+              "type": "plainDate"
+            }
+          },
+          "filter": "has(self.day) && self.day >= input.from && self.day <= input.to && (actor.role == 'System' || a.free >= 0)",
+          "order": [],
+          "summary": {
+            "model": "DealYearRow",
+            "keys": [
+              {
+                "name": "lvl",
+                "expr": "a.kindRow.level"
+              },
+              {
+                "name": "band",
+                "expr": "(a.free - self.qty) < 3 ? 'low' : 'high'"
+              },
+              {
+                "name": "q",
+                "field": "day",
+                "fn": "quarter"
+              }
+            ],
+            "totals": [
+              {
+                "name": "deals",
+                "fn": "count"
+              },
+              {
+                "name": "qty",
+                "fn": "sum",
+                "field": "qty"
+              },
+              {
+                "name": "spareTotal",
+                "fn": "sum",
+                "expr": "self.qty * (a.free - self.qty)"
+              },
+              {
+                "name": "low",
+                "fn": "count",
+                "cond": "(a.free - self.qty) < 3"
+              },
+              {
+                "name": "avgSpare",
+                "fn": "avgWeighted",
+                "expr": "a.free - self.qty",
+                "weight": "self.qty"
+              },
+              {
+                "name": "extras",
+                "fn": "sum",
+                "expr": "sum(extras.map(e, e.amount))"
+              }
+            ]
+          }
         }
       }
     },
@@ -3828,6 +4116,115 @@
         "type": "int"
       }
     },
+    "ProbeStats": {
+      "kind": {
+        "type": "enum",
+        "enum": "CaseKind",
+        "values": [
+          "Complaint",
+          "Request"
+        ]
+      },
+      "q": {
+        "type": "string"
+      },
+      "probes": {
+        "type": "int"
+      },
+      "nn": {
+        "type": "int"
+      },
+      "withM": {
+        "type": "int"
+      },
+      "avgN": {
+        "type": "int",
+        "optional": true
+      },
+      "maxM": {
+        "type": "int",
+        "bits": 32,
+        "optional": true
+      },
+      "openCases": {
+        "type": "int"
+      }
+    },
+    "ProbeWeeks": {
+      "week": {
+        "type": "string",
+        "optional": true
+      },
+      "probes": {
+        "type": "int"
+      }
+    },
+    "ProbeDays": {
+      "w": {
+        "type": "string"
+      },
+      "q": {
+        "type": "string"
+      },
+      "probes": {
+        "type": "int"
+      }
+    },
+    "DealStats": {
+      "lvl": {
+        "type": "int"
+      },
+      "band": {
+        "type": "string"
+      },
+      "deals": {
+        "type": "int"
+      },
+      "qty": {
+        "type": "int"
+      },
+      "spareTotal": {
+        "type": "int"
+      },
+      "low": {
+        "type": "int"
+      },
+      "avgSpare": {
+        "type": "int",
+        "optional": true
+      }
+    },
+    "DealYearRow": {
+      "lvl": {
+        "type": "int"
+      },
+      "band": {
+        "type": "string"
+      },
+      "q": {
+        "type": "string",
+        "optional": true
+      },
+      "deals": {
+        "type": "int"
+      },
+      "qty": {
+        "type": "int"
+      },
+      "spareTotal": {
+        "type": "int"
+      },
+      "low": {
+        "type": "int"
+      },
+      "avgSpare": {
+        "type": "int",
+        "optional": true
+      },
+      "extras": {
+        "type": "int"
+      }
+    },
     "LotWeight": {
       "tons": {
         "type": "int",
@@ -3921,6 +4318,9 @@
     ],
     "PoolStatus": [
       "Open"
+    ],
+    "ExtraStatus": [
+      "Active"
     ],
     "DealStatus": [
       "Open"
@@ -4085,6 +4485,15 @@
     "Clerk",
     "System"
   ],
+  "exprSrc": {
+    "Deal": {
+      "(a.free - self.qty) < 3 ? 'low' : 'high'": "spare < 3 ? 'low' : 'high'",
+      "self.qty * (a.free - self.qty)": "self.qty * spare",
+      "(a.free - self.qty) < 3": "spare < 3",
+      "a.free - self.qty": "spare",
+      "sum(extras.map(e, e.amount))": "extrasTotal"
+    }
+  },
   "docs": {
     "CaseType": "Типы заявок — ведёт сотрудник.",
     "Staff": "Сотрудник: в домене — табельный номер, в базе — суррогатный ключ.",
@@ -4101,6 +4510,7 @@
     "LabelStatus": "Конструкции, которых нет в примере examples/vetclinic: проверки параметров",
     "Pool.kind": "(0.13.2) поле-перечисление со строкой справочника: сделка читает его через связь — a.kindRow.level",
     "PoolStatus": "Сверка симулятора и Go на вызовах и параметрах (0.12): - параметр, который читает эффект (Pool.Load: input.wagons), — данные команды, а не новое значение поля wagons; - фабрика с двумя вызовами (Deal.CreateDeal → a.Take, b.Take): args второго — по состоянию до команды, хотя первый вызов уже изменил «a»; - (0.12.2) фабрика с несколькими вызовами, args которых читают input (Go копировал input как агрегат), и обязательное значение (self.id) в необязательный параметр вызванной команды (Go — без указателя): Pool.Mark.",
+    "DealExtra": "Доп. расход сделки — обратная связь (",
     "TicketStatus": "Рабочие часы по производственному календарю (addWorkHours, workHoursBetween) и замена по выражению (replace): срок обращения в рабочих часах, сигнал «сутки работы без движения», напоминание раз в 4 рабочих часа.",
     "Lot": "Партия груза: числа с фиксированной точкой — вес в сотых тонны (6000 = 60,00 т), влажность в десятых процента. Хранятся и считаются целыми: вес партии — вагоны × норма вагона (норма уже в сотых).",
     "DictCaseKind": "Виды заявок — системный справочник.",
@@ -4111,6 +4521,11 @@
     "ReviewStatsRow": "L-74: строка сводки проверок — по статусу.",
     "TaskDue": "Подзадача заявки.",
     "CaseFlowRow": "L-74: строка сводки заявок — вид и месяц архива.",
+    "ProbeStats": "Сводка по выражениям (0.16): ключи и итоги — выражения над записью и связями; считает Go.",
+    "ProbeWeeks": "Неделя по необязательному моменту (в поясе проекта); без момента — пустой ключ.",
+    "ProbeDays": "Неделя и квартал по дате — целиком в SQL (GROUP BY в базе).",
+    "Deal.DealYear": "Год сделок — для замера скорости (impl/load_test.go, SPEC_LOAD=1): отбор по дате в SQL, правило и связи — в Go.",
+    "DealYearRow": "Сводка по правилу и цепочке связей (0.16): как «маржа по покупателям» potok.",
     "LotWeight": "Вес и влажность партии.",
     "LotTotalsRow": "Сводка партий по статусу: количество, общий и средний вес, среднее вагонов (avg — с точностью поля строки).",
     "rule.extraValid": "Значения настраиваемых полей соответствуют профилю: поля, виды, обязательность на этом этапе.",
@@ -4164,6 +4579,8 @@
     "InChannel.Portal": "Портал",
     "WorkCalendar.shortHours": "часы сокращённых дней",
     "Label.display": "подпись",
+    "Deal.spare": "сколько останется на складе «a» после сделки",
+    "Deal.extrasTotal": "доп. расходы сделки",
     "Ticket": "Обращение",
     "Ticket.name": "наименование",
     "Ticket.shortName": "краткое наименование",

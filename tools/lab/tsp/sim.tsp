@@ -65,6 +65,9 @@ enum DealStatus { Open }
 @aggregate
 @initial(DealStatus.Open)
 @terminal()
+@rule("spare", "a.free - self.qty", "сколько останется на складе «a» после сделки")
+@hasMany("extras", DealExtra, "dealId")
+@rule("extrasTotal", "sum(extras.map(e, e.amount))", "доп. расходы сделки")
 @sample(#{ id: "deal_1", aId: "pool_1", bId: "pool_2", qty: 0, level: 0 })
 model Deal {
   id: string;
@@ -73,6 +76,42 @@ model Deal {
   @ref(Pool, "b") bId: string;
   qty: int32;
   level: int32;
+  day?: plainDate;
+}
+
+enum ExtraStatus { Active }
+
+/** Доп. расход сделки — обратная связь (@hasMany): в сводке читается пачкой. */
+@aggregate
+@initial(ExtraStatus.Active)
+@terminal()
+@sample(#{ id: "deal_extra_1", dealId: "deal_1", amount: 0 })
+model DealExtra {
+  id: string;
+  @status status: ExtraStatus;
+  @ref(Deal, "deal") dealId: string;
+  amount: int64;
+}
+
+/** Сводка по правилу и цепочке связей (0.16): как «маржа по покупателям» potok. */
+model DealYearRow { lvl: int64; band: string; q?: string; deals: int64; qty: int64; spareTotal: int64; low: int64; avgSpare?: int64; extras: int64; }
+model DealStats { lvl: int64; band: string; deals: int64; qty: int64; spareTotal: int64; low: int64; avgSpare?: int64; }
+
+@views(Deal)
+interface DealViews {
+  @by(Actor.Clerk, Actor.System)
+  @filter("self.qty >= input.minQty && (actor.role == 'System' || a.free >= 0)")
+  @groupBy("lvl=a.kindRow.level", "band=spare < 3 ? 'low' : 'high'")
+  @totals(#{ deals: "count()", qty: "sum(self.qty)", spareTotal: "sum(self.qty * spare)", low: "count(spare < 3)", avgSpare: "avgWeighted(spare, self.qty)" })
+  DealStatsByLevel(minQty: int32): DealStats[];
+
+  /** Год сделок — для замера скорости (impl/load_test.go, SPEC_LOAD=1): отбор по дате в SQL, правило и связи — в Go. */
+  @by(Actor.Clerk, Actor.System)
+  @filter("has(self.day) && self.day >= input.from && self.day <= input.to && (actor.role == 'System' || a.free >= 0)")
+  @groupBy("lvl=a.kindRow.level", "band=spare < 3 ? 'low' : 'high'", "q=quarter(self.day)")
+  @totals(#{ deals: "count()", qty: "sum(self.qty)", spareTotal: "sum(self.qty * spare)", low: "count(spare < 3)", avgSpare: "avgWeighted(spare, self.qty)",
+    extras: "sum(extrasTotal)" })
+  DealYear(from: plainDate, to: plainDate): DealYearRow[];
 }
 
 @commands(Deal)

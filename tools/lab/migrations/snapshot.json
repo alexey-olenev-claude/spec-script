@@ -1,6 +1,6 @@
 {
   "_comment": "Состояние модели после последней миграции. Пишет specscript evolve --write.",
-  "migration": 22,
+  "migration": 24,
   "rel": {
     "tables": [
       {
@@ -1456,6 +1456,67 @@
         ]
       },
       {
+        "name": "deal_extra",
+        "comment": "Доп. расход сделки — обратная связь (",
+        "aggregate": "DealExtra",
+        "role": "root",
+        "id": {
+          "sql": "bigint",
+          "column": "id",
+          "issued": "db"
+        },
+        "columns": [
+          {
+            "name": "id",
+            "path": [
+              "id"
+            ],
+            "nullable": false,
+            "kind": "bigint",
+            "idOf": "DealExtra",
+            "comment": "id"
+          },
+          {
+            "name": "status",
+            "path": [
+              "status"
+            ],
+            "nullable": false,
+            "kind": "text",
+            "check": [
+              "Active"
+            ],
+            "enum": "ExtraStatus",
+            "comment": "status"
+          },
+          {
+            "name": "deal_id",
+            "path": [
+              "dealId"
+            ],
+            "nullable": false,
+            "kind": "bigint",
+            "references": "deal",
+            "idOf": "Deal",
+            "comment": "dealId"
+          },
+          {
+            "name": "amount",
+            "path": [
+              "amount"
+            ],
+            "nullable": false,
+            "kind": "bigint",
+            "comment": "amount"
+          }
+        ],
+        "indexes": [
+          [
+            "deal_id"
+          ]
+        ]
+      },
+      {
         "name": "deal",
         "comment": "Deal",
         "aggregate": "Deal",
@@ -1528,6 +1589,15 @@
             "nullable": false,
             "kind": "int",
             "comment": "level"
+          },
+          {
+            "name": "day",
+            "path": [
+              "day"
+            ],
+            "nullable": true,
+            "kind": "date",
+            "comment": "day"
           }
         ],
         "indexes": [
@@ -3095,6 +3165,97 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/PoolView"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "роль не читает этот агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден или не виден участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/deal-extras/{id}": {
+        "get": {
+          "operationId": "getDealExtra",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "description": "Кто видит: Clerk.",
+          "x-read": {
+            "roles": [
+              "Clerk"
+            ]
+          },
+          "responses": {
+            "200": {
+              "description": "DealExtra",
+              "headers": {
+                "ETag": {
+                  "description": "версия агрегата",
+                  "schema": {
+                    "type": "string"
+                  }
+                }
+              },
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/DealExtraView"
                   }
                 }
               }
@@ -7352,6 +7513,258 @@
           }
         }
       },
+      "/probes/views/s01-stats": {
+        "get": {
+          "operationId": "s01Stats",
+          "summary": "S01Stats: self.n >= input.minN && self.code.lowerAscii() != 'zzz'",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "minN",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "ProbeStats по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeStatsList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/s02-weeks": {
+        "get": {
+          "operationId": "s02Weeks",
+          "summary": "S02Weeks: все",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "ProbeWeeks по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeWeeksList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/s03-days": {
+        "get": {
+          "operationId": "s03Days",
+          "summary": "S03Days: все",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "ProbeDays по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeDaysList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "/probes/views/p15-opt-flag": {
         "get": {
           "operationId": "p15OptFlag",
@@ -7565,6 +7978,195 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/LabelList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/deals/views/deal-stats-by-level": {
+        "get": {
+          "operationId": "dealStatsByLevel",
+          "summary": "DealStatsByLevel: self.qty >= input.minQty && (actor.role == 'System' || a.free >= 0)",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "minQty",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "DealStats по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/DealStatsList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/deals/views/deal-year": {
+        "get": {
+          "operationId": "dealYear",
+          "summary": "DealYear: has(self.day) && self.day >= input.from && self.day <= input.to && (actor.role == 'System' || a.free >= 0)",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "from",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "date"
+              }
+            },
+            {
+              "name": "to",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "date"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "DealYearRow по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/DealYearRowList"
                   }
                 }
               }
@@ -15679,6 +16281,205 @@
             }
           }
         },
+        "ProbeStatsView": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "q",
+            "probes",
+            "nn",
+            "withM",
+            "avgN",
+            "maxM",
+            "openCases"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "Complaint",
+                "Request"
+              ]
+            },
+            "q": {
+              "type": "string"
+            },
+            "probes": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "nn": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "withM": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "avgN": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "maxM": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "openCases": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "ProbeWeeksView": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "week",
+            "probes"
+          ],
+          "properties": {
+            "week": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "probes": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "ProbeDaysView": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "w",
+            "q",
+            "probes"
+          ],
+          "properties": {
+            "w": {
+              "type": "string"
+            },
+            "q": {
+              "type": "string"
+            },
+            "probes": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "DealStatsView": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "lvl",
+            "band",
+            "deals",
+            "qty",
+            "spareTotal",
+            "low",
+            "avgSpare"
+          ],
+          "properties": {
+            "lvl": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "band": {
+              "type": "string"
+            },
+            "deals": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "qty": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "spareTotal": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "low": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "avgSpare": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          }
+        },
+        "DealYearRowView": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "lvl",
+            "band",
+            "q",
+            "deals",
+            "qty",
+            "spareTotal",
+            "low",
+            "avgSpare",
+            "extras"
+          ],
+          "properties": {
+            "lvl": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "band": {
+              "type": "string"
+            },
+            "q": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "deals": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "qty": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "spareTotal": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "low": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "avgSpare": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "extras": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
         "LotWeightView": {
           "type": "object",
           "additionalProperties": false,
@@ -16687,6 +17488,46 @@
             }
           }
         },
+        "DealExtraView": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "status",
+            "dealId",
+            "amount",
+            "allowed"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "Active"
+              ]
+            },
+            "dealId": {
+              "type": "string",
+              "description": "ID: Deal"
+            },
+            "amount": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "allowed": {
+              "type": "array",
+              "readOnly": true,
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "description": "команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)"
+            }
+          }
+        },
         "DealView": {
           "type": "object",
           "additionalProperties": false,
@@ -16697,6 +17538,7 @@
             "bId",
             "qty",
             "level",
+            "day",
             "allowed"
           ],
           "properties": {
@@ -16724,6 +17566,13 @@
             "level": {
               "type": "integer",
               "format": "int64"
+            },
+            "day": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
             },
             "allowed": {
               "type": "array",
@@ -18004,6 +18853,48 @@
             }
           }
         },
+        "ProbeStatsList": {
+          "type": "object",
+          "required": [
+            "items"
+          ],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ProbeStatsView"
+              }
+            }
+          }
+        },
+        "ProbeWeeksList": {
+          "type": "object",
+          "required": [
+            "items"
+          ],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ProbeWeeksView"
+              }
+            }
+          }
+        },
+        "ProbeDaysList": {
+          "type": "object",
+          "required": [
+            "items"
+          ],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ProbeDaysView"
+              }
+            }
+          }
+        },
         "LabelList": {
           "type": "object",
           "required": [
@@ -18014,6 +18905,34 @@
               "type": "array",
               "items": {
                 "$ref": "#/components/schemas/LabelView"
+              }
+            }
+          }
+        },
+        "DealStatsList": {
+          "type": "object",
+          "required": [
+            "items"
+          ],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/DealStatsView"
+              }
+            }
+          }
+        },
+        "DealYearRowList": {
+          "type": "object",
+          "required": [
+            "items"
+          ],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/DealYearRowView"
               }
             }
           }

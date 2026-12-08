@@ -37,3 +37,36 @@ type CreateDealInput struct {
 
 type TouchInput struct {
 }
+
+type DealStatsByLevelInput struct {
+	MinQty int64 `json:"minQty"`
+}
+
+// DealStatsByLevelQuery — запрос кандидатов DealStatsByLevel у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
+type DealStatsByLevelQuery struct {
+	In    DealStatsByLevelInput
+	Args  []any
+	After *Deal
+	Limit int
+	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
+}
+
+type DealYearInput struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// DealYearQuery — запрос кандидатов DealYear у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
+type DealYearQuery struct {
+	In    DealYearInput
+	Args  []any
+	After *Deal
+	Limit int
+	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
+}

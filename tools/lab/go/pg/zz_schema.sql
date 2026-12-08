@@ -383,6 +383,25 @@ COMMENT ON COLUMN pool.created_at IS 'когда строка создана';
 COMMENT ON COLUMN pool.updated_at IS 'когда строка изменена';
 CREATE INDEX idx_pool_kind ON pool (kind);
 
+CREATE TABLE deal_extra (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  status text NOT NULL CONSTRAINT deal_extra_status_check CHECK (status IN ('Active')),
+  deal_id bigint NOT NULL,
+  amount bigint NOT NULL,
+  row_version bigint NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE deal_extra IS 'Доп. расход сделки — обратная связь (';
+COMMENT ON COLUMN deal_extra.id IS 'id';
+COMMENT ON COLUMN deal_extra.status IS 'status';
+COMMENT ON COLUMN deal_extra.deal_id IS 'dealId';
+COMMENT ON COLUMN deal_extra.amount IS 'amount';
+COMMENT ON COLUMN deal_extra.row_version IS 'номер изменения строки (оптимистичная блокировка)';
+COMMENT ON COLUMN deal_extra.created_at IS 'когда строка создана';
+COMMENT ON COLUMN deal_extra.updated_at IS 'когда строка изменена';
+CREATE INDEX idx_deal_extra_deal_id ON deal_extra (deal_id);
+
 CREATE TABLE deal (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   status text NOT NULL CONSTRAINT deal_status_check CHECK (status IN ('Open')),
@@ -390,6 +409,7 @@ CREATE TABLE deal (
   b_id bigint NOT NULL,
   qty integer NOT NULL,
   level integer NOT NULL,
+  day date,
   row_version bigint NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
@@ -401,6 +421,7 @@ COMMENT ON COLUMN deal.a_id IS 'aId';
 COMMENT ON COLUMN deal.b_id IS 'bId';
 COMMENT ON COLUMN deal.qty IS 'qty';
 COMMENT ON COLUMN deal.level IS 'level';
+COMMENT ON COLUMN deal.day IS 'day';
 COMMENT ON COLUMN deal.row_version IS 'номер изменения строки (оптимистичная блокировка)';
 COMMENT ON COLUMN deal.created_at IS 'когда строка создана';
 COMMENT ON COLUMN deal.updated_at IS 'когда строка изменена';
@@ -547,6 +568,7 @@ ALTER TABLE probe ADD CONSTRAINT probe_owner_id_fkey FOREIGN KEY (owner_id) REFE
 ALTER TABLE probe ADD CONSTRAINT probe_case_id_fkey FOREIGN KEY (case_id) REFERENCES kno_case(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE probe ADD CONSTRAINT probe_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES probe(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE pool ADD CONSTRAINT pool_kind_fkey FOREIGN KEY (kind) REFERENCES dict_case_kind(code) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE deal_extra ADD CONSTRAINT deal_extra_deal_id_fkey FOREIGN KEY (deal_id) REFERENCES deal(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE deal ADD CONSTRAINT deal_a_id_fkey FOREIGN KEY (a_id) REFERENCES pool(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE deal ADD CONSTRAINT deal_b_id_fkey FOREIGN KEY (b_id) REFERENCES pool(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE kno_case ADD CONSTRAINT kno_case_review_reviewer_id_fkey FOREIGN KEY (review_reviewer_id) REFERENCES staff(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;

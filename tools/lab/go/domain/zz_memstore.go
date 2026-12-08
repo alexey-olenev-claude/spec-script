@@ -27,6 +27,7 @@ type memData struct {
 	Probes        map[string]*Probe
 	Labels        map[string]*Label
 	Pools         map[string]*Pool
+	DealExtras    map[string]*DealExtra
 	Deals         map[string]*Deal
 	Tickets       map[string]*Ticket
 	Lots          map[string]*Lot
@@ -43,7 +44,7 @@ type memData struct {
 type MemStore struct{ d memData }
 
 func NewMemStore() *MemStore {
-	m := &MemStore{d: memData{CaseTypes: map[string]*CaseType{}, Units: map[string]*Unit{}, Staffs: map[string]*Staff{}, Boards: map[string]*Board{}, Reviews: map[string]*Review{}, Tasks: map[string]*Task{}, Cases: map[string]*Case{}, WorkCalendars: map[string]*WorkCalendar{}, Links: map[string]*Link{}, Regions: map[string]*Region{}, Periods: map[string]*Period{}, Probes: map[string]*Probe{}, Labels: map[string]*Label{}, Pools: map[string]*Pool{}, Deals: map[string]*Deal{}, Tickets: map[string]*Ticket{}, Lots: map[string]*Lot{}, DictCaseKinds: map[string]*DictCaseKind{}, DictChannels: map[string]*DictChannel{}}}
+	m := &MemStore{d: memData{CaseTypes: map[string]*CaseType{}, Units: map[string]*Unit{}, Staffs: map[string]*Staff{}, Boards: map[string]*Board{}, Reviews: map[string]*Review{}, Tasks: map[string]*Task{}, Cases: map[string]*Case{}, WorkCalendars: map[string]*WorkCalendar{}, Links: map[string]*Link{}, Regions: map[string]*Region{}, Periods: map[string]*Period{}, Probes: map[string]*Probe{}, Labels: map[string]*Label{}, Pools: map[string]*Pool{}, DealExtras: map[string]*DealExtra{}, Deals: map[string]*Deal{}, Tickets: map[string]*Ticket{}, Lots: map[string]*Lot{}, DictCaseKinds: map[string]*DictCaseKind{}, DictChannels: map[string]*DictChannel{}}}
 	m.d.DictCaseKinds["Complaint"] = &DictCaseKind{ID: "Complaint", Status: DictCaseKindStatusActive, Title: "Жалоба", SortOrder: 1, IsExternal: true, Level: 2}
 	m.d.DictCaseKinds["Request"] = &DictCaseKind{ID: "Request", Status: DictCaseKindStatusActive, Title: "Запрос", SortOrder: 2, IsExternal: false, Level: 1}
 	m.d.DictChannels["Mail"] = &DictChannel{ID: "Mail", Status: DictChannelStatusActive, Title: "Почта", SortOrder: 1}
@@ -629,6 +630,15 @@ func (r memTaskRepo) TasksOfCase(_ context.Context, _ TasksOfCaseQuery) ([]*Task
 // TaskDues: в памяти — все (фильтр, порядок и страница — в Service).
 func (r memTaskRepo) TaskDues(_ context.Context, _ TaskDuesQuery) ([]*Task, bool, error) {
 	return r.all(), false, nil
+}
+
+func (r memTaskRepo) ByCaseIDMany(ctx context.Context, ids []string) ([]Task, error) {
+	out := []Task{}
+	for _, id := range ids {
+		xs, _ := r.ByCaseID(ctx, id)
+		out = append(out, xs...)
+	}
+	return out, nil
 }
 
 func (r memTaskRepo) ByCaseID(_ context.Context, id string) ([]Task, error) {
@@ -1266,6 +1276,33 @@ func (r memProbeRepo) P23AllChildrenFlagged(_ context.Context, _ P23AllChildrenF
 	return r.all(), false, nil
 }
 
+// S01Stats: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) S01Stats(_ context.Context, _ S01StatsQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memProbeRepo) S01StatsSummary(_ context.Context, _ S01StatsQuery) ([]ProbeStats, bool, error) {
+	return nil, false, nil // считает Service
+}
+
+// S02Weeks: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) S02Weeks(_ context.Context, _ S02WeeksQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memProbeRepo) S02WeeksSummary(_ context.Context, _ S02WeeksQuery) ([]ProbeWeeks, bool, error) {
+	return nil, false, nil // считает Service
+}
+
+// S03Days: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) S03Days(_ context.Context, _ S03DaysQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memProbeRepo) S03DaysSummary(_ context.Context, _ S03DaysQuery) ([]ProbeDays, bool, error) {
+	return nil, false, nil // считает Service
+}
+
 // P15OptFlag: в памяти — все (фильтр, порядок и страница — в Service).
 func (r memProbeRepo) P15OptFlag(_ context.Context, _ P15OptFlagQuery) ([]*Probe, bool, error) {
 	return r.all(), false, nil
@@ -1274,6 +1311,15 @@ func (r memProbeRepo) P15OptFlag(_ context.Context, _ P15OptFlagQuery) ([]*Probe
 // P16FlaggedChild: в памяти — все (фильтр, порядок и страница — в Service).
 func (r memProbeRepo) P16FlaggedChild(_ context.Context, _ P16FlaggedChildQuery) ([]*Probe, bool, error) {
 	return r.all(), false, nil
+}
+
+func (r memProbeRepo) ByParentIDMany(ctx context.Context, ids []string) ([]Probe, error) {
+	out := []Probe{}
+	for _, id := range ids {
+		xs, _ := r.ByParentID(ctx, id)
+		out = append(out, xs...)
+	}
+	return out, nil
 }
 
 func (r memProbeRepo) ByParentID(_ context.Context, id string) ([]Probe, error) {
@@ -1440,6 +1486,97 @@ func (m *MemStore) PutPool(x *Pool) { m.d.Pools[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Pool(id string) *Pool { return m.d.Pools[id] }
 
+func (t *memTx) DealExtras() DealExtraRepo { return memDealExtraRepo{t.d.DealExtras, t.seen} }
+
+type memDealExtraRepo struct {
+	m    map[string]*DealExtra
+	seen map[string]any
+}
+
+func (r memDealExtraRepo) Peek(_ context.Context, id string) (*DealExtra, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
+
+func (r memDealExtraRepo) PeekMany(ctx context.Context, ids []string) ([]*DealExtra, error) {
+	out := []*DealExtra{}
+	for _, id := range ids {
+		if x, err := r.Peek(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+// Get — для изменения: в транзакции одна запись — один объект (вторая связь на ту же запись видит изменения первой).
+func (r memDealExtraRepo) Get(ctx context.Context, id string) (*DealExtra, error) {
+	if x, ok := r.seen["DealExtra:"+id].(*DealExtra); ok {
+		return x, nil
+	}
+	x, err := r.Peek(ctx, id)
+	if err == nil {
+		r.seen["DealExtra:"+id] = x
+	}
+	return x, err
+}
+
+// Save записывает, только если версия не менялась с чтения, и увеличивает её.
+func (r memDealExtraRepo) Save(_ context.Context, x *DealExtra) error {
+	cur, ok := r.m[x.ID]
+	if !ok {
+		return specrt.ErrNotFound
+	}
+	if cur.Version != x.Version {
+		return specrt.ErrConflict
+	}
+	x.Version++
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+func (r memDealExtraRepo) Create(_ context.Context, x *DealExtra) error {
+	if _, ok := r.m[x.ID]; ok {
+		return specrt.ErrAlreadyExists
+	}
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+func (r memDealExtraRepo) ByDealIDMany(ctx context.Context, ids []string) ([]DealExtra, error) {
+	out := []DealExtra{}
+	for _, id := range ids {
+		xs, _ := r.ByDealID(ctx, id)
+		out = append(out, xs...)
+	}
+	return out, nil
+}
+
+func (r memDealExtraRepo) ByDealID(_ context.Context, id string) ([]DealExtra, error) {
+	out := []DealExtra{}
+	for _, x := range r.all() {
+		if x.DealID == id {
+			out = append(out, *x)
+		}
+	}
+	return out, nil
+}
+
+func (r memDealExtraRepo) all() []*DealExtra {
+	out := make([]*DealExtra, 0, len(r.m))
+	for _, id := range slices.Sorted(maps.Keys(r.m)) {
+		out = append(out, specrt.Clone(r.m[id]))
+	}
+	return out
+}
+
+// PutDealExtra кладёт агрегат напрямую (для тестов). DealExtra читает его обратно.
+func (m *MemStore) PutDealExtra(x *DealExtra) { m.d.DealExtras[x.ID] = specrt.Clone(x) }
+
+func (m *MemStore) DealExtra(id string) *DealExtra { return m.d.DealExtras[id] }
+
 func (t *memTx) Deals() DealRepo { return memDealRepo{t.d.Deals, t.seen} }
 
 type memDealRepo struct {
@@ -1497,6 +1634,32 @@ func (r memDealRepo) Create(_ context.Context, x *Deal) error {
 	}
 	r.m[x.ID] = specrt.Clone(x)
 	return nil
+}
+
+// DealStatsByLevel: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memDealRepo) DealStatsByLevel(_ context.Context, _ DealStatsByLevelQuery) ([]*Deal, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memDealRepo) DealStatsByLevelSummary(_ context.Context, _ DealStatsByLevelQuery) ([]DealStats, bool, error) {
+	return nil, false, nil // считает Service
+}
+
+// DealYear: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memDealRepo) DealYear(_ context.Context, _ DealYearQuery) ([]*Deal, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memDealRepo) DealYearSummary(_ context.Context, _ DealYearQuery) ([]DealYearRow, bool, error) {
+	return nil, false, nil // считает Service
+}
+
+func (r memDealRepo) all() []*Deal {
+	out := make([]*Deal, 0, len(r.m))
+	for _, id := range slices.Sorted(maps.Keys(r.m)) {
+		out = append(out, specrt.Clone(r.m[id]))
+	}
+	return out
 }
 
 // PutDeal кладёт агрегат напрямую (для тестов). Deal читает его обратно.

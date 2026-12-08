@@ -38,6 +38,8 @@ func View(x any) any {
 		return labelView(v)
 	case *domain.Pool:
 		return poolView(v)
+	case *domain.DealExtra:
+		return dealExtraView(v)
 	case *domain.Deal:
 		return dealView(v)
 	case *domain.Ticket:
@@ -54,6 +56,16 @@ func View(x any) any {
 		return taskDueView(v)
 	case domain.CaseFlowRow:
 		return caseFlowRowView(v)
+	case domain.ProbeStats:
+		return probeStatsView(v)
+	case domain.ProbeWeeks:
+		return probeWeeksView(v)
+	case domain.ProbeDays:
+		return probeDaysView(v)
+	case domain.DealStats:
+		return dealStatsView(v)
+	case domain.DealYearRow:
+		return dealYearRowView(v)
 	case domain.LotWeight:
 		return lotWeightView(v)
 	case domain.LotTotalsRow:

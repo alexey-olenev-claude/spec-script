@@ -232,12 +232,6 @@ function buildWorld(sc: Scenario): World | null {
   return ok ? world : null;
 }
 
-// среднее целых с округлением до ближайшего, половина — от нуля (BigInt: точно и для больших сумм)
-function avgRound(sum: number, n: number, shift: number): number {
-  const num = BigInt(sum) * 10n ** BigInt(shift), den = BigInt(n);
-  const neg = num < 0n, a = neg ? -num : num, q = (2n * a + den) / (2n * den);
-  return Number(neg ? -q : q);
-}
 
 // ---------- 3. прогон по модели ----------
 type Created = { type: string; state: Dict };
@@ -558,37 +552,67 @@ function runQuery(world: World, type: string, view: string, args: Dict, actor: D
 }
 
 // сводка: ключ — поле или day/month/year от даты (момента — в поясе проекта); итоги — как в Go и SQL
-function summarize(type: string, S: NonNullable<import('./lib.ts').View['summary']>, picked: Dict[], base: Dict): Dict[] {
-  const keyOf = (k: { field: string; fn?: string }, self: Dict) => {
-    const x = self[k.field];
+// ISO-неделя (2026-W05) и квартал (2026-Q1) даты ГГГГ-ММ-ДД — как specrt.ISOWeek / specrt.Quarter
+function isoWeek(d: string): string {
+  const t = new Date(d + 'T00:00:00Z'), day = (t.getUTCDay() + 6) % 7;   // понедельник — 0
+  t.setUTCDate(t.getUTCDate() - day + 3);                                // четверг этой недели — её год
+  const y = t.getUTCFullYear(), first = new Date(Date.UTC(y, 0, 4));
+  const w = 1 + Math.round(((t.getTime() - first.getTime()) / 86400000 - 3 + ((first.getUTCDay() + 6) % 7)) / 7);
+  return `${y}-W${String(w).padStart(2, '0')}`;
+}
+const quarterOf = (d: string) => `${d.slice(0, 4)}-Q${Math.floor((Number(d.slice(5, 7)) - 1) / 3) + 1}`;
+// среднее, взвешенное: Σ(значение × вес) × 10^shift / Σ вес, половина — от нуля (как specrt.Weighted)
+function weightedRound(num: bigint, den: bigint, shift: number): number {
+  const n = num * 10n ** BigInt(shift), neg = (n < 0n) !== (den < 0n), a = n < 0n ? -n : n, d = den < 0n ? -den : den;
+  const q = (2n * a + d) / (2n * d);
+  return Number(neg ? -q : q);
+}
+
+// сводка: ключи и итоги — поля или выражения над записью, её правилами и связями (как в Go); строки — по ключам, пустые — в конце
+function summarize(type: string, S: NonNullable<import('./lib.ts').View['summary']>, picked: Dict[], base: Dict, world: World): { error: string } | Dict[] {
+  const agg = ir.aggregates[type];
+  const exprs = [...S.keys.map(k => k.expr ?? ''), ...S.totals.flatMap(t => [t.expr ?? '', t.weight ?? '', t.cond ?? ''])].join(' ');
+  const dateOfAny = (x: unknown, moment: boolean) => (moment ? dateOf(String(x)) : String(x));
+  const keyOf = (k: (typeof S.keys)[number], self: Dict, c: Dict) => {
+    const x = k.field ? self[k.field] : celValue(k.expr!, c);
     if (x == null || !k.fn) return x ?? null;
-    const d = ir.aggregates[type].fields[k.field].type === 'utcDateTime' ? dateOf(String(x)) : String(x);
-    return k.fn === 'day' ? d : k.fn === 'month' ? d.slice(0, 7) : Number(d.slice(0, 4));
+    // момент (…T…Z) — дата в поясе проекта; дата — как есть
+    const d = dateOfAny(x, k.field ? agg.fields[k.field].type === 'utcDateTime' : /T/.test(String(x)));
+    return k.fn === 'day' ? d : k.fn === 'month' ? d.slice(0, 7) : k.fn === 'week' ? isoWeek(d) : k.fn === 'quarter' ? quarterOf(d) : Number(d.slice(0, 4));
   };
-  const groups = new Map<string, Dict>(), avgs = new Map<Dict, Record<string, { sum: number; n: number }>>();
+  const val = (t: (typeof S.totals)[number], self: Dict, c: Dict) => (t.field ? self[t.field] : celValue(t.expr!, c));
+  const groups = new Map<string, Dict>();
+  const acc = new Map<Dict, Record<string, { sum: bigint; n: bigint }>>();
   for (const self of picked) {
-    const kv = S.keys.map(k => keyOf(k, self)), gk = JSON.stringify(kv);
+    const rc = readCtx(type, self, world, exprs);
+    if ('error' in rc) return rc;
+    const c = { ...rc.ctx, ...base };
+    const kv = S.keys.map(k => keyOf(k, self, c)), gk = JSON.stringify(kv);
     let row = groups.get(gk);
     if (!row) {
       row = Object.fromEntries(S.keys.map((k, i) => [k.name, kv[i]]));
       for (const t of S.totals) row[t.name] = t.fn === 'count' || t.fn === 'sum' ? 0 : null;
       groups.set(gk, row);
-      avgs.set(row, Object.fromEntries(S.totals.filter(t => t.fn === 'avg').map(t => [t.name, { sum: 0, n: 0 }])));
+      acc.set(row, Object.fromEntries(S.totals.filter(t => t.fn === 'avg' || t.fn === 'avgWeighted').map(t => [t.name, { sum: 0n, n: 0n }])));
     }
-    const full = withDerived(ir.aggregates[type], self);
     for (const t of S.totals) {
-      if (t.fn === 'count') { if (!t.cond || cel(t.cond, { ...base, self: full })) row[t.name]++; continue; }
-      const x = self[t.field!];
+      if (t.fn === 'count') { if (!t.cond || cel(t.cond, c)) row[t.name]++; continue; }
+      const x = val(t, self, c);
       if (x == null) continue;
-      if (t.fn === 'sum') row[t.name] += x;
-      else if (t.fn === 'avg') { const acc = avgs.get(row)![t.name]; acc.sum += x; acc.n++; }
-      else if (row[t.name] == null || (t.fn === 'min' ? x < row[t.name] : x > row[t.name])) row[t.name] = x;
+      if (t.fn === 'sum') row[t.name] += Number(x);
+      else if (t.fn === 'avg') { const a = acc.get(row)![t.name]; a.sum += BigInt(x as any); a.n += 1n; }
+      else if (t.fn === 'avgWeighted') {
+        const w = celValue(t.weight!, c);
+        if (w == null) continue;
+        const a = acc.get(row)![t.name]; a.sum += BigInt(x as any) * BigInt(w as any); a.n += BigInt(w as any);
+      }
+      else if (row[t.name] == null || (t.fn === 'min' ? x < row[t.name] : x > row[t.name])) row[t.name] = Number(x);
     }
   }
-  // среднее: сумма × 10^shift / количество, половина — от нуля (как round() в Postgres и specrt.AvgRound)
-  for (const [row, acc] of avgs) for (const [n, { sum, n: cnt }] of Object.entries(acc)) {
+  // среднее: сумма × 10^shift / количество (вес), половина — от нуля (как round() в Postgres и specrt)
+  for (const [row, a] of acc) for (const [n, { sum, n: cnt }] of Object.entries(a)) {
     const t = S.totals.find(x => x.name === n)!;
-    row[n] = cnt ? avgRound(sum, cnt, (t as any).shift ?? 0) : null;
+    row[n] = cnt ? weightedRound(sum, cnt, t.shift ?? 0) : null;
   }
   return [...groups.values()].sort((a, b) => {
     for (const k of S.keys) {
@@ -632,7 +656,10 @@ function runQuery0(world: World, type: string, view: string, args: Dict, actor: 
     if (!v.sortable || keys.some(k => !v.sortable!.includes(k.field)) || new Set(keys.map(k => k.field)).size !== keys.length) return { error: 'InvalidInput' };
   }
   // сводка (@groupBy, @totals): группы по ключам, итоги; строки — по ключам (пустые — в конце)
-  if (v.summary) return { ids: [], rows: summarize(type, v.summary, picked, base) };
+  if (v.summary) {
+    const rows = summarize(type, v.summary, picked, base, world);
+    return 'error' in rows ? rows : { ids: [], rows };
+  }
   let sorted = order(type, picked, keys), more: boolean | undefined;
   // страница (@page): после записи after (по порядку представления), не больше limit (по умолчанию size, не больше max)
   if (v.page && !page.all) {

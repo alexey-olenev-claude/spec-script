@@ -212,6 +212,78 @@ func (r probeRepo) P23AllChildrenFlagged(ctx context.Context, q domain.P23AllChi
 	return xs, false, err
 }
 
+// S01Stats: в SQL — часть условия; условие целиком — в Service.
+// S01StatsSummary: сводку считает Service (Go) — условие @filter не целиком в SQL; отбор кандидатов — в SQL (S01Stats).
+func (r probeRepo) S01StatsSummary(ctx context.Context, q domain.S01StatsQuery) ([]domain.ProbeStats, bool, error) {
+	return nil, false, nil
+}
+
+func (r probeRepo) S01Stats(ctx context.Context, q domain.S01StatsQuery) ([]*domain.Probe, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM probe WHERE n >= $1::bigint ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
+// S02Weeks: все строки; условие целиком — в Service.
+// S02WeeksSummary: сводка — GROUP BY в базе.
+func (r probeRepo) S02WeeksSummary(ctx context.Context, q domain.S02WeeksQuery) ([]domain.ProbeWeeks, bool, error) {
+	rows, err := r.t.tx.Query(ctx, "SELECT to_char((at AT TIME ZONE 'Europe/Moscow'), 'IYYY-\"W\"IW'), count(*) FROM probe GROUP BY 1 ORDER BY to_char((at AT TIME ZONE 'Europe/Moscow'), 'IYYY-\"W\"IW') NULLS LAST", q.Args...)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	out := []domain.ProbeWeeks{}
+	for rows.Next() {
+		var k0 *string
+		var t0 int64
+		if err := rows.Scan(&k0, &t0); err != nil {
+			return nil, false, err
+		}
+		var r domain.ProbeWeeks
+		if k0 != nil {
+			x := string(*k0)
+			r.Week = &x
+		}
+		r.Probes = t0
+		out = append(out, r)
+	}
+	return out, true, rows.Err()
+}
+
+func (r probeRepo) S02Weeks(ctx context.Context, q domain.S02WeeksQuery) ([]*domain.Probe, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM probe ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
+// S03Days: все строки; условие целиком — в Service.
+// S03DaysSummary: сводка — GROUP BY в базе.
+func (r probeRepo) S03DaysSummary(ctx context.Context, q domain.S03DaysQuery) ([]domain.ProbeDays, bool, error) {
+	rows, err := r.t.tx.Query(ctx, "SELECT to_char(day, 'IYYY-\"W\"IW'), to_char(day, 'YYYY-\"Q\"Q'), count(*) FROM probe GROUP BY 1, 2 ORDER BY to_char(day, 'IYYY-\"W\"IW') NULLS LAST, to_char(day, 'YYYY-\"Q\"Q') NULLS LAST", q.Args...)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	out := []domain.ProbeDays{}
+	for rows.Next() {
+		var k0 string
+		var k1 string
+		var t0 int64
+		if err := rows.Scan(&k0, &k1, &t0); err != nil {
+			return nil, false, err
+		}
+		var r domain.ProbeDays
+		r.W = k0
+		r.Q = k1
+		r.Probes = t0
+		out = append(out, r)
+	}
+	return out, true, rows.Err()
+}
+
+func (r probeRepo) S03Days(ctx context.Context, q domain.S03DaysQuery) ([]*domain.Probe, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM probe ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
 // P15OptFlag: в SQL — всё условие; условие целиком — в Service.
 func (r probeRepo) P15OptFlag(ctx context.Context, q domain.P15OptFlagQuery) ([]*domain.Probe, bool, error) {
 	xs, err := r.list(ctx, "SELECT id::text FROM probe WHERE ($1::boolean OR flag = $2::boolean) ORDER BY id", q.Args...)
@@ -222,6 +294,18 @@ func (r probeRepo) P15OptFlag(ctx context.Context, q domain.P15OptFlagQuery) ([]
 func (r probeRepo) P16FlaggedChild(ctx context.Context, q domain.P16FlaggedChildQuery) ([]*domain.Probe, bool, error) {
 	xs, err := r.list(ctx, "SELECT id::text FROM probe ORDER BY id", q.Args...)
 	return xs, false, err
+}
+
+func (r probeRepo) ByParentIDMany(ctx context.Context, ids []string) ([]domain.Probe, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM probe WHERE parent_id = ANY($1::text[]::bigint[]) ORDER BY id", specrt.OnlyKeys(ids, "bigint"))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Probe, 0, len(xs))
+	for _, x := range xs {
+		out = append(out, *x)
+	}
+	return out, nil
 }
 
 func (r probeRepo) ByParentID(ctx context.Context, id string) ([]domain.Probe, error) {

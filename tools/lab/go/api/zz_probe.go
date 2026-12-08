@@ -9,6 +9,56 @@ import (
 	"specdev/specscript/specrt"
 )
 
+type ProbeStatsView struct {
+	Kind      string `json:"kind"`
+	Q         string `json:"q"`
+	Probes    int64  `json:"probes"`
+	Nn        int64  `json:"nn"`
+	WithM     int64  `json:"withM"`
+	AvgN      *int64 `json:"avgN"`
+	MaxM      *int64 `json:"maxM"`
+	OpenCases int64  `json:"openCases"`
+}
+
+func probeStatsView(x domain.ProbeStats) ProbeStatsView {
+	return ProbeStatsView{
+		Kind:      string(x.Kind),
+		Q:         x.Q,
+		Probes:    x.Probes,
+		Nn:        x.Nn,
+		WithM:     x.WithM,
+		AvgN:      x.AvgN,
+		MaxM:      x.MaxM,
+		OpenCases: x.OpenCases,
+	}
+}
+
+type ProbeWeeksView struct {
+	Week   *string `json:"week"`
+	Probes int64   `json:"probes"`
+}
+
+func probeWeeksView(x domain.ProbeWeeks) ProbeWeeksView {
+	return ProbeWeeksView{
+		Week:   x.Week,
+		Probes: x.Probes,
+	}
+}
+
+type ProbeDaysView struct {
+	W      string `json:"w"`
+	Q      string `json:"q"`
+	Probes int64  `json:"probes"`
+}
+
+func probeDaysView(x domain.ProbeDays) ProbeDaysView {
+	return ProbeDaysView{
+		W:      x.W,
+		Q:      x.Q,
+		Probes: x.Probes,
+	}
+}
+
 // ProbeView — ответ GET /probes/{id}: поля и вычисляемые значения.
 type ProbeView struct {
 	ID       string         `json:"id"`
@@ -51,6 +101,21 @@ func probeView(x *domain.Probe) ProbeView {
 // ProbeList — ответ представления: агрегаты по порядку.
 type ProbeList struct {
 	Items []ProbeView `json:"items"`
+}
+
+// ProbeStatsList — ответ представления: проекции по порядку.
+type ProbeStatsList struct {
+	Items []ProbeStatsView `json:"items"`
+}
+
+// ProbeWeeksList — ответ представления: проекции по порядку.
+type ProbeWeeksList struct {
+	Items []ProbeWeeksView `json:"items"`
+}
+
+// ProbeDaysList — ответ представления: проекции по порядку.
+type ProbeDaysList struct {
+	Items []ProbeDaysView `json:"items"`
 }
 
 // viewP01NoteNotInput — параметры GET /probes/views/p01-note-not.
@@ -263,6 +328,29 @@ func viewP22WorkDaysInput(q *specrt.QueryParams) (in domain.P22WorkDaysInput, er
 
 // viewP23AllChildrenFlaggedInput — параметры GET /probes/views/p23-all-children-flagged.
 func viewP23AllChildrenFlaggedInput(q *specrt.QueryParams) (in domain.P23AllChildrenFlaggedInput, err error) {
+	return in, q.Done()
+}
+
+// viewS01StatsInput — параметры GET /probes/views/s01-stats.
+func viewS01StatsInput(q *specrt.QueryParams) (in domain.S01StatsInput, err error) {
+	minN, err := q.Int("minN")
+	if err != nil {
+		return in, err
+	}
+	if minN == nil {
+		return in, specrt.Invalid("minN", "required")
+	}
+	in.MinN = *minN
+	return in, q.Done()
+}
+
+// viewS02WeeksInput — параметры GET /probes/views/s02-weeks.
+func viewS02WeeksInput(q *specrt.QueryParams) (in domain.S02WeeksInput, err error) {
+	return in, q.Done()
+}
+
+// viewS03DaysInput — параметры GET /probes/views/s03-days.
+func viewS03DaysInput(q *specrt.QueryParams) (in domain.S03DaysInput, err error) {
 	return in, q.Done()
 }
 
@@ -957,6 +1045,72 @@ func viewP23AllChildrenFlagged(svc *domain.Service, c config) http.HandlerFunc {
 			items[i].Allowed = al[i]
 		}
 		specrt.WriteJSON(w, http.StatusOK, ProbeList{Items: items})
+	}
+}
+
+// viewS01Stats: GET /probes/views/s01-stats -> S01Stats.
+func viewS01Stats(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewS01StatsInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.S01Stats(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		specrt.WriteJSON(w, http.StatusOK, ProbeStatsList{Items: specrt.Map(xs, probeStatsView)})
+	}
+}
+
+// viewS02Weeks: GET /probes/views/s02-weeks -> S02Weeks.
+func viewS02Weeks(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewS02WeeksInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.S02Weeks(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		specrt.WriteJSON(w, http.StatusOK, ProbeWeeksList{Items: specrt.Map(xs, probeWeeksView)})
+	}
+}
+
+// viewS03Days: GET /probes/views/s03-days -> S03Days.
+func viewS03Days(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewS03DaysInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.S03Days(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		specrt.WriteJSON(w, http.StatusOK, ProbeDaysList{Items: specrt.Map(xs, probeDaysView)})
 	}
 }
 

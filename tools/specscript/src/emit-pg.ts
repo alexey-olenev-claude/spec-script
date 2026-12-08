@@ -179,12 +179,24 @@ const memberParentRd = (root: Table, alias: string) => { const col = `${alias}.$
 // член без ролей удаляется. Строка члена (и её id) живёт, пока у него есть хоть одна роль.
 // сводка (@groupBy, @totals): GROUP BY в базе — условие @filter должно целиком переводиться в SQL (иначе сводка считалась бы
 // в Go по всем строкам таблицы). Ключи: колонка (ссылка — id домена), day/month/year — в поясе проекта; итоги — count, sum, min, max.
+// Сводка целиком в базе — если ключи — колонки (и отрезки дат), итоги — от колонок, условие — в SQL; иначе (выражения, правила,
+// связи, часть условия только для Go) — repo отвечает «не могу» (false): отбор кандидатов — в базе, группы и итоги — в Go.
 function summaryRepo(t: Table, vn: string, v: any, where: string[], f: { exact: boolean; exactIf?: string }, R: string): string {
+  const S = v.summary;
+  const goOnly = (why: string) => `// ${vn}Summary: сводку считает Service (Go) — ${why}; отбор кандидатов — в SQL (${vn}).\n` +
+    `func (r ${R}) ${vn}Summary(ctx context.Context, q domain.${vn}Query) ([]domain.${S.model}, bool, error) {\n\treturn nil, false, nil\n}\n\n`;
+  if (!f.exact && !f.exactIf) return goOnly('условие @filter не целиком в SQL');
+  if (S.keys.some((k: any) => k.expr)) return goOnly('ключ — выражение (правила, связи)');
+  if (S.totals.some((tt: any) => tt.expr || tt.weight)) return goOnly('итог — выражение');
+  try { return summarySql(t, vn, v, where, f, R); }
+  catch (e: any) { return goOnly(String(e.message).replace(/^.*?: /, '')); }
+}
+
+function summarySql(t: Table, vn: string, v: any, where: string[], f: { exact: boolean; exactIf?: string }, R: string): string {
   const A = t.aggregate, a = ir.aggregates[A], S = v.summary, pm = ir.types[S.model], TZ = projectOf().timezone ?? 'UTC';
-  if (!f.exact) throw new Error(`${A}.${vn}: сводка в Postgres считается в базе — @filter должен целиком переводиться в SQL${f.exactIf ? ` (сейчас — только когда ${f.exactIf})` : ''}; см. комментарий к ${vn} в go/pg`);
   const col = (field: string) => {
     const c = t.columns.find(x => x.path.length === 1 && x.path[0] === field && !x.json && !x.array && x.default === undefined);
-    if (!c) throw new Error(`${A}.${vn}: сводка — поле «${field}» хранится не колонкой ${t.name} (jsonb, список): в Postgres по нему не сгруппировать`);
+    if (!c) throw new Error(`${A}.${vn}: поле «${field}» хранится не колонкой ${t.name} (jsonb, список)`);
     return c;
   };
   const sel: string[] = [], scan: { decl: string; v: string; set: string }[] = [];
@@ -193,7 +205,9 @@ function summaryRepo(t: Table, vn: string, v: any, where: string[], f: { exact: 
     let e: string;
     if (k.fn) {
       const d = c.kind === 'timestamptz' ? `(${qid(c.name)} AT TIME ZONE '${TZ}')` : qid(c.name);
-      e = k.fn === 'year' ? `extract(year from ${d})::bigint` : `to_char(${d}, '${k.fn === 'day' ? 'YYYY-MM-DD' : 'YYYY-MM'}')`;
+      // week — ISO 8601 (год недели), quarter — 2026-Q1; так же, как specrt.ISOWeek / specrt.Quarter
+      e = k.fn === 'year' ? `extract(year from ${d})::bigint`
+        : `to_char(${d}, '${k.fn === 'day' ? 'YYYY-MM-DD' : k.fn === 'month' ? 'YYYY-MM' : k.fn === 'week' ? 'IYYY-"W"IW' : 'YYYY-"Q"Q'}')`;
     } else e = c.kind === 'date' ? `to_char(${qid(c.name)}, 'YYYY-MM-DD')` : rd(t, c);
     sel.push(e);
     const go = k.fn === 'year' || ['int', 'bigint', 'smallint'].includes(c.kind) && !k.fn ? 'int64' : c.kind === 'boolean' && !k.fn ? 'bool' : 'string';
@@ -215,7 +229,8 @@ function summaryRepo(t: Table, vn: string, v: any, where: string[], f: { exact: 
   // порядок — выражениями ключей (номер колонки с COLLATE Postgres понял бы как число); строки — побайтно, как в Go
   const order = S.keys.map((k: any, i: number) => `${sel[i]}${!k.fn && col(k.field).kind === 'text' ? ' COLLATE "C"' : ''} NULLS LAST`);
   const sql = `SELECT ${sel.join(', ')} FROM ${t.name}${where.length ? ' WHERE ' + where.join(' AND ') : ''}${nk ? ` GROUP BY ${by.join(', ')} ORDER BY ${order.join(', ')}` : ''}`;
-  return `// ${vn}Summary: сводка — GROUP BY в базе.\nfunc (r ${R}) ${vn}Summary(ctx context.Context, q domain.${vn}Query) ([]domain.${S.model}, bool, error) {\n` +
+  return `// ${vn}Summary: сводка — GROUP BY в базе${f.exact ? '' : ` (когда ${f.exactIf}; иначе — Go)`}.\nfunc (r ${R}) ${vn}Summary(ctx context.Context, q domain.${vn}Query) ([]domain.${S.model}, bool, error) {\n` +
+    (f.exact ? '' : `\tif !q.Exact {\n\t\treturn nil, false, nil\n\t}\n`) +
     `\trows, err := r.t.tx.Query(ctx, ${q(sql)}, q.Args...)\n\tif err != nil {\n\t\treturn nil, false, err\n\t}\n\tdefer rows.Close()\n` +
     `\tout := []domain.${S.model}{}\n\tfor rows.Next() {\n` + scan.map(x => x.decl).join('') +
     `\t\tif err := rows.Scan(${scan.map(x => '&' + x.v).join(', ')}); err != nil {\n\t\t\treturn nil, false, err\n\t\t}\n\t\tvar r domain.${S.model}\n` +
@@ -572,6 +587,20 @@ for (const t of roots) {
         : `SELECT DISTINCT ${lt.parentColumn} FROM ${lt.name} WHERE value = $1 ORDER BY ${lt.parentColumn}`) : undefined;
     if (!sql) throw new Error(`${A}.${f}: @hasMany по полю в jsonb не поддержан — храните его колонкой или дочерней таблицей`);
     const sqlLive = t.hosted ? sql.replace(' WHERE ', ` WHERE ${qid(keyOf(t).column)} IS NOT NULL AND `) : sql;   // гость: только где он есть
+    // для нескольких id: колонка (ключ — число или строка) — одним запросом = ANY; иначе (часть, членство, список, jsonb) — по одному
+    const arg = col ? rdArg(t, col, 1) : '';
+    // ключ — число или UUID (в одиночном запросе — с проверкой вида: CASE … ::bigint): пачкой — только подходящие (OnlyKeys)
+    // строго: значение колонки — сам ключ (не подзапрос и не функция ключа по UUID / табельному номеру)
+    const simple = /^(?:\$1(?:::(text|bigint|uuid))?|\(CASE WHEN \$1::text ~ '[^']+' THEN \$1::text::(bigint|uuid) END\))$/.exec(arg);
+    const kind = simple ? simple[1] ?? simple[2] ?? 'text' : '';
+    const anyOf = kind === 'text' ? `= ANY($1::text[])` : kind ? `= ANY($1::text[]::${kind}[])` : '';
+    if (col && anyOf && !t.hosted)
+      st += `func (r ${R}) By${pascal(f)}Many(ctx context.Context, ids []string) ([]domain.${A}, error) {\n` +
+        `\txs, err := r.list(ctx, ${q(`SELECT ${idRd(t)} FROM ${t.name} WHERE ${qid(col.name)} ${anyOf} ORDER BY ${pkOf(t)}`)}, ${anyOf.includes('bigint') ? `specrt.OnlyKeys(ids, "bigint")` : anyOf.includes('uuid') ? `specrt.OnlyKeys(ids, "uuid")` : 'ids'})\n` +
+        `\tif err != nil {\n\t\treturn nil, err\n\t}\n\tout := make([]domain.${A}, 0, len(xs))\n\tfor _, x := range xs {\n\t\tout = append(out, *x)\n\t}\n\treturn out, nil\n}\n\n`;
+    else
+      st += `func (r ${R}) By${pascal(f)}Many(ctx context.Context, ids []string) ([]domain.${A}, error) {\n\tvar out []domain.${A}\n\tfor _, id := range ids {\n` +
+        `\t\txs, err := r.By${pascal(f)}(ctx, id)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\tout = append(out, xs...)\n\t}\n\treturn out, nil\n}\n\n`;
     st += `func (r ${R}) By${pascal(f)}(ctx context.Context, id string) ([]domain.${A}, error) {\n` +
       `\txs, err := r.list(ctx, ${q(sqlLive)}, id)\n` +
       `\tif err != nil {\n` +

@@ -3,6 +3,7 @@
 package probe
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -875,14 +876,33 @@ func (s *ProbeService) P23AllChildrenFlagged(ctx context.Context, actor Actor, i
 			return specrt.ErrActorNotAllowed
 		}
 		q := P23AllChildrenFlaggedQuery{In: in}
+		childrenOf := specrt.NewBacks(func(id string) ([]Probe, error) { return st.Probes().ByParentID(ctx, id) },
+			func(ids []string) ([]Probe, error) { return st.Probes().ByParentIDMany(ctx, ids) },
+			func(x *Probe) []string {
+				return func() []string {
+					if x.ParentID == nil {
+						return nil
+					}
+					return []string{*x.ParentID}
+				}()
+			}) // @hasMany: Probe.parentId
 		var picked []*Probe
 		for {
 			xs, more, err := st.Probes().P23AllChildrenFlagged(ctx, q)
 			if err != nil {
 				return err
 			}
+			{
+				ids := make([]string, 0, len(xs))
+				for _, x := range xs {
+					ids = append(ids, x.ID)
+				}
+				if err := childrenOf.Prime(ids); err != nil {
+					return err
+				}
+			}
 			for _, x := range xs {
-				children, err := st.Probes().ByParentID(ctx, x.ID) // @hasMany: Probe.parentId
+				children, err := childrenOf.Get(x.ID) // @hasMany: Probe.parentId
 				if err != nil {
 					return err
 				}
@@ -902,6 +922,269 @@ func (s *ProbeService) P23AllChildrenFlagged(ctx context.Context, actor Actor, i
 	})
 	if res == nil {
 		res = []*Probe{}
+	}
+	return res, err
+}
+
+// S01Stats — представление: self.n >= input.minN && self.code.lowerAscii() != 'zzz'; проекция ProbeStats.
+// cmpS01Stats — порядок S01Stats: id.
+func cmpS01Stats(a, b *Probe) int {
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
+func (s *ProbeService) S01Stats(ctx context.Context, actor Actor, in S01StatsInput) ([]ProbeStats, error) {
+	var res []ProbeStats
+	err := s.UOW.Do(ctx, func(st Store) error {
+		res = nil // повтор транзакции — заново
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		// значения условий для SQL (Postgres): input.minN
+		q := S01StatsQuery{In: in, Args: []any{specrt.SQLArg(in.MinN)}}
+		if rows, ok, err := st.Probes().S01StatsSummary(ctx, q); err != nil {
+			return err
+		} else if ok {
+			res = rows
+			return nil
+		}
+		kaseOf := specrt.NewRelated(func(id string) (*Case, error) { return st.Cases().Peek(ctx, id) },
+			func(ids []string) ([]*Case, error) { return st.Cases().PeekMany(ctx, ids) }, func(x *Case) string { return x.ID })
+		var picked []*Probe
+		for {
+			xs, more, err := st.Probes().S01Stats(ctx, q)
+			if err != nil {
+				return err
+			}
+			{
+				var ids []string
+				for _, x := range xs {
+					if x.CaseID != nil {
+						ids = append(ids, *x.CaseID)
+					}
+				}
+				if err := kaseOf.Prime(ids); err != nil {
+					return err
+				}
+			}
+			for _, x := range xs {
+				// self.n >= input.minN && self.code.lowerAscii() != 'zzz'
+				if (x.N >= in.MinN) && (specrt.LowerASCII(x.Code) != "zzz") {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		// сводка: kind=kind, q=quarter(day)
+		groups := map[string]*ProbeStats{}
+		var rows []*ProbeStats
+		avgAvgN := map[*ProbeStats]*specrt.Weighted{} // Σ(значение × вес), Σ вес по группе
+		for _, x := range picked {
+			var kase *Case
+			if x.CaseID != nil {
+				r, err := kaseOf.Get(*x.CaseID)
+				if err != nil {
+					return err
+				}
+				kase = r
+			}
+			k0 := x.Kind
+			k1v := x.Day
+			k1 := specrt.Quarter(k1v)
+			gk := specrt.GroupKey(k0, k1)
+			r := groups[gk]
+			if r == nil {
+				r = &ProbeStats{Kind: k0, Q: k1}
+				groups[gk] = r
+				rows = append(rows, r)
+			}
+			r.Probes++
+			tNn := x.N * 2 // self.n * 2
+			r.Nn += int64(tNn)
+			if (x.M != nil) && ((*x.M) > 0) { // has(self.m) && self.m > 0
+				r.WithM++
+			}
+			tAvgN := x.N
+			w := x.N // вес: self.n
+			if avgAvgN[r] == nil {
+				avgAvgN[r] = &specrt.Weighted{}
+			}
+			avgAvgN[r].Add(int64(int64(tAvgN)), int64(w))
+			tMaxM := x.M
+			if tMaxM != nil {
+				if v := int64(*tMaxM); r.MaxM == nil || v > *r.MaxM {
+					r.MaxM = &v
+				}
+			}
+			if (x.CaseID != nil) && (kase.Status == CaseStatusOpen) { // has(self.caseId) && kase.status == 'Open'
+				r.OpenCases++
+			}
+		}
+		for r, w := range avgAvgN { // avgN: среднее, взвешенное; половина — от нуля
+			if v, ok := w.Round(0); ok {
+				vv := int64(v)
+				r.AvgN = &vv
+			}
+		}
+		slices.SortFunc(rows, func(a, b *ProbeStats) int {
+			if c := cmp.Compare(a.Kind, b.Kind); c != 0 {
+				return c
+			}
+			if c := cmp.Compare(a.Q, b.Q); c != 0 {
+				return c
+			}
+			return 0
+		})
+		for _, r := range rows {
+			res = append(res, *r)
+		}
+		return nil
+	})
+	if res == nil {
+		res = []ProbeStats{}
+	}
+	return res, err
+}
+
+// S02Weeks — представление: все; проекция ProbeWeeks.
+// cmpS02Weeks — порядок S02Weeks: id.
+func cmpS02Weeks(a, b *Probe) int {
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
+func (s *ProbeService) S02Weeks(ctx context.Context, actor Actor, in S02WeeksInput) ([]ProbeWeeks, error) {
+	var res []ProbeWeeks
+	err := s.UOW.Do(ctx, func(st Store) error {
+		res = nil // повтор транзакции — заново
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		q := S02WeeksQuery{In: in, Exact: true}
+		if rows, ok, err := st.Probes().S02WeeksSummary(ctx, q); err != nil {
+			return err
+		} else if ok {
+			res = rows
+			return nil
+		}
+		var picked []*Probe
+		for {
+			xs, more, err := st.Probes().S02Weeks(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				picked = append(picked, x)
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		// сводка: week=week(at)
+		groups := map[string]*ProbeWeeks{}
+		var rows []*ProbeWeeks
+		for _, x := range picked {
+			k0v := x.At
+			var k0 *string
+			if k0v != nil {
+				v := specrt.ISOWeek(specrt.DateOf(*k0v, TimeZone))
+				k0 = &v
+			}
+			gk := specrt.GroupKey(k0)
+			r := groups[gk]
+			if r == nil {
+				r = &ProbeWeeks{Week: k0}
+				groups[gk] = r
+				rows = append(rows, r)
+			}
+			r.Probes++
+		}
+		slices.SortFunc(rows, func(a, b *ProbeWeeks) int {
+			if c := specrt.CompareOpt(a.Week, b.Week, false); c != 0 {
+				return c
+			}
+			return 0
+		})
+		for _, r := range rows {
+			res = append(res, *r)
+		}
+		return nil
+	})
+	if res == nil {
+		res = []ProbeWeeks{}
+	}
+	return res, err
+}
+
+// S03Days — представление: все; проекция ProbeDays.
+// cmpS03Days — порядок S03Days: id.
+func cmpS03Days(a, b *Probe) int {
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
+func (s *ProbeService) S03Days(ctx context.Context, actor Actor, in S03DaysInput) ([]ProbeDays, error) {
+	var res []ProbeDays
+	err := s.UOW.Do(ctx, func(st Store) error {
+		res = nil // повтор транзакции — заново
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		q := S03DaysQuery{In: in, Exact: true}
+		if rows, ok, err := st.Probes().S03DaysSummary(ctx, q); err != nil {
+			return err
+		} else if ok {
+			res = rows
+			return nil
+		}
+		var picked []*Probe
+		for {
+			xs, more, err := st.Probes().S03Days(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				picked = append(picked, x)
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		// сводка: w=week(day), q=quarter(day)
+		groups := map[string]*ProbeDays{}
+		var rows []*ProbeDays
+		for _, x := range picked {
+			k0v := x.Day
+			k0 := specrt.ISOWeek(k0v)
+			k1v := x.Day
+			k1 := specrt.Quarter(k1v)
+			gk := specrt.GroupKey(k0, k1)
+			r := groups[gk]
+			if r == nil {
+				r = &ProbeDays{W: k0, Q: k1}
+				groups[gk] = r
+				rows = append(rows, r)
+			}
+			r.Probes++
+		}
+		slices.SortFunc(rows, func(a, b *ProbeDays) int {
+			if c := cmp.Compare(a.W, b.W); c != 0 {
+				return c
+			}
+			if c := cmp.Compare(a.Q, b.Q); c != 0 {
+				return c
+			}
+			return 0
+		})
+		for _, r := range rows {
+			res = append(res, *r)
+		}
+		return nil
+	})
+	if res == nil {
+		res = []ProbeDays{}
 	}
 	return res, err
 }
@@ -965,14 +1248,33 @@ func (s *ProbeService) P16FlaggedChild(ctx context.Context, actor Actor, in P16F
 			return specrt.ErrActorNotAllowed
 		}
 		q := P16FlaggedChildQuery{In: in}
+		childrenOf := specrt.NewBacks(func(id string) ([]Probe, error) { return st.Probes().ByParentID(ctx, id) },
+			func(ids []string) ([]Probe, error) { return st.Probes().ByParentIDMany(ctx, ids) },
+			func(x *Probe) []string {
+				return func() []string {
+					if x.ParentID == nil {
+						return nil
+					}
+					return []string{*x.ParentID}
+				}()
+			}) // @hasMany: Probe.parentId
 		var picked []*Probe
 		for {
 			xs, more, err := st.Probes().P16FlaggedChild(ctx, q)
 			if err != nil {
 				return err
 			}
+			{
+				ids := make([]string, 0, len(xs))
+				for _, x := range xs {
+					ids = append(ids, x.ID)
+				}
+				if err := childrenOf.Prime(ids); err != nil {
+					return err
+				}
+			}
 			for _, x := range xs {
-				children, err := st.Probes().ByParentID(ctx, x.ID) // @hasMany: Probe.parentId
+				children, err := childrenOf.Get(x.ID) // @hasMany: Probe.parentId
 				if err != nil {
 					return err
 				}

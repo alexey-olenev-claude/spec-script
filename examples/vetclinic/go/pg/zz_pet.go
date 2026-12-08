@@ -98,6 +98,18 @@ func (r petRepo) PetByChip(ctx context.Context, q domain.PetByChipQuery) ([]*dom
 	return xs, false, err
 }
 
+func (r petRepo) ByOwnerIDMany(ctx context.Context, ids []string) ([]domain.Pet, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM pet WHERE owner_id = ANY($1::text[]::bigint[]) ORDER BY id", specrt.OnlyKeys(ids, "bigint"))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Pet, 0, len(xs))
+	for _, x := range xs {
+		out = append(out, *x)
+	}
+	return out, nil
+}
+
 func (r petRepo) ByOwnerID(ctx context.Context, id string) ([]domain.Pet, error) {
 	xs, err := r.list(ctx, "SELECT id::text FROM pet WHERE owner_id = (CASE WHEN $1::text ~ '^[0-9]{1,18}$' THEN $1::text::bigint END) ORDER BY id", id)
 	if err != nil {

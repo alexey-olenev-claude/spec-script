@@ -50,14 +50,15 @@ func (s *CaseService) CaseFlow(ctx context.Context, actor Actor, in CaseFlowInpu
 			}
 			q.After = xs[len(xs)-1]
 		}
-		// сводка: kind, month(archivedAt)
+		// сводка: kind=kind, month=month(archivedAt)
 		groups := map[string]*CaseFlowRow{}
 		var rows []*CaseFlowRow
 		for _, x := range picked {
 			k0 := x.Kind
+			k1v := x.ArchivedAt
 			var k1 *string
-			if x.ArchivedAt != nil {
-				v := specrt.DateOf((*x.ArchivedAt), TimeZone)[:7]
+			if k1v != nil {
+				v := specrt.DateOf(*k1v, TimeZone)[:7]
 				k1 = &v
 			}
 			gk := specrt.GroupKey(k0, k1)

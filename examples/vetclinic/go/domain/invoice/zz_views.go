@@ -322,11 +322,12 @@ func (s *InvoiceService) ClinicRevenue(ctx context.Context, actor Actor, in Clin
 			}
 			q.After = xs[len(xs)-1]
 		}
-		// сводка: month(issuedAt)
+		// сводка: month=month(issuedAt)
 		groups := map[string]*RevenueRow{}
 		var rows []*RevenueRow
 		for _, x := range picked {
-			k0 := specrt.DateOf(x.IssuedAt, TimeZone)[:7]
+			k0v := x.IssuedAt
+			k0 := specrt.DateOf(k0v, TimeZone)[:7]
 			gk := specrt.GroupKey(k0)
 			r := groups[gk]
 			if r == nil {
@@ -335,8 +336,10 @@ func (s *InvoiceService) ClinicRevenue(ctx context.Context, actor Actor, in Clin
 				rows = append(rows, r)
 			}
 			r.Invoices++
-			r.Billed += int64(x.Total)
-			r.Collected += int64(x.Paid)
+			tBilled := x.Total
+			r.Billed += int64(tBilled)
+			tCollected := x.Paid
+			r.Collected += int64(tCollected)
 		}
 		slices.SortFunc(rows, func(a, b *RevenueRow) int {
 			if c := cmp.Compare(a.Month, b.Month); c != 0 {

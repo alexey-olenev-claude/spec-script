@@ -42,6 +42,9 @@ func (s *ClinicService) AllowedClinic(ctx context.Context, actor Actor, xs ...*C
 	res := make([][]string, len(xs))
 	now := s.NowMoment() // время запроса
 	err := s.UOW.Do(ctx, func(st Store) error {
+		appointmentsOf := specrt.NewBacks(func(id string) ([]Appointment, error) { return st.Appointments().ByClinicID(ctx, id) },
+			func(ids []string) ([]Appointment, error) { return st.Appointments().ByClinicIDMany(ctx, ids) },
+			func(x *Appointment) []string { return []string{x.ClinicID} }) // @hasMany: Appointment.clinicId
 		for i, x := range xs {
 			ok := []string{}
 			if specrt.OneOf(actor.Role, RoleAdmin, RoleManager) && specrt.OneOf(x.Status, ClinicStatusOpen, ClinicStatusSuspended) {
@@ -56,7 +59,7 @@ func (s *ClinicService) AllowedClinic(ctx context.Context, actor Actor, xs ...*C
 			// Suspend: !appointments.exists(a, a.status in ['Requested', 'Confirmed'] && a.startsAt > now)
 			if specrt.OneOf(actor.Role, RoleAdmin, RoleManager) && specrt.OneOf(x.Status, ClinicStatusOpen) {
 				yes, err := func() (bool, error) {
-					appointments, err := st.Appointments().ByClinicID(ctx, x.ID) // @hasMany: Appointment.clinicId
+					appointments, err := appointmentsOf.Get(x.ID) // @hasMany: Appointment.clinicId
 					if err != nil {
 						return false, err
 					}

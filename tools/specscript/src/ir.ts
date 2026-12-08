@@ -612,18 +612,29 @@ export function buildIR(program: Program, source = 'tsp') {
         if (elem?.kind !== 'Model' || has('aggregate', elem)) report(`${where}: результат сводки — список модели строки (не агрегата), например CaseFlowRow[]`, op);
         else {
           fieldType(elem);
+          // ключ: [имя=]выражение или [имя=]day|month|year|week|quarter(выражение); поле записи (self.x) — колонкой в SQL,
+          // иначе (правила, связи, ?:) — выражение, его считает Go
+          const fieldsOf = ir.aggregates[aggModel.name]?.fields ?? {};
+          const asField = (e: string) => { const f = /^(?:self\.)?(\w+)$/.exec(e)?.[1]; return f && fieldsOf[f] ? f : undefined; };
           const keys = (gb ?? []).map((k: string) => {
-            const m = /^\s*(?:(\w+)\s*=\s*)?(?:(day|month|year)\(\s*self\.(\w+)\s*\)|(?:self\.)?(\w+))\s*$/.exec(k);
-            if (!m) { report(`${where}: @groupBy «${k}» — поле или day/month/year(self.поле)`, decNode(op, 'groupBy')); return undefined; }
-            return { name: m[1] ?? m[2] ?? m[4], field: m[3] ?? m[4], ...(m[2] ? { fn: m[2] } : {}) };
+            const m = /^\s*(?:([a-zA-Z]\w*)\s*=(?!=)\s*)?([\s\S]+?)\s*$/.exec(k)!;
+            const fm = /^(day|month|year|week|quarter)\(([\s\S]+)\)$/.exec(m[2]);
+            const inner = (fm ? fm[2] : m[2]).trim(), field = asField(inner);
+            const name = m[1] ?? fm?.[1] ?? field ?? /(\w+)$/.exec(/^[\w.]+$/.test(inner) ? inner : '')?.[1];
+            if (!name) { report(`${where}: @groupBy «${k}» — задайте имя: "имя=выражение"`, decNode(op, 'groupBy')); return undefined; }
+            return { name, ...(field ? { field } : { expr: inner }), ...(fm ? { fn: fm[1] } : {}) };
           }).filter(Boolean);
+          // итог: count() | count(условие) | sum|min|max|avg(выражение) | avgWeighted(значение, вес)
+          const topSplit = (x: string) => { let d = 0; for (let i = 0; i < x.length; i++) { const c = x[i]; if ('([{'.includes(c)) d++; else if (')]}'.includes(c)) d--; else if (c === ',' && !d) return [x.slice(0, i).trim(), x.slice(i + 1).trim()]; } return [x.trim()]; };
           const totals = Object.entries<any>(tot ?? {}).map(([n, e]) => {
-            const m = typeof e === 'string' ? /^\s*(count|sum|min|max|avg)\(([\s\S]*)\)\s*$/.exec(e) : null;
-            if (!m) { report(`${where}: @totals ${n} — count(), count(условие), sum(self.поле), min(self.поле), max(self.поле), avg(self.поле)`, decNode(op, 'totals')); return undefined; }
-            const arg = m[2].trim(), f = /^self\.(\w+)$/.exec(arg)?.[1];
+            const m = typeof e === 'string' ? /^\s*(count|sum|min|max|avg|avgWeighted)\(([\s\S]*)\)\s*$/.exec(e) : null;
+            if (!m) { report(`${where}: @totals ${n} — count(), count(условие), sum|min|max|avg(выражение), avgWeighted(значение, вес)`, decNode(op, 'totals')); return undefined; }
+            const arg = m[2].trim();
             if (m[1] === 'count') return { name: n, fn: 'count', ...(arg ? { cond: arg } : {}) };
-            if (!f) { report(`${where}: @totals ${n} — ${m[1]}(self.поле)`, decNode(op, 'totals')); return undefined; }
-            return { name: n, fn: m[1], field: f };
+            const [v, w] = topSplit(arg);
+            if (!v || (m[1] === 'avgWeighted') !== (w !== undefined)) { report(`${where}: @totals ${n} — ${m[1] === 'avgWeighted' ? 'avgWeighted(значение, вес)' : `${m[1]}(выражение)`}`, decNode(op, 'totals')); return undefined; }
+            const f = /^self\.(\w+)$/.exec(v)?.[1];
+            return { name: n, fn: m[1], ...(f && fieldsOf[f] ? { field: f } : { expr: v }), ...(w !== undefined ? { weight: w } : {}) };
           }).filter(Boolean);
           v.summary = { model: elem.name, keys, totals };
         }
@@ -1040,7 +1051,25 @@ export function buildIR(program: Program, source = 'tsp') {
           const pm = ir.types[v.summary.model], S = v.summary, af = a.fields;
           const names = [...S.keys.map((k: any) => k.name), ...S.totals.map((t: any) => t.name)];
           for (const n of new Set(names.filter((n: string, i: number) => names.indexOf(n) !== i))) report(`${aName}.${vName}: сводка — имя «${n}» дважды`, op);
+          const gbNode = decNode(op, 'groupBy'), totNode = decNode(op, 'totals');
+          const typeOf = (e: string, node: any) => { try { return cg.translate(e, itemScope).type; } catch (err: any) { report(paramRel(err.message), node); return undefined; } };
           for (const k of S.keys) {
+            if (k.expr) {
+              // ключ-выражение: тип — как у поля строки; отрезок даты — от даты или момента (в поясе проекта)
+              const t = typeOf(k.expr, gbNode), rf = pm[k.name];
+              if (!t) continue;
+              if (!rf) { report(`${aName}.${vName}: у ${S.model} нет поля «${k.name}» (ключ сводки)`, op); continue; }
+              const base = t.k === 'ptr' ? (t as any).of : t;
+              if (k.fn) {
+                if (base.k !== 'string' || !(base.ts || base.date)) report(`${aName}.${vName}: @groupBy ${k.fn}(${k.expr}) — от даты или момента`, gbNode);
+                const want = k.fn === 'year' ? 'int' : 'string';
+                if (rf.type !== want || (t.k === 'ptr' && !rf.optional)) report(`${aName}.${vName}: ${S.model}.${k.name} — ${want}${t.k === 'ptr' ? ', необязательное' : ''} (как ключ сводки)`, op);
+              } else {
+                const g = cg.goOf(t), w = cg.goOf(cg.fromField(rf));
+                if (g !== w && '*' + g !== w) report(`${aName}.${vName}: ${S.model}.${k.name} — ${g} (как ключ «${k.expr}»)`, op);
+              }
+              continue;
+            }
             const fd = af[k.field];
             if (!fd) { report(`${aName}.${vName}: @groupBy — у ${aName} нет поля «${k.field}»`, decNode(op, 'groupBy')); continue; }
             if (k.fn && !['plainDate', 'utcDateTime'].includes(fd.type)) report(`${aName}.${vName}: @groupBy ${k.fn}(self.${k.field}) — от даты или момента`, decNode(op, 'groupBy'));
@@ -1053,13 +1082,17 @@ export function buildIR(program: Program, source = 'tsp') {
           for (const t of S.totals) {
             const rf = pm[t.name];
             if (t.field && (!af[t.field] || af[t.field].type !== 'int')) report(`${aName}.${vName}: @totals ${t.name} — ${t.fn} от целого поля ${aName}`, decNode(op, 'totals'));
+            for (const e of [t.expr, t.weight].filter(Boolean) as string[]) {
+              const ty = typeOf(e, totNode), base = ty?.k === 'ptr' ? (ty as any).of : ty;
+              if (ty && base.k !== 'int') report(`${aName}.${vName}: @totals ${t.name} — ${t.fn} от целого, а «${e}» — ${cg.goOf(ty)}`, totNode);
+            }
             if (t.cond) check(t.cond, itemScope, decNode(op, 'totals'));
             if (!rf) report(`${aName}.${vName}: у ${S.model} нет поля «${t.name}» (итог сводки)`, op);
-            else if (rf.type !== 'int' || (['min', 'max', 'avg'].includes(t.fn) && !rf.optional)) report(`${aName}.${vName}: ${S.model}.${t.name} — int${['min', 'max', 'avg'].includes(t.fn) ? ', необязательное (групп без значений — пусто)' : ''}`, op);
-            // avg: среднее с точностью поля строки (@scale строки ≥ @scale поля): сдвиг — 10^(разница), округление — половина от нуля
-            else if (t.fn === 'avg' && af[t.field]) {
-              const shift = (rf.scale ?? 0) - (af[t.field].scale ?? 0);
-              if (shift < 0) report(`${aName}.${vName}: ${S.model}.${t.name} — @scale не меньше, чем у ${aName}.${t.field} (${af[t.field].scale})`, op);
+            else if (rf.type !== 'int' || (['min', 'max', 'avg', 'avgWeighted'].includes(t.fn) && !rf.optional)) report(`${aName}.${vName}: ${S.model}.${t.name} — int${['min', 'max', 'avg', 'avgWeighted'].includes(t.fn) ? ', необязательное (групп без значений — пусто)' : ''}`, op);
+            // avg, avgWeighted: среднее с точностью поля строки (@scale строки ≥ @scale поля): сдвиг — 10^(разница), половина — от нуля
+            else if (t.fn === 'avg' || t.fn === 'avgWeighted') {
+              const shift = (rf.scale ?? 0) - (t.field ? af[t.field]?.scale ?? 0 : 0);
+              if (shift < 0) report(`${aName}.${vName}: ${S.model}.${t.name} — @scale не меньше, чем у ${aName}.${t.field} (${af[t.field!].scale})`, op);
               else if (shift) t.shift = shift;
             }
           }

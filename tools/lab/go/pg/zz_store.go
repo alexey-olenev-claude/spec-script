@@ -57,6 +57,8 @@ func (i IDs) New(aggregate, source string) string {
 		return i.next("label")
 	case "Pool":
 		return i.next("pool")
+	case "DealExtra":
+		return i.next("deal_extra")
 	case "Deal":
 		return i.next("deal")
 	case "Ticket":
@@ -205,6 +207,8 @@ func pgErr(err error) error {
 	case "label_pkey":
 		return specrt.ErrAlreadyExists
 	case "pool_pkey":
+		return specrt.ErrAlreadyExists
+	case "deal_extra_pkey":
 		return specrt.ErrAlreadyExists
 	case "deal_pkey":
 		return specrt.ErrAlreadyExists

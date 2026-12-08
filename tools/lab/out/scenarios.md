@@ -2,7 +2,7 @@
 
 # Сценарии
 
-Бизнес-сценарии — источник истины для поведения: 174, из них отказов 33. Каждый — «Дано / Когда / Тогда»; по ним проверяются симулятор модели и сгенерированный код. Описание модели — [model.md](model.md).
+Бизнес-сценарии — источник истины для поведения: 179, из них отказов 33. Каждый — «Дано / Когда / Тогда»; по ним проверяются симулятор модели и сгенерированный код. Описание модели — [model.md](model.md).
 
 <a id="содержание"></a>
 
@@ -16,10 +16,10 @@
    - [3.1. Метки](#ch-label-label) (6, из них отказов 3)
 - [4. Числа с фиксированной точкой (@scale)](#ch-lot) (9, из них отказов 3)
    - [4.1. Партия груза](#ch-lot-lot) (9, из них отказов 3)
-- [5. Сверка условий — симулятор, Go в памяти, Postgres](#ch-probe) (28)
-   - [5.1. Условия представлений на пустых значениях](#ch-probe-probe) (28)
-- [6. Сверка симулятора и Go — вызовы и параметры](#ch-sim) (5, из них отказов 2)
-   - [6.1. Параметры](#ch-sim-sim) (5, из них отказов 2)
+- [5. Сверка условий — симулятор, Go в памяти, Postgres](#ch-probe) (31)
+   - [5.1. Условия представлений на пустых значениях](#ch-probe-probe) (31)
+- [6. Сверка симулятора и Go — вызовы и параметры](#ch-sim) (7, из них отказов 2)
+   - [6.1. Параметры](#ch-sim-sim) (7, из них отказов 2)
 
 <a id="ch-case"></a>
 
@@ -1879,6 +1879,9 @@
    - [5.1.26. P21Ascii s = gamma](#sc-probe-p21)
    - [5.1.27. P22WorkDays k = 20 на 2026-11-30](#sc-probe-p22)
    - [5.1.28. P23AllChildrenFlagged — у всех детей флаг (бездетные не в счёт)](#sc-probe-p23)
+   - [5.1.29. S01Stats — ключи и итоги-выражения (Go), часть фильтра только для Go](#sc-probe-s01)
+   - [5.1.30. S02Weeks — ISO-неделя момента в поясе проекта; без момента — пустой ключ](#sc-probe-s02)
+   - [5.1.31. S03Days — неделя и квартал даты целиком в SQL](#sc-probe-s03)
 
 <a id="ch-probe-probe"></a>
 
@@ -2355,6 +2358,63 @@
 Тогда:  probe: probe_1 (по порядку)
 ```
 
+<a id="sc-probe-s01"></a>
+
+#### 5.1.29. S01Stats — ключи и итоги-выражения (Go), часть фильтра только для Go
+
+```
+Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «S01Stats» { minN: 1 }
+Тогда:  1) {"kind":"Complaint","q":"2026-Q4","probes":2,"nn":12,"withM":1,"avgN":3,"maxM":10,"openCases":0}
+        2) {"kind":"Request","q":"2026-Q4","probes":2,"nn":8,"withM":1,"avgN":3,"maxM":5,"openCases":1}
+```
+
+<a id="sc-probe-s02"></a>
+
+#### 5.1.30. S02Weeks — ISO-неделя момента в поясе проекта; без момента — пустой ключ
+
+```
+Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «S02Weeks»
+Тогда:  1) {"week":"2026-W44","probes":1}
+        2) {"week":"2026-W53","probes":1}
+        3) {"week":null,"probes":2}
+```
+
+<a id="sc-probe-s03"></a>
+
+#### 5.1.31. S03Days — неделя и квартал даты целиком в SQL
+
+```
+Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «S03Days»
+Тогда:  1) {"w":"2026-W40","q":"2026-Q4","probes":1}
+        2) {"w":"2026-W44","q":"2026-Q4","probes":1}
+        3) {"w":"2026-W46","q":"2026-Q4","probes":1}
+        4) {"w":"2026-W49","q":"2026-Q4","probes":1}
+```
+
 [↑ к содержанию](#содержание)
 
 <a id="ch-sim"></a>
@@ -2369,6 +2429,8 @@
    - [6.1.3. Вызванная отказала — сделки нет, склады не тронуты](#sc-sim-factory-invoke-refused) — отказ «NothingFree»
    - [6.1.4. Обычная команда передаёт id сделки в необязательный параметр вызванной](#sc-sim-invoke-optional-param)
    - [6.1.5. Один склад в обеих ролях — второй вызов видит изменения первого и отказывает](#sc-sim-factory-same-pool) — отказ «NotEnough»
+   - [6.1.6. Сводка по правилу и цепочке связей — уровень вида склада, остаток после сделки](#sc-sim-deal-stats)
+   - [6.1.7. Сводка за период — по кварталам](#sc-sim-deal-year)
 
 <a id="ch-sim-sim"></a>
 
@@ -2434,6 +2496,42 @@
 Дано:   pool «Open» { id: pool_1, free: 5 }
 Когда:  Clerk — CreateDeal { aId: pool_1, bId: pool_1, tag: срочно }
 Тогда:  отказ «NotEnough»
+```
+
+<a id="sc-sim-deal-stats"></a>
+
+#### 6.1.6. Сводка по правилу и цепочке связей — уровень вида склада, остаток после сделки
+
+```
+Дано:   pool «Open» { id: pool_1, free: 10, kind: Жалоба }
+        pool «Open» { id: pool_2, free: 4, kind: Запрос }
+        pool «Open» { id: pool_3, free: 3, kind: Жалоба }
+        deal «Open» { id: deal_1, aId: pool_1, bId: pool_2, qty: 2 }
+        deal «Open» { id: deal_2, aId: pool_3, bId: pool_2, qty: 1 }
+        deal «Open» { id: deal_3, aId: pool_2, bId: pool_1, qty: 3 }
+        deal «Open» { id: deal_4, aId: pool_1, bId: pool_3, qty: 5 }
+        deal «Open» { id: deal_5, aId: pool_1, bId: pool_3, qty: 0 }
+Когда:  Clerk смотрит «DealStatsByLevel» { minQty: 1 }
+Тогда:  1) {"lvl":1,"band":"low","deals":1,"qty":3,"spareTotal":3,"low":1,"avgSpare":1}
+        2) {"lvl":2,"band":"high","deals":2,"qty":7,"spareTotal":41,"low":0,"avgSpare":6}
+        3) {"lvl":2,"band":"low","deals":1,"qty":1,"spareTotal":2,"low":1,"avgSpare":2}
+```
+
+<a id="sc-sim-deal-year"></a>
+
+#### 6.1.7. Сводка за период — по кварталам
+
+```
+Дано:   pool «Open» { id: pool_1, free: 10, kind: Жалоба }
+        deal «Open» { id: deal_1, aId: pool_1, bId: pool_1, qty: 2, day: 2026-02-01 }
+        deal «Open» { id: deal_2, aId: pool_1, bId: pool_1, qty: 9, day: 2026-05-01 }
+        deal «Open» { id: deal_3, aId: pool_1, bId: pool_1, qty: 1, day: 2025-12-31 }
+        dealextra «Active» { id: deal_extra_1, dealId: deal_1, amount: 300 }
+        dealextra «Active» { id: deal_extra_2, dealId: deal_1, amount: 200 }
+        dealextra «Active» { id: deal_extra_3, dealId: deal_3, amount: 999 }
+Когда:  System смотрит «DealYear» { from: 2026-01-01, to: 2026-12-31 }
+Тогда:  1) {"lvl":2,"band":"high","q":"2026-Q1","deals":1,"qty":2,"spareTotal":16,"low":0,"avgSpare":8,"extras":500}
+        2) {"lvl":2,"band":"low","q":"2026-Q2","deals":1,"qty":9,"spareTotal":9,"low":1,"avgSpare":1,"extras":0}
 ```
 
 [↑ к содержанию](#содержание)

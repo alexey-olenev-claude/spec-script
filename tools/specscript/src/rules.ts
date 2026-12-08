@@ -56,5 +56,7 @@ export function mapExprs(a: any, f: (e: string) => string) {
     for (const g of v.guards ?? []) g.expr = f(g.expr);
     if (typeof v.filter === 'string') v.filter = f(v.filter);
     rec(v.projection?.fields);
+    for (const k of v.summary?.keys ?? []) if (typeof k.expr === 'string') k.expr = f(k.expr);
+    for (const t of v.summary?.totals ?? []) for (const p of ['expr', 'weight', 'cond']) if (typeof t[p] === 'string') t[p] = f(t[p]);
   }
 }

@@ -126,7 +126,9 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
       `\tCreate(ctx context.Context, x *${name}) error\n`;
     for (const f of backFields(name))
       s += `\t// By${pascal(f)} — агрегаты, у которых ${f} ${a.fields[f].type === 'list' ? 'содержит' : '='} id (@hasMany; только чтение).\n` +
-        `\tBy${pascal(f)}(ctx context.Context, id string) ([]${name}, error)\n`;
+        `\tBy${pascal(f)}(ctx context.Context, id string) ([]${name}, error)\n` +
+        `\t// By${pascal(f)}Many — то же для нескольких id одним запросом (представления: обратная связь у всех кандидатов).\n` +
+        `\tBy${pascal(f)}Many(ctx context.Context, ids []string) ([]${name}, error)\n`;
     for (const vn of Object.keys(a.views ?? {}))
       s += `\t// ${vn} — кандидаты для представления ${vn}: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.\n` +
         `\t// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.\n` +
@@ -662,7 +664,15 @@ for (const [name, a] of aggs) {
     for (const [hn, h] of Object.entries<any>(a.hasMany ?? {})) {
       if (!mentions(exprs, hn)) continue;
       scope[hn] = irs[hn];
-      per += `${t}${goName(hn)}, err := ${repo(h.aggregate)}.By${pascal(h.field)}(ctx, x.ID) // @hasMany: ${h.aggregate}.${h.field}\n${t}if err != nil {\n${t}\treturn err\n${t}}\n`;
+      // обратная связь — пачкой на всех кандидатов (Prime), иначе по одному: запрос на таблицу, а не на запись
+      const hf = ir.aggregates[h.aggregate].fields[h.field], HF = pascal(h.field);
+      const keys = hf.type === 'list' ? `x.${HF}` : hf.optional ? `func() []string {\n${t}\tif x.${HF} == nil {\n${t}\t\treturn nil\n${t}\t}\n${t}\treturn []string{*x.${HF}}\n${t}}()` : `[]string{x.${HF}}`;
+      pre += `${t}${hn}Of := ${RT}.NewBacks(func(id string) ([]${h.aggregate}, error) { return ${repo(h.aggregate)}.By${HF}(ctx, id) },\n` +
+        `${t}\tfunc(ids []string) ([]${h.aggregate}, error) { return ${repo(h.aggregate)}.By${HF}Many(ctx, ids) },\n` +
+        `${t}\tfunc(x *${h.aggregate}) []string { return ${keys} }) // @hasMany: ${h.aggregate}.${h.field}\n`;
+      primes.push(xs => `${t}{\n${t}\tids := make([]string, 0, len(${xs}))\n${t}\tfor _, x := range ${xs} {\n${t}\t\tids = append(ids, x.ID)\n${t}\t}\n` +
+        `${t}\tif err := ${hn}Of.Prime(ids); err != nil {\n${t}\t\treturn err\n${t}\t}\n${t}}\n`);
+      per += `${t}${goName(hn)}, err := ${hn}Of.Get(x.ID) // @hasMany: ${h.aggregate}.${h.field}\n${t}if err != nil {\n${t}\treturn err\n${t}}\n`;
     }
     return { pre, per, scope, prime: (xs: string) => primes.map(f => f(xs)).join('') };
   };

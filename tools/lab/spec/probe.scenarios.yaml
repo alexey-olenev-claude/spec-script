@@ -459,3 +459,63 @@ scenarios:
       P23AllChildrenFlagged: {}
       by: Clerk
     then: { ids: [probe_1] }
+
+  - id: probe/s01
+    section: probe
+    title: S01Stats — ключи и итоги-выражения (Go), часть фильтра только для Go
+    given:
+      Staff: [{ id: exp-1, status: Active }, { id: exp-2, status: Active }]
+      Case: [{ id: case_1, status: Open }, { id: case_2, status: Closed }]
+      Probe:
+        - { status: Active, id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: true, kind: Request, extra: { x: "1", tag: да }, ownerId: exp-1, caseId: case_1 }
+        - { status: Active, id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: false, kind: Complaint, extra: {}, caseId: case_2 }
+        - { status: Active, id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: true, kind: Request, extra: { x: "2", tag: нет }, ownerId: exp-2 }
+        - { status: Active, id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: false, kind: Complaint, extra: { x: 1, tag: null }, ownerId: exp-1 }
+    query:
+      S01Stats: { minN: 1 }
+      by: Clerk
+    then:
+      rows:
+        - { kind: Complaint, q: 2026-Q4, probes: 2, nn: 12, withM: 1, avgN: 3, maxM: 10, openCases: 0 }
+        - { kind: Request, q: 2026-Q4, probes: 2, nn: 8, withM: 1, avgN: 3, maxM: 5, openCases: 1 }
+
+  - id: probe/s02
+    section: probe
+    title: S02Weeks — ISO-неделя момента в поясе проекта; без момента — пустой ключ
+    given:
+      Staff: [{ id: exp-1, status: Active }, { id: exp-2, status: Active }]
+      Case: [{ id: case_1, status: Open }, { id: case_2, status: Closed }]
+      Probe:
+        - { status: Active, id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: true, kind: Request, extra: { x: "1", tag: да }, ownerId: exp-1, caseId: case_1 }
+        - { status: Active, id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: false, kind: Complaint, extra: {}, caseId: case_2 }
+        - { status: Active, id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: true, kind: Request, extra: { x: "2", tag: нет }, ownerId: exp-2 }
+        - { status: Active, id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: false, kind: Complaint, extra: { x: 1, tag: null }, ownerId: exp-1 }
+    query:
+      S02Weeks: {}
+      by: Clerk
+    then:
+      rows:
+        - { week: 2026-W44, probes: 1 }
+        - { week: 2026-W53, probes: 1 }
+        - { week: null, probes: 2 }
+
+  - id: probe/s03
+    section: probe
+    title: S03Days — неделя и квартал даты целиком в SQL
+    given:
+      Staff: [{ id: exp-1, status: Active }, { id: exp-2, status: Active }]
+      Case: [{ id: case_1, status: Open }, { id: case_2, status: Closed }]
+      Probe:
+        - { status: Active, id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: true, kind: Request, extra: { x: "1", tag: да }, ownerId: exp-1, caseId: case_1 }
+        - { status: Active, id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: false, kind: Complaint, extra: {}, caseId: case_2 }
+        - { status: Active, id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: true, kind: Request, extra: { x: "2", tag: нет }, ownerId: exp-2 }
+        - { status: Active, id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: false, kind: Complaint, extra: { x: 1, tag: null }, ownerId: exp-1 }
+    query:
+      S03Days: {}
+      by: Clerk
+    then:
+      rows:
+        - { w: 2026-W40, q: 2026-Q4, probes: 1 }
+        - { w: 2026-W44, q: 2026-Q4, probes: 1 }
+        - { w: 2026-W46, q: 2026-Q4, probes: 1 }
+        - { w: 2026-W49, q: 2026-Q4, probes: 1 }

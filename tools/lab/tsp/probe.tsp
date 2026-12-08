@@ -33,6 +33,13 @@ model Probe {
   @ref(Probe, "parent") parentId?: string;
 }
 
+/** Сводка по выражениям (0.16): ключи и итоги — выражения над записью и связями; считает Go. */
+model ProbeStats { kind: CaseKind; q: string; probes: int64; nn: int64; withM: int64; avgN?: int64; maxM?: int32; openCases: int64; }
+/** Неделя по необязательному моменту (в поясе проекта); без момента — пустой ключ. */
+model ProbeWeeks { week?: string; probes: int64; }
+/** Неделя и квартал по дате — целиком в SQL (GROUP BY в базе). */
+model ProbeDays { w: string; q: string; probes: int64; }
+
 @views(Probe)
 interface ProbeViews {
   @by(Actor.Clerk) @filter("has(self.note) && self.note != input.s") P01NoteNot(s: string): Probe[];
@@ -58,6 +65,14 @@ interface ProbeViews {
   @by(Actor.Clerk) @filter("self.code.lowerAscii() == input.s") P21Ascii(s: string): Probe[];
   @by(Actor.Clerk) @filter("workDaysBetween(self.day, date(now)) >= input.k") P22WorkDays(k: int32): Probe[];
   @by(Actor.Clerk) @filter("size(children) > 0 && children.all(c, c.flag)") P23AllChildrenFlagged(): Probe[];
+  @by(Actor.Clerk)
+  @filter("self.n >= input.minN && self.code.lowerAscii() != 'zzz'")
+  @groupBy("kind", "q=quarter(self.day)")
+  @totals(#{ probes: "count()", nn: "sum(self.n * 2)", withM: "count(has(self.m) && self.m > 0)", avgN: "avgWeighted(self.n, self.n)",
+    maxM: "max(self.m)", openCases: "count(has(self.caseId) && kase.status == 'Open')" })
+  S01Stats(minN: int32): ProbeStats[];
+  @by(Actor.Clerk) @groupBy("week=week(self.at)") @totals(#{ probes: "count()" }) S02Weeks(): ProbeWeeks[];
+  @by(Actor.Clerk) @groupBy("w=week(self.day)", "q=quarter(self.day)") @totals(#{ probes: "count()" }) S03Days(): ProbeDays[];
   @by(Actor.Clerk) @filter("!has(input.b) || self.flag == input.b") P15OptFlag(b?: boolean): Probe[];   // 0.12: необязательный boolean
   @by(Actor.Clerk) @filter("children.exists(c, c.flag)") P16FlaggedChild(): Probe[];   // 0.12: @hasMany по необязательной ссылке
 }

@@ -23,35 +23,55 @@ export function emitViews(c: ViewCtx): string {
   const repo = (agg: string) => `st.${plural(agg)}()`;
   let s = '';
 
-  // сводка (@groupBy, @totals) по кандидатам picked в Go: группы по ключам, итоги, строки — по ключам (пустые — в конце)
-  const summaryGo = (S: any, sc: Scope): string => {
+  // сводка (@groupBy, @totals) по кандидатам picked в Go: группы по ключам, итоги, строки — по ключам (пустые — в конце).
+  // Ключи и итоги — поля или выражения над записью, её правилами и связями (связи — загрузчиками L, пачкой).
+  const summaryExprs = (S: any) => [...S.keys.map((k: any) => k.expr ?? ''), ...S.totals.flatMap((t: any) => [t.expr ?? '', t.weight ?? '', t.cond ?? ''])].join(' ');
+  const summaryGo = (S: any, sc: Scope, L: { per: string }): string => {
     const pm = ir.types[S.model], RowT = S.model, gt = (f: string) => cg.goOf(cg.fromField(pm[f])), baseT = (f: string) => gt(f).replace(/^\*/, '');
-    let o = `\t\t// сводка: ${S.keys.map((k: any) => k.fn ? `${k.fn}(${k.field})` : k.field).join(', ') || 'одна группа'}\n\t\tgroups := map[string]*${RowT}{}\n\t\tvar rows []*${RowT}\n` +
-      S.totals.filter((t: any) => t.fn === 'avg').map((t: any) => `\t\tavg${pascal(t.name)} := map[*${RowT}][]int64{} // значения для среднего по группе\n`).join('') +
-      `\t\tfor _, x := range picked {\n`;
+    const acc = S.totals.filter((t: any) => t.fn === 'avg' || t.fn === 'avgWeighted');
+    let o = `\t\t// сводка: ${S.keys.map((k: any) => `${k.name}=${k.fn ? `${k.fn}(${k.expr ?? k.field})` : k.expr ?? k.field}`).join(', ') || 'одна группа'}\n\t\tgroups := map[string]*${RowT}{}\n\t\tvar rows []*${RowT}\n` +
+      acc.map((t: any) => t.fn === 'avg' ? `\t\tavg${pascal(t.name)} := map[*${RowT}][]int64{} // значения для среднего по группе\n` : `\t\tavg${pascal(t.name)} := map[*${RowT}]*${RT}.Weighted{} // Σ(значение × вес), Σ вес по группе\n`).join('') +
+      `\t\tfor _, x := range picked {\n` + L.per;
+    // значение: поле или выражение; опт — может не быть (указатель)
+    const value = (field: string | undefined, expr: string | undefined): { code: string; opt: boolean; ts?: boolean } => {
+      if (field) { const fd = a.fields[field]; return { code: `x.${pascal(field)}`, opt: !!fd.optional, ts: fd.type === 'utcDateTime' }; }
+      const t = cg.translate(expr!, sc), base: any = t.type.k === 'ptr' ? (t.type as any).of : t.type;
+      return { code: t.code, opt: t.type.k === 'ptr', ts: !!base.ts };
+    };
     S.keys.forEach((k: any, i: number) => {
-      const fd = a.fields[k.field], F = pascal(k.field);
-      if (!k.fn) { o += `\t\t\tk${i} := x.${F}\n`; return; }
-      const dateCode = (assume?: string) => fd.type === 'utcDateTime' ? cg.translate(`date(self.${k.field})`, sc, undefined, assume).code : (assume ? `*x.${F}` : `x.${F}`);
-      const val = (d: string) => k.fn === 'day' ? d : k.fn === 'month' ? `${d}[:7]` : `${baseT(k.name)}(${RT}.YearOf(${d}))`;
-      if (fd.optional) o += `\t\t\tvar k${i} *${baseT(k.name)}\n\t\t\tif x.${F} != nil {\n\t\t\t\tv := ${val(dateCode(`has(self.${k.field})`))}\n\t\t\t\tk${i} = &v\n\t\t\t}\n`;
-      else o += `\t\t\tk${i} := ${val(dateCode())}\n`;
+      const v = value(k.field, k.expr), deref = v.opt ? `*k${i}v` : `k${i}v`;
+      if (!k.fn) { o += `\t\t\tk${i} := ${v.code}${k.expr ? ` // ${k.expr}` : ''}\n`; return; }
+      const date = (d: string) => (v.ts ? `${RT}.DateOf(${d}, TimeZone)` : d);
+      const cut = (d: string) => k.fn === 'day' ? d : k.fn === 'month' ? `${d}[:7]` : k.fn === 'week' ? `${RT}.ISOWeek(${d})` : k.fn === 'quarter' ? `${RT}.Quarter(${d})` : `${baseT(k.name)}(${RT}.YearOf(${d}))`;
+      o += `\t\t\tk${i}v := ${v.code}${k.expr ? ` // ${k.expr}` : ''}\n`;
+      if (v.opt) o += `\t\t\tvar k${i} *${baseT(k.name)}\n\t\t\tif k${i}v != nil {\n\t\t\t\tv := ${cut(date(deref))}\n\t\t\t\tk${i} = &v\n\t\t\t}\n`;
+      else o += `\t\t\tk${i} := ${cut(date(deref))}\n`;
     });
     o += `\t\t\tgk := ${RT}.GroupKey(${S.keys.map((_: any, i: number) => `k${i}`).join(', ')})\n\t\t\tr := groups[gk]\n\t\t\tif r == nil {\n` +
       `\t\t\t\tr = &${RowT}{${S.keys.map((k: any, i: number) => `${pascal(k.name)}: k${i}`).join(', ')}}\n\t\t\t\tgroups[gk] = r\n\t\t\t\trows = append(rows, r)\n\t\t\t}\n`;
     for (const t of S.totals) {
       const N = pascal(t.name);
       if (t.fn === 'count') { o += t.cond ? `\t\t\tif ${boolExpr(t.cond, sc)} { // ${t.cond}\n\t\t\t\tr.${N}++\n\t\t\t}\n` : `\t\t\tr.${N}++\n`; continue; }
-      const fd = a.fields[t.field], F = pascal(t.field), B = baseT(t.name);
-      const v = fd.optional ? `${B}(*x.${F})` : `${B}(x.${F})`, guard = (body: string) => fd.optional ? `\t\t\tif x.${F} != nil {\n${body.replace(/^/gm, '\t')}\t\t\t}\n` : body;
-      if (t.fn === 'avg') { o += guard(`\t\t\tavg${N}[r] = append(avg${N}[r], int64(${v}))\n`); continue; }
-      o += guard(t.fn === 'sum' ? `\t\t\tr.${N} += ${v}\n`
-        : `\t\t\tif v := ${v}; r.${N} == nil || v ${t.fn === 'min' ? '<' : '>'} *r.${N} {\n\t\t\t\tr.${N} = &v\n\t\t\t}\n`);
+      const B = baseT(t.name), x = value(t.field, t.expr), tv = `t${pascal(t.name)}`;
+      let body: string;
+      const v = x.opt ? `${B}(*${tv})` : `${B}(${tv})`;
+      if (t.fn === 'avg') body = `avg${N}[r] = append(avg${N}[r], int64(${v}))\n`;
+      else if (t.fn === 'avgWeighted') {
+        const w = cg.translate(t.weight, sc), wopt = w.type.k === 'ptr';
+        body = `w := ${w.code} // вес: ${t.weight}\n` + (wopt ? `if w != nil {\n` : '') +
+          `if avg${N}[r] == nil {\n\tavg${N}[r] = &${RT}.Weighted{}\n}\navg${N}[r].Add(int64(${v}), int64(${wopt ? '*w' : 'w'}))\n` + (wopt ? `}\n` : '');
+      }
+      else if (t.fn === 'sum') body = `r.${N} += ${v}\n`;
+      else body = `if v := ${v}; r.${N} == nil || v ${t.fn === 'min' ? '<' : '>'} *r.${N} {\n\tr.${N} = &v\n}\n`;
+      o += `\t\t\t${tv} := ${x.code}${t.expr ? ` // ${t.expr}` : ''}\n` +
+        (x.opt ? `\t\t\tif ${tv} != nil {\n${body.replace(/^(?=.)/gm, '\t\t\t\t')}\t\t\t}\n` : body.replace(/^(?=.)/gm, '\t\t\t'));
     }
     o += `\t\t}\n`;
-    for (const t of S.totals.filter((t: any) => t.fn === 'avg')) {
+    for (const t of acc) {
       const N = pascal(t.name), B = baseT(t.name);
-      o += `\t\tfor r, vs := range avg${N} { // ${t.name}: среднее, половина — от нуля\n\t\t\tv := ${B}(${RT}.AvgRound(vs, ${t.shift ?? 0}))\n\t\t\tr.${N} = &v\n\t\t}\n`;
+      o += t.fn === 'avg'
+        ? `\t\tfor r, vs := range avg${N} { // ${t.name}: среднее, половина — от нуля\n\t\t\tv := ${B}(${RT}.AvgRound(vs, ${t.shift ?? 0}))\n\t\t\tr.${N} = &v\n\t\t}\n`
+        : `\t\tfor r, w := range avg${N} { // ${t.name}: среднее, взвешенное; половина — от нуля\n\t\t\tif v, ok := w.Round(${t.shift ?? 0}); ok {\n\t\t\t\tvv := ${B}(v)\n\t\t\t\tr.${N} = &vv\n\t\t\t}\n\t\t}\n`;
     }
     o += `\t\tslices.SortFunc(rows, func(a, b *${RowT}) int {\n`;
     for (const k of S.keys) {
@@ -257,7 +277,7 @@ func ${lc}After(s string, keys []${RT}.SortKey) (*${T}, error) {
         `\t\tq.After, q.Limit = after, limit+1\n`;
       // загрузчики связей (кеш по id) — один раз на выборку: общие для фильтра и проекции
       const pf = (v.projection?.fields ?? {}) as Record<string, string>;
-      const LV = readLoads([v.filter ?? '', ...Object.values(pf)].join(' '), '\t\t\t');
+      const LV = readLoads([v.filter ?? '', ...Object.values(pf), v.summary ? summaryExprs(v.summary) : ''].join(' '), '\t\t\t');
       s += LV.pre.replace(/^\t/gm, '');
       // кандидаты — порциями, пока не наберётся страница (часть условия — только в Go: хранилище отдаёт больше)
       s += `\t\tvar picked []*${T}\n\t\tfor {\n` +
@@ -274,7 +294,7 @@ func ${lc}After(s string, keys []${RT}.SortKey) (*${T}, error) {
           `\t\t\tq.After = xs[len(xs)-1]\n\t\t}\n`;
       };
       s += loop(!!PG);
-      if (v.summary) s += summaryGo(v.summary, { ...base, ...readLoads('', '\t\t\t').scope });
+      if (v.summary) { const LS = readLoads(summaryExprs(v.summary), '\t\t\t'); s += summaryGo(v.summary, { ...base, ...LS.scope }, LS); }
       else s += `\t\tslices.SortFunc(picked, ${SK ? 'cmpK' : cmpFn})\n`;
       if (PG) s += `\t\tnext = ""\n\t\tif len(picked) > limit {\n\t\t\tpicked = picked[:limit]\n\t\t\tnext = ${SK ? `${lc}CursorBy(picked[limit-1], keys)` : `${vn}Cursor(picked[limit-1])`}\n\t\t}\n`;
       if (v.summary) { /* строки — выше */ }

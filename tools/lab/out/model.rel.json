@@ -1454,6 +1454,67 @@
       ]
     },
     {
+      "name": "deal_extra",
+      "comment": "Доп. расход сделки — обратная связь (",
+      "aggregate": "DealExtra",
+      "role": "root",
+      "id": {
+        "sql": "bigint",
+        "column": "id",
+        "issued": "db"
+      },
+      "columns": [
+        {
+          "name": "id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "idOf": "DealExtra",
+          "comment": "id"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Active"
+          ],
+          "enum": "ExtraStatus",
+          "comment": "status"
+        },
+        {
+          "name": "deal_id",
+          "path": [
+            "dealId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "deal",
+          "idOf": "Deal",
+          "comment": "dealId"
+        },
+        {
+          "name": "amount",
+          "path": [
+            "amount"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "comment": "amount"
+        }
+      ],
+      "indexes": [
+        [
+          "deal_id"
+        ]
+      ]
+    },
+    {
       "name": "deal",
       "comment": "Deal",
       "aggregate": "Deal",
@@ -1526,6 +1587,15 @@
           "nullable": false,
           "kind": "int",
           "comment": "level"
+        },
+        {
+          "name": "day",
+          "path": [
+            "day"
+          ],
+          "nullable": true,
+          "kind": "date",
+          "comment": "day"
         }
       ],
       "indexes": [

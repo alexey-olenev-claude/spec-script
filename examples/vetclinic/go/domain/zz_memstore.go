@@ -918,6 +918,15 @@ func (r memVaccinationRepo) OverdueVaccinations(_ context.Context, _ OverdueVacc
 	return r.all(), false, nil
 }
 
+func (r memVaccinationRepo) ByPetIDMany(ctx context.Context, ids []string) ([]Vaccination, error) {
+	out := []Vaccination{}
+	for _, id := range ids {
+		xs, _ := r.ByPetID(ctx, id)
+		out = append(out, xs...)
+	}
+	return out, nil
+}
+
 func (r memVaccinationRepo) ByPetID(_ context.Context, id string) ([]Vaccination, error) {
 	out := []Vaccination{}
 	for _, x := range r.all() {
@@ -1026,6 +1035,15 @@ func (r memPetRepo) PetsOfOwner(_ context.Context, _ PetsOfOwnerQuery) ([]*Pet, 
 // PetByChip: в памяти — все (фильтр, порядок и страница — в Service).
 func (r memPetRepo) PetByChip(_ context.Context, _ PetByChipQuery) ([]*Pet, bool, error) {
 	return r.all(), false, nil
+}
+
+func (r memPetRepo) ByOwnerIDMany(ctx context.Context, ids []string) ([]Pet, error) {
+	out := []Pet{}
+	for _, id := range ids {
+		xs, _ := r.ByOwnerID(ctx, id)
+		out = append(out, xs...)
+	}
+	return out, nil
 }
 
 func (r memPetRepo) ByOwnerID(_ context.Context, id string) ([]Pet, error) {
@@ -1156,12 +1174,30 @@ func (r memAppointmentRepo) ExpiredRequests(_ context.Context, _ ExpiredRequests
 	return r.all(), false, nil
 }
 
+func (r memAppointmentRepo) ByClinicIDMany(ctx context.Context, ids []string) ([]Appointment, error) {
+	out := []Appointment{}
+	for _, id := range ids {
+		xs, _ := r.ByClinicID(ctx, id)
+		out = append(out, xs...)
+	}
+	return out, nil
+}
+
 func (r memAppointmentRepo) ByClinicID(_ context.Context, id string) ([]Appointment, error) {
 	out := []Appointment{}
 	for _, x := range r.all() {
 		if x.ClinicID == id {
 			out = append(out, *x)
 		}
+	}
+	return out, nil
+}
+
+func (r memAppointmentRepo) ByPetIDMany(ctx context.Context, ids []string) ([]Appointment, error) {
+	out := []Appointment{}
+	for _, id := range ids {
+		xs, _ := r.ByPetID(ctx, id)
+		out = append(out, xs...)
 	}
 	return out, nil
 }

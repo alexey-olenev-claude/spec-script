@@ -96,7 +96,7 @@ func (s *LotService) LotTotals(ctx context.Context, actor Actor, in LotTotalsInp
 			}
 			q.After = xs[len(xs)-1]
 		}
-		// сводка: status
+		// сводка: status=status
 		groups := map[string]*LotTotalsRow{}
 		var rows []*LotTotalsRow
 		avgAvgTons := map[*LotTotalsRow][]int64{}   // значения для среднего по группе
@@ -111,9 +111,12 @@ func (s *LotService) LotTotals(ctx context.Context, actor Actor, in LotTotalsInp
 				rows = append(rows, r)
 			}
 			r.Lots++
-			r.Tons += int64(x.Tons)
-			avgAvgTons[r] = append(avgAvgTons[r], int64(int64(x.Tons)))
-			avgAvgWagons[r] = append(avgAvgWagons[r], int64(int64(x.Wagons)))
+			tTons := x.Tons
+			r.Tons += int64(tTons)
+			tAvgTons := x.Tons
+			avgAvgTons[r] = append(avgAvgTons[r], int64(int64(tAvgTons)))
+			tAvgWagons := x.Wagons
+			avgAvgWagons[r] = append(avgAvgWagons[r], int64(int64(tAvgWagons)))
 		}
 		for r, vs := range avgAvgTons { // avgTons: среднее, половина — от нуля
 			v := int64(specrt.AvgRound(vs, 0))

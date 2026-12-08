@@ -147,6 +147,8 @@ export function emitMemstore(): void {
         (ir.aggregates[n].views[vn].count ? `func (r mem${n}Repo) ${vn}Count(_ context.Context, _ ${vn}Query) (int, bool, error) {\n\treturn 0, false, nil // считает Service\n}\n\n` : '');
     for (const f of backFields(n)) {
       const list = ir.aggregates[n].fields[f].type === 'list', opt = ir.aggregates[n].fields[f].optional;   // необязательная ссылка: nil — ничья
+      s += `func (r mem${n}Repo) By${pascal(f)}Many(ctx context.Context, ids []string) ([]${n}, error) {\n\tout := []${n}{}\n\tfor _, id := range ids {\n` +
+        `\t\txs, _ := r.By${pascal(f)}(ctx, id)\n\t\tout = append(out, xs...)\n\t}\n\treturn out, nil\n}\n\n`;
       s += `func (r mem${n}Repo) By${pascal(f)}(_ context.Context, id string) ([]${n}, error) {\n` +
         `\tout := []${n}{}\n` +
         `\tfor _, x := range r.all() {\n` +

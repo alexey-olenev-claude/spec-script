@@ -20,3 +20,27 @@ func TestAvgRound(t *testing.T) {
 		}
 	}
 }
+
+func TestWeekQuarterWeighted(t *testing.T) {
+	for d, w := range map[string]string{"2026-01-01": "2026-W01", "2027-01-01": "2026-W53", "2026-12-28": "2026-W53", "2025-12-29": "2026-W01", "2026-02-02": "2026-W06"} {
+		if got := ISOWeek(d); got != w {
+			t.Errorf("ISOWeek(%s) = %s, ожидалось %s", d, got, w)
+		}
+	}
+	if Quarter("2026-03-31") != "2026-Q1" || Quarter("2026-04-01") != "2026-Q2" || Quarter("2026-12-01") != "2026-Q4" {
+		t.Error("Quarter")
+	}
+	var w Weighted
+	w.Add(100, 3) // 300
+	w.Add(201, 1) // 201 → 501 / 4 = 125,25
+	if v, ok := w.Round(0); !ok || v != 125 {
+		t.Errorf("Weighted.Round(0) = %d", v)
+	}
+	if v, _ := w.Round(2); v != 12525 {
+		t.Errorf("Weighted.Round(2) = %d", v)
+	}
+	var z Weighted
+	if _, ok := z.Round(0); ok {
+		t.Error("без веса — значения нет")
+	}
+}

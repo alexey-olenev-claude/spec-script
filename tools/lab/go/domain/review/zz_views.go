@@ -46,7 +46,7 @@ func (s *ReviewService) ReviewStats(ctx context.Context, actor Actor, in ReviewS
 			}
 			q.After = xs[len(xs)-1]
 		}
-		// сводка: status
+		// сводка: status=status
 		groups := map[string]*ReviewStatsRow{}
 		var rows []*ReviewStatsRow
 		for _, x := range picked {
@@ -59,11 +59,14 @@ func (s *ReviewService) ReviewStats(ctx context.Context, actor Actor, in ReviewS
 				rows = append(rows, r)
 			}
 			r.Reviews++
-			r.Total += int64(x.Score)
-			if v := int64(x.Score); r.Best == nil || v > *r.Best {
+			tTotal := x.Score
+			r.Total += int64(tTotal)
+			tBest := x.Score
+			if v := int64(tBest); r.Best == nil || v > *r.Best {
 				r.Best = &v
 			}
-			if v := int64(x.Score); r.Worst == nil || v < *r.Worst {
+			tWorst := x.Score
+			if v := int64(tWorst); r.Worst == nil || v < *r.Worst {
 				r.Worst = &v
 			}
 		}

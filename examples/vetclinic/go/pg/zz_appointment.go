@@ -116,8 +116,32 @@ func (r appointmentRepo) ExpiredRequests(ctx context.Context, q domain.ExpiredRe
 	return xs, false, err
 }
 
+func (r appointmentRepo) ByClinicIDMany(ctx context.Context, ids []string) ([]domain.Appointment, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM appointment WHERE clinic_id = ANY($1::text[]) ORDER BY id", ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Appointment, 0, len(xs))
+	for _, x := range xs {
+		out = append(out, *x)
+	}
+	return out, nil
+}
+
 func (r appointmentRepo) ByClinicID(ctx context.Context, id string) ([]domain.Appointment, error) {
 	xs, err := r.list(ctx, "SELECT id::text FROM appointment WHERE clinic_id = $1 ORDER BY id", id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Appointment, 0, len(xs))
+	for _, x := range xs {
+		out = append(out, *x)
+	}
+	return out, nil
+}
+
+func (r appointmentRepo) ByPetIDMany(ctx context.Context, ids []string) ([]domain.Appointment, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM appointment WHERE pet_id = ANY($1::text[]::bigint[]) ORDER BY id", specrt.OnlyKeys(ids, "bigint"))
 	if err != nil {
 		return nil, err
 	}

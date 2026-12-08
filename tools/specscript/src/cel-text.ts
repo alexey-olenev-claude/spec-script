@@ -208,7 +208,9 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
           const pr = PREC[n.op];
           const [l, r] = n.args;
           const cmp = PREC[n.op] === 4;   // сравнение: литерал справа — значение того же типа, что слева
-          return wrap(`${go(l, pr, cmp ? typeOf(r) : w)} ${OPS[n.op]} ${go(r, pr + 1, cmp ? typeOf(l) : w)}`, pr);
+          // умножение и деление: число-множитель безразмерно — масштаб @scale (60,00) к нему не относится
+          const ow = PREC[n.op] === 6 && (w as any)?.scale ? { ...w, scale: undefined } as Ty : w;
+          return wrap(`${go(l, pr, cmp ? typeOf(r) : ow)} ${OPS[n.op]} ${go(r, pr + 1, cmp ? typeOf(l) : ow)}`, pr);
         }
         return '`' + expr + '`';
     }

@@ -85,4 +85,7 @@ test('число рядом с полем @scale — с запятой, как �
   assert.equal(celText('self.tons >= 6000', ctx), '`tons` ≥ 60,00');
   assert.equal(celText('input.minTons < 150', ctx), '*minTons* < 1,50');
   assert.equal(celText('self.wagons > 3', ctx), '`wagons` > 3');
+  // множитель безразмерен: тонны = вагоны × 100 (хранимое × 10^2) — не «1,00»
+  assert.equal(celText('self.wagons * 100', ctx, { type: 'int', scale: 2 } as any), '`wagons` × 100');
+  assert.equal(celText('0', ctx, { type: 'int', scale: 2 } as any), '0,00');
 });

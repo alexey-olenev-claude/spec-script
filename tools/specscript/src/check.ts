@@ -312,6 +312,8 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
   const agg = ir.aggregates[type];
   const cmd = agg.commands[cmdName];
   const factory = !!cmd.factory;
+  // как в Go: вызванная команда (invokes, invokesEach) выполняется от имени системы и проверяет свой @by
+  if (!(cmd as any).actors?.includes(actor.role)) return { error: 'ActorNotAllowed' };
   // неуказанный параметр — нулевое значение по типу, как в Go (необязательный — отсутствует)
   args = normalized((cmd as any).params, args);
   // настраиваемые поля: ключ, занятый полем модели, — отказ (в базе значение пропало бы)
@@ -418,7 +420,10 @@ function run0(world: World, type: string, id: string | undefined, cmdName: strin
   }
 
   // упрощение: аргументы команды с именами полей записываются в состояние (настоящие эффекты — позже)
-  if (!createsOf(branch).length || factory) for (const [k, v] of Object.entries(args)) if (agg.fields[k] && !(k in effects)) me[k] = v;
+  // только параметры эффекта агента (модель их не читает): параметр, который читают выражения (input.wagons), — данные
+  // команды, а не новое значение поля; Go его не копирует
+  const agentArgs = new Set(agentParams(cmd as any));
+  if (!createsOf(branch).length || factory) for (const [k, v] of Object.entries(args)) if (agg.fields[k] && !(k in effects) && agentArgs.has(k)) me[k] = v;
   const made: (Created & { emits: string[] })[] = [];
   // создаваемые — по порядку записи; creates.when — по состоянию до команды, у фабрики — по новому агрегату после set (cc)
   const named: Dict = {}, cc0 = cc;   // созданные по имени (as): следующие creates читают их

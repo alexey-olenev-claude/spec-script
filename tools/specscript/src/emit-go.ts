@@ -529,15 +529,27 @@ for (const [name, a] of aggs) {
       }
       // вызовы команд связанных агрегатов (по полю или @ref-параметру) — по порядку, в той же транзакции
       const many = (b.invokes ?? []).length > 1;
+      // фабрика: вызовы выполняются после записи нового агрегата, но их when и args — по состоянию до команды (как в
+      // симуляторе): связанные агрегаты, которые читают выражения, копируются сейчас — предыдущий вызов их уже изменит
+      let invScope: Scope = crScope;
+      if (F && many) {
+        const exprs = (b.invokes ?? []).flatMap((i: any) => [i.when ?? '', ...Object.values(i.args ?? {})]).join(' ');
+        for (const [rn, ent] of Object.entries<any>(crScope)) {
+          if (rn === 'self' || ent?.type?.k !== 'model' || !mentions(exprs, rn)) continue;
+          const v = `${ent.go}Before`;
+          o += `${indent}${v} := ${ent.go}\n${indent}if ${ent.go} != nil {\n${indent}\tc := *${ent.go}\n${indent}\t${v} = &c\n${indent}}\n`;
+          invScope = { ...invScope, [rn]: { ...ent, go: v } };
+        }
+      }
       for (const inv of b.invokes ?? []) {
         const r = relsOf(a, c)[inv.relation];
         if (!ir.aggregates[r.aggregate].commands[inv.command]) throw new Error(`нет команды ${r.aggregate}.${inv.command}`);
         const tp = ir.aggregates[r.aggregate].commands[inv.command].params;
-        const argList = Object.entries<string>(inv.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, F ? crScope : scope, cg.fromField(tp[p]), allOf(b.when, inv.when)).code}`).join(', ');
+        const argList = Object.entries<string>(inv.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, F ? invScope : scope, cg.fromField(tp[p]), allOf(b.when, inv.when)).code}`).join(', ');
         if (F) {
           // фабрика: вызов — после записи нового агрегата; when и args — по нему после set (self), как у creates
           const call = `sub, err := s.${goName(lower(inv.command))}(ctx, st, ActorSystem, ${goName(inv.relation)}, ${inv.command}Input{${argList}})\nif err != nil {\n\treturn err\n}\ncalls.Add(sub)\n`;
-          const body = inv.when ? `// ${inv.when}\nif ${boolExpr(inv.when, crScope)} {\n${call.split('\n').filter(Boolean).map(l => '\t' + l).join('\n')}\n}\n` : call;
+          const body = inv.when ? `// ${inv.when}\nif ${boolExpr(inv.when, invScope)} {\n${call.split('\n').filter(Boolean).map(l => '\t' + l).join('\n')}\n}\n` : call;
           o += `${indent}invoked = append(invoked, func() error { // ${inv.relation}.${inv.command}\n${(body + 'return nil\n').split('\n').filter(Boolean).map(l => `${indent}\t${l}`).join('\n')}\n${indent}})\n`;
           continue;
         }

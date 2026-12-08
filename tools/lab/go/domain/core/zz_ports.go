@@ -254,6 +254,23 @@ type ProbeRepo interface {
 	P16FlaggedChild(ctx context.Context, q P16FlaggedChildQuery) ([]*Probe, bool, error)
 }
 
+type TicketRepo interface {
+	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
+	Get(ctx context.Context, id string) (*Ticket, error)
+	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
+	Peek(ctx context.Context, id string) (*Ticket, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Ticket, error)
+	Save(ctx context.Context, x *Ticket) error
+	Create(ctx context.Context, x *Ticket) error
+	// StaleTickets — кандидаты для представления StaleTickets: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	StaleTickets(ctx context.Context, q StaleTicketsQuery) ([]*Ticket, bool, error)
+	// DueWithin — кандидаты для представления DueWithin: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	DueWithin(ctx context.Context, q DueWithinQuery) ([]*Ticket, bool, error)
+}
+
 type DictCaseKindRepo interface {
 	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
 	Get(ctx context.Context, id string) (*DictCaseKind, error)
@@ -325,6 +342,7 @@ type Store interface {
 	Regions() RegionRepo
 	Periods() PeriodRepo
 	Probes() ProbeRepo
+	Tickets() TicketRepo
 	DictCaseKinds() DictCaseKindRepo
 	DictChannels() DictChannelRepo
 	Outbox() Outbox
@@ -522,6 +540,17 @@ func (s *Base) GetProbe(ctx context.Context, id string) (*Probe, error) {
 	err := s.UOW.Do(ctx, func(st Store) error {
 		var err error
 		x, err = st.Probes().Peek(ctx, id)
+		return err
+	})
+	return x, err
+}
+
+// GetTicket читает агрегат (для API).
+func (s *Base) GetTicket(ctx context.Context, id string) (*Ticket, error) {
+	var x *Ticket
+	err := s.UOW.Do(ctx, func(st Store) error {
+		var err error
+		x, err = st.Tickets().Peek(ctx, id)
 		return err
 	})
 	return x, err

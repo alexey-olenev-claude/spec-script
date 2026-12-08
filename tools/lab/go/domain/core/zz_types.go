@@ -108,6 +108,14 @@ const (
 	ProbeStatusActive ProbeStatus = "Active"
 )
 
+type TicketStatus string
+
+const (
+	TicketStatusNew       TicketStatus = "New"
+	TicketStatusAllocated TicketStatus = "Allocated"
+	TicketStatusClosed    TicketStatus = "Closed"
+)
+
 type DictCaseKindStatus string
 
 const (
@@ -287,6 +295,19 @@ type Probe struct {
 	CaseID   *string        `json:"caseId,omitempty"`
 	ParentID *string        `json:"parentId,omitempty"`
 	Version  int64          `json:"version"`
+}
+
+// Ticket — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
+type Ticket struct {
+	ID          string       `json:"id"`
+	Status      TicketStatus `json:"status"`
+	Name        string       `json:"name"`
+	ShortName   string       `json:"shortName"`
+	DeadlineAt  *string      `json:"deadlineAt,omitempty"`
+	AllocatedAt *string      `json:"allocatedAt,omitempty"`
+	RemindedAt  *string      `json:"remindedAt,omitempty"`
+	HoursSpent  *int64       `json:"hoursSpent,omitempty"`
+	Version     int64        `json:"version"`
 }
 
 // DictCaseKind — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).

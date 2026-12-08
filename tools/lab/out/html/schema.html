@@ -33,7 +33,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <body>
 <aside>
 <nav class="docs"><a class="doc" href="index.html">lab: документация</a><a class="doc" href="api.html">HTTP API</a><a class="doc" href="model.html">Модель системы</a><a class="doc" href="scenarios.html">Сценарии</a><a class="doc cur" href="schema.html">Реляционная схема (PostgreSQL)</a></nav>
-<details class="toc" open><summary>Разделы</summary><ol><li><a href="#содержание">Содержание</a><li><a href="#1-dict-case-type-casetype-casetype">1. `dict_case_type` — CaseType — `CaseType`</a><li><a href="#2-unit-unit-unit">2. `unit` — Unit — `Unit`</a><li><a href="#3-staff-staff-staff">3. `staff` — Staff — `Staff`</a><li><a href="#4-board-board-board">4. `board` — Board — `Board`</a><li><a href="#5-board-member-board-члены-списки-expertids-headids">5. `board_member` — Board: члены — списки «expertIds», «headIds»</a><li><a href="#6-board-role-board-роли-членов">6. `board_role` — Board: роли членов</a><li><a href="#7-kno-case-review-review">7. `kno_case` — Review — `Review`</a><li><a href="#8-task-task-task">8. `task` — Task — `Task`</a><li><a href="#9-kno-case-заявка-case">9. `kno_case` — Заявка — `Case`</a><li><a href="#10-case-unit-ids-заявка-список-unitids-case-unitids">10. `case_unit_ids` — Заявка: список «unitIds» — `Case.unitIds`</a><li><a href="#11-work-calendar-workcalendar-workcalendar">11. `work_calendar` — WorkCalendar — `WorkCalendar`</a><li><a href="#12-link-link-link">12. `link` — Link — `Link`</a><li><a href="#13-region-region-region">13. `region` — Region — `Region`</a><li><a href="#14-period-period-period">14. `period` — Period — `Period`</a><li><a href="#15-probe-probe-probe">15. `probe` — Probe — `Probe`</a><li><a href="#16-dict-case-kind-dictcasekind-dictcasekind">16. `dict_case_kind` — DictCaseKind — `DictCaseKind`</a><li><a href="#17-dict-channel-канал-связи-dictchannel">17. `dict_channel` — Канал связи — `DictChannel`</a><li><a href="#18-outbox-служебная">18. `outbox` — служебная</a><li><a href="#journal-служебная">`journal` — служебная</a><li><a href="#19-notifications-служебная">19. `notifications` — служебная</a></li></ol></details>
+<details class="toc" open><summary>Разделы</summary><ol><li><a href="#содержание">Содержание</a><li><a href="#1-dict-case-type-casetype-casetype">1. `dict_case_type` — CaseType — `CaseType`</a><li><a href="#2-unit-unit-unit">2. `unit` — Unit — `Unit`</a><li><a href="#3-staff-staff-staff">3. `staff` — Staff — `Staff`</a><li><a href="#4-board-board-board">4. `board` — Board — `Board`</a><li><a href="#5-board-member-board-члены-списки-expertids-headids">5. `board_member` — Board: члены — списки «expertIds», «headIds»</a><li><a href="#6-board-role-board-роли-членов">6. `board_role` — Board: роли членов</a><li><a href="#7-kno-case-review-review">7. `kno_case` — Review — `Review`</a><li><a href="#8-task-task-task">8. `task` — Task — `Task`</a><li><a href="#9-kno-case-заявка-case">9. `kno_case` — Заявка — `Case`</a><li><a href="#10-case-unit-ids-заявка-список-unitids-case-unitids">10. `case_unit_ids` — Заявка: список «unitIds» — `Case.unitIds`</a><li><a href="#11-work-calendar-workcalendar-workcalendar">11. `work_calendar` — WorkCalendar — `WorkCalendar`</a><li><a href="#12-link-link-link">12. `link` — Link — `Link`</a><li><a href="#13-region-region-region">13. `region` — Region — `Region`</a><li><a href="#14-period-period-period">14. `period` — Period — `Period`</a><li><a href="#15-probe-probe-probe">15. `probe` — Probe — `Probe`</a><li><a href="#16-ticket-обращение-ticket">16. `ticket` — Обращение — `Ticket`</a><li><a href="#17-dict-case-kind-dictcasekind-dictcasekind">17. `dict_case_kind` — DictCaseKind — `DictCaseKind`</a><li><a href="#18-dict-channel-канал-связи-dictchannel">18. `dict_channel` — Канал связи — `DictChannel`</a><li><a href="#19-outbox-служебная">19. `outbox` — служебная</a><li><a href="#journal-служебная">`journal` — служебная</a><li><a href="#20-notifications-служебная">20. `notifications` — служебная</a></li></ol></details>
 </aside>
 <main>
 <!-- Сгенерировано из модели (tsp/) и profile.yaml командой specscript render / gen. Не редактировать. --><h1 id="реляционная-схема-postgresql">Реляционная схема (PostgreSQL)</h1>
@@ -56,11 +56,12 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><a href="#t-region">13. region</a> — Region — <code>Region</code></li>
 <li><a href="#t-period">14. period</a> — Period — <code>Period</code></li>
 <li><a href="#t-probe">15. probe</a> — Probe — <code>Probe</code></li>
-<li><a href="#t-dict_case_kind">16. dict_case_kind</a> — DictCaseKind — <code>DictCaseKind</code></li>
-<li><a href="#t-dict_channel">17. dict_channel</a> — Канал связи — <code>DictChannel</code></li>
-<li><a href="#t-outbox">18. outbox</a> — служебная: события до отправки</li>
+<li><a href="#t-ticket">16. ticket</a> — Обращение — <code>Ticket</code></li>
+<li><a href="#t-dict_case_kind">17. dict_case_kind</a> — DictCaseKind — <code>DictCaseKind</code></li>
+<li><a href="#t-dict_channel">18. dict_channel</a> — Канал связи — <code>DictChannel</code></li>
+<li><a href="#t-outbox">19. outbox</a> — служебная: события до отправки</li>
 <li><a href="#t-journal">journal</a> — служебная: журнал действий</li>
-<li><a href="#t-notifications">19. notifications</a> — служебная: уведомления участникам</li>
+<li><a href="#t-notifications">20. notifications</a> — служебная: уведомления участникам</li>
 </ul>
 <p><strong>Связи:</strong></p>
 <pre class="mermaid">erDiagram
@@ -204,6 +205,16 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
     bigint owner_id FK
     bigint case_id FK
     bigint parent_id FK
+  }
+  ticket {
+    bigint id PK
+    text status
+    text name
+    text short_name
+    timestamptz deadline_at
+    timestamptz allocated_at
+    timestamptz reminded_at
+    integer hours_spent
   }
   dict_case_kind {
     text code
@@ -1201,8 +1212,87 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><code>idx_probe_parent_id</code> — поиск по <code>parent_id</code></li>
 </ul>
 <p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-ticket"></a></p>
+<h2 id="16-ticket-обращение-ticket">16. <code>ticket</code> — Обращение — <code>Ticket</code></h2>
+<p>Строка — один агрегат «Обращение» (<a href="model.html#ticket">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>id <code>id</code></td>
+<td><strong>первичный ключ</strong></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>text</td>
+<td>нет</td>
+<td>status <code>status</code></td>
+<td>одно из: «New» <code>New</code>, «Allocated» <code>Allocated</code>, «Closed» <code>Closed</code> — <code>ticket_status_check</code></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>text</td>
+<td>нет</td>
+<td>наименование <code>name</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>short_name</code></td>
+<td>text</td>
+<td>нет</td>
+<td>краткое наименование <code>shortName</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>deadline_at</code></td>
+<td>timestamptz</td>
+<td>да</td>
+<td>срок <code>deadlineAt</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>allocated_at</code></td>
+<td>timestamptz</td>
+<td>да</td>
+<td>выделено <code>allocatedAt</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>reminded_at</code></td>
+<td>timestamptz</td>
+<td>да</td>
+<td>напомнено <code>remindedAt</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>hours_spent</code></td>
+<td>integer</td>
+<td>да</td>
+<td>рабочих часов в работе <code>hoursSpent</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
 <p><a id="t-dict_case_kind"></a></p>
-<h2 id="16-dict-case-kind-dictcasekind-dictcasekind">16. <code>dict_case_kind</code> — DictCaseKind — <code>DictCaseKind</code></h2>
+<h2 id="17-dict-case-kind-dictcasekind-dictcasekind">17. <code>dict_case_kind</code> — DictCaseKind — <code>DictCaseKind</code></h2>
 <p>Строка — один агрегат «DictCaseKind» (<a href="model.html#dictcasekind">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
 <div class="table"><table>
 <thead>
@@ -1293,7 +1383,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <p><strong>Строки не удаляются</strong> (<code>@noDelete</code>): триггеры <code>specscript_no_delete</code> и <code>specscript_no_truncate</code> запрещают DELETE и TRUNCATE.</p>
 <p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
 <p><a id="t-dict_channel"></a></p>
-<h2 id="17-dict-channel-канал-связи-dictchannel">17. <code>dict_channel</code> — Канал связи — <code>DictChannel</code></h2>
+<h2 id="18-dict-channel-канал-связи-dictchannel">18. <code>dict_channel</code> — Канал связи — <code>DictChannel</code></h2>
 <p>Строка — один агрегат «Канал связи» (<a href="model.html#dictchannel">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
 <div class="table"><table>
 <thead>
@@ -1370,7 +1460,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <p><strong>Строки не удаляются</strong> (<code>@noDelete</code>): триггеры <code>specscript_no_delete</code> и <code>specscript_no_truncate</code> запрещают DELETE и TRUNCATE.</p>
 <p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
 <p><a id="t-outbox"></a></p>
-<h2 id="18-outbox-служебная">18. <code>outbox</code> — служебная</h2>
+<h2 id="19-outbox-служебная">19. <code>outbox</code> — служебная</h2>
 <p>События команд записываются в той же транзакции, что и агрегат, и потом отправляются (outbox). Колонки: <code>id</code> bigserial, <code>name</code> — имя события, <code>aggregate</code>, <code>aggregate_id</code>, <code>data</code> jsonb, <code>created_at</code>. Ещё одна служебная — <code>schema_migrations</code> (применённые миграции). Таблицы <code>impl/</code> — в миграциях с <code>-- impl:</code>, модель их не описывает.</p>
 <p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
 <p><a id="t-journal"></a></p>
@@ -1378,7 +1468,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <p>Журнал действий (<code>profile.yaml: journal: true</code>): каждая команда в своей транзакции пишет, кто (<code>actor_id</code>, <code>actor_role</code>), какой командой (<code>command</code>), над каким объектом (<code>aggregate</code>, <code>aggregate_id</code>), с каким итогом (<code>outcome</code>: <code>ok</code> или код отказа), что изменилось (<code>changes</code>: поле → было и стало), какие события (<code>events</code>) и что создано (<code>created</code>). Отказ по правилу — отдельной записью. Триггеры запрещают UPDATE, DELETE и TRUNCATE.</p>
 <p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
 <p><a id="t-notifications"></a></p>
-<h2 id="19-notifications-служебная">19. <code>notifications</code> — служебная</h2>
+<h2 id="20-notifications-служебная">20. <code>notifications</code> — служебная</h2>
 <p>Уведомления участникам (<a href="model.html#%D1%83%D0%B2%D0%B5%D0%B4%D0%BE%D0%BC%D0%BB%D0%B5%D0%BD%D0%B8%D1%8F">правила</a>) записываются в той же транзакции, что и изменения команды. Колонки: <code>id</code> bigserial — постоянный номер, <code>seq</code> — курсор (растёт при записи и при снятии), <code>recipient</code> — id участника, <code>event</code> — имя события, <code>text</code>, <code>link</code>, <code>key</code> — ключ для снятия, <code>withdrawn</code> — снято, <code>created_at</code>. Индексы: (<code>recipient</code>, <code>seq</code>) — «мои после курсора», (<code>key</code>) — снятие.</p>
 <p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
 

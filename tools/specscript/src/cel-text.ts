@@ -142,6 +142,11 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
           return lit === undefined ? `${go(args[0], 5)} + ${go(k, 6)} рабочих дней` : `${go(args[0], 5)} ${lit < 0 ? '−' : '+'} ${Math.abs(lit)} рабочих дней`;
         }
         if (name === 'workDaysBetween') return `рабочих дней с ${go(args[0], 7)} по ${go(args[1], 7)}`;
+        if (name === 'addWorkHours') {
+          const k = args[1], lit = k.op === 'value' ? Number(k.args) : k.op === '-_' && k.args.op === 'value' ? -Number(k.args.args) : undefined;
+          return lit === undefined ? `${go(args[0], 5)} + ${go(k, 6)} рабочих часов` : `${go(args[0], 5)} ${lit < 0 ? '−' : '+'} ${Math.abs(lit)} рабочих часов`;
+        }
+        if (name === 'workHoursBetween') return `рабочих часов с ${go(args[0], 7)} по ${go(args[1], 7)}`;
         if (name === 'minutesBetween') return `полных минут от ${go(args[0], 7)} до ${go(args[1], 7)}`;
         if (name === 'addDays') {
           const k = args[1], lit = k.op === 'value' ? Number(k.args) : k.op === '-_' && k.args.op === 'value' ? -Number(k.args.args) : undefined;
@@ -161,6 +166,12 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
         if (name === 'trim') return `${go(tgt, 7)} без пробелов по краям`;
         if (name === 'lowerAscii' || name === 'lower') return `${go(tgt, 7)} в нижнем регистре`;
         if (name === 'matches') return wrap(`${go(tgt, 7)} подходит под \`${sargs[0]?.args}\``, 4);
+        // замена по выражению: «*наименование* без `^(ООО|АО)[ ]*`», с непустой заменой — «… с заменой `-` на «_»»
+        if (name === 'replace') {
+          const [re, repl] = sargs ?? [];
+          const pat = '`' + String(re?.args) + '`';
+          return repl?.op === 'value' && repl.args === '' ? `${go(tgt, 7)} без ${pat}` : `${go(tgt, 7)} с заменой ${pat} на ${go(repl, 7)}`;
+        }
         if (name === 'startsWith') return wrap(`${go(tgt, 7)} начинается с ${go(sargs[0], 7)}`, 4);
         if (name === 'endsWith') return wrap(`${go(tgt, 7)} заканчивается на ${go(sargs[0], 7)}`, 4);
         if (name === 'contains') return wrap(`${go(tgt, 7)} содержит ${go(sargs[0], 7)}`, 4);

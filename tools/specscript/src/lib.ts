@@ -439,7 +439,8 @@ export const compact = (type: string, data: Dict): string => {
 
 // Строки — так же, как в Go (specrt): у встроенных в cel-js trim/lowerAscii/matches другая семантика
 // (lowerAscii трогает кириллицу, trim — другой набор пробелов, matches — RegExp без флага u).
-// Их имена переопределить нельзя, поэтому вызовы переименовываются перед вычислением (вне литералов).
+// Их имена переопределить нельзя, поэтому вызовы переименовываются перед вычислением (вне литералов); replace — тоже
+// (в cel-js его нет, но в расширениях CEL replace — замена подстроки, а у нас — по выражению: имя не должно совпасть).
 //   trim — пробельные символы по краям, как strings.TrimSpace (unicode.IsSpace);
 //   lowerAscii — только A–Z; matches — поиск в любом месте, как regexp.MatchString (выражение проверено на RE2 в модели).
 const SPACE = '[\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]';
@@ -538,6 +539,74 @@ env.registerFunction('addWorkDays(string, int): string', (d: string, n: bigint) 
     return sign * n;
   });
 
+// Рабочие часы (addWorkHours, workHoursBetween) — как WorkCalendar.AddWorkHours / WorkHoursBetween в Go: рабочий день —
+// все его сутки [00:00, 24:00) в поясе проекта (в день перехода на летнее время — 23 или 25 часов), нерабочий — ноль.
+const HOUR = 3600_000;
+// полночь даты d (ГГГГ-ММ-ДД) в поясе — как time.Date(…, 0, 0, 0, 0, loc)
+const midnight = (d: string, zone: string) => {
+  const local = Date.parse(`${d}T00:00:00Z`);
+  const ms = local - zoneOffset(zone, local);
+  return local - zoneOffset(zone, ms);
+};
+const nextDate = (d: string) => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
+// день момента ms в поясе: дата, начало, начало следующего
+const dayOf = (ms: number, zone: string) => {
+  const p = zoneParts(zone, ms), d = `${p.year}-${p.month}-${p.day}`;
+  return { d, start: midnight(d, zone), end: midnight(nextDate(d), zone) };
+};
+const workDate = (d: string) => isWorkDay(new Date(d + 'T00:00:00Z'));
+const isMoment = (m: string) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(m) && !isNaN(Date.parse(m));
+export const addWorkHours = (m: string, n: number, zone = tz()): string => {
+  if (!isMoment(m) || n === 0) return m;
+  let t = Date.parse(m), rest = Math.abs(n) * HOUR;
+  if (n > 0) for (;;) {
+    const { d, end } = dayOf(t, zone);
+    if (workDate(d)) { if (rest <= end - t) return momentOf(new Date(t + rest).toISOString()) as string; rest -= end - t; }
+    t = end;
+  }
+  for (;;) {
+    let day = dayOf(t, zone);
+    if (day.start === t) day = dayOf(t - 1000, zone);   // ровно полночь: назад — это предыдущий день
+    if (workDate(day.d)) { if (rest <= t - day.start) return momentOf(new Date(t - rest).toISOString()) as string; rest -= t - day.start; }
+    t = day.start;
+  }
+};
+export const workHoursBetween = (a: string, b: string, zone = tz()): number => {
+  if (!isMoment(a) || !isMoment(b)) return 0;
+  let ta = Date.parse(a), tb = Date.parse(b), sign = 1;
+  if (tb < ta) { [ta, tb] = [tb, ta]; sign = -1; }
+  let total = 0;
+  for (let t = ta; t < tb; ) {
+    const { d, end } = dayOf(t, zone), e = Math.min(end, tb);
+    if (workDate(d)) total += e - t;
+    t = e;
+  }
+  return sign * Math.floor(total / HOUR);
+};
+env.registerFunction('addWorkHours(string, int): string', (m: string, n: bigint) => addWorkHours(m, Number(n)))
+  .registerFunction('workHoursBetween(string, string): int', (a: string, b: string) => BigInt(workHoursBetween(a, b)));
+
+// s.replace(re, repl) — все совпадения заменены строкой repl как есть ($1 не подставляется), как regexp.ReplaceAllLiteralString:
+// пустое совпадение сразу после предыдущего не заменяется, после совпадения поиск сдвигается минимум на символ.
+export const replaceAll = (s: string, re: string, repl: string): string => {
+  if (!reCache.has(re)) reCache.set(re, new RegExp(re, 'u'));
+  const r = new RegExp(reCache.get(re)!.source, 'gu');
+  let out = '', last = 0, pos = 0;
+  while (pos <= s.length) {
+    r.lastIndex = pos;
+    const m = r.exec(s);
+    if (!m) break;
+    const a0 = m.index, a1 = a0 + m[0].length;
+    out += s.slice(last, a0);
+    if (a1 > last || a0 === 0) out += repl;
+    last = a1;
+    const width = pos < s.length ? String.fromCodePoint(s.codePointAt(pos)!).length : 1;
+    pos = pos + width > a1 ? pos + width : a1;
+  }
+  return out + s.slice(last);
+};
+env.registerFunction('string.specReplace(string, string): string', (s: string, re: string, repl: string) => replaceAll(s, re, repl));
+
 const renamed = new Map<string, string>();
 function rewrite(expr: string): string {
   if (renamed.has(expr)) return renamed.get(expr)!;
@@ -549,7 +618,7 @@ function rewrite(expr: string): string {
       while (j < expr.length && expr[j] !== ch) j += expr[j] === '\\' ? 2 : 1;
       out += expr.slice(i, j + 1); i = j + 1; continue;
     }
-    const m = /^\.(trim|lowerAscii|matches)\s*\(/.exec(expr.slice(i));
+    const m = /^\.(trim|lowerAscii|matches|replace)\s*\(/.exec(expr.slice(i));
     if (m) { out += `.spec${m[1][0].toUpperCase()}${m[1].slice(1)}(`; i += m[0].length; continue; }
     // null — dyn(null): иначе cel-js не примет `c ? 'Request' : null` (ветки разных типов); в Go это необязательное значение
     if (/^null\b/.test(expr.slice(i)) && !/[\w.]/.test(expr[i - 1] ?? '')) { out += 'dyn(null)'; i += 4; continue; }

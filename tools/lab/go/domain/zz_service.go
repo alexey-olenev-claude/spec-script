@@ -14,6 +14,7 @@ import (
 	"specdev/lab/domain/review"
 	"specdev/lab/domain/staff"
 	"specdev/lab/domain/task"
+	"specdev/lab/domain/ticket"
 	"specdev/lab/domain/unit"
 	"specdev/lab/domain/workcalendar"
 	"specdev/specscript/specrt"
@@ -32,13 +33,14 @@ type Service struct {
 	review.ReviewService
 	staff.StaffService
 	task.TaskService
+	ticket.TicketService
 	unit.UnitService
 	workcalendar.WorkCalendarService
 }
 
 func NewService(uow UnitOfWork, ids specrt.IDs, fx Effects) *Service {
 	b := core.NewBase(uow, ids, fx)
-	s := &Service{Base: b, BoardService: board.BoardService{Base: b}, CaseService: cases.CaseService{Base: b}, DictService: dict.DictService{Base: b}, LinkService: link.LinkService{Base: b}, PeriodService: period.PeriodService{Base: b}, ProbeService: probe.ProbeService{Base: b}, RegionService: region.RegionService{Base: b}, ReviewService: review.ReviewService{Base: b}, StaffService: staff.StaffService{Base: b}, TaskService: task.TaskService{Base: b}, UnitService: unit.UnitService{Base: b}, WorkCalendarService: workcalendar.WorkCalendarService{Base: b}}
+	s := &Service{Base: b, BoardService: board.BoardService{Base: b}, CaseService: cases.CaseService{Base: b}, DictService: dict.DictService{Base: b}, LinkService: link.LinkService{Base: b}, PeriodService: period.PeriodService{Base: b}, ProbeService: probe.ProbeService{Base: b}, RegionService: region.RegionService{Base: b}, ReviewService: review.ReviewService{Base: b}, StaffService: staff.StaffService{Base: b}, TaskService: task.TaskService{Base: b}, TicketService: ticket.TicketService{Base: b}, UnitService: unit.UnitService{Base: b}, WorkCalendarService: workcalendar.WorkCalendarService{Base: b}}
 	b.In = s
 	return s
 }

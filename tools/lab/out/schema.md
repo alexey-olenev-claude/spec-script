@@ -23,13 +23,14 @@
 - [13. region](#t-region) — Region — `Region`
 - [14. period](#t-period) — Period — `Period`
 - [15. probe](#t-probe) — Probe — `Probe`
-- [16. ticket](#t-ticket) — Обращение — `Ticket`
-- [17. lot](#t-lot) — Lot — `Lot`
-- [18. dict_case_kind](#t-dict_case_kind) — DictCaseKind — `DictCaseKind`
-- [19. dict_channel](#t-dict_channel) — Канал связи — `DictChannel`
-- [20. outbox](#t-outbox) — служебная: события до отправки
+- [16. label](#t-label) — Label — `Label`
+- [17. ticket](#t-ticket) — Обращение — `Ticket`
+- [18. lot](#t-lot) — Lot — `Lot`
+- [19. dict_case_kind](#t-dict_case_kind) — DictCaseKind — `DictCaseKind`
+- [20. dict_channel](#t-dict_channel) — Канал связи — `DictChannel`
+- [21. outbox](#t-outbox) — служебная: события до отправки
 - [journal](#t-journal) — служебная: журнал действий
-- [21. notifications](#t-notifications) — служебная: уведомления участникам
+- [22. notifications](#t-notifications) — служебная: уведомления участникам
 
 **Связи:**
 
@@ -175,6 +176,12 @@ erDiagram
     bigint owner_id FK
     bigint case_id FK
     bigint parent_id FK
+  }
+  label {
+    bigint id PK
+    text status
+    text name
+    text color
   }
   ticket {
     bigint id PK
@@ -522,9 +529,25 @@ erDiagram
 
 [↑ к содержанию](#содержание)
 
+<a id="t-label"></a>
+
+## 16. `label` — Label — `Label`
+
+Строка — один агрегат «Label» ([в модели](model.md#label)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `id` | bigint | нет | id `id` | **первичный ключ** |
+| `status` | text | нет | status `status` | одно из: «Active» `Active` — `label_status_check` |
+| `name` | text | нет | name `name` |  |
+| `color` | text | нет | color `color` |  |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+[↑ к содержанию](#содержание)
+
 <a id="t-ticket"></a>
 
-## 16. `ticket` — Обращение — `Ticket`
+## 17. `ticket` — Обращение — `Ticket`
 
 Строка — один агрегат «Обращение» ([в модели](model.md#ticket)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -544,7 +567,7 @@ erDiagram
 
 <a id="t-lot"></a>
 
-## 17. `lot` — Lot — `Lot`
+## 18. `lot` — Lot — `Lot`
 
 Строка — один агрегат «Lot» ([в модели](model.md#lot)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -563,7 +586,7 @@ erDiagram
 
 <a id="t-dict_case_kind"></a>
 
-## 18. `dict_case_kind` — DictCaseKind — `DictCaseKind`
+## 19. `dict_case_kind` — DictCaseKind — `DictCaseKind`
 
 Строка — один агрегат «DictCaseKind» ([в модели](model.md#dictcasekind)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -592,7 +615,7 @@ ON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external`
 
 <a id="t-dict_channel"></a>
 
-## 19. `dict_channel` — Канал связи — `DictChannel`
+## 20. `dict_channel` — Канал связи — `DictChannel`
 
 Строка — один агрегат «Канал связи» ([в модели](model.md#dictchannel)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -620,7 +643,7 @@ ON CONFLICT (code) DO NOTHING`
 
 <a id="t-outbox"></a>
 
-## 20. `outbox` — служебная
+## 21. `outbox` — служебная
 
 События команд записываются в той же транзакции, что и агрегат, и потом отправляются (outbox). Колонки: `id` bigserial, `name` — имя события, `aggregate`, `aggregate_id`, `data` jsonb, `created_at`. Ещё одна служебная — `schema_migrations` (применённые миграции). Таблицы `impl/` — в миграциях с `-- impl:`, модель их не описывает.
 
@@ -636,7 +659,7 @@ ON CONFLICT (code) DO NOTHING`
 
 <a id="t-notifications"></a>
 
-## 21. `notifications` — служебная
+## 22. `notifications` — служебная
 
 Уведомления участникам ([правила](model.md#уведомления)) записываются в той же транзакции, что и изменения команды. Колонки: `id` bigserial — постоянный номер, `seq` — курсор (растёт при записи и при снятии), `recipient` — id участника, `event` — имя события, `text`, `link`, `key` — ключ для снятия, `withdrawn` — снято, `created_at`. Индексы: (`recipient`, `seq`) — «мои после курсора», (`key`) — снятие.
 

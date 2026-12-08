@@ -108,6 +108,8 @@ type InvoiceRepo interface {
 	// UnpaidInvoices — кандидаты для представления UnpaidInvoices: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	UnpaidInvoices(ctx context.Context, q UnpaidInvoicesQuery) ([]*Invoice, bool, error)
+	// UnpaidInvoicesCount — сколько подходит, если условие целиком считает хранилище (второй результат — true); иначе считает Service.
+	UnpaidInvoicesCount(ctx context.Context, q UnpaidInvoicesQuery) (int, bool, error)
 	// ClinicRevenue — кандидаты для представления ClinicRevenue: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	ClinicRevenue(ctx context.Context, q ClinicRevenueQuery) ([]*Invoice, bool, error)

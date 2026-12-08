@@ -113,6 +113,7 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /probes/views/p14-not-prefix
 //	GET  /probes/views/p15-opt-flag
 //	GET  /probes/views/p16-flagged-child
+//	GET  /labels/views/label-by-name
 //	GET  /tickets/views/stale-tickets
 //	GET  /tickets/views/due-within
 //	GET  /lots/views/heavy-lots
@@ -152,6 +153,7 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	POST /regions
 //	POST /periods
 //	POST /periods/{id}/rename
+//	POST /labels
 //	POST /tickets
 //	POST /tickets/{id}/allocate
 //	POST /tickets/{id}/shift-deadline
@@ -164,6 +166,10 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	POST /dict-channels/{id}/update
 //	POST /dict-channels/{id}/set-dict-channel-active
 //	GET  /notifications
+//
+// Делает impl/ (@httpImpl) — обработчик регистрирует проект:
+//
+//	POST /labels/{id}/recolor
 func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	c := config{actor: HeaderActor}
 	for _, o := range opts {
@@ -222,6 +228,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /probes/views/p14-not-prefix", viewP14NotPrefix(svc, c))
 	mux.HandleFunc("GET /probes/views/p15-opt-flag", viewP15OptFlag(svc, c))
 	mux.HandleFunc("GET /probes/views/p16-flagged-child", viewP16FlaggedChild(svc, c))
+	mux.HandleFunc("GET /labels/views/label-by-name", viewLabelByName(svc, c))
 	mux.HandleFunc("GET /tickets/views/stale-tickets", viewStaleTickets(svc, c))
 	mux.HandleFunc("GET /tickets/views/due-within", viewDueWithin(svc, c))
 	mux.HandleFunc("GET /lots/views/heavy-lots", viewHeavyLots(svc, c))
@@ -264,6 +271,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("POST /regions", cmdCreateRegion(svc, c))
 	mux.HandleFunc("POST /periods", cmdOpenPeriod(svc, c))
 	mux.HandleFunc("POST /periods/{id}/rename", cmdRenamePeriod(svc, c))
+	mux.HandleFunc("POST /labels", cmdCreateLabel(svc, c))
 	mux.HandleFunc("POST /tickets", cmdOpenTicket(svc, c))
 	mux.HandleFunc("POST /tickets/{id}/allocate", cmdAllocate(svc, c))
 	mux.HandleFunc("POST /tickets/{id}/shift-deadline", cmdShiftDeadline(svc, c))

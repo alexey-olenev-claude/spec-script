@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Проверка собранного пакета (dist/) до релиза: пример billing ставит его как проект — настоящей копией в node_modules,
+# Проверка собранного пакета (dist/) до релиза: пример vetclinic ставит его как проект — настоящей копией в node_modules,
 # общий Go-код берёт из установленного пакета — и проходит specscript verify. Сгенерированное должно совпасть с тем,
-# что даёт рабочая копия (examples/billing в git): сборка меняет только упаковку, не результат.
+# что даёт рабочая копия (examples/vetclinic в git): сборка меняет только упаковку, не результат.
 # Запуск: scripts/smoke.sh   (после node scripts/build.mjs)
 set -euo pipefail
 T="$(cd "$(dirname "$0")/.." && pwd)"
-EX="$T/../../examples/billing"
+EX="$T/../../examples/vetclinic"
 [ -f "$T/dist/package.json" ] || { echo "✖ нет dist/: сначала node scripts/build.mjs"; exit 1; }
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 

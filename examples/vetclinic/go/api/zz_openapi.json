@@ -1886,6 +1886,42 @@
             }
           },
           {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "курсор: после какой записи (cursor прошлого ответа)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "сколько записей (по умолчанию 20, больше 100 — 100)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 20
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "порядок: issuedAt, total («-» — по убыванию, несколько — через запятую); по умолчанию — -issuedAt",
+            "schema": {
+              "type": "string",
+              "pattern": "^-?(issuedAt|total)(,-?(issuedAt|total))*$",
+              "x-enum": [
+                "issuedAt",
+                "-issuedAt",
+                "total",
+                "-total"
+              ]
+            }
+          },
+          {
             "name": "X-Actor",
             "in": "header",
             "required": true,
@@ -2035,6 +2071,108 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InvoiceList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "параметр не соответствует типу или неизвестен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "представление не разрешено участнику",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "не найден связанный агрегат",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/invoices/views/unpaid-invoices/count": {
+      "get": {
+        "operationId": "unpaidInvoicesCount",
+        "summary": "UnpaidInvoicesCount: сколько записей (@count)",
+        "description": "Те же параметры и права, что у /invoices/views/unpaid-invoices; без страниц.",
+        "parameters": [
+          {
+            "name": "clinicId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Admin",
+                "Owner",
+                "Receptionist",
+                "Vet",
+                "Nurse",
+                "Manager"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "сколько записей",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "count"
+                  ],
+                  "properties": {
+                    "count": {
+                      "type": "integer"
+                    }
+                  }
                 }
               }
             }
@@ -12189,6 +12327,7 @@
           "insurancePolicy",
           "cancelReason",
           "refundReason",
+          "remaining",
           "allowed"
         ],
         "properties": {
@@ -12265,6 +12404,12 @@
               "string",
               "null"
             ]
+          },
+          "remaining": {
+            "type": "integer",
+            "format": "int64",
+            "readOnly": true,
+            "description": "вычисляемое: self.total - self.paid"
           },
           "allowed": {
             "type": "array",
@@ -14101,6 +14246,10 @@
             "items": {
               "$ref": "#/components/schemas/InvoiceView"
             }
+          },
+          "cursor": {
+            "type": "string",
+            "description": "следующая страница (@page): передать в after; нет — дальше записей нет"
           }
         }
       },

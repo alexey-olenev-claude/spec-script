@@ -34,6 +34,8 @@ func View(x any) any {
 		return periodView(v)
 	case *domain.Probe:
 		return probeView(v)
+	case *domain.Label:
+		return labelView(v)
 	case *domain.Ticket:
 		return ticketView(v)
 	case *domain.Lot:

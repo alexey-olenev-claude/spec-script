@@ -17,6 +17,8 @@ var (
 	ErrFieldsMissing           = &specrt.DomainError{Code: "FieldsMissing"}
 	ErrExtensionTooLate        = &specrt.DomainError{Code: "ExtensionTooLate"}
 	ErrUnitNotActive           = &specrt.DomainError{Code: "UnitNotActive"}
+	ErrLabelNameTooLong        = &specrt.DomainError{Code: "LabelNameTooLong"}
+	ErrLabelColorInvalid       = &specrt.DomainError{Code: "LabelColorInvalid"}
 	ErrTooEarlyToRemind        = &specrt.DomainError{Code: "TooEarlyToRemind"}
 	ErrLotIsShipped            = &specrt.DomainError{Code: "LotIsShipped"}
 	ErrTooLight                = &specrt.DomainError{Code: "TooLight"}

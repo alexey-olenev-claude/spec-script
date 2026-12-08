@@ -5,7 +5,8 @@
 
 - `tools/specscript/` — язык SpecScript, генераторы, команда `specscript`, общий Go-код; он же плагин `specscript`
   для Claude Code и для OpenCode (скиллы — общие). Подробно — [tools/specscript/README.md](tools/specscript/README.md).
-- `examples/billing/` — пример проекта на инструментах.
+- `examples/vetclinic/` — пример проекта на инструментах: ветклиника (филиалы и персонал, владельцы и питомцы, запись
+  на приём, приём и прививки, счета и оплата).
 - `docs/concept.md` — концепция и решения.
 
 ## Версии
@@ -123,6 +124,6 @@ OpenCode — путь к рабочей копии в `~/.config/opencode/openco
 что каждая находит свой текст и следов Claude Code в скиллах OpenCode не осталось.
 
 Проект ссылается на клон относительным путём: `file:../spec-dev/tools/specscript` в `package.json` и
-`replace specdev/specscript => ../../spec-dev/tools/specscript/runtime` в `go/go.mod` (так устроен `examples/billing`;
+`replace specdev/specscript => ../../spec-dev/tools/specscript/runtime` в `go/go.mod` (так устроен `examples/vetclinic`;
 `specscript init` из рабочей копии пишет именно это). Плагин читается прямо из `tools/specscript`: правки скиллов действуют
-с новой сессии или после `/reload-plugins`. Проверка: `npm test` в `tools/specscript` и `npm run verify` в `examples/billing`.
+с новой сессии или после `/reload-plugins`. Проверка: `npm test` в `tools/specscript` и `npm run verify` в `examples/vetclinic` и `tools/lab`.

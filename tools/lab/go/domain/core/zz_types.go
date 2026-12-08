@@ -108,6 +108,12 @@ const (
 	ProbeStatusActive ProbeStatus = "Active"
 )
 
+type LabelStatus string
+
+const (
+	LabelStatusActive LabelStatus = "Active"
+)
+
 type TicketStatus string
 
 const (
@@ -313,6 +319,15 @@ type Probe struct {
 	CaseID   *string        `json:"caseId,omitempty"`
 	ParentID *string        `json:"parentId,omitempty"`
 	Version  int64          `json:"version"`
+}
+
+// Label — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
+type Label struct {
+	ID      string      `json:"id"`
+	Status  LabelStatus `json:"status"`
+	Name    string      `json:"name"`
+	Color   string      `json:"color"`
+	Version int64       `json:"version"`
 }
 
 // Ticket — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).

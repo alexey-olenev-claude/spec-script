@@ -33,11 +33,11 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <body>
 <aside>
 <nav class="docs"><a class="doc" href="index.html">lab: документация</a><a class="doc" href="api.html">HTTP API</a><a class="doc" href="model.html">Модель системы</a><a class="doc cur" href="scenarios.html">Сценарии</a><a class="doc" href="schema.html">Реляционная схема (PostgreSQL)</a></nav>
-<details class="toc" open><summary>Разделы</summary><ol><li><a href="#содержание">Содержание</a><li><a href="#1-заявки-с-числовыми-ключами">1. Заявки с числовыми ключами</a><ol><li><a href="#1-1-основное">1.1. Основное</a></li></ol></li><li><a href="#2-рабочие-часы-и-замена-по-выражению">2. Рабочие часы и замена по выражению</a><ol><li><a href="#2-1-срок">2.1. Срок</a></li></ol></li><li><a href="#3-числа-с-фиксированной-точкой-scale">3. Числа с фиксированной точкой (@scale)</a><ol><li><a href="#3-1-партия-груза">3.1. Партия груза</a></li></ol></li><li><a href="#4-сверка-условий-симулятор-go-в-памяти-postgres">4. Сверка условий — симулятор, Go в памяти, Postgres</a><ol><li><a href="#4-1-условия-представлений-на-пустых-значениях">4.1. Условия представлений на пустых значениях</a></li></ol></li></ol></details>
+<details class="toc" open><summary>Разделы</summary><ol><li><a href="#содержание">Содержание</a><li><a href="#1-заявки-с-числовыми-ключами">1. Заявки с числовыми ключами</a><ol><li><a href="#1-1-основное">1.1. Основное</a></li></ol></li><li><a href="#2-рабочие-часы-и-замена-по-выражению">2. Рабочие часы и замена по выражению</a><ol><li><a href="#2-1-срок">2.1. Срок</a></li></ol></li><li><a href="#3-метки-проверки-параметров-noread-httpimpl-derived">3. Метки — проверки параметров, @noRead, @httpImpl, @derived</a><ol><li><a href="#3-1-метки">3.1. Метки</a></li></ol></li><li><a href="#4-числа-с-фиксированной-точкой-scale">4. Числа с фиксированной точкой (@scale)</a><ol><li><a href="#4-1-партия-груза">4.1. Партия груза</a></li></ol></li><li><a href="#5-сверка-условий-симулятор-go-в-памяти-postgres">5. Сверка условий — симулятор, Go в памяти, Postgres</a><ol><li><a href="#5-1-условия-представлений-на-пустых-значениях">5.1. Условия представлений на пустых значениях</a></li></ol></li></ol></details>
 </aside>
 <main>
 <!-- Сгенерировано из spec/*.scenarios.yaml и модели (названия — @label). Не редактировать. --><h1 id="сценарии">Сценарии</h1>
-<p>Бизнес-сценарии — источник истины для поведения: 149, из них отказов 24. Каждый — «Дано / Когда / Тогда»; по ним проверяются симулятор модели и сгенерированный код. Описание модели — <a href="model.html">model.md</a>.</p>
+<p>Бизнес-сценарии — источник истины для поведения: 155, из них отказов 27. Каждый — «Дано / Когда / Тогда»; по ним проверяются симулятор модели и сгенерированный код. Описание модели — <a href="model.html">model.md</a>.</p>
 <p><a id="содержание"></a></p>
 <h2 id="содержание">Содержание</h2>
 <ul>
@@ -49,12 +49,16 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><a href="#ch-hours-hours">2.1. Срок</a> (16, из них отказов 3)</li>
 </ul>
 </li>
-<li><a href="#ch-lot">3. Числа с фиксированной точкой (@scale)</a> (9, из них отказов 3)<ul>
-<li><a href="#ch-lot-lot">3.1. Партия груза</a> (9, из них отказов 3)</li>
+<li><a href="#ch-label">3. Метки — проверки параметров, @noRead, @httpImpl, @derived</a> (6, из них отказов 3)<ul>
+<li><a href="#ch-label-label">3.1. Метки</a> (6, из них отказов 3)</li>
 </ul>
 </li>
-<li><a href="#ch-probe">4. Сверка условий — симулятор, Go в памяти, Postgres</a> (19)<ul>
-<li><a href="#ch-probe-probe">4.1. Условия представлений на пустых значениях</a> (19)</li>
+<li><a href="#ch-lot">4. Числа с фиксированной точкой (@scale)</a> (9, из них отказов 3)<ul>
+<li><a href="#ch-lot-lot">4.1. Партия груза</a> (9, из них отказов 3)</li>
+</ul>
+</li>
+<li><a href="#ch-probe">5. Сверка условий — симулятор, Go в памяти, Postgres</a> (19)<ul>
+<li><a href="#ch-probe-probe">5.1. Условия представлений на пустых значениях</a> (19)</li>
 </ul>
 </li>
 </ul>
@@ -1129,71 +1133,125 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 Тогда:  обращение: ticket_1 (по порядку)
 </code></pre>
 <p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="ch-label"></a></p>
+<h2 id="3-метки-проверки-параметров-noread-httpimpl-derived">3. Метки — проверки параметров, @noRead, @httpImpl, @derived</h2>
+<p><em>Источник: <code>spec/label.scenarios.yaml</code></em></p>
+<ul>
+<li><strong>3.1. Метки</strong><ul>
+<li><a href="#sc-label-create">3.1.1. Название — без пробелов по краям и в нижнем регистре</a></li>
+<li><a href="#sc-label-create-long">3.1.2. Название — не длиннее 20 символов</a> — отказ «LabelNameTooLong»</li>
+<li><a href="#sc-label-create-color">3.1.3. Цвет — из списка</a> — отказ «LabelColorInvalid»</li>
+<li><a href="#sc-label-recolor">3.1.4. Сменить цвет (маршрут HTTP — в impl/)</a></li>
+<li><a href="#sc-label-recolor-color">3.1.5. Цвет — из списка и при смене</a> — отказ «LabelColorInvalid»</li>
+<li><a href="#sc-label-by-name">3.1.6. Поиск по названию — без учёта регистра параметра</a></li>
+</ul>
+</li>
+</ul>
+<p><a id="ch-label-label"></a></p>
+<h3 id="3-1-метки">3.1. Метки</h3>
+<p><a id="sc-label-create"></a></p>
+<h4 id="3-1-1-название-без-пробелов-по-краям-и-в-нижнем-регистре">3.1.1. Название — без пробелов по краям и в нижнем регистре</h4>
+<pre><code>Дано:   ничего
+Когда:  Clerk — CreateLabel { name:   СРОЧНО , color: red }
+Тогда:  создан: label { id: label_1, name: срочно, color: red }
+</code></pre>
+<p><a id="sc-label-create-long"></a></p>
+<h4 id="3-1-2-название-не-длиннее-20-символов-отказ">3.1.2. Название — не длиннее 20 символов · отказ</h4>
+<pre><code>Дано:   ничего
+Когда:  Clerk — CreateLabel { name: очень-очень-длинная-метка, color: red }
+Тогда:  отказ «LabelNameTooLong»
+</code></pre>
+<p><a id="sc-label-create-color"></a></p>
+<h4 id="3-1-3-цвет-из-списка-отказ">3.1.3. Цвет — из списка · отказ</h4>
+<pre><code>Дано:   ничего
+Когда:  Clerk — CreateLabel { name: срочно, color: blue }
+Тогда:  отказ «LabelColorInvalid»
+</code></pre>
+<p><a id="sc-label-recolor"></a></p>
+<h4 id="3-1-4-сменить-цвет-маршрут-http-в-impl">3.1.4. Сменить цвет (маршрут HTTP — в impl/)</h4>
+<pre><code>Дано:   label «Active»
+Когда:  Clerk — Recolor { color: green }
+Тогда:  label { color: green }
+</code></pre>
+<p><a id="sc-label-recolor-color"></a></p>
+<h4 id="3-1-5-цвет-из-списка-и-при-смене-отказ">3.1.5. Цвет — из списка и при смене · отказ</h4>
+<pre><code>Дано:   label «Active»
+Когда:  Clerk — Recolor { color: blue }
+Тогда:  отказ «LabelColorInvalid»
+</code></pre>
+<p><a id="sc-label-by-name"></a></p>
+<h4 id="3-1-6-поиск-по-названию-без-учёта-регистра-параметра">3.1.6. Поиск по названию — без учёта регистра параметра</h4>
+<pre><code>Дано:   label «Active» { id: label_1, name: срочно }
+        label «Active» { id: label_2, name: потом }
+Когда:  Clerk смотрит «LabelByName» { name: СРОЧНО }
+Тогда:  label: label_1 (по порядку)
+</code></pre>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
 <p><a id="ch-lot"></a></p>
-<h2 id="3-числа-с-фиксированной-точкой-scale">3. Числа с фиксированной точкой (@scale)</h2>
+<h2 id="4-числа-с-фиксированной-точкой-scale">4. Числа с фиксированной точкой (@scale)</h2>
 <p><em>Источник: <code>spec/lot.scenarios.yaml</code></em></p>
 <p>Вес партии хранится в сотых тонны, влажность — в десятых процента. В сценарии значение пишется целым (хранимое: 6000) или с запятой или точкой (60,00 · &quot;60.5&quot;); в читаемом виде — всегда с запятой.</p>
 <ul>
-<li><strong>3.1. Партия груза</strong><ul>
-<li><a href="#sc-lot-create">3.1.1. Создать партию — вес считается целыми (вагоны × норма в сотых тонны)</a></li>
-<li><a href="#sc-lot-create-too-light">3.1.2. Норма вагона меньше 1,00 т — отказ (ограничение ввода в сотых)</a> — отказ «TooLight»</li>
-<li><a href="#sc-lot-moisture">3.1.3. Влажность — один знак после запятой</a></li>
-<li><a href="#sc-lot-ship">3.1.4. Отгрузить партию не легче заданного веса — событие с весом</a></li>
-<li><a href="#sc-lot-ship-too-light">3.1.5. Партия легче заданного веса — отказ</a> — отказ «TooLight»</li>
-<li><a href="#sc-lot-shipped">3.1.6. Отгруженную партию не меняют</a> — отказ «LotIsShipped»</li>
-<li><a href="#sc-lot-read">3.1.7. Партия по id — вес и влажность</a></li>
-<li><a href="#sc-lot-heavy">3.1.8. Тяжёлые партии — параметр и элементы проекции с запятой</a></li>
-<li><a href="#sc-lot-totals">3.1.9. Сводка партий — общий вес по статусу</a></li>
+<li><strong>4.1. Партия груза</strong><ul>
+<li><a href="#sc-lot-create">4.1.1. Создать партию — вес считается целыми (вагоны × норма в сотых тонны)</a></li>
+<li><a href="#sc-lot-create-too-light">4.1.2. Норма вагона меньше 1,00 т — отказ (ограничение ввода в сотых)</a> — отказ «TooLight»</li>
+<li><a href="#sc-lot-moisture">4.1.3. Влажность — один знак после запятой</a></li>
+<li><a href="#sc-lot-ship">4.1.4. Отгрузить партию не легче заданного веса — событие с весом</a></li>
+<li><a href="#sc-lot-ship-too-light">4.1.5. Партия легче заданного веса — отказ</a> — отказ «TooLight»</li>
+<li><a href="#sc-lot-shipped">4.1.6. Отгруженную партию не меняют</a> — отказ «LotIsShipped»</li>
+<li><a href="#sc-lot-read">4.1.7. Партия по id — вес и влажность</a></li>
+<li><a href="#sc-lot-heavy">4.1.8. Тяжёлые партии — параметр и элементы проекции с запятой</a></li>
+<li><a href="#sc-lot-totals">4.1.9. Сводка партий — общий вес по статусу</a></li>
 </ul>
 </li>
 </ul>
 <p><a id="ch-lot-lot"></a></p>
-<h3 id="3-1-партия-груза">3.1. Партия груза</h3>
+<h3 id="4-1-партия-груза">4.1. Партия груза</h3>
 <p><a id="sc-lot-create"></a></p>
-<h4 id="3-1-1-создать-партию-вес-считается-целыми-вагоны-норма-в-сотых-тонны">3.1.1. Создать партию — вес считается целыми (вагоны × норма в сотых тонны)</h4>
+<h4 id="4-1-1-создать-партию-вес-считается-целыми-вагоны-норма-в-сотых-тонны">4.1.1. Создать партию — вес считается целыми (вагоны × норма в сотых тонны)</h4>
 <pre><code>Дано:   ничего
 Когда:  Clerk — CreateLot { wagons: 3, norm: 60,50, price: 150000 }
 Тогда:  создан: lot «Open» { вагонов: 3, норма вагона (т): 60,50, вес (т): 181,50, цена за тонну (коп.): 150000 }
 </code></pre>
 <p><a id="sc-lot-create-too-light"></a></p>
-<h4 id="3-1-2-норма-вагона-меньше-1-00-т-отказ-ограничение-ввода-в-сотых-отказ">3.1.2. Норма вагона меньше 1,00 т — отказ (ограничение ввода в сотых) · отказ</h4>
+<h4 id="4-1-2-норма-вагона-меньше-1-00-т-отказ-ограничение-ввода-в-сотых-отказ">4.1.2. Норма вагона меньше 1,00 т — отказ (ограничение ввода в сотых) · отказ</h4>
 <pre><code>Дано:   ничего
 Когда:  Clerk — CreateLot { wagons: 3, norm: 0,99, price: 150000 }
 Тогда:  отказ «TooLight»
 </code></pre>
 <p><a id="sc-lot-moisture"></a></p>
-<h4 id="3-1-3-влажность-один-знак-после-запятой">3.1.3. Влажность — один знак после запятой</h4>
+<h4 id="4-1-3-влажность-один-знак-после-запятой">4.1.3. Влажность — один знак после запятой</h4>
 <pre><code>Дано:   lot «Open» { id: lot_1, вес (т): 60,00 }
 Когда:  Clerk — SetMoisture { moisture: 12,5 }
 Тогда:  lot «Open» { вес (т): 60,00, влажность (%): 12,5 }
 </code></pre>
 <p><a id="sc-lot-ship"></a></p>
-<h4 id="3-1-4-отгрузить-партию-не-легче-заданного-веса-событие-с-весом">3.1.4. Отгрузить партию не легче заданного веса — событие с весом</h4>
+<h4 id="4-1-4-отгрузить-партию-не-легче-заданного-веса-событие-с-весом">4.1.4. Отгрузить партию не легче заданного веса — событие с весом</h4>
 <pre><code>Дано:   lot «Open» { id: lot_1, вес (т): 1200,50 }
 Когда:  Clerk — Ship { minTons: 1200,50 }
 Тогда:  lot «Shipped»
         + событие «LotShipped» { lot: lot_1, вес (т): 1200,50 }
 </code></pre>
 <p><a id="sc-lot-ship-too-light"></a></p>
-<h4 id="3-1-5-партия-легче-заданного-веса-отказ-отказ">3.1.5. Партия легче заданного веса — отказ · отказ</h4>
+<h4 id="4-1-5-партия-легче-заданного-веса-отказ-отказ">4.1.5. Партия легче заданного веса — отказ · отказ</h4>
 <pre><code>Дано:   lot «Open» { id: lot_1, вес (т): 59,99 }
 Когда:  Clerk — Ship { minTons: 60,00 }
 Тогда:  отказ «TooLight»
 </code></pre>
 <p><a id="sc-lot-shipped"></a></p>
-<h4 id="3-1-6-отгруженную-партию-не-меняют-отказ">3.1.6. Отгруженную партию не меняют · отказ</h4>
+<h4 id="4-1-6-отгруженную-партию-не-меняют-отказ">4.1.6. Отгруженную партию не меняют · отказ</h4>
 <pre><code>Дано:   lot «Shipped» { id: lot_1, вес (т): 60,00 }
 Когда:  Clerk — SetMoisture { moisture: 12,5 }
 Тогда:  отказ «LotIsShipped»
 </code></pre>
 <p><a id="sc-lot-read"></a></p>
-<h4 id="3-1-7-партия-по-id-вес-и-влажность">3.1.7. Партия по id — вес и влажность</h4>
+<h4 id="4-1-7-партия-по-id-вес-и-влажность">4.1.7. Партия по id — вес и влажность</h4>
 <pre><code>Дано:   lot «Open» { id: lot_1, вес (т): 60,00, влажность (%): 12,5 }
 Когда:  Clerk открывает lot lot_1
 Тогда:  lot { вес (т): 60,00, влажность (%): 12,5 }
 </code></pre>
 <p><a id="sc-lot-heavy"></a></p>
-<h4 id="3-1-8-тяжёлые-партии-параметр-и-элементы-проекции-с-запятой">3.1.8. Тяжёлые партии — параметр и элементы проекции с запятой</h4>
+<h4 id="4-1-8-тяжёлые-партии-параметр-и-элементы-проекции-с-запятой">4.1.8. Тяжёлые партии — параметр и элементы проекции с запятой</h4>
 <pre><code>Дано:   lot «Open» { id: lot_1, вес (т): 60,00, влажность (%): 12,5 }
         lot «Open» { id: lot_2, вес (т): 5,50 }
         lot «Shipped» { id: lot_3, вес (т): 120,25, влажность (%): 8,0 }
@@ -1202,7 +1260,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
         2) {&quot;tons&quot;:&quot;120,25&quot;,&quot;moisture&quot;:&quot;8,0&quot;}
 </code></pre>
 <p><a id="sc-lot-totals"></a></p>
-<h4 id="3-1-9-сводка-партий-общий-вес-по-статусу">3.1.9. Сводка партий — общий вес по статусу</h4>
+<h4 id="4-1-9-сводка-партий-общий-вес-по-статусу">4.1.9. Сводка партий — общий вес по статусу</h4>
 <pre><code>Дано:   lot «Open» { id: lot_1, вес (т): 60,00 }
         lot «Open» { id: lot_2, вес (т): 5,50 }
         lot «Shipped» { id: lot_3, вес (т): 120,25 }
@@ -1212,36 +1270,36 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </code></pre>
 <p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
 <p><a id="ch-probe"></a></p>
-<h2 id="4-сверка-условий-симулятор-go-в-памяти-postgres">4. Сверка условий — симулятор, Go в памяти, Postgres</h2>
+<h2 id="5-сверка-условий-симулятор-go-в-памяти-postgres">5. Сверка условий — симулятор, Go в памяти, Postgres</h2>
 <p><em>Источник: <code>spec/probe.scenarios.yaml</code></em></p>
 <ul>
-<li><strong>4.1. Условия представлений на пустых значениях</strong><ul>
-<li><a href="#sc-probe-p01">4.1.1. P01NoteNot s = x</a></li>
-<li><a href="#sc-probe-p02">4.1.2. P02NotNoteEq s = x</a></li>
-<li><a href="#sc-probe-p03">4.1.3. P03NoMOrLe k = 4</a></li>
-<li><a href="#sc-probe-p04">4.1.4. P04KindIn kinds = [Complaint]</a></li>
-<li><a href="#sc-probe-p05">4.1.5. P05KindNotIn</a></li>
-<li><a href="#sc-probe-p06">4.1.6. P06Search s = АЛЬФА</a></li>
-<li><a href="#sc-probe-p07">4.1.7. P07ExtraHas s = tag</a></li>
-<li><a href="#sc-probe-p08">4.1.8. P08ExtraNot</a></li>
-<li><a href="#sc-probe-p09a">4.1.9. P09OwnerNot s = exp-1</a></li>
-<li><a href="#sc-probe-p09b">4.1.10. P09OwnerNot s = nobody</a></li>
-<li><a href="#sc-probe-p10">4.1.11. P10NotOpenCase</a></li>
-<li><a href="#sc-probe-p11a">4.1.12. P11OptParam k = 2</a></li>
-<li><a href="#sc-probe-p11b">4.1.13. P11OptParam s = бета, k = 1</a></li>
-<li><a href="#sc-probe-p12">4.1.14. P12DayFlag d = 2026-11-01, b = true</a></li>
-<li><a href="#sc-probe-p13">4.1.15. P13Past</a></li>
-<li><a href="#sc-probe-p14">4.1.16. P14NotPrefix s = альфа</a></li>
-<li><a href="#sc-probe-p15">4.1.17. P15OptFlag b = false</a></li>
-<li><a href="#sc-probe-p15-none">4.1.18. P15OptFlag без b — все</a></li>
-<li><a href="#sc-probe-p16">4.1.19. P16FlaggedChild — @hasMany по необязательной ссылке (пробы без parentId ничьи)</a></li>
+<li><strong>5.1. Условия представлений на пустых значениях</strong><ul>
+<li><a href="#sc-probe-p01">5.1.1. P01NoteNot s = x</a></li>
+<li><a href="#sc-probe-p02">5.1.2. P02NotNoteEq s = x</a></li>
+<li><a href="#sc-probe-p03">5.1.3. P03NoMOrLe k = 4</a></li>
+<li><a href="#sc-probe-p04">5.1.4. P04KindIn kinds = [Complaint]</a></li>
+<li><a href="#sc-probe-p05">5.1.5. P05KindNotIn</a></li>
+<li><a href="#sc-probe-p06">5.1.6. P06Search s = АЛЬФА</a></li>
+<li><a href="#sc-probe-p07">5.1.7. P07ExtraHas s = tag</a></li>
+<li><a href="#sc-probe-p08">5.1.8. P08ExtraNot</a></li>
+<li><a href="#sc-probe-p09a">5.1.9. P09OwnerNot s = exp-1</a></li>
+<li><a href="#sc-probe-p09b">5.1.10. P09OwnerNot s = nobody</a></li>
+<li><a href="#sc-probe-p10">5.1.11. P10NotOpenCase</a></li>
+<li><a href="#sc-probe-p11a">5.1.12. P11OptParam k = 2</a></li>
+<li><a href="#sc-probe-p11b">5.1.13. P11OptParam s = бета, k = 1</a></li>
+<li><a href="#sc-probe-p12">5.1.14. P12DayFlag d = 2026-11-01, b = true</a></li>
+<li><a href="#sc-probe-p13">5.1.15. P13Past</a></li>
+<li><a href="#sc-probe-p14">5.1.16. P14NotPrefix s = альфа</a></li>
+<li><a href="#sc-probe-p15">5.1.17. P15OptFlag b = false</a></li>
+<li><a href="#sc-probe-p15-none">5.1.18. P15OptFlag без b — все</a></li>
+<li><a href="#sc-probe-p16">5.1.19. P16FlaggedChild — @hasMany по необязательной ссылке (пробы без parentId ничьи)</a></li>
 </ul>
 </li>
 </ul>
 <p><a id="ch-probe-probe"></a></p>
-<h3 id="4-1-условия-представлений-на-пустых-значениях">4.1. Условия представлений на пустых значениях</h3>
+<h3 id="5-1-условия-представлений-на-пустых-значениях">5.1. Условия представлений на пустых значениях</h3>
 <p><a id="sc-probe-p01"></a></p>
-<h4 id="4-1-1-p01notenot-s-x">4.1.1. P01NoteNot s = x</h4>
+<h4 id="5-1-1-p01notenot-s-x">5.1.1. P01NoteNot s = x</h4>
 <pre><code>Дано:   staff «Active» { id: exp-1 }
         staff «Active» { id: exp-2 }
         заявка «Open» { id: case_1 }
@@ -1254,7 +1312,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 Тогда:  probe: probe_3 (по порядку)
 </code></pre>
 <p><a id="sc-probe-p02"></a></p>
-<h4 id="4-1-2-p02notnoteeq-s-x">4.1.2. P02NotNoteEq s = x</h4>
+<h4 id="5-1-2-p02notnoteeq-s-x">5.1.2. P02NotNoteEq s = x</h4>
 <pre><code>Дано:   staff «Active» { id: exp-1 }
         staff «Active» { id: exp-2 }
         заявка «Open» { id: case_1 }
@@ -1267,7 +1325,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 Тогда:  probe: probe_2, probe_3 (по порядку)
 </code></pre>
 <p><a id="sc-probe-p03"></a></p>
-<h4 id="4-1-3-p03nomorle-k-4">4.1.3. P03NoMOrLe k = 4</h4>
+<h4 id="5-1-3-p03nomorle-k-4">5.1.3. P03NoMOrLe k = 4</h4>
 <pre><code>Дано:   staff «Active» { id: exp-1 }
         staff «Active» { id: exp-2 }
         заявка «Open» { id: case_1 }
@@ -1280,7 +1338,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 Тогда:  probe: probe_2, probe_3 (по порядку)
 </code></pre>
 <p><a id="sc-probe-p04"></a></p>
-<h4 id="4-1-4-p04kindin-kinds-complaint">4.1.4. P04KindIn kinds = [Complaint]</h4>
+<h4 id="5-1-4-p04kindin-kinds-complaint">5.1.4. P04KindIn kinds = [Complaint]</h4>
 <pre><code>Дано:   staff «Active» { id: exp-1 }
         staff «Active» { id: exp-2 }
         заявка «Open» { id: case_1 }
@@ -1293,7 +1351,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 Тогда:  probe: probe_2, probe_4 (по порядку)
 </code></pre>
 <p><a id="sc-probe-p05"></a></p>
-<h4 id="4-1-5-p05kindnotin">4.1.5. P05KindNotIn</h4>
+<h4 id="5-1-5-p05kindnotin">5.1.5. P05KindNotIn</h4>
 <pre><code>Дано:   staff «Active» { id: exp-1 }
         staff «Active» { id: exp-2 }
         заявка «Open» { id: case_1 }
@@ -1306,7 +1364,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 Тогда:  probe: probe_2, probe_4 (по порядку)
 </code></pre>
 <p><a id="sc-probe-p06"></a></p>
-<h4 id="4-1-6-p06search-s-альфа">4.1.6. P06Search s = АЛЬФА</h4>
+<h4 id="5-1-6-p06search-s-альфа">5.1.6. P06Search s = АЛЬФА</h4>
 <pre><code>Дано:   staff «Active» { id: exp-1 }
         staff «Active» { id: exp-2 }
         заявка «Open» { id: case_1 }
@@ -1319,7 +1377,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 Тогда:  probe: probe_1, probe_3 (по порядку)
 </code></pre>
 <p><a id="sc-probe-p07"></a></p>
-<h4 id="4-1-7-p07extrahas-s-tag">4.1.7. P07ExtraHas s = tag</h4>
+<h4 id="5-1-7-p07extrahas-s-tag">5.1.7. P07ExtraHas s = tag</h4>
 <pre><code>Дано:   staff «Active» { id: exp-1 }
         staff «Active» { id: exp-2 }
         заявка «Open» { id: case_1 }
@@ -1332,7 +1390,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 Тогда:  probe: probe_1, probe_3 (по порядку)
 </code></pre>
 <p><a id="sc-probe-p08"></a></p>
-<h4 id="4-1-8-p08extranot">4.1.8. P08ExtraNot</h4>
+<h4 id="5-1-8-p08extranot">5.1.8. P08ExtraNot</h4>
 <pre><code>Дано:   staff «Active» { id: exp-1 }
         staff «Active» { id: exp-2 }
         заявка «Open» { id: case_1 }
@@ -1345,7 +1403,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 Тогда:  probe: probe_2, probe_3 (по порядку)
 </code></pre>
 <p><a id="sc-probe-p09a"></a></p>
-<h4 id="4-1-9-p09ownernot-s-exp-1">4.1.9. P09OwnerNot s = exp-1</h4>
+<h4 id="5-1-9-p09ownernot-s-exp-1">5.1.9. P09OwnerNot s = exp-1</h4>
 <pre><code>Дано:   staff «Active» { id: exp-1 }
         staff «Active» { id: exp-2 }
         заявка «Open» { id: case_1 }
@@ -1358,7 +1416,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 Тогда:  probe: probe_2, probe_3 (по порядку)
 </code></pre>
 <p><a id="sc-probe-p09b"></a></p>
-<h4 id="4-1-10-p09ownernot-s-nobody">4.1.10. P09OwnerNot s = nobody</h4>
+<h4 id="5-1-10-p09ownernot-s-nobody">5.1.10. P09OwnerNot s = nobody</h4>
 <pre><code>Дано:   staff «Active» { id: exp-1 }
         staff «Active» { id: exp-2 }
         заявка «Open» { id: case_1 }
@@ -1371,7 +1429,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 Тогда:  probe: probe_1, probe_2, probe_3, probe_4 (по порядку)
 </code></pre>
 <p><a id="sc-probe-p10"></a></p>
-<h4 id="4-1-11-p10notopencase">4.1.11. P10NotOpenCase</h4>
+<h4 id="5-1-11-p10notopencase">5.1.11. P10NotOpenCase</h4>
 <pre><code>Дано:   staff «Active» { id: exp-1 }
         staff «Active» { id: exp-2 }
         заявка «Open» { id: case_1 }
@@ -1384,7 +1442,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 Тогда:  probe: probe_2, probe_3, probe_4 (по порядку)
 </code></pre>
 <p><a id="sc-probe-p11a"></a></p>
-<h4 id="4-1-12-p11optparam-k-2">4.1.12. P11OptParam k = 2</h4>
+<h4 id="5-1-12-p11optparam-k-2">5.1.12. P11OptParam k = 2</h4>
 <pre><code>Дано:   staff «Active» { id: exp-1 }
         staff «Active» { id: exp-2 }
         заявка «Open» { id: case_1 }
@@ -1397,7 +1455,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 Тогда:  probe: probe_2, probe_3, probe_4 (по порядку)
 </code></pre>
 <p><a id="sc-probe-p11b"></a></p>
-<h4 id="4-1-13-p11optparam-s-бета-k-1">4.1.13. P11OptParam s = бета, k = 1</h4>
+<h4 id="5-1-13-p11optparam-s-бета-k-1">5.1.13. P11OptParam s = бета, k = 1</h4>
 <pre><code>Дано:   staff «Active» { id: exp-1 }
         staff «Active» { id: exp-2 }
         заявка «Open» { id: case_1 }
@@ -1410,7 +1468,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 Тогда:  probe: probe_2 (по порядку)
 </code></pre>
 <p><a id="sc-probe-p12"></a></p>
-<h4 id="4-1-14-p12dayflag-d-2026-11-01-b-true">4.1.14. P12DayFlag d = 2026-11-01, b = true</h4>
+<h4 id="5-1-14-p12dayflag-d-2026-11-01-b-true">5.1.14. P12DayFlag d = 2026-11-01, b = true</h4>
 <pre><code>Дано:   staff «Active» { id: exp-1 }
         staff «Active» { id: exp-2 }
         заявка «Open» { id: case_1 }
@@ -1423,7 +1481,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 Тогда:  probe: probe_2 (по порядку)
 </code></pre>
 <p><a id="sc-probe-p13"></a></p>
-<h4 id="4-1-15-p13past">4.1.15. P13Past</h4>
+<h4 id="5-1-15-p13past">5.1.15. P13Past</h4>
 <pre><code>Дано:   staff «Active» { id: exp-1 }
         staff «Active» { id: exp-2 }
         заявка «Open» { id: case_1 }
@@ -1436,7 +1494,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 Тогда:  probe: probe_1 (по порядку)
 </code></pre>
 <p><a id="sc-probe-p14"></a></p>
-<h4 id="4-1-16-p14notprefix-s-альфа">4.1.16. P14NotPrefix s = альфа</h4>
+<h4 id="5-1-16-p14notprefix-s-альфа">5.1.16. P14NotPrefix s = альфа</h4>
 <pre><code>Дано:   staff «Active» { id: exp-1 }
         staff «Active» { id: exp-2 }
         заявка «Open» { id: case_1 }
@@ -1449,7 +1507,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 Тогда:  probe: probe_1, probe_2, probe_4 (по порядку)
 </code></pre>
 <p><a id="sc-probe-p15"></a></p>
-<h4 id="4-1-17-p15optflag-b-false">4.1.17. P15OptFlag b = false</h4>
+<h4 id="5-1-17-p15optflag-b-false">5.1.17. P15OptFlag b = false</h4>
 <pre><code>Дано:   staff «Active» { id: exp-1 }
         staff «Active» { id: exp-2 }
         заявка «Open» { id: case_1 }
@@ -1462,7 +1520,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 Тогда:  probe: probe_2, probe_4 (по порядку)
 </code></pre>
 <p><a id="sc-probe-p15-none"></a></p>
-<h4 id="4-1-18-p15optflag-без-b-все">4.1.18. P15OptFlag без b — все</h4>
+<h4 id="5-1-18-p15optflag-без-b-все">5.1.18. P15OptFlag без b — все</h4>
 <pre><code>Дано:   staff «Active» { id: exp-1 }
         staff «Active» { id: exp-2 }
         заявка «Open» { id: case_1 }
@@ -1475,7 +1533,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 Тогда:  probe: probe_1, probe_2, probe_3, probe_4 (по порядку)
 </code></pre>
 <p><a id="sc-probe-p16"></a></p>
-<h4 id="4-1-19-p16flaggedchild-hasmany-по-необязательной-ссылке-пробы-без-parentid-ничьи">4.1.19. P16FlaggedChild — @hasMany по необязательной ссылке (пробы без parentId ничьи)</h4>
+<h4 id="5-1-19-p16flaggedchild-hasmany-по-необязательной-ссылке-пробы-без-parentid-ничьи">5.1.19. P16FlaggedChild — @hasMany по необязательной ссылке (пробы без parentId ничьи)</h4>
 <pre><code>Дано:   probe «Active» { id: probe_1, code: a, n: 1, day: 2026-11-01, flag: нет, kind: Запрос, extra: {  } }
         probe «Active» { id: probe_2, code: b, n: 2, day: 2026-11-01, flag: нет, kind: Запрос, extra: {  }, parentId: probe_1 }
         probe «Active» { id: probe_3, code: c, n: 3, day: 2026-11-01, flag: да, kind: Запрос, extra: {  }, parentId: probe_1 }

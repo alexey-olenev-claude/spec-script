@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { planSchema, planApi, planEvents } from './evolve.ts';
 import { upgradeRel, type Rel } from './rel.ts';
 
-// исходные данные — снимок выходов examples/billing
+// исходные данные — снимок выходов прежнего примера billing (testdata/)
 const base: Rel = JSON.parse(readFileSync(new URL('testdata/model.rel.json', import.meta.url), 'utf8'));
 const api0 = JSON.parse(readFileSync(new URL('testdata/openapi.json', import.meta.url), 'utf8'));
 const ev0 = JSON.parse(readFileSync(new URL('testdata/asyncapi.json', import.meta.url), 'utf8'));

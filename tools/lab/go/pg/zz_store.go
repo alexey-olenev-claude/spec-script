@@ -53,6 +53,8 @@ func (i IDs) New(aggregate, source string) string {
 		return i.next("link")
 	case "Probe":
 		return i.next("probe")
+	case "Label":
+		return i.next("label")
 	case "Ticket":
 		return i.next("ticket")
 	case "Lot":
@@ -135,6 +137,8 @@ func (t *txStore) Periods() domain.PeriodRepo { return periodRepo{t} }
 
 func (t *txStore) Probes() domain.ProbeRepo { return probeRepo{t} }
 
+func (t *txStore) Labels() domain.LabelRepo { return labelRepo{t} }
+
 func (t *txStore) Tickets() domain.TicketRepo { return ticketRepo{t} }
 
 func (t *txStore) Lots() domain.LotRepo { return lotRepo{t} }
@@ -185,6 +189,8 @@ func pgErr(err error) error {
 	case "period_pkey":
 		return specrt.ErrAlreadyExists
 	case "probe_pkey":
+		return specrt.ErrAlreadyExists
+	case "label_pkey":
 		return specrt.ErrAlreadyExists
 	case "ticket_pkey":
 		return specrt.ErrAlreadyExists

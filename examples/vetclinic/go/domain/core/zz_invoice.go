@@ -6,6 +6,11 @@ import (
 	"specdev/specscript/specrt"
 )
 
+// Remaining = self.total - self.paid
+func (x *Invoice) Remaining() int64 {
+	return x.Total - x.Paid
+}
+
 func CheckInvoice(x *Invoice) error {
 	if !(specrt.OneOf(x.Status, InvoiceStatusIssued, InvoiceStatusPartiallyPaid, InvoiceStatusPaid, InvoiceStatusCancelled, InvoiceStatusRefunded)) {
 		return &specrt.InvariantError{Aggregate: "Invoice", ID: "enum-status"}
@@ -96,6 +101,11 @@ type InvoicesOfOwnerQuery struct {
 	Exact bool
 	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
+
+// InvoicesOfOwnerSortable — поля сортировки по выбору клиента (@sortable); InvoicesOfOwnerDefault — порядок по умолчанию (@orderBy).
+var InvoicesOfOwnerSortable = []string{"issuedAt", "total"}
+
+var InvoicesOfOwnerDefault = []specrt.SortKey{{Field: "issuedAt", Desc: true}}
 
 type UnpaidInvoicesInput struct {
 	ClinicID string `json:"clinicId"`

@@ -2517,6 +2517,155 @@
         }
       }
     },
+    "Label": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "LabelStatus",
+          "values": [
+            "Active"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string"
+        }
+      },
+      "stateField": "status",
+      "initial": "Active",
+      "terminal": [],
+      "derived": {
+        "display": "self.name + ' (' + self.color + ')'"
+      },
+      "examples": {
+        "base": {
+          "id": "1",
+          "name": "срочно",
+          "color": "red"
+        }
+      },
+      "invariants": [],
+      "commands": {
+        "CreateLabel": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [],
+          "factory": {},
+          "params": {
+            "name": {
+              "type": "string",
+              "normalize": [
+                "trim",
+                "lower"
+              ],
+              "checks": [
+                {
+                  "kind": "atMost",
+                  "value": 20,
+                  "error": "LabelNameTooLong"
+                }
+              ]
+            },
+            "color": {
+              "type": "string",
+              "checks": [
+                {
+                  "kind": "oneOf",
+                  "value": [
+                    "red",
+                    "green"
+                  ],
+                  "error": "LabelColorInvalid"
+                }
+              ]
+            }
+          },
+          "guards": [
+            {
+              "expr": "size(input.name) <= 20",
+              "error": "LabelNameTooLong",
+              "param": "name"
+            },
+            {
+              "expr": "input.color in ['red', 'green']",
+              "error": "LabelColorInvalid",
+              "param": "color"
+            }
+          ],
+          "branches": [
+            {
+              "to": "Active",
+              "emits": [],
+              "set": {
+                "name": "input.name",
+                "color": "input.color"
+              }
+            }
+          ]
+        },
+        "Recolor": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Active"
+          ],
+          "keepStatus": true,
+          "httpImpl": true,
+          "set": {
+            "color": "input.color"
+          },
+          "params": {
+            "color": {
+              "type": "string",
+              "checks": [
+                {
+                  "kind": "oneOf",
+                  "value": [
+                    "red",
+                    "green"
+                  ],
+                  "error": "LabelColorInvalid"
+                }
+              ]
+            }
+          },
+          "guards": [
+            {
+              "expr": "input.color in ['red', 'green']",
+              "error": "LabelColorInvalid",
+              "param": "color"
+            }
+          ]
+        }
+      },
+      "read": {
+        "none": true
+      },
+      "views": {
+        "LabelByName": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "name": {
+              "type": "string",
+              "normalize": [
+                "lower"
+              ]
+            }
+          },
+          "filter": "self.name == input.name",
+          "order": []
+        }
+      }
+    },
     "Ticket": {
       "fields": {
         "id": {
@@ -3386,6 +3535,9 @@
     "ProbeStatus": [
       "Active"
     ],
+    "LabelStatus": [
+      "Active"
+    ],
     "TicketStatus": [
       "New",
       "Allocated",
@@ -3476,6 +3628,8 @@
     "FieldsMissing",
     "ExtensionTooLate",
     "UnitNotActive",
+    "LabelNameTooLong",
+    "LabelColorInvalid",
     "TooEarlyToRemind",
     "LotIsShipped",
     "TooLight",
@@ -3551,6 +3705,7 @@
     "Region": "Регион: ключ — код, его задаёт сотрудник.",
     "Period": "Отчётный период: ключ — год (колонка `year`).",
     "ProbeStatus": "Сверка трёх исполнителей условий (симулятор check, Go в памяти, Postgres): одно условие",
+    "LabelStatus": "Конструкции, которых нет в примере examples/vetclinic: проверки параметров",
     "TicketStatus": "Рабочие часы по производственному календарю (addWorkHours, workHoursBetween) и замена по выражению (replace): срок обращения в рабочих часах, сигнал «сутки работы без движения», напоминание раз в 4 рабочих часа.",
     "Lot": "Партия груза: числа с фиксированной точкой — вес в сотых тонны (6000 = 60,00 т), влажность в десятых процента. Хранятся и считаются целыми: вес партии — вагоны × норма вагона (норма уже в сотых).",
     "DictCaseKind": "Виды заявок — системный справочник.",
@@ -3609,6 +3764,7 @@
     "InChannel.Mail": "Почта",
     "InChannel.Portal": "Портал",
     "WorkCalendar.shortHours": "часы сокращённых дней",
+    "Label.display": "подпись",
     "Ticket": "Обращение",
     "Ticket.name": "наименование",
     "Ticket.shortName": "краткое наименование",

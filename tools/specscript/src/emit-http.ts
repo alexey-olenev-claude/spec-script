@@ -191,6 +191,11 @@ for (const r of routes.views) {
   for (const [n, f] of Object.entries<any>(v.params)) {
     const P = pascal(n), tmp0 = goName(lower(P)), tmp = ['q', 'in', 'err', 'page', 'after', 'limit'].includes(tmp0) ? `${tmp0}V` : tmp0;   // не совпадать со своими переменными
     if (f.type === 'boolean') { dto += `\tif in.${P}, err = q.Bool(${q(n)}); err != nil {\n\t\treturn ${RET_IN}, err\n\t}\n`; continue; }
+    // список строк, значений enum или id: через запятую или повтором параметра
+    if (f.type === 'list' && ['string', 'enum'].includes(f.of?.type) || f.type === 'list' && String(f.of?.type).startsWith('ref:')) {
+      dto += f.of.type === 'enum' ? `\tin.${P} = specrt.FromStrings[domain.${goEnum(ir, f.of.enum)}](q.Strings(${q(n)}))\n` : `\tin.${P} = specrt.FromStrings[string](q.Strings(${q(n)}))\n`;
+      continue;
+    }
     const getter = f.type === 'int' ? 'Int' : ['string', 'plainDate', 'utcDateTime', 'enum'].includes(f.type) || String(f.type).startsWith('ref:') ? 'String' : undefined;
     if (!getter) throw new Error(`HTTP: параметр ${r.view}.${n} типа ${f.type} не поддержан в строке запроса`);
     dto += `\t${tmp}, err := q.${getter}(${q(n)})\n\tif err != nil {\n\t\treturn ${RET_IN}, err\n\t}\n`;
@@ -454,14 +459,14 @@ for (const agg of listAggs)
     ...(pagedOf(agg) ? { cursor: { type: 'string', description: 'следующая страница (@page): передать в after; нет — дальше записей нет' } } : {}) } };
 for (const r of routes.views) {
   const v = ir.aggregates[r.agg].views[r.view];
-  const pSchema = (f: any) => f.type === 'int' ? { type: 'integer', format: 'int64' } : f.type === 'boolean' ? { type: 'boolean' }
+  const pSchema = (f: any): any => f.type === 'list' ? { type: 'array', items: pSchema(f.of) } : f.type === 'int' ? { type: 'integer', format: 'int64' } : f.type === 'boolean' ? { type: 'boolean' }
     : f.type === 'plainDate' ? { type: 'string', format: 'date' } : f.type === 'utcDateTime' ? { type: 'string', format: 'date-time' } : f.type === 'enum' ? { type: 'string', enum: f.values } : { type: 'string' };
   const errs = [...new Set((v.guards ?? []).map((g: any) => g.error))].sort() as string[];
   paths[r.path] = { get: {
     operationId: lower(r.view), summary: `${r.view}: ${v.filter ?? 'все'}`,
     description: `Кто может: ${v.actors.filter((x: string) => x !== SYSTEM).join(', ')}. Порядок: ${[...v.order.map((o: any) => (o.desc ? '-' : '') + o.field), 'id'].join(', ')}.`,
     parameters: [
-      ...Object.entries<any>(v.params).map(([n, f]) => ({ name: n, in: 'query', required: !f.optional && f.type !== 'boolean', schema: limitsInto(pSchema(f), f) })),
+      ...Object.entries<any>(v.params).map(([n, f]) => ({ name: n, in: 'query', required: !f.optional && f.type !== 'boolean' && f.type !== 'list', schema: limitsInto(pSchema(f), f), ...(f.type === 'list' ? { style: 'form', explode: false } : {}) })),
       ...(v.page ? [
         { name: 'after', in: 'query', required: false, description: 'курсор: после какой записи (cursor прошлого ответа)', schema: { type: 'string' } },
         { name: 'limit', in: 'query', required: false, description: `сколько записей (по умолчанию ${v.page.size}, больше ${v.page.max} — ${v.page.max})`, schema: { type: 'integer', minimum: 1, default: v.page.size } },
@@ -480,7 +485,7 @@ for (const r of routes.views) {
   if (v.count) paths[`${r.path}/count`] = { get: {
     operationId: `${lower(r.view)}Count`, summary: `${r.view}Count: сколько записей (@count)`,
     description: `Те же параметры и права, что у ${r.path}; без страниц.`,
-    parameters: [...Object.entries<any>(v.params).map(([n, f]) => ({ name: n, in: 'query', required: !f.optional && f.type !== 'boolean', schema: limitsInto(pSchema(f), f) })), ...actorParams],
+    parameters: [...Object.entries<any>(v.params).map(([n, f]) => ({ name: n, in: 'query', required: !f.optional && f.type !== 'boolean' && f.type !== 'list', schema: limitsInto(pSchema(f), f), ...(f.type === 'list' ? { style: 'form', explode: false } : {}) })), ...actorParams],
     responses: {
       200: { description: 'сколько записей', content: { 'application/json': { schema: { type: 'object', required: ['count'], properties: { count: { type: 'integer' } } } } } },
       400: err('параметр не соответствует типу или неизвестен'), 401: err('нет участника'), 403: err('представление не разрешено участнику'),

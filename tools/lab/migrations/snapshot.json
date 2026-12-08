@@ -1,6 +1,6 @@
 {
   "_comment": "Состояние модели после последней миграции. Пишет specscript evolve --write.",
-  "migration": 16,
+  "migration": 17,
   "rel": {
     "tables": [
       {
@@ -1123,6 +1123,164 @@
           ],
           [
             "previous_id"
+          ]
+        ]
+      },
+      {
+        "name": "probe",
+        "comment": "Probe",
+        "aggregate": "Probe",
+        "role": "root",
+        "id": {
+          "sql": "bigint",
+          "column": "id",
+          "issued": "db"
+        },
+        "columns": [
+          {
+            "name": "id",
+            "path": [
+              "id"
+            ],
+            "nullable": false,
+            "kind": "bigint",
+            "idOf": "Probe",
+            "comment": "id"
+          },
+          {
+            "name": "status",
+            "path": [
+              "status"
+            ],
+            "nullable": false,
+            "kind": "text",
+            "check": [
+              "Active"
+            ],
+            "enum": "ProbeStatus",
+            "comment": "status"
+          },
+          {
+            "name": "code",
+            "path": [
+              "code"
+            ],
+            "nullable": false,
+            "kind": "text",
+            "comment": "code"
+          },
+          {
+            "name": "note",
+            "path": [
+              "note"
+            ],
+            "nullable": true,
+            "kind": "text",
+            "comment": "note"
+          },
+          {
+            "name": "n",
+            "path": [
+              "n"
+            ],
+            "nullable": false,
+            "kind": "int",
+            "comment": "n"
+          },
+          {
+            "name": "m",
+            "path": [
+              "m"
+            ],
+            "nullable": true,
+            "kind": "int",
+            "comment": "m"
+          },
+          {
+            "name": "day",
+            "path": [
+              "day"
+            ],
+            "nullable": false,
+            "kind": "date",
+            "comment": "day"
+          },
+          {
+            "name": "at",
+            "path": [
+              "at"
+            ],
+            "nullable": true,
+            "kind": "timestamptz",
+            "comment": "at"
+          },
+          {
+            "name": "flag",
+            "path": [
+              "flag"
+            ],
+            "nullable": false,
+            "kind": "boolean",
+            "comment": "flag"
+          },
+          {
+            "name": "kind",
+            "path": [
+              "kind"
+            ],
+            "nullable": false,
+            "kind": "text",
+            "check": [
+              "Complaint",
+              "Request"
+            ],
+            "enum": "CaseKind",
+            "references": "dict_case_kind",
+            "referencesColumn": "code",
+            "comment": "kind"
+          },
+          {
+            "name": "extra",
+            "path": [
+              "extra"
+            ],
+            "nullable": false,
+            "kind": "jsonb",
+            "json": true,
+            "comment": "extra"
+          },
+          {
+            "name": "owner_id",
+            "path": [
+              "ownerId"
+            ],
+            "nullable": true,
+            "kind": "bigint",
+            "references": "staff",
+            "idOf": "Staff",
+            "comment": "ownerId"
+          },
+          {
+            "name": "case_id",
+            "path": [
+              "caseId"
+            ],
+            "nullable": true,
+            "kind": "bigint",
+            "references": "kno_case",
+            "idOf": "Case",
+            "comment": "caseId"
+          }
+        ],
+        "indexes": [
+          [
+            "kind"
+          ],
+          [
+            "owner_id"
+          ],
+          [
+            "case_id"
           ]
         ]
       },
@@ -2324,6 +2482,97 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/PeriodView"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "роль не читает этот агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден или не виден участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/{id}": {
+        "get": {
+          "operationId": "getProbe",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "description": "Кто видит: Clerk.",
+          "x-read": {
+            "roles": [
+              "Clerk"
+            ]
+          },
+          "responses": {
+            "200": {
+              "description": "Probe",
+              "headers": {
+                "ETag": {
+                  "description": "версия агрегата",
+                  "schema": {
+                    "type": "string"
+                  }
+                }
+              },
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeView"
                   }
                 }
               }
@@ -4427,6 +4676,1248 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/PeriodList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/p01-note-not": {
+        "get": {
+          "operationId": "p01NoteNot",
+          "summary": "P01NoteNot: has(self.note) && self.note != input.s",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "s",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/p02-not-note-eq": {
+        "get": {
+          "operationId": "p02NotNoteEq",
+          "summary": "P02NotNoteEq: !(has(self.note) && self.note == input.s)",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "s",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/p03-no-mor-le": {
+        "get": {
+          "operationId": "p03NoMOrLe",
+          "summary": "P03NoMOrLe: !has(self.m) || self.m <= input.k",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "k",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/p04-kind-in": {
+        "get": {
+          "operationId": "p04KindIn",
+          "summary": "P04KindIn: self.kind in input.kinds",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "kinds",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "Complaint",
+                    "Request"
+                  ]
+                }
+              },
+              "style": "form",
+              "explode": false
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/p05-kind-not-in": {
+        "get": {
+          "operationId": "p05KindNotIn",
+          "summary": "P05KindNotIn: !(self.kind in ['Request'])",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/p06-search": {
+        "get": {
+          "operationId": "p06Search",
+          "summary": "P06Search: self.code.lower().contains(input.s.lower())",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "s",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/p07-extra-has": {
+        "get": {
+          "operationId": "p07ExtraHas",
+          "summary": "P07ExtraHas: input.s in self.extra",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "s",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/p08-extra-not": {
+        "get": {
+          "operationId": "p08ExtraNot",
+          "summary": "P08ExtraNot: !(self.extra.x == '1')",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/p09-owner-not": {
+        "get": {
+          "operationId": "p09OwnerNot",
+          "summary": "P09OwnerNot: !has(self.ownerId) || self.ownerId != input.s",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "s",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/p10-not-open-case": {
+        "get": {
+          "operationId": "p10NotOpenCase",
+          "summary": "P10NotOpenCase: !(has(self.caseId) && kase.status == 'Open')",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/p11-opt-param": {
+        "get": {
+          "operationId": "p11OptParam",
+          "summary": "P11OptParam: (!has(input.s) || self.code == input.s) && self.n >= input.k",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "s",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "k",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/p12-day-flag": {
+        "get": {
+          "operationId": "p12DayFlag",
+          "summary": "P12DayFlag: self.day >= input.d && !(self.flag == input.b)",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "d",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "date"
+              }
+            },
+            {
+              "name": "b",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/p13-past": {
+        "get": {
+          "operationId": "p13Past",
+          "summary": "P13Past: has(self.at) && self.at < now",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/p14-not-prefix": {
+        "get": {
+          "operationId": "p14NotPrefix",
+          "summary": "P14NotPrefix: !(self.code.startsWith(input.s)) || self.n > 3",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "s",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
                   }
                 }
               }
@@ -11137,6 +12628,106 @@
             }
           }
         },
+        "ProbeView": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "status",
+            "code",
+            "note",
+            "n",
+            "m",
+            "day",
+            "at",
+            "flag",
+            "kind",
+            "extra",
+            "ownerId",
+            "caseId",
+            "allowed"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "Active"
+              ]
+            },
+            "code": {
+              "type": "string"
+            },
+            "note": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "n": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "m": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "day": {
+              "type": "string",
+              "format": "date"
+            },
+            "at": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "flag": {
+              "type": "boolean"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "Complaint",
+                "Request"
+              ]
+            },
+            "extra": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "ownerId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "ID: Staff"
+            },
+            "caseId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "ID: Case"
+            },
+            "allowed": {
+              "type": "array",
+              "readOnly": true,
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "description": "команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)"
+            }
+          }
+        },
         "DictCaseKindView": {
           "type": "object",
           "additionalProperties": false,
@@ -12068,6 +13659,20 @@
               "type": "array",
               "items": {
                 "$ref": "#/components/schemas/PeriodView"
+              }
+            }
+          }
+        },
+        "ProbeList": {
+          "type": "object",
+          "required": [
+            "items"
+          ],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ProbeView"
               }
             }
           }

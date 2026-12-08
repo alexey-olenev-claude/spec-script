@@ -31,10 +31,11 @@
 - [9. Link](#api-link) — [GET /links/{id}](#op-getlink)
 - [10. Region](#api-region) — [GET /regions/{id}](#op-getregion) · [POST /regions](#op-createregion)
 - [11. Period](#api-period) — [GET /periods/{id}](#op-getperiod) · [GET /periods/views/periods-of-region](#op-periodsofregion) · [POST /periods](#op-openperiod) · [POST /periods/{id}/rename](#op-renameperiod)
-- [12. DictCaseKind](#api-dictcasekind) — [GET /dict-case-kinds/{id}](#op-getdictcasekind) · [GET /dict-case-kinds/views/dict-case-kind-list](#op-dictcasekindlist) · [POST /dict-case-kinds/{id}/update](#op-updatedictcasekind) · [POST /dict-case-kinds/{id}/set-dict-case-kind-active](#op-setdictcasekindactive)
-- [13. Канал связи](#api-dictchannel) — [GET /dict-channels/{id}](#op-getdictchannel) · [GET /dict-channels/views/dict-channel-list](#op-dictchannellist) · [POST /dict-channels/{id}/update](#op-updatedictchannel) · [POST /dict-channels/{id}/set-dict-channel-active](#op-setdictchannelactive)
-- [14. Прочее](#api-other) — [GET /cases/views/cases-of-unit/count](#op-casesofunitcount) · [GET /cases/views/registry/count](#op-registrycount) · [GET /cases/views/search/count](#op-searchcount) · [GET /notifications](#op-listnotifications)
-- [15. Схемы](#api-schemas) — [ReviewStatsRowView](#s-reviewstatsrowview) · [TaskDueView](#s-taskdueview) · [CaseFlowRowView](#s-caseflowrowview) · [CaseTypeView](#s-casetypeview) · [UnitView](#s-unitview) · [StaffView](#s-staffview) · [BoardView](#s-boardview) · [ReviewView](#s-reviewview) · [TaskView](#s-taskview) · [CaseView](#s-caseview) · [WorkCalendarView](#s-workcalendarview) · [LinkView](#s-linkview) · [RegionView](#s-regionview) · [PeriodView](#s-periodview) · [DictCaseKindView](#s-dictcasekindview) · [DictChannelView](#s-dictchannelview) · [CreateCaseTypeRequest](#s-createcasetyperequest) · [UpdateCaseTypeRequest](#s-updatecasetyperequest) · [SetCaseTypeActiveRequest](#s-setcasetypeactiverequest) · [CreateUnitRequest](#s-createunitrequest) · [CreateStaffRequest](#s-createstaffrequest) · [CreateBoardRequest](#s-createboardrequest) · [AddExpertRequest](#s-addexpertrequest) · [FinishReviewRequest](#s-finishreviewrequest) · [RescoreRequest](#s-rescorerequest) · [FinishRequest](#s-finishrequest) · [OpenRequest](#s-openrequest) · [AddTaskRequest](#s-addtaskrequest) · [AddTaskTakenRequest](#s-addtasktakenrequest) · [RemarkRequest](#s-remarkrequest) · [CloseRequest](#s-closerequest) · [PlanRequest](#s-planrequest) · [ForkRequest](#s-forkrequest) · [StartReviewRequest](#s-startreviewrequest) · [RequestExtensionRequest](#s-requestextensionrequest) · [SetKindRequest](#s-setkindrequest) · [SetChannelsRequest](#s-setchannelsrequest) · [EscalateRequest](#s-escalaterequest) · [SplitRequest](#s-splitrequest) · [ArchiveRequest](#s-archiverequest) · [SetDeadlineRequest](#s-setdeadlinerequest) · [UpdateExtraRequest](#s-updateextrarequest) · [RetitleRequest](#s-retitlerequest) · [TakeCaseRequest](#s-takecaserequest) · [GiveCaseRequest](#s-givecaserequest) · [PublishYearRequest](#s-publishyearrequest) · [CreateRegionRequest](#s-createregionrequest) · [OpenPeriodRequest](#s-openperiodrequest) · [RenamePeriodRequest](#s-renameperiodrequest) · [UpdateDictCaseKindRequest](#s-updatedictcasekindrequest) · [SetDictCaseKindActiveRequest](#s-setdictcasekindactiverequest) · [UpdateDictChannelRequest](#s-updatedictchannelrequest) · [SetDictChannelActiveRequest](#s-setdictchannelactiverequest) · [Error](#s-error) · [CaseTypeList](#s-casetypelist) · [BoardList](#s-boardlist) · [ReviewStatsRowList](#s-reviewstatsrowlist) · [ReviewList](#s-reviewlist) · [TaskList](#s-tasklist) · [TaskDueList](#s-taskduelist) · [CaseFlowRowList](#s-caseflowrowlist) · [CaseList](#s-caselist) · [PeriodList](#s-periodlist) · [DictCaseKindList](#s-dictcasekindlist) · [DictChannelList](#s-dictchannellist) · [NotificationView](#s-notificationview) · [NotificationList](#s-notificationlist)
+- [12. Probe](#api-probe) — [GET /probes/{id}](#op-getprobe) · [GET /probes/views/p01-note-not](#op-p01notenot) · [GET /probes/views/p02-not-note-eq](#op-p02notnoteeq) · [GET /probes/views/p03-no-mor-le](#op-p03nomorle) · [GET /probes/views/p04-kind-in](#op-p04kindin) · [GET /probes/views/p05-kind-not-in](#op-p05kindnotin) · [GET /probes/views/p06-search](#op-p06search) · [GET /probes/views/p07-extra-has](#op-p07extrahas) · [GET /probes/views/p08-extra-not](#op-p08extranot) · [GET /probes/views/p09-owner-not](#op-p09ownernot) · [GET /probes/views/p10-not-open-case](#op-p10notopencase) · [GET /probes/views/p11-opt-param](#op-p11optparam) · [GET /probes/views/p12-day-flag](#op-p12dayflag) · [GET /probes/views/p13-past](#op-p13past) · [GET /probes/views/p14-not-prefix](#op-p14notprefix)
+- [13. DictCaseKind](#api-dictcasekind) — [GET /dict-case-kinds/{id}](#op-getdictcasekind) · [GET /dict-case-kinds/views/dict-case-kind-list](#op-dictcasekindlist) · [POST /dict-case-kinds/{id}/update](#op-updatedictcasekind) · [POST /dict-case-kinds/{id}/set-dict-case-kind-active](#op-setdictcasekindactive)
+- [14. Канал связи](#api-dictchannel) — [GET /dict-channels/{id}](#op-getdictchannel) · [GET /dict-channels/views/dict-channel-list](#op-dictchannellist) · [POST /dict-channels/{id}/update](#op-updatedictchannel) · [POST /dict-channels/{id}/set-dict-channel-active](#op-setdictchannelactive)
+- [15. Прочее](#api-other) — [GET /cases/views/cases-of-unit/count](#op-casesofunitcount) · [GET /cases/views/registry/count](#op-registrycount) · [GET /cases/views/search/count](#op-searchcount) · [GET /notifications](#op-listnotifications)
+- [16. Схемы](#api-schemas) — [ReviewStatsRowView](#s-reviewstatsrowview) · [TaskDueView](#s-taskdueview) · [CaseFlowRowView](#s-caseflowrowview) · [CaseTypeView](#s-casetypeview) · [UnitView](#s-unitview) · [StaffView](#s-staffview) · [BoardView](#s-boardview) · [ReviewView](#s-reviewview) · [TaskView](#s-taskview) · [CaseView](#s-caseview) · [WorkCalendarView](#s-workcalendarview) · [LinkView](#s-linkview) · [RegionView](#s-regionview) · [PeriodView](#s-periodview) · [ProbeView](#s-probeview) · [DictCaseKindView](#s-dictcasekindview) · [DictChannelView](#s-dictchannelview) · [CreateCaseTypeRequest](#s-createcasetyperequest) · [UpdateCaseTypeRequest](#s-updatecasetyperequest) · [SetCaseTypeActiveRequest](#s-setcasetypeactiverequest) · [CreateUnitRequest](#s-createunitrequest) · [CreateStaffRequest](#s-createstaffrequest) · [CreateBoardRequest](#s-createboardrequest) · [AddExpertRequest](#s-addexpertrequest) · [FinishReviewRequest](#s-finishreviewrequest) · [RescoreRequest](#s-rescorerequest) · [FinishRequest](#s-finishrequest) · [OpenRequest](#s-openrequest) · [AddTaskRequest](#s-addtaskrequest) · [AddTaskTakenRequest](#s-addtasktakenrequest) · [RemarkRequest](#s-remarkrequest) · [CloseRequest](#s-closerequest) · [PlanRequest](#s-planrequest) · [ForkRequest](#s-forkrequest) · [StartReviewRequest](#s-startreviewrequest) · [RequestExtensionRequest](#s-requestextensionrequest) · [SetKindRequest](#s-setkindrequest) · [SetChannelsRequest](#s-setchannelsrequest) · [EscalateRequest](#s-escalaterequest) · [SplitRequest](#s-splitrequest) · [ArchiveRequest](#s-archiverequest) · [SetDeadlineRequest](#s-setdeadlinerequest) · [UpdateExtraRequest](#s-updateextrarequest) · [RetitleRequest](#s-retitlerequest) · [TakeCaseRequest](#s-takecaserequest) · [GiveCaseRequest](#s-givecaserequest) · [PublishYearRequest](#s-publishyearrequest) · [CreateRegionRequest](#s-createregionrequest) · [OpenPeriodRequest](#s-openperiodrequest) · [RenamePeriodRequest](#s-renameperiodrequest) · [UpdateDictCaseKindRequest](#s-updatedictcasekindrequest) · [SetDictCaseKindActiveRequest](#s-setdictcasekindactiverequest) · [UpdateDictChannelRequest](#s-updatedictchannelrequest) · [SetDictChannelActiveRequest](#s-setdictchannelactiverequest) · [Error](#s-error) · [CaseTypeList](#s-casetypelist) · [BoardList](#s-boardlist) · [ReviewStatsRowList](#s-reviewstatsrowlist) · [ReviewList](#s-reviewlist) · [TaskList](#s-tasklist) · [TaskDueList](#s-taskduelist) · [CaseFlowRowList](#s-caseflowrowlist) · [CaseList](#s-caselist) · [PeriodList](#s-periodlist) · [ProbeList](#s-probelist) · [DictCaseKindList](#s-dictcasekindlist) · [DictChannelList](#s-dictchannellist) · [NotificationView](#s-notificationview) · [NotificationList](#s-notificationlist)
 
 <a id="api-casetype"></a>
 
@@ -915,9 +916,194 @@
 
 [↑ к содержанию](#содержание)
 
+<a id="api-probe"></a>
+
+## 12. `Probe`
+
+| Метод | Путь | Что | Кто |
+| --- | --- | --- | --- |
+| GET | [`/probes/{id}`](#op-getprobe) | Probe по id | Clerk |
+| GET | [`/probes/views/p01-note-not`](#op-p01notenot) | P01NoteNot | Clerk |
+| GET | [`/probes/views/p02-not-note-eq`](#op-p02notnoteeq) | P02NotNoteEq | Clerk |
+| GET | [`/probes/views/p03-no-mor-le`](#op-p03nomorle) | P03NoMOrLe | Clerk |
+| GET | [`/probes/views/p04-kind-in`](#op-p04kindin) | P04KindIn | Clerk |
+| GET | [`/probes/views/p05-kind-not-in`](#op-p05kindnotin) | P05KindNotIn | Clerk |
+| GET | [`/probes/views/p06-search`](#op-p06search) | P06Search | Clerk |
+| GET | [`/probes/views/p07-extra-has`](#op-p07extrahas) | P07ExtraHas | Clerk |
+| GET | [`/probes/views/p08-extra-not`](#op-p08extranot) | P08ExtraNot | Clerk |
+| GET | [`/probes/views/p09-owner-not`](#op-p09ownernot) | P09OwnerNot | Clerk |
+| GET | [`/probes/views/p10-not-open-case`](#op-p10notopencase) | P10NotOpenCase | Clerk |
+| GET | [`/probes/views/p11-opt-param`](#op-p11optparam) | P11OptParam | Clerk |
+| GET | [`/probes/views/p12-day-flag`](#op-p12dayflag) | P12DayFlag | Clerk |
+| GET | [`/probes/views/p13-past`](#op-p13past) | P13Past | Clerk |
+| GET | [`/probes/views/p14-not-prefix`](#op-p14notprefix) | P14NotPrefix | Clerk |
+
+<a id="op-getprobe"></a>
+
+### 12.1. GET `/probes/{id}` — Probe по id
+
+- **В модели:** [Probe по id](model.md#probe).
+- **Кто:** Clerk.
+- **Параметры:** `id` (в пути, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe — [ProbeView](#s-probeview); заголовки `ETag`.
+- **Ошибки:** [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-p01notenot"></a>
+
+### 12.2. GET `/probes/views/p01-note-not` — P01NoteNot
+
+- **В модели:** [P01NoteNot](model.md#p01notenot) — `P01NoteNot: has(self.note) && self.note != input.s`.
+- **Кто:** Clerk.
+- **Параметры:** `s` (в запросе, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-p02notnoteeq"></a>
+
+### 12.3. GET `/probes/views/p02-not-note-eq` — P02NotNoteEq
+
+- **В модели:** [P02NotNoteEq](model.md#p02notnoteeq) — `P02NotNoteEq: !(has(self.note) && self.note == input.s)`.
+- **Кто:** Clerk.
+- **Параметры:** `s` (в запросе, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-p03nomorle"></a>
+
+### 12.4. GET `/probes/views/p03-no-mor-le` — P03NoMOrLe
+
+- **В модели:** [P03NoMOrLe](model.md#p03nomorle) — `P03NoMOrLe: !has(self.m) || self.m <= input.k`.
+- **Кто:** Clerk.
+- **Параметры:** `k` (в запросе, целое).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-p04kindin"></a>
+
+### 12.5. GET `/probes/views/p04-kind-in` — P04KindIn
+
+- **В модели:** [P04KindIn](model.md#p04kindin) — `P04KindIn: self.kind in input.kinds`.
+- **Кто:** Clerk.
+- **Параметры:** `kinds` (в запросе, список: строка (`Complaint`, `Request`), необязательный).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-p05kindnotin"></a>
+
+### 12.6. GET `/probes/views/p05-kind-not-in` — P05KindNotIn
+
+- **В модели:** [P05KindNotIn](model.md#p05kindnotin) — `P05KindNotIn: !(self.kind in ['Request'])`.
+- **Кто:** Clerk.
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-p06search"></a>
+
+### 12.7. GET `/probes/views/p06-search` — P06Search
+
+- **В модели:** [P06Search](model.md#p06search) — `P06Search: self.code.lower().contains(input.s.lower())`.
+- **Кто:** Clerk.
+- **Параметры:** `s` (в запросе, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-p07extrahas"></a>
+
+### 12.8. GET `/probes/views/p07-extra-has` — P07ExtraHas
+
+- **В модели:** [P07ExtraHas](model.md#p07extrahas) — `P07ExtraHas: input.s in self.extra`.
+- **Кто:** Clerk.
+- **Параметры:** `s` (в запросе, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-p08extranot"></a>
+
+### 12.9. GET `/probes/views/p08-extra-not` — P08ExtraNot
+
+- **В модели:** [P08ExtraNot](model.md#p08extranot) — `P08ExtraNot: !(self.extra.x == '1')`.
+- **Кто:** Clerk.
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-p09ownernot"></a>
+
+### 12.10. GET `/probes/views/p09-owner-not` — P09OwnerNot
+
+- **В модели:** [P09OwnerNot](model.md#p09ownernot) — `P09OwnerNot: !has(self.ownerId) || self.ownerId != input.s`.
+- **Кто:** Clerk.
+- **Параметры:** `s` (в запросе, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-p10notopencase"></a>
+
+### 12.11. GET `/probes/views/p10-not-open-case` — P10NotOpenCase
+
+- **В модели:** [P10NotOpenCase](model.md#p10notopencase) — `P10NotOpenCase: !(has(self.caseId) && kase.status == 'Open')`.
+- **Кто:** Clerk.
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-p11optparam"></a>
+
+### 12.12. GET `/probes/views/p11-opt-param` — P11OptParam
+
+- **В модели:** [P11OptParam](model.md#p11optparam) — `P11OptParam: (!has(input.s) || self.code == input.s) && self.n >= input.k`.
+- **Кто:** Clerk.
+- **Параметры:** `s` (в запросе, строка, необязательный); `k` (в запросе, целое).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-p12dayflag"></a>
+
+### 12.13. GET `/probes/views/p12-day-flag` — P12DayFlag
+
+- **В модели:** [P12DayFlag](model.md#p12dayflag) — `P12DayFlag: self.day >= input.d && !(self.flag == input.b)`.
+- **Кто:** Clerk.
+- **Параметры:** `d` (в запросе, дата); `b` (в запросе, да/нет, необязательный).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-p13past"></a>
+
+### 12.14. GET `/probes/views/p13-past` — P13Past
+
+- **В модели:** [P13Past](model.md#p13past) — `P13Past: has(self.at) && self.at < now`.
+- **Кто:** Clerk.
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+<a id="op-p14notprefix"></a>
+
+### 12.15. GET `/probes/views/p14-not-prefix` — P14NotPrefix
+
+- **В модели:** [P14NotPrefix](model.md#p14notprefix) — `P14NotPrefix: !(self.code.startsWith(input.s)) || self.n > 3`.
+- **Кто:** Clerk.
+- **Параметры:** `s` (в запросе, строка).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Probe по порядку — [ProbeList](#s-probelist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
+[↑ к содержанию](#содержание)
+
 <a id="api-dictcasekind"></a>
 
-## 12. `DictCaseKind`
+## 13. `DictCaseKind`
 
 | Метод | Путь | Что | Кто |
 | --- | --- | --- | --- |
@@ -928,7 +1114,7 @@
 
 <a id="op-getdictcasekind"></a>
 
-### 12.1. GET `/dict-case-kinds/{id}` — DictCaseKind по id
+### 13.1. GET `/dict-case-kinds/{id}` — DictCaseKind по id
 
 - **В модели:** [DictCaseKind по id](model.md#dictcasekind).
 - **Кто:** Clerk.
@@ -939,7 +1125,7 @@
 
 <a id="op-dictcasekindlist"></a>
 
-### 12.2. GET `/dict-case-kinds/views/dict-case-kind-list` — DictCaseKindList
+### 13.2. GET `/dict-case-kinds/views/dict-case-kind-list` — DictCaseKindList
 
 - **В модели:** [DictCaseKindList](model.md#dictcasekindlist) — `DictCaseKindList: true`.
 - **Кто:** Clerk.
@@ -949,7 +1135,7 @@
 
 <a id="op-updatedictcasekind"></a>
 
-### 12.3. POST `/dict-case-kinds/{id}/update` — Исправить значение
+### 13.3. POST `/dict-case-kinds/{id}/update` — Исправить значение
 
 - **В модели:** [Исправить значение](model.md#updatedictcasekind) — `UpdateDictCaseKind: Active, Inactive → статус не меняется`.
 - **Кто:** Clerk.
@@ -962,7 +1148,7 @@
 
 <a id="op-setdictcasekindactive"></a>
 
-### 12.4. POST `/dict-case-kinds/{id}/set-dict-case-kind-active` — Действует / не действует
+### 13.4. POST `/dict-case-kinds/{id}/set-dict-case-kind-active` — Действует / не действует
 
 - **В модели:** [Действует / не действует](model.md#setdictcasekindactive) — `SetDictCaseKindActive: Active, Inactive → Active | Inactive`.
 - **Кто:** Clerk.
@@ -976,7 +1162,7 @@
 
 <a id="api-dictchannel"></a>
 
-## 13. Канал связи · `DictChannel`
+## 14. Канал связи · `DictChannel`
 
 | Метод | Путь | Что | Кто |
 | --- | --- | --- | --- |
@@ -987,7 +1173,7 @@
 
 <a id="op-getdictchannel"></a>
 
-### 13.1. GET `/dict-channels/{id}` — Канал связи по id
+### 14.1. GET `/dict-channels/{id}` — Канал связи по id
 
 - **В модели:** [Канал связи по id](model.md#dictchannel).
 - **Кто:** Clerk.
@@ -998,7 +1184,7 @@
 
 <a id="op-dictchannellist"></a>
 
-### 13.2. GET `/dict-channels/views/dict-channel-list` — DictChannelList
+### 14.2. GET `/dict-channels/views/dict-channel-list` — DictChannelList
 
 - **В модели:** [DictChannelList](model.md#dictchannellist) — `DictChannelList: true`.
 - **Кто:** Clerk.
@@ -1008,7 +1194,7 @@
 
 <a id="op-updatedictchannel"></a>
 
-### 13.3. POST `/dict-channels/{id}/update` — Исправить значение
+### 14.3. POST `/dict-channels/{id}/update` — Исправить значение
 
 - **В модели:** [Исправить значение](model.md#updatedictchannel) — `UpdateDictChannel: Active, Inactive → статус не меняется`.
 - **Кто:** Clerk.
@@ -1021,7 +1207,7 @@
 
 <a id="op-setdictchannelactive"></a>
 
-### 13.4. POST `/dict-channels/{id}/set-dict-channel-active` — Используется / не используется
+### 14.4. POST `/dict-channels/{id}/set-dict-channel-active` — Используется / не используется
 
 - **В модели:** [Используется / не используется](model.md#setdictchannelactive) — `SetDictChannelActive: Active, Inactive → Active | Inactive`.
 - **Кто:** Clerk.
@@ -1035,7 +1221,7 @@
 
 <a id="api-other"></a>
 
-## 14. Прочее
+## 15. Прочее
 
 | Метод | Путь | Что | Кто |
 | --- | --- | --- | --- |
@@ -1046,7 +1232,7 @@
 
 <a id="op-casesofunitcount"></a>
 
-### 14.1. GET `/cases/views/cases-of-unit/count` — CasesOfUnitCount: сколько записей (@count)
+### 15.1. GET `/cases/views/cases-of-unit/count` — CasesOfUnitCount: сколько записей (@count)
 
 - **Кто:** Clerk.
 - **Параметры:** `unitId` (в запросе, строка).
@@ -1056,7 +1242,7 @@
 
 <a id="op-registrycount"></a>
 
-### 14.2. GET `/cases/views/registry/count` — RegistryCount: сколько записей (@count)
+### 15.2. GET `/cases/views/registry/count` — RegistryCount: сколько записей (@count)
 
 - **Кто:** Clerk.
 - **Параметры:** `status` (в запросе, строка (`Open`, `Closed`), необязательный); `q` (в запросе, строка, необязательный).
@@ -1066,7 +1252,7 @@
 
 <a id="op-searchcount"></a>
 
-### 14.3. GET `/cases/views/search/count` — SearchCount: сколько записей (@count)
+### 15.3. GET `/cases/views/search/count` — SearchCount: сколько записей (@count)
 
 - **Кто:** Clerk.
 - **Параметры:** `q` (в запросе, строка, необязательный); `key` (в запросе, строка, необязательный); `value` (в запросе, строка, необязательный); `owner` (в запросе, строка, необязательный); `dueBefore` (в запросе, строка, необязательный).
@@ -1076,7 +1262,7 @@
 
 <a id="op-listnotifications"></a>
 
-### 14.4. GET `/notifications` — Уведомления участника
+### 15.4. GET `/notifications` — Уведомления участника
 
 - **В модели:** [Уведомления участника](model.md#уведомления) — `Уведомления участника запроса после курсора`.
 - **Кто:** Clerk.
@@ -1089,13 +1275,13 @@
 
 <a id="api-schemas"></a>
 
-## 15. Схемы
+## 16. Схемы
 
 Тела запросов и ответов (JSON). Поля — как в модели; «только чтение» — вычисляемые.
 
 <a id="s-reviewstatsrowview"></a>
 
-### 15.1. `ReviewStatsRowView`
+### 16.1. `ReviewStatsRowView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1107,7 +1293,7 @@
 
 <a id="s-taskdueview"></a>
 
-### 15.2. `TaskDueView`
+### 16.2. `TaskDueView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1116,7 +1302,7 @@
 
 <a id="s-caseflowrowview"></a>
 
-### 15.3. `CaseFlowRowView`
+### 16.3. `CaseFlowRowView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1127,7 +1313,7 @@
 
 <a id="s-casetypeview"></a>
 
-### 15.4. `CaseTypeView`
+### 16.4. `CaseTypeView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1143,7 +1329,7 @@
 
 <a id="s-unitview"></a>
 
-### 15.5. `UnitView`
+### 16.5. `UnitView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1154,7 +1340,7 @@
 
 <a id="s-staffview"></a>
 
-### 15.6. `StaffView`
+### 16.6. `StaffView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1165,7 +1351,7 @@
 
 <a id="s-boardview"></a>
 
-### 15.7. `BoardView`
+### 16.7. `BoardView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1178,7 +1364,7 @@
 
 <a id="s-reviewview"></a>
 
-### 15.8. `ReviewView`
+### 16.8. `ReviewView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1193,7 +1379,7 @@
 
 <a id="s-taskview"></a>
 
-### 15.9. `TaskView`
+### 16.9. `TaskView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1210,7 +1396,7 @@
 
 <a id="s-caseview"></a>
 
-### 15.10. `CaseView`
+### 16.10. `CaseView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1239,7 +1425,7 @@
 
 <a id="s-workcalendarview"></a>
 
-### 15.11. `WorkCalendarView`
+### 16.11. `WorkCalendarView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1252,7 +1438,7 @@
 
 <a id="s-linkview"></a>
 
-### 15.12. `LinkView`
+### 16.12. `LinkView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1264,7 +1450,7 @@
 
 <a id="s-regionview"></a>
 
-### 15.13. `RegionView`
+### 16.13. `RegionView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1275,7 +1461,7 @@
 
 <a id="s-periodview"></a>
 
-### 15.14. `PeriodView`
+### 16.14. `PeriodView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1286,9 +1472,30 @@
 | `previousId` | строка, может быть null | да | ID: Period |
 | `allowed` | список: строка (`RenamePeriod`) | да | только чтение; команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове) |
 
+<a id="s-probeview"></a>
+
+### 16.15. `ProbeView`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `id` | строка | да |  |
+| `status` | строка (`Active`) | да |  |
+| `code` | строка | да |  |
+| `note` | строка, может быть null | да |  |
+| `n` | целое | да |  |
+| `m` | целое, может быть null | да |  |
+| `day` | дата | да |  |
+| `at` | строка, может быть null | да |  |
+| `flag` | да/нет | да |  |
+| `kind` | строка (`Complaint`, `Request`) | да |  |
+| `extra` | объект | да |  |
+| `ownerId` | строка, может быть null | да | ID: Staff |
+| `caseId` | строка, может быть null | да | ID: Case |
+| `allowed` | список: строка | да | только чтение; команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове) |
+
 <a id="s-dictcasekindview"></a>
 
-### 15.15. `DictCaseKindView`
+### 16.16. `DictCaseKindView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1305,7 +1512,7 @@
 
 <a id="s-dictchannelview"></a>
 
-### 15.16. `DictChannelView`
+### 16.17. `DictChannelView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1320,7 +1527,7 @@
 
 <a id="s-createcasetyperequest"></a>
 
-### 15.17. `CreateCaseTypeRequest`
+### 16.18. `CreateCaseTypeRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1334,7 +1541,7 @@
 
 <a id="s-updatecasetyperequest"></a>
 
-### 15.18. `UpdateCaseTypeRequest`
+### 16.19. `UpdateCaseTypeRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1347,7 +1554,7 @@
 
 <a id="s-setcasetypeactiverequest"></a>
 
-### 15.19. `SetCaseTypeActiveRequest`
+### 16.20. `SetCaseTypeActiveRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1355,7 +1562,7 @@
 
 <a id="s-createunitrequest"></a>
 
-### 15.20. `CreateUnitRequest`
+### 16.21. `CreateUnitRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1363,7 +1570,7 @@
 
 <a id="s-createstaffrequest"></a>
 
-### 15.21. `CreateStaffRequest`
+### 16.22. `CreateStaffRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1372,7 +1579,7 @@
 
 <a id="s-createboardrequest"></a>
 
-### 15.22. `CreateBoardRequest`
+### 16.23. `CreateBoardRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1380,7 +1587,7 @@
 
 <a id="s-addexpertrequest"></a>
 
-### 15.23. `AddExpertRequest`
+### 16.24. `AddExpertRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1388,7 +1595,7 @@
 
 <a id="s-finishreviewrequest"></a>
 
-### 15.24. `FinishReviewRequest`
+### 16.25. `FinishReviewRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1396,7 +1603,7 @@
 
 <a id="s-rescorerequest"></a>
 
-### 15.25. `RescoreRequest`
+### 16.26. `RescoreRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1404,14 +1611,14 @@
 
 <a id="s-finishrequest"></a>
 
-### 15.26. `FinishRequest`
+### 16.27. `FinishRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 
 <a id="s-openrequest"></a>
 
-### 15.27. `OpenRequest`
+### 16.28. `OpenRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1427,7 +1634,7 @@
 
 <a id="s-addtaskrequest"></a>
 
-### 15.28. `AddTaskRequest`
+### 16.29. `AddTaskRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1436,7 +1643,7 @@
 
 <a id="s-addtasktakenrequest"></a>
 
-### 15.29. `AddTaskTakenRequest`
+### 16.30. `AddTaskTakenRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1445,7 +1652,7 @@
 
 <a id="s-remarkrequest"></a>
 
-### 15.30. `RemarkRequest`
+### 16.31. `RemarkRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1454,28 +1661,28 @@
 
 <a id="s-closerequest"></a>
 
-### 15.31. `CloseRequest`
+### 16.32. `CloseRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 
 <a id="s-planrequest"></a>
 
-### 15.32. `PlanRequest`
+### 16.33. `PlanRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 
 <a id="s-forkrequest"></a>
 
-### 15.33. `ForkRequest`
+### 16.34. `ForkRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 
 <a id="s-startreviewrequest"></a>
 
-### 15.34. `StartReviewRequest`
+### 16.35. `StartReviewRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1483,14 +1690,14 @@
 
 <a id="s-requestextensionrequest"></a>
 
-### 15.35. `RequestExtensionRequest`
+### 16.36. `RequestExtensionRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 
 <a id="s-setkindrequest"></a>
 
-### 15.36. `SetKindRequest`
+### 16.37. `SetKindRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1498,7 +1705,7 @@
 
 <a id="s-setchannelsrequest"></a>
 
-### 15.37. `SetChannelsRequest`
+### 16.38. `SetChannelsRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1506,28 +1713,28 @@
 
 <a id="s-escalaterequest"></a>
 
-### 15.38. `EscalateRequest`
+### 16.39. `EscalateRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 
 <a id="s-splitrequest"></a>
 
-### 15.39. `SplitRequest`
+### 16.40. `SplitRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 
 <a id="s-archiverequest"></a>
 
-### 15.40. `ArchiveRequest`
+### 16.41. `ArchiveRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 
 <a id="s-setdeadlinerequest"></a>
 
-### 15.41. `SetDeadlineRequest`
+### 16.42. `SetDeadlineRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1535,7 +1742,7 @@
 
 <a id="s-updateextrarequest"></a>
 
-### 15.42. `UpdateExtraRequest`
+### 16.43. `UpdateExtraRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1543,7 +1750,7 @@
 
 <a id="s-retitlerequest"></a>
 
-### 15.43. `RetitleRequest`
+### 16.44. `RetitleRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1551,14 +1758,14 @@
 
 <a id="s-takecaserequest"></a>
 
-### 15.44. `TakeCaseRequest`
+### 16.45. `TakeCaseRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 
 <a id="s-givecaserequest"></a>
 
-### 15.45. `GiveCaseRequest`
+### 16.46. `GiveCaseRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1566,7 +1773,7 @@
 
 <a id="s-publishyearrequest"></a>
 
-### 15.46. `PublishYearRequest`
+### 16.47. `PublishYearRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1577,7 +1784,7 @@
 
 <a id="s-createregionrequest"></a>
 
-### 15.47. `CreateRegionRequest`
+### 16.48. `CreateRegionRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1586,7 +1793,7 @@
 
 <a id="s-openperiodrequest"></a>
 
-### 15.48. `OpenPeriodRequest`
+### 16.49. `OpenPeriodRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1597,7 +1804,7 @@
 
 <a id="s-renameperiodrequest"></a>
 
-### 15.49. `RenamePeriodRequest`
+### 16.50. `RenamePeriodRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1605,7 +1812,7 @@
 
 <a id="s-updatedictcasekindrequest"></a>
 
-### 15.50. `UpdateDictCaseKindRequest`
+### 16.51. `UpdateDictCaseKindRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1618,7 +1825,7 @@
 
 <a id="s-setdictcasekindactiverequest"></a>
 
-### 15.51. `SetDictCaseKindActiveRequest`
+### 16.52. `SetDictCaseKindActiveRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1626,7 +1833,7 @@
 
 <a id="s-updatedictchannelrequest"></a>
 
-### 15.52. `UpdateDictChannelRequest`
+### 16.53. `UpdateDictChannelRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1638,7 +1845,7 @@
 
 <a id="s-setdictchannelactiverequest"></a>
 
-### 15.53. `SetDictChannelActiveRequest`
+### 16.54. `SetDictChannelActiveRequest`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1646,7 +1853,7 @@
 
 <a id="s-error"></a>
 
-### 15.54. `Error`
+### 16.55. `Error`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1656,7 +1863,7 @@
 
 <a id="s-casetypelist"></a>
 
-### 15.55. `CaseTypeList`
+### 16.56. `CaseTypeList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1664,7 +1871,7 @@
 
 <a id="s-boardlist"></a>
 
-### 15.56. `BoardList`
+### 16.57. `BoardList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1672,7 +1879,7 @@
 
 <a id="s-reviewstatsrowlist"></a>
 
-### 15.57. `ReviewStatsRowList`
+### 16.58. `ReviewStatsRowList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1680,7 +1887,7 @@
 
 <a id="s-reviewlist"></a>
 
-### 15.58. `ReviewList`
+### 16.59. `ReviewList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1688,7 +1895,7 @@
 
 <a id="s-tasklist"></a>
 
-### 15.59. `TaskList`
+### 16.60. `TaskList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1696,7 +1903,7 @@
 
 <a id="s-taskduelist"></a>
 
-### 15.60. `TaskDueList`
+### 16.61. `TaskDueList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1704,7 +1911,7 @@
 
 <a id="s-caseflowrowlist"></a>
 
-### 15.61. `CaseFlowRowList`
+### 16.62. `CaseFlowRowList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1712,7 +1919,7 @@
 
 <a id="s-caselist"></a>
 
-### 15.62. `CaseList`
+### 16.63. `CaseList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1721,15 +1928,23 @@
 
 <a id="s-periodlist"></a>
 
-### 15.63. `PeriodList`
+### 16.64. `PeriodList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 | `items` | список: [PeriodView](#s-periodview) | да |  |
 
+<a id="s-probelist"></a>
+
+### 16.65. `ProbeList`
+
+| Поле | Тип | Обязательно | Описание |
+| --- | --- | --- | --- |
+| `items` | список: [ProbeView](#s-probeview) | да |  |
+
 <a id="s-dictcasekindlist"></a>
 
-### 15.64. `DictCaseKindList`
+### 16.66. `DictCaseKindList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1737,7 +1952,7 @@
 
 <a id="s-dictchannellist"></a>
 
-### 15.65. `DictChannelList`
+### 16.67. `DictChannelList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1745,7 +1960,7 @@
 
 <a id="s-notificationview"></a>
 
-### 15.66. `NotificationView`
+### 16.68. `NotificationView`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
@@ -1760,7 +1975,7 @@
 
 <a id="s-notificationlist"></a>
 
-### 15.67. `NotificationList`
+### 16.69. `NotificationList`
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |

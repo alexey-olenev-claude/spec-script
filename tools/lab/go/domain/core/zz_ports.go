@@ -193,6 +193,59 @@ type PeriodRepo interface {
 	PeriodsOfRegion(ctx context.Context, q PeriodsOfRegionQuery) ([]*Period, bool, error)
 }
 
+type ProbeRepo interface {
+	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
+	Get(ctx context.Context, id string) (*Probe, error)
+	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
+	Peek(ctx context.Context, id string) (*Probe, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Probe, error)
+	Save(ctx context.Context, x *Probe) error
+	Create(ctx context.Context, x *Probe) error
+	// P01NoteNot — кандидаты для представления P01NoteNot: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P01NoteNot(ctx context.Context, q P01NoteNotQuery) ([]*Probe, bool, error)
+	// P02NotNoteEq — кандидаты для представления P02NotNoteEq: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P02NotNoteEq(ctx context.Context, q P02NotNoteEqQuery) ([]*Probe, bool, error)
+	// P03NoMOrLe — кандидаты для представления P03NoMOrLe: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P03NoMOrLe(ctx context.Context, q P03NoMOrLeQuery) ([]*Probe, bool, error)
+	// P04KindIn — кандидаты для представления P04KindIn: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P04KindIn(ctx context.Context, q P04KindInQuery) ([]*Probe, bool, error)
+	// P05KindNotIn — кандидаты для представления P05KindNotIn: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P05KindNotIn(ctx context.Context, q P05KindNotInQuery) ([]*Probe, bool, error)
+	// P06Search — кандидаты для представления P06Search: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P06Search(ctx context.Context, q P06SearchQuery) ([]*Probe, bool, error)
+	// P07ExtraHas — кандидаты для представления P07ExtraHas: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P07ExtraHas(ctx context.Context, q P07ExtraHasQuery) ([]*Probe, bool, error)
+	// P08ExtraNot — кандидаты для представления P08ExtraNot: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P08ExtraNot(ctx context.Context, q P08ExtraNotQuery) ([]*Probe, bool, error)
+	// P09OwnerNot — кандидаты для представления P09OwnerNot: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P09OwnerNot(ctx context.Context, q P09OwnerNotQuery) ([]*Probe, bool, error)
+	// P10NotOpenCase — кандидаты для представления P10NotOpenCase: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P10NotOpenCase(ctx context.Context, q P10NotOpenCaseQuery) ([]*Probe, bool, error)
+	// P11OptParam — кандидаты для представления P11OptParam: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P11OptParam(ctx context.Context, q P11OptParamQuery) ([]*Probe, bool, error)
+	// P12DayFlag — кандидаты для представления P12DayFlag: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P12DayFlag(ctx context.Context, q P12DayFlagQuery) ([]*Probe, bool, error)
+	// P13Past — кандидаты для представления P13Past: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P13Past(ctx context.Context, q P13PastQuery) ([]*Probe, bool, error)
+	// P14NotPrefix — кандидаты для представления P14NotPrefix: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	P14NotPrefix(ctx context.Context, q P14NotPrefixQuery) ([]*Probe, bool, error)
+}
+
 type DictCaseKindRepo interface {
 	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
 	Get(ctx context.Context, id string) (*DictCaseKind, error)
@@ -263,6 +316,7 @@ type Store interface {
 	Links() LinkRepo
 	Regions() RegionRepo
 	Periods() PeriodRepo
+	Probes() ProbeRepo
 	DictCaseKinds() DictCaseKindRepo
 	DictChannels() DictChannelRepo
 	Outbox() Outbox
@@ -449,6 +503,17 @@ func (s *Base) GetPeriod(ctx context.Context, id string) (*Period, error) {
 	err := s.UOW.Do(ctx, func(st Store) error {
 		var err error
 		x, err = st.Periods().Peek(ctx, id)
+		return err
+	})
+	return x, err
+}
+
+// GetProbe читает агрегат (для API).
+func (s *Base) GetProbe(ctx context.Context, id string) (*Probe, error) {
+	var x *Probe
+	err := s.UOW.Do(ctx, func(st Store) error {
+		var err error
+		x, err = st.Probes().Peek(ctx, id)
 		return err
 	})
 	return x, err

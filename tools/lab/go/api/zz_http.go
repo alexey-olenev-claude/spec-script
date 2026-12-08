@@ -72,6 +72,7 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /links/{id}
 //	GET  /regions/{id}
 //	GET  /periods/{id}
+//	GET  /probes/{id}
 //	GET  /dict-case-kinds/{id}
 //	GET  /dict-channels/{id}
 //	GET  /case-types/views/case-type-list
@@ -94,6 +95,20 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /cases/views/not-owned-by
 //	GET  /cases/views/by-deadline
 //	GET  /periods/views/periods-of-region
+//	GET  /probes/views/p01-note-not
+//	GET  /probes/views/p02-not-note-eq
+//	GET  /probes/views/p03-no-mor-le
+//	GET  /probes/views/p04-kind-in
+//	GET  /probes/views/p05-kind-not-in
+//	GET  /probes/views/p06-search
+//	GET  /probes/views/p07-extra-has
+//	GET  /probes/views/p08-extra-not
+//	GET  /probes/views/p09-owner-not
+//	GET  /probes/views/p10-not-open-case
+//	GET  /probes/views/p11-opt-param
+//	GET  /probes/views/p12-day-flag
+//	GET  /probes/views/p13-past
+//	GET  /probes/views/p14-not-prefix
 //	GET  /dict-case-kinds/views/dict-case-kind-list
 //	GET  /dict-channels/views/dict-channel-list
 //	POST /case-types
@@ -154,6 +169,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /links/{id}", getLink(svc, c))
 	mux.HandleFunc("GET /regions/{id}", getRegion(svc, c))
 	mux.HandleFunc("GET /periods/{id}", getPeriod(svc, c))
+	mux.HandleFunc("GET /probes/{id}", getProbe(svc, c))
 	mux.HandleFunc("GET /dict-case-kinds/{id}", getDictCaseKind(svc, c))
 	mux.HandleFunc("GET /dict-channels/{id}", getDictChannel(svc, c))
 	mux.HandleFunc("GET /case-types/views/case-type-list", viewCaseTypeList(svc, c))
@@ -173,6 +189,20 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /cases/views/not-owned-by", viewNotOwnedBy(svc, c))
 	mux.HandleFunc("GET /cases/views/by-deadline", viewByDeadline(svc, c))
 	mux.HandleFunc("GET /periods/views/periods-of-region", viewPeriodsOfRegion(svc, c))
+	mux.HandleFunc("GET /probes/views/p01-note-not", viewP01NoteNot(svc, c))
+	mux.HandleFunc("GET /probes/views/p02-not-note-eq", viewP02NotNoteEq(svc, c))
+	mux.HandleFunc("GET /probes/views/p03-no-mor-le", viewP03NoMOrLe(svc, c))
+	mux.HandleFunc("GET /probes/views/p04-kind-in", viewP04KindIn(svc, c))
+	mux.HandleFunc("GET /probes/views/p05-kind-not-in", viewP05KindNotIn(svc, c))
+	mux.HandleFunc("GET /probes/views/p06-search", viewP06Search(svc, c))
+	mux.HandleFunc("GET /probes/views/p07-extra-has", viewP07ExtraHas(svc, c))
+	mux.HandleFunc("GET /probes/views/p08-extra-not", viewP08ExtraNot(svc, c))
+	mux.HandleFunc("GET /probes/views/p09-owner-not", viewP09OwnerNot(svc, c))
+	mux.HandleFunc("GET /probes/views/p10-not-open-case", viewP10NotOpenCase(svc, c))
+	mux.HandleFunc("GET /probes/views/p11-opt-param", viewP11OptParam(svc, c))
+	mux.HandleFunc("GET /probes/views/p12-day-flag", viewP12DayFlag(svc, c))
+	mux.HandleFunc("GET /probes/views/p13-past", viewP13Past(svc, c))
+	mux.HandleFunc("GET /probes/views/p14-not-prefix", viewP14NotPrefix(svc, c))
 	mux.HandleFunc("GET /dict-case-kinds/views/dict-case-kind-list", viewDictCaseKindList(svc, c))
 	mux.HandleFunc("GET /dict-channels/views/dict-channel-list", viewDictChannelList(svc, c))
 	mux.HandleFunc("GET /cases/views/cases-of-unit/count", viewCasesOfUnitCount(svc, c))

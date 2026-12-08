@@ -33,16 +33,20 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <body>
 <aside>
 <nav class="docs"><a class="doc" href="index.html">lab: документация</a><a class="doc" href="api.html">HTTP API</a><a class="doc" href="model.html">Модель системы</a><a class="doc cur" href="scenarios.html">Сценарии</a><a class="doc" href="schema.html">Реляционная схема (PostgreSQL)</a></nav>
-<details class="toc" open><summary>Разделы</summary><ol><li><a href="#содержание">Содержание</a><li><a href="#1-заявки-с-числовыми-ключами">1. Заявки с числовыми ключами</a><ol><li><a href="#1-1-основное">1.1. Основное</a></li></ol></li></ol></details>
+<details class="toc" open><summary>Разделы</summary><ol><li><a href="#содержание">Содержание</a><li><a href="#1-заявки-с-числовыми-ключами">1. Заявки с числовыми ключами</a><ol><li><a href="#1-1-основное">1.1. Основное</a></li></ol></li><li><a href="#2-сверка-условий-симулятор-go-в-памяти-postgres">2. Сверка условий — симулятор, Go в памяти, Postgres</a><ol><li><a href="#2-1-условия-представлений-на-пустых-значениях">2.1. Условия представлений на пустых значениях</a></li></ol></li></ol></details>
 </aside>
 <main>
 <!-- Сгенерировано из spec/*.scenarios.yaml и модели (названия — @label). Не редактировать. --><h1 id="сценарии">Сценарии</h1>
-<p>Бизнес-сценарии — источник истины для поведения: 102, из них отказов 16. Каждый — «Дано / Когда / Тогда»; по ним проверяются симулятор модели и сгенерированный код. Описание модели — <a href="model.html">model.md</a>.</p>
+<p>Бизнес-сценарии — источник истины для поведения: 118, из них отказов 16. Каждый — «Дано / Когда / Тогда»; по ним проверяются симулятор модели и сгенерированный код. Описание модели — <a href="model.html">model.md</a>.</p>
 <p><a id="содержание"></a></p>
 <h2 id="содержание">Содержание</h2>
 <ul>
 <li><a href="#ch-case">1. Заявки с числовыми ключами</a> (102, из них отказов 16)<ul>
 <li><a href="#ch-case-main">1.1. Основное</a> (102, из них отказов 16)</li>
+</ul>
+</li>
+<li><a href="#ch-probe">2. Сверка условий — симулятор, Go в памяти, Postgres</a> (16)<ul>
+<li><a href="#ch-probe-probe">2.1. Условия представлений на пустых значениях</a> (16)</li>
 </ul>
 </li>
 </ul>
@@ -956,6 +960,241 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 Когда:  Clerk смотрит «ReviewStats»
 Тогда:  1) {&quot;status&quot;:&quot;Done&quot;,&quot;reviews&quot;:2,&quot;total&quot;:8,&quot;best&quot;:5,&quot;worst&quot;:3}
         2) {&quot;status&quot;:&quot;Open&quot;,&quot;reviews&quot;:1,&quot;total&quot;:4,&quot;best&quot;:4,&quot;worst&quot;:4}
+</code></pre>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="ch-probe"></a></p>
+<h2 id="2-сверка-условий-симулятор-go-в-памяти-postgres">2. Сверка условий — симулятор, Go в памяти, Postgres</h2>
+<p><em>Источник: <code>spec/probe.scenarios.yaml</code></em></p>
+<ul>
+<li><strong>2.1. Условия представлений на пустых значениях</strong><ul>
+<li><a href="#sc-probe-p01">2.1.1. P01NoteNot s = x</a></li>
+<li><a href="#sc-probe-p02">2.1.2. P02NotNoteEq s = x</a></li>
+<li><a href="#sc-probe-p03">2.1.3. P03NoMOrLe k = 4</a></li>
+<li><a href="#sc-probe-p04">2.1.4. P04KindIn kinds = [Complaint]</a></li>
+<li><a href="#sc-probe-p05">2.1.5. P05KindNotIn</a></li>
+<li><a href="#sc-probe-p06">2.1.6. P06Search s = АЛЬФА</a></li>
+<li><a href="#sc-probe-p07">2.1.7. P07ExtraHas s = tag</a></li>
+<li><a href="#sc-probe-p08">2.1.8. P08ExtraNot</a></li>
+<li><a href="#sc-probe-p09a">2.1.9. P09OwnerNot s = exp-1</a></li>
+<li><a href="#sc-probe-p09b">2.1.10. P09OwnerNot s = nobody</a></li>
+<li><a href="#sc-probe-p10">2.1.11. P10NotOpenCase</a></li>
+<li><a href="#sc-probe-p11a">2.1.12. P11OptParam k = 2</a></li>
+<li><a href="#sc-probe-p11b">2.1.13. P11OptParam s = бета, k = 1</a></li>
+<li><a href="#sc-probe-p12">2.1.14. P12DayFlag d = 2026-11-01, b = true</a></li>
+<li><a href="#sc-probe-p13">2.1.15. P13Past</a></li>
+<li><a href="#sc-probe-p14">2.1.16. P14NotPrefix s = альфа</a></li>
+</ul>
+</li>
+</ul>
+<p><a id="ch-probe-probe"></a></p>
+<h3 id="2-1-условия-представлений-на-пустых-значениях">2.1. Условия представлений на пустых значениях</h3>
+<p><a id="sc-probe-p01"></a></p>
+<h4 id="2-1-1-p01notenot-s-x">2.1.1. P01NoteNot s = x</h4>
+<pre><code>Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «P01NoteNot» { s: x }
+Тогда:  probe: probe_3 (по порядку)
+</code></pre>
+<p><a id="sc-probe-p02"></a></p>
+<h4 id="2-1-2-p02notnoteeq-s-x">2.1.2. P02NotNoteEq s = x</h4>
+<pre><code>Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «P02NotNoteEq» { s: x }
+Тогда:  probe: probe_2, probe_3 (по порядку)
+</code></pre>
+<p><a id="sc-probe-p03"></a></p>
+<h4 id="2-1-3-p03nomorle-k-4">2.1.3. P03NoMOrLe k = 4</h4>
+<pre><code>Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «P03NoMOrLe» { k: 4 }
+Тогда:  probe: probe_2, probe_3 (по порядку)
+</code></pre>
+<p><a id="sc-probe-p04"></a></p>
+<h4 id="2-1-4-p04kindin-kinds-complaint">2.1.4. P04KindIn kinds = [Complaint]</h4>
+<pre><code>Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «P04KindIn» { kinds: [Жалоба] }
+Тогда:  probe: probe_2, probe_4 (по порядку)
+</code></pre>
+<p><a id="sc-probe-p05"></a></p>
+<h4 id="2-1-5-p05kindnotin">2.1.5. P05KindNotIn</h4>
+<pre><code>Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «P05KindNotIn»
+Тогда:  probe: probe_2, probe_4 (по порядку)
+</code></pre>
+<p><a id="sc-probe-p06"></a></p>
+<h4 id="2-1-6-p06search-s-альфа">2.1.6. P06Search s = АЛЬФА</h4>
+<pre><code>Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «P06Search» { s: АЛЬФА }
+Тогда:  probe: probe_1, probe_3 (по порядку)
+</code></pre>
+<p><a id="sc-probe-p07"></a></p>
+<h4 id="2-1-7-p07extrahas-s-tag">2.1.7. P07ExtraHas s = tag</h4>
+<pre><code>Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «P07ExtraHas» { s: tag }
+Тогда:  probe: probe_1, probe_3 (по порядку)
+</code></pre>
+<p><a id="sc-probe-p08"></a></p>
+<h4 id="2-1-8-p08extranot">2.1.8. P08ExtraNot</h4>
+<pre><code>Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «P08ExtraNot»
+Тогда:  probe: probe_2, probe_3 (по порядку)
+</code></pre>
+<p><a id="sc-probe-p09a"></a></p>
+<h4 id="2-1-9-p09ownernot-s-exp-1">2.1.9. P09OwnerNot s = exp-1</h4>
+<pre><code>Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «P09OwnerNot» { s: exp-1 }
+Тогда:  probe: probe_2, probe_3 (по порядку)
+</code></pre>
+<p><a id="sc-probe-p09b"></a></p>
+<h4 id="2-1-10-p09ownernot-s-nobody">2.1.10. P09OwnerNot s = nobody</h4>
+<pre><code>Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «P09OwnerNot» { s: nobody }
+Тогда:  probe: probe_1, probe_2, probe_3, probe_4 (по порядку)
+</code></pre>
+<p><a id="sc-probe-p10"></a></p>
+<h4 id="2-1-11-p10notopencase">2.1.11. P10NotOpenCase</h4>
+<pre><code>Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «P10NotOpenCase»
+Тогда:  probe: probe_2, probe_3, probe_4 (по порядку)
+</code></pre>
+<p><a id="sc-probe-p11a"></a></p>
+<h4 id="2-1-12-p11optparam-k-2">2.1.12. P11OptParam k = 2</h4>
+<pre><code>Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «P11OptParam» { k: 2 }
+Тогда:  probe: probe_2, probe_3, probe_4 (по порядку)
+</code></pre>
+<p><a id="sc-probe-p11b"></a></p>
+<h4 id="2-1-13-p11optparam-s-бета-k-1">2.1.13. P11OptParam s = бета, k = 1</h4>
+<pre><code>Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «P11OptParam» { s: бета, k: 1 }
+Тогда:  probe: probe_2 (по порядку)
+</code></pre>
+<p><a id="sc-probe-p12"></a></p>
+<h4 id="2-1-14-p12dayflag-d-2026-11-01-b-true">2.1.14. P12DayFlag d = 2026-11-01, b = true</h4>
+<pre><code>Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «P12DayFlag» { d: 2026-11-01, b: да }
+Тогда:  probe: probe_2 (по порядку)
+</code></pre>
+<p><a id="sc-probe-p13"></a></p>
+<h4 id="2-1-15-p13past">2.1.15. P13Past</h4>
+<pre><code>Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «P13Past»
+Тогда:  probe: probe_1 (по порядку)
+</code></pre>
+<p><a id="sc-probe-p14"></a></p>
+<h4 id="2-1-16-p14notprefix-s-альфа">2.1.16. P14NotPrefix s = альфа</h4>
+<pre><code>Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «P14NotPrefix» { s: альфа }
+Тогда:  probe: probe_1, probe_2, probe_4 (по порядку)
 </code></pre>
 <p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
 

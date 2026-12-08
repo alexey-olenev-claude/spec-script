@@ -1,4 +1,5 @@
 import "@specdev/specscript";
+import "./probe.tsp";
 
 using SpecScript;
 

@@ -32,6 +32,8 @@ func View(x any) any {
 		return regionView(v)
 	case *domain.Period:
 		return periodView(v)
+	case *domain.Probe:
+		return probeView(v)
 	case *domain.DictCaseKind:
 		return dictCaseKindView(v)
 	case *domain.DictChannel:

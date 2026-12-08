@@ -189,6 +189,20 @@ func (q *QueryParams) String(name string) (*string, error) {
 	return &vs[0], nil
 }
 
+// Strings — параметр-список: через запятую (kinds=a,b) и/или повтором (kinds=a&kinds=b); нет — nil.
+func (q *QueryParams) Strings(name string) []string {
+	q.used[name] = true
+	var out []string
+	for _, v := range q.v[name] {
+		for _, x := range strings.Split(v, ",") {
+			if x = strings.TrimSpace(x); x != "" {
+				out = append(out, x)
+			}
+		}
+	}
+	return out
+}
+
 func (q *QueryParams) Int(name string) (*int64, error) {
 	s, err := q.String(name)
 	if s == nil || err != nil {

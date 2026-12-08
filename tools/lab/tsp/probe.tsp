@@ -1,0 +1,50 @@
+import "@specdev/specscript";
+
+using SpecScript;
+
+namespace Lab2;
+
+/**
+ * Сверка трёх исполнителей условий (симулятор check, Go в памяти, Postgres): одно условие @filter — одно представление,
+ * ожидаемые id сценариев (spec/probe.scenarios.yaml) — из симулятора; тесты Go в памяти, на Postgres и через HTTP обязаны
+ * дать то же. Условия — на пустых значениях (NULL), отрицаниях, ключах, наборах значений, связях.
+ */
+enum ProbeStatus { Active }
+
+@aggregate
+@initial(ProbeStatus.Active)
+@terminal()
+@sample(#{ id: "probe_1", code: "Альфа", n: 1, day: "2026-11-01", flag: true, kind: CaseKind.Request, extra: #{} })
+model Probe {
+  id: string;
+  @status status: ProbeStatus;
+  code: string;
+  note?: string;
+  n: int32;
+  m?: int32;
+  day: plainDate;
+  at?: utcDateTime;
+  flag: boolean;
+  kind: CaseKind;
+  extra: Record<unknown>;
+  @ref(Staff, "owner") ownerId?: string;
+  @ref(Case, "kase") caseId?: string;
+}
+
+@views(Probe)
+interface ProbeViews {
+  @by(Actor.Clerk) @filter("has(self.note) && self.note != input.s") P01NoteNot(s: string): Probe[];
+  @by(Actor.Clerk) @filter("!(has(self.note) && self.note == input.s)") P02NotNoteEq(s: string): Probe[];
+  @by(Actor.Clerk) @filter("!has(self.m) || self.m <= input.k") P03NoMOrLe(k: int32): Probe[];
+  @by(Actor.Clerk) @filter("self.kind in input.kinds") P04KindIn(kinds: CaseKind[]): Probe[];
+  @by(Actor.Clerk) @filter("!(self.kind in ['Request'])") P05KindNotIn(): Probe[];
+  @by(Actor.Clerk) @filter("self.code.lower().contains(input.s.lower())") P06Search(s: string): Probe[];
+  @by(Actor.Clerk) @filter("input.s in self.extra") P07ExtraHas(s: string): Probe[];
+  @by(Actor.Clerk) @filter("!(self.extra.x == '1')") P08ExtraNot(): Probe[];
+  @by(Actor.Clerk) @filter("!has(self.ownerId) || self.ownerId != input.s") P09OwnerNot(s: string): Probe[];
+  @by(Actor.Clerk) @filter("!(has(self.caseId) && kase.status == 'Open')") P10NotOpenCase(): Probe[];
+  @by(Actor.Clerk) @filter("(!has(input.s) || self.code == input.s) && self.n >= input.k") P11OptParam(s?: string, k: int32): Probe[];
+  @by(Actor.Clerk) @filter("self.day >= input.d && !(self.flag == input.b)") P12DayFlag(d: plainDate, b: boolean): Probe[];
+  @by(Actor.Clerk) @filter("has(self.at) && self.at < now") P13Past(): Probe[];
+  @by(Actor.Clerk) @filter("!(self.code.startsWith(input.s)) || self.n > 3") P14NotPrefix(s: string): Probe[];
+}

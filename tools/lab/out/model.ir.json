@@ -2161,6 +2161,264 @@
         }
       }
     },
+    "Probe": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "ProbeStatus",
+          "values": [
+            "Active"
+          ]
+        },
+        "code": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string",
+          "optional": true
+        },
+        "n": {
+          "type": "int",
+          "bits": 32
+        },
+        "m": {
+          "type": "int",
+          "bits": 32,
+          "optional": true
+        },
+        "day": {
+          "type": "plainDate"
+        },
+        "at": {
+          "type": "utcDateTime",
+          "optional": true
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "kind": {
+          "type": "enum",
+          "enum": "CaseKind",
+          "values": [
+            "Complaint",
+            "Request"
+          ]
+        },
+        "extra": {
+          "type": "json"
+        },
+        "ownerId": {
+          "type": "ref:Staff",
+          "optional": true
+        },
+        "caseId": {
+          "type": "ref:Case",
+          "optional": true
+        }
+      },
+      "stateField": "status",
+      "initial": "Active",
+      "terminal": [],
+      "relations": {
+        "owner": {
+          "aggregate": "Staff",
+          "field": "ownerId",
+          "optional": true
+        },
+        "kase": {
+          "aggregate": "Case",
+          "field": "caseId",
+          "optional": true
+        }
+      },
+      "examples": {
+        "base": {
+          "id": "1",
+          "code": "Альфа",
+          "n": 1,
+          "day": "2026-11-01",
+          "flag": true,
+          "kind": "Request",
+          "extra": {}
+        }
+      },
+      "invariants": [],
+      "commands": {},
+      "views": {
+        "P01NoteNot": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "s": {
+              "type": "string"
+            }
+          },
+          "filter": "has(self.note) && self.note != input.s",
+          "order": []
+        },
+        "P02NotNoteEq": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "s": {
+              "type": "string"
+            }
+          },
+          "filter": "!(has(self.note) && self.note == input.s)",
+          "order": []
+        },
+        "P03NoMOrLe": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "k": {
+              "type": "int",
+              "bits": 32
+            }
+          },
+          "filter": "!has(self.m) || self.m <= input.k",
+          "order": []
+        },
+        "P04KindIn": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "kinds": {
+              "type": "list",
+              "of": {
+                "type": "enum",
+                "enum": "CaseKind",
+                "values": [
+                  "Complaint",
+                  "Request"
+                ]
+              }
+            }
+          },
+          "filter": "self.kind in input.kinds",
+          "order": []
+        },
+        "P05KindNotIn": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "filter": "!(self.kind in ['Request'])",
+          "order": []
+        },
+        "P06Search": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "s": {
+              "type": "string"
+            }
+          },
+          "filter": "self.code.lower().contains(input.s.lower())",
+          "order": []
+        },
+        "P07ExtraHas": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "s": {
+              "type": "string"
+            }
+          },
+          "filter": "input.s in self.extra",
+          "order": []
+        },
+        "P08ExtraNot": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "filter": "!(self.extra.x == '1')",
+          "order": []
+        },
+        "P09OwnerNot": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "s": {
+              "type": "string"
+            }
+          },
+          "filter": "!has(self.ownerId) || self.ownerId != input.s",
+          "order": []
+        },
+        "P10NotOpenCase": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "filter": "!(has(self.caseId) && kase.status == 'Open')",
+          "order": []
+        },
+        "P11OptParam": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "s": {
+              "type": "string",
+              "optional": true
+            },
+            "k": {
+              "type": "int",
+              "bits": 32
+            }
+          },
+          "filter": "(!has(input.s) || self.code == input.s) && self.n >= input.k",
+          "order": []
+        },
+        "P12DayFlag": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "d": {
+              "type": "plainDate"
+            },
+            "b": {
+              "type": "boolean"
+            }
+          },
+          "filter": "self.day >= input.d && !(self.flag == input.b)",
+          "order": []
+        },
+        "P13Past": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "filter": "has(self.at) && self.at < now",
+          "order": []
+        },
+        "P14NotPrefix": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "s": {
+              "type": "string"
+            }
+          },
+          "filter": "!(self.code.startsWith(input.s)) || self.n > 3",
+          "order": []
+        }
+      }
+    },
     "DictCaseKind": {
       "fields": {
         "id": {
@@ -2625,6 +2883,9 @@
     "LinkStatus": [
       "Active"
     ],
+    "ProbeStatus": [
+      "Active"
+    ],
     "DictCaseKindStatus": [
       "Active",
       "Inactive"
@@ -2751,6 +3012,7 @@
     "Link": "Связь «повтор»: новая заявка — повтор прежней.",
     "Region": "Регион: ключ — код, его задаёт сотрудник.",
     "Period": "Отчётный период: ключ — год (колонка `year`).",
+    "ProbeStatus": "Сверка трёх исполнителей условий (симулятор check, Go в памяти, Postgres): одно условие",
     "DictCaseKind": "Виды заявок — системный справочник.",
     "DictChannel": "Каналы связи с заявителем.",
     "ReviewStatsRow": "L-74: строка сводки проверок — по статусу.",

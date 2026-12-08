@@ -1125,6 +1125,164 @@
       ]
     },
     {
+      "name": "probe",
+      "comment": "Probe",
+      "aggregate": "Probe",
+      "role": "root",
+      "id": {
+        "sql": "bigint",
+        "column": "id",
+        "issued": "db"
+      },
+      "columns": [
+        {
+          "name": "id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "idOf": "Probe",
+          "comment": "id"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Active"
+          ],
+          "enum": "ProbeStatus",
+          "comment": "status"
+        },
+        {
+          "name": "code",
+          "path": [
+            "code"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "code"
+        },
+        {
+          "name": "note",
+          "path": [
+            "note"
+          ],
+          "nullable": true,
+          "kind": "text",
+          "comment": "note"
+        },
+        {
+          "name": "n",
+          "path": [
+            "n"
+          ],
+          "nullable": false,
+          "kind": "int",
+          "comment": "n"
+        },
+        {
+          "name": "m",
+          "path": [
+            "m"
+          ],
+          "nullable": true,
+          "kind": "int",
+          "comment": "m"
+        },
+        {
+          "name": "day",
+          "path": [
+            "day"
+          ],
+          "nullable": false,
+          "kind": "date",
+          "comment": "day"
+        },
+        {
+          "name": "at",
+          "path": [
+            "at"
+          ],
+          "nullable": true,
+          "kind": "timestamptz",
+          "comment": "at"
+        },
+        {
+          "name": "flag",
+          "path": [
+            "flag"
+          ],
+          "nullable": false,
+          "kind": "boolean",
+          "comment": "flag"
+        },
+        {
+          "name": "kind",
+          "path": [
+            "kind"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Complaint",
+            "Request"
+          ],
+          "enum": "CaseKind",
+          "references": "dict_case_kind",
+          "referencesColumn": "code",
+          "comment": "kind"
+        },
+        {
+          "name": "extra",
+          "path": [
+            "extra"
+          ],
+          "nullable": false,
+          "kind": "jsonb",
+          "json": true,
+          "comment": "extra"
+        },
+        {
+          "name": "owner_id",
+          "path": [
+            "ownerId"
+          ],
+          "nullable": true,
+          "kind": "bigint",
+          "references": "staff",
+          "idOf": "Staff",
+          "comment": "ownerId"
+        },
+        {
+          "name": "case_id",
+          "path": [
+            "caseId"
+          ],
+          "nullable": true,
+          "kind": "bigint",
+          "references": "kno_case",
+          "idOf": "Case",
+          "comment": "caseId"
+        }
+      ],
+      "indexes": [
+        [
+          "kind"
+        ],
+        [
+          "owner_id"
+        ],
+        [
+          "case_id"
+        ]
+      ]
+    },
+    {
       "name": "dict_case_kind",
       "comment": "Виды заявок — системный справочник.",
       "aggregate": "DictCaseKind",

@@ -24,6 +24,7 @@ type memData struct {
 	Links         map[string]*Link
 	Regions       map[string]*Region
 	Periods       map[string]*Period
+	Probes        map[string]*Probe
 	DictCaseKinds map[string]*DictCaseKind
 	DictChannels  map[string]*DictChannel
 	Events        []specrt.Event
@@ -37,7 +38,7 @@ type memData struct {
 type MemStore struct{ d memData }
 
 func NewMemStore() *MemStore {
-	m := &MemStore{d: memData{CaseTypes: map[string]*CaseType{}, Units: map[string]*Unit{}, Staffs: map[string]*Staff{}, Boards: map[string]*Board{}, Reviews: map[string]*Review{}, Tasks: map[string]*Task{}, Cases: map[string]*Case{}, WorkCalendars: map[string]*WorkCalendar{}, Links: map[string]*Link{}, Regions: map[string]*Region{}, Periods: map[string]*Period{}, DictCaseKinds: map[string]*DictCaseKind{}, DictChannels: map[string]*DictChannel{}}}
+	m := &MemStore{d: memData{CaseTypes: map[string]*CaseType{}, Units: map[string]*Unit{}, Staffs: map[string]*Staff{}, Boards: map[string]*Board{}, Reviews: map[string]*Review{}, Tasks: map[string]*Task{}, Cases: map[string]*Case{}, WorkCalendars: map[string]*WorkCalendar{}, Links: map[string]*Link{}, Regions: map[string]*Region{}, Periods: map[string]*Period{}, Probes: map[string]*Probe{}, DictCaseKinds: map[string]*DictCaseKind{}, DictChannels: map[string]*DictChannel{}}}
 	m.d.DictCaseKinds["Complaint"] = &DictCaseKind{ID: "Complaint", Status: DictCaseKindStatusActive, Title: "Жалоба", SortOrder: 1, IsExternal: true, Level: 2}
 	m.d.DictCaseKinds["Request"] = &DictCaseKind{ID: "Request", Status: DictCaseKindStatusActive, Title: "Запрос", SortOrder: 2, IsExternal: false, Level: 1}
 	m.d.DictChannels["Mail"] = &DictChannel{ID: "Mail", Status: DictChannelStatusActive, Title: "Почта", SortOrder: 1}
@@ -951,6 +952,135 @@ func (r memPeriodRepo) all() []*Period {
 func (m *MemStore) PutPeriod(x *Period) { m.d.Periods[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Period(id string) *Period { return m.d.Periods[id] }
+
+func (t *memTx) Probes() ProbeRepo { return memProbeRepo{t.d.Probes} }
+
+type memProbeRepo struct{ m map[string]*Probe }
+
+func (r memProbeRepo) Peek(ctx context.Context, id string) (*Probe, error) { return r.Get(ctx, id) }
+
+func (r memProbeRepo) PeekMany(ctx context.Context, ids []string) ([]*Probe, error) {
+	out := []*Probe{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+func (r memProbeRepo) Get(_ context.Context, id string) (*Probe, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
+
+// Save записывает, только если версия не менялась с чтения, и увеличивает её.
+func (r memProbeRepo) Save(_ context.Context, x *Probe) error {
+	cur, ok := r.m[x.ID]
+	if !ok {
+		return specrt.ErrNotFound
+	}
+	if cur.Version != x.Version {
+		return specrt.ErrConflict
+	}
+	x.Version++
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+func (r memProbeRepo) Create(_ context.Context, x *Probe) error {
+	if _, ok := r.m[x.ID]; ok {
+		return specrt.ErrAlreadyExists
+	}
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+// P01NoteNot: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P01NoteNot(_ context.Context, _ P01NoteNotQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+// P02NotNoteEq: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P02NotNoteEq(_ context.Context, _ P02NotNoteEqQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+// P03NoMOrLe: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P03NoMOrLe(_ context.Context, _ P03NoMOrLeQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+// P04KindIn: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P04KindIn(_ context.Context, _ P04KindInQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+// P05KindNotIn: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P05KindNotIn(_ context.Context, _ P05KindNotInQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+// P06Search: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P06Search(_ context.Context, _ P06SearchQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+// P07ExtraHas: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P07ExtraHas(_ context.Context, _ P07ExtraHasQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+// P08ExtraNot: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P08ExtraNot(_ context.Context, _ P08ExtraNotQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+// P09OwnerNot: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P09OwnerNot(_ context.Context, _ P09OwnerNotQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+// P10NotOpenCase: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P10NotOpenCase(_ context.Context, _ P10NotOpenCaseQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+// P11OptParam: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P11OptParam(_ context.Context, _ P11OptParamQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+// P12DayFlag: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P12DayFlag(_ context.Context, _ P12DayFlagQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+// P13Past: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P13Past(_ context.Context, _ P13PastQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+// P14NotPrefix: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P14NotPrefix(_ context.Context, _ P14NotPrefixQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memProbeRepo) all() []*Probe {
+	out := make([]*Probe, 0, len(r.m))
+	for _, id := range slices.Sorted(maps.Keys(r.m)) {
+		out = append(out, specrt.Clone(r.m[id]))
+	}
+	return out
+}
+
+// PutProbe кладёт агрегат напрямую (для тестов). Probe читает его обратно.
+func (m *MemStore) PutProbe(x *Probe) { m.d.Probes[x.ID] = specrt.Clone(x) }
+
+func (m *MemStore) Probe(id string) *Probe { return m.d.Probes[id] }
 
 func (t *memTx) DictCaseKinds() DictCaseKindRepo { return memDictCaseKindRepo{t.d.DictCaseKinds} }
 

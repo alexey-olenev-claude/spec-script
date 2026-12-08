@@ -72,22 +72,28 @@
    - [11.3. Что можно в каждом статусе](#period-matrix)
    - [11.4. Команды](#period-commands): [OpenPeriod](#openperiod) · [RenamePeriod](#renameperiod)
    - [11.5. Представления](#period-views): [PeriodsOfRegion](#periodsofregion)
-- [12. DictCaseKind](#dictcasekind) — Виды заявок — системный справочник.
-   - [12.1. Поля](#dictcasekind-fields)
-   - [12.2. Статусы](#dictcasekind-states)
-   - [12.3. Что можно в каждом статусе](#dictcasekind-matrix)
-   - [12.4. Команды](#dictcasekind-commands): [Исправить значение](#updatedictcasekind) · [Действует / не действует](#setdictcasekindactive)
-   - [12.5. Представления](#dictcasekind-views): [DictCaseKindList](#dictcasekindlist)
-- [13. Канал связи](#dictchannel) — Каналы связи с заявителем.
-   - [13.1. Поля](#dictchannel-fields)
-   - [13.2. Статусы](#dictchannel-states)
-   - [13.3. Что можно в каждом статусе](#dictchannel-matrix)
-   - [13.4. Команды](#dictchannel-commands): [Исправить значение](#updatedictchannel) · [Используется / не используется](#setdictchannelactive)
-   - [13.5. Представления](#dictchannel-views): [DictChannelList](#dictchannellist)
-- [14. События](#события): [CaseOpened](#caseopened) · [TaskAdded](#taskadded) · [TaskCancelled](#taskcancelled) · [TaskTaken](#tasktaken) · [CaseClosed](#caseclosed)
-- [15. Уведомления](#уведомления)
-- [16. Ошибки](#ошибки)
-- [17. Перечисления](#перечисления): [CaseTypeStatus](#casetypestatus) · [UnitStatus](#unitstatus) · [StaffStatus](#staffstatus) · [BoardStatus](#boardstatus) · [ReviewStatus](#reviewstatus) · [TaskStatus](#taskstatus) · [CaseStatus](#casestatus) · [OutChannel](#outchannel) · [CaseKind](#casekind) · [InChannel](#inchannel) · [CalendarStatus](#calendarstatus) · [LinkStatus](#linkstatus) · [DictCaseKindStatus](#dictcasekindstatus) · [DictChannelStatus](#dictchannelstatus)
+- [12. Probe](#probe)
+   - [12.1. Поля](#probe-fields)
+   - [12.2. Статусы](#probe-states)
+   - [12.3. Что можно в каждом статусе](#probe-matrix)
+   - [12.4. Команды](#probe-commands): 
+   - [12.5. Представления](#probe-views): [P01NoteNot](#p01notenot) · [P02NotNoteEq](#p02notnoteeq) · [P03NoMOrLe](#p03nomorle) · [P04KindIn](#p04kindin) · [P05KindNotIn](#p05kindnotin) · [P06Search](#p06search) · [P07ExtraHas](#p07extrahas) · [P08ExtraNot](#p08extranot) · [P09OwnerNot](#p09ownernot) · [P10NotOpenCase](#p10notopencase) · [P11OptParam](#p11optparam) · [P12DayFlag](#p12dayflag) · [P13Past](#p13past) · [P14NotPrefix](#p14notprefix)
+- [13. DictCaseKind](#dictcasekind) — Виды заявок — системный справочник.
+   - [13.1. Поля](#dictcasekind-fields)
+   - [13.2. Статусы](#dictcasekind-states)
+   - [13.3. Что можно в каждом статусе](#dictcasekind-matrix)
+   - [13.4. Команды](#dictcasekind-commands): [Исправить значение](#updatedictcasekind) · [Действует / не действует](#setdictcasekindactive)
+   - [13.5. Представления](#dictcasekind-views): [DictCaseKindList](#dictcasekindlist)
+- [14. Канал связи](#dictchannel) — Каналы связи с заявителем.
+   - [14.1. Поля](#dictchannel-fields)
+   - [14.2. Статусы](#dictchannel-states)
+   - [14.3. Что можно в каждом статусе](#dictchannel-matrix)
+   - [14.4. Команды](#dictchannel-commands): [Исправить значение](#updatedictchannel) · [Используется / не используется](#setdictchannelactive)
+   - [14.5. Представления](#dictchannel-views): [DictChannelList](#dictchannellist)
+- [15. События](#события): [CaseOpened](#caseopened) · [TaskAdded](#taskadded) · [TaskCancelled](#taskcancelled) · [TaskTaken](#tasktaken) · [CaseClosed](#caseclosed)
+- [16. Уведомления](#уведомления)
+- [17. Ошибки](#ошибки)
+- [18. Перечисления](#перечисления): [CaseTypeStatus](#casetypestatus) · [UnitStatus](#unitstatus) · [StaffStatus](#staffstatus) · [BoardStatus](#boardstatus) · [ReviewStatus](#reviewstatus) · [TaskStatus](#taskstatus) · [CaseStatus](#casestatus) · [OutChannel](#outchannel) · [CaseKind](#casekind) · [InChannel](#inchannel) · [CalendarStatus](#calendarstatus) · [LinkStatus](#linkstatus) · [ProbeStatus](#probestatus) · [DictCaseKindStatus](#dictcasekindstatus) · [DictChannelStatus](#dictchannelstatus)
 
 <a id="casetype"></a>
 
@@ -1288,9 +1294,204 @@ stateDiagram-v2
 
 [↑ к содержанию](#содержание)
 
+<a id="probe"></a>
+
+## 12. Probe
+
+Статус — `status`: начальный «Active».
+
+**Кто видит по id:** Clerk (правила чтения нет).
+
+<a id="probe-fields"></a>
+
+### 12.1. Поля
+
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| id | `id` | строка |  |
+| code | `code` | строка |  |
+| note | `note` | строка, необязательное |  |
+| n | `n` | целое |  |
+| m | `m` | целое, необязательное |  |
+| day | `day` | дата |  |
+| at | `at` | момент (дата и время), необязательное |  |
+| flag | `flag` | да/нет |  |
+| kind | `kind` | [CaseKind](#casekind) |  |
+| extra | `extra` | набор значений (json) |  |
+| ownerId | `ownerId` | ссылка: staff, необязательное |  |
+| caseId | `caseId` | ссылка: заявка, необязательное |  |
+
+<a id="probe-states"></a>
+
+### 12.2. Статусы
+
+```mermaid
+stateDiagram-v2
+  state "Active" as Active
+  [*] --> Active
+```
+
+<a id="probe-matrix"></a>
+
+### 12.3. Что можно в каждом статусе
+
+| Статус |  |
+| --- |
+| Active |  |
+
+✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
+
+<a id="probe-commands"></a>
+
+### 12.4. Команды
+
+<a id="probe-views"></a>
+
+### 12.5. Представления
+
+Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
+
+<a id="p01notenot"></a>
+
+#### P01NoteNot
+
+- **Кто:** Clerk.
+- **Параметры:** *s* (строка).
+- **Показывает:** probe, где `note` указан **и** `note` ≠ *s*.
+- **Порядок:** `id`.
+- **Примеры:** [P01NoteNot s = x](scenarios.md#sc-probe-p01)
+
+<a id="p02notnoteeq"></a>
+
+#### P02NotNoteEq
+
+- **Кто:** Clerk.
+- **Параметры:** *s* (строка).
+- **Показывает:** probe, где не (`note` указан **и** `note` = *s*).
+- **Порядок:** `id`.
+- **Примеры:** [P02NotNoteEq s = x](scenarios.md#sc-probe-p02)
+
+<a id="p03nomorle"></a>
+
+#### P03NoMOrLe
+
+- **Кто:** Clerk.
+- **Параметры:** *k* (целое).
+- **Показывает:** probe, где `m` не указан **или** `m` ≤ *k*.
+- **Порядок:** `id`.
+- **Примеры:** [P03NoMOrLe k = 4](scenarios.md#sc-probe-p03)
+
+<a id="p04kindin"></a>
+
+#### P04KindIn
+
+- **Кто:** Clerk.
+- **Параметры:** *kinds* (список: [CaseKind](#casekind)).
+- **Показывает:** probe, где `kind` ∈ *kinds*.
+- **Порядок:** `id`.
+- **Примеры:** [P04KindIn kinds = [Complaint]](scenarios.md#sc-probe-p04)
+
+<a id="p05kindnotin"></a>
+
+#### P05KindNotIn
+
+- **Кто:** Clerk.
+- **Показывает:** probe, где не (`kind` ∈ {«Запрос»}).
+- **Порядок:** `id`.
+- **Примеры:** [P05KindNotIn](scenarios.md#sc-probe-p05)
+
+<a id="p06search"></a>
+
+#### P06Search
+
+- **Кто:** Clerk.
+- **Параметры:** *s* (строка).
+- **Показывает:** probe, где `code` в нижнем регистре содержит *s* в нижнем регистре.
+- **Порядок:** `id`.
+- **Примеры:** [P06Search s = АЛЬФА](scenarios.md#sc-probe-p06)
+
+<a id="p07extrahas"></a>
+
+#### P07ExtraHas
+
+- **Кто:** Clerk.
+- **Параметры:** *s* (строка).
+- **Показывает:** probe, где *s* ∈ `extra`.
+- **Порядок:** `id`.
+- **Примеры:** [P07ExtraHas s = tag](scenarios.md#sc-probe-p07)
+
+<a id="p08extranot"></a>
+
+#### P08ExtraNot
+
+- **Кто:** Clerk.
+- **Показывает:** probe, где не (`extra`.`x` = «1»).
+- **Порядок:** `id`.
+- **Примеры:** [P08ExtraNot](scenarios.md#sc-probe-p08)
+
+<a id="p09ownernot"></a>
+
+#### P09OwnerNot
+
+- **Кто:** Clerk.
+- **Параметры:** *s* (строка).
+- **Показывает:** probe, где `ownerId` не указан **или** `ownerId` ≠ *s*.
+- **Порядок:** `id`.
+- **Примеры:** [P09OwnerNot s = exp-1](scenarios.md#sc-probe-p09a) · [P09OwnerNot s = nobody](scenarios.md#sc-probe-p09b)
+
+<a id="p10notopencase"></a>
+
+#### P10NotOpenCase
+
+- **Кто:** Clerk.
+- **Показывает:** probe, где не (`caseId` указан **и** `kase.status` = «Open»).
+- **Порядок:** `id`.
+- **Примеры:** [P10NotOpenCase](scenarios.md#sc-probe-p10)
+
+<a id="p11optparam"></a>
+
+#### P11OptParam
+
+- **Кто:** Clerk.
+- **Параметры:** *s* (строка, необязательное), *k* (целое).
+- **Показывает:** probe, где (*s* не указан **или** `code` = *s*) **и** `n` ≥ *k*.
+- **Порядок:** `id`.
+- **Примеры:** [P11OptParam k = 2](scenarios.md#sc-probe-p11a) · [P11OptParam s = бета, k = 1](scenarios.md#sc-probe-p11b)
+
+<a id="p12dayflag"></a>
+
+#### P12DayFlag
+
+- **Кто:** Clerk.
+- **Параметры:** *d* (дата), *b* (да/нет).
+- **Показывает:** probe, где `day` ≥ *d* **и** не (`flag` = *b*).
+- **Порядок:** `id`.
+- **Примеры:** [P12DayFlag d = 2026-11-01, b = true](scenarios.md#sc-probe-p12)
+
+<a id="p13past"></a>
+
+#### P13Past
+
+- **Кто:** Clerk.
+- **Показывает:** probe, где `at` указан **и** `at` < now.
+- **Порядок:** `id`.
+- **Примеры:** [P13Past](scenarios.md#sc-probe-p13)
+
+<a id="p14notprefix"></a>
+
+#### P14NotPrefix
+
+- **Кто:** Clerk.
+- **Параметры:** *s* (строка).
+- **Показывает:** probe, где не (`code` начинается с *s*) **или** `n` > 3.
+- **Порядок:** `id`.
+- **Примеры:** [P14NotPrefix s = альфа](scenarios.md#sc-probe-p14)
+
+[↑ к содержанию](#содержание)
+
 <a id="dictcasekind"></a>
 
-## 12. DictCaseKind
+## 13. DictCaseKind
 
 Виды заявок — системный справочник.
 
@@ -1304,7 +1505,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-fields"></a>
 
-### 12.1. Поля
+### 13.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
@@ -1319,7 +1520,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-states"></a>
 
-### 12.2. Статусы
+### 13.2. Статусы
 
 ```mermaid
 stateDiagram-v2
@@ -1336,7 +1537,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-matrix"></a>
 
-### 12.3. Что можно в каждом статусе
+### 13.3. Что можно в каждом статусе
 
 | Статус | [Исправить значение](#updatedictcasekind) | [Действует / не действует](#setdictcasekindactive) |
 | --- | --- | --- |
@@ -1347,7 +1548,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-commands"></a>
 
-### 12.4. Команды
+### 13.4. Команды
 
 <a id="updatedictcasekind"></a>
 
@@ -1380,7 +1581,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-views"></a>
 
-### 12.5. Представления
+### 13.5. Представления
 
 Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
 
@@ -1399,7 +1600,7 @@ stateDiagram-v2
 
 <a id="dictchannel"></a>
 
-## 13. Канал связи · `DictChannel`
+## 14. Канал связи · `DictChannel`
 
 Каналы связи с заявителем.
 
@@ -1413,7 +1614,7 @@ stateDiagram-v2
 
 <a id="dictchannel-fields"></a>
 
-### 13.1. Поля
+### 14.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
@@ -1426,7 +1627,7 @@ stateDiagram-v2
 
 <a id="dictchannel-states"></a>
 
-### 13.2. Статусы
+### 14.2. Статусы
 
 ```mermaid
 stateDiagram-v2
@@ -1443,7 +1644,7 @@ stateDiagram-v2
 
 <a id="dictchannel-matrix"></a>
 
-### 13.3. Что можно в каждом статусе
+### 14.3. Что можно в каждом статусе
 
 | Статус | [Исправить значение](#updatedictchannel) | [Используется / не используется](#setdictchannelactive) |
 | --- | --- | --- |
@@ -1454,7 +1655,7 @@ stateDiagram-v2
 
 <a id="dictchannel-commands"></a>
 
-### 13.4. Команды
+### 14.4. Команды
 
 <a id="updatedictchannel"></a>
 
@@ -1486,7 +1687,7 @@ stateDiagram-v2
 
 <a id="dictchannel-views"></a>
 
-### 13.5. Представления
+### 14.5. Представления
 
 Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
 
@@ -1505,7 +1706,7 @@ stateDiagram-v2
 
 <a id="события"></a>
 
-## 14. События
+## 15. События
 
 <a id="caseopened"></a>
 
@@ -1544,7 +1745,7 @@ stateDiagram-v2
 
 <a id="уведомления"></a>
 
-## 15. Уведомления
+## 16. Уведомления
 
 Кому и о чём сообщить, когда произошло событие. Уведомление записывается вместе с изменениями команды (та же транзакция); значения — по состоянию после команды. Участник получает свои уведомления запросом `GET /notifications?after=<курсор>`.
 
@@ -1559,7 +1760,7 @@ stateDiagram-v2
 
 <a id="ошибки"></a>
 
-## 16. Ошибки
+## 17. Ошибки
 
 | Ошибка | В коде | Описание | Где |
 | --- | --- | --- | --- |
@@ -1577,7 +1778,7 @@ stateDiagram-v2
 
 <a id="перечисления"></a>
 
-## 17. Перечисления
+## 18. Перечисления
 
 <a id="casetypestatus"></a>
 
@@ -1660,6 +1861,14 @@ stateDiagram-v2
 <a id="linkstatus"></a>
 
 ### LinkStatus
+
+- «Active» — `Active`
+
+<a id="probestatus"></a>
+
+### ProbeStatus
+
+Сверка трёх исполнителей условий (симулятор check, Go в памяти, Postgres): одно условие
 
 - «Active» — `Active`
 

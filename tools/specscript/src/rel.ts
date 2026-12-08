@@ -124,7 +124,7 @@ export type Table = {
 export type MembersProfile = { table: string; column: string; fields: Record<string, string>; comment?: string;
   roles: { table: string; column?: string; ref?: string; pos?: boolean; comment?: string } };
 export type Naming = { tables?: 'plural' | 'singular'; primaryKey?: string; foreignKey?: string; unique?: string; uniqueIndex?: string; check?: string; index?: string };
-export type Rel = { tables: Table[]; notificationsTable?: string; notifications?: true; notificationClass?: true; journal?: true;
+export type Rel = { tables: Table[]; notificationsTable?: string; notifications?: true; notificationClass?: true; journal?: true; authSessions?: true;
   journalRequestKey?: true;     // у журнала есть request_key (0.7.3): у снимка прежних версий её нет — evolve добавит
   journalReplay?: true;         // уникальный ключ успешной команды (0.7.8): повтор запроса возвращает её итог
   serverLogic?: 'none';         // без функций и триггеров генератора (storage.serverLogic)
@@ -680,6 +680,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
   const cls = (ir.notify ?? []).some((n: any) => n.class);
   if (profile.journal !== undefined && typeof profile.journal !== 'boolean') throw new Error('profile.yaml: journal — true или false');
   if (profile.journal && tables.some(t => t.name === 'journal')) throw new Error('таблица journal занята журналом действий (profile: journal) — задайте агрегату другое имя таблицы');
+  if (tables.some(t => t.name === 'auth_session')) throw new Error('таблица auth_session — служебная (сессии входа, api.auth) — задайте агрегату другое имя таблицы');
   const nm = Object.fromEntries(Object.entries(naming).filter(([k]) => k !== 'tables')) as Naming;
   // дополнения на чистом SQL (storage/*.sql): индексы по выражению, представления, триггеры, права, начальные строки —
   // к таблицам модели; свои таблицы здесь не создаются (таблицы impl/ — миграциями impl/)
@@ -687,7 +688,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
   if (existsSync(SD)) for (const f of readdirSync(SD).filter(f => f.endsWith('.sql')).sort()) {
     const text = readFileSync(`${SD}/${f}`, 'utf8').trim();
     const made = [...text.replace(/--.*$/gm, '').matchAll(/\bCREATE\s+(?:UNLOGGED\s+)?TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+"?([a-z_][a-z0-9_]*)"?/gi)].map(m => m[1].toLowerCase());
-    const clash = made.filter(t => tables.some(x => x.name === t) || ['outbox', 'notifications', 'notification', 'journal', 'schema_migrations'].includes(t));
+    const clash = made.filter(t => tables.some(x => x.name === t) || ['outbox', 'notifications', 'notification', 'journal', 'auth_session', 'schema_migrations'].includes(t));
     if (clash.length) throw new Error(`${SD}/${f}: таблица ${clash.join(', ')} — из модели или служебная: SQL-дополнения её не создают (только дополняют)`);
     if (text) sql[f] = text;
   }
@@ -715,6 +716,8 @@ export function buildRel(ir: any, profile: Profile): Rel {
     ...(notifications ? { notifications: true as const } : {}),
     ...(notifications && cls ? { notificationClass: true as const } : {}),
     ...(profile.journal ? { journal: true as const, journalRequestKey: true as const, journalReplay: true as const } : {}),
+    // вход через сервис (api.auth.<схема>.login): сессии — в таблице auth_session (pgrt.Sessions)
+    ...(Object.values<any>((profile.api as any)?.auth ?? {}).some(x => x?.login) ? { authSessions: true as const } : {}),
     ...(st.serverLogic === 'none' ? { serverLogic: 'none' as const } : {}),
     ...(testRole ? { appRole: testRole } : {}),   // в снимке — прежнее имя поля
   };

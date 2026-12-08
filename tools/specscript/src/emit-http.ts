@@ -15,7 +15,7 @@ import { branchesOf } from './lib.ts';
 import { loadProfile, projectOf, RUNTIME, goPath } from './rel.ts';
 const PROJECT = projectOf();
 import { ref, objectOf as objectOfSchema, scaleSchema } from './schema.ts';
-import { httpRoutes, httpEnabled, actorAuth, commandErrors, allowedEnabled, allowedPlan, SYSTEM } from './http.ts';
+import { httpRoutes, httpEnabled, actorAuth, authSchemes, commandErrors, allowedEnabled, allowedPlan, SYSTEM, type AuthScheme, type Setting } from './http.ts';
 
 process.on('uncaughtException', e => { console.error(`✖ ${e.message}`); process.exit(1); });
 const ir = JSON.parse(readFileSync(process.argv[2] ?? 'out/model.ir.json', 'utf8'));
@@ -439,8 +439,11 @@ const etag = { ETag: { description: 'версия агрегата', schema: { t
 const ok = (agg: string, description: string) => ({ description, headers: etag, content: { 'application/json': { schema: ref(view(agg)) } } });
 const idParam = { name: 'id', in: 'path', required: true, schema: { type: 'string' } };
 // участник: заголовки X-Actor / X-Actor-Id (по умолчанию) или сессия в cookie (api.actor: session — сервер задаёт api.WithActor)
-const auth = actorAuth(loadProfile());
-const actorParams: any[] = auth.kind === 'headers'
+const AUTH = authSchemes(loadProfile(), ir);
+const auth = AUTH ? { kind: 'auth' as const } : actorAuth(loadProfile());
+const actorParams: any[] = auth.kind === 'auth'
+  ? [{ name: 'X-Actor-Role', in: 'header', required: false, schema: { type: 'string', enum: external }, description: 'от какой роли действует участник с несколькими ролями', 'x-actor-role': true }]
+  : auth.kind === 'headers'
   ? [{ name: 'X-Actor', in: 'header', required: true, schema: { type: 'string', enum: external } },
      { name: 'X-Actor-Id', in: 'header', required: false, schema: { type: 'string' }, description: 'кто именно выполняет команду (actor.id в модели)' }]
   : auth.roleHeader ? [{ name: auth.roleHeader, in: 'header', required: false, schema: { type: 'string', enum: external }, description: 'от какой роли действует учётная запись с несколькими ролями', 'x-actor-role': true }] : [];
@@ -573,23 +576,127 @@ if (NOTIFY) {
     },
   } };
 }
+// схемы входа (api.auth): у каждой операции — схемы, которые дают роль из её «кто может»
+const settingText = (st?: Setting) => (!st ? '' : 'value' in st ? st.value : `{${st.env}}`);
+const securitySchemes: Record<string, any> = {};
+if (AUTH) {
+  for (const sc of AUTH) {
+    const who = `роли: ${sc.possible.join(', ')}`;
+    if (sc.kind === 'oidc') {
+      securitySchemes[sc.name] = { type: 'openIdConnect', openIdConnectUrl: `${settingText(sc.issuer)}/.well-known/openid-configuration`,
+        description: `токен JWT (Authorization: Bearer) издателя ${settingText(sc.issuer)}; ${who}`, 'x-roles': sc.possible };
+      if (sc.login) securitySchemes[`${sc.name}Session`] = { type: 'apiKey', in: 'cookie', name: sc.login.cookie ?? `${sc.name}_session`,
+        description: `сессия входа через сервис: GET /auth/${sc.name}/login?return=/путь → провайдер → /auth/${sc.name}/callback; выход — POST /auth/logout; ${who}`, 'x-roles': sc.possible };
+    } else if (sc.kind === 'oauth2')
+      securitySchemes[sc.name] = { type: 'http', scheme: 'bearer', description: `непрозрачный токен, проверка у сервера авторизации (introspection); ${who}`, 'x-roles': sc.possible };
+    else securitySchemes[sc.name] = { type: 'apiKey', in: 'header', name: 'X-Actor', description: `только для разработки (включается ${settingText(sc.enabled)}): роль в X-Actor, id в X-Actor-Id без проверки; ${who}`, 'x-roles': sc.possible };
+  }
+  const opActors: Record<string, string[]> = { listNotifications: external };
+  for (const [agg, a] of Object.entries<any>(ir.aggregates)) {
+    opActors[`get${agg}`] = readable(agg) ? readRoles(agg) : [];
+    for (const [cn, c] of Object.entries<any>(a.commands)) opActors[lower(cn)] = c.actors;
+    for (const [vn, v] of Object.entries<any>(a.views ?? {})) { opActors[lower(vn)] = v.actors; opActors[`${lower(vn)}Count`] = v.actors; }
+  }
+  for (const ops of Object.values<any>(paths)) for (const op of Object.values<any>(ops)) {
+    const can: string[] = opActors[op.operationId] ?? external;
+    op.security = Object.entries(securitySchemes).filter(([, d]) => d['x-roles'].some((r: string) => can.includes(r))).map(([n]) => ({ [n]: [] }));
+  }
+}
 const openapi = JSON.stringify({
   openapi: '3.1.0',
-  info: { title: PROJECT.name, version: '0', description: auth.kind === 'headers'
+  info: { title: PROJECT.name, version: '0', description: auth.kind === 'auth'
+    ? `Сгенерировано из модели (src/emit-http.ts). Вход — схемы ${AUTH!.map(x => `${x.name} (${x.kind})`).join(', ')} (api.auth): у операции — какие из них дают нужную роль.`
+    : auth.kind === 'headers'
     ? 'Сгенерировано из модели (src/emit-http.ts). Участник — по умолчанию заголовки X-Actor и X-Actor-Id (api.WithActor — свой способ).'
-    : `Сгенерировано из модели (src/emit-http.ts). Участник — по сессии в cookie ${auth.cookie} (api.WithActor).` },
+    : `Сгенерировано из модели (src/emit-http.ts). Участник — по сессии в cookie ${(auth as any).cookie} (api.WithActor).` },
   ...(auth.kind === 'session' ? { security: [{ session: [] }] } : {}),
-  paths, components: { schemas, ...(auth.kind === 'session' ? { securitySchemes: { session: { type: 'apiKey', in: 'cookie', name: auth.cookie, description: 'сессия; участник определяется сервером (api.WithActor)' } } } : {}) },
+  paths, components: { schemas, ...(auth.kind === 'session' ? { securitySchemes: { session: { type: 'apiKey', in: 'cookie', name: (auth as any).cookie, description: 'сессия; участник определяется сервером (api.WithActor)' } } }
+    : AUTH ? { securitySchemes } : {}) },
 }, null, 2) + '\n';
+
+// ---------- вход (api.auth): go/api/zz_auth.go ----------
+const goStr = (v: string) => JSON.stringify(v);
+// значение настройки в Go: литерал или переменная окружения (обязательная — ошибка при старте)
+const settingGo = (st: Setting | undefined, what: string, required: boolean) =>
+  !st ? '""' : 'value' in st ? goStr(st.value) : required ? `need(${goStr(st.env)}, ${goStr(what)})` : `env(${goStr(st.env)})`;
+function authGo(schemes: AuthScheme[]): string {
+  const order = `[]string{${(ir.roles as string[]).map(goStr).join(', ')}}`;
+  let g = `// Auth — вход по схемам профиля (api.auth): ${schemes.map(s => `${s.name} (${s.kind})`).join(', ')}.\n` +
+    `// env — переменные окружения (os.Getenv): адреса провайдеров и секреты; sessions — сессии входа через сервис\n` +
+    `// (authrt.PgSessions — общие для экземпляров; nil — в памяти процесса). Маршруты входа — a.Routes(mux), участник — api.WithActor(AuthActor(a)).\n// Схема без адреса провайдера (issuer, introspect) выключена — она в a.Skipped (стоит записать в лог); прочие пропуски — ошибка.\n` +
+    `func Auth(svc *domain.Service, env func(string) string, sessions authrt.SessionStore) (*authrt.Authenticator, error) {\n` +
+    `\tvar missing []string\n\tneed := func(k, what string) string {\n\t\tv := env(k)\n\t\tif v == "" {\n\t\t\tmissing = append(missing, k+" ("+what+")")\n\t\t}\n\t\treturn v\n\t}\n` +
+    `\ta := &authrt.Authenticator{Sessions: sessions}\n`;
+  for (const s of schemes) {
+    g += `\n\t// ${s.name} — ${s.kind}; роли: ${s.possible.join(', ')}\n`;
+    if (s.kind === 'headers') {
+      const en = s.enabled!;
+      const cond = 'value' in en ? goStr(en.value) : `env(${goStr(en.env)})`;
+      g += `\tif on := ${cond}; on == "1" || on == "true" { // заголовки X-Actor / X-Actor-Id без проверки — только для разработки\n` +
+        `\t\ta.Schemes = append(a.Schemes, &authrt.Scheme{Name: ${goStr(s.name)}, Kind: authrt.Headers, Roles: []string{${s.possible.map(goStr).join(', ')}}})\n\t}\n`;
+      continue;
+    }
+    const fields = s.kind === 'oidc'
+      ? [`Issuer: ${settingGo(s.issuer, 'издатель OIDC', true)}`, `Audience: ${settingGo(s.audience, 'аудитория токена', false)}`,
+         ...(s.login ? [`Login: &authrt.Login{ClientID: ${settingGo(s.login.clientId, 'клиент OIDC', true)}, ClientSecret: ${settingGo(s.login.clientSecret, 'секрет клиента', false)}, ` +
+           `RedirectURL: ${settingGo(s.login.redirect, 'адрес callback', true)}${s.login.scopes ? `, Scopes: []string{${s.login.scopes.map(goStr).join(', ')}}` : ''}` +
+           `${s.login.cookie ? `, Cookie: ${goStr(s.login.cookie)}` : ''}${s.login.ttlHours ? `, TTL: ${s.login.ttlHours} * time.Hour` : ''}}`] : [])]
+      : [`IntrospectURL: ${settingGo(s.introspect, 'адрес introspection', true)}`, `ClientID: ${settingGo(s.clientId, 'учётная запись сервиса', true)}`, `ClientSecret: ${settingGo(s.clientSecret, 'секрет учётной записи', false)}`];
+    const main = s.kind === 'oidc' ? s.issuer! : s.introspect!;
+    const on = 'value' in main ? 'true' : `env(${goStr(main.env)}) != ""`;
+    g += `\tif ${on} {\n\t\ta.Schemes = append(a.Schemes, &authrt.Scheme{Name: ${goStr(s.name)}, Kind: authrt.${s.kind === 'oidc' ? 'OIDC' : 'OAuth2'}, ${fields.join(', ')},\n\t\t\tResolve: ${s.name}Resolve(svc)})\n` +
+      `\t} else {\n\t\ta.Skipped = append(a.Skipped, ${goStr(`${s.name}: не задан ${'value' in main ? '' : main.env}`)})\n\t}\n`;
+  }
+  g += `\tif len(missing) > 0 {\n\t\treturn nil, fmt.Errorf("api.auth: не заданы переменные окружения: %s", strings.Join(missing, ", "))\n\t}\n\treturn a, nil\n}\n\n`;
+  g += `// AuthActor — участник запроса по схемам входа: api.WithActor(AuthActor(a)).\nfunc AuthActor(a *authrt.Authenticator) ActorFunc {\n` +
+    `\treturn func(r *http.Request, allowed []domain.Role) (domain.Actor, error) {\n\t\tas := make([]string, len(allowed))\n\t\tfor i, x := range allowed {\n\t\t\tas[i] = string(x)\n\t\t}\n` +
+    `\t\trole, id, err := a.Actor(r, as)\n\t\tif err != nil {\n\t\t\treturn domain.Actor{}, err\n\t\t}\n\t\treturn domain.Actor{Role: domain.Role(role), ID: id}, nil\n\t}\n}\n`;
+  for (const s of schemes.filter(x => x.kind !== 'headers')) {
+    const idc = s.id!.claim;
+    g += `\n// ${s.name}Resolve — участник схемы ${s.name}: id — ${s.view ? `${s.view.agg} по представлению ${s.view.name} (${s.view.param} = claim ${idc})` : `claim ${idc}`}` +
+      `${s.role ? `; роль ${s.role}` : ''}${s.roles?.claim ? `; роли из claim ${s.roles.claim}` : ''}${s.roles?.field ? `; роли из ${s.participant}.${s.roles.field}` : ''}.\n` +
+      `func ${s.name}Resolve(svc *domain.Service) authrt.Resolve {\n\treturn func(ctx context.Context, c authrt.Claims) (authrt.Identity, error) {\n` +
+      `\t\tv := c.String(${goStr(idc)})\n\t\tif v == "" {\n\t\t\treturn authrt.Identity{}, authrt.Unauthenticated("в токене нет ${idc}")\n\t\t}\n`;
+    if (s.view) {
+      const V = s.view, paged = !!ir.aggregates[V.agg].views[V.name].page;
+      g += `\t\txs, err := svc.${V.name}${paged ? 'All' : ''}(ctx, domain.ActorSystem, domain.${V.name}Input{${pascal(V.param)}: v})\n\t\tif err != nil {\n\t\t\treturn authrt.Identity{}, err\n\t\t}\n` +
+        `\t\tif len(xs) != 1 {\n\t\t\treturn authrt.Identity{}, authrt.Unauthenticated(fmt.Sprintf("${V.agg} по ${idc}: найдено %d, нужен один", len(xs)))\n\t\t}\n\t\tid := xs[0].ID\n`;
+    } else g += `\t\tid := v\n`;
+    g += `\t\tvar roles []string\n`;
+    if (s.role) g += `\t\troles = append(roles, ${goStr(s.role)})\n`;
+    const mapGo = (m: Record<string, string>) => `map[string]string{${Object.entries(m).map(([k, v]) => `${goStr(k)}: ${goStr(v)}`).join(', ')}}`;
+    if (s.roles?.claim) g += `\t\troles = append(roles, authrt.MapRoles(c.Strings(${goStr(s.roles.claim)}), ${mapGo(s.roles.map!)}, ${order})...)\n`;
+    if (s.roles?.field) {
+      const P = s.participant!, f = ir.aggregates[P].fields[s.roles.field], ef = f.type === 'list' ? f.of : f;
+      const m = Object.fromEntries((ef.values as string[]).map(v => [v, s.roles!.map?.[v] ?? v]).filter(([, r]) => (ir.roles as string[]).includes(r)));
+      const F = pascal(s.roles.field);
+      // записи участника нет (администратор сети — не сотрудник) — ролей из базы нет, остаются роли из токена
+      g += `\t\tp, err := svc.Get${P}(ctx, id)\n\t\tif err != nil && !errors.Is(err, specrt.ErrNotFound) {\n\t\t\treturn authrt.Identity{}, err\n\t\t}\n\t\tif p != nil {\n` +
+        (f.type === 'list'
+          ? `\t\t\tvals := make([]string, len(p.${F}))\n\t\t\tfor i, x := range p.${F} {\n\t\t\t\tvals[i] = string(x)\n\t\t\t}\n`
+          : `\t\t\tvals := []string{string(p.${F})}\n`) +
+        `\t\t\troles = append(roles, authrt.MapRoles(vals, ${mapGo(m)}, ${order})...)\n\t\t}\n`;
+    }
+    g += `\t\tif len(roles) == 0 {\n\t\t\treturn authrt.Identity{}, authrt.Forbidden("у ${s.name} " + id + " нет роли в сервисе")\n\t\t}\n\t\treturn authrt.Identity{ID: id, Roles: authrt.Ordered(roles, ${order})}, nil\n\t}\n}\n`;
+  }
+  return g;
+}
 
 // ---------- запись ----------
 // DTO и обработчики — файлом на агрегат (zz_<агрегат>.go), справочники — zz_dictionaries.go; общее — в zz_dto.go, zz_http.go
 const files: Record<string, string> = {};
 for (const [f, body] of [['zz_dto.go', dto], ['zz_http.go', h]] as const)
   for (const [k, v] of Object.entries(splitByAggregate(body, { file: f, ir }))) files[k] = mergeGo(files[k], v);
+if (AUTH) files['zz_auth.go'] = 'package api\n\n' + authGo(AUTH);
+// вход через authrt: проекту нужны библиотеки OIDC (go-oidc, x/oauth2) — те же версии, что у инструментов
+if (AUTH) {
+  const mod = readFileSync(goPath('go.mod'), 'utf8'), rt = readFileSync(new URL('../runtime/go.mod', import.meta.url), 'utf8');
+  const need = ['github.com/coreos/go-oidc/v3', 'golang.org/x/oauth2'].filter(m => !mod.includes(m + ' '));
+  if (need.length) console.log(`! api.auth: в ${goPath('go.mod')} нет ${need.join(', ')} — выполните: cd ${goPath()} && go get ${need.map(m => `${m}@${new RegExp(m.replace(/[./]/g, '\\$&') + ' (v[^\\s]+)').exec(rt)?.[1] ?? 'latest'}`).join(' ')} && go mod tidy`);
+}
 mkdirSync(DIR, { recursive: true });
 for (const f of readdirSync(DIR)) if (f.startsWith('zz_')) rmSync(`${DIR}/${f}`);
 writeGo(Object.fromEntries(Object.entries(files).map(([f, b]) => [`${DIR}/${f}`, b])), HEADER, {
-  known: { errors: 'errors', fmt: 'fmt', http: 'net/http', domain: `${PROJECT.module}/domain`, specrt: `${RUNTIME}/specrt` }, own: [PROJECT.module, RUNTIME] });
+  known: { errors: 'errors', fmt: 'fmt', http: 'net/http', context: 'context', strings: 'strings', time: 'time', domain: `${PROJECT.module}/domain`, specrt: `${RUNTIME}/specrt`, authrt: `${RUNTIME}/authrt` }, own: [PROJECT.module, RUNTIME] });
 writeFileSync(`${DIR}/zz_openapi.json`, openapi);
 console.log(`Записано: ${[...Object.keys(files), 'zz_openapi.json'].map(f => `${DIR}/${f}`).join(', ')}`);

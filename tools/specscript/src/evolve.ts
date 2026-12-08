@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { loadProfile, migrationsOf, sqlDirOf, upgradeRel, keyOf, pkColumn, type Column, type Rel, type Table, goPath } from './rel.ts';
-import { JOURNAL_REQUEST_KEY_INDEX, JOURNAL_REQUEST_KEY_OK, JOURNAL_GUARD, JOURNAL_GUARD_OFF, journalDDL, keyFnOff, keyFnSQL, addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff, notificationsDDL, notificationClassDDL, notesTable, notesObjects, sqlName } from './ddl.ts';
+import { JOURNAL_REQUEST_KEY_INDEX, JOURNAL_REQUEST_KEY_OK, JOURNAL_GUARD, JOURNAL_GUARD_OFF, journalDDL, keyFnOff, keyFnSQL, addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUTH_SESSIONS, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff, notificationsDDL, notificationClassDDL, notesTable, notesObjects, sqlName } from './ddl.ts';
 
 export type Decisions = {
   rename?: Record<string, string>;                    // "Агрегат": "Новое" | "Агрегат.поле[.поле]": "новоеИмя"
@@ -85,7 +85,7 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
   if (d.recreate) {
     useRel(old);
     const drop = [...old.tables.filter(t => t.role !== 'root'), ...old.tables.filter(t => t.role === 'root')].map(t => t.name);
-    const service = ['outbox', ...(old.notifications ? [old.notificationsTable ?? 'notifications'] : []), ...(old.journal ? ['journal'] : [])];
+    const service = ['outbox', ...(old.notifications ? [old.notificationsTable ?? 'notifications'] : []), ...(old.journal ? ['journal'] : []), ...(old.authSessions ? ['auth_session'] : [])];
     return { sql: [`DROP TABLE IF EXISTS ${[...drop, ...service].join(', ')} CASCADE;`, schemaSQL(cur)], problems: [] };
   }
   // шаблоны имён и схема БД: ALTER их не меняет
@@ -147,6 +147,9 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
     if (allowDrop('journal')) B.removeTables.push('DROP TABLE journal;\nDROP FUNCTION IF EXISTS specscript_journal_immutable();');
     else problems.push('журнал действий выключен (profile: journal): таблица journal с историей будет удалена → drop: [journal]');
   }
+  // сессии входа через сервис: появился login — таблица; исчез — удаляется (сессии не данные: все войдут заново)
+  if (cur.authSessions && !old.authSessions) B.create.push(AUTH_SESSIONS);
+  if (old.authSessions && !cur.authSessions) B.removeTables.push('DROP TABLE auth_session;');
   if (cur.notifications && !old.notifications) B.create.push(notificationsDDL());
   // naming.tables сменился: таблица уведомлений переименовывается вместе с ключом, индексами и последовательностями
   const oldNT = old.notificationsTable ?? 'notifications';
@@ -515,7 +518,10 @@ export function planApi(old: any, cur: any): { breaking: string[]; compatible: s
   // способ передать участника (заголовки X-Actor или сессия): сменился — клиент переделывает вход; параметры участника тогда не сравниваем
   const authOf = (o: any) => JSON.stringify({ security: o.security ?? [], schemes: o.components?.securitySchemes ?? {} });
   const authChanged = authOf(old) !== authOf(cur);
-  if (authChanged) breaking.push(`способ передать участника изменился: ${old.security ? 'сессия' : 'заголовки X-Actor'} → ${cur.security ? 'сессия' : 'заголовки X-Actor'}`);
+  // как клиент входит: схемы api.auth (по именам), сессия api.actor: session или заголовки X-Actor
+  const how = (o: any) => { const sc = o.components?.securitySchemes ?? {};
+    return sc.session ? 'сессия' : Object.keys(sc).length ? `схемы входа ${Object.keys(sc).join(', ')}` : 'заголовки X-Actor'; };
+  if (authChanged) breaking.push(`способ передать участника изменился: ${how(old)} → ${how(cur)}`);
   const actorParam = (x: any) => x.in === 'header' && (x.name === 'X-Actor' || x.name === 'X-Actor-Id' || x['x-actor-role']);
   for (const [p, ops] of Object.entries<any>(old.paths ?? {}))
     for (const [m, op] of Object.entries<any>(ops)) {
@@ -653,7 +659,7 @@ export function current() {
 // Миграции таблиц impl/ (первая строка — IMPL_MARK): SQL пишет человек/агент, применяются в той же цепочке.
 // Модель их не видит; проверяется только, что они не трогают таблицы модели.
 export const IMPL_MARK = '-- impl:';
-const SERVICE_TABLES = ['outbox', 'schema_migrations', 'notifications', 'notification', 'journal'];
+const SERVICE_TABLES = ['outbox', 'schema_migrations', 'notifications', 'notification', 'journal', 'auth_session'];
 export function implTables(sql: string): string[] {
   const noComments = sql.replace(/--.*$/gm, '');
   const re = /\b(?:CREATE\s+(?:UNLOGGED\s+)?TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE(?:\s+IF\s+EXISTS)?|DROP\s+TABLE(?:\s+IF\s+EXISTS)?|(?:CREATE\s+(?:UNIQUE\s+)?INDEX[^;]*?\bON)|INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE(?:\s+TABLE)?)\s+(?:ONLY\s+)?"?([a-z_][a-z0-9_]*)"?/gi;

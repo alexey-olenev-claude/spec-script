@@ -34,5 +34,27 @@ events:
 api:
   kind: http
   allowed: true                  # кнопки экранов — поле allowed
+  # вход — Keycloak: сотрудники и владельцы в разных realm; токен (Bearer) или вход через сервис (сессия в cookie)
+  auth:
+    staff:                       # сотрудники клиник: логин в Keycloak — табельный номер
+      kind: oidc
+      issuer: env:VET_STAFF_ISSUER           # https://kc.example/realms/clinic
+      audience: env:VET_STAFF_AUDIENCE       # необязательно: пусто — aud не проверяется
+      login: { clientId: env:VET_STAFF_CLIENT_ID, clientSecret: env:VET_STAFF_CLIENT_SECRET, redirect: env:VET_STAFF_REDIRECT_URL }
+      id: { claim: preferred_username }
+      roles:
+        field: position                      # должность сотрудника в базе: врач, медсестра, регистратура, управляющий
+        claim: realm_access.roles            # администратор сети — ролью realm
+        map: { vetclinic-admin: Admin }
+    owners:                      # владельцы питомцев: вход по телефону, учётная запись — в своём realm
+      kind: oidc
+      issuer: env:VET_OWNER_ISSUER
+      audience: env:VET_OWNER_AUDIENCE
+      login: { clientId: env:VET_OWNER_CLIENT_ID, redirect: env:VET_OWNER_REDIRECT_URL }
+      id: { claim: phone_number, view: Owner.OwnerByPhone }
+      role: Owner
+    dev:                         # заголовки X-Actor / X-Actor-Id без проверки — только разработка и тесты
+      kind: headers
+      enabled: env:VET_DEV_HEADERS
 
 journal: true                    # журнал действий: кто, что, было → стало

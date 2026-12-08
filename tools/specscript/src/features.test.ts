@@ -288,7 +288,7 @@ model Doc { id: string; @status status: S; createdAt: utcDateTime; }
   assert.match(r.out, /Doc\.createdAt: колонка docs?\.created_at — служебная \(когда создана строка \(storage\.audit\)\)/);
 });
 
-test('actor.id в ссылку на участника без as: в сценарии — ошибка check (в Postgres пустой ключ не число)', () => {
+test('actor.id в ссылку на участника без as: в сценарии — замечание check (в Postgres пустой числовой ключ не пройдёт)', () => {
   const dir = project(COMMON + `
 @aggregate @participant @initial(S.Active) @terminal()
 @sample(#{ id: "e-1", name: "Иванов" })
@@ -322,7 +322,129 @@ interface TaskCommands {
       Task: { status: Active }
 `));
   const r = specscript(dir, 'check');
-  assert.ok(!r.ok);
-  assert.match(r.out, /✖ take\/no-as: Take пишет actor\.id в ссылку на участника Employee \(Task\.ownerId\) — задайте as:/);
-  assert.doesNotMatch(r.out, /✖ take\/with-as/);
+  assert.ok(r.ok, r.out);   // замечание, не ошибка: при ключе-коде и необязательной ссылке Postgres запишет NULL
+  assert.match(r.out, /take\/no-as: Take пишет actor\.id в ссылку на участника Employee \(Task\.ownerId\), а as: нет/);
+  assert.doesNotMatch(r.out, /take\/with-as: Take пишет/);
+});
+
+// ---------- вход (api.auth) ----------
+const AUTH_MODEL = `
+enum Actor { Clerk, Boss, Client, System }
+enum S { Active }
+enum Pos { Clerk, Boss }
+@aggregate @participant @initial(S.Active) @terminal()
+@sample(#{ id: "e-1", position: Pos.Clerk })
+model Emp { id: string; @status status: S; position: Pos; }
+@aggregate @initial(S.Active) @terminal()
+@sample(#{ id: "c-1", phone: "+70000000001" })
+model Cust { id: string; @status status: S; phone: string; }
+@views(Cust)
+interface CustViews { @by(Actor.Clerk, Actor.System) @filter("self.phone == input.phone") CustByPhone(phone: string): Cust[]; }
+@views(Emp)
+interface EmpViews { @by(Actor.Clerk, Actor.Boss) @filter("true") Emps(): Emp[]; }
+`;
+const AUTH_PROFILE = (auth: string) => `project: { name: t, module: specdev/t, model: tsp/main.tsp }\nstorage: { kind: memory }\napi:\n  kind: http\n  auth:\n${auth}`;
+
+test('api.auth: схемы входа — Go (zz_auth.go), участник по токену, OpenAPI', () => {
+  const dir = project(AUTH_MODEL, 'title: t\nsections: { s: { title: Раздел } }\nscenarios: []\n');
+  writeFileSync(join(dir, 'profile.yaml'), AUTH_PROFILE(`    staff:
+      kind: oidc
+      issuer: env:T_STAFF_ISSUER
+      id: { claim: preferred_username }
+      roles: { field: position, claim: realm_access.roles, map: { boss: Boss } }
+    clients:
+      kind: oidc
+      issuer: https://idp.example/realms/clients
+      login: { clientId: web, redirect: https://t.example/auth/clients/callback }
+      id: { claim: phone_number, view: Cust.CustByPhone }
+      role: Client
+    partners:
+      kind: oauth2
+      introspect: env:T_INTROSPECT
+      clientId: env:T_CLIENT
+      clientSecret: env:T_SECRET
+      role: Clerk
+    dev:
+      kind: headers
+      enabled: env:T_DEV
+`));
+  const g = specscript(dir, 'gen');
+  assert.ok(g.ok, g.out);
+  const api = JSON.parse(readFileSync(join(dir, 'go/api/zz_openapi.json'), 'utf8'));
+  assert.deepEqual(Object.keys(api.components.securitySchemes), ['staff', 'clients', 'clientsSession', 'partners', 'dev']);
+  assert.equal(api.components.securitySchemes.clients.type, 'openIdConnect');
+  // операция — схемы, которые дают её роли: Emps (Clerk, Boss) — не клиенты
+  assert.deepEqual(api.paths['/emps/views/emps'].get.security.map((x: any) => Object.keys(x)[0]), ['staff', 'partners', 'dev']);
+  // проверка поиска участника — Go-тестом в сгенерированном проекте (в памяти)
+  writeFileSync(join(dir, 'go/api/auth_test.go'), `package api
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"specdev/specscript/authrt"
+	"specdev/specscript/specrt"
+	"specdev/t/domain"
+	"specdev/t/impl"
+)
+
+func TestAuth(t *testing.T) {
+	ctx := context.Background()
+	st := domain.NewMemStore()
+	e := domain.SampleEmp(domain.SActive)
+	st.PutEmp(e)
+	st.PutCust(domain.SampleCust(domain.SActive))
+	svc := domain.NewService(st, specrt.NewScenarioIDs(nil), impl.Effects())
+
+	env := map[string]string{"T_INTROSPECT": "https://idp.example/introspect", "T_CLIENT": "api"}
+	a, err := Auth(svc, func(k string) string { return env[k] }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(a.Schemes) != 2 || len(a.Skipped) != 1 || !strings.Contains(a.Skipped[0], "T_STAFF_ISSUER") {
+		t.Fatalf("схемы: %d, выключены: %v", len(a.Schemes), a.Skipped)
+	}
+	env["T_STAFF_ISSUER"], env["T_DEV"] = "https://idp.example/realms/staff", "1"
+	delete(env, "T_CLIENT")
+	if _, err := Auth(svc, func(k string) string { return env[k] }, nil); err == nil || !strings.Contains(err.Error(), "T_CLIENT") {
+		t.Fatalf("пропущенная переменная: %v", err)
+	}
+
+	who, err := staffResolve(svc)(ctx, authrt.Claims{"preferred_username": "e-1", "realm_access": map[string]any{"roles": []any{"boss"}}})
+	if err != nil || who.ID != "e-1" || strings.Join(who.Roles, ",") != "Clerk,Boss" {
+		t.Fatalf("сотрудник: %+v %v", who, err)
+	}
+	if who, err := staffResolve(svc)(ctx, authrt.Claims{"preferred_username": "boss-9", "realm_access": map[string]any{"roles": []any{"boss"}}}); err != nil || strings.Join(who.Roles, ",") != "Boss" {
+		t.Fatalf("без записи сотрудника — роль из токена: %+v %v", who, err)
+	}
+	var de *specrt.DomainError
+	if _, err := staffResolve(svc)(ctx, authrt.Claims{"preferred_username": "x-1"}); !errors.As(err, &de) || de.Code != "ActorNotAllowed" {
+		t.Fatalf("без ролей: %v", err)
+	}
+	if who, err := clientsResolve(svc)(ctx, authrt.Claims{"phone_number": "+70000000001"}); err != nil || who.ID != "c-1" || who.Roles[0] != "Client" {
+		t.Fatalf("клиент по телефону: %+v %v", who, err)
+	}
+	if _, err := clientsResolve(svc)(ctx, authrt.Claims{"phone_number": "+79999999999"}); !errors.As(err, &de) || de.Code != "Unauthenticated" {
+		t.Fatalf("неизвестный телефон: %v", err)
+	}
+}
+`);
+  goTest(dir);
+});
+
+test('api.auth: неверные настройки — понятные ошибки', () => {
+  const bad = (auth: string, re: RegExp) => {
+    const dir = project(AUTH_MODEL, 'title: t\nsections: { s: { title: Раздел } }\nscenarios: []\n');
+    writeFileSync(join(dir, 'profile.yaml'), AUTH_PROFILE(auth));
+    const r = specscript(dir, 'gen');
+    assert.ok(!r.ok, auth);
+    assert.match(r.out, re);
+  };
+  bad('    s:\n      kind: oidc\n      issuer: env:I\n      id: { claim: email, view: Emp.Emps }\n      role: Clerk\n', /id\.view — у Emp\.Emps должен быть один обязательный строковый параметр/);
+  bad('    s:\n      kind: oidc\n      issuer: env:I\n      role: Robot\n', /api\.auth\.s\.role — роль модели \(Clerk, Boss, Client, System\), а не Robot/);
+  bad('    s:\n      kind: oauth2\n      introspect: env:I\n      clientSecret: plain\n      role: Clerk\n', /секрет не пишется в профиль: env:ИМЯ/);
+  bad('    s:\n      kind: oidc\n      issuer: env:I\n      roles: { claim: groups }\n', /roles\.claim — нужен roles\.map/);
+  bad('    s:\n      kind: saml\n', /api\.auth\.s\.kind — oidc, oauth2, headers/);
 });

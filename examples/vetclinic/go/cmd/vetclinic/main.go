@@ -7,8 +7,14 @@
 //	VET_KAFKA_BROKERS  брокеры Kafka через запятую; не заданы — события копятся в outbox до подключения
 //	VET_TZ             пояс таймеров прививок, по умолчанию Europe/Moscow
 //
-// Кто выполняет запрос — заголовки X-Actor (роль) и X-Actor-Id: их ставит шлюз после входа. Сервис заголовкам доверяет,
-// поэтому снаружи он доступен только через шлюз.
+// Вход — Keycloak (profile.yaml: api.auth): токен в Authorization: Bearer или вход через сервис
+// (/auth/staff/login, /auth/owners/login → сессия в cookie; сессии — в таблице auth_session).
+//
+//	VET_STAFF_ISSUER, VET_STAFF_AUDIENCE, VET_STAFF_CLIENT_ID, VET_STAFF_CLIENT_SECRET, VET_STAFF_REDIRECT_URL — сотрудники
+//	VET_OWNER_ISSUER, VET_OWNER_AUDIENCE, VET_OWNER_CLIENT_ID, VET_OWNER_REDIRECT_URL — владельцы питомцев
+//	VET_DEV_HEADERS=1  — роль и id из заголовков X-Actor / X-Actor-Id без проверки: только для разработки
+//
+// Схема без адреса провайдера выключена (в логе); без единой схемы сервис не стартует.
 package main
 
 import (
@@ -27,6 +33,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 	"golang.org/x/sync/errgroup"
 
+	"specdev/specscript/authrt"
 	"specdev/specscript/specrt"
 	"specdev/vetclinic/api"
 	"specdev/vetclinic/domain"
@@ -66,8 +73,19 @@ func run(log *slog.Logger) error {
 	}
 
 	svc := domain.NewService(pg.New(db), pg.NewIDs(db), impl.Effects())
+	auth, err := api.Auth(svc, os.Getenv, authrt.PgSessions{DB: db})
+	if err != nil {
+		return err
+	}
+	for _, s := range auth.Skipped {
+		log.Warn("схема входа выключена", "scheme", s)
+	}
+	if len(auth.Schemes) == 0 {
+		return errors.New("ни одной схемы входа: задайте VET_STAFF_ISSUER / VET_OWNER_ISSUER (или VET_DEV_HEADERS=1 для разработки)")
+	}
 	mux := http.NewServeMux()
-	api.Routes(mux, svc, api.WithActor(api.HeaderActor))
+	auth.Routes(mux)
+	api.Routes(mux, svc, api.WithActor(api.AuthActor(auth)))
 	srv := &http.Server{Addr: env("VET_HTTP_ADDR", ":8080"), Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 
 	timers := &impl.Timers{Svc: svc, Log: log}

@@ -806,7 +806,9 @@ function checkScenario(sc: any, file: any) {
     const writes = (t: string, set: Dict | undefined) => Object.entries<string>((set ?? {}) as any)
       .filter(([f, e]) => /\bactor\.id\b/.test(String(e)) && refType(ir.aggregates[t]?.fields[f]) === ir.participant).map(([f]) => `${t}.${f}`);
     const hit = branchesOf(cmd).flatMap((b: any) => [...writes(type, b.set), ...createsOf(b).flatMap((cr: any) => writes(cr.aggregate, cr.set))]);
-    if (hit.length) fail(sc.id, `${sc.when.command} пишет actor.id в ссылку на участника ${ir.participant} (${[...new Set(hit)].join(', ')}) — задайте as: (id участника); без него id пустой, в Postgres запись не пройдёт`);
+    // замечание, а не ошибка: при ключе-коде участника и необязательной ссылке пустой id в Postgres станет NULL (КНО);
+    // при числовом ключе запись упадёт — invalid input syntax for type bigint: ""
+    if (hit.length) earlyRemarks.push(`${sc.id}: ${sc.when.command} пишет actor.id в ссылку на участника ${ir.participant} (${[...new Set(hit)].join(', ')}), а as: нет — id пустой; при числовом ключе участника запись в Postgres не пройдёт: задайте as:`);
   }
   if (!factory && !sc.given[type]) { fail(sc.id, `${sc.when.command} — команда ${type}, но в given нет ${type}`); return; }
   if (factory && sc.when.on) fail(sc.id, `when.on у фабрики не нужен: агрегат создаётся`);

@@ -1,6 +1,6 @@
 {
   "_comment": "Состояние модели после последней миграции. Пишет specscript evolve --write.",
-  "migration": 6,
+  "migration": 7,
   "rel": {
     "tables": [
       {
@@ -1799,14 +1799,15 @@
     "notifications": true,
     "journal": true,
     "journalRequestKey": true,
-    "journalReplay": true
+    "journalReplay": true,
+    "authSessions": true
   },
   "openapi": {
     "openapi": "3.1.0",
     "info": {
       "title": "vetclinic",
       "version": "0",
-      "description": "Сгенерировано из модели (src/emit-http.ts). Участник — по умолчанию заголовки X-Actor и X-Actor-Id (api.WithActor — свой способ)."
+      "description": "Сгенерировано из модели (src/emit-http.ts). Вход — схемы staff (oidc), owners (oidc), dev (headers) (api.auth): у операции — какие из них дают нужную роль."
     },
     "paths": {
       "/breeds/{id}": {
@@ -1822,9 +1823,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -1835,16 +1836,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "description": "Кто видит: Admin, Owner, Receptionist, Vet, Nurse, Manager.",
@@ -1907,7 +1901,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/price-items/{id}": {
@@ -1923,9 +1934,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -1936,16 +1947,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "description": "Кто видит: Admin, Owner, Receptionist, Vet, Nurse, Manager.",
@@ -2008,7 +2012,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/diagnosises/{id}": {
@@ -2024,9 +2045,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -2037,16 +2058,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "description": "Кто видит: Admin, Owner, Receptionist, Vet, Nurse, Manager.",
@@ -2109,7 +2123,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/vaccines/{id}": {
@@ -2125,9 +2156,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -2138,16 +2169,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "description": "Кто видит: Admin, Owner, Receptionist, Vet, Nurse, Manager.",
@@ -2210,7 +2234,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/staffs/{id}": {
@@ -2226,9 +2267,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -2239,16 +2280,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "description": "Кто видит: Admin, Owner, Receptionist, Vet, Nurse, Manager.",
@@ -2311,7 +2345,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/owners/{id}": {
@@ -2327,9 +2378,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -2340,16 +2391,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "description": "Кто видит: Owner, Receptionist, Vet, Nurse, Manager; условие: actor.role != 'Owner' || self.id == actor.id.",
@@ -2414,7 +2458,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/invoices/{id}": {
@@ -2430,9 +2491,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -2443,16 +2504,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "description": "Кто видит: Owner, Receptionist, Manager, Admin; условие: actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || (actor.id in clinic.receptionistIds || actor.id in clinic.managerIds).",
@@ -2516,7 +2570,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/visits/{id}": {
@@ -2532,9 +2603,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -2545,16 +2616,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "description": "Кто видит: Owner, Receptionist, Vet, Nurse, Manager, Admin; условие: actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || (actor.id in clinic.vetIds || actor.id in clinic.nurseIds) || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds.",
@@ -2620,7 +2684,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/vaccinations/{id}": {
@@ -2636,9 +2717,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -2649,16 +2730,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "description": "Кто видит: Owner, Receptionist, Vet, Nurse, Manager, Admin; условие: actor.role != 'Owner' || self.ownerId == actor.id.",
@@ -2724,7 +2798,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/pets/{id}": {
@@ -2740,9 +2831,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -2753,16 +2844,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "description": "Кто видит: Owner, Receptionist, Vet, Nurse, Manager; условие: actor.role != 'Owner' || self.ownerId == actor.id.",
@@ -2827,7 +2911,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/appointments/{id}": {
@@ -2843,9 +2944,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -2856,16 +2957,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "description": "Кто видит: Owner, Receptionist, Vet, Nurse, Manager, Admin; условие: actor.role == 'Owner' ? self.ownerId == actor.id : actor.role == 'Admin' || (actor.id in clinic.vetIds || actor.id in clinic.nurseIds || actor.id in clinic.receptionistIds || actor.id in clinic.managerIds).",
@@ -2931,7 +3025,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/clinics/{id}": {
@@ -2947,9 +3058,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -2960,16 +3071,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "description": "Кто видит: Admin, Owner, Receptionist, Vet, Nurse, Manager.",
@@ -3032,7 +3136,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/dict-specieses/{id}": {
@@ -3048,9 +3169,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -3061,16 +3182,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "description": "Кто видит: Admin, Owner, Receptionist, Vet, Nurse, Manager.",
@@ -3133,7 +3247,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/breeds/views/breed-list": {
@@ -3143,9 +3274,9 @@
           "description": "Кто может: Owner, Receptionist, Vet, Nurse, Manager, Admin. Порядок: sortOrder, id, id.",
           "parameters": [
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -3156,16 +3287,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "responses": {
@@ -3219,7 +3343,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/price-items/views/price-item-list": {
@@ -3229,9 +3370,9 @@
           "description": "Кто может: Owner, Receptionist, Vet, Nurse, Manager, Admin. Порядок: sortOrder, id, id.",
           "parameters": [
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -3242,16 +3383,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "responses": {
@@ -3305,7 +3439,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/diagnosises/views/diagnosis-list": {
@@ -3315,9 +3466,9 @@
           "description": "Кто может: Owner, Receptionist, Vet, Nurse, Manager, Admin. Порядок: sortOrder, id, id.",
           "parameters": [
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -3328,16 +3479,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "responses": {
@@ -3391,7 +3535,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/vaccines/views/vaccine-list": {
@@ -3401,9 +3562,9 @@
           "description": "Кто может: Owner, Receptionist, Vet, Nurse, Manager, Admin. Порядок: sortOrder, id, id.",
           "parameters": [
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -3414,16 +3575,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "responses": {
@@ -3477,7 +3631,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/staffs/views/staff-by-position": {
@@ -3501,9 +3672,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -3514,16 +3685,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "responses": {
@@ -3577,7 +3741,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/owners/views/owner-by-phone": {
@@ -3595,9 +3770,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -3608,16 +3783,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "responses": {
@@ -3671,7 +3839,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/invoices/views/invoices-of-owner": {
@@ -3725,9 +3904,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -3738,16 +3917,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "responses": {
@@ -3824,7 +3996,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/invoices/views/unpaid-invoices": {
@@ -3842,9 +4031,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -3855,16 +4044,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "responses": {
@@ -3918,7 +4100,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/invoices/views/unpaid-invoices/count": {
@@ -3936,9 +4129,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -3949,16 +4142,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "responses": {
@@ -4020,7 +4206,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/invoices/views/clinic-revenue": {
@@ -4038,9 +4235,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -4051,16 +4248,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "responses": {
@@ -4114,7 +4304,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/visits/views/visits-of-pet": {
@@ -4132,9 +4333,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -4145,16 +4346,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "responses": {
@@ -4231,7 +4425,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/vaccinations/views/vaccinations-of-pet": {
@@ -4249,9 +4460,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -4262,16 +4473,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "responses": {
@@ -4348,7 +4552,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/pets/views/pets-of-owner": {
@@ -4366,9 +4587,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -4379,16 +4600,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "responses": {
@@ -4465,7 +4679,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/pets/views/pet-by-chip": {
@@ -4483,9 +4714,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -4496,16 +4727,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "responses": {
@@ -4559,7 +4783,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/appointments/views/appointments-of-owner": {
@@ -4577,9 +4812,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -4590,16 +4825,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "responses": {
@@ -4676,7 +4904,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/appointments/views/clinic-day": {
@@ -4703,9 +4948,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -4716,16 +4961,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "responses": {
@@ -4779,7 +5017,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/clinics/views/open-clinics": {
@@ -4789,9 +5038,9 @@
           "description": "Кто может: Owner, Receptionist, Vet, Nurse, Manager, Admin. Порядок: name, id.",
           "parameters": [
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -4802,16 +5051,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "responses": {
@@ -4865,7 +5107,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/clinics/views/clinics-of-staff": {
@@ -4883,9 +5142,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -4896,16 +5155,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "responses": {
@@ -4959,7 +5211,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/dict-specieses/views/dict-species-list": {
@@ -4969,9 +5232,9 @@
           "description": "Кто может: Owner, Receptionist, Vet, Nurse, Manager, Admin. Порядок: sortOrder, id, id.",
           "parameters": [
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -4982,16 +5245,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "responses": {
@@ -5045,7 +5301,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/breeds": {
@@ -5055,9 +5328,9 @@
           "description": "Кто может: Admin.",
           "parameters": [
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -5068,16 +5341,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "requestBody": {
@@ -5188,7 +5454,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/breeds/{id}/update": {
@@ -5206,9 +5483,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -5219,16 +5496,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -5352,7 +5622,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/breeds/{id}/set-breed-active": {
@@ -5370,9 +5651,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -5383,16 +5664,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -5493,7 +5767,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/price-items": {
@@ -5503,9 +5788,9 @@
           "description": "Кто может: Admin.",
           "parameters": [
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -5516,16 +5801,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "requestBody": {
@@ -5636,7 +5914,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/price-items/{id}/update": {
@@ -5654,9 +5943,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -5667,16 +5956,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -5800,7 +6082,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/price-items/{id}/set-price-item-active": {
@@ -5818,9 +6111,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -5831,16 +6124,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -5941,7 +6227,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/diagnosises": {
@@ -5951,9 +6248,9 @@
           "description": "Кто может: Admin.",
           "parameters": [
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -5964,16 +6261,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "requestBody": {
@@ -6084,7 +6374,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/diagnosises/{id}/update": {
@@ -6102,9 +6403,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -6115,16 +6416,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -6248,7 +6542,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/diagnosises/{id}/set-diagnosis-active": {
@@ -6266,9 +6571,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -6279,16 +6584,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -6389,7 +6687,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/vaccines": {
@@ -6399,9 +6708,9 @@
           "description": "Кто может: Admin.",
           "parameters": [
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -6412,16 +6721,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "requestBody": {
@@ -6532,7 +6834,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/vaccines/{id}/update": {
@@ -6550,9 +6863,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -6563,16 +6876,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -6696,7 +7002,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/vaccines/{id}/set-vaccine-active": {
@@ -6714,9 +7031,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -6727,16 +7044,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -6837,7 +7147,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/staffs": {
@@ -6847,9 +7168,9 @@
           "description": "Кто может: Admin.",
           "parameters": [
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -6860,16 +7181,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "requestBody": {
@@ -6981,7 +7295,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/staffs/{id}/change-position": {
@@ -6999,9 +7324,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -7012,16 +7337,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -7145,7 +7463,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/staffs/{id}/dismiss": {
@@ -7163,9 +7492,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -7176,16 +7505,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -7309,7 +7631,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/owners": {
@@ -7319,9 +7652,9 @@
           "description": "Кто может: Receptionist.",
           "parameters": [
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -7332,16 +7665,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "requestBody": {
@@ -7454,7 +7780,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/owners/{id}/update-contacts": {
@@ -7472,9 +7809,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -7485,16 +7822,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -7622,7 +7952,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/owners/{id}/add-pet": {
@@ -7640,9 +7987,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -7653,16 +8000,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -7814,7 +8154,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/owners/{id}/block": {
@@ -7832,9 +8189,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -7845,16 +8202,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -7980,7 +8330,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/owners/{id}/unblock": {
@@ -7998,9 +8359,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -8011,16 +8372,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -8145,7 +8499,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/invoices/{id}/pay": {
@@ -8163,9 +8528,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -8176,16 +8541,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -8315,7 +8673,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/invoices/{id}/pay-by-insurance": {
@@ -8333,9 +8702,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -8346,16 +8715,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -8487,7 +8849,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/invoices/{id}/cancel": {
@@ -8505,9 +8878,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -8518,16 +8891,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -8655,7 +9021,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/invoices/{id}/refund": {
@@ -8673,9 +9050,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -8686,16 +9063,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -8823,7 +9193,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/visits/{id}/record-exam": {
@@ -8841,9 +9222,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -8854,16 +9235,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -8990,7 +9364,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/visits/{id}/prescribe": {
@@ -9008,9 +9393,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -9021,16 +9406,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -9158,7 +9536,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/visits/{id}/add-service": {
@@ -9176,9 +9565,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -9189,16 +9578,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -9325,7 +9707,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/visits/{id}/remove-service": {
@@ -9343,9 +9736,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -9356,16 +9749,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -9491,7 +9877,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/visits/{id}/vaccinate": {
@@ -9509,9 +9906,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -9522,16 +9919,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -9684,7 +10074,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/visits/{id}/complete": {
@@ -9702,9 +10103,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -9715,16 +10116,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -9878,7 +10272,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/pets/{id}/update": {
@@ -9896,9 +10301,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -9909,16 +10314,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -10045,7 +10443,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/pets/{id}/set-chip": {
@@ -10063,9 +10478,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -10076,16 +10491,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -10211,7 +10619,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/pets/{id}/add-allergy": {
@@ -10229,9 +10648,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -10242,16 +10661,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -10378,7 +10790,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/pets/{id}/remove-allergy": {
@@ -10396,9 +10819,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -10409,16 +10832,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -10544,7 +10960,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/pets/{id}/update-extra": {
@@ -10562,9 +10989,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -10575,16 +11002,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -10709,7 +11129,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/pets/{id}/mark-deceased": {
@@ -10727,9 +11158,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -10740,16 +11171,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -10878,7 +11302,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/appointments/request": {
@@ -10888,9 +11323,9 @@
           "description": "Кто может: Owner.",
           "parameters": [
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -10901,16 +11336,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "requestBody": {
@@ -11030,7 +11458,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/appointments/book": {
@@ -11040,9 +11479,9 @@
           "description": "Кто может: Receptionist.",
           "parameters": [
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -11053,16 +11492,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "requestBody": {
@@ -11182,7 +11614,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/appointments/walk-in": {
@@ -11192,9 +11635,9 @@
           "description": "Кто может: Receptionist.",
           "parameters": [
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -11205,16 +11648,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "requestBody": {
@@ -11333,7 +11769,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/appointments/{id}/confirm": {
@@ -11351,9 +11798,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -11364,16 +11811,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -11502,7 +11942,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/appointments/{id}/cancel": {
@@ -11520,9 +11971,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -11533,16 +11984,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -11673,7 +12117,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/appointments/{id}/check-in": {
@@ -11691,9 +12152,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -11704,16 +12165,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -11842,7 +12296,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/appointments/{id}/reschedule": {
@@ -11860,9 +12325,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -11873,16 +12338,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -12012,7 +12470,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/appointments/{id}/start-visit": {
@@ -12030,9 +12499,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -12043,16 +12512,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -12204,7 +12666,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/clinics": {
@@ -12214,9 +12687,9 @@
           "description": "Кто может: Admin.",
           "parameters": [
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -12227,16 +12700,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "requestBody": {
@@ -12348,7 +12814,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/clinics/{id}/update-info": {
@@ -12366,9 +12843,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -12379,16 +12856,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -12513,7 +12983,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/clinics/{id}/assign-staff": {
@@ -12531,9 +13012,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -12544,16 +13025,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -12678,7 +13152,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/clinics/{id}/unassign-staff": {
@@ -12696,9 +13181,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -12709,16 +13194,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -12842,7 +13320,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/clinics/{id}/suspend": {
@@ -12860,9 +13349,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -12873,16 +13362,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -13007,7 +13489,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/clinics/{id}/resume": {
@@ -13025,9 +13518,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -13038,16 +13531,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -13171,7 +13657,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/dict-specieses/{id}/update": {
@@ -13189,9 +13686,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -13202,16 +13699,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -13335,7 +13825,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/dict-specieses/{id}/set-dict-species-active": {
@@ -13353,9 +13854,9 @@
               }
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -13366,16 +13867,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             },
             {
               "name": "If-Match",
@@ -13476,7 +13970,18 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       },
       "/notifications": {
@@ -13509,9 +14014,9 @@
               "description": "не больше 500; нет или 0 — 100"
             },
             {
-              "name": "X-Actor",
+              "name": "X-Actor-Role",
               "in": "header",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "string",
                 "enum": [
@@ -13522,16 +14027,9 @@
                   "Nurse",
                   "Manager"
                 ]
-              }
-            },
-            {
-              "name": "X-Actor-Id",
-              "in": "header",
-              "required": false,
-              "schema": {
-                "type": "string"
               },
-              "description": "кто именно выполняет команду (actor.id в модели)"
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
             }
           ],
           "responses": {
@@ -13575,7 +14073,24 @@
                 }
               }
             }
-          }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "owners": []
+            },
+            {
+              "ownersSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
         }
       }
     },
@@ -16236,6 +16751,64 @@
               "description": "значение after для следующего запроса"
             }
           }
+        }
+      },
+      "securitySchemes": {
+        "staff": {
+          "type": "openIdConnect",
+          "openIdConnectUrl": "{VET_STAFF_ISSUER}/.well-known/openid-configuration",
+          "description": "токен JWT (Authorization: Bearer) издателя {VET_STAFF_ISSUER}; роли: Receptionist, Vet, Nurse, Manager, Admin",
+          "x-roles": [
+            "Receptionist",
+            "Vet",
+            "Nurse",
+            "Manager",
+            "Admin"
+          ]
+        },
+        "staffSession": {
+          "type": "apiKey",
+          "in": "cookie",
+          "name": "staff_session",
+          "description": "сессия входа через сервис: GET /auth/staff/login?return=/путь → провайдер → /auth/staff/callback; выход — POST /auth/logout; роли: Receptionist, Vet, Nurse, Manager, Admin",
+          "x-roles": [
+            "Receptionist",
+            "Vet",
+            "Nurse",
+            "Manager",
+            "Admin"
+          ]
+        },
+        "owners": {
+          "type": "openIdConnect",
+          "openIdConnectUrl": "{VET_OWNER_ISSUER}/.well-known/openid-configuration",
+          "description": "токен JWT (Authorization: Bearer) издателя {VET_OWNER_ISSUER}; роли: Owner",
+          "x-roles": [
+            "Owner"
+          ]
+        },
+        "ownersSession": {
+          "type": "apiKey",
+          "in": "cookie",
+          "name": "owners_session",
+          "description": "сессия входа через сервис: GET /auth/owners/login?return=/путь → провайдер → /auth/owners/callback; выход — POST /auth/logout; роли: Owner",
+          "x-roles": [
+            "Owner"
+          ]
+        },
+        "dev": {
+          "type": "apiKey",
+          "in": "header",
+          "name": "X-Actor",
+          "description": "только для разработки (включается {VET_DEV_HEADERS}): роль в X-Actor, id в X-Actor-Id без проверки; роли: Owner, Receptionist, Vet, Nurse, Manager, Admin",
+          "x-roles": [
+            "Owner",
+            "Receptionist",
+            "Vet",
+            "Nurse",
+            "Manager",
+            "Admin"
+          ]
         }
       }
     }

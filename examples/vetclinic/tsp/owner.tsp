@@ -107,9 +107,9 @@ interface OwnerCommands {
 
 @views(Owner)
 interface OwnerViews {
-  /** Найти владельца по телефону — в регистратуре. */
+  /** Найти владельца по телефону — в регистратуре; по нему же система находит владельца при входе. */
   @label("Владелец по телефону")
-  @by(Actor.Receptionist, Actor.Vet, Actor.Nurse, Actor.Manager)
+  @by(Actor.Receptionist, Actor.Vet, Actor.Nurse, Actor.Manager, Actor.System)
   @filter("self.phone == input.phone")
   OwnerByPhone(phone: string): Owner[];
 }

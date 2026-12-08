@@ -144,6 +144,9 @@ export const createIndex = (t: string, cols: string[]) => `CREATE INDEX ${indexN
 export const addFK = (t: string, c: Column) =>
   `ALTER TABLE ${t} ADD CONSTRAINT ${fkName(t, c.name)} FOREIGN KEY (${qid(c.name)}) REFERENCES ${c.references}(${c.referencesColumn ?? 'id'})${ON_DELETE} DEFERRABLE INITIALLY DEFERRED;`;
 
+// Сессии входа через сервис (api.auth.<схема>.login, pgrt.Sessions): ключ — хеш id из cookie, данные — токены провайдера.
+export const AUTH_SESSIONS = `CREATE TABLE auth_session (\n  key text PRIMARY KEY,\n  data jsonb NOT NULL,\n  until timestamptz NOT NULL\n);\n` +
+  `CREATE INDEX auth_session_until_idx ON auth_session (until);`;
 export const OUTBOX = `CREATE TABLE outbox (\n` +
   `  id bigserial PRIMARY KEY,\n` +
   `  name text NOT NULL,\n` +
@@ -223,6 +226,7 @@ export function schemaSQL(rel: Rel): string {
   if (rel.journal) sql += journalDDL(rel) + '\n\n';
   sql += extraSQL(rel);
   sql += OUTBOX + '\n' + (rel.notifications ? '\n' + notificationsDDL() + '\n' + (rel.notificationClass ? notificationClassDDL() + '\n' : '') : '');
+  if (rel.authSessions) sql += '\n' + AUTH_SESSIONS + '\n';
   return sql;   // права рабочей учётной записи — не в схеме и не в миграциях: их выдаёт администратор (grantsSQL)
 }
 
@@ -232,7 +236,7 @@ export function schemaSQL(rel: Rel): string {
 // (role — как она стоит в тексте: :"app_role" для psql, имя в кавычках для Go; roleLit — она же строкой SQL для format).
 // Повторяемо: GRANT/REVOKE можно выполнять снова.
 export function grantsSQL(rel: Rel, role: string, schemaGrant: (what: string) => string): string {
-  const r = role, all = [...new Set([...rel.tables.map(t => t.name), 'outbox', ...(rel.notifications ? [NOTES] : [])])];
+  const r = role, all = [...new Set([...rel.tables.map(t => t.name), 'outbox', ...(rel.notifications ? [NOTES] : []), ...(rel.authSessions ? ['auth_session'] : [])])];
   // гость @noDelete (hostedIn) — строку хозяина тоже не удалить: удаление унесло бы гостя
   const nd = [...new Set(rel.tables.filter(t => t.noDelete).map(t => t.name))];
   const del = all.filter(n => !nd.includes(n));

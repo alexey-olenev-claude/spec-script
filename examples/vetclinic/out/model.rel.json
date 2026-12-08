@@ -1797,5 +1797,6 @@
   "notifications": true,
   "journal": true,
   "journalRequestKey": true,
-  "journalReplay": true
+  "journalReplay": true,
+  "authSessions": true
 }

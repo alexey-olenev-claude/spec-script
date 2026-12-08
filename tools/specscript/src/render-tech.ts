@@ -196,6 +196,7 @@ if (httpEnabled(profile) && existsSync(OPENAPI)) {
       body.push(`<a id="${opId(x)}"></a>\n\n### ${n}.${i + 1}. ${x.m.toUpperCase()} ${code(x.p)} — ${x.w.label}`);
       if (x.w.link) li.push(`**В модели:** [${x.w.label}](${x.w.link})${op.summary ? ` — ${code(op.summary)}` : ''}.`);
       li.push(`**Кто:** ${who(op, x.w)}.`);
+      if (op.security?.length) li.push(`**Вход:** ${op.security.map((x: any) => `[${code(Object.keys(x)[0])}](#auth)`).join(', ')}.`);
       const ps = (op.parameters ?? []).filter((q: any) => q.in === 'path' || q.in === 'query');
       if (ps.length) li.push('**Параметры:** ' + ps.map((q: any) => `${code(q.name)} (${q.in === 'path' ? 'в пути' : 'в запросе'}, ${typeText(q.schema)}${q.required ? '' : ', необязательный'})`).join('; ') + '.');
       const hs = (op.parameters ?? []).filter((q: any) => q.in === 'header');
@@ -216,6 +217,10 @@ if (httpEnabled(profile) && existsSync(OPENAPI)) {
     });
     body.push(toTop);
   });
+  // схемы входа (api.auth): кто через какую входит
+  const sec = o.components?.securitySchemes ?? {};
+  const authPart = Object.keys(sec).length && !sec.session ? ['<a id="auth"></a>**Вход** (`api.auth` в профиле; у операции — какие схемы дают нужную роль):\n\n| Схема | Как | Роли |\n| --- | --- | --- |\n' +
+    Object.entries<any>(sec).map(([n, d]) => `| ${code(n)} | ${cell(d.description ?? '')} | ${cell((d['x-roles'] ?? []).map((r: string) => L(`Actor.${r}`, r)).join(', '))} |`).join('\n')] : [];
   // схемы тел и ответов
   const sn = groups.length + 1;
   toc.push(`- [${sn}. Схемы](#api-schemas) — ${Object.keys(schemas).map(s => `[${s}](#s-${s.toLowerCase()})`).join(' · ')}`);
@@ -229,6 +234,7 @@ if (httpEnabled(profile) && existsSync(OPENAPI)) {
     `${cell(String(o.info?.description ?? '').replace(/^Сгенерировано из модели \([^)]*\)\.\s*/, ''))} Машиночитаемый контракт — \`${OPENAPI}\` (и \`GET /openapi.json\` у сервиса). ` +
     'Ошибка — JSON `{ "error": код, "field"?, "detail"? }`; коды отказов по правилам модели — в ответе 422. ' +
     'Команды возвращают агрегат после команды и его версию в `ETag`; `If-Match` — выполнить, только если версия не менялась.',
+    ...authPart,
     '<a id="codes"></a>**Коды ответов:**\n\n| Код | Когда |\n| --- | --- |\n' + [...common].sort().map(([c, d]) => `| ${c} | ${cell([...d].filter(Boolean).join("; "))} |`).join('\n'),
     '<a id="содержание"></a>\n\n## Содержание', toc.join('\n'), ...body].join('\n\n') + '\n');
   docs.push({ file: 'api.md', title: 'HTTP API', about: `операций: ${ops.length}, схем: ${Object.keys(schemas).length}`, toc });

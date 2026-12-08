@@ -60,6 +60,7 @@ Go-код — в каталоге `go/`; другой — `project.goDir: kno-se
 | `events.delivery, broker, source, topics` | outbox, Kafka, источник и темы событий | [события](#события-во-внешний-мир) |
 | `journal` | журнал действий | [журнал](#журнал-действий) |
 | `api.kind, actor, session` | HTTP API и как клиент передаёт участника | [участник](#кто-выполняет-команду) |
+| `api.auth` | схемы входа: OIDC (токен и вход через сервис), OAuth2 (introspection), заголовки для разработки | [вход](#вход-apiauth-oidc-oauth2) |
 | `api.allowed` | поле `allowed` в представлениях | [allowed](#какие-команды-доступны-allowed) |
 
 Хранение в Postgres — ключи, имена, таблицы, блокировки — описано отдельно: [docs/storage.md](docs/storage.md).
@@ -198,6 +199,57 @@ api:
 с именем `session.cookie`, глобальный `security`; если задан `roleHeader` — в каждой операции необязательный заголовок
 с enum внешних ролей («от какой роли действует учётная запись с несколькими ролями»). «Кто может», 401/403 — как раньше.
 Сгенерированный Go не меняется: сессию читает хук `api.WithActor` в `main`, тесты по-прежнему ходят заголовками.
+
+## Вход (`api.auth`): OIDC, OAuth2
+
+Схемы входа описываются в профиле, проверка токенов и поиск участника генерируются (`go/api/zz_auth.go`, рантайм —
+`specdev/specscript/authrt`). Сервис — сервер ресурсов: токен проверяется на каждом запросе; страницу входа показывает
+провайдер (Keycloak и любой OIDC). Адреса и секреты — переменные окружения (`env:ИМЯ`): на каждом стенде свои.
+
+```yaml
+api:
+  kind: http
+  auth:
+    staff:                                # сотрудники
+      kind: oidc                          # JWT: подпись по ключам издателя (discovery, JWKS), iss, срок, aud (если задан)
+      issuer: env:VET_STAFF_ISSUER        # https://kc.example/realms/clinic
+      audience: env:VET_STAFF_AUDIENCE    # необязательно
+      login: { clientId: env:VET_STAFF_CLIENT_ID, clientSecret: env:VET_STAFF_CLIENT_SECRET, redirect: env:VET_STAFF_REDIRECT_URL }
+      id: { claim: preferred_username }   # id участника — значение claim (по умолчанию sub)
+      roles:
+        field: position                   # роль из поля участника в базе (перечисление или их список)
+        claim: realm_access.roles         # и (или) из токена
+        map: { vetclinic-admin: Admin }   # значение -> роль модели
+    owners:                               # другой realm (или тот же — с roles.claim и map)
+      kind: oidc
+      issuer: env:VET_OWNER_ISSUER
+      id: { claim: phone_number, view: Owner.OwnerByPhone }   # участник по представлению модели: один параметр, @by с System
+      role: Owner                         # одна роль у всех токенов схемы
+    partners:
+      kind: oauth2                        # непрозрачный токен — проверка у сервера авторизации (RFC 7662)
+      introspect: env:VET_INTROSPECT_URL
+      clientId: env:VET_INTROSPECT_CLIENT
+      clientSecret: env:VET_INTROSPECT_SECRET
+      role: Admin
+    dev:
+      kind: headers                       # X-Actor / X-Actor-Id без проверки — только при VET_DEV_HEADERS=1
+      enabled: env:VET_DEV_HEADERS
+```
+
+- **Токен** — `Authorization: Bearer`: JWT — схема oidc по издателю (`iss`), иначе — introspection схем oauth2.
+- **Вход через сервис** (`login`): `GET /auth/<схема>/login?return=/путь` → провайдер (authorization code + PKCE, nonce) →
+  `GET /auth/<схема>/callback` → сессия: токены на сервере (`authrt.PgSessions` — таблица `auth_session`, она появляется
+  в схеме и миграции сама), у браузера — cookie (`HttpOnly`, `SameSite=Lax`); истёкший access-токен обновляется
+  refresh-токеном, отозванный — сессия закрыта (401). `POST /auth/logout` — `{ logoutUrl }` для выхода у провайдера,
+  `GET /auth/me` — `{ scheme, id, roles }`. Изменяющий запрос с cookie — только со своего сайта (Origin).
+- **Роли.** `role` — одна; `roles.claim` + `map` — из токена; `roles.field` — из записи участника (`@participant` или
+  агрегат `id.view`); нет записи — только роли из токена; ни одной роли — 403. Несколько ролей — роль под операцию
+  (первая из `@by` в порядке ролей модели) или заголовок `X-Actor-Role`.
+- **В `main`:** `auth, err := api.Auth(svc, os.Getenv, authrt.PgSessions{DB: db})` (схема без адреса провайдера выключена —
+  `auth.Skipped`; прочие пропуски переменных — ошибка), `auth.Routes(mux)`, `api.Routes(mux, svc, api.WithActor(api.AuthActor(auth)))`.
+- **OpenAPI** — `securitySchemes` (`openIdConnect`, `<схема>Session` — cookie, `http bearer`, `apiKey` для заголовков) и у
+  каждой операции — схемы, которые дают роль из её `@by`; `api.md` — раздел «Вход». Тесты сценариев по-прежнему ходят заголовками.
+- **Зависимости Go** — `go-oidc` и `x/oauth2` (только у проектов с `api.auth`): `gen` подскажет `go get`, если их нет в `go.mod`.
 `spec evolve`: смена `actor` — несовместимое изменение API («способ передать участника изменился»).
 
 ## Создание без родителя (фабрика)

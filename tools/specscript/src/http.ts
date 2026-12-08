@@ -39,6 +39,136 @@ export function actorAuth(p: Profile): ActorAuth {
   return { kind, cookie: s.cookie, ...(s.roleHeader ? { roleHeader: s.roleHeader } : {}) };
 }
 
+// ---------- схемы входа (api.auth): кто выполняет запрос ----------
+// Значение настройки — строка или env:ИМЯ (переменная окружения сервиса: адреса и секреты на каждом стенде свои).
+export type Setting = { env: string } | { value: string };
+export type AuthScheme = {
+  name: string;
+  kind: 'oidc' | 'oauth2' | 'headers';
+  issuer?: Setting; audience?: Setting;                                   // oidc
+  introspect?: Setting; clientId?: Setting; clientSecret?: Setting;      // oauth2
+  login?: { clientId: Setting; clientSecret?: Setting; redirect: Setting; scopes?: string[]; cookie?: string; ttlHours?: number };
+  enabled?: Setting;                                                      // headers: включается переменной окружения
+  role?: string;                                                          // одна роль у всех токенов схемы
+  roles?: { claim?: string; field?: string; map?: Record<string, string> };  // роли из токена и (или) поля участника
+  id?: { claim: string; view?: string };                                  // id участника: claim или представление «по значению»
+  // выведено по модели
+  participant?: string;                                                   // агрегат участника (для roles.field)
+  view?: { agg: string; name: string; param: string };
+  possible: string[];                                                     // какие роли модели может дать схема
+};
+
+const KINDS = ['oidc', 'oauth2', 'headers'] as const;
+const KEYS: Record<string, string[]> = {
+  oidc: ['kind', 'issuer', 'audience', 'login', 'role', 'roles', 'id'],
+  oauth2: ['kind', 'introspect', 'clientId', 'clientSecret', 'role', 'roles', 'id'],
+  headers: ['kind', 'enabled', 'roles'],
+};
+
+const setting = (where: string, v: unknown, required = true): Setting | undefined => {
+  if (v === undefined || v === null || v === '') { if (required) throw new Error(`profile.yaml: ${where} — обязательная настройка (строка или env:ИМЯ)`); return undefined; }
+  if (typeof v !== 'string') throw new Error(`profile.yaml: ${where} — строка или env:ИМЯ`);
+  if (v.startsWith('env:')) {
+    if (!/^[A-Z][A-Z0-9_]*$/.test(v.slice(4))) throw new Error(`profile.yaml: ${where} — env:ИМЯ (латиница в верхнем регистре, цифры, _)`);
+    return { env: v.slice(4) };
+  }
+  return { value: v };
+};
+const secret = (where: string, v: unknown) => {
+  const s = setting(where, v, false);
+  if (s && 'value' in s) throw new Error(`profile.yaml: ${where} — секрет не пишется в профиль: env:ИМЯ`);
+  return s;
+};
+
+// api.auth: схемы входа, проверенные по модели (роли — из Actor, поле — у участника, представление — по одному параметру, для System)
+export function authSchemes(p: Profile, ir: any): AuthScheme[] | undefined {
+  const raw = (p.api as any)?.auth;
+  if (raw === undefined) return undefined;
+  if ((p.api as any)?.actor !== undefined) throw new Error('profile.yaml: api.auth вместо api.actor — задайте что-то одно');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !Object.keys(raw).length) throw new Error('profile.yaml: api.auth — схемы входа: { <имя>: { kind: oidc | oauth2 | headers, … } }');
+  const roles: string[] = ir.roles ?? [];
+  const external = roles.filter(r => r !== SYSTEM);
+  const role = (where: string, r: unknown) => {
+    if (typeof r !== 'string' || !roles.includes(r)) throw new Error(`profile.yaml: ${where} — роль модели (${roles.join(', ')}), а не ${r}`);
+    return r;
+  };
+  const out: AuthScheme[] = [];
+  for (const [name, x] of Object.entries<any>(raw)) {
+    const at = `api.auth.${name}`;
+    if (!/^[a-z][a-z0-9]*$/.test(name)) throw new Error(`profile.yaml: ${at} — имя схемы: латиница в нижнем регистре и цифры (оно в пути /auth/${name}/login)`);
+    if (!x || !KINDS.includes(x.kind)) throw new Error(`profile.yaml: ${at}.kind — ${KINDS.join(', ')}`);
+    const extra = Object.keys(x).filter(k => !KEYS[x.kind].includes(k));
+    if (extra.length) throw new Error(`profile.yaml: ${at} (${x.kind}) — неизвестные ключи: ${extra.join(', ')} (есть ${KEYS[x.kind].join(', ')})`);
+    const s: AuthScheme = { name, kind: x.kind, possible: [] };
+    if (x.kind === 'headers') {
+      s.enabled = setting(`${at}.enabled`, x.enabled);
+      const rs = x.roles ?? external;
+      if (!Array.isArray(rs)) throw new Error(`profile.yaml: ${at}.roles — список ролей`);
+      s.possible = rs.map((r: unknown) => role(`${at}.roles`, r));
+      out.push(s);
+      continue;
+    }
+    if (x.kind === 'oidc') {
+      s.issuer = setting(`${at}.issuer`, x.issuer);
+      s.audience = setting(`${at}.audience`, x.audience, false);
+      if (x.login !== undefined) {
+        const l = x.login, lk = Object.keys(l ?? {}).filter(k => !['clientId', 'clientSecret', 'redirect', 'scopes', 'cookie', 'ttlHours'].includes(k));
+        if (!l || typeof l !== 'object' || lk.length) throw new Error(`profile.yaml: ${at}.login — { clientId, clientSecret?, redirect, scopes?, cookie?, ttlHours? }${lk.length ? `: лишние ${lk.join(', ')}` : ''}`);
+        if (l.scopes !== undefined && (!Array.isArray(l.scopes) || l.scopes.some((v: unknown) => typeof v !== 'string'))) throw new Error(`profile.yaml: ${at}.login.scopes — список строк`);
+        if (l.cookie !== undefined && !/^[A-Za-z0-9_-]+$/.test(String(l.cookie))) throw new Error(`profile.yaml: ${at}.login.cookie — имя cookie`);
+        if (l.ttlHours !== undefined && !(Number.isInteger(l.ttlHours) && l.ttlHours > 0)) throw new Error(`profile.yaml: ${at}.login.ttlHours — целое число часов`);
+        s.login = { clientId: setting(`${at}.login.clientId`, l.clientId)!, clientSecret: secret(`${at}.login.clientSecret`, l.clientSecret),
+          redirect: setting(`${at}.login.redirect`, l.redirect)!, ...(l.scopes ? { scopes: l.scopes } : {}), ...(l.cookie ? { cookie: l.cookie } : {}), ...(l.ttlHours ? { ttlHours: l.ttlHours } : {}) };
+      }
+    } else {
+      s.introspect = setting(`${at}.introspect`, x.introspect);
+      s.clientId = setting(`${at}.clientId`, x.clientId, false);
+      s.clientSecret = secret(`${at}.clientSecret`, x.clientSecret);
+    }
+    // id участника
+    const id = x.id ?? { claim: 'sub' };
+    if (!id || typeof id.claim !== 'string' || !id.claim) throw new Error(`profile.yaml: ${at}.id — { claim: <путь в токене>, view?: <Агрегат>.<Представление> }`);
+    s.id = { claim: id.claim, ...(id.view ? { view: id.view } : {}) };
+    if (id.view) {
+      const [va, vn] = String(id.view).split('.'), v = ir.aggregates[va]?.views?.[vn];
+      if (!v) throw new Error(`profile.yaml: ${at}.id.view — представление <Агрегат>.<Имя>; ${id.view} нет в модели`);
+      const ps = Object.entries<any>(v.params ?? {});
+      if (ps.length !== 1 || ps[0][1].type !== 'string' || ps[0][1].optional) throw new Error(`profile.yaml: ${at}.id.view — у ${id.view} должен быть один обязательный строковый параметр (значение claim ${id.claim})`);
+      if (v.projection || v.summary) throw new Error(`profile.yaml: ${at}.id.view — ${id.view}: нужны агрегаты целиком (без @project и сводки)`);
+      if (!v.actors.includes(SYSTEM)) throw new Error(`profile.yaml: ${at}.id.view — участника по токену ищет система: добавьте System в @by представления ${id.view}`);
+      s.view = { agg: va, name: vn, param: ps[0][0] };
+    }
+    // роли
+    if (x.role !== undefined) { s.role = role(`${at}.role`, x.role); s.possible.push(s.role); }
+    if (x.roles !== undefined) {
+      const r = x.roles, rk = Object.keys(r ?? {}).filter(k => !['claim', 'field', 'map'].includes(k));
+      if (!r || typeof r !== 'object' || rk.length || (!r.claim && !r.field)) throw new Error(`profile.yaml: ${at}.roles — { claim?, field?, map? }: роли из токена (claim) и (или) из поля участника (field)`);
+      if (r.map !== undefined && (typeof r.map !== 'object' || Array.isArray(r.map))) throw new Error(`profile.yaml: ${at}.roles.map — { <значение>: <роль модели> }`);
+      const map: Record<string, string> = Object.fromEntries(Object.entries(r.map ?? {}).map(([k, v]) => [k, role(`${at}.roles.map.${k}`, v)]));
+      if (r.claim && !Object.keys(map).length) throw new Error(`profile.yaml: ${at}.roles.claim — нужен roles.map: какие значения из токена — какие роли модели`);
+      s.roles = { ...(r.claim ? { claim: r.claim } : {}), ...(r.field ? { field: r.field } : {}), ...(Object.keys(map).length ? { map } : {}) };
+      if (r.claim) s.possible.push(...Object.values(map));
+      if (r.field) {
+        const pa = s.view?.agg ?? ir.participant;
+        if (!pa) throw new Error(`profile.yaml: ${at}.roles.field — поле участника: нужен @participant в модели или id.view`);
+        const f = ir.aggregates[pa].fields[r.field], ef = f?.type === 'list' ? f.of : f;
+        if (!ef || ef.type !== 'enum') throw new Error(`profile.yaml: ${at}.roles.field — поле-перечисление (или их список) у ${pa}; ${r.field} не такое`);
+        const vals: string[] = ef.values ?? [];
+        const missing = vals.filter(v => !(map[v] ?? (roles.includes(v) ? v : undefined)));
+        if (missing.length && !Object.keys(map).length) throw new Error(`profile.yaml: ${at}.roles.field — значения ${pa}.${r.field} (${missing.join(', ')}) не роли модели: задайте roles.map`);
+        s.participant = pa;
+        s.possible.push(...vals.map(v => map[v] ?? v).filter(v => roles.includes(v)));
+      }
+    }
+    if (!s.possible.length) throw new Error(`profile.yaml: ${at} — откуда роль: role, roles.claim или roles.field`);
+    s.possible = roles.filter(r => s.possible.includes(r));
+    out.push(s);
+  }
+  if (out.filter(s => s.login).some((s, i, xs) => xs.findIndex(y => (y.login!.cookie ?? y.name + '_session') === (s.login!.cookie ?? s.name + '_session')) !== i))
+    throw new Error('profile.yaml: api.auth — у схем с login одинаковое имя cookie');
+  return out;
+}
+
 // типы агрегатов, которые создают команды, вызванные этой (транзитивно)
 function invokedCreates(ir: any, agg: string, cmd: string, seen = new Set<string>()): string[] {
   const out = new Set<string>();

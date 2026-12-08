@@ -645,3 +645,10 @@ CREATE TABLE notification (
 );
 CREATE INDEX notification_recipient_seq_idx ON notification (recipient, seq);
 CREATE INDEX notification_key_idx ON notification (key);
+
+CREATE TABLE auth_session (
+  key text PRIMARY KEY,
+  data jsonb NOT NULL,
+  until timestamptz NOT NULL
+);
+CREATE INDEX auth_session_until_idx ON auth_session (until);

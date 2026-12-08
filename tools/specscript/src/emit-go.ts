@@ -438,6 +438,9 @@ for (const [name, a] of aggs) {
           `\t}\n`;
     }
     s += `\tout := &${RT}.Outcome{}\n\tvar created []func() error\n`;
+    // фабрика с invokes: вызовы — после записи нового агрегата (вызванная команда может сослаться на него, id из базы уже есть)
+    const FI = F && branchesOf(c).some((b: any) => b.invokes?.length);
+    if (FI) s += `\tvar invoked []func() error // invokes фабрики: после записи нового агрегата\n\tcalls := &${RT}.Outcome{}    // их события — перед событиями нового агрегата\n`;
     if (F) {
       s += `\tx := &${name}{}\n`;
       s += c.factory.id ? `\tx.ID = ${cg.translate(c.factory.id, scope).code} // ${c.factory.id}\n` : `\tx.ID = s.ids.New(${q(name)}, "")\n`;
@@ -470,7 +473,8 @@ for (const [name, a] of aggs) {
       }
       // условия вызовов (invokes.when) — тоже по состоянию ДО команды
       const whenOf = (inv: any) => `call${b.invokes.indexOf(inv) + 1}`;
-      for (const inv of b.invokes ?? []) if (inv.when) o += `${indent}${whenOf(inv)} := ${boolExpr(inv.when, scope)} // ${inv.relation}.${inv.command}, если ${inv.when}\n`;
+      // (у фабрики — по новому агрегату после set, при вызове)
+      if (!F) for (const inv of b.invokes ?? []) if (inv.when) o += `${indent}${whenOf(inv)} := ${boolExpr(inv.when, scope)} // ${inv.relation}.${inv.command}, если ${inv.when}\n`;
       // создаваемые — по порядку записи; переменные первого — n, doCreate (как при одном), следующих — n2, doCreate2…
       const crs = createsOf(b), nv = (k: number) => `n${k ? k + 1 : ''}`, dv = (k: number) => `doCreate${k ? k + 1 : ''}`;
       // события о созданных по условию копятся по порядку создания и идут после событий самого агрегата
@@ -529,7 +533,14 @@ for (const [name, a] of aggs) {
         const r = relsOf(a, c)[inv.relation];
         if (!ir.aggregates[r.aggregate].commands[inv.command]) throw new Error(`нет команды ${r.aggregate}.${inv.command}`);
         const tp = ir.aggregates[r.aggregate].commands[inv.command].params;
-        const argList = Object.entries<string>(inv.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, scope, cg.fromField(tp[p]), allOf(b.when, inv.when)).code}`).join(', ');
+        const argList = Object.entries<string>(inv.args ?? {}).map(([p, e]) => `${pascal(p)}: ${cg.translate(e, F ? crScope : scope, cg.fromField(tp[p]), allOf(b.when, inv.when)).code}`).join(', ');
+        if (F) {
+          // фабрика: вызов — после записи нового агрегата; when и args — по нему после set (self), как у creates
+          const call = `sub, err := s.${goName(lower(inv.command))}(ctx, st, ActorSystem, ${goName(inv.relation)}, ${inv.command}Input{${argList}})\nif err != nil {\n\treturn err\n}\ncalls.Add(sub)\n`;
+          const body = inv.when ? `// ${inv.when}\nif ${boolExpr(inv.when, crScope)} {\n${call.split('\n').filter(Boolean).map(l => '\t' + l).join('\n')}\n}\n` : call;
+          o += `${indent}invoked = append(invoked, func() error { // ${inv.relation}.${inv.command}\n${(body + 'return nil\n').split('\n').filter(Boolean).map(l => `${indent}\t${l}`).join('\n')}\n${indent}})\n`;
+          continue;
+        }
         const call = `sub, err := s.${goName(lower(inv.command))}(ctx, st, ActorSystem, ${goName(inv.relation)}, ${inv.command}Input{${argList}})\n`;
         const body = `if err != nil {\n\treturn nil, err\n}\nout.Add(sub)\n`;
         // вызов по условию: условие — по состоянию до команды (значения set уже посчитаны выше, в self ещё не записаны)
@@ -579,9 +590,12 @@ for (const [name, a] of aggs) {
     // созданные — после своего агрегата (фабрика: на него ссылаются); с backlink у существующего — до него: ссылка на
     // созданного с суррогатным ключом (UUID, табельный номер) ищется в базе при записи своей строки
     const saveSelf = `\tif err := ${repo(name)}.${F ? 'Create' : 'Save'}(ctx, x); err != nil {\n\t\treturn nil, err\n\t}\n`;
+    // фабрика: вызовы по порядку; события вызванных — перед событиями нового агрегата, созданные ими — сразу после него
+    const callInvoked = FI ? `\tfor _, call := range invoked {\n\t\tif err := call(); err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t}\n` +
+      `\tout.Events = append(calls.Events, out.Events...)\n\tout.Created = slices.Insert(out.Created, 1, calls.Created...)\n` : '';
     const saveCreated = `\tfor _, create := range created {\n\t\tif err := create(); err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t}\n`;
     const backlinked = !F && branchesOf(c).some((b: any) => createsOf(b).some((cr: any) => cr.backlink));
-    s += backlinked ? saveCreated + saveSelf : saveSelf + saveCreated;
+    s += backlinked ? saveCreated + saveSelf : saveSelf + callInvoked + saveCreated;
     s += `\treturn out, nil\n}\n\n`;
     s = s.slice(0, cmdStart) + guarded(s.slice(cmdStart), { t: '\t', named: `res_ *${RT}.Outcome, err_ error`, plain: `*${RT}.Outcome, error`, err: 'err_', calendar: calUse ? calendarDecl('\t') : undefined });
   }

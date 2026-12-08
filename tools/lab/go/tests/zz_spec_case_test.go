@@ -230,7 +230,7 @@ func TestScenario_unit_create(t *testing.T) {
 	h.expect(h.st.Unit("1"), `{"status":"Active","name":"Новый"}`)
 	h.createdAt("/units/1")
 	h.view(h.st.Unit("1"), `{"status":"Active","name":"Новый"}`)
-	h.events()
+	h.events("UnitCreated")
 }
 
 // Подзадачи заявки
@@ -2925,4 +2925,75 @@ func TestScenario_l74_review_stats(t *testing.T) {
 	})
 	h.ok(err)
 	h.itemsAre(items, `[{"status":"Done","reviews":2,"total":8,"best":5,"worst":3},{"status":"Open","reviews":1,"total":4,"best":4,"worst":4}]`)
+}
+
+// Новый отдел сразу в заявке — фабрика вызывает команду заявки (после записи отдела, его id — из базы)
+func TestScenario_unit_create_attach(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","unitIds":[]}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1})
+	var in domain.CreateUnitInput
+	h.patch(&in, `{"name":"Новый","caseId":"00000000-0000-7000-8000-000000000001"}`)
+	err := h.call(domain.ActorClerk, "/units", `{"name":"Новый","caseId":"00000000-0000-7000-8000-000000000001"}`, func() error {
+		_, err := h.svc.CreateUnit(h.ctx, domain.ActorClerk, in)
+		return err
+	})
+	h.ok(err)
+	h.journaled("CreateUnit", "ok", "", "Clerk")
+	h.expect(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","unitIds":["1"]}`)
+	h.view(h.st.Case("00000000-0000-7000-8000-000000000001"), `{"id":"00000000-0000-7000-8000-000000000001","unitIds":["1"]}`)
+	h.expect(h.st.Unit("1"), `{"id":"1","status":"Active","name":"Новый"}`)
+	h.createdAt("/units/1")
+	h.view(h.st.Unit("1"), `{"id":"1","status":"Active","name":"Новый"}`)
+	h.events("UnitAttached", "UnitCreated")
+	h.event("UnitAttached", 0, `{"caseId":"00000000-0000-7000-8000-000000000001","newUnitId":"1"}`)
+	h.event("UnitCreated", 0, `{"unitId":"1","name":"Новый"}`)
+}
+
+// Заявки нет — отдел не создаётся
+func TestScenario_unit_create_no_case(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(nil)
+	var in domain.CreateUnitInput
+	h.patch(&in, `{"name":"Новый","caseId":"00000000-0000-7000-8000-000000000009"}`)
+	err := h.call(domain.ActorClerk, "/units", `{"name":"Новый","caseId":"00000000-0000-7000-8000-000000000009"}`, func() error {
+		_, err := h.svc.CreateUnit(h.ctx, domain.ActorClerk, in)
+		return err
+	})
+	h.isErr(err, specrt.ErrNotFound)
+}
+
+// Заявка закрыта — вызванная команда отказывает, отдел не создаётся
+func TestScenario_unit_create_closed_case(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusClosed)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1})
+	var in domain.CreateUnitInput
+	h.patch(&in, `{"name":"Новый","caseId":"00000000-0000-7000-8000-000000000001"}`)
+	err := h.call(domain.ActorClerk, "/units", `{"name":"Новый","caseId":"00000000-0000-7000-8000-000000000001"}`, func() error {
+		_, err := h.svc.CreateUnit(h.ctx, domain.ActorClerk, in)
+		return err
+	})
+	h.isErr(err, domain.ErrCaseNotOpen)
+	h.journaled("CreateUnit", "CaseNotOpen", "", "Clerk")
 }

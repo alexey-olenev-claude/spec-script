@@ -11,38 +11,40 @@ import (
 
 // ProbeView — ответ GET /probes/{id}: поля и вычисляемые значения.
 type ProbeView struct {
-	ID      string         `json:"id"`
-	Status  string         `json:"status"`
-	Code    string         `json:"code"`
-	Note    *string        `json:"note"`
-	N       int64          `json:"n"`
-	M       *int64         `json:"m"`
-	Day     string         `json:"day"`
-	At      *string        `json:"at"`
-	Flag    bool           `json:"flag"`
-	Kind    string         `json:"kind"`
-	Extra   map[string]any `json:"extra"`
-	OwnerID *string        `json:"ownerId"`
-	CaseID  *string        `json:"caseId"`
+	ID       string         `json:"id"`
+	Status   string         `json:"status"`
+	Code     string         `json:"code"`
+	Note     *string        `json:"note"`
+	N        int64          `json:"n"`
+	M        *int64         `json:"m"`
+	Day      string         `json:"day"`
+	At       *string        `json:"at"`
+	Flag     bool           `json:"flag"`
+	Kind     string         `json:"kind"`
+	Extra    map[string]any `json:"extra"`
+	OwnerID  *string        `json:"ownerId"`
+	CaseID   *string        `json:"caseId"`
+	ParentID *string        `json:"parentId"`
 
 	Allowed []string `json:"allowed"` // команды, которые участник может вызвать сейчас (Service.AllowedProbe); заполняет обработчик
 }
 
 func probeView(x *domain.Probe) ProbeView {
 	return ProbeView{
-		ID:      x.ID,
-		Status:  string(x.Status),
-		Code:    x.Code,
-		Note:    x.Note,
-		N:       x.N,
-		M:       x.M,
-		Day:     x.Day,
-		At:      x.At,
-		Flag:    x.Flag,
-		Kind:    string(x.Kind),
-		Extra:   x.Extra,
-		OwnerID: x.OwnerID,
-		CaseID:  x.CaseID,
+		ID:       x.ID,
+		Status:   string(x.Status),
+		Code:     x.Code,
+		Note:     x.Note,
+		N:        x.N,
+		M:        x.M,
+		Day:      x.Day,
+		At:       x.At,
+		Flag:     x.Flag,
+		Kind:     string(x.Kind),
+		Extra:    x.Extra,
+		OwnerID:  x.OwnerID,
+		CaseID:   x.CaseID,
+		ParentID: x.ParentID,
 	}
 }
 
@@ -202,6 +204,19 @@ func viewP14NotPrefixInput(q *specrt.QueryParams) (in domain.P14NotPrefixInput, 
 		return in, specrt.Invalid("s", "required")
 	}
 	in.S = *s_
+	return in, q.Done()
+}
+
+// viewP15OptFlagInput — параметры GET /probes/views/p15-opt-flag.
+func viewP15OptFlagInput(q *specrt.QueryParams) (in domain.P15OptFlagInput, err error) {
+	if in.B, err = q.OptBool("b"); err != nil {
+		return in, err
+	}
+	return in, q.Done()
+}
+
+// viewP16FlaggedChildInput — параметры GET /probes/views/p16-flagged-child.
+func viewP16FlaggedChildInput(q *specrt.QueryParams) (in domain.P16FlaggedChildInput, err error) {
 	return in, q.Done()
 }
 
@@ -652,6 +667,68 @@ func viewP14NotPrefix(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		xs, err := svc.P14NotPrefix(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		items := specrt.Map(xs, probeView)
+		al, err := svc.AllowedProbe(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, ProbeList{Items: items})
+	}
+}
+
+// viewP15OptFlag: GET /probes/views/p15-opt-flag -> P15OptFlag.
+func viewP15OptFlag(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewP15OptFlagInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.P15OptFlag(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		items := specrt.Map(xs, probeView)
+		al, err := svc.AllowedProbe(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, ProbeList{Items: items})
+	}
+}
+
+// viewP16FlaggedChild: GET /probes/views/p16-flagged-child -> P16FlaggedChild.
+func viewP16FlaggedChild(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewP16FlaggedChildInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.P16FlaggedChild(r.Context(), actor, in)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return

@@ -1069,6 +1069,26 @@ func (r memProbeRepo) P14NotPrefix(_ context.Context, _ P14NotPrefixQuery) ([]*P
 	return r.all(), false, nil
 }
 
+// P15OptFlag: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P15OptFlag(_ context.Context, _ P15OptFlagQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+// P16FlaggedChild: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) P16FlaggedChild(_ context.Context, _ P16FlaggedChildQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memProbeRepo) ByParentID(_ context.Context, id string) ([]Probe, error) {
+	out := []Probe{}
+	for _, x := range r.all() {
+		if x.ParentID != nil && *x.ParentID == id {
+			out = append(out, *x)
+		}
+	}
+	return out, nil
+}
+
 func (r memProbeRepo) all() []*Probe {
 	out := make([]*Probe, 0, len(r.m))
 	for _, id := range slices.Sorted(maps.Keys(r.m)) {

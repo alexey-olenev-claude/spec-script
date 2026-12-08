@@ -272,20 +272,21 @@ type Period struct {
 
 // Probe — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type Probe struct {
-	ID      string         `json:"id"`
-	Status  ProbeStatus    `json:"status"`
-	Code    string         `json:"code"`
-	Note    *string        `json:"note,omitempty"`
-	N       int64          `json:"n"`
-	M       *int64         `json:"m,omitempty"`
-	Day     string         `json:"day"`
-	At      *string        `json:"at,omitempty"`
-	Flag    bool           `json:"flag"`
-	Kind    CaseKind       `json:"kind"`
-	Extra   map[string]any `json:"extra"`
-	OwnerID *string        `json:"ownerId,omitempty"`
-	CaseID  *string        `json:"caseId,omitempty"`
-	Version int64          `json:"version"`
+	ID       string         `json:"id"`
+	Status   ProbeStatus    `json:"status"`
+	Code     string         `json:"code"`
+	Note     *string        `json:"note,omitempty"`
+	N        int64          `json:"n"`
+	M        *int64         `json:"m,omitempty"`
+	Day      string         `json:"day"`
+	At       *string        `json:"at,omitempty"`
+	Flag     bool           `json:"flag"`
+	Kind     CaseKind       `json:"kind"`
+	Extra    map[string]any `json:"extra"`
+	OwnerID  *string        `json:"ownerId,omitempty"`
+	CaseID   *string        `json:"caseId,omitempty"`
+	ParentID *string        `json:"parentId,omitempty"`
+	Version  int64          `json:"version"`
 }
 
 // DictCaseKind — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).

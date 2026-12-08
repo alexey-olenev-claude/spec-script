@@ -164,7 +164,7 @@ for (const r of routes.commands) {
 }
 
 // ---------- представления: параметры из строки запроса ----------
-// Обязательность — как у команд (boolean: нет параметра — false); лишний параметр — 400.
+// Обязательность — как у команд (boolean: нет параметра — false, необязательный boolean — nil); лишний параметр — 400.
 // элемент ответа представления: агрегат или проекция (@project)
 const itemOf = (r: { agg: string; view: string }) => ir.aggregates[r.agg].views[r.view].projection?.model ?? ir.aggregates[r.agg].views[r.view].summary?.model ?? r.agg;
 const listAggs = [...new Set(routes.views.map(itemOf))];
@@ -190,7 +190,8 @@ for (const r of routes.views) {
   const RET_IN = PG ? 'in, page' : 'in';
   for (const [n, f] of Object.entries<any>(v.params)) {
     const P = pascal(n), tmp0 = goName(lower(P)), tmp = ['q', 'in', 'err', 'page', 'after', 'limit'].includes(tmp0) ? `${tmp0}V` : tmp0;   // не совпадать со своими переменными
-    if (f.type === 'boolean') { dto += `\tif in.${P}, err = q.Bool(${q(n)}); err != nil {\n\t\treturn ${RET_IN}, err\n\t}\n`; continue; }
+    // boolean: обязательный — нет параметра = false; необязательный — нет параметра = nil (has(input.x) ложно)
+    if (f.type === 'boolean') { dto += `\tif in.${P}, err = q.${f.optional ? 'OptBool' : 'Bool'}(${q(n)}); err != nil {\n\t\treturn ${RET_IN}, err\n\t}\n`; continue; }
     // список строк, значений enum или id: через запятую или повтором параметра
     if (f.type === 'list' && ['string', 'enum'].includes(f.of?.type) || f.type === 'list' && String(f.of?.type).startsWith('ref:')) {
       dto += f.of.type === 'enum' ? `\tin.${P} = specrt.FromStrings[domain.${goEnum(ir, f.of.enum)}](q.Strings(${q(n)}))\n` : `\tin.${P} = specrt.FromStrings[string](q.Strings(${q(n)}))\n`;

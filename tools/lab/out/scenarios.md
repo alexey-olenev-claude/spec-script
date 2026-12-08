@@ -2,16 +2,16 @@
 
 # Сценарии
 
-Бизнес-сценарии — источник истины для поведения: 118, из них отказов 16. Каждый — «Дано / Когда / Тогда»; по ним проверяются симулятор модели и сгенерированный код. Описание модели — [model.md](model.md).
+Бизнес-сценарии — источник истины для поведения: 124, из них отказов 18. Каждый — «Дано / Когда / Тогда»; по ним проверяются симулятор модели и сгенерированный код. Описание модели — [model.md](model.md).
 
 <a id="содержание"></a>
 
 ## Содержание
 
-- [1. Заявки с числовыми ключами](#ch-case) (102, из них отказов 16)
-   - [1.1. Основное](#ch-case-main) (102, из них отказов 16)
-- [2. Сверка условий — симулятор, Go в памяти, Postgres](#ch-probe) (16)
-   - [2.1. Условия представлений на пустых значениях](#ch-probe-probe) (16)
+- [1. Заявки с числовыми ключами](#ch-case) (105, из них отказов 18)
+   - [1.1. Основное](#ch-case-main) (105, из них отказов 18)
+- [2. Сверка условий — симулятор, Go в памяти, Postgres](#ch-probe) (19)
+   - [2.1. Условия представлений на пустых значениях](#ch-probe-probe) (19)
 
 <a id="ch-case"></a>
 
@@ -122,6 +122,9 @@
    - [1.1.100. Реестр — сортировка по полю не из списка](#sc-l73-sort-unknown) — отказ «InvalidInput»
    - [1.1.101. Сводка заявок по виду и месяцу архива](#sc-l74-case-flow)
    - [1.1.102. Сводка проверок — количество, сумма, лучшая и худшая оценка](#sc-l74-review-stats)
+   - [1.1.103. Новый отдел сразу в заявке — фабрика вызывает команду заявки (после записи отдела, его id — из базы)](#sc-unit-create-attach)
+   - [1.1.104. Заявки нет — отдел не создаётся](#sc-unit-create-no-case) — отказ «NotFound»
+   - [1.1.105. Заявка закрыта — вызванная команда отказывает, отдел не создаётся](#sc-unit-create-closed-case) — отказ «CaseNotOpen»
 
 <a id="ch-case-main"></a>
 
@@ -223,6 +226,7 @@
 Дано:   ничего
 Когда:  Clerk — CreateUnit { name: Новый }
 Тогда:  создан: unit «Active» { name: Новый }
+        + событие «UnitCreated»
 ```
 
 <a id="sc-tasks-of-case"></a>
@@ -1335,6 +1339,39 @@
         2) {"status":"Open","reviews":1,"total":4,"best":4,"worst":4}
 ```
 
+<a id="sc-unit-create-attach"></a>
+
+#### 1.1.103. Новый отдел сразу в заявке — фабрика вызывает команду заявки (после записи отдела, его id — из базы)
+
+```
+Дано:   заявка «Open» { id: case_1, unitIds: [] }
+Когда:  Clerk — CreateUnit { name: Новый, caseId: case_1 }
+Тогда:  заявка { id: case_1, unitIds: [unit_1] }
+        + создан: unit «Active» { id: unit_1, name: Новый }
+        + событие «UnitAttached» { заявка: case_1, newUnitId: unit_1 }
+        + событие «UnitCreated» { unit: unit_1, name: Новый }
+```
+
+<a id="sc-unit-create-no-case"></a>
+
+#### 1.1.104. Заявки нет — отдел не создаётся · отказ
+
+```
+Дано:   ничего
+Когда:  Clerk — CreateUnit { name: Новый, caseId: case_9 }
+Тогда:  отказ «NotFound»
+```
+
+<a id="sc-unit-create-closed-case"></a>
+
+#### 1.1.105. Заявка закрыта — вызванная команда отказывает, отдел не создаётся · отказ
+
+```
+Дано:   заявка «Closed» { id: case_1 }
+Когда:  Clerk — CreateUnit { name: Новый, caseId: case_1 }
+Тогда:  отказ «CaseNotOpen»
+```
+
 [↑ к содержанию](#содержание)
 
 <a id="ch-probe"></a>
@@ -1360,6 +1397,9 @@
    - [2.1.14. P12DayFlag d = 2026-11-01, b = true](#sc-probe-p12)
    - [2.1.15. P13Past](#sc-probe-p13)
    - [2.1.16. P14NotPrefix s = альфа](#sc-probe-p14)
+   - [2.1.17. P15OptFlag b = false](#sc-probe-p15)
+   - [2.1.18. P15OptFlag без b — все](#sc-probe-p15-none)
+   - [2.1.19. P16FlaggedChild — @hasMany по необязательной ссылке (пробы без parentId ничьи)](#sc-probe-p16)
 
 <a id="ch-probe-probe"></a>
 
@@ -1635,6 +1675,54 @@
         probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
 Когда:  Clerk смотрит «P14NotPrefix» { s: альфа }
 Тогда:  probe: probe_1, probe_2, probe_4 (по порядку)
+```
+
+<a id="sc-probe-p15"></a>
+
+#### 2.1.17. P15OptFlag b = false
+
+```
+Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «P15OptFlag» { b: нет }
+Тогда:  probe: probe_2, probe_4 (по порядку)
+```
+
+<a id="sc-probe-p15-none"></a>
+
+#### 2.1.18. P15OptFlag без b — все
+
+```
+Дано:   staff «Active» { id: exp-1 }
+        staff «Active» { id: exp-2 }
+        заявка «Open» { id: case_1 }
+        заявка «Closed» { id: case_2 }
+        probe «Active» { id: probe_1, code: Альфа, note: x, n: 1, m: 5, day: 2026-11-01, at: 2026-11-01T10:00:00Z, flag: да, kind: Запрос, extra: { x: 1, tag: да }, ownerId: exp-1, caseId: case_1 }
+        probe «Active» { id: probe_2, code: бета, n: 2, day: 2026-11-10, flag: нет, kind: Жалоба, extra: {  }, caseId: case_2 }
+        probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
+        probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
+Когда:  Clerk смотрит «P15OptFlag»
+Тогда:  probe: probe_1, probe_2, probe_3, probe_4 (по порядку)
+```
+
+<a id="sc-probe-p16"></a>
+
+#### 2.1.19. P16FlaggedChild — @hasMany по необязательной ссылке (пробы без parentId ничьи)
+
+```
+Дано:   probe «Active» { id: probe_1, code: a, n: 1, day: 2026-11-01, flag: нет, kind: Запрос, extra: {  } }
+        probe «Active» { id: probe_2, code: b, n: 2, day: 2026-11-01, flag: нет, kind: Запрос, extra: {  }, parentId: probe_1 }
+        probe «Active» { id: probe_3, code: c, n: 3, day: 2026-11-01, flag: да, kind: Запрос, extra: {  }, parentId: probe_1 }
+        probe «Active» { id: probe_4, code: d, n: 4, day: 2026-11-01, flag: да, kind: Запрос, extra: {  } }
+        probe «Active» { id: probe_5, code: e, n: 5, day: 2026-11-01, flag: нет, kind: Запрос, extra: {  }, parentId: probe_2 }
+Когда:  Clerk смотрит «P16FlaggedChild»
+Тогда:  probe: probe_1 (по порядку)
 ```
 
 [↑ к содержанию](#содержание)

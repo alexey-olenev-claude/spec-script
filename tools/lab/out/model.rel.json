@@ -1268,6 +1268,17 @@
           "references": "kno_case",
           "idOf": "Case",
           "comment": "caseId"
+        },
+        {
+          "name": "parent_id",
+          "path": [
+            "parentId"
+          ],
+          "nullable": true,
+          "kind": "bigint",
+          "references": "probe",
+          "idOf": "Probe",
+          "comment": "parentId"
         }
       ],
       "indexes": [
@@ -1279,6 +1290,9 @@
         ],
         [
           "case_id"
+        ],
+        [
+          "parent_id"
         ]
       ]
     },

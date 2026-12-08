@@ -12,6 +12,7 @@ namespace Lab2;
 enum ProbeStatus { Active }
 
 @aggregate
+@hasMany("children", Probe, "parentId")   // 0.12: по необязательной ссылке — проба без parentId ничья
 @initial(ProbeStatus.Active)
 @terminal()
 @sample(#{ id: "probe_1", code: "Альфа", n: 1, day: "2026-11-01", flag: true, kind: CaseKind.Request, extra: #{} })
@@ -29,6 +30,7 @@ model Probe {
   extra: Record<unknown>;
   @ref(Staff, "owner") ownerId?: string;
   @ref(Case, "kase") caseId?: string;
+  @ref(Probe, "parent") parentId?: string;
 }
 
 @views(Probe)
@@ -47,4 +49,6 @@ interface ProbeViews {
   @by(Actor.Clerk) @filter("self.day >= input.d && !(self.flag == input.b)") P12DayFlag(d: plainDate, b: boolean): Probe[];
   @by(Actor.Clerk) @filter("has(self.at) && self.at < now") P13Past(): Probe[];
   @by(Actor.Clerk) @filter("!(self.code.startsWith(input.s)) || self.n > 3") P14NotPrefix(s: string): Probe[];
+  @by(Actor.Clerk) @filter("!has(input.b) || self.flag == input.b") P15OptFlag(b?: boolean): Probe[];   // 0.12: необязательный boolean
+  @by(Actor.Clerk) @filter("children.exists(c, c.flag)") P16FlaggedChild(): Probe[];   // 0.12: @hasMany по необязательной ссылке
 }

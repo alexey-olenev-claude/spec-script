@@ -109,6 +109,8 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /probes/views/p12-day-flag
 //	GET  /probes/views/p13-past
 //	GET  /probes/views/p14-not-prefix
+//	GET  /probes/views/p15-opt-flag
+//	GET  /probes/views/p16-flagged-child
 //	GET  /dict-case-kinds/views/dict-case-kind-list
 //	GET  /dict-channels/views/dict-channel-list
 //	POST /case-types
@@ -203,6 +205,8 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /probes/views/p12-day-flag", viewP12DayFlag(svc, c))
 	mux.HandleFunc("GET /probes/views/p13-past", viewP13Past(svc, c))
 	mux.HandleFunc("GET /probes/views/p14-not-prefix", viewP14NotPrefix(svc, c))
+	mux.HandleFunc("GET /probes/views/p15-opt-flag", viewP15OptFlag(svc, c))
+	mux.HandleFunc("GET /probes/views/p16-flagged-child", viewP16FlaggedChild(svc, c))
 	mux.HandleFunc("GET /dict-case-kinds/views/dict-case-kind-list", viewDictCaseKindList(svc, c))
 	mux.HandleFunc("GET /dict-channels/views/dict-channel-list", viewDictChannelList(svc, c))
 	mux.HandleFunc("GET /cases/views/cases-of-unit/count", viewCasesOfUnitCount(svc, c))

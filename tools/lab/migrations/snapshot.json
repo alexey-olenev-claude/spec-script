@@ -1,6 +1,6 @@
 {
   "_comment": "Состояние модели после последней миграции. Пишет specscript evolve --write.",
-  "migration": 17,
+  "migration": 18,
   "rel": {
     "tables": [
       {
@@ -1270,6 +1270,17 @@
             "references": "kno_case",
             "idOf": "Case",
             "comment": "caseId"
+          },
+          {
+            "name": "parent_id",
+            "path": [
+              "parentId"
+            ],
+            "nullable": true,
+            "kind": "bigint",
+            "references": "probe",
+            "idOf": "Probe",
+            "comment": "parentId"
           }
         ],
         "indexes": [
@@ -1281,6 +1292,9 @@
           ],
           [
             "case_id"
+          ],
+          [
+            "parent_id"
           ]
         ]
       },
@@ -5965,6 +5979,176 @@
           }
         }
       },
+      "/probes/views/p15-opt-flag": {
+        "get": {
+          "operationId": "p15OptFlag",
+          "summary": "P15OptFlag: !has(input.b) || self.flag == input.b",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "b",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            },
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/probes/views/p16-flagged-child": {
+        "get": {
+          "operationId": "p16FlaggedChild",
+          "summary": "P16FlaggedChild: children.exists(c, c.flag)",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Probe по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "/dict-case-kinds/views/dict-case-kind-list": {
         "get": {
           "operationId": "dictCaseKindList",
@@ -6667,6 +6851,31 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "отказ по правилу модели",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Error"
+                      },
+                      {
+                        "properties": {
+                          "error": {
+                            "enum": [
+                              "CaseNotOpen",
+                              "DuplicateCase",
+                              "UnitNotActive"
+                            ]
+                          }
+                        }
+                      }
+                    ]
                   }
                 }
               }
@@ -12645,6 +12854,7 @@
             "extra",
             "ownerId",
             "caseId",
+            "parentId",
             "allowed"
           ],
           "properties": {
@@ -12715,6 +12925,13 @@
                 "null"
               ],
               "description": "ID: Case"
+            },
+            "parentId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "ID: Probe"
             },
             "allowed": {
               "type": "array",
@@ -12979,6 +13196,13 @@
           "properties": {
             "name": {
               "type": "string"
+            },
+            "caseId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "ID: Case"
             }
           }
         },

@@ -278,6 +278,9 @@ model Link {
 @unnotify(#{ key: "'task:' + event.taskId" })
 @event model TaskTaken { taskId: string; }
 @event model CaseClosed { caseId: string; }
+@event model UnitCreated { unitId: string; name: string; }
+@event model UnitAttached { caseId: string; newUnitId: string; }
+@error model UnitNotActive {}
 
 @commands(Case)
 interface CaseCommands {
@@ -410,6 +413,15 @@ interface CaseCommands {
   @effect("ownerId", "actor.id")
   TakeCase(): void;
 
+  // 0.12: вызывает фабрика Unit.CreateUnit — новый отдел уже записан (ключ из последовательности), связь читается из базы
+  @by(Actor.System)
+  @internalCommand
+  @from(CaseStatus.Open)
+  @forbidden(CaseStatus.Closed, CaseNotOpen)
+  @guard("added.status == 'Active'", UnitNotActive)
+  @branch(#{ set: #{ unitIds: "self.unitIds + [input.newUnitId]" }, emits: #["UnitAttached"] })
+  AttachUnit(@ref(Unit, "added") newUnitId: string): void;
+
   @by(Actor.Clerk)
   @from(CaseStatus.Open)
   @keepStatus
@@ -497,10 +509,12 @@ interface PeriodViews {
 
 @commands(Unit)
 interface UnitCommands {
+  // 0.12: invokes в фабрике — по связи параметра, self — новый отдел после set; события вызванной — раньше своих
   @by(Actor.Clerk)
   @factory(#{})
-  @branch(#{ set: #{ name: "input.name" }, emits: #[] })
-  CreateUnit(name: string): void;
+  @branch(#{ set: #{ name: "input.name" }, emits: #["UnitCreated"],
+             invokes: #[#{ command: "kase.AttachUnit", when: "has(input.caseId)", args: #{ newUnitId: "self.id" } }] })
+  CreateUnit(name: string, @ref(Case, "kase") caseId?: string): void;
 }
 
 @views(Task)

@@ -24,5 +24,6 @@ func SampleUnit(status UnitStatus) *Unit {
 }
 
 type CreateUnitInput struct {
-	Name string `json:"name"`
+	Name   string  `json:"name"`
+	CaseID *string `json:"caseId,omitempty"`
 }

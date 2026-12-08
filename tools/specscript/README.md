@@ -217,7 +217,7 @@ interface AccountCommands {
 ```
 
 - В `@guard`, `when`, `set` — `input`, `actor` и связи по параметрам (`@ref(Child, "child") childId: string`).
-  `creates` в ветке фабрики видит `self` — новый агрегат после `set` (`id: "self.id"` — тот же id).
+  `creates` и `invokes` в ветке фабрики видят `self` — новый агрегат после `set` (`id: "self.id"` — тот же id).
 - Статус — `to` ветки или `@to`, иначе `@initial`. Поля без `set` — нулевые, списки — пустые.
 - id — `IDs.New` (в сценариях и тестах `account-new`) или `@factory(#{ id: CEL })`; занят — `AlreadyExists` (HTTP 409).
 - Go: `Service.CreateAccount(ctx, actor, in)` → `Outcome.Created` (созданный фабрикой — первый). HTTP: `POST /accounts` → 201 + `Location`;
@@ -229,6 +229,22 @@ interface AccountCommands {
   после `set` (`when: "has(self.previousId)"`).
   `backlink: "поле"` — id нового записывается в поле создателя (`string` или `@ref`; поле-список — дополняется):
   так ссылаются на созданного, когда id выдаёт база (`storage.keys: bigint`) и собрать его выражением нельзя.
+- `invokes` в ветке фабрики — команда агрегата по связи параметра (`@ref` на параметре команды; связей самого агрегата
+  у фабрики нет — его ещё нет); `when` и `args` видят `input`, `actor`, связи параметров и `self` — новый агрегат после `set`:
+
+  ```tsp
+  @factory
+  @by(Actor.Admin)
+  @branch(#{ set: #{ login: "input.login" }, emits: #["UserCreated"],
+             invokes: #[#{ command: "company.AttachClientUser", when: "has(input.companyId)", args: #{ userId: "self.id" } }] })
+  CreateUser(login: string, @ref(Counterparty, "company") companyId?: string): void;
+  ```
+
+  Необязательная связь — под `has(input.<параметр>)` в `when` ветки или вызова. Вызов — в той же транзакции, **после записи
+  нового агрегата** (и до созданных `creates`): вызванная команда может сослаться на него (`@ref` на параметре, внешний ключ),
+  `self.id` — уже настоящий id, в том числе ключ из последовательности базы (`storage.keys: bigint`). Отказ вызванной
+  команды откатывает и создание. Порядок событий — как у любых `invokes`: сначала события вызванных команд, потом самого
+  агрегата, потом созданных. `invokesEach` у фабрики не поддержан.
 
 Enum ролей (`@by`) можно использовать и как тип поля (`roles: Actor[]`): в Go это `domain.Role`.
 
@@ -394,7 +410,9 @@ HTTP: команда, создающая один вид, отвечает `201`
 ## Обратная связь и проекции
 
 `@hasMany("homeworks", Homework, "childId")` у Child — задания ребёнка (у которых `childId` = id; поле-список —
-«содержит id»). Только для чтения: `@filter`, `@project`, `@readGuard` и команды — `@guard`, `when`, `set`, `args` у `invokes`,
+«содержит id»). Поле-ссылка может быть необязательным (`@ref(Counterparty, "company") companyId?: string` и
+`@hasMany("users", User, "companyId")` у Counterparty): запись без значения ничья — ни в одну связь не попадает
+(в Go в памяти — nil не совпадает ни с каким id, в Postgres — колонка `NULL`, поиск по тому же индексу ссылки). Только для чтения: `@filter`, `@project`, `@readGuard` и команды — `@guard`, `when`, `set`, `args` у `invokes`,
 `creates.set` (по состоянию до команды, в той же транзакции; в фабрике — нет: агрегата ещё нет). Менять связанные агрегаты —
 их командами (`invokes`, `invokesEach`). Хранилище ищет по колонке (индекс ссылки) или по дочерней таблице списка
 (индекс по значению). В сценарии связанные агрегаты — из `given`, по порядку id.
@@ -598,6 +616,9 @@ interface HomeworkViews {
 - `@guard` — до выборки: `input`, `actor` и связи по параметрам (`@ref`/`@refs` на параметре); `self` нет.
 - `@filter` — на каждый агрегат: `self`, его связи (`child.*` по `self.childId`), `input`, `actor`. Нет — все.
 - `@orderBy` — простые поля, `-поле` — по убыванию; необязательное поле — пустые в конце (и при убывании); последний ключ всегда `id`; строки — побайтно.
+- Параметры — в строке запроса: `?archived=true`. `boolean` без `?` — нет параметра = `false`; необязательный
+  (`archived?: boolean`) — нет параметра = нет значения: `@filter("!has(input.archived) || self.archived == input.archived")`
+  (в Go — `*bool`, nil). Не `true`/`false` — 400.
 - Результат — агрегаты целиком. Имя представления не совпадает с командами (общее пространство имён Go).
 - `@page(50, 500)` — страницами: параметры `after` (курсор из прошлого ответа) и `limit` (по умолчанию 50, не больше 500),
   ответ `{ items, cursor }` (пустой `cursor` — дальше нет); `Service.X(ctx, actor, in, specrt.Page{After, Limit})`,

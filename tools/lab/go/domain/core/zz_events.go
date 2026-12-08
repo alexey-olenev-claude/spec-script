@@ -36,6 +36,18 @@ type CaseClosed struct {
 	CaseID string `json:"caseId"`
 }
 
+// UnitCreated — данные события (поле Data у Event).
+type UnitCreated struct {
+	UnitID string `json:"unitId"`
+	Name   string `json:"name"`
+}
+
+// UnitAttached — данные события (поле Data у Event).
+type UnitAttached struct {
+	CaseID    string `json:"caseId"`
+	NewUnitID string `json:"newUnitId"`
+}
+
 // Subscribers — обработчики событий внутри процесса (без брокера): поле на каждое событие модели.
 // Publish — specrt.Publisher для Relay (outbox): доставка «хотя бы один раз», обработчик идемпотентен,
 // ошибку возвращает, только если повтор может помочь (подробнее — specrt.Deliver).
@@ -45,6 +57,8 @@ type Subscribers struct {
 	TaskCancelled []func(context.Context, TaskCancelled) error
 	TaskTaken     []func(context.Context, TaskTaken) error
 	CaseClosed    []func(context.Context, CaseClosed) error
+	UnitCreated   []func(context.Context, UnitCreated) error
+	UnitAttached  []func(context.Context, UnitAttached) error
 	// Bad — данные события не разобрать (повтор не поможет): событие пропускается. По умолчанию — молча.
 	Bad func(e specrt.Envelope, err error)
 }
@@ -64,6 +78,10 @@ func (s *Subscribers) Publish(ctx context.Context, events []specrt.Envelope) err
 			err = specrt.Deliver(ctx, e, s.TaskTaken, s.Bad)
 		case "CaseClosed":
 			err = specrt.Deliver(ctx, e, s.CaseClosed, s.Bad)
+		case "UnitCreated":
+			err = specrt.Deliver(ctx, e, s.UnitCreated, s.Bad)
+		case "UnitAttached":
+			err = specrt.Deliver(ctx, e, s.UnitAttached, s.Bad)
 		}
 		if err != nil {
 			return err

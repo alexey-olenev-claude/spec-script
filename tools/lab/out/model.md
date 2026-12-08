@@ -48,7 +48,7 @@
    - [7.1. Поля](#case-fields)
    - [7.2. Статусы](#case-states)
    - [7.3. Что можно в каждом статусе](#case-matrix)
-   - [7.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [AddTaskTaken](#addtasktaken) · [Remark](#remark) · [Close](#close) · [Plan](#plan) · [Fork](#fork) · [StartReview](#startreview) · [RequestExtension](#requestextension) · [SetKind](#setkind) · [SetChannels](#setchannels) · [Escalate](#escalate) · [Split](#split) · [Archive](#archive) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [Retitle](#retitle) · [TakeCase](#takecase) · [GiveCase](#givecase)
+   - [7.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [AddTaskTaken](#addtasktaken) · [Remark](#remark) · [Close](#close) · [Plan](#plan) · [Fork](#fork) · [StartReview](#startreview) · [RequestExtension](#requestextension) · [SetKind](#setkind) · [SetChannels](#setchannels) · [Escalate](#escalate) · [Split](#split) · [Archive](#archive) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [Retitle](#retitle) · [TakeCase](#takecase) · [AttachUnit](#attachunit) · [GiveCase](#givecase)
    - [7.5. Представления](#case-views): [CaseFlow](#caseflow) · [Overdue](#overdue) · [HighPriority](#highpriority) · [ClosedSince](#closedsince) · [CasesOfUnit](#casesofunit) · [Registry](#registry) · [ByArchived](#byarchived) · [Search](#search) · [NotOwnedBy](#notownedby) · [ByDeadline](#bydeadline)
 - [8. WorkCalendar](#workcalendar) — Производственный календарь года: id — год. L-61: правило с рабочими днями — и в allowed.
    - [8.1. Поля](#workcalendar-fields)
@@ -77,7 +77,7 @@
    - [12.2. Статусы](#probe-states)
    - [12.3. Что можно в каждом статусе](#probe-matrix)
    - [12.4. Команды](#probe-commands): 
-   - [12.5. Представления](#probe-views): [P01NoteNot](#p01notenot) · [P02NotNoteEq](#p02notnoteeq) · [P03NoMOrLe](#p03nomorle) · [P04KindIn](#p04kindin) · [P05KindNotIn](#p05kindnotin) · [P06Search](#p06search) · [P07ExtraHas](#p07extrahas) · [P08ExtraNot](#p08extranot) · [P09OwnerNot](#p09ownernot) · [P10NotOpenCase](#p10notopencase) · [P11OptParam](#p11optparam) · [P12DayFlag](#p12dayflag) · [P13Past](#p13past) · [P14NotPrefix](#p14notprefix)
+   - [12.5. Представления](#probe-views): [P01NoteNot](#p01notenot) · [P02NotNoteEq](#p02notnoteeq) · [P03NoMOrLe](#p03nomorle) · [P04KindIn](#p04kindin) · [P05KindNotIn](#p05kindnotin) · [P06Search](#p06search) · [P07ExtraHas](#p07extrahas) · [P08ExtraNot](#p08extranot) · [P09OwnerNot](#p09ownernot) · [P10NotOpenCase](#p10notopencase) · [P11OptParam](#p11optparam) · [P12DayFlag](#p12dayflag) · [P13Past](#p13past) · [P14NotPrefix](#p14notprefix) · [P15OptFlag](#p15optflag) · [P16FlaggedChild](#p16flaggedchild)
 - [13. DictCaseKind](#dictcasekind) — Виды заявок — системный справочник.
    - [13.1. Поля](#dictcasekind-fields)
    - [13.2. Статусы](#dictcasekind-states)
@@ -90,7 +90,7 @@
    - [14.3. Что можно в каждом статусе](#dictchannel-matrix)
    - [14.4. Команды](#dictchannel-commands): [Исправить значение](#updatedictchannel) · [Используется / не используется](#setdictchannelactive)
    - [14.5. Представления](#dictchannel-views): [DictChannelList](#dictchannellist)
-- [15. События](#события): [CaseOpened](#caseopened) · [TaskAdded](#taskadded) · [TaskCancelled](#taskcancelled) · [TaskTaken](#tasktaken) · [CaseClosed](#caseclosed)
+- [15. События](#события): [CaseOpened](#caseopened) · [TaskAdded](#taskadded) · [TaskCancelled](#taskcancelled) · [TaskTaken](#tasktaken) · [CaseClosed](#caseclosed) · [UnitCreated](#unitcreated) · [UnitAttached](#unitattached)
 - [16. Уведомления](#уведомления)
 - [17. Ошибки](#ошибки)
 - [18. Перечисления](#перечисления): [CaseTypeStatus](#casetypestatus) · [UnitStatus](#unitstatus) · [StaffStatus](#staffstatus) · [BoardStatus](#boardstatus) · [ReviewStatus](#reviewstatus) · [TaskStatus](#taskstatus) · [CaseStatus](#casestatus) · [OutChannel](#outchannel) · [CaseKind](#casekind) · [InChannel](#inchannel) · [CalendarStatus](#calendarstatus) · [LinkStatus](#linkstatus) · [ProbeStatus](#probestatus) · [DictCaseKindStatus](#dictcasekindstatus) · [DictChannelStatus](#dictchannelstatus)
@@ -268,10 +268,12 @@ stateDiagram-v2
 #### CreateUnit
 
 - **Кто:** Clerk.
-- **Параметры:** *name* (строка).
+- **Параметры:** *name* (строка), *caseId* (ссылка: заявка, необязательное).
 - **Создаёт:** «Unit»; id — новый.
-- **Меняет:** `name` ← *name*.
-- **Примеры:** [Создать подразделение](scenarios.md#sc-unit-create)
+- **Меняет:** `name` ← *name*; вызывает: [AttachUnit](#attachunit) (caseId) — если *caseId* указан.
+- **События:** [UnitCreated](#unitcreated).
+- **Примеры:** [Создать подразделение](scenarios.md#sc-unit-create) · [Новый отдел сразу в заявке — фабрика вызывает команду заявки (после записи отдела, его id — из базы)](scenarios.md#sc-unit-create-attach)
+- **Отказы:** [Заявки нет — отдел не создаётся](scenarios.md#sc-unit-create-no-case) (NotFound) · [Заявка закрыта — вызванная команда отказывает, отдел не создаётся](scenarios.md#sc-unit-create-closed-case) (CaseNotOpen)
 
 [↑ к содержанию](#содержание)
 
@@ -695,10 +697,10 @@ stateDiagram-v2
 
 ### 7.3. Что можно в каждом статусе
 
-| Статус | [AddTask](#addtask) | [AddTaskTaken](#addtasktaken) | [Remark](#remark) | [Close](#close) | [Plan](#plan) | [Fork](#fork) | [StartReview](#startreview) | [RequestExtension](#requestextension) | [SetKind](#setkind) | [SetChannels](#setchannels) | [Escalate](#escalate) | [Split](#split) | [Archive](#archive) | [SetDeadline](#setdeadline) | [UpdateExtra](#updateextra) | [Retitle](#retitle) | [TakeCase](#takecase) | [GiveCase](#givecase) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Open | ✓ | ✓ | ✓ | → Closed | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | **?** | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Closed | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | ✓ | **?** | **?** | **?** | **?** | **?** |
+| Статус | [AddTask](#addtask) | [AddTaskTaken](#addtasktaken) | [Remark](#remark) | [Close](#close) | [Plan](#plan) | [Fork](#fork) | [StartReview](#startreview) | [RequestExtension](#requestextension) | [SetKind](#setkind) | [SetChannels](#setchannels) | [Escalate](#escalate) | [Split](#split) | [Archive](#archive) | [SetDeadline](#setdeadline) | [UpdateExtra](#updateextra) | [Retitle](#retitle) | [TakeCase](#takecase) | [AttachUnit](#attachunit) | [GiveCase](#givecase) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Open | ✓ | ✓ | ✓ | → Closed | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | **?** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Closed | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | ✓ | **?** | **?** | **?** | **?** | ✗ CaseNotOpen | **?** |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
@@ -911,6 +913,20 @@ stateDiagram-v2
 - **Когда:** «Open» — статус не меняется.
 - **Меняет:** `ownerId` ← **тот, кто выполняет**.
 - **Примеры:** [Участник берёт заявку себе — сотрудника нет в given](scenarios.md#sc-l44-take)
+
+<a id="attachunit"></a>
+
+#### AttachUnit
+
+- **Кто:** система (только из других команд).
+- **Параметры:** *newUnitId* (ссылка: unit).
+- **Когда:** «Open» — статус не меняется.
+- **Отказ по статусу:** «Closed» — [CaseNotOpen](#casenotopen).
+- **Проверки:**
+   1. `newUnitId.status` = «Active» — иначе [UnitNotActive](#unitnotactive)
+- **Меняет:** `unitIds` ← `unitIds` + {*newUnitId*}.
+- **События:** [UnitAttached](#unitattached).
+- **Примеров нет.**
 
 <a id="givecase"></a>
 
@@ -1302,6 +1318,8 @@ stateDiagram-v2
 
 **Кто видит по id:** Clerk (правила чтения нет).
 
+**Связанные (только чтение):** `children` — probe, у которых `parentId` = id.
+
 <a id="probe-fields"></a>
 
 ### 12.1. Поля
@@ -1320,6 +1338,7 @@ stateDiagram-v2
 | extra | `extra` | набор значений (json) |  |
 | ownerId | `ownerId` | ссылка: staff, необязательное |  |
 | caseId | `caseId` | ссылка: заявка, необязательное |  |
+| parentId | `parentId` | ссылка: probe, необязательное |  |
 
 <a id="probe-states"></a>
 
@@ -1486,6 +1505,25 @@ stateDiagram-v2
 - **Показывает:** probe, где не (`code` начинается с *s*) **или** `n` > 3.
 - **Порядок:** `id`.
 - **Примеры:** [P14NotPrefix s = альфа](scenarios.md#sc-probe-p14)
+
+<a id="p15optflag"></a>
+
+#### P15OptFlag
+
+- **Кто:** Clerk.
+- **Параметры:** *b* (да/нет, необязательное).
+- **Показывает:** probe, где *b* не указан **или** `flag` = *b*.
+- **Порядок:** `id`.
+- **Примеры:** [P15OptFlag b = false](scenarios.md#sc-probe-p15) · [P15OptFlag без b — все](scenarios.md#sc-probe-p15-none)
+
+<a id="p16flaggedchild"></a>
+
+#### P16FlaggedChild
+
+- **Кто:** Clerk.
+- **Показывает:** probe, где хотя бы для одного из `children`: `flag`.
+- **Порядок:** `id`.
+- **Примеры:** [P16FlaggedChild — @hasMany по необязательной ссылке (пробы без parentId ничьи)](scenarios.md#sc-probe-p16)
 
 [↑ к содержанию](#содержание)
 
@@ -1743,6 +1781,20 @@ stateDiagram-v2
 - **Поля:** заявка — `caseId` (строка).
 - **Публикуют:** [Close](#close).
 
+<a id="unitcreated"></a>
+
+### UnitCreated
+
+- **Поля:** unit — `unitId` (строка), name — `name` (строка).
+- **Публикуют:** [CreateUnit](#createunit).
+
+<a id="unitattached"></a>
+
+### UnitAttached
+
+- **Поля:** заявка — `caseId` (строка), newUnitId — `newUnitId` (строка).
+- **Публикуют:** [AttachUnit](#attachunit).
+
 <a id="уведомления"></a>
 
 ## 16. Уведомления
@@ -1764,7 +1816,7 @@ stateDiagram-v2
 
 | Ошибка | В коде | Описание | Где |
 | --- | --- | --- | --- |
-| <a id="casenotopen"></a>CaseNotOpen | `CaseNotOpen` | *пример:* [Предыдущая заявка открыта — отказ](scenarios.md#sc-close-previous-open) | [Finish](#finish), [Close](#close), [RenamePeriod](#renameperiod) |
+| <a id="casenotopen"></a>CaseNotOpen | `CaseNotOpen` | *пример:* [Предыдущая заявка открыта — отказ](scenarios.md#sc-close-previous-open) | [Finish](#finish), [Close](#close), [AttachUnit](#attachunit), [RenamePeriod](#renameperiod) |
 | <a id="reviewexists"></a>ReviewExists | `ReviewExists` | *пример:* [Вторую проверку той же заявки не начать](scenarios.md#sc-l66-start-review-twice) |  |
 | <a id="duplicatecase"></a>DuplicateCase | `DuplicateCase` | *пример:* [Такая заявка подразделения уже есть — отказ (длинное имя индекса)](scenarios.md#sc-l34-duplicate) |  |
 | <a id="kindleveldown"></a>KindLevelDown | `KindLevelDown` | *пример:* [Ниже по уровню — нельзя](scenarios.md#sc-l50-kind-down) | [SetKind](#setkind) |
@@ -1773,6 +1825,7 @@ stateDiagram-v2
 | <a id="extrainvalid"></a>ExtraInvalid | `ExtraInvalid` | Настраиваемые поля не соответствуют профилю своей версии. | [UpdateExtra](#updateextra) |
 | <a id="fieldsmissing"></a>FieldsMissing | `FieldsMissing` | *пример:* [Внешнее правило по всей заявке не выполнено — отказ](scenarios.md#sc-l55-fields-missing) | [SetChannels](#setchannels) |
 | <a id="extensiontoolate"></a>ExtensionTooLate | `ExtensionTooLate` | *пример:* [В последний рабочий день продлить нельзя](scenarios.md#sc-l61-extension-late) | [RequestExtension](#requestextension) |
+| <a id="unitnotactive"></a>UnitNotActive | `UnitNotActive` |  | [AttachUnit](#attachunit) |
 | <a id="dictionaryperiodinvalid"></a>DictionaryPeriodInvalid | `DictionaryPeriodInvalid` | У значения справочника «действует по» раньше, чем «действует с». | [Добавить значение](#createcasetype), [Исправить значение](#updatecasetype), [Исправить значение](#updatedictcasekind), [Исправить значение](#updatedictchannel) |
 | <a id="dictionarycodeinvalid"></a>DictionaryCodeInvalid | `DictionaryCodeInvalid` | Код значения справочника не подходит под формат. | [Добавить значение](#createcasetype) |
 

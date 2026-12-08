@@ -4,6 +4,7 @@ package unit
 
 import (
 	"context"
+	"slices"
 
 	"specdev/specscript/specrt"
 )
@@ -55,8 +56,18 @@ func (s *UnitService) createUnit(ctx context.Context, st Store, actor Actor, in 
 	if !specrt.OneOf(actor.Role, RoleClerk) {
 		return nil, specrt.ErrActorNotAllowed
 	}
+	var kase *Case
+	if in.CaseID != nil {
+		r, err := st.Cases().Get(ctx, *in.CaseID)
+		if err != nil {
+			return nil, err
+		}
+		kase = r
+	}
 	out := &specrt.Outcome{}
 	var created []func() error
+	var invoked []func() error // invokes фабрики: после записи нового агрегата
+	calls := &specrt.Outcome{} // их события — перед событиями нового агрегата
 	x := &Unit{}
 	x.ID = s.IDs.New("Unit", "")
 	out.Created = append(out.Created, specrt.Ref{Aggregate: "Unit", ID: x.ID})
@@ -66,6 +77,18 @@ func (s *UnitService) createUnit(ctx context.Context, st Store, actor Actor, in 
 		var setName string = in.Name // name = input.name
 		x.Name = setName
 		x.Status = UnitStatusActive
+		invoked = append(invoked, func() error { // kase.AttachUnit
+			// has(input.caseId)
+			if in.CaseID != nil {
+				sub, err := s.In.AttachUnitTx(ctx, st, ActorSystem, kase, AttachUnitInput{NewUnitID: x.ID})
+				if err != nil {
+					return err
+				}
+				calls.Add(sub)
+			}
+			return nil
+		})
+		out.Events = append(out.Events, specrt.Event{Name: "UnitCreated", Aggregate: "Unit", ID: x.ID, Data: UnitCreated{UnitID: x.ID, Name: x.Name}})
 	}
 
 	if err := CheckUnit(x); err != nil {
@@ -74,6 +97,13 @@ func (s *UnitService) createUnit(ctx context.Context, st Store, actor Actor, in 
 	if err := st.Units().Create(ctx, x); err != nil {
 		return nil, err
 	}
+	for _, call := range invoked {
+		if err := call(); err != nil {
+			return nil, err
+		}
+	}
+	out.Events = append(calls.Events, out.Events...)
+	out.Created = slices.Insert(out.Created, 1, calls.Created...)
 	for _, create := range created {
 		if err := create(); err != nil {
 			return nil, err

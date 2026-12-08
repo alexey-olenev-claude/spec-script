@@ -11,5 +11,6 @@ import (
 // Internal — команды агрегатов, которые вызывают другие агрегаты (invokes, creates): реализует Service пакета domain.
 type Internal interface {
 	AnnotateTx(ctx context.Context, st Store, actor Actor, x *Task, in AnnotateInput) (*specrt.Outcome, error)
+	AttachUnitTx(ctx context.Context, st Store, actor Actor, x *Case, in AttachUnitInput) (*specrt.Outcome, error)
 	CancelTx(ctx context.Context, st Store, actor Actor, x *Task, in CancelInput) (*specrt.Outcome, error)
 }

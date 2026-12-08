@@ -57,6 +57,7 @@ erDiagram
   dict_case_kind ||--o{ probe : "kind"
   staff |o--o{ probe : "owner_id"
   kno_case |o--o{ probe : "case_id"
+  probe |o--o{ probe : "parent_id"
   dict_case_type {
     text code
     boolean is_active
@@ -171,6 +172,7 @@ erDiagram
     jsonb extra
     bigint owner_id FK
     bigint case_id FK
+    bigint parent_id FK
   }
   dict_case_kind {
     text code
@@ -488,12 +490,14 @@ erDiagram
 | `extra` | jsonb | нет | extra `extra` |  |
 | `owner_id` | bigint | да | ownerId `ownerId` | ссылка → [staff](#t-staff) — `probe_owner_id_fkey` |
 | `case_id` | bigint | да | caseId `caseId` | ссылка → [kno_case](#t-kno_case) — `probe_case_id_fkey` |
+| `parent_id` | bigint | да | parentId `parentId` | ссылка → [probe](#t-probe) — `probe_parent_id_fkey` |
 | `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
 
 **Индексы:**
 - `idx_probe_kind` — поиск по `kind`
 - `idx_probe_owner_id` — поиск по `owner_id`
 - `idx_probe_case_id` — поиск по `case_id`
+- `idx_probe_parent_id` — поиск по `parent_id`
 
 [↑ к содержанию](#содержание)
 

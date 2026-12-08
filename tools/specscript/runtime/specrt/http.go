@@ -230,6 +230,19 @@ func (q *QueryParams) Bool(name string) (bool, error) {
 	return b, nil
 }
 
+// OptBool — необязательный true/false: нет параметра — nil (в CEL — has(input.x) ложно).
+func (q *QueryParams) OptBool(name string) (*bool, error) {
+	s, err := q.String(name)
+	if s == nil || err != nil {
+		return nil, err
+	}
+	b, err := strconv.ParseBool(*s)
+	if err != nil {
+		return nil, Invalid(name, "bool")
+	}
+	return &b, nil
+}
+
 // Done — ошибка, если в запросе есть параметры, которых нет у представления.
 func (q *QueryParams) Done() error {
 	for _, k := range slices.Sorted(maps.Keys(q.v)) {

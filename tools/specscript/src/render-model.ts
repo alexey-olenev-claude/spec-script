@@ -11,6 +11,7 @@ import { celText, type CelCtx } from './cel-text.ts';
 import { parse as celParse } from '@marcbachmann/cel-js';
 import { branchEmissions } from './events.ts';
 import { eventFieldLabel } from './labels.ts';
+import { formatScaled, scaleNote } from './scale.ts';
 import { loadProfile } from './rel.ts';
 import { httpRoutes, allowedEnabled, allowedPlan } from './http.ts';
 import { hasNotify } from './cel-go.ts';
@@ -71,7 +72,7 @@ const anchor = (sid: string) => 'sc-' + sid.replace(/[^a-zA-Z0-9-]+/g, '-');
 const scLink = ({ sc, md }: { sc: Scenario; md: string }) => `[${sc.title}](${md}#${anchor(sc.id)})`;
 
 const typeText = (f: any): string => {
-  const t = f.type === 'string' ? 'строка' : f.type === 'int' ? 'целое' : f.type === 'boolean' ? 'да/нет' : f.type === 'plainDate' ? 'дата' : f.type === 'utcDateTime' ? 'момент (дата и время)' : f.type === 'json' ? 'набор значений (json)'
+  const t = f.type === 'string' ? 'строка' : f.type === 'int' ? (f.scale ? `число, ${scaleNote(f.scale)}; хранится целым × ${10 ** f.scale}` : 'целое') : f.type === 'boolean' ? 'да/нет' : f.type === 'plainDate' ? 'дата' : f.type === 'utcDateTime' ? 'момент (дата и время)' : f.type === 'json' ? 'набор значений (json)'
     : f.type === 'enum' ? `[${L(f.enum, f.enum)}](#${id(f.enum)})` : f.type === 'list' ? `список: ${typeText({ ...f.of, optional: false })}`
     : f.type === 'model' ? L(f.model, f.model) : String(f.type).startsWith('ref:') ? `ссылка: ${L(f.type.slice(4), f.type.slice(4)).toLowerCase()}` : f.type;
   return f.optional ? `${t}, необязательное` : t;
@@ -90,8 +91,9 @@ const actorsText = (c: any) => {
 
 // «Параметры» команды или представления: тип, нормализация и ограничения ввода — рядом с параметром
 const paramsText = (owner: string, params: [string, any][]): string | undefined => {
+  const num = (f: any, v: number) => (f.scale ? formatScaled(f.scale, v) : v);   // @atMost у числа с @scale — в записи с запятой
   const unit = (f: any) => (f.type === 'string' ? ' символов' : f.type === 'list' ? ' элементов' : '');
-  const checkText = (f: any, ch: any) => (ch.kind === 'nonEmpty' ? 'не пусто' : ch.kind === 'atMost' ? `не больше ${ch.value}${unit(f)}` : ch.kind === 'atLeast' ? `не меньше ${ch.value}${unit(f)}`
+  const checkText = (f: any, ch: any) => (ch.kind === 'nonEmpty' ? 'не пусто' : ch.kind === 'atMost' ? `не больше ${num(f, ch.value)}${unit(f)}` : ch.kind === 'atLeast' ? `не меньше ${num(f, ch.value)}${unit(f)}`
     : ch.kind === 'matches' ? `${f.type === 'list' ? 'каждый ' : ''}по образцу ${code(ch.value)}`
     : `одно из: ${ch.value.map((v: any) => (f.type === 'enum' ? `«${L(`${f.enum}.${v}`, v)}»` : code(String(v)))).join(', ')}`) + ` — иначе ${errLink(ch.error)}`;
   const checked = params.some(([, f]) => f.checks?.length);

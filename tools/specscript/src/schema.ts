@@ -1,7 +1,15 @@
 // JSON Schema полей модели — общая для OpenAPI (emit-http) и AsyncAPI (emit-events).
 // name(model) — имя схемы для вложенной структуры в components.schemas.
 
+import { scaleNote } from './scale.ts';
+
 export const ref = (n: string) => ({ $ref: `#/components/schemas/${n}` });
+
+// @scale(n): целое с фиксированной точкой — x-scale: n и пояснение (клиент показывает значение / 10^n)
+export const scaleSchema = (f: any) => (f?.scale ? {
+  'x-scale': f.scale,
+  description: `число с фиксированной точкой, ${scaleNote(f.scale)}: передаётся целым — значение × ${10 ** f.scale} (${10 ** f.scale * 60} — это ${(60).toFixed(f.scale).replace('.', ',')})`,
+} : {});
 
 export function schemaOf(f: any, name: (model: string) => string): any {
   const nul = (x: any) => (f.optional ? (x.$ref ? { oneOf: [x, { type: 'null' }] } : { ...x, type: [x.type, 'null'] }) : x);
@@ -10,7 +18,7 @@ export function schemaOf(f: any, name: (model: string) => string): any {
     case 'plainDate': return nul({ type: 'string', format: 'date' });
     case 'utcDateTime': return nul({ type: 'string', format: 'date-time' });
     case 'json': return nul({ type: 'object', additionalProperties: true });
-    case 'int': return nul({ type: 'integer', format: 'int64' });
+    case 'int': return nul({ type: 'integer', format: 'int64', ...scaleSchema(f) });
     case 'boolean': return nul({ type: 'boolean' });
     case 'enum': return nul({ type: 'string', enum: f.values });
     case 'list': return { type: 'array', items: schemaOf({ ...f.of, optional: false }, name) };

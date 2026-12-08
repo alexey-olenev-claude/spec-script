@@ -85,6 +85,7 @@ export const $decorators = {
     workCalendar: set('workCalendar'),
     participant: set('participant'),
     editable: set('editable'),
+    scale: (ctx, t, n) => ctx.program.stateMap(key('scale')).set(t, num(n)),
     noDelete: set('noDelete'),
     externalId: set('externalId'),
     externalRule: set('externalRule'),

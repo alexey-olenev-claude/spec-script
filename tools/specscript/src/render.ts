@@ -44,13 +44,20 @@ const queryText = (s: Scenario) => {
   const page = [qv.after !== undefined ? `после ${qv.after}` : '', qv.limit !== undefined ? `не больше ${qv.limit}` : ''].filter(Boolean).join(', ');
   return `${L(`Actor.${qv.actor}`, qv.actor)}${qv.as ? ` ${qv.as}` : ''} ${qv.count ? 'считает' : 'смотрит'} «${an ? L(`${an}.${qv.view}`, qv.view) : qv.view}»${args}${page ? ` (${page})` : ''}`;
 };
+// элемент проекции или строка сводки: поля с @scale — с запятой (6000 -> "60,00"), остальное как записано
+const itemText = (model: string | undefined, x: any) => {
+  const fields = model ? ir.types[model] ?? {} : {};
+  return JSON.stringify(x && typeof x === 'object' && !Array.isArray(x)
+    ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, fields[k]?.scale ? valueText(ir, fields[k], v) : v])) : x);
+};
 const thenQueryText = (s: Scenario) => {
   if ('error' in s.then) return `отказ «${L(s.then.error, s.then.error)}»`;
+  const vw = Object.values<any>(ir.aggregates).map(a => a.views?.[s.query!.view]).find(Boolean);
   if ('items' in s.then) return (s.then as any).items.length
-    ? (s.then as any).items.map((x: any, i: number) => `${i + 1}) ${JSON.stringify(x)}`).join(pad) : 'пусто';
+    ? (s.then as any).items.map((x: any, i: number) => `${i + 1}) ${itemText(vw?.projection?.model, x)}`).join(pad) : 'пусто';
   if ('count' in s.then) return `записей: ${s.then.count}`;
   if ('rows' in s.then) return (s.then as any).rows.length
-    ? (s.then as any).rows.map((x: any, i: number) => `${i + 1}) ${JSON.stringify(x)}`).join(pad) : 'пусто';
+    ? (s.then as any).rows.map((x: any, i: number) => `${i + 1}) ${itemText(vw?.summary?.model, x)}`).join(pad) : 'пусто';
   const ids = (s.then as any).ids as string[], more = (s.then as any).more as boolean | undefined;
   const an = Object.keys(ir.aggregates).find(a => ir.aggregates[a].views?.[s.query!.view]);
   const tail = more === undefined ? '' : more ? '; дальше есть ещё' : '; дальше записей нет';

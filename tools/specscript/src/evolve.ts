@@ -535,9 +535,11 @@ export function planApi(old: any, cur: any): { breaking: string[]; compatible: s
       const olds = new Map<string, any>(params(op).map((x: any) => [key(x), x]));
       const news = new Map<string, any>(params(nop).map((x: any) => [key(x), x]));
       const k = (x: any) => `${m.toUpperCase()} ${p}: параметр ${x.name}`;
-      for (const [id, x] of olds) {
-        const y = news.get(id);
-        if (!y) { breaking.push(`${k(x)} удалён`); continue; }
+      for (const [id, x0] of olds) {
+        const y0 = news.get(id);
+        if (!y0) { breaking.push(`${k(x0)} удалён`); continue; }
+        scaleChange(k(x0), x0.schema, y0.schema, breaking, compatible);
+        const x = { ...x0, schema: noScale(x0.schema) }, y = { ...y0, schema: noScale(y0.schema) };
         // входной параметр: новые допустимые значения перечисления старых клиентов не ломают (X-Actor с новой ролью)
         const noEnum = (s: any) => JSON.stringify({ ...s, enum: undefined });
         const widened = Array.isArray(x.schema?.enum) && Array.isArray(y.schema?.enum) && noEnum(x.schema) === noEnum(y.schema)
@@ -586,6 +588,17 @@ export function planEvents(old: any, cur: any): { breaking: string[]; compatible
   return { breaking, compatible };
 }
 
+// @scale (x-scale): то же целое, другой смысл. Появился — клиент может показывать с запятой (совместимо);
+// сменился или убран — прежние числа значат другое (несовместимо).
+function scaleChange(k: string, os: any, ns: any, breaking: string[], compatible: string[]) {
+  const a = os?.['x-scale'], b = ns?.['x-scale'];
+  if (a === b) return;
+  if (a === undefined) compatible.push(`${k}: число с фиксированной точкой (x-scale: ${b})`);
+  else breaking.push(`${k}: масштаб числа изменился (x-scale: ${a} → ${b ?? 'нет'}) — прежние значения значат другое`);
+}
+// схема без x-scale и его пояснения — для сравнения типа (масштаб сравнивает scaleChange)
+const noScale = (sc: any) => (sc?.['x-scale'] === undefined ? sc : { ...sc, 'x-scale': undefined, description: undefined });
+
 // Поля схем: в запросе (isReq) клиент пишет — опасно новое обязательное; в ответе и событии клиент читает —
 // опасны удаление, смена типа и новые значения enum.
 function compareSchemas(olds: any, curs: any, isReq: (name: string) => boolean, prefix: string, breaking: string[], compatible: string[]) {
@@ -594,7 +607,7 @@ function compareSchemas(olds: any, curs: any, isReq: (name: string) => boolean, 
   const noLimits = (s: any): any => s && typeof s === 'object' && !Array.isArray(s)
     ? Object.fromEntries(Object.entries(s).filter(([k]) => !LIMITS.includes(k)).map(([k, v]) => [k, k === 'items' ? noLimits(v) : v])) : s;
   const limits = (s: any): string => JSON.stringify([LIMITS.map(k => s?.[k]), s?.items ? limits(s.items) : null]);
-  const shape = (s: any) => JSON.stringify({ ...noLimits(s), enum: undefined, description: undefined, readOnly: undefined, 'x-one-of': undefined });
+  const shape = (s: any) => JSON.stringify({ ...noLimits(s), enum: undefined, description: undefined, readOnly: undefined, 'x-one-of': undefined, 'x-scale': undefined });
   const types = (s: any) => [s?.type].flat();
   for (const [name, os] of Object.entries<any>(olds ?? {})) {
     const ns = curs?.[name];
@@ -603,6 +616,7 @@ function compareSchemas(olds: any, curs: any, isReq: (name: string) => boolean, 
     for (const [prop, op] of Object.entries<any>(os.properties)) {
       const np = ns.properties?.[prop], k = `${prefix}${name}.${prop}`;
       if (!np) { breaking.push(`${k}: поле удалено`); continue; }
+      scaleChange(k, op, np, breaking, compatible);
       if (shape(op) === shape(np) && limits(op) !== limits(np)) compatible.push(`${k}: ограничения ввода изменились`);
       if (shape(op) !== shape(np)) {
         const looser = req ? types(np).includes('null') && !types(op).includes('null') : false;

@@ -932,6 +932,89 @@ func (s *AppointmentService) markNoShow(ctx context.Context, st Store, actor Act
 	return out, nil
 }
 
+// ExpireRequest: Requested → Cancelled. Запускается таймером.
+func (s *AppointmentService) ExpireRequest(ctx context.Context, actor Actor, id string, in ExpireRequestInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "ExpireRequest" || done.Aggregate != "Appointment" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
+		x, err := st.Appointments().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.expireRequest(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "ExpireRequest", "Appointment", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.Notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.Refused(ctx, actor, "ExpireRequest", "Appointment", id, err)
+	}
+	return res, err
+}
+
+func (s *AppointmentService) expireRequest(ctx context.Context, st Store, actor Actor, x *Appointment, in ExpireRequestInput) (*specrt.Outcome, error) {
+	now := s.NowMoment() // время команды
+	if !specrt.OneOf(actor.Role, RoleSystem) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case AppointmentStatusRequested:
+	case AppointmentStatusConfirmed:
+		return nil, ErrAlreadyConfirmed
+	case AppointmentStatusCheckedIn:
+		return nil, ErrAlreadyCheckedIn
+	case AppointmentStatusCompleted, AppointmentStatusCancelled, AppointmentStatusNoShow:
+		return nil, ErrAppointmentClosed
+	default:
+		return nil, specrt.ErrNotDecided // все статусы решены; сюда попадает только мусор в данных
+	}
+
+	// minutesBetween(self.startsAt, now) >= 0
+	if !(specrt.MinutesBetween(x.StartsAt, now) >= 0) {
+		return nil, ErrTooEarlyToExpire
+	}
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	var setCancelReason string = "не подтверждена" // cancelReason = 'не подтверждена'
+	x.CancelReason = specrt.Ptr(setCancelReason)
+	x.Status = AppointmentStatusCancelled
+	out.Events = append(out.Events, specrt.Event{Name: "AppointmentCancelled", Aggregate: "Appointment", ID: x.ID, Data: AppointmentCancelled{AppointmentID: x.ID, Number: x.Number, OwnerID: x.OwnerID, CancelReason: specrt.Deref(x.CancelReason)}})
+
+	if err := CheckAppointment(x); err != nil {
+		return nil, err
+	}
+	if err := st.Appointments().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // CancelForDeceased: Requested, Confirmed → Cancelled. Внутренняя команда.
 func (s *AppointmentService) CancelForDeceased(ctx context.Context, actor Actor, id string, in CancelForDeceasedInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome

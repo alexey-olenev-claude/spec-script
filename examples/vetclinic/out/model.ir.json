@@ -2088,6 +2088,33 @@
           ],
           "params": {}
         },
+        "ExpireRequest": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "Requested"
+          ],
+          "to": "Cancelled",
+          "timer": true,
+          "forbidden": {
+            "Confirmed": "AlreadyConfirmed",
+            "CheckedIn": "AlreadyCheckedIn"
+          },
+          "guards": [
+            {
+              "expr": "minutesBetween(self.startsAt, now) >= 0",
+              "error": "TooEarlyToExpire"
+            }
+          ],
+          "emits": [
+            "AppointmentCancelled"
+          ],
+          "set": {
+            "cancelReason": "'не подтверждена'"
+          },
+          "params": {}
+        },
         "CancelForDeceased": {
           "actors": [
             "System"
@@ -2221,6 +2248,18 @@
           ],
           "params": {},
           "filter": "self.status == 'Confirmed' && minutesBetween(self.startsAt, now) >= 30",
+          "order": [
+            {
+              "field": "startsAt"
+            }
+          ]
+        },
+        "ExpiredRequests": {
+          "actors": [
+            "System"
+          ],
+          "params": {},
+          "filter": "self.status == 'Requested' && minutesBetween(self.startsAt, now) >= 0",
           "order": [
             {
               "field": "startsAt"
@@ -3093,6 +3132,7 @@
     "AlreadyReminded",
     "TooEarlyToRemind",
     "TooEarlyForNoShow",
+    "TooEarlyToExpire",
     "DictionaryPeriodInvalid",
     "DictionaryCodeInvalid"
   ],
@@ -3230,6 +3270,7 @@
     "Appointment.Reschedule": "Перенести на другое время или к другому врачу того же филиала.",
     "Appointment.Remind": "Напоминание владельцу — за сутки до начала, один раз. Запускает таймер.",
     "Appointment.MarkNoShow": "Не пришёл: через 30 минут после начала подтверждённой записи. Запускает таймер.",
+    "Appointment.ExpireRequest": "Заявку не подтвердили до начала приёма — она отменяется сама, владельцу приходит сообщение. Запускает таймер.",
     "Appointment.CancelForDeceased": "Питомец умер — его будущие записи отменяются (вызывает «Отметить смерть»).",
     "Staff.StaffByPosition": "Действующие сотрудники по должности — для назначения в филиал.",
     "Clinic.OpenClinics": "Работающие филиалы — для записи на приём.",
@@ -3242,6 +3283,7 @@
     "AppointmentSlot": "Строка расписания филиала на день.",
     "Appointment.DueReminders": "Кому пора напомнить: подтверждённые записи, до начала которых меньше суток.",
     "Appointment.NoShowCandidates": "Подтверждённые записи, по которым питомец не пришёл за 30 минут.",
+    "Appointment.ExpiredRequests": "Заявки, время которых наступило, а их не подтвердили.",
     "DictionaryPeriodInvalid": "У значения справочника «действует по» раньше, чем «действует с».",
     "DictionaryCodeInvalid": "Код значения справочника не подходит под формат.",
     "Breed.CreateBreed": "Добавить значение справочника: код задаётся один раз и не меняется.",
@@ -3258,7 +3300,8 @@
     "StaffIsDismissed": "Уволенного не меняют: если человек вернулся — его принимают заново.",
     "AppointmentClosed": "Запись завершена, отменена или питомец не пришёл — она больше не меняется.",
     "SlotTaken": "У врача на это время уже есть запись.",
-    "CancelTooLate": "Владелец отменяет запись не позже чем за 2 часа до начала; позже — только регистратура."
+    "CancelTooLate": "Владелец отменяет запись не позже чем за 2 часа до начала; позже — только регистратура.",
+    "TooEarlyToExpire": "Время приёма ещё не наступило — заявку можно подтвердить."
   },
   "labels": {
     "Breed": "Порода",
@@ -3420,6 +3463,7 @@
     "Appointment.Reschedule": "Перенести",
     "Appointment.Remind": "Напомнить",
     "Appointment.MarkNoShow": "Отметить неявку",
+    "Appointment.ExpireRequest": "Отменить неподтверждённую",
     "Appointment.CancelForDeceased": "Отменить: питомец умер",
     "Staff.StaffByPosition": "Сотрудники по должности",
     "Clinic.OpenClinics": "Работающие филиалы",
@@ -3438,6 +3482,7 @@
     "AppointmentSlot.ownerPhone": "телефон владельца",
     "Appointment.DueReminders": "Пора напомнить",
     "Appointment.NoShowCandidates": "Кандидаты в неявку",
+    "Appointment.ExpiredRequests": "Просроченные заявки",
     "Breed.CreateBreed": "Добавить значение",
     "Breed.UpdateBreed": "Исправить значение",
     "Breed.SetBreedActive": "Действует / не действует",

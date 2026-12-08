@@ -987,6 +987,108 @@ func TestScenario_appt_no_show_checked_in(t *testing.T) {
 	h.journaled("MarkNoShow", "AlreadyCheckedIn", "", "System")
 }
 
+// Заявку не подтвердили до начала — она отменяется
+func TestScenario_appt_expire_request(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-11-10T07:00:00Z"))
+	appointment := domain.SampleAppointment(domain.AppointmentStatusRequested)
+	appointment.Number = specrt.NumberNow("ПР-{yyyy}-{seq:5}", 1)
+	h.st.PutAppointment(appointment)
+	h.st.SeedNumber("Appointment.number", 1)
+	h.ensure("Breed", "code-1")
+	h.ensure("PriceItem", "code-1")
+	h.ensure("Staff", "1001")
+	testIDs.Start(map[string]int64{"Appointment": 1})
+	var in domain.ExpireRequestInput
+	_, err := h.svc.ExpireRequest(h.ctx, domain.ActorSystem, appointment.ID, in)
+	h.ok(err)
+	h.journaled("ExpireRequest", "ok", "", "System")
+	h.expect(h.st.Appointment(appointment.ID), `{"status":"Cancelled","cancelReason":"не подтверждена"}`)
+	h.view(h.st.Appointment(appointment.ID), `{"status":"Cancelled","cancelReason":"не подтверждена"}`)
+	h.events("AppointmentCancelled")
+	h.notified(`[{"to":"1","text":"Запись ПР-2026-00001 отменена: не подтверждена"}]`)
+}
+
+// До начала приёма заявку ещё можно подтвердить
+func TestScenario_appt_expire_request_early(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-11-10T06:50:00Z"))
+	appointment := domain.SampleAppointment(domain.AppointmentStatusRequested)
+	appointment.Number = specrt.NumberNow("ПР-{yyyy}-{seq:5}", 1)
+	h.st.PutAppointment(appointment)
+	h.st.SeedNumber("Appointment.number", 1)
+	h.ensure("Breed", "code-1")
+	h.ensure("PriceItem", "code-1")
+	h.ensure("Staff", "1001")
+	testIDs.Start(map[string]int64{"Appointment": 1})
+	var in domain.ExpireRequestInput
+	_, err := h.svc.ExpireRequest(h.ctx, domain.ActorSystem, appointment.ID, in)
+	h.isErr(err, domain.ErrTooEarlyToExpire)
+	h.journaled("ExpireRequest", "TooEarlyToExpire", "", "System")
+}
+
+// Подтверждённая запись не отменяется как неподтверждённая
+func TestScenario_appt_expire_confirmed(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-11-10T07:00:00Z"))
+	appointment := domain.SampleAppointment(domain.AppointmentStatusConfirmed)
+	appointment.Number = specrt.NumberNow("ПР-{yyyy}-{seq:5}", 1)
+	h.st.PutAppointment(appointment)
+	h.st.SeedNumber("Appointment.number", 1)
+	h.ensure("Breed", "code-1")
+	h.ensure("PriceItem", "code-1")
+	h.ensure("Staff", "1001")
+	testIDs.Start(map[string]int64{"Appointment": 1})
+	var in domain.ExpireRequestInput
+	_, err := h.svc.ExpireRequest(h.ctx, domain.ActorSystem, appointment.ID, in)
+	h.isErr(err, domain.ErrAlreadyConfirmed)
+	h.journaled("ExpireRequest", "AlreadyConfirmed", "", "System")
+}
+
+// Пришедшего не отменить
+func TestScenario_appt_expire_checked_in(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-11-10T07:00:00Z"))
+	appointment := domain.SampleAppointment(domain.AppointmentStatusCheckedIn)
+	appointment.Number = specrt.NumberNow("ПР-{yyyy}-{seq:5}", 1)
+	h.st.PutAppointment(appointment)
+	h.st.SeedNumber("Appointment.number", 1)
+	h.ensure("Breed", "code-1")
+	h.ensure("PriceItem", "code-1")
+	h.ensure("Staff", "1001")
+	testIDs.Start(map[string]int64{"Appointment": 1})
+	var in domain.ExpireRequestInput
+	_, err := h.svc.ExpireRequest(h.ctx, domain.ActorSystem, appointment.ID, in)
+	h.isErr(err, domain.ErrAlreadyCheckedIn)
+	h.journaled("ExpireRequest", "AlreadyCheckedIn", "", "System")
+}
+
+// Просроченные заявки
+func TestScenario_appt_expired_requests(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-11-10T07:30:00Z"))
+	appointment := domain.SampleAppointment(domain.AppointmentStatusRequested)
+	h.patch(appointment, `{"id":"1","vetId":"1001","startsAt":"2026-11-10T07:00:00Z"}`)
+	appointment.Number = specrt.NumberNow("ПР-{yyyy}-{seq:5}", 1)
+	h.st.PutAppointment(appointment)
+	appointment2 := domain.SampleAppointment(domain.AppointmentStatusRequested)
+	h.patch(appointment2, `{"id":"2","vetId":"1002","startsAt":"2026-11-10T09:00:00Z"}`)
+	appointment2.Number = specrt.NumberNow("ПР-{yyyy}-{seq:5}", 2)
+	h.st.PutAppointment(appointment2)
+	appointment3 := domain.SampleAppointment(domain.AppointmentStatusConfirmed)
+	h.patch(appointment3, `{"id":"3","vetId":"1003","startsAt":"2026-11-10T06:00:00Z"}`)
+	appointment3.Number = specrt.NumberNow("ПР-{yyyy}-{seq:5}", 3)
+	h.st.PutAppointment(appointment3)
+	h.st.SeedNumber("Appointment.number", 3)
+	var in domain.ExpiredRequestsInput
+	ids, err := h.query(domain.ActorSystem, "", func() ([]string, error) {
+		xs, err := h.svc.ExpiredRequests(h.ctx, domain.ActorSystem, in)
+		return specrt.Map(xs, func(x *domain.Appointment) string { return x.ID }), err
+	})
+	h.ok(err)
+	h.ids(ids, "1")
+}
+
 // Кому пора напомнить
 func TestScenario_appt_due_reminders(t *testing.T) {
 	h := newHarness(t)

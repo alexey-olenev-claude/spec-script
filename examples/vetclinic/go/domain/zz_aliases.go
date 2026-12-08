@@ -134,8 +134,12 @@ var ErrStaffIsDismissed = core.ErrStaffIsDismissed
 var ErrStaffNotActive = core.ErrStaffNotActive
 var ErrStartsInPast = core.ErrStartsInPast
 var ErrTooEarlyForNoShow = core.ErrTooEarlyForNoShow
+var ErrTooEarlyToExpire = core.ErrTooEarlyToExpire
 var ErrTooEarlyToRemind = core.ErrTooEarlyToRemind
 
+type ExpiredRequestsInput = core.ExpiredRequestsInput
+type ExpiredRequestsQuery = core.ExpiredRequestsQuery
+type ExpireRequestInput = core.ExpireRequestInput
 type HireInput = core.HireInput
 type Journal = core.Journal
 type MarkDeceasedInput = core.MarkDeceasedInput

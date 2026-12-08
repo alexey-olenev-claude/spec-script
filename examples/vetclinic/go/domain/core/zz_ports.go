@@ -109,6 +109,9 @@ type AppointmentRepo interface {
 	// NoShowCandidates — кандидаты для представления NoShowCandidates: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	NoShowCandidates(ctx context.Context, q NoShowCandidatesQuery) ([]*Appointment, bool, error)
+	// ExpiredRequests — кандидаты для представления ExpiredRequests: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	ExpiredRequests(ctx context.Context, q ExpiredRequestsQuery) ([]*Appointment, bool, error)
 }
 
 type ClinicRepo interface {

@@ -84,6 +84,9 @@ type RemindInput struct {
 type MarkNoShowInput struct {
 }
 
+type ExpireRequestInput struct {
+}
+
 type CancelForDeceasedInput struct {
 }
 
@@ -143,6 +146,21 @@ type NoShowCandidatesInput struct {
 // Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
 type NoShowCandidatesQuery struct {
 	In    NoShowCandidatesInput
+	Args  []any
+	After *Appointment
+	Limit int
+	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
+}
+
+type ExpiredRequestsInput struct {
+}
+
+// ExpiredRequestsQuery — запрос кандидатов ExpiredRequests у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
+type ExpiredRequestsQuery struct {
+	In    ExpiredRequestsInput
 	Args  []any
 	After *Appointment
 	Limit int

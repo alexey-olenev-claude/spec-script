@@ -45,6 +45,7 @@ var (
 	ErrAlreadyReminded         = &specrt.DomainError{Code: "AlreadyReminded"}
 	ErrTooEarlyToRemind        = &specrt.DomainError{Code: "TooEarlyToRemind"}
 	ErrTooEarlyForNoShow       = &specrt.DomainError{Code: "TooEarlyForNoShow"}
+	ErrTooEarlyToExpire        = &specrt.DomainError{Code: "TooEarlyToExpire"}
 	ErrDictionaryPeriodInvalid = &specrt.DomainError{Code: "DictionaryPeriodInvalid"}
 	ErrDictionaryCodeInvalid   = &specrt.DomainError{Code: "DictionaryCodeInvalid"}
 )

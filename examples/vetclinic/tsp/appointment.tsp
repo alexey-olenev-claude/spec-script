@@ -84,6 +84,8 @@ model AppointmentSlot {
 @error model TooEarlyToRemind {}
 @error model TooEarlyForNoShow {}
 @error model HasFutureAppointments {}
+/** Время приёма ещё не наступило — заявку можно подтвердить. */
+@error model TooEarlyToExpire {}
 
 @commands(Appointment)
 interface AppointmentCommands {
@@ -213,6 +215,19 @@ interface AppointmentCommands {
   @emits(AppointmentMissed)
   MarkNoShow(): void;
 
+  /** Заявку не подтвердили до начала приёма — она отменяется сама, владельцу приходит сообщение. Запускает таймер. */
+  @label("Отменить неподтверждённую")
+  @by(Actor.System)
+  @timer
+  @from(AppointmentStatus.Requested)
+  @forbidden(AppointmentStatus.Confirmed, AlreadyConfirmed)
+  @forbidden(AppointmentStatus.CheckedIn, AlreadyCheckedIn)
+  @guard("minutesBetween(self.startsAt, now) >= 0", TooEarlyToExpire)
+  @to(AppointmentStatus.Cancelled)
+  @effect("cancelReason", "'не подтверждена'")
+  @emits(AppointmentCancelled)
+  ExpireRequest(): void;
+
   /** Питомец умер — его будущие записи отменяются (вызывает «Отметить смерть»). */
   @label("Отменить: питомец умер")
   @by(Actor.System)
@@ -256,6 +271,12 @@ interface AppointmentViews {
   @filter("self.status == 'Confirmed' && minutesBetween(self.startsAt, now) >= 30")
   @orderBy("startsAt")
   NoShowCandidates(): Appointment[];
+  /** Заявки, время которых наступило, а их не подтвердили. */
+  @label("Просроченные заявки")
+  @by(Actor.System)
+  @filter("self.status == 'Requested' && minutesBetween(self.startsAt, now) >= 0")
+  @orderBy("startsAt")
+  ExpiredRequests(): Appointment[];
 }
 
 // ---------- события и уведомления владельцу ----------

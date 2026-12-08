@@ -50,8 +50,8 @@
    - [6.2. Правила](#appointment-rules)
    - [6.3. Статусы](#appointment-states)
    - [6.4. Что можно в каждом статусе](#appointment-matrix)
-   - [6.5. Команды](#appointment-commands): [Записаться](#request) · [Записать](#book) · [Принять без записи](#walkin) · [Подтвердить](#confirm) · [Отменить](#cancel) · [Отметить приход](#checkin) · [Перенести](#reschedule) · [Напомнить](#remind) · [Отметить неявку](#marknoshow) · [Отменить: питомец умер](#cancelfordeceased)
-   - [6.6. Представления](#appointment-views): [Мои записи](#appointmentsofowner) · [Расписание филиала на день](#clinicday) · [Пора напомнить](#duereminders) · [Кандидаты в неявку](#noshowcandidates)
+   - [6.5. Команды](#appointment-commands): [Записаться](#request) · [Записать](#book) · [Принять без записи](#walkin) · [Подтвердить](#confirm) · [Отменить](#cancel) · [Отметить приход](#checkin) · [Перенести](#reschedule) · [Напомнить](#remind) · [Отметить неявку](#marknoshow) · [Отменить неподтверждённую](#expirerequest) · [Отменить: питомец умер](#cancelfordeceased)
+   - [6.6. Представления](#appointment-views): [Мои записи](#appointmentsofowner) · [Расписание филиала на день](#clinicday) · [Пора напомнить](#duereminders) · [Кандидаты в неявку](#noshowcandidates) · [Просроченные заявки](#expiredrequests)
    - [6.7. Инварианты](#appointment-invariants)
 - [7. Филиал](#clinic) — Филиал сети: адрес, телефон и персонал по ролям. Код филиала задаёт администратор сети: msk_center.
    - [7.1. Поля](#clinic-fields)
@@ -885,7 +885,7 @@ stateDiagram-v2
   state "не пришёл" as NoShow
   [*] --> Requested
   Requested --> Confirmed: Подтвердить
-  Requested --> Cancelled: Отменить, Отменить: питомец умер
+  Requested --> Cancelled: Отменить, Отменить неподтверждённую, Отменить: питомец умер
   Confirmed --> Cancelled: Отменить, Отменить: питомец умер
   Confirmed --> CheckedIn: Отметить приход
   Confirmed --> NoShow: Отметить неявку
@@ -900,14 +900,14 @@ stateDiagram-v2
 
 ### 6.4. Что можно в каждом статусе
 
-| Статус | [Подтвердить](#confirm) | [Отменить](#cancel) | [Отметить приход](#checkin) | [Перенести](#reschedule) | [Напомнить](#remind) | [Отметить неявку](#marknoshow) | [Отменить: питомец умер](#cancelfordeceased) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| заявка | → подтверждена | → отменена | ✗ NotConfirmed | ✓ | ✗ NotConfirmed | **?** | → отменена |
-| подтверждена | ✗ AlreadyConfirmed | → отменена | → пришёл | ✓ | ✓ | → не пришёл | → отменена |
-| пришёл | ✗ AlreadyCheckedIn | ✗ AlreadyCheckedIn | ✗ AlreadyCheckedIn | ✗ AlreadyCheckedIn | ✗ AlreadyCheckedIn | ✗ AlreadyCheckedIn | ✗ AlreadyCheckedIn |
-| завершена | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed |
-| отменена | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed |
-| не пришёл | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed |
+| Статус | [Подтвердить](#confirm) | [Отменить](#cancel) | [Отметить приход](#checkin) | [Перенести](#reschedule) | [Напомнить](#remind) | [Отметить неявку](#marknoshow) | [Отменить неподтверждённую](#expirerequest) | [Отменить: питомец умер](#cancelfordeceased) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| заявка | → подтверждена | → отменена | ✗ NotConfirmed | ✓ | ✗ NotConfirmed | **?** | → отменена | → отменена |
+| подтверждена | ✗ AlreadyConfirmed | → отменена | → пришёл | ✓ | ✓ | → не пришёл | ✗ AlreadyConfirmed | → отменена |
+| пришёл | ✗ AlreadyCheckedIn | ✗ AlreadyCheckedIn | ✗ AlreadyCheckedIn | ✗ AlreadyCheckedIn | ✗ AlreadyCheckedIn | ✗ AlreadyCheckedIn | ✗ AlreadyCheckedIn | ✗ AlreadyCheckedIn |
+| завершена | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed |
+| отменена | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed |
+| не пришёл | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed | ✗ AppointmentClosed |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
@@ -1098,6 +1098,22 @@ stateDiagram-v2
 - **Примеры:** [Не пришёл за 30 минут — неявка](scenarios.md#sc-appt-no-show)
 - **Отказы:** [Через 20 минут — ещё ждём](scenarios.md#sc-appt-no-show-early) (TooEarlyForNoShow) · [Пришедшего неявкой не отметить](scenarios.md#sc-appt-no-show-checked-in) (AlreadyCheckedIn)
 
+<a id="expirerequest"></a>
+
+#### Отменить неподтверждённую · `ExpireRequest`
+
+Заявку не подтвердили до начала приёма — она отменяется сама, владельцу приходит сообщение. Запускает таймер.
+
+- **Кто:** система (по таймеру).
+- **Когда:** «заявка» → «отменена».
+- **Отказ по статусу:** «подтверждена» — [AlreadyConfirmed](#alreadyconfirmed); «пришёл» — [AlreadyCheckedIn](#alreadycheckedin); «завершена», «отменена», «не пришёл» — [AppointmentClosed](#appointmentclosed) (конечные).
+- **Проверки:**
+   1. полных минут от `начало` до now ≥ 0 — иначе [TooEarlyToExpire](#tooearlytoexpire)
+- **Меняет:** `причина отмены` ← «не подтверждена».
+- **События:** [Запись отменена](#appointmentcancelled).
+- **Примеры:** [Заявку не подтвердили до начала — она отменяется](scenarios.md#sc-appt-expire-request)
+- **Отказы:** [До начала приёма заявку ещё можно подтвердить](scenarios.md#sc-appt-expire-request-early) (TooEarlyToExpire) · [Подтверждённая запись не отменяется как неподтверждённая](scenarios.md#sc-appt-expire-confirmed) (AlreadyConfirmed) · [Пришедшего не отменить](scenarios.md#sc-appt-expire-checked-in) (AlreadyCheckedIn)
+
 <a id="cancelfordeceased"></a>
 
 #### Отменить: питомец умер · `CancelForDeceased`
@@ -1172,6 +1188,17 @@ stateDiagram-v2
 - **Показывает:** запись на приём, где `статус` = «подтверждена» **и** полных минут от `начало` до now ≥ 30.
 - **Порядок:** `начало`, `запись`.
 - **Примеры:** [Кандидаты в неявку](scenarios.md#sc-appt-no-show-candidates)
+
+<a id="expiredrequests"></a>
+
+#### Просроченные заявки · `ExpiredRequests`
+
+Заявки, время которых наступило, а их не подтвердили.
+
+- **Кто:** система (только изнутри, не по HTTP).
+- **Показывает:** запись на приём, где `статус` = «заявка» **и** полных минут от `начало` до now ≥ 0.
+- **Порядок:** `начало`, `запись`.
+- **Примеры:** [Просроченные заявки](scenarios.md#sc-appt-expired-requests)
 
 <a id="appointment-invariants"></a>
 
@@ -1526,7 +1553,7 @@ stateDiagram-v2
 ### Запись отменена · `AppointmentCancelled`
 
 - **Поля:** запись на приём — `appointmentId` (строка), номер — `number` (строка), владелец — `ownerId` (строка), причина отмены — `cancelReason` (строка).
-- **Публикуют:** [Отменить](#cancel), [Отменить: питомец умер](#cancelfordeceased).
+- **Публикуют:** [Отменить](#cancel), [Отменить неподтверждённую](#expirerequest), [Отменить: питомец умер](#cancelfordeceased).
 
 <a id="appointmentcheckedin"></a>
 
@@ -1588,7 +1615,7 @@ stateDiagram-v2
 | <a id="phonetaken"></a>PhoneTaken | `PhoneTaken` | *пример:* [Телефон уже у другого владельца](scenarios.md#sc-owner-register-phone-taken) |  |
 | <a id="chiptaken"></a>ChipTaken | `ChipTaken` | *пример:* [Номер чипа уже у другого питомца](scenarios.md#sc-pet-chip-taken) |  |
 | <a id="petdeceased"></a>PetDeceased | `PetDeceased` | *пример:* [Умершего питомца не записать](scenarios.md#sc-appt-request-deceased) | [Изменить сведения](#updatepet), [Записать чип](#setchip), [Добавить аллергию](#addallergy), [Убрать аллергию](#removeallergy), [Изменить дополнительные сведения](#updateextra), [Отметить смерть](#markdeceased), [Записаться](#request), [Записать](#book), [Принять без записи](#walkin) |
-| <a id="appointmentclosed"></a>AppointmentClosed | `AppointmentClosed` | Запись завершена, отменена или питомец не пришёл — она больше не меняется. | [Записаться](#request), [Записать](#book), [Принять без записи](#walkin), [Подтвердить](#confirm), [Отменить](#cancel), [Отметить приход](#checkin), [Перенести](#reschedule), [Напомнить](#remind), [Отметить неявку](#marknoshow), [Отменить: питомец умер](#cancelfordeceased) |
+| <a id="appointmentclosed"></a>AppointmentClosed | `AppointmentClosed` | Запись завершена, отменена или питомец не пришёл — она больше не меняется. | [Записаться](#request), [Записать](#book), [Принять без записи](#walkin), [Подтвердить](#confirm), [Отменить](#cancel), [Отметить приход](#checkin), [Перенести](#reschedule), [Напомнить](#remind), [Отметить неявку](#marknoshow), [Отменить неподтверждённую](#expirerequest), [Отменить: питомец умер](#cancelfordeceased) |
 | <a id="slottaken"></a>SlotTaken | `SlotTaken` | У врача на это время уже есть запись. |  |
 | <a id="cliniccodeinvalid"></a>ClinicCodeInvalid | `ClinicCodeInvalid` |  | [Открыть филиал](#openclinic) |
 | <a id="staffnotactive"></a>StaffNotActive | `StaffNotActive` | *пример:* [Уволенного в персонал не включить](scenarios.md#sc-clinic-assign-dismissed) | [Включить в персонал](#assignstaff) |
@@ -1612,13 +1639,14 @@ stateDiagram-v2
 | <a id="notclinicvet"></a>NotClinicVet | `NotClinicVet` | *пример:* [Врач — из этого филиала](scenarios.md#sc-appt-request-not-clinic-vet) | [Записаться](#request), [Записать](#book), [Принять без записи](#walkin), [Перенести](#reschedule) |
 | <a id="notclinicstaff"></a>NotClinicStaff | `NotClinicStaff` | *пример:* [Регистратура записывает только в свой филиал](scenarios.md#sc-appt-book-other-clinic) | [Записать](#book), [Принять без записи](#walkin), [Подтвердить](#confirm), [Отменить](#cancel), [Отметить приход](#checkin), [Перенести](#reschedule) |
 | <a id="notyourappointment"></a>NotYourAppointment | `NotYourAppointment` | *пример:* [Чужую запись владелец не отменяет](scenarios.md#sc-appt-cancel-owner-other) | [Отменить](#cancel) |
-| <a id="alreadyconfirmed"></a>AlreadyConfirmed | `AlreadyConfirmed` | *пример:* [Подтверждённую не подтверждают снова](scenarios.md#sc-appt-confirm-twice) | [Подтвердить](#confirm) |
+| <a id="alreadyconfirmed"></a>AlreadyConfirmed | `AlreadyConfirmed` | *пример:* [Подтверждённую не подтверждают снова](scenarios.md#sc-appt-confirm-twice) | [Подтвердить](#confirm), [Отменить неподтверждённую](#expirerequest) |
 | <a id="notconfirmed"></a>NotConfirmed | `NotConfirmed` | *пример:* [Неподтверждённая заявка — сначала подтвердить](scenarios.md#sc-appt-check-in-unconfirmed) | [Отметить приход](#checkin), [Напомнить](#remind) |
-| <a id="alreadycheckedin"></a>AlreadyCheckedIn | `AlreadyCheckedIn` | *пример:* [Пришедшего не подтверждают](scenarios.md#sc-appt-confirm-checked-in) | [Подтвердить](#confirm), [Отменить](#cancel), [Отметить приход](#checkin), [Перенести](#reschedule), [Напомнить](#remind), [Отметить неявку](#marknoshow), [Отменить: питомец умер](#cancelfordeceased) |
+| <a id="alreadycheckedin"></a>AlreadyCheckedIn | `AlreadyCheckedIn` | *пример:* [Пришедшего не подтверждают](scenarios.md#sc-appt-confirm-checked-in) | [Подтвердить](#confirm), [Отменить](#cancel), [Отметить приход](#checkin), [Перенести](#reschedule), [Напомнить](#remind), [Отметить неявку](#marknoshow), [Отменить неподтверждённую](#expirerequest), [Отменить: питомец умер](#cancelfordeceased) |
 | <a id="canceltoolate"></a>CancelTooLate | `CancelTooLate` | Владелец отменяет запись не позже чем за 2 часа до начала; позже — только регистратура. | [Отменить](#cancel) |
 | <a id="alreadyreminded"></a>AlreadyReminded | `AlreadyReminded` | *пример:* [Напоминают один раз](scenarios.md#sc-appt-remind-twice) | [Напомнить](#remind) |
 | <a id="tooearlytoremind"></a>TooEarlyToRemind | `TooEarlyToRemind` | *пример:* [Раньше чем за сутки не напоминают](scenarios.md#sc-appt-remind-early) | [Напомнить](#remind) |
 | <a id="tooearlyfornoshow"></a>TooEarlyForNoShow | `TooEarlyForNoShow` | *пример:* [Через 20 минут — ещё ждём](scenarios.md#sc-appt-no-show-early) | [Отметить неявку](#marknoshow) |
+| <a id="tooearlytoexpire"></a>TooEarlyToExpire | `TooEarlyToExpire` | Время приёма ещё не наступило — заявку можно подтвердить. | [Отменить неподтверждённую](#expirerequest) |
 | <a id="dictionaryperiodinvalid"></a>DictionaryPeriodInvalid | `DictionaryPeriodInvalid` | У значения справочника «действует по» раньше, чем «действует с». | [Добавить значение](#createbreed), [Исправить значение](#updatebreed), [Добавить значение](#createpriceitem), [Исправить значение](#updatepriceitem), [Исправить значение](#updatedictspecies) |
 | <a id="dictionarycodeinvalid"></a>DictionaryCodeInvalid | `DictionaryCodeInvalid` | Код значения справочника не подходит под формат. | [Добавить значение](#createbreed), [Добавить значение](#createpriceitem) |
 

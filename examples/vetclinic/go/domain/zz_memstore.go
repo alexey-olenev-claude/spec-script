@@ -623,6 +623,11 @@ func (r memAppointmentRepo) NoShowCandidates(_ context.Context, _ NoShowCandidat
 	return r.all(), false, nil
 }
 
+// ExpiredRequests: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memAppointmentRepo) ExpiredRequests(_ context.Context, _ ExpiredRequestsQuery) ([]*Appointment, bool, error) {
+	return r.all(), false, nil
+}
+
 func (r memAppointmentRepo) ByClinicID(_ context.Context, id string) ([]Appointment, error) {
 	out := []Appointment{}
 	for _, x := range r.all() {

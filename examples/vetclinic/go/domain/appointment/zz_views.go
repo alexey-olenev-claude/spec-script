@@ -246,3 +246,47 @@ func (s *AppointmentService) NoShowCandidates(ctx context.Context, actor Actor, 
 	}
 	return res, err
 }
+
+// ExpiredRequests — представление: self.status == 'Requested' && minutesBetween(self.startsAt, now) >= 0; порядок: startsAt.
+// cmpExpiredRequests — порядок ExpiredRequests: startsAt, id.
+func cmpExpiredRequests(a, b *Appointment) int {
+	if c := cmp.Compare(a.StartsAt, b.StartsAt); c != 0 {
+		return c
+	}
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
+func (s *AppointmentService) ExpiredRequests(ctx context.Context, actor Actor, in ExpiredRequestsInput) ([]*Appointment, error) {
+	now := s.NowMoment() // время запроса
+	var res []*Appointment
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleSystem) {
+			return specrt.ErrActorNotAllowed
+		}
+		q := ExpiredRequestsQuery{In: in}
+		var picked []*Appointment
+		for {
+			xs, more, err := st.Appointments().ExpiredRequests(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				// self.status == 'Requested' && minutesBetween(self.startsAt, now) >= 0
+				if (x.Status == AppointmentStatusRequested) && (specrt.MinutesBetween(x.StartsAt, now) >= 0) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpExpiredRequests)
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*Appointment{}
+	}
+	return res, err
+}

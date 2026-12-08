@@ -103,6 +103,12 @@ func (r appointmentRepo) NoShowCandidates(ctx context.Context, q domain.NoShowCa
 	return xs, false, err
 }
 
+// ExpiredRequests: в SQL — часть условия; условие целиком — в Service.
+func (r appointmentRepo) ExpiredRequests(ctx context.Context, q domain.ExpiredRequestsQuery) ([]*domain.Appointment, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM appointment WHERE status = 'Requested' ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
 func (r appointmentRepo) ByClinicID(ctx context.Context, id string) ([]domain.Appointment, error) {
 	xs, err := r.list(ctx, "SELECT id::text FROM appointment WHERE clinic_id = $1 ORDER BY id", id)
 	if err != nil {

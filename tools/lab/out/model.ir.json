@@ -2419,6 +2419,183 @@
         }
       }
     },
+    "Ticket": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "TicketStatus",
+          "values": [
+            "New",
+            "Allocated",
+            "Closed"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "shortName": {
+          "type": "string"
+        },
+        "deadlineAt": {
+          "type": "utcDateTime",
+          "optional": true
+        },
+        "allocatedAt": {
+          "type": "utcDateTime",
+          "optional": true
+        },
+        "remindedAt": {
+          "type": "utcDateTime",
+          "optional": true
+        },
+        "hoursSpent": {
+          "type": "int",
+          "bits": 32,
+          "optional": true
+        }
+      },
+      "stateField": "status",
+      "initial": "New",
+      "terminal": [
+        "Closed"
+      ],
+      "examples": {
+        "base": {
+          "id": "1",
+          "name": "ООО «Ромашка»",
+          "shortName": "Ромашка"
+        }
+      },
+      "invariants": [],
+      "commands": {
+        "OpenTicket": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [],
+          "factory": {},
+          "params": {
+            "name": {
+              "type": "string"
+            },
+            "hours": {
+              "type": "int",
+              "bits": 32
+            }
+          },
+          "branches": [
+            {
+              "to": "New",
+              "emits": [],
+              "set": {
+                "name": "input.name",
+                "shortName": "input.name.replace('^(ООО|АО|ПАО|ОАО)[ ]*', '').replace('[«»\"]', '').trim()",
+                "deadlineAt": "addWorkHours(now, input.hours)"
+              }
+            }
+          ]
+        },
+        "Allocate": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "New"
+          ],
+          "to": "Allocated",
+          "set": {
+            "allocatedAt": "now",
+            "remindedAt": "now"
+          },
+          "params": {}
+        },
+        "Remind": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "Allocated"
+          ],
+          "keepStatus": true,
+          "guards": [
+            {
+              "expr": "has(self.remindedAt) && workHoursBetween(self.remindedAt, now) >= 4",
+              "error": "TooEarlyToRemind"
+            }
+          ],
+          "set": {
+            "remindedAt": "now"
+          },
+          "params": {}
+        },
+        "ShiftDeadline": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "New",
+            "Allocated"
+          ],
+          "params": {
+            "hours": {
+              "type": "int",
+              "bits": 32
+            }
+          },
+          "branches": [
+            {
+              "when": "has(self.deadlineAt)",
+              "emits": [],
+              "set": {
+                "deadlineAt": "addWorkHours(self.deadlineAt, input.hours)"
+              }
+            },
+            {
+              "emits": []
+            }
+          ]
+        },
+        "CloseTicket": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Allocated"
+          ],
+          "to": "Closed",
+          "set": {
+            "hoursSpent": "has(self.allocatedAt) ? workHoursBetween(self.allocatedAt, now) : 0"
+          },
+          "params": {}
+        }
+      },
+      "views": {
+        "StaleTickets": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "filter": "self.status == 'Allocated' && has(self.allocatedAt) && workHoursBetween(self.allocatedAt, now) >= 24",
+          "order": []
+        },
+        "DueWithin": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "hours": {
+              "type": "int",
+              "bits": 32
+            }
+          },
+          "filter": "has(self.deadlineAt) && self.deadlineAt <= addWorkHours(now, input.hours)",
+          "order": []
+        }
+      }
+    },
     "DictCaseKind": {
       "fields": {
         "id": {
@@ -2886,6 +3063,11 @@
     "ProbeStatus": [
       "Active"
     ],
+    "TicketStatus": [
+      "New",
+      "Allocated",
+      "Closed"
+    ],
     "DictCaseKindStatus": [
       "Active",
       "Inactive"
@@ -2941,6 +3123,7 @@
     "ExtraInvalid",
     "FieldsMissing",
     "ExtensionTooLate",
+    "TooEarlyToRemind",
     "DictionaryPeriodInvalid",
     "DictionaryCodeInvalid"
   ],
@@ -3013,6 +3196,7 @@
     "Region": "Регион: ключ — код, его задаёт сотрудник.",
     "Period": "Отчётный период: ключ — год (колонка `year`).",
     "ProbeStatus": "Сверка трёх исполнителей условий (симулятор check, Go в памяти, Postgres): одно условие",
+    "TicketStatus": "Рабочие часы по производственному календарю (addWorkHours, workHoursBetween) и замена по выражению (replace): срок обращения в рабочих часах, сигнал «сутки работы без движения», напоминание раз в 4 рабочих часа.",
     "DictCaseKind": "Виды заявок — системный справочник.",
     "DictChannel": "Каналы связи с заявителем.",
     "ReviewStatsRow": "L-74: строка сводки проверок — по статусу.",
@@ -3066,6 +3250,13 @@
     "InChannel.Mail": "Почта",
     "InChannel.Portal": "Портал",
     "WorkCalendar.shortHours": "часы сокращённых дней",
+    "Ticket": "Обращение",
+    "Ticket.name": "наименование",
+    "Ticket.shortName": "краткое наименование",
+    "Ticket.deadlineAt": "срок",
+    "Ticket.allocatedAt": "выделено",
+    "Ticket.remindedAt": "напомнено",
+    "Ticket.hoursSpent": "рабочих часов в работе",
     "DictCaseKind.isExternal": "внешний контроль",
     "DictCaseKind.id": "код",
     "DictCaseKind.status": "действует",

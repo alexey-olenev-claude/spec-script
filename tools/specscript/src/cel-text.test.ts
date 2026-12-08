@@ -66,3 +66,15 @@ test('строки: trim, lowerAscii, matches, startsWith', () => {
 test('склейка строк — шаблон текста', () => {
   assert.equal(celText("sender.name + ' подтвердил(а): «' + self.title + '»'"), '"`sender.name` подтвердил(а): «`title`»"');
 });
+
+test('строки: replace — «без …» или «с заменой … на …»', () => {
+  assert.equal(celText(`input.name.replace('^(ООО|АО)[ ]*', '').replace('[«»"]', '').trim()`),
+    '*name* без `^(ООО|АО)[ ]*` без `[«»"]` без пробелов по краям');
+  assert.equal(celText(`self.code.replace('[ ]+', '-')`), '`code` с заменой `[ ]+` на «-»');
+});
+
+test('рабочие часы', () => {
+  assert.equal(celText('addWorkHours(now, 36)'), 'now + 36 рабочих часов');
+  assert.equal(celText('workHoursBetween(self.allocatedAt, now) >= 24'), 'рабочих часов с `allocatedAt` по now ≥ 24');
+  assert.equal(celText('addWorkHours(self.at, -input.h)'), '`at` + −*h* рабочих часов');
+});

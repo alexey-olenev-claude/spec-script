@@ -73,6 +73,7 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /regions/{id}
 //	GET  /periods/{id}
 //	GET  /probes/{id}
+//	GET  /tickets/{id}
 //	GET  /dict-case-kinds/{id}
 //	GET  /dict-channels/{id}
 //	GET  /case-types/views/case-type-list
@@ -109,6 +110,8 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /probes/views/p12-day-flag
 //	GET  /probes/views/p13-past
 //	GET  /probes/views/p14-not-prefix
+//	GET  /tickets/views/stale-tickets
+//	GET  /tickets/views/due-within
 //	GET  /dict-case-kinds/views/dict-case-kind-list
 //	GET  /dict-channels/views/dict-channel-list
 //	POST /case-types
@@ -144,6 +147,10 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	POST /regions
 //	POST /periods
 //	POST /periods/{id}/rename
+//	POST /tickets
+//	POST /tickets/{id}/allocate
+//	POST /tickets/{id}/shift-deadline
+//	POST /tickets/{id}/close
 //	POST /dict-case-kinds/{id}/update
 //	POST /dict-case-kinds/{id}/set-dict-case-kind-active
 //	POST /dict-channels/{id}/update
@@ -170,6 +177,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /regions/{id}", getRegion(svc, c))
 	mux.HandleFunc("GET /periods/{id}", getPeriod(svc, c))
 	mux.HandleFunc("GET /probes/{id}", getProbe(svc, c))
+	mux.HandleFunc("GET /tickets/{id}", getTicket(svc, c))
 	mux.HandleFunc("GET /dict-case-kinds/{id}", getDictCaseKind(svc, c))
 	mux.HandleFunc("GET /dict-channels/{id}", getDictChannel(svc, c))
 	mux.HandleFunc("GET /case-types/views/case-type-list", viewCaseTypeList(svc, c))
@@ -203,6 +211,8 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /probes/views/p12-day-flag", viewP12DayFlag(svc, c))
 	mux.HandleFunc("GET /probes/views/p13-past", viewP13Past(svc, c))
 	mux.HandleFunc("GET /probes/views/p14-not-prefix", viewP14NotPrefix(svc, c))
+	mux.HandleFunc("GET /tickets/views/stale-tickets", viewStaleTickets(svc, c))
+	mux.HandleFunc("GET /tickets/views/due-within", viewDueWithin(svc, c))
 	mux.HandleFunc("GET /dict-case-kinds/views/dict-case-kind-list", viewDictCaseKindList(svc, c))
 	mux.HandleFunc("GET /dict-channels/views/dict-channel-list", viewDictChannelList(svc, c))
 	mux.HandleFunc("GET /cases/views/cases-of-unit/count", viewCasesOfUnitCount(svc, c))
@@ -241,6 +251,10 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("POST /regions", cmdCreateRegion(svc, c))
 	mux.HandleFunc("POST /periods", cmdOpenPeriod(svc, c))
 	mux.HandleFunc("POST /periods/{id}/rename", cmdRenamePeriod(svc, c))
+	mux.HandleFunc("POST /tickets", cmdOpenTicket(svc, c))
+	mux.HandleFunc("POST /tickets/{id}/allocate", cmdAllocate(svc, c))
+	mux.HandleFunc("POST /tickets/{id}/shift-deadline", cmdShiftDeadline(svc, c))
+	mux.HandleFunc("POST /tickets/{id}/close", cmdCloseTicket(svc, c))
 	mux.HandleFunc("POST /dict-case-kinds/{id}/update", cmdUpdateDictCaseKind(svc, c))
 	mux.HandleFunc("POST /dict-case-kinds/{id}/set-dict-case-kind-active", cmdSetDictCaseKindActive(svc, c))
 	mux.HandleFunc("POST /dict-channels/{id}/update", cmdUpdateDictChannel(svc, c))

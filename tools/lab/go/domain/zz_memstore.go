@@ -25,6 +25,7 @@ type memData struct {
 	Regions       map[string]*Region
 	Periods       map[string]*Period
 	Probes        map[string]*Probe
+	Tickets       map[string]*Ticket
 	DictCaseKinds map[string]*DictCaseKind
 	DictChannels  map[string]*DictChannel
 	Events        []specrt.Event
@@ -38,7 +39,7 @@ type memData struct {
 type MemStore struct{ d memData }
 
 func NewMemStore() *MemStore {
-	m := &MemStore{d: memData{CaseTypes: map[string]*CaseType{}, Units: map[string]*Unit{}, Staffs: map[string]*Staff{}, Boards: map[string]*Board{}, Reviews: map[string]*Review{}, Tasks: map[string]*Task{}, Cases: map[string]*Case{}, WorkCalendars: map[string]*WorkCalendar{}, Links: map[string]*Link{}, Regions: map[string]*Region{}, Periods: map[string]*Period{}, Probes: map[string]*Probe{}, DictCaseKinds: map[string]*DictCaseKind{}, DictChannels: map[string]*DictChannel{}}}
+	m := &MemStore{d: memData{CaseTypes: map[string]*CaseType{}, Units: map[string]*Unit{}, Staffs: map[string]*Staff{}, Boards: map[string]*Board{}, Reviews: map[string]*Review{}, Tasks: map[string]*Task{}, Cases: map[string]*Case{}, WorkCalendars: map[string]*WorkCalendar{}, Links: map[string]*Link{}, Regions: map[string]*Region{}, Periods: map[string]*Period{}, Probes: map[string]*Probe{}, Tickets: map[string]*Ticket{}, DictCaseKinds: map[string]*DictCaseKind{}, DictChannels: map[string]*DictChannel{}}}
 	m.d.DictCaseKinds["Complaint"] = &DictCaseKind{ID: "Complaint", Status: DictCaseKindStatusActive, Title: "Жалоба", SortOrder: 1, IsExternal: true, Level: 2}
 	m.d.DictCaseKinds["Request"] = &DictCaseKind{ID: "Request", Status: DictCaseKindStatusActive, Title: "Запрос", SortOrder: 2, IsExternal: false, Level: 1}
 	m.d.DictChannels["Mail"] = &DictChannel{ID: "Mail", Status: DictChannelStatusActive, Title: "Почта", SortOrder: 1}
@@ -1081,6 +1082,75 @@ func (r memProbeRepo) all() []*Probe {
 func (m *MemStore) PutProbe(x *Probe) { m.d.Probes[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Probe(id string) *Probe { return m.d.Probes[id] }
+
+func (t *memTx) Tickets() TicketRepo { return memTicketRepo{t.d.Tickets} }
+
+type memTicketRepo struct{ m map[string]*Ticket }
+
+func (r memTicketRepo) Peek(ctx context.Context, id string) (*Ticket, error) { return r.Get(ctx, id) }
+
+func (r memTicketRepo) PeekMany(ctx context.Context, ids []string) ([]*Ticket, error) {
+	out := []*Ticket{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+func (r memTicketRepo) Get(_ context.Context, id string) (*Ticket, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
+
+// Save записывает, только если версия не менялась с чтения, и увеличивает её.
+func (r memTicketRepo) Save(_ context.Context, x *Ticket) error {
+	cur, ok := r.m[x.ID]
+	if !ok {
+		return specrt.ErrNotFound
+	}
+	if cur.Version != x.Version {
+		return specrt.ErrConflict
+	}
+	x.Version++
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+func (r memTicketRepo) Create(_ context.Context, x *Ticket) error {
+	if _, ok := r.m[x.ID]; ok {
+		return specrt.ErrAlreadyExists
+	}
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+// StaleTickets: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memTicketRepo) StaleTickets(_ context.Context, _ StaleTicketsQuery) ([]*Ticket, bool, error) {
+	return r.all(), false, nil
+}
+
+// DueWithin: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memTicketRepo) DueWithin(_ context.Context, _ DueWithinQuery) ([]*Ticket, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memTicketRepo) all() []*Ticket {
+	out := make([]*Ticket, 0, len(r.m))
+	for _, id := range slices.Sorted(maps.Keys(r.m)) {
+		out = append(out, specrt.Clone(r.m[id]))
+	}
+	return out
+}
+
+// PutTicket кладёт агрегат напрямую (для тестов). Ticket читает его обратно.
+func (m *MemStore) PutTicket(x *Ticket) { m.d.Tickets[x.ID] = specrt.Clone(x) }
+
+func (m *MemStore) Ticket(id string) *Ticket { return m.d.Tickets[id] }
 
 func (t *memTx) DictCaseKinds() DictCaseKindRepo { return memDictCaseKindRepo{t.d.DictCaseKinds} }
 

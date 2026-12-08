@@ -120,3 +120,77 @@ func (c *WorkCalendar) WorkDaysBetween(a, b string) int64 {
 
 // CalendarID — id агрегата календаря года (@workCalendar): год строкой.
 func CalendarID(year int) string { return strconv.Itoa(year) }
+
+// Рабочие часы (addWorkHours, workHoursBetween в CEL): рабочий день — все его сутки [00:00, 24:00) в поясе tz
+// (в день перехода на летнее время — сколько их есть: 23 или 25 часов), нерабочий — ноль часов.
+
+// dayBounds — начало дня момента t в поясе loc и начало следующего дня.
+func dayBounds(t time.Time, loc *time.Location) (time.Time, time.Time) {
+	l := t.In(loc)
+	start := time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, loc)
+	return start, time.Date(l.Year(), l.Month(), l.Day()+1, 0, 0, 0, 0, loc)
+}
+
+// AddWorkHours — момент через n рабочих часов после m (n < 0 — раньше; 0 — тот же момент). Отсчёт в нерабочий день
+// начинается с начала следующего рабочего дня (назад — с конца предыдущего). Срок ровно на границе — конец рабочего
+// дня (24:00 = 00:00 следующего), а не начало следующего рабочего. Неверный момент — как есть.
+func (c *WorkCalendar) AddWorkHours(m string, n int64, tz string) string {
+	t, err := time.Parse(MomentLayout, m)
+	if err != nil || n == 0 {
+		return m
+	}
+	loc := zone(tz)
+	if n > 0 {
+		rest := time.Duration(n) * time.Hour
+		for {
+			start, end := dayBounds(t, loc)
+			if c.IsWorkDay(start) {
+				if avail := end.Sub(t); rest <= avail {
+					return Moment(t.Add(rest))
+				}
+				rest -= end.Sub(t)
+			}
+			t = end
+		}
+	}
+	rest := time.Duration(-n) * time.Hour
+	for {
+		start, _ := dayBounds(t, loc)
+		if start.Equal(t) { // ровно полночь: назад — это предыдущий день
+			start, _ = dayBounds(t.Add(-time.Second), loc)
+		}
+		if c.IsWorkDay(start) {
+			if avail := t.Sub(start); rest <= avail {
+				return Moment(t.Add(-rest))
+			}
+			rest -= t.Sub(start)
+		}
+		t = start
+	}
+}
+
+// WorkHoursBetween — полных рабочих часов от момента a до b (неполный час не считается; b раньше a — со знаком минус).
+func (c *WorkCalendar) WorkHoursBetween(a, b, tz string) int64 {
+	ta, err1 := time.Parse(MomentLayout, a)
+	tb, err2 := time.Parse(MomentLayout, b)
+	if err1 != nil || err2 != nil {
+		return 0
+	}
+	sign := int64(1)
+	if tb.Before(ta) {
+		ta, tb, sign = tb, ta, -1
+	}
+	loc := zone(tz)
+	var total time.Duration
+	for t := ta; t.Before(tb); {
+		start, end := dayBounds(t, loc)
+		if end.After(tb) {
+			end = tb
+		}
+		if c.IsWorkDay(start) {
+			total += end.Sub(t)
+		}
+		t = end
+	}
+	return sign * int64(total/time.Hour)
+}

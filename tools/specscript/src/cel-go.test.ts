@@ -258,3 +258,36 @@ test('== необязательного поля с литералом — сн�
   assert.throws(() => cg.translate("self.mediaType == 'application/pdf'", sc), /сначала has\(\)/);
   assert.match(cg.translate("has(self.mediaType) && self.mediaType == 'application/pdf'", sc).code, /\(\*x\.MediaType\) == "application\/pdf"/);
 });
+
+test('replace: выражение — RE2-совместимый литерал, замена — строка', () => {
+  const ir5 = { aggregates: {}, enums: {}, types: { In: { name: { type: 'string' }, note: { type: 'string', optional: true }, n: { type: 'int' } } } };
+  const cg5 = createCelGo(ir5, pascal);
+  const sc: Scope = { input: { go: 'in', type: { k: 'model', name: 'In' } } };
+  const t = (e: string) => cg5.translate(e, sc).code;
+  assert.equal(t(`input.name.replace('^(ООО|АО)[ ]*', '').replace('[«»"]', '').trim()`),
+    'strings.TrimSpace(specrt.Replace(specrt.Replace(in.Name, "^(ООО|АО)[ ]*", ""), "[«»\\"]", ""))');
+  assert.equal(t(`input.name.replace('-', input.name)`), 'specrt.Replace(in.Name, "-", in.Name)');
+  const bad = (e: string, msg: string) => assert.throws(() => t(e), (x: Error) => x.message.includes(msg), e);
+  bad(`input.name.replace(input.name, '')`, 'только литералом');
+  bad(`input.name.replace('a\\\\s', '')`, '\\s в Go и JS');
+  bad(`input.name.replace('(?=a)', '')`, 'просмотр вперёд');
+  bad(`input.name.replace('a')`, 'два аргумента');
+  bad(`input.name.replace('a', input.n)`, 'замена — строка');
+  bad(`input.name.replace('a', input.note)`, 'сначала has()');
+});
+
+test('рабочие часы: моменты, только с календарём', () => {
+  const ir6 = { workCalendar: 'WorkCalendar', aggregates: { A: { fields: { at: { type: 'utcDateTime' }, day: { type: 'plainDate' } }, derived: {} } }, enums: {}, types: { In: { h: { type: 'int' } } } };
+  const cg6 = createCelGo(ir6, pascal);
+  const base: Scope = { self: { go: 'x', type: { k: 'model', name: 'A' } }, input: { go: 'in', type: { k: 'model', name: 'In' } }, now: { go: 'now', type: { k: 'string', ts: true } as any } };
+  const sc: Scope = { ...base, $workCalendar: { go: 'wcal', type: { k: 'bool' } } };
+  const t = (e: string, s = sc) => cg6.translate(e, s).code;
+  assert.equal(t('addWorkHours(now, 36)'), 'wcal.AddWorkHours(now, 36, TimeZone)');
+  assert.equal(t('workHoursBetween(self.at, now) >= 24'), 'wcal.WorkHoursBetween(x.At, now, TimeZone) >= 24');
+  assert.equal(t('addWorkHours(self.at, input.h) < now'), 'wcal.AddWorkHours(x.At, in.H, TimeZone) < now');
+  const bad = (e: string, msg: string, s = sc) => assert.throws(() => t(e, s), (x: Error) => x.message.includes(msg), e);
+  bad('addWorkHours(self.day, 1)', 'момент');
+  bad('workHoursBetween(self.at, self.day)', 'второй аргумент — момент');
+  bad('addWorkHours(now, self.at)', 'целое число рабочих часов');
+  bad('addWorkHours(now, 1)', 'только в командах и представлениях', base);
+});

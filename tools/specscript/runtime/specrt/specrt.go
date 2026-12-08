@@ -279,17 +279,24 @@ var (
 	reCache = map[string]*regexp.Regexp{}
 )
 
-// Matches — есть ли совпадение с выражением RE2 в любом месте строки (CEL matches). Выражение проверено моделью.
-func Matches(s, re string) bool {
+// compiled — выражение RE2, скомпилированное один раз на процесс (выражение — литерал модели, проверено в ней).
+func compiled(re string) *regexp.Regexp {
 	reMu.Lock()
+	defer reMu.Unlock()
 	r, ok := reCache[re]
 	if !ok {
 		r = regexp.MustCompile(re)
 		reCache[re] = r
 	}
-	reMu.Unlock()
-	return r.MatchString(s)
+	return r
 }
+
+// Matches — есть ли совпадение с выражением RE2 в любом месте строки (CEL matches). Выражение проверено моделью.
+func Matches(s, re string) bool { return compiled(re).MatchString(s) }
+
+// Replace — все совпадения с выражением RE2 заменены строкой repl как есть: $1, ${имя} не подставляются (CEL replace).
+// Пустое совпадение сразу после предыдущего не заменяется (правило Go regexp; симулятор — так же).
+func Replace(s, re, repl string) string { return compiled(re).ReplaceAllLiteralString(s, repl) }
 
 // At — xs[i] из CEL; вне границ — нулевое значение (в модели индекс пишется под проверкой size).
 func At[T any](xs []T, i int64) T {

@@ -53,6 +53,8 @@ func (i IDs) New(aggregate, source string) string {
 		return i.next("link")
 	case "Probe":
 		return i.next("probe")
+	case "Ticket":
+		return i.next("ticket")
 	case "Board", "Case":
 		return specrt.UUIDv7()
 	}
@@ -131,6 +133,8 @@ func (t *txStore) Periods() domain.PeriodRepo { return periodRepo{t} }
 
 func (t *txStore) Probes() domain.ProbeRepo { return probeRepo{t} }
 
+func (t *txStore) Tickets() domain.TicketRepo { return ticketRepo{t} }
+
 func (t *txStore) DictChannels() domain.DictChannelRepo { return dictChannelRepo{t} }
 
 // pgErr: нарушение уникального индекса (23505) — доменная ошибка: id занят или @unique.
@@ -177,6 +181,8 @@ func pgErr(err error) error {
 	case "period_pkey":
 		return specrt.ErrAlreadyExists
 	case "probe_pkey":
+		return specrt.ErrAlreadyExists
+	case "ticket_pkey":
 		return specrt.ErrAlreadyExists
 	case "dict_case_kind_pkey":
 		return specrt.ErrAlreadyExists

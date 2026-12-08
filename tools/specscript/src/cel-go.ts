@@ -19,7 +19,7 @@ const GO_RESERVED = new Set(('break case chan const continue default defer else 
 export const WCAL = '$workCalendar';
 export const calScope = (ir: any): Scope => (ir.workCalendar ? { [WCAL]: { go: 'wcal', type: { k: 'bool' } } } : {});
 // вызов функций календаря в выражениях — тогда команде или представлению нужен календарь
-export const usesCalendar = (exprs: string) => /\b(addWorkDays|workDaysBetween)\s*\(/.test(exprs);
+export const usesCalendar = (exprs: string) => /\b(addWorkDays|workDaysBetween|addWorkHours|workHoursBetween)\s*\(/.test(exprs);
 export const goName = (s: string) => (GO_RESERVED.has(s) ? s + '_' : s);
 // переменная лямбды (.map(s, …)) видна только в теле выражения: занятые там — ключевые слова Go и то, что выражения читают
 const LAMBDA_TAKEN = new Set([...GO_RESERVED].filter(w => !['s', 'out', 'err', 'r', 'rid', 'sub', 'n', 'created', 'res', 'e', 'st', 'ctx'].includes(w)));
@@ -121,6 +121,7 @@ const STRING_METHODS: Record<string, [number, T, string]> = {
   endsWith: [1, { k: 'bool' }, 'strings.HasSuffix'],
   contains: [1, { k: 'bool' }, 'strings.Contains'],
   matches: [1, { k: 'bool' }, `${RTP}.Matches`],
+  replace: [2, { k: 'string' }, `${RTP}.Replace`],   // по выражению RE2 (литерал), замена — как есть
 };
 
 // Регулярное выражение должно одинаково работать в Go (RE2) и в симуляторе (RegExp с флагом u):
@@ -491,6 +492,20 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
             if (k.type.k !== 'string' || !(k.type as any).date) fail(`workDaysBetween: второй аргумент — дата (plainDate)`);
             return { code: `${cal.go}.WorkDaysBetween(${d.code}, ${k.code})`, type: INT };
           }
+          if (name === 'addWorkHours' || name === 'workHoursBetween') {
+            // рабочие часы по производственному календарю: рабочий день — сутки [00:00, 24:00) в поясе проекта, нерабочий — 0 часов
+            const cal = scope[WCAL];
+            if (!cal) fail(`${name}() — только в командах и представлениях (календарь читается в их транзакции)${ir.workCalendar ? '' : '; и нужен агрегат с @workCalendar'}`);
+            if (args.length !== 2) fail(name === 'addWorkHours' ? `addWorkHours(момент, рабочие часы)` : `workHoursBetween(момент, момент)`);
+            const m = go(args[0]), k = go(args[1]);
+            if (!(m.type.k === 'string' && (m.type as any).ts)) fail(`${name}: первый аргумент — момент (utcDateTime или now), получено ${show(m.type)}`);
+            if (name === 'addWorkHours') {
+              if (k.type.k !== 'int') fail(`addWorkHours: второй аргумент — целое число рабочих часов`);
+              return { code: `${cal.go}.AddWorkHours(${m.code}, ${k.code}, TimeZone)`, type: { k: 'string', ts: true } as T };
+            }
+            if (!(k.type.k === 'string' && (k.type as any).ts)) fail(`workHoursBetween: второй аргумент — момент (utcDateTime или now), получено ${show(k.type)}`);
+            return { code: `${cal.go}.WorkHoursBetween(${m.code}, ${k.code}, TimeZone)`, type: INT };
+          }
           if (name === 'string') {
             // string(x) — число или bool строкой (для текстов: '(' + string(event.price) + '★)')
             if (args.length !== 1) fail(`string(значение)`);
@@ -516,12 +531,22 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
             if (x.type.k === 'ptr') fail(`.${name}() у необязательного значения: сначала has()`);
             if (x.type.k !== 'string') fail(`.${name}() — метод строки, а не ${show(x.type)}`);
             const [arity, out, fn] = STRING_METHODS[name];
-            if (args.length !== arity) fail(`.${name}() — ${arity ? 'один аргумент' : 'без аргументов'}`);
+            if (args.length !== arity) fail(`.${name}() — ${['без аргументов', 'один аргумент', 'два аргумента'][arity]}`);
             if (name === 'matches') {
               if (args[0].op !== 'value' || typeof args[0].args !== 'string') fail(`matches() — выражение только литералом: проверяется в модели`);
               const bad = re2Problem(args[0].args);
               if (bad) fail(`matches('${args[0].args}'): ${bad}`);
               return { code: `${RTP}.Matches(${x.code}, ${JSON.stringify(args[0].args)})`, type: BOOL };
+            }
+            if (name === 'replace') {
+              // s.replace(выражение, замена) — все совпадения; выражение — литерал (проверяется, как у matches), замена — как есть ($1 не подставляется)
+              if (args[0].op !== 'value' || typeof args[0].args !== 'string') fail(`replace() — выражение только литералом: проверяется в модели`);
+              const bad = re2Problem(args[0].args);
+              if (bad) fail(`replace('${args[0].args}', …): ${bad}`);
+              const r = go(args[1]);
+              if (r.type.k === 'ptr') fail(`.replace(): замена — необязательное значение: сначала has()`);
+              if (r.type.k !== 'string') fail(`.replace(): замена — строка, а не ${show(r.type)}`);
+              return { code: `${RTP}.Replace(${x.code}, ${JSON.stringify(args[0].args)}, ${r.code})`, type: STR };
             }
             if (!arity) return { code: `${fn}(${x.code})`, type: out };
             const a = go(args[0]);

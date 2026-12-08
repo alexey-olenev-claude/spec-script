@@ -1283,6 +1283,99 @@
       ]
     },
     {
+      "name": "ticket",
+      "comment": "Обращение",
+      "aggregate": "Ticket",
+      "role": "root",
+      "id": {
+        "sql": "bigint",
+        "column": "id",
+        "issued": "db"
+      },
+      "columns": [
+        {
+          "name": "id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "idOf": "Ticket",
+          "comment": "id"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "New",
+            "Allocated",
+            "Closed"
+          ],
+          "enum": "TicketStatus",
+          "comment": "status"
+        },
+        {
+          "name": "name",
+          "path": [
+            "name"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "наименование"
+        },
+        {
+          "name": "short_name",
+          "path": [
+            "shortName"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "краткое наименование"
+        },
+        {
+          "name": "deadline_at",
+          "path": [
+            "deadlineAt"
+          ],
+          "nullable": true,
+          "kind": "timestamptz",
+          "comment": "срок"
+        },
+        {
+          "name": "allocated_at",
+          "path": [
+            "allocatedAt"
+          ],
+          "nullable": true,
+          "kind": "timestamptz",
+          "comment": "выделено"
+        },
+        {
+          "name": "reminded_at",
+          "path": [
+            "remindedAt"
+          ],
+          "nullable": true,
+          "kind": "timestamptz",
+          "comment": "напомнено"
+        },
+        {
+          "name": "hours_spent",
+          "path": [
+            "hoursSpent"
+          ],
+          "nullable": true,
+          "kind": "int",
+          "comment": "рабочих часов в работе"
+        }
+      ],
+      "indexes": []
+    },
+    {
       "name": "dict_case_kind",
       "comment": "Виды заявок — системный справочник.",
       "aggregate": "DictCaseKind",

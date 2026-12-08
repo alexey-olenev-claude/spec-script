@@ -45,6 +45,10 @@ type store interface {
 	Probe(id string) *domain.Probe
 	PutLabel(*domain.Label)
 	Label(id string) *domain.Label
+	PutPool(*domain.Pool)
+	Pool(id string) *domain.Pool
+	PutDeal(*domain.Deal)
+	Deal(id string) *domain.Deal
 	PutTicket(*domain.Ticket)
 	Ticket(id string) *domain.Ticket
 	PutLot(*domain.Lot)
@@ -72,7 +76,7 @@ func (h *harness) journaled(command, outcome, actorID, role string) {
 	}
 }
 
-var testIDs = specrt.NewScenarioIDs(map[string]string{"Unit": specrt.IDNumber, "Board": specrt.IDUUID, "Review": specrt.IDNumber, "Task": specrt.IDNumber, "Case": specrt.IDUUID, "Link": specrt.IDNumber, "Period": specrt.IDNumber, "Probe": specrt.IDNumber, "Label": specrt.IDNumber, "Ticket": specrt.IDNumber, "Lot": specrt.IDNumber})
+var testIDs = specrt.NewScenarioIDs(map[string]string{"Unit": specrt.IDNumber, "Board": specrt.IDUUID, "Review": specrt.IDNumber, "Task": specrt.IDNumber, "Case": specrt.IDUUID, "Link": specrt.IDNumber, "Period": specrt.IDNumber, "Probe": specrt.IDNumber, "Label": specrt.IDNumber, "Pool": specrt.IDNumber, "Deal": specrt.IDNumber, "Ticket": specrt.IDNumber, "Lot": specrt.IDNumber})
 
 // testRules — заглушка внешних правил: результат из сценария (given.rules), по умолчанию выполнено.
 type testRules map[string]bool

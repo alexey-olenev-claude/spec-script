@@ -73,6 +73,8 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /regions/{id}
 //	GET  /periods/{id}
 //	GET  /probes/{id}
+//	GET  /pools/{id}
+//	GET  /deals/{id}
 //	GET  /tickets/{id}
 //	GET  /lots/{id}
 //	GET  /dict-case-kinds/{id}
@@ -154,6 +156,8 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	POST /periods
 //	POST /periods/{id}/rename
 //	POST /labels
+//	POST /pools/{id}/load
+//	POST /deals
 //	POST /tickets
 //	POST /tickets/{id}/allocate
 //	POST /tickets/{id}/shift-deadline
@@ -191,6 +195,8 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /regions/{id}", getRegion(svc, c))
 	mux.HandleFunc("GET /periods/{id}", getPeriod(svc, c))
 	mux.HandleFunc("GET /probes/{id}", getProbe(svc, c))
+	mux.HandleFunc("GET /pools/{id}", getPool(svc, c))
+	mux.HandleFunc("GET /deals/{id}", getDeal(svc, c))
 	mux.HandleFunc("GET /tickets/{id}", getTicket(svc, c))
 	mux.HandleFunc("GET /lots/{id}", getLot(svc, c))
 	mux.HandleFunc("GET /dict-case-kinds/{id}", getDictCaseKind(svc, c))
@@ -272,6 +278,8 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("POST /periods", cmdOpenPeriod(svc, c))
 	mux.HandleFunc("POST /periods/{id}/rename", cmdRenamePeriod(svc, c))
 	mux.HandleFunc("POST /labels", cmdCreateLabel(svc, c))
+	mux.HandleFunc("POST /pools/{id}/load", cmdLoad(svc, c))
+	mux.HandleFunc("POST /deals", cmdCreateDeal(svc, c))
 	mux.HandleFunc("POST /tickets", cmdOpenTicket(svc, c))
 	mux.HandleFunc("POST /tickets/{id}/allocate", cmdAllocate(svc, c))
 	mux.HandleFunc("POST /tickets/{id}/shift-deadline", cmdShiftDeadline(svc, c))

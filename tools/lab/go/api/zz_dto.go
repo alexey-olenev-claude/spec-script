@@ -36,6 +36,10 @@ func View(x any) any {
 		return probeView(v)
 	case *domain.Label:
 		return labelView(v)
+	case *domain.Pool:
+		return poolView(v)
+	case *domain.Deal:
+		return dealView(v)
 	case *domain.Ticket:
 		return ticketView(v)
 	case *domain.Lot:

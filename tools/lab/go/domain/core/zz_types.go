@@ -114,6 +114,18 @@ const (
 	LabelStatusActive LabelStatus = "Active"
 )
 
+type PoolStatus string
+
+const (
+	PoolStatusOpen PoolStatus = "Open"
+)
+
+type DealStatus string
+
+const (
+	DealStatusOpen DealStatus = "Open"
+)
+
 type TicketStatus string
 
 const (
@@ -328,6 +340,26 @@ type Label struct {
 	Name    string      `json:"name"`
 	Color   string      `json:"color"`
 	Version int64       `json:"version"`
+}
+
+// Pool — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
+type Pool struct {
+	ID      string     `json:"id"`
+	Status  PoolStatus `json:"status"`
+	Name    string     `json:"name"`
+	Free    int64      `json:"free"`
+	Wagons  int64      `json:"wagons"`
+	Version int64      `json:"version"`
+}
+
+// Deal — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
+type Deal struct {
+	ID      string     `json:"id"`
+	Status  DealStatus `json:"status"`
+	AID     string     `json:"aId"`
+	BID     string     `json:"bId"`
+	Qty     int64      `json:"qty"`
+	Version int64      `json:"version"`
 }
 
 // Ticket — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).

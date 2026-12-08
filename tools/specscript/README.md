@@ -164,6 +164,7 @@ claude plugin install specscript@spec-dev
 `@guard("!has(input.previousId) || previous.childId == input.childId", NotSameLesson)`; в Go — указатель, nil без параметра.
 По связи параметра можно вызвать команду: `invokes: "file.Detach"`.
 
+Вызванная команда выполняется от имени системы: в её `@by` должен быть `System` (иначе — ошибка модели).
 Несколько вызовов в одной ветке — списком, по порядку, в той же транзакции (ошибка любого откатывает всё):
 `@branch(#{ invokes: #[#{ command: "stage.Count" }, #{ command: "kid.Notify", args: #{ text: "self.title" } }], ... })`.
 

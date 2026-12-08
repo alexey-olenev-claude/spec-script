@@ -78,3 +78,11 @@ test('рабочие часы', () => {
   assert.equal(celText('workHoursBetween(self.allocatedAt, now) >= 24'), 'рабочих часов с `allocatedAt` по now ≥ 24');
   assert.equal(celText('addWorkHours(self.at, -input.h)'), '`at` + −*h* рабочих часов');
 });
+
+test('число рядом с полем @scale — с запятой, как поле', () => {
+  const ir = { aggregates: { Lot: { fields: { tons: { type: 'int', scale: 2 }, wagons: { type: 'int' } }, commands: { Ship: { params: { minTons: { type: 'int', scale: 2 } } } } } }, types: {}, labels: {} };
+  const ctx = { ir, agg: 'Lot', cmd: 'Ship' };
+  assert.equal(celText('self.tons >= 6000', ctx), '`tons` ≥ 60,00');
+  assert.equal(celText('input.minTons < 150', ctx), '*minTons* < 1,50');
+  assert.equal(celText('self.wagons > 3', ctx), '`wagons` > 3');
+});

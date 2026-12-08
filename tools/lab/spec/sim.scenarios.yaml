@@ -1,0 +1,46 @@
+title: Сверка симулятора и Go — вызовы и параметры
+sections:
+  sim: { title: Параметры, которые читает модель, и вызовы фабрики }
+
+scenarios:
+  - id: sim/param-read
+    section: sim
+    title: Параметр wagons, который читает эффект, не перезаписывает поле wagons
+    given:
+      Pool: { id: pool_1, status: Open, free: 10, wagons: 0 }
+    when:
+      Load: { wagons: 3 }
+      by: Clerk
+    then:
+      Pool: { free: 13, wagons: 0 }
+
+  - id: sim/factory-two-invokes
+    section: sim
+    title: Фабрика вызывает две команды — args второй по состоянию до команды
+    why: Первый вызов уже уменьшил свободное «a» (10 → 4); второй всё равно берёт 6 — меньшее из свободных до сделки.
+    given:
+      Pool:
+        - { id: pool_1, status: Open, free: 10 }
+        - { id: pool_2, status: Open, free: 6 }
+    when:
+      CreateDeal: { aId: pool_1, bId: pool_2 }
+      by: Clerk
+    then:
+      created:
+        Deal: { id: deal_1, aId: pool_1, bId: pool_2, qty: 6 }
+      Pool:
+        - { id: pool_1, free: 4 }
+        - { id: pool_2, free: 0 }
+
+  - id: sim/factory-invoke-refused
+    section: sim
+    title: Вызванная отказала — сделки нет, склады не тронуты
+    why: Свободного в «b» нет — оба вызова получают 0, первый же отказывает; вся команда откатывается.
+    given:
+      Pool:
+        - { id: pool_1, status: Open, free: 5 }
+        - { id: pool_2, status: Open, free: 0 }
+    when:
+      CreateDeal: { aId: pool_1, bId: pool_2 }
+      by: Clerk
+    then: { error: NothingFree }

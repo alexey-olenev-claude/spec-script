@@ -268,6 +268,28 @@ type LabelRepo interface {
 	LabelByName(ctx context.Context, q LabelByNameQuery) ([]*Label, bool, error)
 }
 
+type PoolRepo interface {
+	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
+	Get(ctx context.Context, id string) (*Pool, error)
+	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
+	Peek(ctx context.Context, id string) (*Pool, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Pool, error)
+	Save(ctx context.Context, x *Pool) error
+	Create(ctx context.Context, x *Pool) error
+}
+
+type DealRepo interface {
+	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
+	Get(ctx context.Context, id string) (*Deal, error)
+	// Peek — как Get, но без блокировки: чтение (API, представления, правила по связанным агрегатам)
+	Peek(ctx context.Context, id string) (*Deal, error)
+	// PeekMany — несколько по id без блокировки (связанные для представлений); каких нет — пропущены.
+	PeekMany(ctx context.Context, ids []string) ([]*Deal, error)
+	Save(ctx context.Context, x *Deal) error
+	Create(ctx context.Context, x *Deal) error
+}
+
 type TicketRepo interface {
 	// Get — для команды, которая агрегат меняет: строка блокируется до конца транзакции (Postgres: FOR UPDATE)
 	Get(ctx context.Context, id string) (*Ticket, error)
@@ -376,6 +398,8 @@ type Store interface {
 	Periods() PeriodRepo
 	Probes() ProbeRepo
 	Labels() LabelRepo
+	Pools() PoolRepo
+	Deals() DealRepo
 	Tickets() TicketRepo
 	Lots() LotRepo
 	DictCaseKinds() DictCaseKindRepo
@@ -586,6 +610,28 @@ func (s *Base) GetLabel(ctx context.Context, id string) (*Label, error) {
 	err := s.UOW.Do(ctx, func(st Store) error {
 		var err error
 		x, err = st.Labels().Peek(ctx, id)
+		return err
+	})
+	return x, err
+}
+
+// GetPool читает агрегат (для API).
+func (s *Base) GetPool(ctx context.Context, id string) (*Pool, error) {
+	var x *Pool
+	err := s.UOW.Do(ctx, func(st Store) error {
+		var err error
+		x, err = st.Pools().Peek(ctx, id)
+		return err
+	})
+	return x, err
+}
+
+// GetDeal читает агрегат (для API).
+func (s *Base) GetDeal(ctx context.Context, id string) (*Deal, error) {
+	var x *Deal
+	err := s.UOW.Do(ctx, func(st Store) error {
+		var err error
+		x, err = st.Deals().Peek(ctx, id)
 		return err
 	})
 	return x, err

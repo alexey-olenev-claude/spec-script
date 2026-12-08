@@ -26,6 +26,8 @@ type memData struct {
 	Periods       map[string]*Period
 	Probes        map[string]*Probe
 	Labels        map[string]*Label
+	Pools         map[string]*Pool
+	Deals         map[string]*Deal
 	Tickets       map[string]*Ticket
 	Lots          map[string]*Lot
 	DictCaseKinds map[string]*DictCaseKind
@@ -41,7 +43,7 @@ type memData struct {
 type MemStore struct{ d memData }
 
 func NewMemStore() *MemStore {
-	m := &MemStore{d: memData{CaseTypes: map[string]*CaseType{}, Units: map[string]*Unit{}, Staffs: map[string]*Staff{}, Boards: map[string]*Board{}, Reviews: map[string]*Review{}, Tasks: map[string]*Task{}, Cases: map[string]*Case{}, WorkCalendars: map[string]*WorkCalendar{}, Links: map[string]*Link{}, Regions: map[string]*Region{}, Periods: map[string]*Period{}, Probes: map[string]*Probe{}, Labels: map[string]*Label{}, Tickets: map[string]*Ticket{}, Lots: map[string]*Lot{}, DictCaseKinds: map[string]*DictCaseKind{}, DictChannels: map[string]*DictChannel{}}}
+	m := &MemStore{d: memData{CaseTypes: map[string]*CaseType{}, Units: map[string]*Unit{}, Staffs: map[string]*Staff{}, Boards: map[string]*Board{}, Reviews: map[string]*Review{}, Tasks: map[string]*Task{}, Cases: map[string]*Case{}, WorkCalendars: map[string]*WorkCalendar{}, Links: map[string]*Link{}, Regions: map[string]*Region{}, Periods: map[string]*Period{}, Probes: map[string]*Probe{}, Labels: map[string]*Label{}, Pools: map[string]*Pool{}, Deals: map[string]*Deal{}, Tickets: map[string]*Ticket{}, Lots: map[string]*Lot{}, DictCaseKinds: map[string]*DictCaseKind{}, DictChannels: map[string]*DictChannel{}}}
 	m.d.DictCaseKinds["Complaint"] = &DictCaseKind{ID: "Complaint", Status: DictCaseKindStatusActive, Title: "Жалоба", SortOrder: 1, IsExternal: true, Level: 2}
 	m.d.DictCaseKinds["Request"] = &DictCaseKind{ID: "Request", Status: DictCaseKindStatusActive, Title: "Запрос", SortOrder: 2, IsExternal: false, Level: 1}
 	m.d.DictChannels["Mail"] = &DictChannel{ID: "Mail", Status: DictChannelStatusActive, Title: "Почта", SortOrder: 1}
@@ -1168,6 +1170,108 @@ func (r memLabelRepo) all() []*Label {
 func (m *MemStore) PutLabel(x *Label) { m.d.Labels[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Label(id string) *Label { return m.d.Labels[id] }
+
+func (t *memTx) Pools() PoolRepo { return memPoolRepo{t.d.Pools} }
+
+type memPoolRepo struct{ m map[string]*Pool }
+
+func (r memPoolRepo) Peek(ctx context.Context, id string) (*Pool, error) { return r.Get(ctx, id) }
+
+func (r memPoolRepo) PeekMany(ctx context.Context, ids []string) ([]*Pool, error) {
+	out := []*Pool{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+func (r memPoolRepo) Get(_ context.Context, id string) (*Pool, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
+
+// Save записывает, только если версия не менялась с чтения, и увеличивает её.
+func (r memPoolRepo) Save(_ context.Context, x *Pool) error {
+	cur, ok := r.m[x.ID]
+	if !ok {
+		return specrt.ErrNotFound
+	}
+	if cur.Version != x.Version {
+		return specrt.ErrConflict
+	}
+	x.Version++
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+func (r memPoolRepo) Create(_ context.Context, x *Pool) error {
+	if _, ok := r.m[x.ID]; ok {
+		return specrt.ErrAlreadyExists
+	}
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+// PutPool кладёт агрегат напрямую (для тестов). Pool читает его обратно.
+func (m *MemStore) PutPool(x *Pool) { m.d.Pools[x.ID] = specrt.Clone(x) }
+
+func (m *MemStore) Pool(id string) *Pool { return m.d.Pools[id] }
+
+func (t *memTx) Deals() DealRepo { return memDealRepo{t.d.Deals} }
+
+type memDealRepo struct{ m map[string]*Deal }
+
+func (r memDealRepo) Peek(ctx context.Context, id string) (*Deal, error) { return r.Get(ctx, id) }
+
+func (r memDealRepo) PeekMany(ctx context.Context, ids []string) ([]*Deal, error) {
+	out := []*Deal{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+func (r memDealRepo) Get(_ context.Context, id string) (*Deal, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
+
+// Save записывает, только если версия не менялась с чтения, и увеличивает её.
+func (r memDealRepo) Save(_ context.Context, x *Deal) error {
+	cur, ok := r.m[x.ID]
+	if !ok {
+		return specrt.ErrNotFound
+	}
+	if cur.Version != x.Version {
+		return specrt.ErrConflict
+	}
+	x.Version++
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+func (r memDealRepo) Create(_ context.Context, x *Deal) error {
+	if _, ok := r.m[x.ID]; ok {
+		return specrt.ErrAlreadyExists
+	}
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+// PutDeal кладёт агрегат напрямую (для тестов). Deal читает его обратно.
+func (m *MemStore) PutDeal(x *Deal) { m.d.Deals[x.ID] = specrt.Clone(x) }
+
+func (m *MemStore) Deal(id string) *Deal { return m.d.Deals[id] }
 
 func (t *memTx) Tickets() TicketRepo { return memTicketRepo{t.d.Tickets} }
 

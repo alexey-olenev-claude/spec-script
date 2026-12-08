@@ -24,13 +24,15 @@
 - [14. period](#t-period) — Period — `Period`
 - [15. probe](#t-probe) — Probe — `Probe`
 - [16. label](#t-label) — Label — `Label`
-- [17. ticket](#t-ticket) — Обращение — `Ticket`
-- [18. lot](#t-lot) — Lot — `Lot`
-- [19. dict_case_kind](#t-dict_case_kind) — DictCaseKind — `DictCaseKind`
-- [20. dict_channel](#t-dict_channel) — Канал связи — `DictChannel`
-- [21. outbox](#t-outbox) — служебная: события до отправки
+- [17. pool](#t-pool) — Pool — `Pool`
+- [18. deal](#t-deal) — Deal — `Deal`
+- [19. ticket](#t-ticket) — Обращение — `Ticket`
+- [20. lot](#t-lot) — Lot — `Lot`
+- [21. dict_case_kind](#t-dict_case_kind) — DictCaseKind — `DictCaseKind`
+- [22. dict_channel](#t-dict_channel) — Канал связи — `DictChannel`
+- [23. outbox](#t-outbox) — служебная: события до отправки
 - [journal](#t-journal) — служебная: журнал действий
-- [22. notifications](#t-notifications) — служебная: уведомления участникам
+- [24. notifications](#t-notifications) — служебная: уведомления участникам
 
 **Связи:**
 
@@ -61,6 +63,8 @@ erDiagram
   staff |o--o{ probe : "owner_id"
   kno_case |o--o{ probe : "case_id"
   probe |o--o{ probe : "parent_id"
+  pool ||--o{ deal : "a_id"
+  pool ||--o{ deal : "b_id"
   dict_case_type {
     text code
     boolean is_active
@@ -182,6 +186,20 @@ erDiagram
     text status
     text name
     text color
+  }
+  pool {
+    bigint id PK
+    text status
+    text name
+    integer free
+    integer wagons
+  }
+  deal {
+    bigint id PK
+    text status
+    bigint a_id FK
+    bigint b_id FK
+    integer qty
   }
   ticket {
     bigint id PK
@@ -545,9 +563,47 @@ erDiagram
 
 [↑ к содержанию](#содержание)
 
+<a id="t-pool"></a>
+
+## 17. `pool` — Pool — `Pool`
+
+Строка — один агрегат «Pool» ([в модели](model.md#pool)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `id` | bigint | нет | id `id` | **первичный ключ** |
+| `status` | text | нет | status `status` | одно из: «Open» `Open` — `pool_status_check` |
+| `name` | text | нет | name `name` |  |
+| `free` | integer | нет | free `free` |  |
+| `wagons` | integer | нет | wagons `wagons` |  |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+[↑ к содержанию](#содержание)
+
+<a id="t-deal"></a>
+
+## 18. `deal` — Deal — `Deal`
+
+Строка — один агрегат «Deal» ([в модели](model.md#deal)). `version` — версия для оптимистической блокировки (ETag в API).
+
+| Колонка | Тип | Пусто | Поле модели | Ограничения |
+| --- | --- | --- | --- | --- |
+| `id` | bigint | нет | id `id` | **первичный ключ** |
+| `status` | text | нет | status `status` | одно из: «Open» `Open` — `deal_status_check` |
+| `a_id` | bigint | нет | aId `aId` | ссылка → [pool](#t-pool) — `deal_a_id_fkey` |
+| `b_id` | bigint | нет | bId `bId` | ссылка → [pool](#t-pool) — `deal_b_id_fkey` |
+| `qty` | integer | нет | qty `qty` |  |
+| `version` | bigint | нет | — | версия записи, `DEFAULT 0` |
+
+**Индексы:**
+- `idx_deal_a_id` — поиск по `a_id`
+- `idx_deal_b_id` — поиск по `b_id`
+
+[↑ к содержанию](#содержание)
+
 <a id="t-ticket"></a>
 
-## 17. `ticket` — Обращение — `Ticket`
+## 19. `ticket` — Обращение — `Ticket`
 
 Строка — один агрегат «Обращение» ([в модели](model.md#ticket)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -567,7 +623,7 @@ erDiagram
 
 <a id="t-lot"></a>
 
-## 18. `lot` — Lot — `Lot`
+## 20. `lot` — Lot — `Lot`
 
 Строка — один агрегат «Lot» ([в модели](model.md#lot)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -586,7 +642,7 @@ erDiagram
 
 <a id="t-dict_case_kind"></a>
 
-## 19. `dict_case_kind` — DictCaseKind — `DictCaseKind`
+## 21. `dict_case_kind` — DictCaseKind — `DictCaseKind`
 
 Строка — один агрегат «DictCaseKind» ([в модели](model.md#dictcasekind)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -615,7 +671,7 @@ ON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external`
 
 <a id="t-dict_channel"></a>
 
-## 20. `dict_channel` — Канал связи — `DictChannel`
+## 22. `dict_channel` — Канал связи — `DictChannel`
 
 Строка — один агрегат «Канал связи» ([в модели](model.md#dictchannel)). `version` — версия для оптимистической блокировки (ETag в API).
 
@@ -643,7 +699,7 @@ ON CONFLICT (code) DO NOTHING`
 
 <a id="t-outbox"></a>
 
-## 21. `outbox` — служебная
+## 23. `outbox` — служебная
 
 События команд записываются в той же транзакции, что и агрегат, и потом отправляются (outbox). Колонки: `id` bigserial, `name` — имя события, `aggregate`, `aggregate_id`, `data` jsonb, `created_at`. Ещё одна служебная — `schema_migrations` (применённые миграции). Таблицы `impl/` — в миграциях с `-- impl:`, модель их не описывает.
 
@@ -659,7 +715,7 @@ ON CONFLICT (code) DO NOTHING`
 
 <a id="t-notifications"></a>
 
-## 22. `notifications` — служебная
+## 24. `notifications` — служебная
 
 Уведомления участникам ([правила](model.md#уведомления)) записываются в той же транзакции, что и изменения команды. Колонки: `id` bigserial — постоянный номер, `seq` — курсор (растёт при записи и при снятии), `recipient` — id участника, `event` — имя события, `text`, `link`, `key` — ключ для снятия, `withdrawn` — снято, `created_at`. Индексы: (`recipient`, `seq`) — «мои после курсора», (`key`) — снятие.
 

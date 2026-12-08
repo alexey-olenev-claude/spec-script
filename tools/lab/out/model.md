@@ -85,34 +85,44 @@
    - [13.4. Что можно в каждом статусе](#label-matrix)
    - [13.5. Команды](#label-commands): [CreateLabel](#createlabel) · [Recolor](#recolor)
    - [13.6. Представления](#label-views): [LabelByName](#labelbyname)
-- [14. Обращение](#ticket)
-   - [14.1. Поля](#ticket-fields)
-   - [14.2. Статусы](#ticket-states)
-   - [14.3. Что можно в каждом статусе](#ticket-matrix)
-   - [14.4. Команды](#ticket-commands): [OpenTicket](#openticket) · [Allocate](#allocate) · [Remind](#remind) · [ShiftDeadline](#shiftdeadline) · [CloseTicket](#closeticket)
-   - [14.5. Представления](#ticket-views): [StaleTickets](#staletickets) · [DueWithin](#duewithin)
-- [15. Lot](#lot) — Партия груза: числа с фиксированной точкой — вес в сотых тонны (6000 = 60,00 т), влажность в десятых процента. Хранятся и считаются целыми: вес партии — вагоны × норма вагона (норма уже в сотых).
-   - [15.1. Поля](#lot-fields)
-   - [15.2. Статусы](#lot-states)
-   - [15.3. Что можно в каждом статусе](#lot-matrix)
-   - [15.4. Команды](#lot-commands): [CreateLot](#createlot) · [SetMoisture](#setmoisture) · [Ship](#ship)
-   - [15.5. Представления](#lot-views): [HeavyLots](#heavylots) · [LotTotals](#lottotals)
-- [16. DictCaseKind](#dictcasekind) — Виды заявок — системный справочник.
-   - [16.1. Поля](#dictcasekind-fields)
-   - [16.2. Статусы](#dictcasekind-states)
-   - [16.3. Что можно в каждом статусе](#dictcasekind-matrix)
-   - [16.4. Команды](#dictcasekind-commands): [Исправить значение](#updatedictcasekind) · [Действует / не действует](#setdictcasekindactive)
-   - [16.5. Представления](#dictcasekind-views): [DictCaseKindList](#dictcasekindlist)
-- [17. Канал связи](#dictchannel) — Каналы связи с заявителем.
-   - [17.1. Поля](#dictchannel-fields)
-   - [17.2. Статусы](#dictchannel-states)
-   - [17.3. Что можно в каждом статусе](#dictchannel-matrix)
-   - [17.4. Команды](#dictchannel-commands): [Исправить значение](#updatedictchannel) · [Используется / не используется](#setdictchannelactive)
-   - [17.5. Представления](#dictchannel-views): [DictChannelList](#dictchannellist)
-- [18. События](#события): [CaseOpened](#caseopened) · [TaskAdded](#taskadded) · [TaskCancelled](#taskcancelled) · [TaskTaken](#tasktaken) · [CaseClosed](#caseclosed) · [UnitCreated](#unitcreated) · [UnitAttached](#unitattached) · [LotShipped](#lotshipped)
-- [19. Уведомления](#уведомления)
-- [20. Ошибки](#ошибки)
-- [21. Перечисления](#перечисления): [CaseTypeStatus](#casetypestatus) · [UnitStatus](#unitstatus) · [StaffStatus](#staffstatus) · [BoardStatus](#boardstatus) · [ReviewStatus](#reviewstatus) · [TaskStatus](#taskstatus) · [CaseStatus](#casestatus) · [OutChannel](#outchannel) · [CaseKind](#casekind) · [InChannel](#inchannel) · [CalendarStatus](#calendarstatus) · [LinkStatus](#linkstatus) · [ProbeStatus](#probestatus) · [LabelStatus](#labelstatus) · [TicketStatus](#ticketstatus) · [LotStatus](#lotstatus) · [DictCaseKindStatus](#dictcasekindstatus) · [DictChannelStatus](#dictchannelstatus)
+- [14. Pool](#pool)
+   - [14.1. Поля](#pool-fields)
+   - [14.2. Статусы](#pool-states)
+   - [14.3. Что можно в каждом статусе](#pool-matrix)
+   - [14.4. Команды](#pool-commands): [Load](#load) · [Take](#take)
+- [15. Deal](#deal)
+   - [15.1. Поля](#deal-fields)
+   - [15.2. Статусы](#deal-states)
+   - [15.3. Что можно в каждом статусе](#deal-matrix)
+   - [15.4. Команды](#deal-commands): [CreateDeal](#createdeal)
+- [16. Обращение](#ticket)
+   - [16.1. Поля](#ticket-fields)
+   - [16.2. Статусы](#ticket-states)
+   - [16.3. Что можно в каждом статусе](#ticket-matrix)
+   - [16.4. Команды](#ticket-commands): [OpenTicket](#openticket) · [Allocate](#allocate) · [Remind](#remind) · [ShiftDeadline](#shiftdeadline) · [CloseTicket](#closeticket)
+   - [16.5. Представления](#ticket-views): [StaleTickets](#staletickets) · [DueWithin](#duewithin)
+- [17. Lot](#lot) — Партия груза: числа с фиксированной точкой — вес в сотых тонны (6000 = 60,00 т), влажность в десятых процента. Хранятся и считаются целыми: вес партии — вагоны × норма вагона (норма уже в сотых).
+   - [17.1. Поля](#lot-fields)
+   - [17.2. Статусы](#lot-states)
+   - [17.3. Что можно в каждом статусе](#lot-matrix)
+   - [17.4. Команды](#lot-commands): [CreateLot](#createlot) · [SetMoisture](#setmoisture) · [Ship](#ship)
+   - [17.5. Представления](#lot-views): [HeavyLots](#heavylots) · [LotTotals](#lottotals)
+- [18. DictCaseKind](#dictcasekind) — Виды заявок — системный справочник.
+   - [18.1. Поля](#dictcasekind-fields)
+   - [18.2. Статусы](#dictcasekind-states)
+   - [18.3. Что можно в каждом статусе](#dictcasekind-matrix)
+   - [18.4. Команды](#dictcasekind-commands): [Исправить значение](#updatedictcasekind) · [Действует / не действует](#setdictcasekindactive)
+   - [18.5. Представления](#dictcasekind-views): [DictCaseKindList](#dictcasekindlist)
+- [19. Канал связи](#dictchannel) — Каналы связи с заявителем.
+   - [19.1. Поля](#dictchannel-fields)
+   - [19.2. Статусы](#dictchannel-states)
+   - [19.3. Что можно в каждом статусе](#dictchannel-matrix)
+   - [19.4. Команды](#dictchannel-commands): [Исправить значение](#updatedictchannel) · [Используется / не используется](#setdictchannelactive)
+   - [19.5. Представления](#dictchannel-views): [DictChannelList](#dictchannellist)
+- [20. События](#события): [CaseOpened](#caseopened) · [TaskAdded](#taskadded) · [TaskCancelled](#taskcancelled) · [TaskTaken](#tasktaken) · [CaseClosed](#caseclosed) · [UnitCreated](#unitcreated) · [UnitAttached](#unitattached) · [LotShipped](#lotshipped)
+- [21. Уведомления](#уведомления)
+- [22. Ошибки](#ошибки)
+- [23. Перечисления](#перечисления): [CaseTypeStatus](#casetypestatus) · [UnitStatus](#unitstatus) · [StaffStatus](#staffstatus) · [BoardStatus](#boardstatus) · [ReviewStatus](#reviewstatus) · [TaskStatus](#taskstatus) · [CaseStatus](#casestatus) · [OutChannel](#outchannel) · [CaseKind](#casekind) · [InChannel](#inchannel) · [CalendarStatus](#calendarstatus) · [LinkStatus](#linkstatus) · [ProbeStatus](#probestatus) · [LabelStatus](#labelstatus) · [PoolStatus](#poolstatus) · [DealStatus](#dealstatus) · [TicketStatus](#ticketstatus) · [LotStatus](#lotstatus) · [DictCaseKindStatus](#dictcasekindstatus) · [DictChannelStatus](#dictchannelstatus)
 
 <a id="casetype"></a>
 
@@ -1643,9 +1653,141 @@ stateDiagram-v2
 
 [↑ к содержанию](#содержание)
 
+<a id="pool"></a>
+
+## 14. Pool
+
+Статус — `status`: начальный «Open».
+
+**Кто видит по id:** Clerk (правила чтения нет).
+
+<a id="pool-fields"></a>
+
+### 14.1. Поля
+
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| id | `id` | строка |  |
+| name | `name` | строка |  |
+| free | `free` | целое |  |
+| wagons | `wagons` | целое |  |
+
+<a id="pool-states"></a>
+
+### 14.2. Статусы
+
+```mermaid
+stateDiagram-v2
+  state "Open" as Open
+  [*] --> Open
+```
+
+Не меняют статус: [Load](#load), [Take](#take).
+
+<a id="pool-matrix"></a>
+
+### 14.3. Что можно в каждом статусе
+
+| Статус | [Load](#load) | [Take](#take) |
+| --- | --- | --- |
+| Open | ✓ | ✓ |
+
+✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
+
+<a id="pool-commands"></a>
+
+### 14.4. Команды
+
+<a id="load"></a>
+
+#### Load
+
+Привезли вагоны — свободного больше; поле wagons параметр не трогает.
+
+- **Кто:** Clerk.
+- **Параметры:** *wagons* (целое).
+- **Когда:** «Open» — статус не меняется.
+- **Меняет:** `free` ← `free` + *wagons*.
+- **Примеры:** [Параметр wagons, который читает эффект, не перезаписывает поле wagons](scenarios.md#sc-sim-param-read)
+
+<a id="take"></a>
+
+#### Take
+
+- **Кто:** система (только из других команд).
+- **Параметры:** *n* (целое).
+- **Когда:** «Open» — статус не меняется.
+- **Проверки:**
+   1. *n* > 0 — иначе [NothingFree](#nothingfree)
+   2. *n* ≤ `free` — иначе [NotEnough](#notenough)
+- **Меняет:** `free` ← `free` − *n*.
+- **Примеров нет.**
+
+[↑ к содержанию](#содержание)
+
+<a id="deal"></a>
+
+## 15. Deal
+
+Статус — `status`: начальный «Open».
+
+**Кто видит по id:** Clerk (правила чтения нет).
+
+<a id="deal-fields"></a>
+
+### 15.1. Поля
+
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| id | `id` | строка |  |
+| aId | `aId` | ссылка: pool |  |
+| bId | `bId` | ссылка: pool |  |
+| qty | `qty` | целое |  |
+
+<a id="deal-states"></a>
+
+### 15.2. Статусы
+
+```mermaid
+stateDiagram-v2
+  state "Open" as Open
+  [*] --> Open
+```
+
+<a id="deal-matrix"></a>
+
+### 15.3. Что можно в каждом статусе
+
+| Статус |  |
+| --- |
+| Open |  |
+
+✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
+
+**Создание** (статуса до команды нет): [CreateDeal](#createdeal) → «Open».
+
+<a id="deal-commands"></a>
+
+### 15.4. Команды
+
+<a id="createdeal"></a>
+
+#### CreateDeal
+
+Сделка берёт из обоих складов меньшее из свободного — по состоянию до сделки.
+
+- **Кто:** Clerk.
+- **Параметры:** *aId* (ссылка: pool), *bId* (ссылка: pool).
+- **Создаёт:** «Deal»; id — новый.
+- **Меняет:** `aId` ← *aId*; `bId` ← *bId*; `qty` ← если `aId.free` < `bId.free`, то `aId.free`, иначе `bId.free`; вызывает: [Take](#take) (aId); вызывает: [Take](#take) (bId).
+- **Примеры:** [Фабрика вызывает две команды — args второй по состоянию до команды](scenarios.md#sc-sim-factory-two-invokes)
+- **Отказы:** [Вызванная отказала — сделки нет, склады не тронуты](scenarios.md#sc-sim-factory-invoke-refused) (NothingFree)
+
+[↑ к содержанию](#содержание)
+
 <a id="ticket"></a>
 
-## 14. Обращение · `Ticket`
+## 16. Обращение · `Ticket`
 
 Статус — `status`: начальный «New», конечные «Closed».
 
@@ -1653,7 +1795,7 @@ stateDiagram-v2
 
 <a id="ticket-fields"></a>
 
-### 14.1. Поля
+### 16.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
@@ -1667,7 +1809,7 @@ stateDiagram-v2
 
 <a id="ticket-states"></a>
 
-### 14.2. Статусы
+### 16.2. Статусы
 
 ```mermaid
 stateDiagram-v2
@@ -1684,7 +1826,7 @@ stateDiagram-v2
 
 <a id="ticket-matrix"></a>
 
-### 14.3. Что можно в каждом статусе
+### 16.3. Что можно в каждом статусе
 
 | Статус | [Allocate](#allocate) | [Remind](#remind) | [ShiftDeadline](#shiftdeadline) | [CloseTicket](#closeticket) |
 | --- | --- | --- | --- | --- |
@@ -1698,7 +1840,7 @@ stateDiagram-v2
 
 <a id="ticket-commands"></a>
 
-### 14.4. Команды
+### 16.4. Команды
 
 <a id="openticket"></a>
 
@@ -1755,7 +1897,7 @@ stateDiagram-v2
 
 <a id="ticket-views"></a>
 
-### 14.5. Представления
+### 16.5. Представления
 
 Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
 
@@ -1783,7 +1925,7 @@ stateDiagram-v2
 
 <a id="lot"></a>
 
-## 15. Lot
+## 17. Lot
 
 Партия груза: числа с фиксированной точкой — вес в сотых тонны (6000 = 60,00 т), влажность в десятых процента. Хранятся и считаются целыми: вес партии — вагоны × норма вагона (норма уже в сотых).
 
@@ -1793,7 +1935,7 @@ stateDiagram-v2
 
 <a id="lot-fields"></a>
 
-### 15.1. Поля
+### 17.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
@@ -1806,7 +1948,7 @@ stateDiagram-v2
 
 <a id="lot-states"></a>
 
-### 15.2. Статусы
+### 17.2. Статусы
 
 ```mermaid
 stateDiagram-v2
@@ -1821,7 +1963,7 @@ stateDiagram-v2
 
 <a id="lot-matrix"></a>
 
-### 15.3. Что можно в каждом статусе
+### 17.3. Что можно в каждом статусе
 
 | Статус | [SetMoisture](#setmoisture) | [Ship](#ship) |
 | --- | --- | --- |
@@ -1834,7 +1976,7 @@ stateDiagram-v2
 
 <a id="lot-commands"></a>
 
-### 15.4. Команды
+### 17.4. Команды
 
 <a id="createlot"></a>
 
@@ -1879,7 +2021,7 @@ stateDiagram-v2
 
 <a id="lot-views"></a>
 
-### 15.5. Представления
+### 17.5. Представления
 
 Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
 
@@ -1910,7 +2052,7 @@ stateDiagram-v2
 
 <a id="dictcasekind"></a>
 
-## 16. DictCaseKind
+## 18. DictCaseKind
 
 Виды заявок — системный справочник.
 
@@ -1924,7 +2066,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-fields"></a>
 
-### 16.1. Поля
+### 18.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
@@ -1939,7 +2081,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-states"></a>
 
-### 16.2. Статусы
+### 18.2. Статусы
 
 ```mermaid
 stateDiagram-v2
@@ -1956,7 +2098,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-matrix"></a>
 
-### 16.3. Что можно в каждом статусе
+### 18.3. Что можно в каждом статусе
 
 | Статус | [Исправить значение](#updatedictcasekind) | [Действует / не действует](#setdictcasekindactive) |
 | --- | --- | --- |
@@ -1967,7 +2109,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-commands"></a>
 
-### 16.4. Команды
+### 18.4. Команды
 
 <a id="updatedictcasekind"></a>
 
@@ -2000,7 +2142,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-views"></a>
 
-### 16.5. Представления
+### 18.5. Представления
 
 Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
 
@@ -2019,7 +2161,7 @@ stateDiagram-v2
 
 <a id="dictchannel"></a>
 
-## 17. Канал связи · `DictChannel`
+## 19. Канал связи · `DictChannel`
 
 Каналы связи с заявителем.
 
@@ -2033,7 +2175,7 @@ stateDiagram-v2
 
 <a id="dictchannel-fields"></a>
 
-### 17.1. Поля
+### 19.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
@@ -2046,7 +2188,7 @@ stateDiagram-v2
 
 <a id="dictchannel-states"></a>
 
-### 17.2. Статусы
+### 19.2. Статусы
 
 ```mermaid
 stateDiagram-v2
@@ -2063,7 +2205,7 @@ stateDiagram-v2
 
 <a id="dictchannel-matrix"></a>
 
-### 17.3. Что можно в каждом статусе
+### 19.3. Что можно в каждом статусе
 
 | Статус | [Исправить значение](#updatedictchannel) | [Используется / не используется](#setdictchannelactive) |
 | --- | --- | --- |
@@ -2074,7 +2216,7 @@ stateDiagram-v2
 
 <a id="dictchannel-commands"></a>
 
-### 17.4. Команды
+### 19.4. Команды
 
 <a id="updatedictchannel"></a>
 
@@ -2106,7 +2248,7 @@ stateDiagram-v2
 
 <a id="dictchannel-views"></a>
 
-### 17.5. Представления
+### 19.5. Представления
 
 Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
 
@@ -2125,7 +2267,7 @@ stateDiagram-v2
 
 <a id="события"></a>
 
-## 18. События
+## 20. События
 
 <a id="caseopened"></a>
 
@@ -2187,7 +2329,7 @@ stateDiagram-v2
 
 <a id="уведомления"></a>
 
-## 19. Уведомления
+## 21. Уведомления
 
 Кому и о чём сообщить, когда произошло событие. Уведомление записывается вместе с изменениями команды (та же транзакция); значения — по состоянию после команды. Участник получает свои уведомления запросом `GET /notifications?after=<курсор>`.
 
@@ -2202,7 +2344,7 @@ stateDiagram-v2
 
 <a id="ошибки"></a>
 
-## 20. Ошибки
+## 22. Ошибки
 
 | Ошибка | В коде | Описание | Где |
 | --- | --- | --- | --- |
@@ -2218,6 +2360,8 @@ stateDiagram-v2
 | <a id="unitnotactive"></a>UnitNotActive | `UnitNotActive` |  | [AttachUnit](#attachunit) |
 | <a id="labelnametoolong"></a>LabelNameTooLong | `LabelNameTooLong` | *пример:* [Название — не длиннее 20 символов](scenarios.md#sc-label-create-long) | [CreateLabel](#createlabel) |
 | <a id="labelcolorinvalid"></a>LabelColorInvalid | `LabelColorInvalid` | *пример:* [Цвет — из списка](scenarios.md#sc-label-create-color) | [CreateLabel](#createlabel), [Recolor](#recolor) |
+| <a id="notenough"></a>NotEnough | `NotEnough` |  | [Take](#take) |
+| <a id="nothingfree"></a>NothingFree | `NothingFree` | *пример:* [Вызванная отказала — сделки нет, склады не тронуты](scenarios.md#sc-sim-factory-invoke-refused) | [Take](#take) |
 | <a id="tooearlytoremind"></a>TooEarlyToRemind | `TooEarlyToRemind` | *пример:* [Рано напоминать — выходные не в счёт (пятница 2 + понедельник 1)](scenarios.md#sc-hours-remind-early) | [Remind](#remind) |
 | <a id="lotisshipped"></a>LotIsShipped | `LotIsShipped` | *пример:* [Отгруженную партию не меняют](scenarios.md#sc-lot-shipped) | [CreateLot](#createlot), [SetMoisture](#setmoisture), [Ship](#ship) |
 | <a id="toolight"></a>TooLight | `TooLight` | *пример:* [Норма вагона меньше 1,00 т — отказ (ограничение ввода в сотых)](scenarios.md#sc-lot-create-too-light) | [CreateLot](#createlot), [Ship](#ship) |
@@ -2226,7 +2370,7 @@ stateDiagram-v2
 
 <a id="перечисления"></a>
 
-## 21. Перечисления
+## 23. Перечисления
 
 <a id="casetypestatus"></a>
 
@@ -2327,6 +2471,20 @@ stateDiagram-v2
 Конструкции, которых нет в примере examples/vetclinic: проверки параметров
 
 - «Active» — `Active`
+
+<a id="poolstatus"></a>
+
+### PoolStatus
+
+Сверка симулятора и Go на вызовах и параметрах (0.12): - параметр, который читает эффект (Pool.Load: input.wagons), — данные команды, а не новое значение поля wagons; - фабрика с двумя вызовами (Deal.CreateDeal → a.Take, b.Take): args второго — по состоянию до команды, хотя первый вызов уже изменил «a».
+
+- «Open» — `Open`
+
+<a id="dealstatus"></a>
+
+### DealStatus
+
+- «Open» — `Open`
 
 <a id="ticketstatus"></a>
 

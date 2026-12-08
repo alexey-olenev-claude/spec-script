@@ -2666,6 +2666,192 @@
         }
       }
     },
+    "Pool": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "PoolStatus",
+          "values": [
+            "Open"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "free": {
+          "type": "int",
+          "bits": 32
+        },
+        "wagons": {
+          "type": "int",
+          "bits": 32
+        }
+      },
+      "stateField": "status",
+      "initial": "Open",
+      "terminal": [],
+      "examples": {
+        "base": {
+          "id": "1",
+          "name": "склад",
+          "free": 10,
+          "wagons": 0
+        }
+      },
+      "invariants": [],
+      "commands": {
+        "Load": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "keepStatus": true,
+          "set": {
+            "free": "self.free + input.wagons"
+          },
+          "params": {
+            "wagons": {
+              "type": "int",
+              "bits": 32
+            }
+          }
+        },
+        "Take": {
+          "actors": [
+            "System"
+          ],
+          "from": [
+            "Open"
+          ],
+          "keepStatus": true,
+          "internal": true,
+          "guards": [
+            {
+              "expr": "input.n > 0",
+              "error": "NothingFree"
+            },
+            {
+              "expr": "input.n <= self.free",
+              "error": "NotEnough"
+            }
+          ],
+          "set": {
+            "free": "self.free - input.n"
+          },
+          "params": {
+            "n": {
+              "type": "int",
+              "bits": 32
+            }
+          }
+        }
+      }
+    },
+    "Deal": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "enum",
+          "enum": "DealStatus",
+          "values": [
+            "Open"
+          ]
+        },
+        "aId": {
+          "type": "ref:Pool"
+        },
+        "bId": {
+          "type": "ref:Pool"
+        },
+        "qty": {
+          "type": "int",
+          "bits": 32
+        }
+      },
+      "stateField": "status",
+      "initial": "Open",
+      "terminal": [],
+      "relations": {
+        "a": {
+          "aggregate": "Pool",
+          "field": "aId"
+        },
+        "b": {
+          "aggregate": "Pool",
+          "field": "bId"
+        }
+      },
+      "examples": {
+        "base": {
+          "id": "1",
+          "aId": "1",
+          "bId": "2",
+          "qty": 0
+        }
+      },
+      "invariants": [],
+      "commands": {
+        "CreateDeal": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [],
+          "factory": {},
+          "params": {
+            "aId": {
+              "type": "ref:Pool"
+            },
+            "bId": {
+              "type": "ref:Pool"
+            }
+          },
+          "relations": {
+            "a": {
+              "aggregate": "Pool",
+              "param": "aId"
+            },
+            "b": {
+              "aggregate": "Pool",
+              "param": "bId"
+            }
+          },
+          "branches": [
+            {
+              "to": "Open",
+              "emits": [],
+              "set": {
+                "aId": "input.aId",
+                "bId": "input.bId",
+                "qty": "a.free < b.free ? a.free : b.free"
+              },
+              "invokes": [
+                {
+                  "relation": "a",
+                  "command": "Take",
+                  "args": {
+                    "n": "a.free < b.free ? a.free : b.free"
+                  }
+                },
+                {
+                  "relation": "b",
+                  "command": "Take",
+                  "args": {
+                    "n": "a.free < b.free ? a.free : b.free"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
     "Ticket": {
       "fields": {
         "id": {
@@ -3538,6 +3724,12 @@
     "LabelStatus": [
       "Active"
     ],
+    "PoolStatus": [
+      "Open"
+    ],
+    "DealStatus": [
+      "Open"
+    ],
     "TicketStatus": [
       "New",
       "Allocated",
@@ -3630,6 +3822,8 @@
     "UnitNotActive",
     "LabelNameTooLong",
     "LabelColorInvalid",
+    "NotEnough",
+    "NothingFree",
     "TooEarlyToRemind",
     "LotIsShipped",
     "TooLight",
@@ -3706,10 +3900,13 @@
     "Period": "Отчётный период: ключ — год (колонка `year`).",
     "ProbeStatus": "Сверка трёх исполнителей условий (симулятор check, Go в памяти, Postgres): одно условие",
     "LabelStatus": "Конструкции, которых нет в примере examples/vetclinic: проверки параметров",
+    "PoolStatus": "Сверка симулятора и Go на вызовах и параметрах (0.12): - параметр, который читает эффект (Pool.Load: input.wagons), — данные команды, а не новое значение поля wagons; - фабрика с двумя вызовами (Deal.CreateDeal → a.Take, b.Take): args второго — по состоянию до команды, хотя первый вызов уже изменил «a».",
     "TicketStatus": "Рабочие часы по производственному календарю (addWorkHours, workHoursBetween) и замена по выражению (replace): срок обращения в рабочих часах, сигнал «сутки работы без движения», напоминание раз в 4 рабочих часа.",
     "Lot": "Партия груза: числа с фиксированной точкой — вес в сотых тонны (6000 = 60,00 т), влажность в десятых процента. Хранятся и считаются целыми: вес партии — вагоны × норма вагона (норма уже в сотых).",
     "DictCaseKind": "Виды заявок — системный справочник.",
     "DictChannel": "Каналы связи с заявителем.",
+    "Pool.Load": "Привезли вагоны — свободного больше; поле wagons параметр не трогает.",
+    "Deal.CreateDeal": "Сделка берёт из обоих складов меньшее из свободного — по состоянию до сделки.",
     "ReviewStatsRow": "L-74: строка сводки проверок — по статусу.",
     "TaskDue": "Подзадача заявки.",
     "CaseFlowRow": "L-74: строка сводки заявок — вид и месяц архива.",

@@ -691,6 +691,17 @@ export function buildRel(ir: any, profile: Profile): Rel {
     if (clash.length) throw new Error(`${SD}/${f}: таблица ${clash.join(', ')} — из модели или служебная: SQL-дополнения её не создают (только дополняют)`);
     if (text) sql[f] = text;
   }
+  // поле модели не может занять служебную колонку таблицы: в SQL колонка вышла бы дважды («specified more than once»)
+  const service = (t: Table): Record<string, string> => ({
+    ...(t.role === 'root' ? { [st.versionColumn ?? 'version']: 'номер изменения строки (storage.versionColumn)' } : {}),
+    ...(t.role === 'list' ? { pos: 'порядок в списке', ...(t.parentColumn ? { [t.parentColumn]: 'ссылка на агрегат' } : {}) } : {}),
+    ...(st.audit ? { created_at: 'когда создана строка (storage.audit)', updated_at: 'когда изменена строка (storage.audit)' } : {}),
+  });
+  for (const t of tables) {
+    const srv = service(t);
+    for (const c of t.columns) if (srv[c.name])
+      throw new Error(`${t.aggregate}${c.path.length ? '.' + c.path.join('.') : ''}: колонка ${t.name}.${c.name} — служебная (${srv[c.name]}); переименуйте поле или задайте имя колонки в storage.tables.${t.aggregate}.columns`);
+  }
   return {
     tables,
     ...(st.schema ? { schema: st.schema } : {}),

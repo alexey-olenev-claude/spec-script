@@ -6,11 +6,13 @@ import (
 	"specdev/lab/domain/board"
 	"specdev/lab/domain/cases"
 	"specdev/lab/domain/core"
+	"specdev/lab/domain/deal"
 	"specdev/lab/domain/dict"
 	"specdev/lab/domain/label"
 	"specdev/lab/domain/link"
 	"specdev/lab/domain/lot"
 	"specdev/lab/domain/period"
+	"specdev/lab/domain/pool"
 	"specdev/lab/domain/probe"
 	"specdev/lab/domain/region"
 	"specdev/lab/domain/review"
@@ -27,11 +29,13 @@ type Service struct {
 	*core.Base
 	board.BoardService
 	cases.CaseService
+	deal.DealService
 	dict.DictService
 	label.LabelService
 	link.LinkService
 	lot.LotService
 	period.PeriodService
+	pool.PoolService
 	probe.ProbeService
 	region.RegionService
 	review.ReviewService
@@ -44,7 +48,7 @@ type Service struct {
 
 func NewService(uow UnitOfWork, ids specrt.IDs, fx Effects) *Service {
 	b := core.NewBase(uow, ids, fx)
-	s := &Service{Base: b, BoardService: board.BoardService{Base: b}, CaseService: cases.CaseService{Base: b}, DictService: dict.DictService{Base: b}, LabelService: label.LabelService{Base: b}, LinkService: link.LinkService{Base: b}, LotService: lot.LotService{Base: b}, PeriodService: period.PeriodService{Base: b}, ProbeService: probe.ProbeService{Base: b}, RegionService: region.RegionService{Base: b}, ReviewService: review.ReviewService{Base: b}, StaffService: staff.StaffService{Base: b}, TaskService: task.TaskService{Base: b}, TicketService: ticket.TicketService{Base: b}, UnitService: unit.UnitService{Base: b}, WorkCalendarService: workcalendar.WorkCalendarService{Base: b}}
+	s := &Service{Base: b, BoardService: board.BoardService{Base: b}, CaseService: cases.CaseService{Base: b}, DealService: deal.DealService{Base: b}, DictService: dict.DictService{Base: b}, LabelService: label.LabelService{Base: b}, LinkService: link.LinkService{Base: b}, LotService: lot.LotService{Base: b}, PeriodService: period.PeriodService{Base: b}, PoolService: pool.PoolService{Base: b}, ProbeService: probe.ProbeService{Base: b}, RegionService: region.RegionService{Base: b}, ReviewService: review.ReviewService{Base: b}, StaffService: staff.StaffService{Base: b}, TaskService: task.TaskService{Base: b}, TicketService: ticket.TicketService{Base: b}, UnitService: unit.UnitService{Base: b}, WorkCalendarService: workcalendar.WorkCalendarService{Base: b}}
 	b.In = s
 	return s
 }

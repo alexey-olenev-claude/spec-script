@@ -1352,6 +1352,145 @@
       "indexes": []
     },
     {
+      "name": "pool",
+      "comment": "Pool",
+      "aggregate": "Pool",
+      "role": "root",
+      "id": {
+        "sql": "bigint",
+        "column": "id",
+        "issued": "db"
+      },
+      "columns": [
+        {
+          "name": "id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "idOf": "Pool",
+          "comment": "id"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Open"
+          ],
+          "enum": "PoolStatus",
+          "comment": "status"
+        },
+        {
+          "name": "name",
+          "path": [
+            "name"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "comment": "name"
+        },
+        {
+          "name": "free",
+          "path": [
+            "free"
+          ],
+          "nullable": false,
+          "kind": "int",
+          "comment": "free"
+        },
+        {
+          "name": "wagons",
+          "path": [
+            "wagons"
+          ],
+          "nullable": false,
+          "kind": "int",
+          "comment": "wagons"
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "deal",
+      "comment": "Deal",
+      "aggregate": "Deal",
+      "role": "root",
+      "id": {
+        "sql": "bigint",
+        "column": "id",
+        "issued": "db"
+      },
+      "columns": [
+        {
+          "name": "id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "idOf": "Deal",
+          "comment": "id"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Open"
+          ],
+          "enum": "DealStatus",
+          "comment": "status"
+        },
+        {
+          "name": "a_id",
+          "path": [
+            "aId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "pool",
+          "idOf": "Pool",
+          "comment": "aId"
+        },
+        {
+          "name": "b_id",
+          "path": [
+            "bId"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "references": "pool",
+          "idOf": "Pool",
+          "comment": "bId"
+        },
+        {
+          "name": "qty",
+          "path": [
+            "qty"
+          ],
+          "nullable": false,
+          "kind": "int",
+          "comment": "qty"
+        }
+      ],
+      "indexes": [
+        [
+          "a_id"
+        ],
+        [
+          "b_id"
+        ]
+      ]
+    },
+    {
       "name": "ticket",
       "comment": "Обращение",
       "aggregate": "Ticket",

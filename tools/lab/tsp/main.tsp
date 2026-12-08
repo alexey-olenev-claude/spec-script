@@ -1,6 +1,7 @@
 import "@specdev/specscript";
 import "./probe.tsp";
 import "./label.tsp";
+import "./sim.tsp";
 import "./hours.tsp";
 import "./lot.tsp";
 

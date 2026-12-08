@@ -898,6 +898,9 @@ export function buildIR(program: Program, source = 'tsp') {
             if (!!rel.many !== each) { report(`${aName}.${cName}: ${key} «${inv.relation}» — ${rel.many ? 'это @refs: нужен invokesEach' : 'это @ref: нужен invokes'}`, node); continue; }
             const target = ir.aggregates[rel.aggregate]?.commands[inv.command];
             if (!target) { report(`${aName}.${cName}: у ${rel.aggregate} нет команды ${inv.command}`, node); continue; }
+            // вызванная команда выполняется от имени системы (Go — ActorSystem): без System в @by она всегда отказала бы
+            if (!(target.actors ?? []).includes('System'))
+              report(`${aName}.${cName}: ${key} ${inv.relation}.${inv.command} — вызванная команда выполняется от имени системы: добавьте System в @by команды ${rel.aggregate}.${inv.command} (сейчас ${(target.actors ?? []).join(', ') || '—'})`, node);
             // фабрика: when и args вызова видят self — новый агрегат после set (как creates)
             const isc: Scope = each ? { ...sc, item: { go: 'item', type: { k: 'model', name: rel.aggregate } } } : csc;
             if (!each && inv.when) celCheck(inv.when, csc, node, 'bool');

@@ -253,3 +253,76 @@ interface UserCommands {
   assert.match(r.out, /CreateUser: invokes «home» — в фабрике только связи параметров/);
   assert.match(r.out, /CreateMany: invokesEach в фабрике не поддержан/);
 });
+
+test('вызванная команда без System в @by — ошибка модели (Go вызывает её от имени системы)', () => {
+  const dir = project(COMMON + `
+@aggregate @initial(S.Active) @terminal()
+@sample(#{ id: "co-1", n: 0 })
+model Company { id: string; @status status: S; n: int32; }
+@aggregate @initial(S.Active) @terminal()
+@sample(#{ id: "u-1", companyId: "co-1" })
+model User { id: string; @status status: S; @ref(Company, "company") companyId: string; }
+@commands(Company)
+interface CompanyCommands {
+  @by(Actor.Clerk) @internalCommand @from(S.Active) @keepStatus @effect("n", "self.n + 1") Count(): void;
+}
+@commands(User)
+interface UserCommands {
+  @by(Actor.Clerk) @from(S.Active) @branch(#{ to: S.Active, invokes: #[#{ command: "company.Count" }] }) Touch(): void;
+}
+`, SCEN(''));
+  const r = specscript(dir, 'ir');
+  assert.ok(!r.ok);
+  assert.match(r.out, /Touch: invokes company\.Count — вызванная команда выполняется от имени системы: добавьте System в @by команды Company\.Count \(сейчас Clerk\)/);
+});
+
+test('поле на месте служебной колонки (storage.audit: created_at) — понятная ошибка, а не «specified more than once» в базе', () => {
+  const dir = project(COMMON + `
+@aggregate @initial(S.Active) @terminal()
+@sample(#{ id: "d-1", createdAt: "2026-11-01T10:00:00Z" })
+model Doc { id: string; @status status: S; createdAt: utcDateTime; }
+`, SCEN(''));
+  writeFileSync(join(dir, 'profile.yaml'), 'project: { name: t, module: specdev/t, model: tsp/main.tsp }\nstorage: { kind: postgres, audit: true }\napi: { kind: http }\n');
+  const r = specscript(dir, 'gen');
+  assert.ok(!r.ok);
+  assert.match(r.out, /Doc\.createdAt: колонка docs?\.created_at — служебная \(когда создана строка \(storage\.audit\)\)/);
+});
+
+test('actor.id в ссылку на участника без as: в сценарии — ошибка check (в Postgres пустой ключ не число)', () => {
+  const dir = project(COMMON + `
+@aggregate @participant @initial(S.Active) @terminal()
+@sample(#{ id: "e-1", name: "Иванов" })
+model Employee { id: string; @status status: S; name: string; }
+@aggregate @initial(S.Active) @terminal()
+@sample(#{ id: "t-1", title: "задача" })
+model Task { id: string; @status status: S; title: string; @ref(Employee, "owner") ownerId?: string; }
+@commands(Task)
+interface TaskCommands {
+  @by(Actor.Clerk) @from(S.Active) @keepStatus @effect("ownerId", "actor.id") Take(): void;
+}
+`, SCEN(`
+  - id: take/with-as
+    section: s
+    title: взял сотрудник e-1
+    given: { Task: { id: t-1, status: Active }, Employee: { id: e-1, status: Active } }
+    when:
+      Take: {}
+      by: Clerk
+      as: e-1
+    then:
+      Task: { ownerId: e-1 }
+  - id: take/no-as
+    section: s
+    title: без as
+    given: { Task: { id: t-1, status: Active } }
+    when:
+      Take: {}
+      by: Clerk
+    then:
+      Task: { status: Active }
+`));
+  const r = specscript(dir, 'check');
+  assert.ok(!r.ok);
+  assert.match(r.out, /✖ take\/no-as: Take пишет actor\.id в ссылку на участника Employee \(Task\.ownerId\) — задайте as:/);
+  assert.doesNotMatch(r.out, /✖ take\/with-as/);
+});

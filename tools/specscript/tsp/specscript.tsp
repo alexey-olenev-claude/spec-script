@@ -430,6 +430,14 @@ extern dec orderBy(target: Operation, ...fields: valueof string[]);
 extern dec page(target: Operation, size?: valueof int32, max?: valueof int32);
 
 /**
+ * Сортировка по выбору клиента (у представления со страницами, @page): поля, по которым можно сортировать —
+ * @sortable("registeredOn", "deadline", "number"). Параметр запроса sort — "deadline", "-deadline" (по убыванию), несколько —
+ * через запятую; нет — порядок @orderBy; поле не из списка — 400. Последний ключ — всегда id; пустые — в конце.
+ * Курсор страницы помнит порядок: с другим sort — 400 («начните с первой страницы»). В сценарии — query: { …, sort: "-deadline" }.
+ */
+extern dec sortable(target: Operation, ...fields: valueof string[]);
+
+/**
  * Счётчик представления: GET <путь представления>/count -> { count } — сколько записей подходит (без страниц),
  * Service.<Вид>Count. В Postgres — count(*) с тем же условием, если оно целиком переводится в SQL, иначе — подсчёт в Go.
  */

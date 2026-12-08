@@ -63,6 +63,7 @@ type CaseTypeListQuery struct {
 	After *CaseType
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
 func mustJSON(x any, s string) {
@@ -119,6 +120,7 @@ type DictCaseKindListQuery struct {
 	After *DictCaseKind
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
 func CheckDictChannel(x *DictChannel) error {
@@ -165,4 +167,5 @@ type DictChannelListQuery struct {
 	After *DictChannel
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }

@@ -1640,7 +1640,13 @@
             "size": 2,
             "max": 3
           },
-          "count": true
+          "count": true,
+          "sortable": [
+            "title",
+            "status",
+            "archivedAt",
+            "deadlineAt"
+          ]
         },
         "ByArchived": {
           "actors": [

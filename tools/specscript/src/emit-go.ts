@@ -699,7 +699,7 @@ for (const [name, a] of aggs) {
     s += `// ${vn}Query — запрос кандидатов ${vn} у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;\n` +
       `// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).\n` +
       `// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.\n` +
-      `type ${vn}Query struct {\n\tIn    ${vn}Input\n\tArgs  []any\n\tAfter *${name}\n\tLimit int\n\tExact bool\n}\n\n`;
+      `type ${vn}Query struct {\n\tIn    ${vn}Input\n\tArgs  []any\n\tAfter *${name}\n\tLimit int\n\tExact bool\n\tSort  []${RT}.SortKey // @sortable: порядок из запроса (последний ключ — id)\n}\n\n`;
     const T = name, P = v.projection?.model;
     const R = P ?? `*${T}`;   // элемент результата: агрегат или проекция
     s += `// ${vn} — представление: ${v.filter ?? 'все'}${v.order.length ? `; порядок: ${v.order.map((o: any) => (o.desc ? '-' : '') + o.field).join(', ')}` : ''}${P ? `; проекция ${P}` : ''}.\n`;
@@ -713,7 +713,107 @@ for (const [name, a] of aggs) {
       `\t\treturn c\n` +
       `\t}\n`;
     s += `\treturn ${ID_KINDS[name] === 'number' ? `${RT}.CompareNumID` : 'cmp.Compare'}(a.ID, b.ID)\n}\n\n`;
-    if (PG) {
+    const SORT: string[] | undefined = v.sortable, lc = vn[0].toLowerCase() + vn.slice(1);
+    if (PG && SORT) {
+      // порядок по выбору клиента (@sortable): сравнение, значения ключей и курсор — по выбранным ключам
+      const fields = [...new Set([...SORT, ...v.order.map((o: any) => o.field)])];
+      const def = `[]${RT}.SortKey{${v.order.map((o: any) => `{Field: ${q(o.field)}${o.desc ? ', Desc: true' : ''}}`).join(', ')}}`;
+      s += `// ${vn}Sortable — поля сортировки по выбору клиента (@sortable); ${lc}Default — порядок по умолчанию (@orderBy).
+` +
+        `var ${vn}Sortable = []string{${SORT.map(q).join(', ')}}
+
+var ${lc}Default = ${def}
+
+`;
+      s += `// cmp${vn}By — порядок ${vn} по ключам (последний — id; пустые — в конце).
+func cmp${vn}By(keys []${RT}.SortKey) func(a, b *${T}) int {
+	return func(a, b *${T}) int {
+` +
+        `		for _, k := range keys {
+			c := 0
+			switch k.Field {
+` +
+        fields.map(f => `			case ${q(f)}:
+` + (a.fields[f].optional ? `				c = ${RT}.CompareOpt(a.${pascal(f)}, b.${pascal(f)}, k.Desc)
+`
+          : `				c = ${cmpOf(f, 'a', 'b')}
+				if k.Desc {
+					c = -c
+				}
+`)).join('') +
+        `			}
+			if c != 0 {
+				return c
+			}
+		}
+` +
+        `		return ${ID_KINDS[name] === 'number' ? `${RT}.CompareNumID` : 'cmp.Compare'}(a.ID, b.ID)
+	}
+}
+
+`;
+      s += `// ${vn}SortValue — значение ключа порядка записи (условие «после курсора» в хранилище).
+func ${vn}SortValue(x *${T}, field string) any {
+	switch field {
+` +
+        fields.map(f => `	case ${q(f)}:
+		return x.${pascal(f)}
+`).join('') + `	}
+	return nil
+}
+
+`;
+      s += `func ${lc}SortPtr(x *${T}, field string) any {
+	switch field {
+` + fields.map(f => `	case ${q(f)}:
+		return &x.${pascal(f)}
+`).join('') + `	}
+	return nil
+}
+
+`;
+      s += `// ${vn}Cursor — курсор страницы ${vn} после записи x при порядке sort (как в specrt.Page.Sort; пусто — по умолчанию).
+` +
+        `func ${vn}Cursor(x *${T}, sort string) string {
+	keys, err := ${RT}.ParseSort(sort, ${vn}Sortable, ${lc}Default)
+	if err != nil {
+		return ""
+	}
+	return ${lc}CursorBy(x, keys)
+}
+
+` +
+        `func ${lc}CursorBy(x *${T}, keys []${RT}.SortKey) string {
+	vals := []any{${RT}.SortSpec(keys)}
+	for _, k := range keys {
+		vals = append(vals, ${vn}SortValue(x, k.Field))
+	}
+	return ${RT}.Cursor(append(vals, x.ID)...)
+}
+
+` +
+        `// ${lc}After — запись из курсора; курсор от другого порядка — неверный запрос.
+func ${lc}After(s string, keys []${RT}.SortKey) (*${T}, error) {
+	if s == "" {
+		return nil, nil
+	}
+	x := &${T}{}
+	var spec string
+` +
+        `	ptrs := []any{&spec}
+	for _, k := range keys {
+		ptrs = append(ptrs, ${lc}SortPtr(x, k.Field))
+	}
+` +
+        `	if err := ${RT}.FromCursor(s, append(ptrs, &x.ID)...); err != nil || spec != ${RT}.SortSpec(keys) {
+` +
+        `		return nil, &${RT}.InputError{Field: "after", Detail: "курсор от другого порядка или не из этого представления — начните с первой страницы"}
+	}
+	return x, nil
+}
+
+`;
+    } else if (PG) {
       const keys = [...v.order.map((o: any) => `x.${pascal(o.field)}`), 'x.ID'];
       s += `// ${vn}Cursor — курсор страницы ${vn} после записи x (ключи порядка и id): specrt.Page.After.\n` +
         `func ${vn}Cursor(x *${T}) string {\n\treturn ${RT}.Cursor(${keys.join(', ')})\n}\n\n` +
@@ -773,8 +873,11 @@ for (const [name, a] of aggs) {
       : `${RT}.SQLArg(${cg.translate(a.cel, base).code})`;
     s += `\t\tq := ${vn}Query{In: in${sqlArgs.length ? `, Args: []any{${sqlArgs.map(argGo).join(', ')}}` : ''}${exactGo}}\n`;
       const pre = s.slice(preStart);
+      const SK = !!(PG && SORT);   // порядок из запроса
       if (PG) s += `\t\t// страница: после записи из курсора, не больше limit; кандидатов — на одного больше (есть ли следующая)\n` +
-        `\t\tafter, err := ${vn[0].toLowerCase() + vn.slice(1)}After(page.After)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
+        (SK ? `\t\tkeys, err := ${RT}.ParseSort(page.Sort, ${vn}Sortable, ${lc}Default)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t\tcmpK := cmp${vn}By(keys)\n\t\tq.Sort = keys\n`
+          : `\t\tif page.Sort != "" {\n\t\t\treturn &${RT}.InputError{Field: "sort", Detail: "у этого представления порядок не выбирается"}\n\t\t}\n`) +
+        `\t\tafter, err := ${lc}After(page.After${SK ? ', keys' : ''})\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
         `\t\tlimit, err := ${RT}.PageLimit(page.Limit, ${PG.size}, ${PG.max})\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n` +
         `\t\tq.After, q.Limit = after, limit+1\n`;
       // загрузчики связей (кеш по id) — один раз на выборку: общие для фильтра и проекции
@@ -787,7 +890,7 @@ for (const [name, a] of aggs) {
         LV.prime('xs');
       const L = readLoads(v.filter ?? '', '\t\t\t\t');
       const loop = (paged: boolean) => {
-        const conds = [...(v.filter ? [boolExpr(v.filter, { ...base, ...L.scope })] : []), ...(paged ? [`(after == nil || ${cmpFn}(x, after) > 0)`] : [])];
+        const conds = [...(v.filter ? [boolExpr(v.filter, { ...base, ...L.scope })] : []), ...(paged ? [`(after == nil || ${SK ? 'cmpK' : cmpFn}(x, after) > 0)`] : [])];
         return `\t\t\tfor _, x := range xs {\n` + (v.filter ? L.per : '') +
           (v.filter ? `\t\t\t\t// ${v.filter}\n` : '') +
           (conds.length ? `\t\t\t\tif ${conds.join(' && ')} {\n\t\t\t\t\tpicked = append(picked, x)\n\t\t\t\t}\n` : `\t\t\t\tpicked = append(picked, x)\n`) +
@@ -796,8 +899,8 @@ for (const [name, a] of aggs) {
           `\t\t\tq.After = xs[len(xs)-1]\n\t\t}\n`;
       };
       s += loop(!!PG);
-      s += `\t\tslices.SortFunc(picked, ${cmpFn})\n`;
-      if (PG) s += `\t\tnext = ""\n\t\tif len(picked) > limit {\n\t\t\tpicked = picked[:limit]\n\t\t\tnext = ${vn}Cursor(picked[limit-1])\n\t\t}\n`;
+      s += `\t\tslices.SortFunc(picked, ${SK ? 'cmpK' : cmpFn})\n`;
+      if (PG) s += `\t\tnext = ""\n\t\tif len(picked) > limit {\n\t\t\tpicked = picked[:limit]\n\t\t\tnext = ${SK ? `${lc}CursorBy(picked[limit-1], keys)` : `${vn}Cursor(picked[limit-1])`}\n\t\t}\n`;
       if (P) {
         // проекция: поля по агрегату после фильтра и порядка
         const pm = ir.types[P];

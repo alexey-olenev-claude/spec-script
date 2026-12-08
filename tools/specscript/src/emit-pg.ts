@@ -199,6 +199,31 @@ function pageSql(t: Table, v: any, where: string[], nArgs: number): { first: str
   return { first: sel(where, nArgs + 1), after: sel([...where, after], nArgs + keys.length + 1), keys: keys.map(x => x.go) };
 }
 
+// @sortable: порядок приходит с запросом — ORDER BY и условие «после курсора» собирает specrt.Keyset по колонкам ключей.
+// Поле не колонкой (jsonb, справочник-флаг, ссылка) — колонки нет: такую страницу считает Go (хранилище отдаёт всех кандидатов).
+function sortableRepo(t: Table, vn: string, v: any, where: string[], sqlAll: string, R: string): string {
+  const A = t.aggregate, a = ir.aggregates[A], k = keyOf(t), fields = [...new Set([...v.sortable, ...v.order.map((o: any) => o.field)])];
+  const ST: Record<string, string> = { text: 'text', bigint: 'bigint', int: 'bigint', smallint: 'bigint', boolean: 'boolean', date: 'date', timestamptz: 'timestamptz' };
+  const cols: string[] = [];
+  for (const f of fields) {
+    const c = t.columns.find(x => x.path.length === 1 && x.path[0] === f && !x.json && !x.flag && !x.array && !x.idOf && x.default === undefined);
+    const st = c && ST[c.kind];
+    if (!c || !st) continue;
+    cols.push(`\t${q(f)}: {Expr: ${q(`${qid(c.name)}${st === 'text' ? ' COLLATE "C"' : ''}`)}, Param: ${q(['text', 'bigint', 'boolean'].includes(st) ? `%[1]s::${st}` : `%[1]s::text::${st}`)}${a.fields[f].optional ? ', Nullable: true' : ''}},\n`);
+  }
+  const idCol = `specrt.SortCol{Expr: ${q(`${qid(k.column)}${k.sql === 'text' ? ' COLLATE "C"' : ''}`)}, Param: ${q(asKeyE(k, '%[1]s::text'))}}`;
+  const base = `SELECT ${idRd(t)} FROM ${t.name}${where.length ? ' WHERE ' + where.join(' AND ') : ''}`, lc = vn[0].toLowerCase() + vn.slice(1);
+  return `// ${lc}SortCols — колонки полей сортировки ${vn} (@sortable).\nvar ${lc}SortCols = map[string]specrt.SortCol{\n${cols.join('')}}\n\n` +
+    `func (r ${R}) ${vn}(ctx context.Context, q domain.${vn}Query) ([]*domain.${A}, bool, error) {\n` +
+    `\torder, after, ok := specrt.Keyset(${lc}SortCols, ${idCol}, q.Sort, len(q.Args)+1)\n` +
+    `\tif q.Limit == 0 || !ok {\n\t\txs, err := r.list(ctx, ${q(sqlAll)}, q.Args...)\n\t\treturn xs, false, err\n\t}\n` +
+    `\tquery, args := ${q(base)}, append([]any{}, q.Args...)\n` +
+    `\tif q.After != nil {\n\t\tquery += ${q(where.length ? ' AND ' : ' WHERE ')} + after\n` +
+    `\t\tfor _, k := range q.Sort {\n\t\t\targs = append(args, specrt.SQLArg(domain.${vn}SortValue(q.After, k.Field)))\n\t\t}\n\t\targs = append(args, q.After.ID)\n\t}\n` +
+    `\tquery += " ORDER BY " + order + " LIMIT $" + strconv.Itoa(len(args)+1)\n` +
+    `\txs, err := r.list(ctx, query, append(args, q.Limit)...)\n\treturn xs, len(xs) == q.Limit, err\n}\n\n`;
+}
+
 // loadMany — агрегаты по списку id (представления, @hasMany): корень — одним запросом, каждая часть, список и членство —
 // ещё одним; порядок — как в ids. Без блокировки (как Peek).
 function loadManyGo(t: Table): string {
@@ -503,6 +528,7 @@ for (const t of roots) {
         (f.exact ? '' : `\tif !q.Exact {\n\t\treturn 0, false, nil\n\t}\n`) + `\tvar n int\n` +
         `\terr := r.t.tx.QueryRow(ctx, ${q(`SELECT count(*) FROM ${t.name}${where.length ? ' WHERE ' + where.join(' AND ') : ''}`)}, q.Args...).Scan(&n)\n\treturn n, err == nil, err\n}\n\n`
       : `// ${vn}Count: условие не целиком в SQL — считает Service.\nfunc (r ${R}) ${vn}Count(ctx context.Context, q domain.${vn}Query) (int, bool, error) {\n\treturn 0, false, nil\n}\n\n`;
+    if (v.page && v.sortable) { st += sortableRepo(t, vn, v, where, sql, R); continue; }
     const pg = v.page ? pageSql(t, v, where, f.args.length) : undefined;
     if (!pg) {
       st += `func (r ${R}) ${vn}(ctx context.Context, q domain.${vn}Query) ([]*domain.${A}, bool, error) {\n\txs, err := r.list(ctx, ${q(sql)}, q.Args...)\n\treturn xs, false, err\n}\n\n`;

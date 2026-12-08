@@ -20,6 +20,9 @@ import (
 // InputError — тело запроса не соответствует DTO: не JSON, лишнее поле, нет обязательного, неверный формат.
 type InputError struct{ Field, Detail string }
 
+// Unwrap — неверный запрос это и ошибка модели InvalidInput (errors.Is, проверки сценариев без HTTP).
+func (e *InputError) Unwrap() error { return ErrInvalidInput }
+
 func (e *InputError) Error() string {
 	if e.Field == "" {
 		return e.Detail

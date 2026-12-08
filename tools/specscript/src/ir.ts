@@ -574,7 +574,18 @@ export function buildIR(program: Program, source = 'tsp') {
         v.page = { size: pg.size, max: pg.max };
       }
       if (get('count', op)) v.count = true;
-      for (const p of ['after', 'limit']) if (v.params[p] && (pg || v.count)) report(`${where}: параметр «${p}» занят постраничной выдачей (@page) — назовите иначе`, op);
+      // сортировка по выбору клиента (L-73): поля — как у @orderBy; только со страницами (порядок приходит с запросом страницы)
+      const so: string[] | undefined = get('sortable', op);
+      if (so) {
+        if (!pg) report(`${where}: @sortable — у представления со страницами (@page)`, decNode(op, 'sortable'));
+        for (const f of so) {
+          const fd = agg.fields[f];
+          if (!fd) report(`${where}: @sortable — у ${aggModel.name} нет поля «${f}»`, decNode(op, 'sortable'));
+          else if (['list', 'model', 'json'].includes(fd.type) || fd.optional && fd.type === 'boolean') report(`${where}: @sortable «${f}» — сортировать можно по простому полю (необязательное да/нет — нельзя)`, decNode(op, 'sortable'));
+        }
+        v.sortable = so;
+      }
+      for (const p of ['after', 'limit', 'sort']) if (v.params[p] && (pg || v.count)) report(`${where}: параметр «${p}» занят постраничной выдачей (@page) — назовите иначе`, op);
       if (!v.actors.length) report(`${where}: нет @by`, op);
       for (const k of ['from', 'to', 'branch', 'effect', 'emits', 'keepStatus', 'forbidden', 'creates', 'timer', 'internalCommand', 'transactional'])
         if (has(k, op)) report(`${where}: @${k} — у представления нет (оно только читает)`, decNode(op, k));

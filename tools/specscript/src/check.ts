@@ -528,7 +528,7 @@ function readCtx(type: string, self: Dict, world: World, exprs: string): { error
   return { ctx: c };
 }
 
-type Page = { limit?: number; after?: string; all?: boolean };   // all — без страниц (счётчик)
+type Page = { limit?: number; after?: string; all?: boolean; sort?: string };   // all — без страниц (счётчик); sort — @sortable
 function runQuery(world: World, type: string, view: string, args: Dict, actor: Dict, page: Page = {}): { error: string } | { ids: string[]; items?: Dict[]; more?: boolean } {
   calendarFrom(world);
   try { return runQuery0(world, type, view, args, actor, page); }
@@ -560,13 +560,19 @@ function runQuery0(world: World, type: string, view: string, args: Dict, actor: 
     }
     picked.push(self);
   }
-  let sorted = order(type, picked, v.order), more: boolean | undefined;
+  // порядок: sort из запроса (@sortable) или @orderBy
+  let keys = v.order;
+  if (page.sort !== undefined && page.sort.trim()) {
+    keys = page.sort.split(',').map(p => p.trim()).map(p => (p.startsWith('-') ? { field: p.slice(1), desc: true } : { field: p }));
+    if (!v.sortable || keys.some(k => !v.sortable!.includes(k.field)) || new Set(keys.map(k => k.field)).size !== keys.length) return { error: 'InvalidInput' };
+  }
+  let sorted = order(type, picked, keys), more: boolean | undefined;
   // страница (@page): после записи after (по порядку представления), не больше limit (по умолчанию size, не больше max)
   if (v.page && !page.all) {
     if (page.after !== undefined) {
       const ax = world[type]?.[page.after];
       if (!ax) return { error: `after: ${page.after} — нет в given` };
-      const cmp = rowCmp(type, v.order);
+      const cmp = rowCmp(type, keys);
       sorted = sorted.filter(x => cmp(x, ax) > 0);
     }
     const lim = Math.min(page.limit ?? v.page.size, v.page.max);
@@ -606,11 +612,12 @@ function checkQuery(sc: QueryScenario) {
   for (const [t, byId] of Object.entries(world)) for (const state of Object.values(byId)) for (const r of Object.values<any>((ir.aggregates[t] as any).relations ?? {}))
     if (r.aggregate === type && STUB_TARGETS.has(type)) for (const rid of [state[r.field]].flat().filter(Boolean))
       if (!world[type]?.[rid as string]) earlyRemarks.push(`${sc.id}: given ${t}.${r.field} ссылается на ${type}, которого нет в given, а представление — по ${type}: в Postgres в списке появится запись-заготовка — добавьте ${type} в given`);
+  if (sc.query.sort !== undefined && !v.sortable) fail(sc.id, `sort — у представления с @sortable; у ${sc.query.view} его нет`);
   if ((sc.query.limit !== undefined || sc.query.after !== undefined) && !v.page) fail(sc.id, `limit и after — у представления с @page; у ${sc.query.view} его нет`);
   if (sc.query.count && !v.count) fail(sc.id, `count — у представления с @count; у ${sc.query.view} его нет`);
   if (!!sc.query.count !== ('count' in sc.then) && !('error' in sc.then)) fail(sc.id, `счётчик: query.count: true и then: { count: N } — вместе`);
   if ('more' in sc.then && sc.then.more !== undefined && !v.page) fail(sc.id, `then.more — у представления с @page; у ${sc.query.view} его нет`);
-  const out: any = denied ? { error: 'ActorNotAllowed' } : runQuery(world, type, sc.query.view, { ...sc.query.args }, { id: sc.query.as ?? '', role: sc.query.actor }, sc.query.count ? { all: true } : { limit: sc.query.limit, after: sc.query.after });
+  const out: any = denied ? { error: 'ActorNotAllowed' } : runQuery(world, type, sc.query.view, { ...sc.query.args }, { id: sc.query.as ?? '', role: sc.query.actor }, sc.query.count ? { all: true } : { limit: sc.query.limit, after: sc.query.after, sort: sc.query.sort });
   coveredViews.add(`${type}.${sc.query.view}`);
   if ('error' in sc.then) {
     if (!('error' in out)) fail(sc.id, `ожидалась ошибка ${sc.then.error}, а модель показывает [${out.ids.join(', ')}]`);

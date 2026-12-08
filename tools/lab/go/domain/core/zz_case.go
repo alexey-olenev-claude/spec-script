@@ -127,6 +127,7 @@ type OverdueQuery struct {
 	After *Case
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
 type HighPriorityInput struct {
@@ -141,6 +142,7 @@ type HighPriorityQuery struct {
 	After *Case
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
 type ClosedSinceInput struct {
@@ -156,6 +158,7 @@ type ClosedSinceQuery struct {
 	After *Case
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
 type CasesOfUnitInput struct {
@@ -171,6 +174,7 @@ type CasesOfUnitQuery struct {
 	After *Case
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
 type RegistryInput struct {
@@ -187,7 +191,13 @@ type RegistryQuery struct {
 	After *Case
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
+
+// RegistrySortable — поля сортировки по выбору клиента (@sortable); RegistryDefault — порядок по умолчанию (@orderBy).
+var RegistrySortable = []string{"title", "status", "archivedAt", "deadlineAt"}
+
+var RegistryDefault = []specrt.SortKey{{Field: "title", Desc: true}}
 
 type ByArchivedInput struct {
 }
@@ -201,6 +211,7 @@ type ByArchivedQuery struct {
 	After *Case
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
 type SearchInput struct {
@@ -220,6 +231,7 @@ type SearchQuery struct {
 	After *Case
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
 type NotOwnedByInput struct {
@@ -235,6 +247,7 @@ type NotOwnedByQuery struct {
 	After *Case
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
 type ByDeadlineInput struct {
@@ -249,4 +262,5 @@ type ByDeadlineQuery struct {
 	After *Case
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }

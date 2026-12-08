@@ -404,6 +404,13 @@ func viewRegistryInput(q *specrt.QueryParams) (in domain.RegistryInput, page spe
 		}
 		page.Limit = int(min(*limit, 3))
 	}
+	sort, err := q.String("sort")
+	if err != nil {
+		return in, page, err
+	}
+	if sort != nil {
+		page.Sort = *sort
+	}
 	status, err := q.String("status")
 	if err != nil {
 		return in, page, err

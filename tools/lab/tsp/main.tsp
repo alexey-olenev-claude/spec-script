@@ -535,6 +535,7 @@ interface CaseViews {
   @orderBy("-title")
   @page(2, 3)
   @count
+  @sortable("title", "status", "archivedAt", "deadlineAt")   // L-73: порядок по выбору клиента; deadlineAt — ключ jsonb (страницу считает Go)
   Registry(status?: CaseStatus, q?: string): Case[];
 
   // L-67: страница по необязательному полю-колонке (пустые — в конце)

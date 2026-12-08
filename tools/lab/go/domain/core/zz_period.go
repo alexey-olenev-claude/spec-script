@@ -47,4 +47,5 @@ type PeriodsOfRegionQuery struct {
 	After *Period
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }

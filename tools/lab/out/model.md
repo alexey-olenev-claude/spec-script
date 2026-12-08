@@ -961,7 +961,8 @@ stateDiagram-v2
 - **Порядок:** `название` по убыванию, `id`.
 - **Страницами:** по 2 (не больше 3), следующая — после последней записи.
 - **Счётчик:** сколько записей подходит.
-- **Примеры:** [Реестр — первая страница — по названию от конца алфавита](scenarios.md#sc-l67-registry-first) · [Реестр — следующая страница — после последней записи; одинаковые названия — по id](scenarios.md#sc-l67-registry-next) · [Реестр — последняя страница](scenarios.md#sc-l67-registry-last) · [Реестр — больше наибольшего размера страницы не отдаётся](scenarios.md#sc-l67-registry-limit) · [Реестр — открытые с «альфа» в названии](scenarios.md#sc-l67-registry-filter) · [Реестр — сколько открытых](scenarios.md#sc-l67-registry-count)
+- **Примеры:** [Реестр — первая страница — по названию от конца алфавита](scenarios.md#sc-l67-registry-first) · [Реестр — следующая страница — после последней записи; одинаковые названия — по id](scenarios.md#sc-l67-registry-next) · [Реестр — последняя страница](scenarios.md#sc-l67-registry-last) · [Реестр — больше наибольшего размера страницы не отдаётся](scenarios.md#sc-l67-registry-limit) · [Реестр — открытые с «альфа» в названии](scenarios.md#sc-l67-registry-filter) · [Реестр — сколько открытых](scenarios.md#sc-l67-registry-count) · [Реестр по дате архива — пустые в конце](scenarios.md#sc-l73-sort-archived) · [Реестр по дате архива — следующая страница](scenarios.md#sc-l73-sort-archived-next) · [Реестр по сроку (ключ jsonb), по убыванию](scenarios.md#sc-l73-sort-deadline-desc) · [Реестр по статусу, затем по названию от конца](scenarios.md#sc-l73-sort-two-keys)
+- **Отказы:** [Реестр — сортировка по полю не из списка](scenarios.md#sc-l73-sort-unknown) (InvalidInput)
 
 <a id="byarchived"></a>
 

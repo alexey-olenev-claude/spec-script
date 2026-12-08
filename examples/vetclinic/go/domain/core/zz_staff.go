@@ -58,4 +58,5 @@ type StaffByPositionQuery struct {
 	After *Staff
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }

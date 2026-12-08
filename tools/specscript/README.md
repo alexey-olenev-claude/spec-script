@@ -600,6 +600,9 @@ interface HomeworkViews {
 - `@page(50, 500)` — страницами: параметры `after` (курсор из прошлого ответа) и `limit` (по умолчанию 50, не больше 500),
   ответ `{ items, cursor }` (пустой `cursor` — дальше нет); `Service.X(ctx, actor, in, specrt.Page{After, Limit})`,
   целиком без страниц — `Service.XAll` (выгрузка в `impl/`). Курсор записи — `domain.XCursor(x)`.
+- `@sortable("registeredOn", "deadline")` — порядок по выбору клиента (со страницами): параметр `sort=-deadline,number`
+  (`specrt.Page.Sort`), нет — `@orderBy`, поле не из списка — 400; курсор помнит порядок (с другим — 400). В Postgres —
+  `ORDER BY` и «после курсора» по выбранным колонкам; поле не колонкой (ключ jsonb) — страницу считает Go. Сценарий — `sort: "-deadline"`.
 - `@count` — счётчик: `GET …/count` → `{ count }`, `Service.XCount`. Условие целиком в SQL — `count(*)` в базе; часть только для Go
   под необязательным параметром (`!has(input.term) || <Go>`) — в базе, когда параметр не задан (решается на каждый запрос).
 

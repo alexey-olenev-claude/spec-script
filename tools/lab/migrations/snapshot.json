@@ -3457,6 +3457,26 @@
               }
             },
             {
+              "name": "sort",
+              "in": "query",
+              "required": false,
+              "description": "порядок: title, status, archivedAt, deadlineAt («-» — по убыванию, несколько — через запятую); по умолчанию — -title",
+              "schema": {
+                "type": "string",
+                "pattern": "^-?(title|status|archivedAt|deadlineAt)(,-?(title|status|archivedAt|deadlineAt))*$",
+                "x-enum": [
+                  "title",
+                  "-title",
+                  "status",
+                  "-status",
+                  "archivedAt",
+                  "-archivedAt",
+                  "deadlineAt",
+                  "-deadlineAt"
+                ]
+              }
+            },
+            {
               "name": "X-Actor",
               "in": "header",
               "required": true,

@@ -264,18 +264,28 @@ func cmpRegistry(a, b *Case) int {
 	return cmp.Compare(a.ID, b.ID)
 }
 
-// RegistryCursor — курсор страницы Registry после записи x (ключи порядка и id): specrt.Page.After.
-func RegistryCursor(x *Case) string {
-	return specrt.Cursor(x.Title, x.ID)
+// RegistryCursor — курсор страницы Registry после записи x при порядке sort (как в specrt.Page.Sort; пусто — по умолчанию).
+func RegistryCursor(x *Case, sort string) string {
+	keys, err := specrt.ParseSort(sort, RegistrySortable, RegistryDefault)
+	if err != nil {
+		return ""
+	}
+	return registryCursorBy(x, keys)
 }
 
-func registryAfter(s string) (*Case, error) {
+// registryAfter — запись из курсора; курсор от другого порядка — неверный запрос.
+func registryAfter(s string, keys []specrt.SortKey) (*Case, error) {
 	if s == "" {
 		return nil, nil
 	}
 	x := &Case{}
-	if err := specrt.FromCursor(s, &x.Title, &x.ID); err != nil {
-		return nil, err
+	var spec string
+	ptrs := []any{&spec}
+	for _, k := range keys {
+		ptrs = append(ptrs, registrySortPtr(x, k.Field))
+	}
+	if err := specrt.FromCursor(s, append(ptrs, &x.ID)...); err != nil || spec != specrt.SortSpec(keys) {
+		return nil, &specrt.InputError{Field: "after", Detail: "курсор от другого порядка или не из этого представления — начните с первой страницы"}
 	}
 	return x, nil
 }
@@ -303,7 +313,13 @@ func (s *CaseService) Registry(ctx context.Context, actor Actor, in RegistryInpu
 			return nil
 		}())}, Exact: true}
 		// страница: после записи из курсора, не больше limit; кандидатов — на одного больше (есть ли следующая)
-		after, err := registryAfter(page.After)
+		keys, err := specrt.ParseSort(page.Sort, RegistrySortable, RegistryDefault)
+		if err != nil {
+			return err
+		}
+		cmpK := cmpRegistryBy(keys)
+		q.Sort = keys
+		after, err := registryAfter(page.After, keys)
 		if err != nil {
 			return err
 		}
@@ -320,7 +336,7 @@ func (s *CaseService) Registry(ctx context.Context, actor Actor, in RegistryInpu
 			}
 			for _, x := range xs {
 				// (!has(input.status) || self.status == input.status) && (!has(input.q) || self.title.contains(input.q))
-				if ((in.Status == nil) || (x.Status == (*in.Status))) && ((in.Q == nil) || strings.Contains(x.Title, (*in.Q))) && (after == nil || cmpRegistry(x, after) > 0) {
+				if ((in.Status == nil) || (x.Status == (*in.Status))) && ((in.Q == nil) || strings.Contains(x.Title, (*in.Q))) && (after == nil || cmpK(x, after) > 0) {
 					picked = append(picked, x)
 				}
 			}
@@ -329,11 +345,11 @@ func (s *CaseService) Registry(ctx context.Context, actor Actor, in RegistryInpu
 			}
 			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, cmpRegistry)
+		slices.SortFunc(picked, cmpK)
 		next = ""
 		if len(picked) > limit {
 			picked = picked[:limit]
-			next = RegistryCursor(picked[limit-1])
+			next = registryCursorBy(picked[limit-1], keys)
 		}
 		res = picked
 		return nil
@@ -478,6 +494,9 @@ func (s *CaseService) ByArchived(ctx context.Context, actor Actor, in ByArchived
 		}
 		q := ByArchivedQuery{In: in, Exact: true}
 		// страница: после записи из курсора, не больше limit; кандидатов — на одного больше (есть ли следующая)
+		if page.Sort != "" {
+			return &specrt.InputError{Field: "sort", Detail: "у этого представления порядок не выбирается"}
+		}
 		after, err := byArchivedAfter(page.After)
 		if err != nil {
 			return err
@@ -616,6 +635,9 @@ func (s *CaseService) Search(ctx context.Context, actor Actor, in SearchInput, p
 			return nil
 		}())}, Exact: in.DueBefore == nil}
 		// страница: после записи из курсора, не больше limit; кандидатов — на одного больше (есть ли следующая)
+		if page.Sort != "" {
+			return &specrt.InputError{Field: "sort", Detail: "у этого представления порядок не выбирается"}
+		}
 		after, err := searchAfter(page.After)
 		if err != nil {
 			return err
@@ -931,6 +953,9 @@ func (s *CaseService) ByDeadline(ctx context.Context, actor Actor, in ByDeadline
 		}
 		q := ByDeadlineQuery{In: in, Exact: true}
 		// страница: после записи из курсора, не больше limit; кандидатов — на одного больше (есть ли следующая)
+		if page.Sort != "" {
+			return &specrt.InputError{Field: "sort", Detail: "у этого представления порядок не выбирается"}
+		}
 		after, err := byDeadlineAfter(page.After)
 		if err != nil {
 			return err

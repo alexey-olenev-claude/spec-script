@@ -60,6 +60,7 @@ export type View = {
   projection?: { model: string; fields: Record<string, string> };  // результат — модель-проекция, поля — CEL
   page?: { size: number; max: number };         // @page: постраничная выдача (after, limit; ответ — items и cursor)
   count?: true;                                 // @count: счётчик (GET …/count)
+  sortable?: string[];                          // @sortable: поля сортировки по выбору клиента (параметр sort)
 };
 
 export type Aggregate = {
@@ -320,7 +321,7 @@ export type EventExpect = { name: string; data?: Dict };
 // Запрос к представлению: query: { Имя: { параметры }, by, as }; then: { ids: [...] } (по порядку) или { error }.
 // limit, after — страница (@page): сколько и после какой записи (её id)
 // count — счётчик (@count): then: { count: N }
-export type Query = { view: string; args: Dict; actor: string; as?: string; limit?: number; after?: string; count?: true };
+export type Query = { view: string; args: Dict; actor: string; as?: string; limit?: number; after?: string; count?: true; sort?: string };
 // then запроса: ids — агрегаты по порядку; items — проекции по порядку (сравниваются указанные поля)
 // more — есть ли следующая страница (@page)
 export type QueryThen = { error: string } | { ids: string[]; more?: boolean } | { items: Dict[] } | { count: number };
@@ -382,6 +383,7 @@ export function parseQuery(o: Dict, id: string): Query {
   if (o.limit !== undefined && !(Number.isInteger(o.limit) && o.limit > 0)) throw new Error(`${id}: query.limit — целое больше 0`);
   return { view: keys[0], args: o[keys[0]] ?? {}, actor: o.by, ...(o.as !== undefined ? { as: String(o.as) } : {}),
     ...(o.limit !== undefined ? { limit: o.limit } : {}), ...(o.after !== undefined ? { after: String(o.after) } : {}), ...(o.count ? { count: true as const } : {}),
+    ...(o.sort !== undefined ? { sort: String(o.sort) } : {}),
     ...(o.at !== undefined ? { at: String(o.at instanceof Date ? o.at.toISOString() : o.at) } : {}) };
 }
 

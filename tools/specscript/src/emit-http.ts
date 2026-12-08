@@ -184,7 +184,8 @@ for (const r of routes.views) {
     `func view${r.view}Input(q *specrt.QueryParams) (in domain.${r.view}Input, ${PG ? 'page specrt.Page, ' : ''}err error) {\n`;
   if (PG) dto += `\tafter, err := q.String("after")\n\tif err != nil {\n\t\treturn in, page, err\n\t}\n\tif after != nil {\n\t\tpage.After = *after\n\t}\n` +
     `\tlimit, err := q.Int("limit")\n\tif err != nil {\n\t\treturn in, page, err\n\t}\n` +
-    `\tif limit != nil {\n\t\tif *limit < 1 {\n\t\t\treturn in, page, &specrt.InputError{Field: "limit", Detail: "не меньше 1"}\n\t\t}\n\t\tpage.Limit = int(min(*limit, ${PG.max}))\n\t}\n`;
+    `\tif limit != nil {\n\t\tif *limit < 1 {\n\t\t\treturn in, page, &specrt.InputError{Field: "limit", Detail: "не меньше 1"}\n\t\t}\n\t\tpage.Limit = int(min(*limit, ${PG.max}))\n\t}\n` +
+    (v.sortable ? `\tsort, err := q.String("sort")\n\tif err != nil {\n\t\treturn in, page, err\n\t}\n\tif sort != nil {\n\t\tpage.Sort = *sort\n\t}\n` : '');
   const RET_IN = PG ? 'in, page' : 'in';
   for (const [n, f] of Object.entries<any>(v.params)) {
     const P = pascal(n), tmp0 = goName(lower(P)), tmp = ['q', 'in', 'err', 'page', 'after', 'limit'].includes(tmp0) ? `${tmp0}V` : tmp0;   // не совпадать со своими переменными
@@ -463,6 +464,9 @@ for (const r of routes.views) {
       ...(v.page ? [
         { name: 'after', in: 'query', required: false, description: 'курсор: после какой записи (cursor прошлого ответа)', schema: { type: 'string' } },
         { name: 'limit', in: 'query', required: false, description: `сколько записей (по умолчанию ${v.page.size}, больше ${v.page.max} — ${v.page.max})`, schema: { type: 'integer', minimum: 1, default: v.page.size } },
+        ...(v.sortable ? [{ name: 'sort', in: 'query', required: false,
+          description: `порядок: ${v.sortable.join(', ')} («-» — по убыванию, несколько — через запятую); по умолчанию — ${v.order.map((o: any) => (o.desc ? '-' : '') + o.field).join(',') || 'id'}`,
+          schema: { type: 'string', pattern: `^-?(${v.sortable.join('|')})(,-?(${v.sortable.join('|')}))*$`, 'x-enum': v.sortable.flatMap((f: string) => [f, `-${f}`]) } }] : []),
       ] : []),
       ...actorParams],
     responses: {

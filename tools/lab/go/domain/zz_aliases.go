@@ -159,8 +159,14 @@ type PlanInput = core.PlanInput
 type PublishYearInput = core.PublishYearInput
 type Region = core.Region
 type RegionRepo = core.RegionRepo
+
+var RegistryDefault = core.RegistryDefault
+
 type RegistryInput = core.RegistryInput
 type RegistryQuery = core.RegistryQuery
+
+var RegistrySortable = core.RegistrySortable
+
 type RemarkInput = core.RemarkInput
 type RenamePeriodInput = core.RenamePeriodInput
 type RequestExtensionInput = core.RequestExtensionInput
@@ -254,4 +260,5 @@ type WorkCalendarRepo = core.WorkCalendarRepo
 var ByArchivedCursor = cases.ByArchivedCursor
 var ByDeadlineCursor = cases.ByDeadlineCursor
 var RegistryCursor = cases.RegistryCursor
+var RegistrySortValue = cases.RegistrySortValue
 var SearchCursor = cases.SearchCursor

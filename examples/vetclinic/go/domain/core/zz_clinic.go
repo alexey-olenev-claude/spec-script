@@ -62,6 +62,7 @@ type OpenClinicsQuery struct {
 	After *Clinic
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
 type ClinicsOfStaffInput struct {
@@ -77,4 +78,5 @@ type ClinicsOfStaffQuery struct {
 	After *Clinic
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }

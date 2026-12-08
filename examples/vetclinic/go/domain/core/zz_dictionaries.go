@@ -66,6 +66,7 @@ type BreedListQuery struct {
 	After *Breed
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
 func mustJSON(x any, s string) {
@@ -129,6 +130,7 @@ type PriceItemListQuery struct {
 	After *PriceItem
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
 func CheckDictSpecies(x *DictSpecies) error {
@@ -179,4 +181,5 @@ type DictSpeciesListQuery struct {
 	After *DictSpecies
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }

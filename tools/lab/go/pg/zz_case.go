@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"specdev/lab/domain"
 	"specdev/specscript/specrt"
+	"strconv"
 	"time"
 )
 
@@ -172,16 +173,28 @@ func (r caseRepo) RegistryCount(ctx context.Context, q domain.RegistryQuery) (in
 	return n, err == nil, err
 }
 
+// registrySortCols — колонки полей сортировки Registry (@sortable).
+var registrySortCols = map[string]specrt.SortCol{
+	"title":      {Expr: "title COLLATE \"C\"", Param: "%[1]s::text"},
+	"status":     {Expr: "status COLLATE \"C\"", Param: "%[1]s::text"},
+	"archivedAt": {Expr: "archived_at", Param: "%[1]s::text::timestamptz", Nullable: true},
+}
+
 func (r caseRepo) Registry(ctx context.Context, q domain.RegistryQuery) ([]*domain.Case, bool, error) {
-	if q.Limit == 0 {
+	order, after, ok := specrt.Keyset(registrySortCols, specrt.SortCol{Expr: "external_uuid", Param: "(CASE WHEN %[1]s::text ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN %[1]s::text::uuid END)"}, q.Sort, len(q.Args)+1)
+	if q.Limit == 0 || !ok {
 		xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case WHERE ($1::boolean OR status = $2::text) AND ($3::boolean OR strpos(title, $4::text) > 0) ORDER BY id", q.Args...)
 		return xs, false, err
 	}
-	args, query := append([]any{}, q.Args...), "SELECT external_uuid::text FROM kno_case WHERE ($1::boolean OR status = $2::text) AND ($3::boolean OR strpos(title, $4::text) > 0) ORDER BY title COLLATE \"C\" DESC, external_uuid LIMIT $5"
+	query, args := "SELECT external_uuid::text FROM kno_case WHERE ($1::boolean OR status = $2::text) AND ($3::boolean OR strpos(title, $4::text) > 0)", append([]any{}, q.Args...)
 	if q.After != nil {
-		query = "SELECT external_uuid::text FROM kno_case WHERE ($1::boolean OR status = $2::text) AND ($3::boolean OR strpos(title, $4::text) > 0) AND (title COLLATE \"C\" < $5::text OR (title COLLATE \"C\" = $5::text AND external_uuid > (CASE WHEN $6::text ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN $6::text::uuid END))) ORDER BY title COLLATE \"C\" DESC, external_uuid LIMIT $7"
-		args = append(args, specrt.SQLArg(q.After.Title), specrt.SQLArg(q.After.ID))
+		query += " AND " + after
+		for _, k := range q.Sort {
+			args = append(args, specrt.SQLArg(domain.RegistrySortValue(q.After, k.Field)))
+		}
+		args = append(args, q.After.ID)
 	}
+	query += " ORDER BY " + order + " LIMIT $" + strconv.Itoa(len(args)+1)
 	xs, err := r.list(ctx, query, append(args, q.Limit)...)
 	return xs, len(xs) == q.Limit, err
 }

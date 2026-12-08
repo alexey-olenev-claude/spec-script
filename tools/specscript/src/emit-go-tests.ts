@@ -135,15 +135,17 @@ export function emitTests(): void {
         const actorLit = qv.as !== undefined ? `domain.Actor{Role: domain.Role${qv.actor}, ID: ${q(qv.as)}}` : `domain.Actor${qv.actor}`;
         const PG = !!ir.aggregates[T].views[qv.view].page;
         // страница: курсор после записи after — по её ключам порядка (domain.<Вид>Cursor)
-        if (PG && qv.after !== undefined) s += `\tafterX, err := h.svc.Get${T}(h.ctx, ${q(qv.after)})\n\th.ok(err)\n\tafter := domain.${qv.view}Cursor(afterX)\n`;
-        const pageLit = PG ? `, specrt.Page{${[qv.after !== undefined ? 'After: after' : '', qv.limit !== undefined ? `Limit: ${qv.limit}` : ''].filter(Boolean).join(', ')}}` : '';
+        const SORTABLE = !!ir.aggregates[T].views[qv.view].sortable;
+        if (PG && qv.after !== undefined) s += `\tafterX, err := h.svc.Get${T}(h.ctx, ${q(qv.after)})\n\th.ok(err)\n\tafter := domain.${qv.view}Cursor(afterX${SORTABLE ? `, ${q(qv.sort ?? '')}` : ''})\n`;
+        const pageLit = PG ? `, specrt.Page{${[qv.after !== undefined ? 'After: after' : '', qv.limit !== undefined ? `Limit: ${qv.limit}` : '', qv.sort !== undefined ? `Sort: ${q(qv.sort)}` : ''].filter(Boolean).join(', ')}}` : '';
         const direct = PG
           ? `func() ([]string, string, error) {\n\t\tp, err := h.svc.${qv.view}(h.ctx, ${actorLit}, in${pageLit})\n\t\treturn specrt.Map(p.Items, func(x *domain.${T}) string { return x.ID }), p.Cursor, err\n\t}`
           : `func() ([]string, error) {\n\t\txs, err := h.svc.${qv.view}(h.ctx, ${actorLit}, in)\n\t\treturn specrt.Map(xs, func(x *domain.${T}) string { return x.ID }), err\n\t}`;
         const route = http && qv.actor !== SYSTEM ? viewRouteOf(routes, qv.view) : undefined;
         // параметры запроса — в порядке объявления (детерминированно); курсор (base64url) — как есть
         const qs = [...Object.keys(ir.aggregates[T].views[qv.view].params).filter(k => k in qv.args)
-          .map(k => `${encodeURIComponent(k)}=${encodeURIComponent(String(qv.args[k]))}`), ...(PG && qv.limit !== undefined ? [`limit=${qv.limit}`] : [])].join('&');
+          .map(k => `${encodeURIComponent(k)}=${encodeURIComponent(String(qv.args[k]))}`), ...(PG && qv.limit !== undefined ? [`limit=${qv.limit}`] : []),
+          ...(PG && qv.sort !== undefined ? [`sort=${encodeURIComponent(qv.sort)}`] : [])].join('&');
         const afterQ = PG && qv.after !== undefined ? ` + ${q((qs ? '&' : '') + 'after=')} + after` : '';
         const path = route ? q(route.path + (qs || afterQ ? '?' + qs : '')) + afterQ : q('');
         if (qv.count) {

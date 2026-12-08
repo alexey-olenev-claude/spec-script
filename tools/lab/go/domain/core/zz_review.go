@@ -48,4 +48,5 @@ type ReviewsDoneQuery struct {
 	After *Review
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }

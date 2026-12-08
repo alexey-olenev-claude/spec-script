@@ -100,6 +100,7 @@ type AppointmentsOfOwnerQuery struct {
 	After *Appointment
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
 type ClinicDayInput struct {
@@ -116,6 +117,7 @@ type ClinicDayQuery struct {
 	After *Appointment
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
 type DueRemindersInput struct {
@@ -130,6 +132,7 @@ type DueRemindersQuery struct {
 	After *Appointment
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
 type NoShowCandidatesInput struct {
@@ -144,4 +147,5 @@ type NoShowCandidatesQuery struct {
 	After *Appointment
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }

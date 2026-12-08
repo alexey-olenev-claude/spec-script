@@ -75,6 +75,7 @@ type PetsOfOwnerQuery struct {
 	After *Pet
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
 type PetByChipInput struct {
@@ -90,4 +91,5 @@ type PetByChipQuery struct {
 	After *Pet
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }

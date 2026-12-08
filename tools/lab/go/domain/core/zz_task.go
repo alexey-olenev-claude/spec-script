@@ -49,6 +49,7 @@ type TasksOfCaseQuery struct {
 	After *Task
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
 type TaskDuesInput struct {
@@ -64,4 +65,5 @@ type TaskDuesQuery struct {
 	After *Task
 	Limit int
 	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }

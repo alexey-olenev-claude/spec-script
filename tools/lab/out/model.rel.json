@@ -1390,6 +1390,89 @@
       "indexes": []
     },
     {
+      "name": "lot",
+      "comment": "Партия груза: числа с фиксированной точкой — вес в сотых тонны (6000 = 60,00 т), влажность в десятых процента. Хранятся и считаются целыми: вес партии — вагоны × норма вагона (норма уже в сотых).",
+      "aggregate": "Lot",
+      "role": "root",
+      "id": {
+        "sql": "bigint",
+        "column": "id",
+        "issued": "db"
+      },
+      "columns": [
+        {
+          "name": "id",
+          "path": [
+            "id"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "idOf": "Lot",
+          "comment": "id"
+        },
+        {
+          "name": "status",
+          "path": [
+            "status"
+          ],
+          "nullable": false,
+          "kind": "text",
+          "check": [
+            "Open",
+            "Shipped"
+          ],
+          "enum": "LotStatus",
+          "comment": "status"
+        },
+        {
+          "name": "wagons",
+          "path": [
+            "wagons"
+          ],
+          "nullable": false,
+          "kind": "int",
+          "comment": "вагонов"
+        },
+        {
+          "name": "norm",
+          "path": [
+            "norm"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "comment": "норма вагона (т); хранится целым: значение × 100"
+        },
+        {
+          "name": "tons",
+          "path": [
+            "tons"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "comment": "вес (т); хранится целым: значение × 100"
+        },
+        {
+          "name": "moisture",
+          "path": [
+            "moisture"
+          ],
+          "nullable": true,
+          "kind": "int",
+          "comment": "влажность (%); хранится целым: значение × 10"
+        },
+        {
+          "name": "price",
+          "path": [
+            "price"
+          ],
+          "nullable": false,
+          "kind": "bigint",
+          "comment": "цена за тонну (коп.)"
+        }
+      ],
+      "indexes": []
+    },
+    {
       "name": "dict_case_kind",
       "comment": "Виды заявок — системный справочник.",
       "aggregate": "DictCaseKind",

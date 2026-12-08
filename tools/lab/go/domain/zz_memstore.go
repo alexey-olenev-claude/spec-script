@@ -26,6 +26,7 @@ type memData struct {
 	Periods       map[string]*Period
 	Probes        map[string]*Probe
 	Tickets       map[string]*Ticket
+	Lots          map[string]*Lot
 	DictCaseKinds map[string]*DictCaseKind
 	DictChannels  map[string]*DictChannel
 	Events        []specrt.Event
@@ -39,7 +40,7 @@ type memData struct {
 type MemStore struct{ d memData }
 
 func NewMemStore() *MemStore {
-	m := &MemStore{d: memData{CaseTypes: map[string]*CaseType{}, Units: map[string]*Unit{}, Staffs: map[string]*Staff{}, Boards: map[string]*Board{}, Reviews: map[string]*Review{}, Tasks: map[string]*Task{}, Cases: map[string]*Case{}, WorkCalendars: map[string]*WorkCalendar{}, Links: map[string]*Link{}, Regions: map[string]*Region{}, Periods: map[string]*Period{}, Probes: map[string]*Probe{}, Tickets: map[string]*Ticket{}, DictCaseKinds: map[string]*DictCaseKind{}, DictChannels: map[string]*DictChannel{}}}
+	m := &MemStore{d: memData{CaseTypes: map[string]*CaseType{}, Units: map[string]*Unit{}, Staffs: map[string]*Staff{}, Boards: map[string]*Board{}, Reviews: map[string]*Review{}, Tasks: map[string]*Task{}, Cases: map[string]*Case{}, WorkCalendars: map[string]*WorkCalendar{}, Links: map[string]*Link{}, Regions: map[string]*Region{}, Periods: map[string]*Period{}, Probes: map[string]*Probe{}, Tickets: map[string]*Ticket{}, Lots: map[string]*Lot{}, DictCaseKinds: map[string]*DictCaseKind{}, DictChannels: map[string]*DictChannel{}}}
 	m.d.DictCaseKinds["Complaint"] = &DictCaseKind{ID: "Complaint", Status: DictCaseKindStatusActive, Title: "Жалоба", SortOrder: 1, IsExternal: true, Level: 2}
 	m.d.DictCaseKinds["Request"] = &DictCaseKind{ID: "Request", Status: DictCaseKindStatusActive, Title: "Запрос", SortOrder: 2, IsExternal: false, Level: 1}
 	m.d.DictChannels["Mail"] = &DictChannel{ID: "Mail", Status: DictChannelStatusActive, Title: "Почта", SortOrder: 1}
@@ -1171,6 +1172,79 @@ func (r memTicketRepo) all() []*Ticket {
 func (m *MemStore) PutTicket(x *Ticket) { m.d.Tickets[x.ID] = specrt.Clone(x) }
 
 func (m *MemStore) Ticket(id string) *Ticket { return m.d.Tickets[id] }
+
+func (t *memTx) Lots() LotRepo { return memLotRepo{t.d.Lots} }
+
+type memLotRepo struct{ m map[string]*Lot }
+
+func (r memLotRepo) Peek(ctx context.Context, id string) (*Lot, error) { return r.Get(ctx, id) }
+
+func (r memLotRepo) PeekMany(ctx context.Context, ids []string) ([]*Lot, error) {
+	out := []*Lot{}
+	for _, id := range ids {
+		if x, err := r.Get(ctx, id); err == nil {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+func (r memLotRepo) Get(_ context.Context, id string) (*Lot, error) {
+	x, ok := r.m[id]
+	if !ok {
+		return nil, specrt.ErrNotFound
+	}
+	return specrt.Clone(x), nil
+}
+
+// Save записывает, только если версия не менялась с чтения, и увеличивает её.
+func (r memLotRepo) Save(_ context.Context, x *Lot) error {
+	cur, ok := r.m[x.ID]
+	if !ok {
+		return specrt.ErrNotFound
+	}
+	if cur.Version != x.Version {
+		return specrt.ErrConflict
+	}
+	x.Version++
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+func (r memLotRepo) Create(_ context.Context, x *Lot) error {
+	if _, ok := r.m[x.ID]; ok {
+		return specrt.ErrAlreadyExists
+	}
+	r.m[x.ID] = specrt.Clone(x)
+	return nil
+}
+
+// HeavyLots: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memLotRepo) HeavyLots(_ context.Context, _ HeavyLotsQuery) ([]*Lot, bool, error) {
+	return r.all(), false, nil
+}
+
+// LotTotals: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memLotRepo) LotTotals(_ context.Context, _ LotTotalsQuery) ([]*Lot, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memLotRepo) LotTotalsSummary(_ context.Context, _ LotTotalsQuery) ([]LotTotalsRow, bool, error) {
+	return nil, false, nil // считает Service
+}
+
+func (r memLotRepo) all() []*Lot {
+	out := make([]*Lot, 0, len(r.m))
+	for _, id := range slices.Sorted(maps.Keys(r.m)) {
+		out = append(out, specrt.Clone(r.m[id]))
+	}
+	return out
+}
+
+// PutLot кладёт агрегат напрямую (для тестов). Lot читает его обратно.
+func (m *MemStore) PutLot(x *Lot) { m.d.Lots[x.ID] = specrt.Clone(x) }
+
+func (m *MemStore) Lot(id string) *Lot { return m.d.Lots[id] }
 
 func (t *memTx) DictCaseKinds() DictCaseKindRepo { return memDictCaseKindRepo{t.d.DictCaseKinds} }
 

@@ -45,6 +45,8 @@ type store interface {
 	Probe(id string) *domain.Probe
 	PutTicket(*domain.Ticket)
 	Ticket(id string) *domain.Ticket
+	PutLot(*domain.Lot)
+	Lot(id string) *domain.Lot
 	PutDictCaseKind(*domain.DictCaseKind)
 	DictCaseKind(id string) *domain.DictCaseKind
 	PutDictChannel(*domain.DictChannel)
@@ -68,7 +70,7 @@ func (h *harness) journaled(command, outcome, actorID, role string) {
 	}
 }
 
-var testIDs = specrt.NewScenarioIDs(map[string]string{"Unit": specrt.IDNumber, "Board": specrt.IDUUID, "Review": specrt.IDNumber, "Task": specrt.IDNumber, "Case": specrt.IDUUID, "Link": specrt.IDNumber, "Period": specrt.IDNumber, "Probe": specrt.IDNumber, "Ticket": specrt.IDNumber})
+var testIDs = specrt.NewScenarioIDs(map[string]string{"Unit": specrt.IDNumber, "Board": specrt.IDUUID, "Review": specrt.IDNumber, "Task": specrt.IDNumber, "Case": specrt.IDUUID, "Link": specrt.IDNumber, "Period": specrt.IDNumber, "Probe": specrt.IDNumber, "Ticket": specrt.IDNumber, "Lot": specrt.IDNumber})
 
 // testRules — заглушка внешних правил: результат из сценария (given.rules), по умолчанию выполнено.
 type testRules map[string]bool

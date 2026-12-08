@@ -78,22 +78,34 @@
    - [12.3. Что можно в каждом статусе](#probe-matrix)
    - [12.4. Команды](#probe-commands): 
    - [12.5. Представления](#probe-views): [P01NoteNot](#p01notenot) · [P02NotNoteEq](#p02notnoteeq) · [P03NoMOrLe](#p03nomorle) · [P04KindIn](#p04kindin) · [P05KindNotIn](#p05kindnotin) · [P06Search](#p06search) · [P07ExtraHas](#p07extrahas) · [P08ExtraNot](#p08extranot) · [P09OwnerNot](#p09ownernot) · [P10NotOpenCase](#p10notopencase) · [P11OptParam](#p11optparam) · [P12DayFlag](#p12dayflag) · [P13Past](#p13past) · [P14NotPrefix](#p14notprefix) · [P15OptFlag](#p15optflag) · [P16FlaggedChild](#p16flaggedchild)
-- [13. DictCaseKind](#dictcasekind) — Виды заявок — системный справочник.
-   - [13.1. Поля](#dictcasekind-fields)
-   - [13.2. Статусы](#dictcasekind-states)
-   - [13.3. Что можно в каждом статусе](#dictcasekind-matrix)
-   - [13.4. Команды](#dictcasekind-commands): [Исправить значение](#updatedictcasekind) · [Действует / не действует](#setdictcasekindactive)
-   - [13.5. Представления](#dictcasekind-views): [DictCaseKindList](#dictcasekindlist)
-- [14. Канал связи](#dictchannel) — Каналы связи с заявителем.
-   - [14.1. Поля](#dictchannel-fields)
-   - [14.2. Статусы](#dictchannel-states)
-   - [14.3. Что можно в каждом статусе](#dictchannel-matrix)
-   - [14.4. Команды](#dictchannel-commands): [Исправить значение](#updatedictchannel) · [Используется / не используется](#setdictchannelactive)
-   - [14.5. Представления](#dictchannel-views): [DictChannelList](#dictchannellist)
-- [15. События](#события): [CaseOpened](#caseopened) · [TaskAdded](#taskadded) · [TaskCancelled](#taskcancelled) · [TaskTaken](#tasktaken) · [CaseClosed](#caseclosed) · [UnitCreated](#unitcreated) · [UnitAttached](#unitattached)
-- [16. Уведомления](#уведомления)
-- [17. Ошибки](#ошибки)
-- [18. Перечисления](#перечисления): [CaseTypeStatus](#casetypestatus) · [UnitStatus](#unitstatus) · [StaffStatus](#staffstatus) · [BoardStatus](#boardstatus) · [ReviewStatus](#reviewstatus) · [TaskStatus](#taskstatus) · [CaseStatus](#casestatus) · [OutChannel](#outchannel) · [CaseKind](#casekind) · [InChannel](#inchannel) · [CalendarStatus](#calendarstatus) · [LinkStatus](#linkstatus) · [ProbeStatus](#probestatus) · [DictCaseKindStatus](#dictcasekindstatus) · [DictChannelStatus](#dictchannelstatus)
+- [13. Обращение](#ticket)
+   - [13.1. Поля](#ticket-fields)
+   - [13.2. Статусы](#ticket-states)
+   - [13.3. Что можно в каждом статусе](#ticket-matrix)
+   - [13.4. Команды](#ticket-commands): [OpenTicket](#openticket) · [Allocate](#allocate) · [Remind](#remind) · [ShiftDeadline](#shiftdeadline) · [CloseTicket](#closeticket)
+   - [13.5. Представления](#ticket-views): [StaleTickets](#staletickets) · [DueWithin](#duewithin)
+- [14. Lot](#lot) — Партия груза: числа с фиксированной точкой — вес в сотых тонны (6000 = 60,00 т), влажность в десятых процента. Хранятся и считаются целыми: вес партии — вагоны × норма вагона (норма уже в сотых).
+   - [14.1. Поля](#lot-fields)
+   - [14.2. Статусы](#lot-states)
+   - [14.3. Что можно в каждом статусе](#lot-matrix)
+   - [14.4. Команды](#lot-commands): [CreateLot](#createlot) · [SetMoisture](#setmoisture) · [Ship](#ship)
+   - [14.5. Представления](#lot-views): [HeavyLots](#heavylots) · [LotTotals](#lottotals)
+- [15. DictCaseKind](#dictcasekind) — Виды заявок — системный справочник.
+   - [15.1. Поля](#dictcasekind-fields)
+   - [15.2. Статусы](#dictcasekind-states)
+   - [15.3. Что можно в каждом статусе](#dictcasekind-matrix)
+   - [15.4. Команды](#dictcasekind-commands): [Исправить значение](#updatedictcasekind) · [Действует / не действует](#setdictcasekindactive)
+   - [15.5. Представления](#dictcasekind-views): [DictCaseKindList](#dictcasekindlist)
+- [16. Канал связи](#dictchannel) — Каналы связи с заявителем.
+   - [16.1. Поля](#dictchannel-fields)
+   - [16.2. Статусы](#dictchannel-states)
+   - [16.3. Что можно в каждом статусе](#dictchannel-matrix)
+   - [16.4. Команды](#dictchannel-commands): [Исправить значение](#updatedictchannel) · [Используется / не используется](#setdictchannelactive)
+   - [16.5. Представления](#dictchannel-views): [DictChannelList](#dictchannellist)
+- [17. События](#события): [CaseOpened](#caseopened) · [TaskAdded](#taskadded) · [TaskCancelled](#taskcancelled) · [TaskTaken](#tasktaken) · [CaseClosed](#caseclosed) · [UnitCreated](#unitcreated) · [UnitAttached](#unitattached) · [LotShipped](#lotshipped)
+- [18. Уведомления](#уведомления)
+- [19. Ошибки](#ошибки)
+- [20. Перечисления](#перечисления): [CaseTypeStatus](#casetypestatus) · [UnitStatus](#unitstatus) · [StaffStatus](#staffstatus) · [BoardStatus](#boardstatus) · [ReviewStatus](#reviewstatus) · [TaskStatus](#taskstatus) · [CaseStatus](#casestatus) · [OutChannel](#outchannel) · [CaseKind](#casekind) · [InChannel](#inchannel) · [CalendarStatus](#calendarstatus) · [LinkStatus](#linkstatus) · [ProbeStatus](#probestatus) · [TicketStatus](#ticketstatus) · [LotStatus](#lotstatus) · [DictCaseKindStatus](#dictcasekindstatus) · [DictChannelStatus](#dictchannelstatus)
 
 <a id="casetype"></a>
 
@@ -1527,9 +1539,274 @@ stateDiagram-v2
 
 [↑ к содержанию](#содержание)
 
+<a id="ticket"></a>
+
+## 13. Обращение · `Ticket`
+
+Статус — `status`: начальный «New», конечные «Closed».
+
+**Кто видит по id:** Clerk (правила чтения нет).
+
+<a id="ticket-fields"></a>
+
+### 13.1. Поля
+
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| id | `id` | строка |  |
+| наименование | `name` | строка |  |
+| краткое наименование | `shortName` | строка |  |
+| срок | `deadlineAt` | момент (дата и время), необязательное |  |
+| выделено | `allocatedAt` | момент (дата и время), необязательное |  |
+| напомнено | `remindedAt` | момент (дата и время), необязательное |  |
+| рабочих часов в работе | `hoursSpent` | целое, необязательное |  |
+
+<a id="ticket-states"></a>
+
+### 13.2. Статусы
+
+```mermaid
+stateDiagram-v2
+  state "New" as New
+  state "Allocated" as Allocated
+  state "Closed" as Closed
+  [*] --> New
+  New --> Allocated: Allocate
+  Allocated --> Closed: CloseTicket
+  Closed --> [*]
+```
+
+Не меняют статус: [Remind](#remind).
+
+<a id="ticket-matrix"></a>
+
+### 13.3. Что можно в каждом статусе
+
+| Статус | [Allocate](#allocate) | [Remind](#remind) | [ShiftDeadline](#shiftdeadline) | [CloseTicket](#closeticket) |
+| --- | --- | --- | --- | --- |
+| New | → Allocated | **?** | ✓ | **?** |
+| Allocated | **?** | ✓ | ✓ | → Closed |
+| Closed | **?** | **?** | **?** | **?** |
+
+✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
+
+**Создание** (статуса до команды нет): [OpenTicket](#openticket) → «New».
+
+<a id="ticket-commands"></a>
+
+### 13.4. Команды
+
+<a id="openticket"></a>
+
+#### OpenTicket
+
+- **Кто:** Clerk.
+- **Параметры:** *name* (строка), *hours* (целое).
+- **Создаёт:** «Обращение»; id — новый.
+- **Меняет:** `наименование` ← *name*; `краткое наименование` ← *name* без `^(ООО|АО|ПАО|ОАО)[ ]*` без `[«»"]` без пробелов по краям; `срок` ← now + *hours* рабочих часов.
+- **Примеры:** [Срок — 36 рабочих часов с пятницы 15:00 — вторник 03:00; краткое наименование без формы собственности и кавычек](scenarios.md#sc-hours-open) · [Срок ровно на конце рабочего дня — 24:00 пятницы, а не понедельник; кавычки "…" тоже убираются](scenarios.md#sc-hours-open-end-of-day) · [Открыто в субботу — отсчёт с 00:00 понедельника](scenarios.md#sc-hours-open-weekend) · [Праздник (04.11) — ноль часов](scenarios.md#sc-hours-open-holiday) · [Рабочая суббота — сутки рабочих часов](scenarios.md#sc-hours-open-workday-saturday) · [Через Новый год — календари двух лет](scenarios.md#sc-hours-open-new-year)
+- **Отказы:** [Срок уходит в год без календаря — отказ](scenarios.md#sc-hours-open-no-calendar) (NoWorkCalendar)
+
+<a id="allocate"></a>
+
+#### Allocate
+
+- **Кто:** Clerk.
+- **Когда:** «New» → «Allocated».
+- **Меняет:** `выделено` ← now; `напомнено` ← now.
+- **Примеры:** [Выделено — время команды](scenarios.md#sc-hours-allocate)
+
+<a id="remind"></a>
+
+#### Remind
+
+- **Кто:** система.
+- **Когда:** «Allocated» — статус не меняется.
+- **Проверки:**
+   1. `напомнено` указан **и** рабочих часов с `напомнено` по now ≥ 4 — иначе [TooEarlyToRemind](#tooearlytoremind)
+- **Меняет:** `напомнено` ← now.
+- **Примеры:** [Напоминание — прошло 4 рабочих часа и больше (пятница 9 + понедельник 2)](scenarios.md#sc-hours-remind)
+- **Отказы:** [Рано напоминать — выходные не в счёт (пятница 2 + понедельник 1)](scenarios.md#sc-hours-remind-early) (TooEarlyToRemind)
+
+<a id="shiftdeadline"></a>
+
+#### ShiftDeadline
+
+- **Кто:** Clerk.
+- **Параметры:** *hours* (целое).
+- **Когда:** «New», «Allocated».
+- **Варианты** (первый подходящий):
+   1. если `срок` указан → статус не меняется: `срок` ← `срок` + *hours* рабочих часов
+   2. иначе → статус не меняется
+- **Примеры:** [Срок раньше на 36 рабочих часов — через выходные назад](scenarios.md#sc-hours-shift-back) · [Без срока — переносить нечего](scenarios.md#sc-hours-shift-none)
+
+<a id="closeticket"></a>
+
+#### CloseTicket
+
+- **Кто:** Clerk.
+- **Когда:** «Allocated» → «Closed».
+- **Меняет:** `рабочих часов в работе` ← если `выделено` указан, то рабочих часов с `выделено` по now, иначе 0.
+- **Примеры:** [Закрыто — рабочих часов в работе (пятница 9 + понедельник 24 + вторник 3, неполный час не в счёт)](scenarios.md#sc-hours-close)
+
+<a id="ticket-views"></a>
+
+### 13.5. Представления
+
+Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
+
+<a id="staletickets"></a>
+
+#### StaleTickets
+
+- **Кто:** Clerk.
+- **Показывает:** обращение, где `status` = «Allocated» **и** `выделено` указан **и** рабочих часов с `выделено` по now ≥ 24.
+- **Порядок:** `id`.
+- **Примеры:** [Сигнал — сутки рабочего времени с выделения (выходные не в счёт)](scenarios.md#sc-hours-stale)
+- **Отказы:** [Сигнал без календаря года — отказ](scenarios.md#sc-hours-stale-no-calendar) (NoWorkCalendar)
+
+<a id="duewithin"></a>
+
+#### DueWithin
+
+- **Кто:** Clerk.
+- **Параметры:** *hours* (целое).
+- **Показывает:** обращение, где `срок` указан **и** `срок` ≤ now + *hours* рабочих часов.
+- **Порядок:** `id`.
+- **Примеры:** [Срок в ближайшие 24 рабочих часа — с пятницы 15:00 до понедельника 15:00](scenarios.md#sc-hours-due-within)
+
+[↑ к содержанию](#содержание)
+
+<a id="lot"></a>
+
+## 14. Lot
+
+Партия груза: числа с фиксированной точкой — вес в сотых тонны (6000 = 60,00 т), влажность в десятых процента. Хранятся и считаются целыми: вес партии — вагоны × норма вагона (норма уже в сотых).
+
+Статус — `status`: начальный «Open», конечные «Shipped».
+
+**Кто видит по id:** Clerk (правила чтения нет).
+
+<a id="lot-fields"></a>
+
+### 14.1. Поля
+
+| Поле | В коде | Тип | Описание |
+| --- | --- | --- | --- |
+| id | `id` | строка |  |
+| вагонов | `wagons` | целое |  |
+| норма вагона (т) | `norm` | число, 2 знака после запятой; хранится целым × 100 |  |
+| вес (т) | `tons` | число, 2 знака после запятой; хранится целым × 100 |  |
+| влажность (%) | `moisture` | число, 1 знак после запятой; хранится целым × 10, необязательное |  |
+| цена за тонну (коп.) | `price` | целое |  |
+
+<a id="lot-states"></a>
+
+### 14.2. Статусы
+
+```mermaid
+stateDiagram-v2
+  state "Open" as Open
+  state "Shipped" as Shipped
+  [*] --> Open
+  Open --> Shipped: Ship
+  Shipped --> [*]
+```
+
+Не меняют статус: [SetMoisture](#setmoisture).
+
+<a id="lot-matrix"></a>
+
+### 14.3. Что можно в каждом статусе
+
+| Статус | [SetMoisture](#setmoisture) | [Ship](#ship) |
+| --- | --- | --- |
+| Open | ✓ | → Shipped |
+| Shipped | ✗ LotIsShipped | ✗ LotIsShipped |
+
+✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
+
+**Создание** (статуса до команды нет): [CreateLot](#createlot) → «Open».
+
+<a id="lot-commands"></a>
+
+### 14.4. Команды
+
+<a id="createlot"></a>
+
+#### CreateLot
+
+- **Кто:** Clerk.
+- **Параметры:**
+   - *wagons* (целое)
+   - *norm* (число, 2 знака после запятой; хранится целым × 100): не меньше 1,00 — иначе [TooLight](#toolight)
+   - *price* (целое)
+- **Создаёт:** «Lot»; id — новый.
+- **Отказ по статусу:** «Shipped» — [LotIsShipped](#lotisshipped) (конечные).
+- **Меняет:** `вагонов` ← *wagons*; `норма вагона (т)` ← *norm*; `вес (т)` ← *wagons* × *norm*; `цена за тонну (коп.)` ← *price*.
+- **Примеры:** [Создать партию — вес считается целыми (вагоны × норма в сотых тонны)](scenarios.md#sc-lot-create)
+- **Отказы:** [Норма вагона меньше 1,00 т — отказ (ограничение ввода в сотых)](scenarios.md#sc-lot-create-too-light) (TooLight)
+
+<a id="setmoisture"></a>
+
+#### SetMoisture
+
+- **Кто:** Clerk.
+- **Параметры:** *moisture* (число, 1 знак после запятой; хранится целым × 10).
+- **Когда:** «Open» — статус не меняется.
+- **Отказ по статусу:** «Shipped» — [LotIsShipped](#lotisshipped) (конечные).
+- **Меняет:** `влажность (%)` ← *moisture*.
+- **Примеры:** [Влажность — один знак после запятой](scenarios.md#sc-lot-moisture)
+- **Отказы:** [Отгруженную партию не меняют](scenarios.md#sc-lot-shipped) (LotIsShipped)
+
+<a id="ship"></a>
+
+#### Ship
+
+- **Кто:** Clerk.
+- **Параметры:** *minTons* (число, 2 знака после запятой; хранится целым × 100).
+- **Когда:** «Open» → «Shipped».
+- **Отказ по статусу:** «Shipped» — [LotIsShipped](#lotisshipped) (конечные).
+- **Проверки:**
+   1. `вес (т)` ≥ *minTons* — иначе [TooLight](#toolight) *(только при вызове: кнопка может показаться, а команда — отказать)*
+- **События:** [LotShipped](#lotshipped).
+- **Примеры:** [Отгрузить партию не легче заданного веса — событие с весом](scenarios.md#sc-lot-ship)
+- **Отказы:** [Партия легче заданного веса — отказ](scenarios.md#sc-lot-ship-too-light) (TooLight)
+
+<a id="lot-views"></a>
+
+### 14.5. Представления
+
+Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
+
+<a id="heavylots"></a>
+
+#### HeavyLots
+
+- **Кто:** Clerk.
+- **Параметры:** *minTons* (число, 2 знака после запятой; хранится целым × 100).
+- **Показывает:** по одному на каждый «Lot», где `вес (т)` ≥ *minTons*.
+- **Состав** (LotWeight):
+   - tons `tons` ← `вес (т)`
+   - moisture `moisture` ← `влажность (%)`
+- **Порядок:** `вес (т)`, `id`.
+- **Примеры:** [Тяжёлые партии — параметр и элементы проекции с запятой](scenarios.md#sc-lot-heavy)
+
+<a id="lottotals"></a>
+
+#### LotTotals
+
+- **Кто:** Clerk.
+- **Показывает:** lot — все.
+- **Порядок:** `id`.
+- **Сводка** (LotTotalsRow): по «status»; lots — сколько; tons — сумма «вес (т)».
+- **Примеры:** [Сводка партий — общий вес по статусу](scenarios.md#sc-lot-totals)
+
+[↑ к содержанию](#содержание)
+
 <a id="dictcasekind"></a>
 
-## 13. DictCaseKind
+## 15. DictCaseKind
 
 Виды заявок — системный справочник.
 
@@ -1543,7 +1820,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-fields"></a>
 
-### 13.1. Поля
+### 15.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
@@ -1558,7 +1835,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-states"></a>
 
-### 13.2. Статусы
+### 15.2. Статусы
 
 ```mermaid
 stateDiagram-v2
@@ -1575,7 +1852,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-matrix"></a>
 
-### 13.3. Что можно в каждом статусе
+### 15.3. Что можно в каждом статусе
 
 | Статус | [Исправить значение](#updatedictcasekind) | [Действует / не действует](#setdictcasekindactive) |
 | --- | --- | --- |
@@ -1586,7 +1863,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-commands"></a>
 
-### 13.4. Команды
+### 15.4. Команды
 
 <a id="updatedictcasekind"></a>
 
@@ -1619,7 +1896,7 @@ stateDiagram-v2
 
 <a id="dictcasekind-views"></a>
 
-### 13.5. Представления
+### 15.5. Представления
 
 Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
 
@@ -1638,7 +1915,7 @@ stateDiagram-v2
 
 <a id="dictchannel"></a>
 
-## 14. Канал связи · `DictChannel`
+## 16. Канал связи · `DictChannel`
 
 Каналы связи с заявителем.
 
@@ -1652,7 +1929,7 @@ stateDiagram-v2
 
 <a id="dictchannel-fields"></a>
 
-### 14.1. Поля
+### 16.1. Поля
 
 | Поле | В коде | Тип | Описание |
 | --- | --- | --- | --- |
@@ -1665,7 +1942,7 @@ stateDiagram-v2
 
 <a id="dictchannel-states"></a>
 
-### 14.2. Статусы
+### 16.2. Статусы
 
 ```mermaid
 stateDiagram-v2
@@ -1682,7 +1959,7 @@ stateDiagram-v2
 
 <a id="dictchannel-matrix"></a>
 
-### 14.3. Что можно в каждом статусе
+### 16.3. Что можно в каждом статусе
 
 | Статус | [Исправить значение](#updatedictchannel) | [Используется / не используется](#setdictchannelactive) |
 | --- | --- | --- |
@@ -1693,7 +1970,7 @@ stateDiagram-v2
 
 <a id="dictchannel-commands"></a>
 
-### 14.4. Команды
+### 16.4. Команды
 
 <a id="updatedictchannel"></a>
 
@@ -1725,7 +2002,7 @@ stateDiagram-v2
 
 <a id="dictchannel-views"></a>
 
-### 14.5. Представления
+### 16.5. Представления
 
 Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
 
@@ -1744,7 +2021,7 @@ stateDiagram-v2
 
 <a id="события"></a>
 
-## 15. События
+## 17. События
 
 <a id="caseopened"></a>
 
@@ -1785,7 +2062,7 @@ stateDiagram-v2
 
 ### UnitCreated
 
-- **Поля:** unit — `unitId` (строка), name — `name` (строка).
+- **Поля:** unit — `unitId` (строка), наименование — `name` (строка).
 - **Публикуют:** [CreateUnit](#createunit).
 
 <a id="unitattached"></a>
@@ -1795,9 +2072,18 @@ stateDiagram-v2
 - **Поля:** заявка — `caseId` (строка), newUnitId — `newUnitId` (строка).
 - **Публикуют:** [AttachUnit](#attachunit).
 
+<a id="lotshipped"></a>
+
+### LotShipped
+
+Партия отгружена: вес — как у партии, в сотых тонны.
+
+- **Поля:** lot — `lotId` (строка), вес (т) — `tons` (число, 2 знака после запятой; хранится целым × 100).
+- **Публикуют:** [Ship](#ship).
+
 <a id="уведомления"></a>
 
-## 16. Уведомления
+## 18. Уведомления
 
 Кому и о чём сообщить, когда произошло событие. Уведомление записывается вместе с изменениями команды (та же транзакция); значения — по состоянию после команды. Участник получает свои уведомления запросом `GET /notifications?after=<курсор>`.
 
@@ -1812,7 +2098,7 @@ stateDiagram-v2
 
 <a id="ошибки"></a>
 
-## 17. Ошибки
+## 19. Ошибки
 
 | Ошибка | В коде | Описание | Где |
 | --- | --- | --- | --- |
@@ -1826,12 +2112,15 @@ stateDiagram-v2
 | <a id="fieldsmissing"></a>FieldsMissing | `FieldsMissing` | *пример:* [Внешнее правило по всей заявке не выполнено — отказ](scenarios.md#sc-l55-fields-missing) | [SetChannels](#setchannels) |
 | <a id="extensiontoolate"></a>ExtensionTooLate | `ExtensionTooLate` | *пример:* [В последний рабочий день продлить нельзя](scenarios.md#sc-l61-extension-late) | [RequestExtension](#requestextension) |
 | <a id="unitnotactive"></a>UnitNotActive | `UnitNotActive` |  | [AttachUnit](#attachunit) |
+| <a id="tooearlytoremind"></a>TooEarlyToRemind | `TooEarlyToRemind` | *пример:* [Рано напоминать — выходные не в счёт (пятница 2 + понедельник 1)](scenarios.md#sc-hours-remind-early) | [Remind](#remind) |
+| <a id="lotisshipped"></a>LotIsShipped | `LotIsShipped` | *пример:* [Отгруженную партию не меняют](scenarios.md#sc-lot-shipped) | [CreateLot](#createlot), [SetMoisture](#setmoisture), [Ship](#ship) |
+| <a id="toolight"></a>TooLight | `TooLight` | *пример:* [Норма вагона меньше 1,00 т — отказ (ограничение ввода в сотых)](scenarios.md#sc-lot-create-too-light) | [CreateLot](#createlot), [Ship](#ship) |
 | <a id="dictionaryperiodinvalid"></a>DictionaryPeriodInvalid | `DictionaryPeriodInvalid` | У значения справочника «действует по» раньше, чем «действует с». | [Добавить значение](#createcasetype), [Исправить значение](#updatecasetype), [Исправить значение](#updatedictcasekind), [Исправить значение](#updatedictchannel) |
 | <a id="dictionarycodeinvalid"></a>DictionaryCodeInvalid | `DictionaryCodeInvalid` | Код значения справочника не подходит под формат. | [Добавить значение](#createcasetype) |
 
 <a id="перечисления"></a>
 
-## 18. Перечисления
+## 20. Перечисления
 
 <a id="casetypestatus"></a>
 
@@ -1924,6 +2213,23 @@ stateDiagram-v2
 Сверка трёх исполнителей условий (симулятор check, Go в памяти, Postgres): одно условие
 
 - «Active» — `Active`
+
+<a id="ticketstatus"></a>
+
+### TicketStatus
+
+Рабочие часы по производственному календарю (addWorkHours, workHoursBetween) и замена по выражению (replace): срок обращения в рабочих часах, сигнал «сутки работы без движения», напоминание раз в 4 рабочих часа.
+
+- «New» — `New`
+- «Allocated» — `Allocated`
+- «Closed» — `Closed`
+
+<a id="lotstatus"></a>
+
+### LotStatus
+
+- «Open» — `Open`
+- «Shipped» — `Shipped`
 
 <a id="dictcasekindstatus"></a>
 

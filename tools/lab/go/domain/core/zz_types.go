@@ -116,6 +116,13 @@ const (
 	TicketStatusClosed    TicketStatus = "Closed"
 )
 
+type LotStatus string
+
+const (
+	LotStatusOpen    LotStatus = "Open"
+	LotStatusShipped LotStatus = "Shipped"
+)
+
 type DictCaseKindStatus string
 
 const (
@@ -148,6 +155,17 @@ type CaseFlowRow struct {
 	Month *string  `json:"month,omitempty"`
 	Cases int64    `json:"cases"`
 	Open  int64    `json:"open"`
+}
+
+type LotWeight struct {
+	Tons     int64  `json:"tons"`
+	Moisture *int64 `json:"moisture,omitempty"`
+}
+
+type LotTotalsRow struct {
+	Status LotStatus `json:"status"`
+	Lots   int64     `json:"lots"`
+	Tons   int64     `json:"tons"`
 }
 
 // CaseType — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
@@ -308,6 +326,18 @@ type Ticket struct {
 	RemindedAt  *string      `json:"remindedAt,omitempty"`
 	HoursSpent  *int64       `json:"hoursSpent,omitempty"`
 	Version     int64        `json:"version"`
+}
+
+// Lot — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
+type Lot struct {
+	ID       string    `json:"id"`
+	Status   LotStatus `json:"status"`
+	Wagons   int64     `json:"wagons"`
+	Norm     int64     `json:"norm"`
+	Tons     int64     `json:"tons"`
+	Moisture *int64    `json:"moisture,omitempty"`
+	Price    int64     `json:"price"`
+	Version  int64     `json:"version"`
 }
 
 // DictCaseKind — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).

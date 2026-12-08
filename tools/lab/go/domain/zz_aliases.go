@@ -16,6 +16,7 @@ var ActorSystem = core.ActorSystem
 type AddExpertInput = core.AddExpertInput
 type AddTaskInput = core.AddTaskInput
 type AddTaskTakenInput = core.AddTaskTakenInput
+type AllocateInput = core.AllocateInput
 type AnnotateInput = core.AnnotateInput
 type ArchiveInput = core.ArchiveInput
 type AttachUnitInput = core.AttachUnitInput
@@ -74,19 +75,23 @@ var CheckCaseType = core.CheckCaseType
 var CheckDictCaseKind = core.CheckDictCaseKind
 var CheckDictChannel = core.CheckDictChannel
 var CheckLink = core.CheckLink
+var CheckLot = core.CheckLot
 var CheckPeriod = core.CheckPeriod
 var CheckRegion = core.CheckRegion
 var CheckReview = core.CheckReview
 var CheckStaff = core.CheckStaff
 var CheckTask = core.CheckTask
+var CheckTicket = core.CheckTicket
 var CheckUnit = core.CheckUnit
 var CheckWorkCalendar = core.CheckWorkCalendar
 
 type ClosedSinceInput = core.ClosedSinceInput
 type ClosedSinceQuery = core.ClosedSinceQuery
 type CloseInput = core.CloseInput
+type CloseTicketInput = core.CloseTicketInput
 type CreateBoardInput = core.CreateBoardInput
 type CreateCaseTypeInput = core.CreateCaseTypeInput
+type CreateLotInput = core.CreateLotInput
 type CreateRegionInput = core.CreateRegionInput
 type CreateStaffInput = core.CreateStaffInput
 type CreateUnitInput = core.CreateUnitInput
@@ -108,6 +113,8 @@ type DictChannelStatus = core.DictChannelStatus
 const DictChannelStatusActive = core.DictChannelStatusActive
 const DictChannelStatusInactive = core.DictChannelStatusInactive
 
+type DueWithinInput = core.DueWithinInput
+type DueWithinQuery = core.DueWithinQuery
 type Effects = core.Effects
 
 var ErrCaseNotOpen = core.ErrCaseNotOpen
@@ -119,8 +126,11 @@ var ErrExtraInvalid = core.ErrExtraInvalid
 var ErrFieldsMissing = core.ErrFieldsMissing
 var ErrKindLevelDown = core.ErrKindLevelDown
 var ErrLinkExists = core.ErrLinkExists
+var ErrLotIsShipped = core.ErrLotIsShipped
 var ErrReviewExists = core.ErrReviewExists
 var ErrTooEarlyToArchive = core.ErrTooEarlyToArchive
+var ErrTooEarlyToRemind = core.ErrTooEarlyToRemind
+var ErrTooLight = core.ErrTooLight
 var ErrUnitNotActive = core.ErrUnitNotActive
 
 type EscalateInput = core.EscalateInput
@@ -128,6 +138,8 @@ type FinishInput = core.FinishInput
 type FinishReviewInput = core.FinishReviewInput
 type ForkInput = core.ForkInput
 type GiveCaseInput = core.GiveCaseInput
+type HeavyLotsInput = core.HeavyLotsInput
+type HeavyLotsQuery = core.HeavyLotsQuery
 type HighPriorityInput = core.HighPriorityInput
 type HighPriorityQuery = core.HighPriorityQuery
 type InChannel = core.InChannel
@@ -142,12 +154,25 @@ type LinkStatus = core.LinkStatus
 
 const LinkStatusActive = core.LinkStatusActive
 
+type Lot = core.Lot
+type LotRepo = core.LotRepo
+type LotShipped = core.LotShipped
+type LotStatus = core.LotStatus
+
+const LotStatusOpen = core.LotStatusOpen
+const LotStatusShipped = core.LotStatusShipped
+
+type LotTotalsInput = core.LotTotalsInput
+type LotTotalsQuery = core.LotTotalsQuery
+type LotTotalsRow = core.LotTotalsRow
+type LotWeight = core.LotWeight
 type Notifications = core.Notifications
 type NotOwnedByInput = core.NotOwnedByInput
 type NotOwnedByQuery = core.NotOwnedByQuery
 type Numbers = core.Numbers
 type OpenInput = core.OpenInput
 type OpenPeriodInput = core.OpenPeriodInput
+type OpenTicketInput = core.OpenTicketInput
 type Outbox = core.Outbox
 type OutChannel = core.OutChannel
 
@@ -211,6 +236,7 @@ type RegistryQuery = core.RegistryQuery
 var RegistrySortable = core.RegistrySortable
 
 type RemarkInput = core.RemarkInput
+type RemindInput = core.RemindInput
 type RenamePeriodInput = core.RenamePeriodInput
 type RequestExtensionInput = core.RequestExtensionInput
 type RescoreInput = core.RescoreInput
@@ -240,12 +266,14 @@ var SampleCaseType = core.SampleCaseType
 var SampleDictCaseKind = core.SampleDictCaseKind
 var SampleDictChannel = core.SampleDictChannel
 var SampleLink = core.SampleLink
+var SampleLot = core.SampleLot
 var SamplePeriod = core.SamplePeriod
 var SampleProbe = core.SampleProbe
 var SampleRegion = core.SampleRegion
 var SampleReview = core.SampleReview
 var SampleStaff = core.SampleStaff
 var SampleTask = core.SampleTask
+var SampleTicket = core.SampleTicket
 var SampleUnit = core.SampleUnit
 var SampleWorkCalendar = core.SampleWorkCalendar
 
@@ -257,6 +285,9 @@ type SetDeadlineInput = core.SetDeadlineInput
 type SetDictCaseKindActiveInput = core.SetDictCaseKindActiveInput
 type SetDictChannelActiveInput = core.SetDictChannelActiveInput
 type SetKindInput = core.SetKindInput
+type SetMoistureInput = core.SetMoistureInput
+type ShiftDeadlineInput = core.ShiftDeadlineInput
+type ShipInput = core.ShipInput
 type SplitInput = core.SplitInput
 type Staff = core.Staff
 type StaffRepo = core.StaffRepo
@@ -264,6 +295,8 @@ type StaffStatus = core.StaffStatus
 
 const StaffStatusActive = core.StaffStatusActive
 
+type StaleTicketsInput = core.StaleTicketsInput
+type StaleTicketsQuery = core.StaleTicketsQuery
 type StartReviewInput = core.StartReviewInput
 type Store = core.Store
 type Subscribers = core.Subscribers
@@ -287,7 +320,13 @@ const TaskStatusDone = core.TaskStatusDone
 const TaskStatusNew = core.TaskStatusNew
 
 type TaskTaken = core.TaskTaken
+type Ticket = core.Ticket
+type TicketRepo = core.TicketRepo
+type TicketStatus = core.TicketStatus
 
+const TicketStatusAllocated = core.TicketStatusAllocated
+const TicketStatusClosed = core.TicketStatusClosed
+const TicketStatusNew = core.TicketStatusNew
 const TimeZone = core.TimeZone
 
 type Unit = core.Unit

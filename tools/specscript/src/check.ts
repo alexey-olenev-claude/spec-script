@@ -6,7 +6,7 @@ import { readdirSync } from 'node:fs';
 import {
   loadIR, loadScenarios, cel, celValue, withDerived, instantiate, decide, branchesOf, createsOf, intRange, ownerOf, viewOwnerOf, agentParams, BUILTIN_ERRORS,
   type Aggregate, type Dict, type Scenario, type QueryScenario, type ReadScenario,
-  NORMALIZE, setJsonFields, createdIdOf, eachesOf, idKinds, idLooksLike, derivedId, nextId, resolveScenarioIds, showIds, idPrefixes, idNumber, formatNumber, DEFAULT_AT, givenNumberSeq, type ScenarioIds, NoWorkCalendarError, setWorkCalendar,
+  NORMALIZE, setJsonFields, dateOf, createdIdOf, eachesOf, idKinds, idLooksLike, derivedId, nextId, resolveScenarioIds, showIds, idPrefixes, idNumber, formatNumber, DEFAULT_AT, givenNumberSeq, type ScenarioIds, NoWorkCalendarError, setWorkCalendar,
 } from './lib.ts';
 import { eventSource } from './events.ts';
 import { notifyRules, relOrMany, mentions, hasNotify, ruleCall } from './cel-go.ts';
@@ -529,13 +529,49 @@ function readCtx(type: string, self: Dict, world: World, exprs: string): { error
 }
 
 type Page = { limit?: number; after?: string; all?: boolean; sort?: string };   // all — без страниц (счётчик); sort — @sortable
-function runQuery(world: World, type: string, view: string, args: Dict, actor: Dict, page: Page = {}): { error: string } | { ids: string[]; items?: Dict[]; more?: boolean } {
+function runQuery(world: World, type: string, view: string, args: Dict, actor: Dict, page: Page = {}): { error: string } | { ids: string[]; items?: Dict[]; more?: boolean; rows?: Dict[] } {
   calendarFrom(world);
   try { return runQuery0(world, type, view, args, actor, page); }
   catch (e) { if (e instanceof NoWorkCalendarError) return { error: 'NoWorkCalendar' }; throw e; }
 }
 
-function runQuery0(world: World, type: string, view: string, args: Dict, actor: Dict, page: Page): { error: string } | { ids: string[]; items?: Dict[]; more?: boolean } {
+// сводка: ключ — поле или day/month/year от даты (момента — в поясе проекта); итоги — как в Go и SQL
+function summarize(type: string, S: NonNullable<import('./lib.ts').View['summary']>, picked: Dict[], base: Dict): Dict[] {
+  const keyOf = (k: { field: string; fn?: string }, self: Dict) => {
+    const x = self[k.field];
+    if (x == null || !k.fn) return x ?? null;
+    const d = ir.aggregates[type].fields[k.field].type === 'utcDateTime' ? dateOf(String(x)) : String(x);
+    return k.fn === 'day' ? d : k.fn === 'month' ? d.slice(0, 7) : Number(d.slice(0, 4));
+  };
+  const groups = new Map<string, Dict>();
+  for (const self of picked) {
+    const kv = S.keys.map(k => keyOf(k, self)), gk = JSON.stringify(kv);
+    let row = groups.get(gk);
+    if (!row) {
+      row = Object.fromEntries(S.keys.map((k, i) => [k.name, kv[i]]));
+      for (const t of S.totals) row[t.name] = t.fn === 'count' || t.fn === 'sum' ? 0 : null;
+      groups.set(gk, row);
+    }
+    const full = withDerived(ir.aggregates[type], self);
+    for (const t of S.totals) {
+      if (t.fn === 'count') { if (!t.cond || cel(t.cond, { ...base, self: full })) row[t.name]++; continue; }
+      const x = self[t.field!];
+      if (x == null) continue;
+      if (t.fn === 'sum') row[t.name] += x;
+      else if (row[t.name] == null || (t.fn === 'min' ? x < row[t.name] : x > row[t.name])) row[t.name] = x;
+    }
+  }
+  return [...groups.values()].sort((a, b) => {
+    for (const k of S.keys) {
+      const x = a[k.name], y = b[k.name];
+      if (x == null || y == null) { if (x == null && y == null) continue; return x == null ? 1 : -1; }
+      const c = cmpVal(x, y); if (c) return c;
+    }
+    return 0;
+  });
+}
+
+function runQuery0(world: World, type: string, view: string, args: Dict, actor: Dict, page: Page): { error: string } | { ids: string[]; items?: Dict[]; more?: boolean; rows?: Dict[] } {
   const agg = ir.aggregates[type], v = agg.views![view];
   const input = { ...zeroParams(v.params), ...normalized(v.params, args) };
   const base: Dict = { input, actor, now: NOW };
@@ -566,6 +602,8 @@ function runQuery0(world: World, type: string, view: string, args: Dict, actor: 
     keys = page.sort.split(',').map(p => p.trim()).map(p => (p.startsWith('-') ? { field: p.slice(1), desc: true } : { field: p }));
     if (!v.sortable || keys.some(k => !v.sortable!.includes(k.field)) || new Set(keys.map(k => k.field)).size !== keys.length) return { error: 'InvalidInput' };
   }
+  // сводка (@groupBy, @totals): группы по ключам, итоги; строки — по ключам (пустые — в конце)
+  if (v.summary) return { ids: [], rows: summarize(type, v.summary, picked, base) };
   let sorted = order(type, picked, keys), more: boolean | undefined;
   // страница (@page): после записи after (по порядку представления), не больше limit (по умолчанию size, не больше max)
   if (v.page && !page.all) {
@@ -634,7 +672,16 @@ function checkQuery(sc: QueryScenario) {
         if (!(k in out.items![i])) fail(sc.id, `then.items[${i}]: у проекции нет поля «${k}»`);
         else if (!partial(out.items![i][k], x)) fail(sc.id, `then.items[${i}].${k} = ${JSON.stringify(x)}, модель даёт ${JSON.stringify(out.items![i][k])}`);
     });
-  } else if (out.items) fail(sc.id, `${sc.query.view} — проекция: then: { items: [{ поля }, ...] }`);
+  } else if ('rows' in sc.then) {
+    if (!out.rows) { fail(sc.id, `then.rows — у сводки (@groupBy, @totals); ${sc.query.view} — не сводка`); return; }
+    if (out.rows.length !== sc.then.rows.length) fail(sc.id, `then.rows: ${sc.then.rows.length} строк(и), модель даёт ${out.rows.length}: ${JSON.stringify(out.rows)}`);
+    else sc.then.rows.forEach((want, i) => {
+      for (const [k, x] of Object.entries(want))
+        if (!(k in out.rows![i])) fail(sc.id, `then.rows[${i}]: у строки сводки нет поля «${k}»`);
+        else if (!partial(out.rows![i][k], x)) fail(sc.id, `then.rows[${i}].${k} = ${JSON.stringify(x)}, модель даёт ${JSON.stringify(out.rows![i][k])}`);
+    });
+  } else if (out.rows) fail(sc.id, `${sc.query.view} — сводка: then: { rows: [{ поля }, ...] }`);
+  else if (out.items) fail(sc.id, `${sc.query.view} — проекция: then: { items: [{ поля }, ...] }`);
   else if (out.ids.join(',') !== sc.then.ids.join(','))
     fail(sc.id, `then: ids [${sc.then.ids.join(', ')}], модель даёт [${out.ids.join(', ')}]`);
   else if (sc.then.more !== undefined && out.more !== sc.then.more)

@@ -301,6 +301,8 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
           `   - ${L(`${pm}.${f}`, f)} \`${f}\` ← ${celText(e, vctx, ir.types[pm][f])}`).join('\n'));
       }
       li.push(`**Порядок:** ${[...v.order.map((o: any) => `\`${fieldL(name, o.field)}\`${o.desc ? ' по убыванию' : ''}`), `\`${fieldL(name, 'id')}\``].join(', ')}.`);
+      if (v.summary) li.push(`**Сводка** (${L(v.summary.model, v.summary.model)}): по ${v.summary.keys.map((k: any) => k.fn ? `${({ day: 'дню', month: 'месяцу', year: 'году' } as any)[k.fn]} «${fieldL(name, k.field)}»` : `«${fieldL(name, k.field)}»`).join(', ') || 'всем записям'}; ` +
+        v.summary.totals.map((t: any) => `${t.name} — ${t.fn === 'count' ? (t.cond ? `сколько, где ${celText(t.cond)}` : 'сколько') : `${({ sum: 'сумма', min: 'наименьшее', max: 'наибольшее' } as any)[t.fn]} «${fieldL(name, t.field)}»`}`).join('; ') + '.');
       if (v.page) li.push(`**Страницами:** по ${v.page.size} (не больше ${v.page.max}), следующая — после последней записи.`);
       if (v.count) li.push('**Счётчик:** сколько записей подходит.');
       const scs = byCommand.get(vn) ?? [];

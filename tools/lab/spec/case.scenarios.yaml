@@ -1309,3 +1309,38 @@ scenarios:
       sort: number
       by: Clerk
     then: { error: InvalidInput }
+
+  - id: l74/case-flow
+    section: main
+    title: Сводка заявок по виду и месяцу архива
+    given:
+      Case:
+        - { id: case_1, status: Open, kind: Request, archivedAt: 2026-11-02T10:00:00Z }
+        - { id: case_2, status: Closed, kind: Request, archivedAt: 2026-11-20T10:00:00Z }
+        - { id: case_3, status: Open, kind: Request }
+        - { id: case_4, status: Closed, kind: Complaint, archivedAt: 2026-10-05T10:00:00Z }
+    query:
+      CaseFlow: {}
+      by: Clerk
+    then:
+      rows:
+        - { kind: Complaint, month: "2026-10", cases: 1, open: 0 }
+        - { kind: Request, month: "2026-11", cases: 2, open: 1 }
+        - { kind: Request, month: null, cases: 1, open: 1 }
+
+  - id: l74/review-stats
+    section: main
+    title: Сводка проверок — количество, сумма, лучшая и худшая оценка
+    given:
+      Case: [ { id: case_1, status: Open }, { id: case_2, status: Open }, { id: case_3, status: Open } ]
+      Review:
+        - { id: review_1, status: Done, caseId: case_1, score: 5 }
+        - { id: review_2, status: Done, caseId: case_2, score: 3 }
+        - { id: review_3, status: Open, caseId: case_3, score: 4 }
+    query:
+      ReviewStats: {}
+      by: Clerk
+    then:
+      rows:
+        - { status: Done, reviews: 2, total: 8, best: 5, worst: 3 }
+        - { status: Open, reviews: 1, total: 4, best: 4, worst: 4 }

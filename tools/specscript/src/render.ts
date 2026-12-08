@@ -49,6 +49,8 @@ const thenQueryText = (s: Scenario) => {
   if ('items' in s.then) return (s.then as any).items.length
     ? (s.then as any).items.map((x: any, i: number) => `${i + 1}) ${JSON.stringify(x)}`).join(pad) : 'пусто';
   if ('count' in s.then) return `записей: ${s.then.count}`;
+  if ('rows' in s.then) return (s.then as any).rows.length
+    ? (s.then as any).rows.map((x: any, i: number) => `${i + 1}) ${JSON.stringify(x)}`).join(pad) : 'пусто';
   const ids = (s.then as any).ids as string[], more = (s.then as any).more as boolean | undefined;
   const an = Object.keys(ir.aggregates).find(a => ir.aggregates[a].views?.[s.query!.view]);
   const tail = more === undefined ? '' : more ? '; дальше есть ещё' : '; дальше записей нет';

@@ -134,6 +134,41 @@ func (r caseRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Case, e
 	return r.loadMany(ctx, specrt.OnlyKeys(ids, "uuid"))
 }
 
+// CaseFlow: в SQL — всё условие; условие целиком — в Service.
+// CaseFlowSummary: сводка — GROUP BY в базе.
+func (r caseRepo) CaseFlowSummary(ctx context.Context, q domain.CaseFlowQuery) ([]domain.CaseFlowRow, bool, error) {
+	rows, err := r.t.tx.Query(ctx, "SELECT kind, to_char((archived_at AT TIME ZONE 'Europe/Moscow'), 'YYYY-MM'), count(*), count(*) FILTER (WHERE status = 'Open') FROM kno_case WHERE (status = 'Open' OR status = 'Closed') GROUP BY 1, 2 ORDER BY kind COLLATE \"C\" NULLS LAST, to_char((archived_at AT TIME ZONE 'Europe/Moscow'), 'YYYY-MM') NULLS LAST", q.Args...)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	out := []domain.CaseFlowRow{}
+	for rows.Next() {
+		var k0 string
+		var k1 *string
+		var t0 int64
+		var t1 int64
+		if err := rows.Scan(&k0, &k1, &t0, &t1); err != nil {
+			return nil, false, err
+		}
+		var r domain.CaseFlowRow
+		r.Kind = domain.CaseKind(k0)
+		if k1 != nil {
+			x := string(*k1)
+			r.Month = &x
+		}
+		r.Cases = t0
+		r.Open = t1
+		out = append(out, r)
+	}
+	return out, true, rows.Err()
+}
+
+func (r caseRepo) CaseFlow(ctx context.Context, q domain.CaseFlowQuery) ([]*domain.Case, bool, error) {
+	xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case WHERE (status = 'Open' OR status = 'Closed') ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
 // Overdue: все строки; условие целиком — в Service.
 func (r caseRepo) Overdue(ctx context.Context, q domain.OverdueQuery) ([]*domain.Case, bool, error) {
 	xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case ORDER BY id", q.Args...)

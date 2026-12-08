@@ -76,9 +76,11 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /dict-channels/{id}
 //	GET  /case-types/views/case-type-list
 //	GET  /boards/views/boards-of-expert
+//	GET  /reviews/views/review-stats
 //	GET  /reviews/views/reviews-done
 //	GET  /tasks/views/tasks-of-case
 //	GET  /tasks/views/task-dues
+//	GET  /cases/views/case-flow
 //	GET  /cases/views/overdue
 //	GET  /cases/views/high-priority
 //	GET  /cases/views/closed-since
@@ -156,9 +158,11 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /dict-channels/{id}", getDictChannel(svc, c))
 	mux.HandleFunc("GET /case-types/views/case-type-list", viewCaseTypeList(svc, c))
 	mux.HandleFunc("GET /boards/views/boards-of-expert", viewBoardsOfExpert(svc, c))
+	mux.HandleFunc("GET /reviews/views/review-stats", viewReviewStats(svc, c))
 	mux.HandleFunc("GET /reviews/views/reviews-done", viewReviewsDone(svc, c))
 	mux.HandleFunc("GET /tasks/views/tasks-of-case", viewTasksOfCase(svc, c))
 	mux.HandleFunc("GET /tasks/views/task-dues", viewTaskDues(svc, c))
+	mux.HandleFunc("GET /cases/views/case-flow", viewCaseFlow(svc, c))
 	mux.HandleFunc("GET /cases/views/overdue", viewOverdue(svc, c))
 	mux.HandleFunc("GET /cases/views/high-priority", viewHighPriority(svc, c))
 	mux.HandleFunc("GET /cases/views/closed-since", viewClosedSince(svc, c))

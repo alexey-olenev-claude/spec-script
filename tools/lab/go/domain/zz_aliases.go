@@ -41,6 +41,9 @@ type CaseEffects = core.CaseEffects
 
 var CaseExtraKeys = core.CaseExtraKeys
 
+type CaseFlowInput = core.CaseFlowInput
+type CaseFlowQuery = core.CaseFlowQuery
+type CaseFlowRow = core.CaseFlowRow
 type CaseKind = core.CaseKind
 
 const CaseKindComplaint = core.CaseKindComplaint
@@ -176,6 +179,9 @@ type Review = core.Review
 type ReviewRepo = core.ReviewRepo
 type ReviewsDoneInput = core.ReviewsDoneInput
 type ReviewsDoneQuery = core.ReviewsDoneQuery
+type ReviewStatsInput = core.ReviewStatsInput
+type ReviewStatsQuery = core.ReviewStatsQuery
+type ReviewStatsRow = core.ReviewStatsRow
 type ReviewStatus = core.ReviewStatus
 
 const ReviewStatusDone = core.ReviewStatusDone

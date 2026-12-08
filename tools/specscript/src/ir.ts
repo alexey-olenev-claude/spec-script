@@ -593,7 +593,30 @@ export function buildIR(program: Program, source = 'tsp') {
       const rt: any = op.returnType;
       const elem = rt.kind === 'Model' && rt.name === 'Array' ? rt.indexer?.value : undefined;
       const proj = get('project', op);
-      if (proj) {
+      const gb: string[] | undefined = get('groupBy', op), tot = get('totals', op);
+      if (gb || tot) {
+        // сводка (L-74): группы и итоги — строки модели результата
+        if (!tot) report(`${where}: @groupBy — вместе с @totals (что считать)`, op);
+        if (proj || get('page', op) || get('count', op) || get('sortable', op)) report(`${where}: сводка (@groupBy, @totals) — без @project, @page, @count, @sortable`, op);
+        if (elem?.kind !== 'Model' || has('aggregate', elem)) report(`${where}: результат сводки — список модели строки (не агрегата), например CaseFlowRow[]`, op);
+        else {
+          fieldType(elem);
+          const keys = (gb ?? []).map((k: string) => {
+            const m = /^\s*(?:(\w+)\s*=\s*)?(?:(day|month|year)\(\s*self\.(\w+)\s*\)|(?:self\.)?(\w+))\s*$/.exec(k);
+            if (!m) { report(`${where}: @groupBy «${k}» — поле или day/month/year(self.поле)`, decNode(op, 'groupBy')); return undefined; }
+            return { name: m[1] ?? m[2] ?? m[4], field: m[3] ?? m[4], ...(m[2] ? { fn: m[2] } : {}) };
+          }).filter(Boolean);
+          const totals = Object.entries<any>(tot ?? {}).map(([n, e]) => {
+            const m = typeof e === 'string' ? /^\s*(count|sum|min|max)\(([\s\S]*)\)\s*$/.exec(e) : null;
+            if (!m) { report(`${where}: @totals ${n} — count(), count(условие), sum(self.поле), min(self.поле), max(self.поле)`, decNode(op, 'totals')); return undefined; }
+            const arg = m[2].trim(), f = /^self\.(\w+)$/.exec(arg)?.[1];
+            if (m[1] === 'count') return { name: n, fn: 'count', ...(arg ? { cond: arg } : {}) };
+            if (!f) { report(`${where}: @totals ${n} — ${m[1]}(self.поле)`, decNode(op, 'totals')); return undefined; }
+            return { name: n, fn: m[1], field: f };
+          }).filter(Boolean);
+          v.summary = { model: elem.name, keys, totals };
+        }
+      } else if (proj) {
         if (elem?.kind !== 'Model' || has('aggregate', elem)) report(`${where}: @project — результат — список модели-проекции (не агрегата), например Journey[]`, op);
         else {
           fieldType(elem);   // тип проекции — в ir.types
@@ -973,6 +996,29 @@ export function buildIR(program: Program, source = 'tsp') {
         for (const g of v.guards ?? []) check(g.expr, { ...base, ...relScope({}, '', v) }, decNode(op, 'guard', ([e]) => e === orig(g.expr)));
         const itemScope: Scope = { ...base, self: { go: 'x', type: { k: 'model', name: aName } }, ...readScope(a, aName) };
         if (v.filter) check(v.filter, itemScope, decNode(op, 'filter'));
+        if (v.summary) {
+          const pm = ir.types[v.summary.model], S = v.summary, af = a.fields;
+          const names = [...S.keys.map((k: any) => k.name), ...S.totals.map((t: any) => t.name)];
+          for (const n of new Set(names.filter((n: string, i: number) => names.indexOf(n) !== i))) report(`${aName}.${vName}: сводка — имя «${n}» дважды`, op);
+          for (const k of S.keys) {
+            const fd = af[k.field];
+            if (!fd) { report(`${aName}.${vName}: @groupBy — у ${aName} нет поля «${k.field}»`, decNode(op, 'groupBy')); continue; }
+            if (k.fn && !['plainDate', 'utcDateTime'].includes(fd.type)) report(`${aName}.${vName}: @groupBy ${k.fn}(self.${k.field}) — от даты или момента`, decNode(op, 'groupBy'));
+            if (!k.fn && (['list', 'model', 'json', 'utcDateTime'].includes(fd.type))) report(`${aName}.${vName}: @groupBy «${k.field}» — по простому полю (момент — через day/month/year)`, decNode(op, 'groupBy'));
+            const want = k.fn === 'year' ? 'int' : k.fn ? 'string' : fd.type, rf = pm[k.name];
+            if (!rf) report(`${aName}.${vName}: у ${S.model} нет поля «${k.name}» (ключ сводки)`, op);
+            else if (rf.type !== want || (rf.enum ?? null) !== (k.fn ? null : fd.enum ?? null) || (!!fd.optional && !rf.optional))
+              report(`${aName}.${vName}: ${S.model}.${k.name} — ${want}${fd.enum && !k.fn ? ` ${fd.enum}` : ''}${fd.optional ? ', необязательное' : ''} (как ключ сводки)`, op);
+          }
+          for (const t of S.totals) {
+            const rf = pm[t.name];
+            if (t.field && (!af[t.field] || af[t.field].type !== 'int')) report(`${aName}.${vName}: @totals ${t.name} — ${t.fn} от целого поля ${aName}`, decNode(op, 'totals'));
+            if (t.cond) check(t.cond, itemScope, decNode(op, 'totals'));
+            if (!rf) report(`${aName}.${vName}: у ${S.model} нет поля «${t.name}» (итог сводки)`, op);
+            else if (rf.type !== 'int' || ((t.fn === 'min' || t.fn === 'max') && !rf.optional)) report(`${aName}.${vName}: ${S.model}.${t.name} — int${t.fn === 'min' || t.fn === 'max' ? ', необязательное (групп без значений — пусто)' : ''}`, op);
+          }
+          for (const f of Object.keys(pm)) if (!names.includes(f)) report(`${aName}.${vName}: ${S.model}.${f} — нет ни ключа, ни итога сводки с таким именем`, op);
+        }
         if (v.projection) {
           const pm = ir.types[v.projection.model];
           for (const [f, e] of Object.entries<any>(v.projection.fields)) {

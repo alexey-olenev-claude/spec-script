@@ -16,7 +16,8 @@ import { buildRel, loadProfile, migrationsOf, projectOf, RUNTIME, keyOf, stubPla
 const MOD = projectOf().module;
 import { goPlural } from './cel-go.ts';
 import { schemaSQL, grantsSQL, uniqueName, pkName, versionColumn, useRel, keyFnName, flagRd, notesTable, sqlName, qid } from './ddl.ts';
-import { sqlFilter, type SqlKeys } from './sql-filter.ts';
+import { sqlFilter, sqlCondition, type SqlKeys } from './sql-filter.ts';
+import { goType } from './go-ctx.ts';
 import { splitByAggregate, mergeGo } from './go-split.ts';
 import { IMPL_MARK, implTables } from './evolve.ts';
 
@@ -197,6 +198,49 @@ function pageSql(t: Table, v: any, where: string[], nArgs: number): { first: str
   const after = keys.reduceRight((rest, x, i) => (rest ? `(${gt(x, ps[i])} OR (${eq(x, ps[i])} AND ${rest}))` : gt(x, ps[i])), '');
   const sel = (w: string[], n: number) => `SELECT ${idRd(t)} FROM ${t.name}${w.length ? ' WHERE ' + w.join(' AND ') : ''} ORDER BY ${order} LIMIT $${n}`;
   return { first: sel(where, nArgs + 1), after: sel([...where, after], nArgs + keys.length + 1), keys: keys.map(x => x.go) };
+}
+
+// сводка (@groupBy, @totals): GROUP BY в базе — условие @filter должно целиком переводиться в SQL (иначе сводка считалась бы
+// в Go по всем строкам таблицы). Ключи: колонка (ссылка — id домена), day/month/year — в поясе проекта; итоги — count, sum, min, max.
+function summaryRepo(t: Table, vn: string, v: any, where: string[], f: { exact: boolean; exactIf?: string }, R: string): string {
+  const A = t.aggregate, a = ir.aggregates[A], S = v.summary, pm = ir.types[S.model], TZ = projectOf().timezone ?? 'UTC';
+  if (!f.exact) throw new Error(`${A}.${vn}: сводка в Postgres считается в базе — @filter должен целиком переводиться в SQL${f.exactIf ? ` (сейчас — только когда ${f.exactIf})` : ''}; см. комментарий к ${vn} в go/pg`);
+  const col = (field: string) => {
+    const c = t.columns.find(x => x.path.length === 1 && x.path[0] === field && !x.json && !x.array && x.default === undefined);
+    if (!c) throw new Error(`${A}.${vn}: сводка — поле «${field}» хранится не колонкой ${t.name} (jsonb, список): в Postgres по нему не сгруппировать`);
+    return c;
+  };
+  const sel: string[] = [], scan: { decl: string; v: string; set: string }[] = [];
+  S.keys.forEach((k: any, i: number) => {
+    const c = col(k.field), fd = a.fields[k.field], K = pascal(k.name), opt = !!pm[k.name].optional, v = `k${i}`;
+    let e: string;
+    if (k.fn) {
+      const d = c.kind === 'timestamptz' ? `(${qid(c.name)} AT TIME ZONE '${TZ}')` : qid(c.name);
+      e = k.fn === 'year' ? `extract(year from ${d})::bigint` : `to_char(${d}, '${k.fn === 'day' ? 'YYYY-MM-DD' : 'YYYY-MM'}')`;
+    } else e = c.kind === 'date' ? `to_char(${qid(c.name)}, 'YYYY-MM-DD')` : rd(t, c);
+    sel.push(e);
+    const go = k.fn === 'year' || ['int', 'bigint', 'smallint'].includes(c.kind) && !k.fn ? 'int64' : c.kind === 'boolean' && !k.fn ? 'bool' : 'string';
+    const T = goType(pm[k.name]).replace(/^\*/, '');
+    const TT = /^[A-Z]/.test(T) ? `domain.${T}` : T;   // перечисление домена — domain.X; встроенный тип — как есть
+    scan.push({ decl: `\t\tvar ${v} ${opt ? '*' : ''}${go}\n`, v,
+      set: opt ? `\t\tif ${v} != nil {\n\t\t\tx := ${TT}(*${v})\n\t\t\tr.${K} = &x\n\t\t}\n` : `\t\tr.${K} = ${T !== go ? `${TT}(${v})` : v}\n` });
+  });
+  S.totals.forEach((tt: any, i: number) => {
+    const N = pascal(tt.name), v = `t${i}`, opt = !!pm[tt.name].optional, T = goType(pm[tt.name]).replace(/^\*/, '');
+    sel.push(tt.fn === 'count' ? (tt.cond ? `count(*) FILTER (WHERE ${sqlCondition(tt.cond, A, ir, t, '@totals')})` : 'count(*)')
+      : tt.fn === 'sum' ? `COALESCE(sum(${qid(col(tt.field).name)}), 0)::bigint` : `${tt.fn}(${qid(col(tt.field).name)})::bigint`);
+    scan.push({ decl: `\t\tvar ${v} ${opt ? '*' : ''}int64\n`, v,
+      set: opt ? `\t\tif ${v} != nil {\n\t\t\tx := ${T}(*${v})\n\t\t\tr.${N} = &x\n\t\t}\n` : `\t\tr.${N} = ${T === 'int64' ? v : `${T}(${v})`}\n` });
+  });
+  const nk = S.keys.length, by = Array.from({ length: nk }, (_, i) => String(i + 1));
+  // порядок — выражениями ключей (номер колонки с COLLATE Postgres понял бы как число); строки — побайтно, как в Go
+  const order = S.keys.map((k: any, i: number) => `${sel[i]}${!k.fn && col(k.field).kind === 'text' ? ' COLLATE "C"' : ''} NULLS LAST`);
+  const sql = `SELECT ${sel.join(', ')} FROM ${t.name}${where.length ? ' WHERE ' + where.join(' AND ') : ''}${nk ? ` GROUP BY ${by.join(', ')} ORDER BY ${order.join(', ')}` : ''}`;
+  return `// ${vn}Summary: сводка — GROUP BY в базе.\nfunc (r ${R}) ${vn}Summary(ctx context.Context, q domain.${vn}Query) ([]domain.${S.model}, bool, error) {\n` +
+    `\trows, err := r.t.tx.Query(ctx, ${q(sql)}, q.Args...)\n\tif err != nil {\n\t\treturn nil, false, err\n\t}\n\tdefer rows.Close()\n` +
+    `\tout := []domain.${S.model}{}\n\tfor rows.Next() {\n` + scan.map(x => x.decl).join('') +
+    `\t\tif err := rows.Scan(${scan.map(x => '&' + x.v).join(', ')}); err != nil {\n\t\t\treturn nil, false, err\n\t\t}\n\t\tvar r domain.${S.model}\n` +
+    scan.map(x => x.set).join('') + `\t\tout = append(out, r)\n\t}\n\treturn out, true, rows.Err()\n}\n\n`;
 }
 
 // @sortable: порядок приходит с запросом — ORDER BY и условие «после курсора» собирает specrt.Keyset по колонкам ключей.
@@ -528,6 +572,7 @@ for (const t of roots) {
         (f.exact ? '' : `\tif !q.Exact {\n\t\treturn 0, false, nil\n\t}\n`) + `\tvar n int\n` +
         `\terr := r.t.tx.QueryRow(ctx, ${q(`SELECT count(*) FROM ${t.name}${where.length ? ' WHERE ' + where.join(' AND ') : ''}`)}, q.Args...).Scan(&n)\n\treturn n, err == nil, err\n}\n\n`
       : `// ${vn}Count: условие не целиком в SQL — считает Service.\nfunc (r ${R}) ${vn}Count(ctx context.Context, q domain.${vn}Query) (int, bool, error) {\n\treturn 0, false, nil\n}\n\n`;
+    if (v.summary) st += summaryRepo(t, vn, v, where, f, R);
     if (v.page && v.sortable) { st += sortableRepo(t, vn, v, where, sql, R); continue; }
     const pg = v.page ? pageSql(t, v, where, f.args.length) : undefined;
     if (!pg) {

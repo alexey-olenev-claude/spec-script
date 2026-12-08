@@ -9,6 +9,24 @@ import (
 	"specdev/specscript/specrt"
 )
 
+type ReviewStatsRowView struct {
+	Status  string `json:"status"`
+	Reviews int64  `json:"reviews"`
+	Total   int64  `json:"total"`
+	Best    *int64 `json:"best"`
+	Worst   *int64 `json:"worst"`
+}
+
+func reviewStatsRowView(x domain.ReviewStatsRow) ReviewStatsRowView {
+	return ReviewStatsRowView{
+		Status:  string(x.Status),
+		Reviews: x.Reviews,
+		Total:   x.Total,
+		Best:    x.Best,
+		Worst:   x.Worst,
+	}
+}
+
 // ReviewView — ответ GET /reviews/{id}: поля и вычисляемые значения.
 type ReviewView struct {
 	ID         string  `json:"id"`
@@ -62,9 +80,19 @@ func (r RescoreRequest) input() (in domain.RescoreInput, err error) {
 	return in, nil
 }
 
+// ReviewStatsRowList — ответ представления: проекции по порядку.
+type ReviewStatsRowList struct {
+	Items []ReviewStatsRowView `json:"items"`
+}
+
 // ReviewList — ответ представления: агрегаты по порядку.
 type ReviewList struct {
 	Items []ReviewView `json:"items"`
+}
+
+// viewReviewStatsInput — параметры GET /reviews/views/review-stats.
+func viewReviewStatsInput(q *specrt.QueryParams) (in domain.ReviewStatsInput, err error) {
+	return in, q.Done()
 }
 
 // viewReviewsDoneInput — параметры GET /reviews/views/reviews-done.
@@ -99,6 +127,28 @@ func getReview(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		writeReview(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// viewReviewStats: GET /reviews/views/review-stats -> ReviewStats.
+func viewReviewStats(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewReviewStatsInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.ReviewStats(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		specrt.WriteJSON(w, http.StatusOK, ReviewStatsRowList{Items: specrt.Map(xs, reviewStatsRowView)})
 	}
 }
 

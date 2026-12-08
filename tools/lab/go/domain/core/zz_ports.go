@@ -68,6 +68,11 @@ type ReviewRepo interface {
 	PeekMany(ctx context.Context, ids []string) ([]*Review, error)
 	Save(ctx context.Context, x *Review) error
 	Create(ctx context.Context, x *Review) error
+	// ReviewStats — кандидаты для представления ReviewStats: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	ReviewStats(ctx context.Context, q ReviewStatsQuery) ([]*Review, bool, error)
+	// ReviewStatsSummary — строки сводки, если её целиком считает хранилище (второй результат — true); иначе считает Service.
+	ReviewStatsSummary(ctx context.Context, q ReviewStatsQuery) ([]ReviewStatsRow, bool, error)
 	// ReviewsDone — кандидаты для представления ReviewsDone: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	ReviewsDone(ctx context.Context, q ReviewsDoneQuery) ([]*Review, bool, error)
@@ -101,6 +106,11 @@ type CaseRepo interface {
 	PeekMany(ctx context.Context, ids []string) ([]*Case, error)
 	Save(ctx context.Context, x *Case) error
 	Create(ctx context.Context, x *Case) error
+	// CaseFlow — кандидаты для представления CaseFlow: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	CaseFlow(ctx context.Context, q CaseFlowQuery) ([]*Case, bool, error)
+	// CaseFlowSummary — строки сводки, если её целиком считает хранилище (второй результат — true); иначе считает Service.
+	CaseFlowSummary(ctx context.Context, q CaseFlowQuery) ([]CaseFlowRow, bool, error)
 	// Overdue — кандидаты для представления Overdue: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	Overdue(ctx context.Context, q OverdueQuery) ([]*Case, bool, error)

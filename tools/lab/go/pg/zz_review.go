@@ -78,6 +78,46 @@ func (r reviewRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Revie
 	return r.loadMany(ctx, specrt.OnlyKeys(ids, "bigint"))
 }
 
+// ReviewStats: все строки; условие целиком — в Service.
+// ReviewStatsSummary: сводка — GROUP BY в базе.
+func (r reviewRepo) ReviewStatsSummary(ctx context.Context, q domain.ReviewStatsQuery) ([]domain.ReviewStatsRow, bool, error) {
+	rows, err := r.t.tx.Query(ctx, "SELECT review_status, count(*), COALESCE(sum(review_score), 0)::bigint, max(review_score)::bigint, min(review_score)::bigint FROM kno_case WHERE review_id IS NOT NULL GROUP BY 1 ORDER BY review_status COLLATE \"C\" NULLS LAST", q.Args...)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	out := []domain.ReviewStatsRow{}
+	for rows.Next() {
+		var k0 string
+		var t0 int64
+		var t1 int64
+		var t2 *int64
+		var t3 *int64
+		if err := rows.Scan(&k0, &t0, &t1, &t2, &t3); err != nil {
+			return nil, false, err
+		}
+		var r domain.ReviewStatsRow
+		r.Status = domain.ReviewStatus(k0)
+		r.Reviews = t0
+		r.Total = t1
+		if t2 != nil {
+			x := int64(*t2)
+			r.Best = &x
+		}
+		if t3 != nil {
+			x := int64(*t3)
+			r.Worst = &x
+		}
+		out = append(out, r)
+	}
+	return out, true, rows.Err()
+}
+
+func (r reviewRepo) ReviewStats(ctx context.Context, q domain.ReviewStatsQuery) ([]*domain.Review, bool, error) {
+	xs, err := r.list(ctx, "SELECT review_id::text FROM kno_case WHERE review_id IS NOT NULL ORDER BY review_id", q.Args...)
+	return xs, false, err
+}
+
 // ReviewsDone: в SQL — всё условие; условие целиком — в Service.
 func (r reviewRepo) ReviewsDone(ctx context.Context, q domain.ReviewsDoneQuery) ([]*domain.Review, bool, error) {
 	xs, err := r.list(ctx, "SELECT review_id::text FROM kno_case WHERE review_id IS NOT NULL AND review_status = 'Done' ORDER BY review_id", q.Args...)

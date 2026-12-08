@@ -12,6 +12,78 @@ import (
 
 import . "specdev/lab/domain/core"
 
+// ReviewStats — представление: все; проекция ReviewStatsRow.
+// cmpReviewStats — порядок ReviewStats: id.
+func cmpReviewStats(a, b *Review) int {
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
+func (s *ReviewService) ReviewStats(ctx context.Context, actor Actor, in ReviewStatsInput) ([]ReviewStatsRow, error) {
+	var res []ReviewStatsRow
+	err := s.UOW.Do(ctx, func(st Store) error {
+		res = nil // повтор транзакции — заново
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		q := ReviewStatsQuery{In: in, Exact: true}
+		if rows, ok, err := st.Reviews().ReviewStatsSummary(ctx, q); err != nil {
+			return err
+		} else if ok {
+			res = rows
+			return nil
+		}
+		var picked []*Review
+		for {
+			xs, more, err := st.Reviews().ReviewStats(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				picked = append(picked, x)
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		// сводка: status
+		groups := map[string]*ReviewStatsRow{}
+		var rows []*ReviewStatsRow
+		for _, x := range picked {
+			k0 := x.Status
+			gk := specrt.GroupKey(k0)
+			r := groups[gk]
+			if r == nil {
+				r = &ReviewStatsRow{Status: k0}
+				groups[gk] = r
+				rows = append(rows, r)
+			}
+			r.Reviews++
+			r.Total += int64(x.Score)
+			if v := int64(x.Score); r.Best == nil || v > *r.Best {
+				r.Best = &v
+			}
+			if v := int64(x.Score); r.Worst == nil || v < *r.Worst {
+				r.Worst = &v
+			}
+		}
+		slices.SortFunc(rows, func(a, b *ReviewStatsRow) int {
+			if c := cmp.Compare(a.Status, b.Status); c != 0 {
+				return c
+			}
+			return 0
+		})
+		for _, r := range rows {
+			res = append(res, *r)
+		}
+		return nil
+	})
+	if res == nil {
+		res = []ReviewStatsRow{}
+	}
+	return res, err
+}
+
 // ReviewsDone — представление: self.status == 'Done'; порядок: startedOn.
 // cmpReviewsDone — порядок ReviewsDone: startedOn, id.
 func cmpReviewsDone(a, b *Review) int {

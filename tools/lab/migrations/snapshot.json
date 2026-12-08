@@ -2713,6 +2713,87 @@
           }
         }
       },
+      "/reviews/views/review-stats": {
+        "get": {
+          "operationId": "reviewStats",
+          "summary": "ReviewStats: все",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "ReviewStatsRow по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ReviewStatsRowList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "/reviews/views/reviews-done": {
         "get": {
           "operationId": "reviewsDone",
@@ -2925,6 +3006,87 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/TaskDueList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/cases/views/case-flow": {
+        "get": {
+          "operationId": "caseFlow",
+          "summary": "CaseFlow: self.status == 'Open' || self.status == 'Closed'",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "CaseFlowRow по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/CaseFlowRowList"
                   }
                 }
               }
@@ -10170,6 +10332,48 @@
     },
     "components": {
       "schemas": {
+        "ReviewStatsRowView": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "reviews",
+            "total",
+            "best",
+            "worst"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "Open",
+                "Done"
+              ]
+            },
+            "reviews": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "total": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "best": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "worst": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          }
+        },
         "TaskDueView": {
           "type": "object",
           "additionalProperties": false,
@@ -10184,6 +10388,39 @@
             "dueOn": {
               "type": "string",
               "format": "date-time"
+            }
+          }
+        },
+        "CaseFlowRowView": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "month",
+            "cases",
+            "open"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "Complaint",
+                "Request"
+              ]
+            },
+            "month": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "cases": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "open": {
+              "type": "integer",
+              "format": "int64"
             }
           }
         },
@@ -11733,6 +11970,20 @@
             }
           }
         },
+        "ReviewStatsRowList": {
+          "type": "object",
+          "required": [
+            "items"
+          ],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ReviewStatsRowView"
+              }
+            }
+          }
+        },
         "ReviewList": {
           "type": "object",
           "required": [
@@ -11771,6 +12022,20 @@
               "type": "array",
               "items": {
                 "$ref": "#/components/schemas/TaskDueView"
+              }
+            }
+          }
+        },
+        "CaseFlowRowList": {
+          "type": "object",
+          "required": [
+            "items"
+          ],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/CaseFlowRowView"
               }
             }
           }

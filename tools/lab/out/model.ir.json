@@ -566,6 +566,43 @@
         }
       },
       "views": {
+        "ReviewStats": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "order": [],
+          "summary": {
+            "model": "ReviewStatsRow",
+            "keys": [
+              {
+                "name": "status",
+                "field": "status"
+              }
+            ],
+            "totals": [
+              {
+                "name": "reviews",
+                "fn": "count"
+              },
+              {
+                "name": "total",
+                "fn": "sum",
+                "field": "score"
+              },
+              {
+                "name": "best",
+                "fn": "max",
+                "field": "score"
+              },
+              {
+                "name": "worst",
+                "fn": "min",
+                "field": "score"
+              }
+            ]
+          }
+        },
         "ReviewsDone": {
           "actors": [
             "Clerk"
@@ -1569,6 +1606,39 @@
         }
       },
       "views": {
+        "CaseFlow": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "filter": "self.status == 'Open' || self.status == 'Closed'",
+          "order": [],
+          "summary": {
+            "model": "CaseFlowRow",
+            "keys": [
+              {
+                "name": "kind",
+                "field": "kind"
+              },
+              {
+                "name": "month",
+                "field": "archivedAt",
+                "fn": "month"
+              }
+            ],
+            "totals": [
+              {
+                "name": "cases",
+                "fn": "count"
+              },
+              {
+                "name": "open",
+                "fn": "count",
+                "cond": "self.status == 'Open'"
+              }
+            ]
+          }
+        },
         "Overdue": {
           "actors": [
             "Clerk"
@@ -2457,12 +2527,56 @@
     }
   },
   "types": {
+    "ReviewStatsRow": {
+      "status": {
+        "type": "enum",
+        "enum": "ReviewStatus",
+        "values": [
+          "Open",
+          "Done"
+        ]
+      },
+      "reviews": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "best": {
+        "type": "int",
+        "optional": true
+      },
+      "worst": {
+        "type": "int",
+        "optional": true
+      }
+    },
     "TaskDue": {
       "note": {
         "type": "string"
       },
       "dueOn": {
         "type": "utcDateTime"
+      }
+    },
+    "CaseFlowRow": {
+      "kind": {
+        "type": "enum",
+        "enum": "CaseKind",
+        "values": [
+          "Complaint",
+          "Request"
+        ]
+      },
+      "month": {
+        "type": "string",
+        "optional": true
+      },
+      "cases": {
+        "type": "int"
+      },
+      "open": {
+        "type": "int"
       }
     }
   },
@@ -2639,7 +2753,9 @@
     "Period": "Отчётный период: ключ — год (колонка `year`).",
     "DictCaseKind": "Виды заявок — системный справочник.",
     "DictChannel": "Каналы связи с заявителем.",
+    "ReviewStatsRow": "L-74: строка сводки проверок — по статусу.",
     "TaskDue": "Подзадача заявки.",
+    "CaseFlowRow": "L-74: строка сводки заявок — вид и месяц архива.",
     "rule.extraValid": "Значения настраиваемых полей соответствуют профилю: поля, виды, обязательность на этом этапе.",
     "rule.fieldsFilled": "L-55: обязательные по профилю поля заполнены — правилу нужна вся заявка и список полей.",
     "DictionaryPeriodInvalid": "У значения справочника «действует по» раньше, чем «действует с».",

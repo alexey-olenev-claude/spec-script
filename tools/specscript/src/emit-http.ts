@@ -165,7 +165,7 @@ for (const r of routes.commands) {
 // ---------- представления: параметры из строки запроса ----------
 // Обязательность — как у команд (boolean: нет параметра — false); лишний параметр — 400.
 // элемент ответа представления: агрегат или проекция (@project)
-const itemOf = (r: { agg: string; view: string }) => ir.aggregates[r.agg].views[r.view].projection?.model ?? r.agg;
+const itemOf = (r: { agg: string; view: string }) => ir.aggregates[r.agg].views[r.view].projection?.model ?? ir.aggregates[r.agg].views[r.view].summary?.model ?? r.agg;
 const listAggs = [...new Set(routes.views.map(itemOf))];
 // постраничные представления (@page) этого вида: в ответе ещё и курсор следующей страницы
 const pagedOf = (agg: string) => routes.views.some(r => itemOf(r) === agg && ir.aggregates[r.agg].views[r.view].page);
@@ -345,7 +345,7 @@ for (const r of routes.views) {
       `\t\tp, err := svc.${r.view}(r.Context(), actor, in, page)\n\t\t${fail}\t\txs := p.Items\n`
       : `\t\tin, err := view${r.view}Input(specrt.Query(r))\n\t\t${fail}` +
       `\t\txs, err := svc.${r.view}(r.Context(), actor, in)\n\t\t${fail}`) +
-    (ALLOWED && !ir.aggregates[r.agg].views[r.view].projection
+    (ALLOWED && !ir.aggregates[r.agg].views[r.view].projection && !ir.aggregates[r.agg].views[r.view].summary
       ? `\t\titems := specrt.Map(xs, ${viewFn(r.agg)})\n\t\tal, err := svc.Allowed${r.agg}(r.Context(), actor, xs...)\n\t\t${fail}` +
         `\t\tfor i := range items {\n\t\t\titems[i].Allowed = al[i]\n\t\t}\n\t\tspecrt.WriteJSON(w, http.StatusOK, ${r.agg}List{Items: items${cur}})\n\t}\n}\n\n`
       : `\t\tspecrt.WriteJSON(w, http.StatusOK, ${itemOf(r)}List{Items: specrt.Map(xs, ${viewFn(itemOf(r))})${cur}})\n\t}\n}\n\n`);

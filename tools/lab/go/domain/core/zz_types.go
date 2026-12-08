@@ -116,9 +116,24 @@ const (
 	DictChannelStatusInactive DictChannelStatus = "Inactive"
 )
 
+type ReviewStatsRow struct {
+	Status  ReviewStatus `json:"status"`
+	Reviews int64        `json:"reviews"`
+	Total   int64        `json:"total"`
+	Best    *int64       `json:"best,omitempty"`
+	Worst   *int64       `json:"worst,omitempty"`
+}
+
 type TaskDue struct {
 	Note  string `json:"note"`
 	DueOn string `json:"dueOn"`
+}
+
+type CaseFlowRow struct {
+	Kind  CaseKind `json:"kind"`
+	Month *string  `json:"month,omitempty"`
+	Cases int64    `json:"cases"`
+	Open  int64    `json:"open"`
 }
 
 // CaseType — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).

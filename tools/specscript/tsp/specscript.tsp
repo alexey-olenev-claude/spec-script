@@ -438,6 +438,24 @@ extern dec page(target: Operation, size?: valueof int32, max?: valueof int32);
 extern dec sortable(target: Operation, ...fields: valueof string[]);
 
 /**
+ * Сводка: представление считает строки по группам (вместо списка агрегатов) — результат — список модели строки:
+ * @groupBy("kind", "month(self.registeredOn)") @totals(#{ cases: "count()", paid: "sum(self.paymentAmount)" })
+ * CaseFlow(…): CaseFlowRow[]. Ключ — поле агрегата (строка, перечисление, ссылка, целое, да/нет, дата) или day/month/year
+ * от даты или момента (в поясе проекта: "2026-11-30", "2026-11", 2026); имя ключа в строке — имя поля или функции,
+ * своё — "имя=month(self.x)". Отбор и права — как у представления (@by, @guard, @filter); строки — по ключам, пустые — в конце.
+ * В Postgres — GROUP BY в базе: @filter должен целиком переводиться в SQL (иначе ошибка генерации).
+ * В сценарии — then: { rows: [{ kind: PNO, month: "2026-11", cases: 3 }] } (сравниваются указанные поля, по порядку).
+ */
+extern dec groupBy(target: Operation, ...keys: valueof string[]);
+
+/**
+ * Итоги сводки (@groupBy): #{ имя: "count()" | "count(условие на self)" | "sum(self.поле)" | "min(self.поле)" | "max(self.поле)" } —
+ * количество строк, количество, где условие истинно, сумма, наименьшее и наибольшее целого поля (пустые не считаются;
+ * сумма без значений — 0, min и max — пусто, поле строки — необязательное).
+ */
+extern dec totals(target: Operation, totals: valueof unknown);
+
+/**
  * Счётчик представления: GET <путь представления>/count -> { count } — сколько записей подходит (без страниц),
  * Service.<Вид>Count. В Postgres — count(*) с тем же условием, если оно целиком переводится в SQL, иначе — подсчёт в Go.
  */

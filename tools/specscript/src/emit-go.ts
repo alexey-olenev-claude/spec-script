@@ -122,6 +122,7 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
       s += `\t// ${vn} — кандидаты для представления ${vn}: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.\n` +
         `\t// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.\n` +
         `\t${vn}(ctx context.Context, q ${vn}Query) ([]*${name}, bool, error)\n` +
+        (a.views[vn].summary ? `\t// ${vn}Summary — строки сводки, если её целиком считает хранилище (второй результат — true); иначе считает Service.\n\t${vn}Summary(ctx context.Context, q ${vn}Query) ([]${a.views[vn].summary.model}, bool, error)\n` : '') +
         (a.views[vn].count ? `\t// ${vn}Count — сколько подходит, если условие целиком считает хранилище (второй результат — true); иначе считает Service.\n\t${vn}Count(ctx context.Context, q ${vn}Query) (int, bool, error)\n` : '');
     s += `}\n\n`;
   }
@@ -578,6 +579,37 @@ for (const [name, a] of aggs) {
     s += `\treturn out, nil\n}\n\n`;
     s = s.slice(0, cmdStart) + guarded(s.slice(cmdStart), { t: '\t', named: `res_ *${RT}.Outcome, err_ error`, plain: `*${RT}.Outcome, error`, err: 'err_', calendar: calUse ? calendarDecl('\t') : undefined });
   }
+  // сводка (@groupBy, @totals) по кандидатам picked в Go: группы по ключам, итоги, строки — по ключам (пустые — в конце)
+  const summaryGo = (S: any, sc: Scope): string => {
+    const pm = ir.types[S.model], RowT = S.model, gt = (f: string) => cg.goOf(cg.fromField(pm[f])), baseT = (f: string) => gt(f).replace(/^\*/, '');
+    let o = `\t\t// сводка: ${S.keys.map((k: any) => k.fn ? `${k.fn}(${k.field})` : k.field).join(', ') || 'одна группа'}\n\t\tgroups := map[string]*${RowT}{}\n\t\tvar rows []*${RowT}\n\t\tfor _, x := range picked {\n`;
+    S.keys.forEach((k: any, i: number) => {
+      const fd = a.fields[k.field], F = pascal(k.field);
+      if (!k.fn) { o += `\t\t\tk${i} := x.${F}\n`; return; }
+      const dateCode = (assume?: string) => fd.type === 'utcDateTime' ? cg.translate(`date(self.${k.field})`, sc, undefined, assume).code : (assume ? `*x.${F}` : `x.${F}`);
+      const val = (d: string) => k.fn === 'day' ? d : k.fn === 'month' ? `${d}[:7]` : `${baseT(k.name)}(${RT}.YearOf(${d}))`;
+      if (fd.optional) o += `\t\t\tvar k${i} *${baseT(k.name)}\n\t\t\tif x.${F} != nil {\n\t\t\t\tv := ${val(dateCode(`has(self.${k.field})`))}\n\t\t\t\tk${i} = &v\n\t\t\t}\n`;
+      else o += `\t\t\tk${i} := ${val(dateCode())}\n`;
+    });
+    o += `\t\t\tgk := ${RT}.GroupKey(${S.keys.map((_: any, i: number) => `k${i}`).join(', ')})\n\t\t\tr := groups[gk]\n\t\t\tif r == nil {\n` +
+      `\t\t\t\tr = &${RowT}{${S.keys.map((k: any, i: number) => `${pascal(k.name)}: k${i}`).join(', ')}}\n\t\t\t\tgroups[gk] = r\n\t\t\t\trows = append(rows, r)\n\t\t\t}\n`;
+    for (const t of S.totals) {
+      const N = pascal(t.name);
+      if (t.fn === 'count') { o += t.cond ? `\t\t\tif ${boolExpr(t.cond, sc)} { // ${t.cond}\n\t\t\t\tr.${N}++\n\t\t\t}\n` : `\t\t\tr.${N}++\n`; continue; }
+      const fd = a.fields[t.field], F = pascal(t.field), B = baseT(t.name);
+      const v = fd.optional ? `${B}(*x.${F})` : `${B}(x.${F})`, guard = (body: string) => fd.optional ? `\t\t\tif x.${F} != nil {\n${body.replace(/^/gm, '\t')}\t\t\t}\n` : body;
+      o += guard(t.fn === 'sum' ? `\t\t\tr.${N} += ${v}\n`
+        : `\t\t\tif v := ${v}; r.${N} == nil || v ${t.fn === 'min' ? '<' : '>'} *r.${N} {\n\t\t\t\tr.${N} = &v\n\t\t\t}\n`);
+    }
+    o += `\t\t}\n\t\tslices.SortFunc(rows, func(a, b *${RowT}) int {\n`;
+    for (const k of S.keys) {
+      const K = pascal(k.name), opt = gt(k.name).startsWith('*');
+      o += `\t\t\tif c := ${opt ? `${RT}.CompareOpt(a.${K}, b.${K}, false)` : pm[k.name].type === 'boolean' ? `${RT}.CompareBool(a.${K}, b.${K})` : `cmp.Compare(a.${K}, b.${K})`}; c != 0 {\n\t\t\t\treturn c\n\t\t\t}\n`;
+    }
+    o += `\t\t\treturn 0\n\t\t})\n\t\tfor _, r := range rows {\n\t\t\tres = append(res, *r)\n\t\t}\n`;
+    return o;
+  };
+
   // связи агрегата для чтения (@ref, @refs, @hasMany), на которые ссылаются выражения: код загрузки внутри цикла по x.
   // pre — до цикла (кеш по id: связанный агрегат читается один раз), per — для очередного x; t — отступ.
   const readLoads = (exprs: string, t: string) => {
@@ -700,7 +732,7 @@ for (const [name, a] of aggs) {
       `// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).\n` +
       `// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.\n` +
       `type ${vn}Query struct {\n\tIn    ${vn}Input\n\tArgs  []any\n\tAfter *${name}\n\tLimit int\n\tExact bool\n\tSort  []${RT}.SortKey // @sortable: порядок из запроса (последний ключ — id)\n}\n\n`;
-    const T = name, P = v.projection?.model;
+    const T = name, P = v.projection?.model ?? v.summary?.model;   // элемент результата: проекция, строка сводки или агрегат
     const R = P ?? `*${T}`;   // элемент результата: агрегат или проекция
     s += `// ${vn} — представление: ${v.filter ?? 'все'}${v.order.length ? `; порядок: ${v.order.map((o: any) => (o.desc ? '-' : '') + o.field).join(', ')}` : ''}${P ? `; проекция ${P}` : ''}.\n`;
     const calUse = usesCalendar(JSON.stringify(v));
@@ -873,6 +905,8 @@ func ${lc}After(s string, keys []${RT}.SortKey) (*${T}, error) {
       : `${RT}.SQLArg(${cg.translate(a.cel, base).code})`;
     s += `\t\tq := ${vn}Query{In: in${sqlArgs.length ? `, Args: []any{${sqlArgs.map(argGo).join(', ')}}` : ''}${exactGo}}\n`;
       const pre = s.slice(preStart);
+      // сводка: всё условие в SQL — группы и итоги считает база (Postgres); иначе (в памяти) — Go по кандидатам
+      if (v.summary) s += `\t\tif rows, ok, err := ${repo(name)}.${vn}Summary(ctx, q); err != nil {\n\t\t\treturn err\n\t\t} else if ok {\n\t\t\tres = rows\n\t\t\treturn nil\n\t\t}\n`;
       const SK = !!(PG && SORT);   // порядок из запроса
       if (PG) s += `\t\t// страница: после записи из курсора, не больше limit; кандидатов — на одного больше (есть ли следующая)\n` +
         (SK ? `\t\tkeys, err := ${RT}.ParseSort(page.Sort, ${vn}Sortable, ${lc}Default)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t\tcmpK := cmp${vn}By(keys)\n\t\tq.Sort = keys\n`
@@ -899,9 +933,11 @@ func ${lc}After(s string, keys []${RT}.SortKey) (*${T}, error) {
           `\t\t\tq.After = xs[len(xs)-1]\n\t\t}\n`;
       };
       s += loop(!!PG);
-      s += `\t\tslices.SortFunc(picked, ${SK ? 'cmpK' : cmpFn})\n`;
+      if (v.summary) s += summaryGo(v.summary, { ...base, ...readLoads('', '\t\t\t').scope });
+      else s += `\t\tslices.SortFunc(picked, ${SK ? 'cmpK' : cmpFn})\n`;
       if (PG) s += `\t\tnext = ""\n\t\tif len(picked) > limit {\n\t\t\tpicked = picked[:limit]\n\t\t\tnext = ${SK ? `${lc}CursorBy(picked[limit-1], keys)` : `${vn}Cursor(picked[limit-1])`}\n\t\t}\n`;
-      if (P) {
+      if (v.summary) { /* строки — выше */ }
+      else if (P) {
         // проекция: поля по агрегату после фильтра и порядка
         const pm = ir.types[P];
         const L = readLoads(Object.values(pf).join(' '), '\t\t\t');

@@ -2861,3 +2861,68 @@ func TestScenario_l73_sort_unknown(t *testing.T) {
 	})
 	h.isErr(err, specrt.ErrInvalidInput)
 }
+
+// Сводка заявок по виду и месяцу архива
+func TestScenario_l74_case_flow(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001","kind":"Request","archivedAt":"2026-11-02T10:00:00Z"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusClosed)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002","kind":"Request","archivedAt":"2026-11-20T10:00:00Z"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	case3 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case3, `{"id":"00000000-0000-7000-8000-000000000003","kind":"Request"}`)
+	case3.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 3)
+	h.st.PutCase(case3)
+	case4 := domain.SampleCase(domain.CaseStatusClosed)
+	h.patch(case4, `{"id":"00000000-0000-7000-8000-000000000004","kind":"Complaint","archivedAt":"2026-10-05T10:00:00Z"}`)
+	case4.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 4)
+	h.st.PutCase(case4)
+	h.st.SeedNumber("Case.number", 4)
+	var in domain.CaseFlowInput
+	items, err := h.items(domain.ActorClerk, "/cases/views/case-flow", func() (any, error) {
+		return h.svc.CaseFlow(h.ctx, domain.ActorClerk, in)
+	})
+	h.ok(err)
+	h.itemsAre(items, `[{"kind":"Complaint","month":"2026-10","cases":1,"open":0},{"kind":"Request","month":"2026-11","cases":2,"open":1},{"kind":"Request","month":null,"cases":1,"open":1}]`)
+}
+
+// Сводка проверок — количество, сумма, лучшая и худшая оценка
+func TestScenario_l74_review_stats(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"id":"00000000-0000-7000-8000-000000000001"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	case3 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case3, `{"id":"00000000-0000-7000-8000-000000000003"}`)
+	case3.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 3)
+	h.st.PutCase(case3)
+	review := domain.SampleReview(domain.ReviewStatusDone)
+	h.patch(review, `{"id":"1","caseId":"00000000-0000-7000-8000-000000000001","score":5}`)
+	h.st.PutReview(review)
+	review2 := domain.SampleReview(domain.ReviewStatusDone)
+	h.patch(review2, `{"id":"2","caseId":"00000000-0000-7000-8000-000000000002","score":3}`)
+	h.st.PutReview(review2)
+	review3 := domain.SampleReview(domain.ReviewStatusOpen)
+	h.patch(review3, `{"id":"3","caseId":"00000000-0000-7000-8000-000000000003","score":4}`)
+	h.st.PutReview(review3)
+	h.st.SeedNumber("Case.number", 3)
+	var in domain.ReviewStatsInput
+	items, err := h.items(domain.ActorClerk, "/reviews/views/review-stats", func() (any, error) {
+		return h.svc.ReviewStats(h.ctx, domain.ActorClerk, in)
+	})
+	h.ok(err)
+	h.itemsAre(items, `[{"status":"Done","reviews":2,"total":8,"best":5,"worst":3},{"status":"Open","reviews":1,"total":4,"best":4,"worst":4}]`)
+}

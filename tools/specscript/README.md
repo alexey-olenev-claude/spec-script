@@ -603,6 +603,11 @@ interface HomeworkViews {
 - `@sortable("registeredOn", "deadline")` — порядок по выбору клиента (со страницами): параметр `sort=-deadline,number`
   (`specrt.Page.Sort`), нет — `@orderBy`, поле не из списка — 400; курсор помнит порядок (с другим — 400). В Postgres —
   `ORDER BY` и «после курсора» по выбранным колонкам; поле не колонкой (ключ jsonb) — страницу считает Go. Сценарий — `sort: "-deadline"`.
+- **Сводка** — `@groupBy("kind", "month(self.registeredOn)")` и `@totals(#{ cases: "count()", onTime: "count(self.onTime)",
+  paid: "sum(self.paymentAmount)", best: "max(self.score)" })`, результат — список модели строки (`CaseFlow(…): CaseFlowRow[]`;
+  поля — имена ключей и итогов). Ключи — поля и `day`/`month`/`year` от даты или момента (в поясе проекта); отбор и права — как
+  у представления. В Postgres — `GROUP BY` в базе: `@filter` должен целиком переводиться в SQL, иначе ошибка генерации.
+  Сценарий — `then: { rows: [{ kind: PNO, month: "2026-11", cases: 3 }] }`.
 - `@count` — счётчик: `GET …/count` → `{ count }`, `Service.XCount`. Условие целиком в SQL — `count(*)` в базе; часть только для Go
   под необязательным параметром (`!has(input.term) || <Go>`) — в базе, когда параметр не задан (решается на каждый запрос).
 

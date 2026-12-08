@@ -37,7 +37,7 @@
    - [5.2. Статусы](#review-states)
    - [5.3. Что можно в каждом статусе](#review-matrix)
    - [5.4. Команды](#review-commands): [FinishReview](#finishreview) · [Rescore](#rescore)
-   - [5.5. Представления](#review-views): [ReviewsDone](#reviewsdone)
+   - [5.5. Представления](#review-views): [ReviewStats](#reviewstats) · [ReviewsDone](#reviewsdone)
 - [6. Task](#task)
    - [6.1. Поля](#task-fields)
    - [6.2. Статусы](#task-states)
@@ -49,7 +49,7 @@
    - [7.2. Статусы](#case-states)
    - [7.3. Что можно в каждом статусе](#case-matrix)
    - [7.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [AddTaskTaken](#addtasktaken) · [Remark](#remark) · [Close](#close) · [Plan](#plan) · [Fork](#fork) · [StartReview](#startreview) · [RequestExtension](#requestextension) · [SetKind](#setkind) · [SetChannels](#setchannels) · [Escalate](#escalate) · [Split](#split) · [Archive](#archive) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [Retitle](#retitle) · [TakeCase](#takecase) · [GiveCase](#givecase)
-   - [7.5. Представления](#case-views): [Overdue](#overdue) · [HighPriority](#highpriority) · [ClosedSince](#closedsince) · [CasesOfUnit](#casesofunit) · [Registry](#registry) · [ByArchived](#byarchived) · [Search](#search) · [NotOwnedBy](#notownedby) · [ByDeadline](#bydeadline)
+   - [7.5. Представления](#case-views): [CaseFlow](#caseflow) · [Overdue](#overdue) · [HighPriority](#highpriority) · [ClosedSince](#closedsince) · [CasesOfUnit](#casesofunit) · [Registry](#registry) · [ByArchived](#byarchived) · [Search](#search) · [NotOwnedBy](#notownedby) · [ByDeadline](#bydeadline)
 - [8. WorkCalendar](#workcalendar) — Производственный календарь года: id — год. L-61: правило с рабочими днями — и в allowed.
    - [8.1. Поля](#workcalendar-fields)
    - [8.2. Статусы](#workcalendar-states)
@@ -490,6 +490,16 @@ stateDiagram-v2
 
 Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
 
+<a id="reviewstats"></a>
+
+#### ReviewStats
+
+- **Кто:** Clerk.
+- **Показывает:** review — все.
+- **Порядок:** `id`.
+- **Сводка** (ReviewStatsRow): по «status»; reviews — сколько; total — сумма «оценка»; best — наибольшее «оценка»; worst — наименьшее «оценка».
+- **Примеры:** [Сводка проверок — количество, сумма, лучшая и худшая оценка](scenarios.md#sc-l74-review-stats)
+
 <a id="reviewsdone"></a>
 
 #### ReviewsDone
@@ -911,6 +921,16 @@ stateDiagram-v2
 ### 7.5. Представления
 
 Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.
+
+<a id="caseflow"></a>
+
+#### CaseFlow
+
+- **Кто:** Clerk.
+- **Показывает:** заявка, где `status` = «Open» **или** `status` = «Closed».
+- **Порядок:** `id`.
+- **Сводка** (CaseFlowRow): по «kind», месяцу «в архиве»; cases — сколько; open — сколько, где `status` = «Open».
+- **Примеры:** [Сводка заявок по виду и месяцу архива](scenarios.md#sc-l74-case-flow)
 
 <a id="overdue"></a>
 

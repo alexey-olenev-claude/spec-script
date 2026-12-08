@@ -9,6 +9,22 @@ import (
 	"specdev/specscript/specrt"
 )
 
+type CaseFlowRowView struct {
+	Kind  string  `json:"kind"`
+	Month *string `json:"month"`
+	Cases int64   `json:"cases"`
+	Open  int64   `json:"open"`
+}
+
+func caseFlowRowView(x domain.CaseFlowRow) CaseFlowRowView {
+	return CaseFlowRowView{
+		Kind:  string(x.Kind),
+		Month: x.Month,
+		Cases: x.Cases,
+		Open:  x.Open,
+	}
+}
+
 // CaseView — ответ GET /cases/{id}: поля и вычисляемые значения.
 type CaseView struct {
 	ID            string         `json:"id"`
@@ -340,10 +356,20 @@ func (r GiveCaseRequest) input() (in domain.GiveCaseInput, err error) {
 	return in, nil
 }
 
+// CaseFlowRowList — ответ представления: проекции по порядку.
+type CaseFlowRowList struct {
+	Items []CaseFlowRowView `json:"items"`
+}
+
 // CaseList — ответ представления: агрегаты по порядку; cursor — следующая страница (@page; пусто — дальше нет).
 type CaseList struct {
 	Items  []CaseView `json:"items"`
 	Cursor string     `json:"cursor,omitempty"`
+}
+
+// viewCaseFlowInput — параметры GET /cases/views/case-flow.
+func viewCaseFlowInput(q *specrt.QueryParams) (in domain.CaseFlowInput, err error) {
+	return in, q.Done()
 }
 
 // viewOverdueInput — параметры GET /cases/views/overdue.
@@ -631,6 +657,28 @@ func viewSearchCount(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		specrt.WriteJSON(w, http.StatusOK, specrt.Count{Count: n})
+	}
+}
+
+// viewCaseFlow: GET /cases/views/case-flow -> CaseFlow.
+func viewCaseFlow(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewCaseFlowInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.CaseFlow(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		specrt.WriteJSON(w, http.StatusOK, CaseFlowRowList{Items: specrt.Map(xs, caseFlowRowView)})
 	}
 }
 

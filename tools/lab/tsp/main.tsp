@@ -155,6 +155,12 @@ interface ReviewCommands {
 
 @views(Review)
 interface ReviewViews {
+  // L-74: сводка по проверкам (гость hostedIn — колонками в строке заявки)
+  @by(Actor.Clerk)
+  @groupBy("status")
+  @totals(#{ reviews: "count()", total: "sum(self.score)", best: "max(self.score)", worst: "min(self.score)" })
+  ReviewStats(): ReviewStatsRow[];
+
   @by(Actor.Clerk)
   @filter("self.status == 'Done'")
   @orderBy("startedOn")
@@ -510,8 +516,21 @@ interface TaskViews {
   TaskDues(caseId: string): TaskDue[];
 }
 
+/** L-74: строка сводки заявок — вид и месяц архива. */
+model CaseFlowRow { kind: CaseKind; month?: string; cases: int64; open: int64; }
+
+/** L-74: строка сводки проверок — по статусу. */
+model ReviewStatsRow { status: ReviewStatus; reviews: int64; total: int64; best?: int64; worst?: int64; }
+
 @views(Case)
 interface CaseViews {
+  // L-74: сводка — группы по виду и месяцу архива, количество и количество открытых
+  @by(Actor.Clerk)
+  @filter("self.status == 'Open' || self.status == 'Closed'")
+  @groupBy("kind", "month(self.archivedAt)")
+  @totals(#{ cases: "count()", open: "count(self.status == 'Open')" })
+  CaseFlow(): CaseFlowRow[];
+
   @by(Actor.Clerk)
   @filter("has(self.deadlineAt) && self.deadlineAt < now")
   Overdue(): Case[];

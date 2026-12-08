@@ -463,6 +463,15 @@ func (r memReviewRepo) unique(x *Review) error {
 	return nil
 }
 
+// ReviewStats: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memReviewRepo) ReviewStats(_ context.Context, _ ReviewStatsQuery) ([]*Review, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memReviewRepo) ReviewStatsSummary(_ context.Context, _ ReviewStatsQuery) ([]ReviewStatsRow, bool, error) {
+	return nil, false, nil // считает Service
+}
+
 // ReviewsDone: в памяти — все (фильтр, порядок и страница — в Service).
 func (r memReviewRepo) ReviewsDone(_ context.Context, _ ReviewsDoneQuery) ([]*Review, bool, error) {
 	return r.all(), false, nil
@@ -625,6 +634,15 @@ func (r memCaseRepo) unique(x *Case) error {
 		}
 	}
 	return nil
+}
+
+// CaseFlow: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memCaseRepo) CaseFlow(_ context.Context, _ CaseFlowQuery) ([]*Case, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memCaseRepo) CaseFlowSummary(_ context.Context, _ CaseFlowQuery) ([]CaseFlowRow, bool, error) {
+	return nil, false, nil // считает Service
 }
 
 // Overdue: в памяти — все (фильтр, порядок и страница — в Service).

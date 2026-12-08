@@ -111,6 +111,8 @@ export const $decorators = {
     page: (ctx, t, size, max) => ctx.program.stateMap(key('page')).set(t, { size: size ?? 50, max: max ?? Math.max(500, size ?? 50) }),
     count: (ctx, t) => ctx.program.stateMap(key('count')).set(t, true),
     sortable: (ctx, t, ...fields) => ctx.program.stateMap(key('sortable')).set(t, fields),
+    groupBy: (ctx, t, ...keys) => ctx.program.stateMap(key('groupBy')).set(t, keys),
+    totals: (ctx, t, totals) => ctx.program.stateMap(key('totals')).set(t, totals),
   },
   'SpecScript.Storage': {
     table: (ctx, t, aggregate, name) => ctx.program.stateMap(key('table')).set(t, { aggregate, name }),

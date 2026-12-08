@@ -61,6 +61,8 @@ export type View = {
   page?: { size: number; max: number };         // @page: постраничная выдача (after, limit; ответ — items и cursor)
   count?: true;                                 // @count: счётчик (GET …/count)
   sortable?: string[];                          // @sortable: поля сортировки по выбору клиента (параметр sort)
+  // сводка (@groupBy, @totals): ключи (поле или day/month/year от него) и итоги — поля модели строки
+  summary?: { model: string; keys: { name: string; field: string; fn?: 'day' | 'month' | 'year' }[]; totals: { name: string; fn: 'count' | 'sum' | 'min' | 'max'; field?: string; cond?: string }[] };
 };
 
 export type Aggregate = {
@@ -324,7 +326,7 @@ export type EventExpect = { name: string; data?: Dict };
 export type Query = { view: string; args: Dict; actor: string; as?: string; limit?: number; after?: string; count?: true; sort?: string };
 // then запроса: ids — агрегаты по порядку; items — проекции по порядку (сравниваются указанные поля)
 // more — есть ли следующая страница (@page)
-export type QueryThen = { error: string } | { ids: string[]; more?: boolean } | { items: Dict[] } | { count: number };
+export type QueryThen = { error: string } | { ids: string[]; more?: boolean } | { items: Dict[] } | { count: number } | { rows: Dict[] };
 // Чтение по id: read: { Homework: hw-1, by, as }; then: { Homework: { поля } } или { error }.
 export type Read = { type: string; id: string; actor: string; as?: string };
 export type ReadThen = { error: string } | { fields: Dict };
@@ -391,6 +393,7 @@ export function parseQueryThen(o: Dict, id: string): QueryThen {
   if (o.error) return { error: o.error };
   if (Array.isArray(o.items)) return { items: o.items.map((x: any) => x ?? {}) };
   if (Number.isInteger(o.count)) return { count: o.count };
+  if (Array.isArray(o.rows)) return { rows: o.rows.map((x: any) => x ?? {}) };
   if (!Array.isArray(o.ids)) throw new Error(`${id}: then запроса — { ids: [id, ...] } (по порядку; [] — пусто), { items: [{ поля }, ...] } для проекции или { error }`);
   if (o.more !== undefined && typeof o.more !== 'boolean') throw new Error(`${id}: then.more — true или false`);
   return { ids: o.ids.map(String), ...(o.more !== undefined ? { more: o.more } : {}) };

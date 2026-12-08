@@ -115,6 +115,21 @@ type GiveCaseInput struct {
 	OwnerID string `json:"ownerId"`
 }
 
+type CaseFlowInput struct {
+}
+
+// CaseFlowQuery — запрос кандидатов CaseFlow у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
+type CaseFlowQuery struct {
+	In    CaseFlowInput
+	Args  []any
+	After *Case
+	Limit int
+	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
+}
+
 type OverdueInput struct {
 }
 

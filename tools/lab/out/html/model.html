@@ -77,7 +77,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><a href="#review-states">5.2. Статусы</a></li>
 <li><a href="#review-matrix">5.3. Что можно в каждом статусе</a></li>
 <li><a href="#review-commands">5.4. Команды</a>: <a href="#finishreview">FinishReview</a> · <a href="#rescore">Rescore</a></li>
-<li><a href="#review-views">5.5. Представления</a>: <a href="#reviewsdone">ReviewsDone</a></li>
+<li><a href="#review-views">5.5. Представления</a>: <a href="#reviewstats">ReviewStats</a> · <a href="#reviewsdone">ReviewsDone</a></li>
 </ul>
 </li>
 <li><a href="#task">6. Task</a><ul>
@@ -93,7 +93,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><a href="#case-states">7.2. Статусы</a></li>
 <li><a href="#case-matrix">7.3. Что можно в каждом статусе</a></li>
 <li><a href="#case-commands">7.4. Команды</a>: <a href="#open">Open</a> · <a href="#addtask">AddTask</a> · <a href="#addtasktaken">AddTaskTaken</a> · <a href="#remark">Remark</a> · <a href="#close">Close</a> · <a href="#plan">Plan</a> · <a href="#fork">Fork</a> · <a href="#startreview">StartReview</a> · <a href="#requestextension">RequestExtension</a> · <a href="#setkind">SetKind</a> · <a href="#setchannels">SetChannels</a> · <a href="#escalate">Escalate</a> · <a href="#split">Split</a> · <a href="#archive">Archive</a> · <a href="#setdeadline">SetDeadline</a> · <a href="#updateextra">UpdateExtra</a> · <a href="#retitle">Retitle</a> · <a href="#takecase">TakeCase</a> · <a href="#givecase">GiveCase</a></li>
-<li><a href="#case-views">7.5. Представления</a>: <a href="#overdue">Overdue</a> · <a href="#highpriority">HighPriority</a> · <a href="#closedsince">ClosedSince</a> · <a href="#casesofunit">CasesOfUnit</a> · <a href="#registry">Registry</a> · <a href="#byarchived">ByArchived</a> · <a href="#search">Search</a> · <a href="#notownedby">NotOwnedBy</a> · <a href="#bydeadline">ByDeadline</a></li>
+<li><a href="#case-views">7.5. Представления</a>: <a href="#caseflow">CaseFlow</a> · <a href="#overdue">Overdue</a> · <a href="#highpriority">HighPriority</a> · <a href="#closedsince">ClosedSince</a> · <a href="#casesofunit">CasesOfUnit</a> · <a href="#registry">Registry</a> · <a href="#byarchived">ByArchived</a> · <a href="#search">Search</a> · <a href="#notownedby">NotOwnedBy</a> · <a href="#bydeadline">ByDeadline</a></li>
 </ul>
 </li>
 <li><a href="#workcalendar">8. WorkCalendar</a> — Производственный календарь года: id — год. L-61: правило с рабочими днями — и в allowed.<ul>
@@ -616,6 +616,15 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <p><a id="review-views"></a></p>
 <h3 id="5-5-представления">5.5. Представления</h3>
 <p>Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.</p>
+<p><a id="reviewstats"></a></p>
+<h4 id="reviewstats">ReviewStats</h4>
+<ul>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Показывает:</strong> review — все.</li>
+<li><strong>Порядок:</strong> <code>id</code>.</li>
+<li><strong>Сводка</strong> (ReviewStatsRow): по «status»; reviews — сколько; total — сумма «оценка»; best — наибольшее «оценка»; worst — наименьшее «оценка».</li>
+<li><strong>Примеры:</strong> <a href="scenarios.html#sc-l74-review-stats">Сводка проверок — количество, сумма, лучшая и худшая оценка</a></li>
+</ul>
 <p><a id="reviewsdone"></a></p>
 <h4 id="reviewsdone">ReviewsDone</h4>
 <ul>
@@ -1231,6 +1240,15 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <p><a id="case-views"></a></p>
 <h3 id="7-5-представления">7.5. Представления</h3>
 <p>Списки только для чтения: кто смотрит, что проверяется до выборки, какие записи показываются и в каком порядке.</p>
+<p><a id="caseflow"></a></p>
+<h4 id="caseflow">CaseFlow</h4>
+<ul>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Показывает:</strong> заявка, где <code>status</code> = «Open» <strong>или</strong> <code>status</code> = «Closed».</li>
+<li><strong>Порядок:</strong> <code>id</code>.</li>
+<li><strong>Сводка</strong> (CaseFlowRow): по «kind», месяцу «в архиве»; cases — сколько; open — сколько, где <code>status</code> = «Open».</li>
+<li><strong>Примеры:</strong> <a href="scenarios.html#sc-l74-case-flow">Сводка заявок по виду и месяцу архива</a></li>
+</ul>
 <p><a id="overdue"></a></p>
 <h4 id="overdue">Overdue</h4>
 <ul>

@@ -36,8 +36,12 @@ func View(x any) any {
 		return dictCaseKindView(v)
 	case *domain.DictChannel:
 		return dictChannelView(v)
+	case domain.ReviewStatsRow:
+		return reviewStatsRowView(v)
 	case domain.TaskDue:
 		return taskDueView(v)
+	case domain.CaseFlowRow:
+		return caseFlowRowView(v)
 	}
 	return x
 }

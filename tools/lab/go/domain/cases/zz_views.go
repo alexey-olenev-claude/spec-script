@@ -13,6 +13,85 @@ import (
 
 import . "specdev/lab/domain/core"
 
+// CaseFlow — представление: self.status == 'Open' || self.status == 'Closed'; проекция CaseFlowRow.
+// cmpCaseFlow — порядок CaseFlow: id.
+func cmpCaseFlow(a, b *Case) int {
+	return cmp.Compare(a.ID, b.ID)
+}
+
+func (s *CaseService) CaseFlow(ctx context.Context, actor Actor, in CaseFlowInput) ([]CaseFlowRow, error) {
+	var res []CaseFlowRow
+	err := s.UOW.Do(ctx, func(st Store) error {
+		res = nil // повтор транзакции — заново
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		q := CaseFlowQuery{In: in, Exact: true}
+		if rows, ok, err := st.Cases().CaseFlowSummary(ctx, q); err != nil {
+			return err
+		} else if ok {
+			res = rows
+			return nil
+		}
+		var picked []*Case
+		for {
+			xs, more, err := st.Cases().CaseFlow(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				// self.status == 'Open' || self.status == 'Closed'
+				if (x.Status == CaseStatusOpen) || (x.Status == CaseStatusClosed) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		// сводка: kind, month(archivedAt)
+		groups := map[string]*CaseFlowRow{}
+		var rows []*CaseFlowRow
+		for _, x := range picked {
+			k0 := x.Kind
+			var k1 *string
+			if x.ArchivedAt != nil {
+				v := specrt.DateOf((*x.ArchivedAt), TimeZone)[:7]
+				k1 = &v
+			}
+			gk := specrt.GroupKey(k0, k1)
+			r := groups[gk]
+			if r == nil {
+				r = &CaseFlowRow{Kind: k0, Month: k1}
+				groups[gk] = r
+				rows = append(rows, r)
+			}
+			r.Cases++
+			if x.Status == CaseStatusOpen { // self.status == 'Open'
+				r.Open++
+			}
+		}
+		slices.SortFunc(rows, func(a, b *CaseFlowRow) int {
+			if c := cmp.Compare(a.Kind, b.Kind); c != 0 {
+				return c
+			}
+			if c := specrt.CompareOpt(a.Month, b.Month, false); c != 0 {
+				return c
+			}
+			return 0
+		})
+		for _, r := range rows {
+			res = append(res, *r)
+		}
+		return nil
+	})
+	if res == nil {
+		res = []CaseFlowRow{}
+	}
+	return res, err
+}
+
 // Overdue — представление: has(self.deadlineAt) && self.deadlineAt < now.
 // cmpOverdue — порядок Overdue: id.
 func cmpOverdue(a, b *Case) int {

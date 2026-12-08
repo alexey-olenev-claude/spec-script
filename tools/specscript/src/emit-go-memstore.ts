@@ -140,6 +140,7 @@ export function emitMemstore(): void {
     }
     for (const vn of Object.keys(ir.aggregates[n].views ?? {}))
       s += `// ${vn}: в памяти — все (фильтр, порядок и страница — в Service).\nfunc (r mem${n}Repo) ${vn}(_ context.Context, _ ${vn}Query) ([]*${n}, bool, error) {\n\treturn r.all(), false, nil\n}\n\n` +
+        (ir.aggregates[n].views[vn].summary ? `func (r mem${n}Repo) ${vn}Summary(_ context.Context, _ ${vn}Query) ([]${ir.aggregates[n].views[vn].summary.model}, bool, error) {\n\treturn nil, false, nil // считает Service\n}\n\n` : '') +
         (ir.aggregates[n].views[vn].count ? `func (r mem${n}Repo) ${vn}Count(_ context.Context, _ ${vn}Query) (int, bool, error) {\n\treturn 0, false, nil // считает Service\n}\n\n` : '');
     for (const f of backFields(n)) {
       const list = ir.aggregates[n].fields[f].type === 'list';

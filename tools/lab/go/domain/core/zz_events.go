@@ -26,6 +26,11 @@ type TaskCancelled struct {
 	TaskID string `json:"taskId"`
 }
 
+// TaskTaken — данные события (поле Data у Event).
+type TaskTaken struct {
+	TaskID string `json:"taskId"`
+}
+
 // CaseClosed — данные события (поле Data у Event).
 type CaseClosed struct {
 	CaseID string `json:"caseId"`
@@ -38,6 +43,7 @@ type Subscribers struct {
 	CaseOpened    []func(context.Context, CaseOpened) error
 	TaskAdded     []func(context.Context, TaskAdded) error
 	TaskCancelled []func(context.Context, TaskCancelled) error
+	TaskTaken     []func(context.Context, TaskTaken) error
 	CaseClosed    []func(context.Context, CaseClosed) error
 	// Bad — данные события не разобрать (повтор не поможет): событие пропускается. По умолчанию — молча.
 	Bad func(e specrt.Envelope, err error)
@@ -54,6 +60,8 @@ func (s *Subscribers) Publish(ctx context.Context, events []specrt.Envelope) err
 			err = specrt.Deliver(ctx, e, s.TaskAdded, s.Bad)
 		case "TaskCancelled":
 			err = specrt.Deliver(ctx, e, s.TaskCancelled, s.Bad)
+		case "TaskTaken":
+			err = specrt.Deliver(ctx, e, s.TaskTaken, s.Bad)
 		case "CaseClosed":
 			err = specrt.Deliver(ctx, e, s.CaseClosed, s.Bad)
 		}

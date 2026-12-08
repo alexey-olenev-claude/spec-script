@@ -14,7 +14,7 @@
    - [1.1. Поля](#casetype-fields)
    - [1.2. Статусы](#casetype-states)
    - [1.3. Что можно в каждом статусе](#casetype-matrix)
-   - [1.4. Команды](#casetype-commands): [CreateCaseType](#createcasetype) · [UpdateCaseType](#updatecasetype) · [SetCaseTypeActive](#setcasetypeactive)
+   - [1.4. Команды](#casetype-commands): [Добавить значение](#createcasetype) · [Исправить значение](#updatecasetype) · [Действует / не действует](#setcasetypeactive)
    - [1.5. Представления](#casetype-views): [CaseTypeList](#casetypelist)
 - [2. Unit](#unit)
    - [2.1. Поля](#unit-fields)
@@ -48,7 +48,7 @@
    - [7.1. Поля](#case-fields)
    - [7.2. Статусы](#case-states)
    - [7.3. Что можно в каждом статусе](#case-matrix)
-   - [7.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [Remark](#remark) · [Close](#close) · [Plan](#plan) · [Fork](#fork) · [StartReview](#startreview) · [RequestExtension](#requestextension) · [SetKind](#setkind) · [SetChannels](#setchannels) · [Escalate](#escalate) · [Split](#split) · [Archive](#archive) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [Retitle](#retitle) · [TakeCase](#takecase) · [GiveCase](#givecase)
+   - [7.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [AddTaskTaken](#addtasktaken) · [Remark](#remark) · [Close](#close) · [Plan](#plan) · [Fork](#fork) · [StartReview](#startreview) · [RequestExtension](#requestextension) · [SetKind](#setkind) · [SetChannels](#setchannels) · [Escalate](#escalate) · [Split](#split) · [Archive](#archive) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [Retitle](#retitle) · [TakeCase](#takecase) · [GiveCase](#givecase)
    - [7.5. Представления](#case-views): [Overdue](#overdue) · [HighPriority](#highpriority) · [ClosedSince](#closedsince) · [CasesOfUnit](#casesofunit) · [Registry](#registry) · [ByArchived](#byarchived) · [Search](#search) · [NotOwnedBy](#notownedby) · [ByDeadline](#bydeadline)
 - [8. WorkCalendar](#workcalendar) — Производственный календарь года: id — год. L-61: правило с рабочими днями — и в allowed.
    - [8.1. Поля](#workcalendar-fields)
@@ -76,15 +76,15 @@
    - [12.1. Поля](#dictcasekind-fields)
    - [12.2. Статусы](#dictcasekind-states)
    - [12.3. Что можно в каждом статусе](#dictcasekind-matrix)
-   - [12.4. Команды](#dictcasekind-commands): [UpdateDictCaseKind](#updatedictcasekind) · [SetDictCaseKindActive](#setdictcasekindactive)
+   - [12.4. Команды](#dictcasekind-commands): [Исправить значение](#updatedictcasekind) · [Действует / не действует](#setdictcasekindactive)
    - [12.5. Представления](#dictcasekind-views): [DictCaseKindList](#dictcasekindlist)
-- [13. Канал](#dictchannel) — Каналы связи с заявителем.
+- [13. Канал связи](#dictchannel) — Каналы связи с заявителем.
    - [13.1. Поля](#dictchannel-fields)
    - [13.2. Статусы](#dictchannel-states)
    - [13.3. Что можно в каждом статусе](#dictchannel-matrix)
-   - [13.4. Команды](#dictchannel-commands): [UpdateDictChannel](#updatedictchannel) · [SetDictChannelActive](#setdictchannelactive)
+   - [13.4. Команды](#dictchannel-commands): [Исправить значение](#updatedictchannel) · [Используется / не используется](#setdictchannelactive)
    - [13.5. Представления](#dictchannel-views): [DictChannelList](#dictchannellist)
-- [14. События](#события): [CaseOpened](#caseopened) · [TaskAdded](#taskadded) · [TaskCancelled](#taskcancelled) · [CaseClosed](#caseclosed)
+- [14. События](#события): [CaseOpened](#caseopened) · [TaskAdded](#taskadded) · [TaskCancelled](#taskcancelled) · [TaskTaken](#tasktaken) · [CaseClosed](#caseclosed)
 - [15. Уведомления](#уведомления)
 - [16. Ошибки](#ошибки)
 - [17. Перечисления](#перечисления): [CaseTypeStatus](#casetypestatus) · [UnitStatus](#unitstatus) · [StaffStatus](#staffstatus) · [BoardStatus](#boardstatus) · [ReviewStatus](#reviewstatus) · [TaskStatus](#taskstatus) · [CaseStatus](#casestatus) · [OutChannel](#outchannel) · [CaseKind](#casekind) · [InChannel](#inchannel) · [CalendarStatus](#calendarstatus) · [LinkStatus](#linkstatus) · [DictCaseKindStatus](#dictcasekindstatus) · [DictChannelStatus](#dictchannelstatus)
@@ -126,26 +126,26 @@ stateDiagram-v2
   state "действует" as Active
   state "не действует" as Inactive
   [*] --> Active
-  Active --> Active: SetCaseTypeActive
-  Active --> Inactive: SetCaseTypeActive
-  Inactive --> Active: SetCaseTypeActive
-  Inactive --> Inactive: SetCaseTypeActive
+  Active --> Active: Действует / не действует
+  Active --> Inactive: Действует / не действует
+  Inactive --> Active: Действует / не действует
+  Inactive --> Inactive: Действует / не действует
 ```
 
-Не меняют статус: [UpdateCaseType](#updatecasetype).
+Не меняют статус: [Исправить значение](#updatecasetype).
 
 <a id="casetype-matrix"></a>
 
 ### 1.3. Что можно в каждом статусе
 
-| Статус | [UpdateCaseType](#updatecasetype) | [SetCaseTypeActive](#setcasetypeactive) |
+| Статус | [Исправить значение](#updatecasetype) | [Действует / не действует](#setcasetypeactive) |
 | --- | --- | --- |
 | действует | ✓ | → действует / не действует |
 | не действует | ✓ | → действует / не действует |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
-**Создание** (статуса до команды нет): [CreateCaseType](#createcasetype) → «действует».
+**Создание** (статуса до команды нет): [Добавить значение](#createcasetype) → «действует».
 
 <a id="casetype-commands"></a>
 
@@ -153,7 +153,7 @@ stateDiagram-v2
 
 <a id="createcasetype"></a>
 
-#### CreateCaseType
+#### Добавить значение · `CreateCaseType`
 
 Добавить значение справочника: код задаётся один раз и не меняется.
 
@@ -168,7 +168,7 @@ stateDiagram-v2
 
 <a id="updatecasetype"></a>
 
-#### UpdateCaseType
+#### Исправить значение · `UpdateCaseType`
 
 Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.
 
@@ -183,7 +183,7 @@ stateDiagram-v2
 
 <a id="setcasetypeactive"></a>
 
-#### SetCaseTypeActive
+#### Действует / не действует · `SetCaseTypeActive`
 
 Включить или отключить значение справочника (active: да — действует).
 
@@ -673,16 +673,16 @@ stateDiagram-v2
   Closed --> [*]
 ```
 
-Не меняют статус: [AddTask](#addtask), [Fork](#fork), [StartReview](#startreview), [SetKind](#setkind), [SetChannels](#setchannels), [Archive](#archive), [SetDeadline](#setdeadline), [UpdateExtra](#updateextra), [TakeCase](#takecase), [GiveCase](#givecase).
+Не меняют статус: [AddTask](#addtask), [AddTaskTaken](#addtasktaken), [Fork](#fork), [StartReview](#startreview), [SetKind](#setkind), [SetChannels](#setchannels), [Archive](#archive), [SetDeadline](#setdeadline), [UpdateExtra](#updateextra), [TakeCase](#takecase), [GiveCase](#givecase).
 
 <a id="case-matrix"></a>
 
 ### 7.3. Что можно в каждом статусе
 
-| Статус | [AddTask](#addtask) | [Remark](#remark) | [Close](#close) | [Plan](#plan) | [Fork](#fork) | [StartReview](#startreview) | [RequestExtension](#requestextension) | [SetKind](#setkind) | [SetChannels](#setchannels) | [Escalate](#escalate) | [Split](#split) | [Archive](#archive) | [SetDeadline](#setdeadline) | [UpdateExtra](#updateextra) | [Retitle](#retitle) | [TakeCase](#takecase) | [GiveCase](#givecase) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Open | ✓ | ✓ | → Closed | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | **?** | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Closed | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | ✓ | **?** | **?** | **?** | **?** | **?** |
+| Статус | [AddTask](#addtask) | [AddTaskTaken](#addtasktaken) | [Remark](#remark) | [Close](#close) | [Plan](#plan) | [Fork](#fork) | [StartReview](#startreview) | [RequestExtension](#requestextension) | [SetKind](#setkind) | [SetChannels](#setchannels) | [Escalate](#escalate) | [Split](#split) | [Archive](#archive) | [SetDeadline](#setdeadline) | [UpdateExtra](#updateextra) | [Retitle](#retitle) | [TakeCase](#takecase) | [GiveCase](#givecase) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Open | ✓ | ✓ | ✓ | → Closed | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | **?** | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Closed | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | **?** | ✓ | **?** | **?** | **?** | **?** | **?** |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
@@ -714,6 +714,17 @@ stateDiagram-v2
 - **Меняет:** создаёт: task в статусе «New» (ссылка `caseId`; `note` ← *note*, `caseTypeCode` ← `caseTypeCode`, `срок` ← endOfDay(*dueOn*)).
 - **События:** [TaskAdded](#taskadded) (о созданном).
 - **Примеры:** [Подзадача — id выдаёт база (число), ссылка на заявку — по её UUID](scenarios.md#sc-add-task-ok) · [Подзадача получает тип заявки — значения справочника в given нет](scenarios.md#sc-l35-dict-copy) · [Срок подзадачи — конец дня по Москве, а не дата из параметра](scenarios.md#sc-l46-create-set)
+
+<a id="addtasktaken"></a>
+
+#### AddTaskTaken
+
+- **Кто:** Clerk.
+- **Параметры:** *note* (строка), *dueOn* (дата).
+- **Когда:** «Open» — статус не меняется.
+- **Меняет:** создаёт: task в статусе «New» (ссылка `caseId`; `note` ← *note*, `срок` ← endOfDay(*dueOn*)).
+- **События:** [TaskAdded](#taskadded) (о созданном), [TaskTaken](#tasktaken) (о созданном).
+- **Примеры:** [Подзадачу сразу взяли — уведомление о ней не отправляется](scenarios.md#sc-l72-add-task-taken)
 
 <a id="remark"></a>
 
@@ -1294,19 +1305,19 @@ stateDiagram-v2
   state "действует" as Active
   state "не действует" as Inactive
   [*] --> Active
-  Active --> Active: SetDictCaseKindActive
-  Active --> Inactive: SetDictCaseKindActive
-  Inactive --> Active: SetDictCaseKindActive
-  Inactive --> Inactive: SetDictCaseKindActive
+  Active --> Active: Действует / не действует
+  Active --> Inactive: Действует / не действует
+  Inactive --> Active: Действует / не действует
+  Inactive --> Inactive: Действует / не действует
 ```
 
-Не меняют статус: [UpdateDictCaseKind](#updatedictcasekind).
+Не меняют статус: [Исправить значение](#updatedictcasekind).
 
 <a id="dictcasekind-matrix"></a>
 
 ### 12.3. Что можно в каждом статусе
 
-| Статус | [UpdateDictCaseKind](#updatedictcasekind) | [SetDictCaseKindActive](#setdictcasekindactive) |
+| Статус | [Исправить значение](#updatedictcasekind) | [Действует / не действует](#setdictcasekindactive) |
 | --- | --- | --- |
 | действует | ✓ | → действует / не действует |
 | не действует | ✓ | → действует / не действует |
@@ -1319,7 +1330,7 @@ stateDiagram-v2
 
 <a id="updatedictcasekind"></a>
 
-#### UpdateDictCaseKind
+#### Исправить значение · `UpdateDictCaseKind`
 
 Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.
 
@@ -1334,7 +1345,7 @@ stateDiagram-v2
 
 <a id="setdictcasekindactive"></a>
 
-#### SetDictCaseKindActive
+#### Действует / не действует · `SetDictCaseKindActive`
 
 Включить или отключить значение справочника (active: да — действует).
 
@@ -1367,7 +1378,7 @@ stateDiagram-v2
 
 <a id="dictchannel"></a>
 
-## 13. Канал · `DictChannel`
+## 13. Канал связи · `DictChannel`
 
 Каналы связи с заявителем.
 
@@ -1401,19 +1412,19 @@ stateDiagram-v2
   state "действует" as Active
   state "не действует" as Inactive
   [*] --> Active
-  Active --> Active: SetDictChannelActive
-  Active --> Inactive: SetDictChannelActive
-  Inactive --> Active: SetDictChannelActive
-  Inactive --> Inactive: SetDictChannelActive
+  Active --> Active: Используется / не используется
+  Active --> Inactive: Используется / не используется
+  Inactive --> Active: Используется / не используется
+  Inactive --> Inactive: Используется / не используется
 ```
 
-Не меняют статус: [UpdateDictChannel](#updatedictchannel).
+Не меняют статус: [Исправить значение](#updatedictchannel).
 
 <a id="dictchannel-matrix"></a>
 
 ### 13.3. Что можно в каждом статусе
 
-| Статус | [UpdateDictChannel](#updatedictchannel) | [SetDictChannelActive](#setdictchannelactive) |
+| Статус | [Исправить значение](#updatedictchannel) | [Используется / не используется](#setdictchannelactive) |
 | --- | --- | --- |
 | действует | ✓ | → действует / не действует |
 | не действует | ✓ | → действует / не действует |
@@ -1426,7 +1437,7 @@ stateDiagram-v2
 
 <a id="updatedictchannel"></a>
 
-#### UpdateDictChannel
+#### Исправить значение · `UpdateDictChannel`
 
 Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.
 
@@ -1440,7 +1451,7 @@ stateDiagram-v2
 
 <a id="setdictchannelactive"></a>
 
-#### SetDictChannelActive
+#### Используется / не используется · `SetDictChannelActive`
 
 Включить или отключить значение справочника (active: да — действует).
 
@@ -1465,7 +1476,7 @@ stateDiagram-v2
 Все значения справочника — по порядку, затем по коду.
 
 - **Кто:** Clerk, система.
-- **Показывает:** канал, где да.
+- **Показывает:** канал связи, где да.
 - **Порядок:** `порядок`, `код`, `код`.
 - **Примеры:** [Общий справочник каналов — объединение кодов двух перечислений](scenarios.md#sc-channel-list)
 
@@ -1487,7 +1498,7 @@ stateDiagram-v2
 ### TaskAdded
 
 - **Поля:** task — `taskId` (строка), заявка — `caseId` (строка), вывод — `note` (строка).
-- **Публикуют:** [AddTask](#addtask), [Plan](#plan), [Escalate](#escalate), [Split](#split).
+- **Публикуют:** [AddTask](#addtask), [AddTaskTaken](#addtasktaken), [Plan](#plan), [Escalate](#escalate), [Split](#split).
 
 <a id="taskcancelled"></a>
 
@@ -1495,6 +1506,13 @@ stateDiagram-v2
 
 - **Поля:** task — `taskId` (строка).
 - **Публикуют:** [Cancel](#cancel).
+
+<a id="tasktaken"></a>
+
+### TaskTaken
+
+- **Поля:** task — `taskId` (строка).
+- **Публикуют:** [AddTaskTaken](#addtasktaken).
 
 <a id="caseclosed"></a>
 
@@ -1511,7 +1529,10 @@ stateDiagram-v2
 
 | Событие | Когда | Кому | Текст | Куда ведёт | Ключ |
 | --- | --- | --- | --- | --- | --- |
-| [TaskAdded](#taskadded) | всегда | `заявка` | «Подзадача: {вывод}» | — | — |
+| [TaskAdded](#taskadded) | всегда | `заявка` | «Подзадача: {вывод}» | — | «task:{task}» |
+
+**Снятие уведомлений** (получатель увидит, что уведомление снято):
+- [TaskTaken](#tasktaken) — снимает уведомления с ключом «task:{task}».
 
 [↑ к содержанию](#содержание)
 
@@ -1530,8 +1551,8 @@ stateDiagram-v2
 | <a id="extrainvalid"></a>ExtraInvalid | `ExtraInvalid` | Настраиваемые поля не соответствуют профилю своей версии. | [UpdateExtra](#updateextra) |
 | <a id="fieldsmissing"></a>FieldsMissing | `FieldsMissing` | *пример:* [Внешнее правило по всей заявке не выполнено — отказ](scenarios.md#sc-l55-fields-missing) | [SetChannels](#setchannels) |
 | <a id="extensiontoolate"></a>ExtensionTooLate | `ExtensionTooLate` | *пример:* [В последний рабочий день продлить нельзя](scenarios.md#sc-l61-extension-late) | [RequestExtension](#requestextension) |
-| <a id="dictionaryperiodinvalid"></a>DictionaryPeriodInvalid | `DictionaryPeriodInvalid` | У значения справочника «действует по» раньше, чем «действует с». | [CreateCaseType](#createcasetype), [UpdateCaseType](#updatecasetype), [UpdateDictCaseKind](#updatedictcasekind), [UpdateDictChannel](#updatedictchannel) |
-| <a id="dictionarycodeinvalid"></a>DictionaryCodeInvalid | `DictionaryCodeInvalid` | Код значения справочника не подходит под формат. | [CreateCaseType](#createcasetype) |
+| <a id="dictionaryperiodinvalid"></a>DictionaryPeriodInvalid | `DictionaryPeriodInvalid` | У значения справочника «действует по» раньше, чем «действует с». | [Добавить значение](#createcasetype), [Исправить значение](#updatecasetype), [Исправить значение](#updatedictcasekind), [Исправить значение](#updatedictchannel) |
+| <a id="dictionarycodeinvalid"></a>DictionaryCodeInvalid | `DictionaryCodeInvalid` | Код значения справочника не подходит под формат. | [Добавить значение](#createcasetype) |
 
 <a id="перечисления"></a>
 

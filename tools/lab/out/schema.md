@@ -23,7 +23,7 @@
 - [13. region](#t-region) — Region — `Region`
 - [14. period](#t-period) — Period — `Period`
 - [15. dict_case_kind](#t-dict_case_kind) — DictCaseKind — `DictCaseKind`
-- [16. dict_channel](#t-dict_channel) — Канал — `DictChannel`
+- [16. dict_channel](#t-dict_channel) — Канал связи — `DictChannel`
 - [17. outbox](#t-outbox) — служебная: события до отправки
 - [journal](#t-journal) — служебная: журнал действий
 - [18. notifications](#t-notifications) — служебная: уведомления участникам
@@ -479,9 +479,9 @@ ON CONFLICT (code) DO UPDATE SET is_external = EXCLUDED.is_external`
 
 <a id="t-dict_channel"></a>
 
-## 16. `dict_channel` — Канал — `DictChannel`
+## 16. `dict_channel` — Канал связи — `DictChannel`
 
-Строка — один агрегат «Канал» ([в модели](model.md#dictchannel)). `version` — версия для оптимистической блокировки (ETag в API).
+Строка — один агрегат «Канал связи» ([в модели](model.md#dictchannel)). `version` — версия для оптимистической блокировки (ETag в API).
 
 | Колонка | Тип | Пусто | Поле модели | Ограничения |
 | --- | --- | --- | --- | --- |

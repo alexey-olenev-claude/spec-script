@@ -1238,7 +1238,7 @@
     },
     {
       "name": "dict_channel",
-      "comment": "Канал. Каналы связи с заявителем.",
+      "comment": "Канал связи. Каналы связи с заявителем.",
       "aggregate": "DictChannel",
       "role": "root",
       "id": {

@@ -1059,6 +1059,36 @@
             ]
           }
         },
+        "AddTaskTaken": {
+          "actors": [
+            "Clerk"
+          ],
+          "from": [
+            "Open"
+          ],
+          "keepStatus": true,
+          "params": {
+            "note": {
+              "type": "string"
+            },
+            "dueOn": {
+              "type": "plainDate"
+            }
+          },
+          "creates": {
+            "aggregate": "Task",
+            "status": "New",
+            "link": "caseId",
+            "set": {
+              "note": "input.note",
+              "dueOn": "endOfDay(input.dueOn)"
+            },
+            "emits": [
+              "TaskAdded",
+              "TaskTaken"
+            ]
+          }
+        },
         "Remark": {
           "actors": [
             "Clerk"
@@ -2509,6 +2539,11 @@
         "type": "string"
       }
     },
+    "TaskTaken": {
+      "taskId": {
+        "type": "string"
+      }
+    },
     "CaseClosed": {
       "caseId": {
         "type": "string"
@@ -2565,7 +2600,14 @@
     {
       "event": "TaskAdded",
       "to": "event.caseId",
-      "text": "'Подзадача: ' + event.note"
+      "text": "'Подзадача: ' + event.note",
+      "key": "'task:' + event.taskId"
+    }
+  ],
+  "unnotify": [
+    {
+      "event": "TaskTaken",
+      "key": "'task:' + event.taskId"
     }
   ],
   "roleEnum": "Actor",
@@ -2650,7 +2692,7 @@
     "DictCaseKind.validTo": "действует по",
     "DictCaseKindStatus.Active": "действует",
     "DictCaseKindStatus.Inactive": "не действует",
-    "DictChannel": "Канал",
+    "DictChannel": "Канал связи",
     "DictChannel.id": "код",
     "DictChannel.status": "действует",
     "DictChannel.title": "название",
@@ -2659,6 +2701,13 @@
     "DictChannel.validFrom": "действует с",
     "DictChannel.validTo": "действует по",
     "DictChannelStatus.Active": "действует",
-    "DictChannelStatus.Inactive": "не действует"
+    "DictChannelStatus.Inactive": "не действует",
+    "CaseType.CreateCaseType": "Добавить значение",
+    "CaseType.UpdateCaseType": "Исправить значение",
+    "CaseType.SetCaseTypeActive": "Действует / не действует",
+    "DictCaseKind.UpdateDictCaseKind": "Исправить значение",
+    "DictCaseKind.SetDictCaseKindActive": "Действует / не действует",
+    "DictChannel.UpdateDictChannel": "Исправить значение",
+    "DictChannel.SetDictChannelActive": "Используется / не используется"
   }
 }

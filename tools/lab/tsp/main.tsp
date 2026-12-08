@@ -31,6 +31,7 @@ model CaseKindAttrs {
 @label("Канал")
 model Channel {}
 /** Канал поступления. */
+@dictionaryLabels(#{ title: "Канал связи", active: "Используется / не используется" })   // L-71
 @dictionary("dict_channel", Actor.Clerk, Channel)
 enum InChannel { @label("Почта") Mail, @label("Портал") Portal }
 @dictionary("dict_channel", Actor.Clerk, Channel)
@@ -263,9 +264,12 @@ model Link {
 @error model DuplicateCase {}
 
 @event model CaseOpened { caseId: string; title: string; }
-@notify(#{ to: "event.caseId", text: "'Подзадача: ' + event.note" })
+@notify(#{ to: "event.caseId", text: "'Подзадача: ' + event.note", key: "'task:' + event.taskId" })
 @event model TaskAdded { taskId: string; caseId: string; note: string; }
 @event model TaskCancelled { taskId: string; }
+// L-72: подзадачу сразу взяли — уведомление о ней снимается, в той же команде, что и выпущено
+@unnotify(#{ key: "'task:' + event.taskId" })
+@event model TaskTaken { taskId: string; }
 @event model CaseClosed { caseId: string; }
 
 @commands(Case)
@@ -281,6 +285,13 @@ interface CaseCommands {
   @keepStatus
   @creates(Task, TaskStatus.New, #{ link: "caseId", set: #{ note: "input.note", caseTypeCode: "self.caseTypeCode", dueOn: "endOfDay(input.dueOn)" }, emits: #["TaskAdded"] })
   AddTask(note: string, dueOn: plainDate): void;
+
+  // L-72: подзадача, которую сразу взяли, — уведомление о ней выпускается и снимается в одной команде: не отправляется
+  @by(Actor.Clerk)
+  @from(CaseStatus.Open)
+  @keepStatus
+  @creates(Task, TaskStatus.New, #{ link: "caseId", set: #{ note: "input.note", dueOn: "endOfDay(input.dueOn)" }, emits: #["TaskAdded", "TaskTaken"] })
+  AddTaskTaken(note: string, dueOn: plainDate): void;
 
   @by(Actor.Clerk)
   @from(CaseStatus.Open)

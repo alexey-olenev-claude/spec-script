@@ -14,13 +14,13 @@
    - [1.1. Поля](#breed-fields)
    - [1.2. Статусы](#breed-states)
    - [1.3. Что можно в каждом статусе](#breed-matrix)
-   - [1.4. Команды](#breed-commands): [CreateBreed](#createbreed) · [UpdateBreed](#updatebreed) · [SetBreedActive](#setbreedactive)
+   - [1.4. Команды](#breed-commands): [Добавить значение](#createbreed) · [Исправить значение](#updatebreed) · [Действует / не действует](#setbreedactive)
    - [1.5. Представления](#breed-views): [BreedList](#breedlist)
 - [2. Услуга](#priceitem) — Позиция прейскуранта — услуга клиники: осмотр, прививка, анализ. Цена — в копейках.
    - [2.1. Поля](#priceitem-fields)
    - [2.2. Статусы](#priceitem-states)
    - [2.3. Что можно в каждом статусе](#priceitem-matrix)
-   - [2.4. Команды](#priceitem-commands): [CreatePriceItem](#createpriceitem) · [UpdatePriceItem](#updatepriceitem) · [SetPriceItemActive](#setpriceitemactive)
+   - [2.4. Команды](#priceitem-commands): [Добавить значение](#createpriceitem) · [Исправить значение](#updatepriceitem) · [Действует / не действует](#setpriceitemactive)
    - [2.5. Представления](#priceitem-views): [PriceItemList](#priceitemlist)
 - [3. Сотрудник](#staff) — Сотрудник сети. В системе — табельный номер; он же участник, который выполняет команды персонала (actor.id).
    - [3.1. Поля](#staff-fields)
@@ -64,7 +64,7 @@
    - [8.1. Поля](#dictspecies-fields)
    - [8.2. Статусы](#dictspecies-states)
    - [8.3. Что можно в каждом статусе](#dictspecies-matrix)
-   - [8.4. Команды](#dictspecies-commands): [UpdateDictSpecies](#updatedictspecies) · [SetDictSpeciesActive](#setdictspeciesactive)
+   - [8.4. Команды](#dictspecies-commands): [Исправить значение](#updatedictspecies) · [Действует / не действует](#setdictspeciesactive)
    - [8.5. Представления](#dictspecies-views): [DictSpeciesList](#dictspecieslist)
 - [9. События](#события): [Сотрудник уволен](#staffdismissed) · [Сотрудник принят](#staffhired) · [Владелец зарегистрирован](#ownerregistered) · [Питомец заведён](#petregistered) · [Питомец умер](#petdied) · [Запись подтверждена](#appointmentconfirmed) · [Запись отменена](#appointmentcancelled) · [Питомец пришёл](#appointmentcheckedin) · [Напоминание о приёме](#appointmentreminder) · [Питомец не пришёл](#appointmentmissed) · [Заявка на приём](#appointmentrequested)
 - [10. Уведомления](#уведомления)
@@ -108,26 +108,26 @@ stateDiagram-v2
   state "действует" as Active
   state "не действует" as Inactive
   [*] --> Active
-  Active --> Active: SetBreedActive
-  Active --> Inactive: SetBreedActive
-  Inactive --> Active: SetBreedActive
-  Inactive --> Inactive: SetBreedActive
+  Active --> Active: Действует / не действует
+  Active --> Inactive: Действует / не действует
+  Inactive --> Active: Действует / не действует
+  Inactive --> Inactive: Действует / не действует
 ```
 
-Не меняют статус: [UpdateBreed](#updatebreed).
+Не меняют статус: [Исправить значение](#updatebreed).
 
 <a id="breed-matrix"></a>
 
 ### 1.3. Что можно в каждом статусе
 
-| Статус | [UpdateBreed](#updatebreed) | [SetBreedActive](#setbreedactive) |
+| Статус | [Исправить значение](#updatebreed) | [Действует / не действует](#setbreedactive) |
 | --- | --- | --- |
 | действует | ✓ | → действует / не действует |
 | не действует | ✓ | → действует / не действует |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
-**Создание** (статуса до команды нет): [CreateBreed](#createbreed) → «действует».
+**Создание** (статуса до команды нет): [Добавить значение](#createbreed) → «действует».
 
 <a id="breed-commands"></a>
 
@@ -135,7 +135,7 @@ stateDiagram-v2
 
 <a id="createbreed"></a>
 
-#### CreateBreed
+#### Добавить значение · `CreateBreed`
 
 Добавить значение справочника: код задаётся один раз и не меняется.
 
@@ -150,7 +150,7 @@ stateDiagram-v2
 
 <a id="updatebreed"></a>
 
-#### UpdateBreed
+#### Исправить значение · `UpdateBreed`
 
 Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.
 
@@ -164,7 +164,7 @@ stateDiagram-v2
 
 <a id="setbreedactive"></a>
 
-#### SetBreedActive
+#### Действует / не действует · `SetBreedActive`
 
 Включить или отключить значение справочника (active: да — действует).
 
@@ -232,26 +232,26 @@ stateDiagram-v2
   state "действует" as Active
   state "не действует" as Inactive
   [*] --> Active
-  Active --> Active: SetPriceItemActive
-  Active --> Inactive: SetPriceItemActive
-  Inactive --> Active: SetPriceItemActive
-  Inactive --> Inactive: SetPriceItemActive
+  Active --> Active: Действует / не действует
+  Active --> Inactive: Действует / не действует
+  Inactive --> Active: Действует / не действует
+  Inactive --> Inactive: Действует / не действует
 ```
 
-Не меняют статус: [UpdatePriceItem](#updatepriceitem).
+Не меняют статус: [Исправить значение](#updatepriceitem).
 
 <a id="priceitem-matrix"></a>
 
 ### 2.3. Что можно в каждом статусе
 
-| Статус | [UpdatePriceItem](#updatepriceitem) | [SetPriceItemActive](#setpriceitemactive) |
+| Статус | [Исправить значение](#updatepriceitem) | [Действует / не действует](#setpriceitemactive) |
 | --- | --- | --- |
 | действует | ✓ | → действует / не действует |
 | не действует | ✓ | → действует / не действует |
 
 ✓ — можно, статус не меняется; → — переход; ✗ — отказ с ошибкой; **?** — не решено.
 
-**Создание** (статуса до команды нет): [CreatePriceItem](#createpriceitem) → «действует».
+**Создание** (статуса до команды нет): [Добавить значение](#createpriceitem) → «действует».
 
 <a id="priceitem-commands"></a>
 
@@ -259,7 +259,7 @@ stateDiagram-v2
 
 <a id="createpriceitem"></a>
 
-#### CreatePriceItem
+#### Добавить значение · `CreatePriceItem`
 
 Добавить значение справочника: код задаётся один раз и не меняется.
 
@@ -273,7 +273,7 @@ stateDiagram-v2
 
 <a id="updatepriceitem"></a>
 
-#### UpdatePriceItem
+#### Исправить значение · `UpdatePriceItem`
 
 Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.
 
@@ -287,7 +287,7 @@ stateDiagram-v2
 
 <a id="setpriceitemactive"></a>
 
-#### SetPriceItemActive
+#### Действует / не действует · `SetPriceItemActive`
 
 Включить или отключить значение справочника (active: да — действует).
 
@@ -1404,19 +1404,19 @@ stateDiagram-v2
   state "действует" as Active
   state "не действует" as Inactive
   [*] --> Active
-  Active --> Active: SetDictSpeciesActive
-  Active --> Inactive: SetDictSpeciesActive
-  Inactive --> Active: SetDictSpeciesActive
-  Inactive --> Inactive: SetDictSpeciesActive
+  Active --> Active: Действует / не действует
+  Active --> Inactive: Действует / не действует
+  Inactive --> Active: Действует / не действует
+  Inactive --> Inactive: Действует / не действует
 ```
 
-Не меняют статус: [UpdateDictSpecies](#updatedictspecies).
+Не меняют статус: [Исправить значение](#updatedictspecies).
 
 <a id="dictspecies-matrix"></a>
 
 ### 8.3. Что можно в каждом статусе
 
-| Статус | [UpdateDictSpecies](#updatedictspecies) | [SetDictSpeciesActive](#setdictspeciesactive) |
+| Статус | [Исправить значение](#updatedictspecies) | [Действует / не действует](#setdictspeciesactive) |
 | --- | --- | --- |
 | действует | ✓ | → действует / не действует |
 | не действует | ✓ | → действует / не действует |
@@ -1429,7 +1429,7 @@ stateDiagram-v2
 
 <a id="updatedictspecies"></a>
 
-#### UpdateDictSpecies
+#### Исправить значение · `UpdateDictSpecies`
 
 Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.
 
@@ -1444,7 +1444,7 @@ stateDiagram-v2
 
 <a id="setdictspeciesactive"></a>
 
-#### SetDictSpeciesActive
+#### Действует / не действует · `SetDictSpeciesActive`
 
 Включить или отключить значение справочника (active: да — действует).
 
@@ -1619,8 +1619,8 @@ stateDiagram-v2
 | <a id="alreadyreminded"></a>AlreadyReminded | `AlreadyReminded` | *пример:* [Напоминают один раз](scenarios.md#sc-appt-remind-twice) | [Напомнить](#remind) |
 | <a id="tooearlytoremind"></a>TooEarlyToRemind | `TooEarlyToRemind` | *пример:* [Раньше чем за сутки не напоминают](scenarios.md#sc-appt-remind-early) | [Напомнить](#remind) |
 | <a id="tooearlyfornoshow"></a>TooEarlyForNoShow | `TooEarlyForNoShow` | *пример:* [Через 20 минут — ещё ждём](scenarios.md#sc-appt-no-show-early) | [Отметить неявку](#marknoshow) |
-| <a id="dictionaryperiodinvalid"></a>DictionaryPeriodInvalid | `DictionaryPeriodInvalid` | У значения справочника «действует по» раньше, чем «действует с». | [CreateBreed](#createbreed), [UpdateBreed](#updatebreed), [CreatePriceItem](#createpriceitem), [UpdatePriceItem](#updatepriceitem), [UpdateDictSpecies](#updatedictspecies) |
-| <a id="dictionarycodeinvalid"></a>DictionaryCodeInvalid | `DictionaryCodeInvalid` | Код значения справочника не подходит под формат. | [CreateBreed](#createbreed), [CreatePriceItem](#createpriceitem) |
+| <a id="dictionaryperiodinvalid"></a>DictionaryPeriodInvalid | `DictionaryPeriodInvalid` | У значения справочника «действует по» раньше, чем «действует с». | [Добавить значение](#createbreed), [Исправить значение](#updatebreed), [Добавить значение](#createpriceitem), [Исправить значение](#updatepriceitem), [Исправить значение](#updatedictspecies) |
+| <a id="dictionarycodeinvalid"></a>DictionaryCodeInvalid | `DictionaryCodeInvalid` | Код значения справочника не подходит под формат. | [Добавить значение](#createbreed), [Добавить значение](#createpriceitem) |
 
 <a id="перечисления"></a>
 

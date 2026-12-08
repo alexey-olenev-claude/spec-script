@@ -57,6 +57,9 @@ func (s *CaseService) AllowedCase(ctx context.Context, actor Actor, xs ...*Case)
 				ok = append(ok, "AddTask")
 			}
 			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
+				ok = append(ok, "AddTaskTaken")
+			}
+			if specrt.OneOf(actor.Role, RoleClerk) && specrt.OneOf(x.Status, CaseStatusOpen) {
 				ok = append(ok, "Remark")
 			}
 			// Close: !has(self.previousId) || previous.status == 'Closed'

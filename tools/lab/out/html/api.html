@@ -33,7 +33,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <body>
 <aside>
 <nav class="docs"><a class="doc" href="index.html">lab: документация</a><a class="doc cur" href="api.html">HTTP API</a><a class="doc" href="model.html">Модель системы</a><a class="doc" href="scenarios.html">Сценарии</a><a class="doc" href="schema.html">Реляционная схема (PostgreSQL)</a></nav>
-<details class="toc" open><summary>Разделы</summary><ol><li><a href="#содержание">Содержание</a><li><a href="#1-casetype">1. `CaseType`</a><ol><li><a href="#1-1-get-case-types-id-casetype-по-id">1.1. GET `/case-types/{id}` — CaseType по id</a></li><li><a href="#1-2-get-case-types-views-case-type-list-casetypelist">1.2. GET `/case-types/views/case-type-list` — CaseTypeList</a></li><li><a href="#1-3-post-case-types-createcasetype">1.3. POST `/case-types` — CreateCaseType</a></li><li><a href="#1-4-post-case-types-id-update-updatecasetype">1.4. POST `/case-types/{id}/update` — UpdateCaseType</a></li><li><a href="#1-5-post-case-types-id-set-case-type-active-setcasetypeactive">1.5. POST `/case-types/{id}/set-case-type-active` — SetCaseTypeActive</a></li></ol></li><li><a href="#2-unit">2. `Unit`</a><ol><li><a href="#2-1-get-units-id-unit-по-id">2.1. GET `/units/{id}` — Unit по id</a></li><li><a href="#2-2-post-units-createunit">2.2. POST `/units` — CreateUnit</a></li></ol></li><li><a href="#3-staff">3. `Staff`</a><ol><li><a href="#3-1-get-staffs-id-staff-по-id">3.1. GET `/staffs/{id}` — Staff по id</a></li><li><a href="#3-2-post-staffs-createstaff">3.2. POST `/staffs` — CreateStaff</a></li></ol></li><li><a href="#4-board">4. `Board`</a><ol><li><a href="#4-1-get-boards-id-board-по-id">4.1. GET `/boards/{id}` — Board по id</a></li><li><a href="#4-2-get-boards-views-boards-of-expert-boardsofexpert">4.2. GET `/boards/views/boards-of-expert` — BoardsOfExpert</a></li><li><a href="#4-3-post-boards-createboard">4.3. POST `/boards` — CreateBoard</a></li><li><a href="#4-4-post-boards-id-add-expert-addexpert">4.4. POST `/boards/{id}/add-expert` — AddExpert</a></li></ol></li><li><a href="#5-review">5. `Review`</a><ol><li><a href="#5-1-get-reviews-id-review-по-id">5.1. GET `/reviews/{id}` — Review по id</a></li><li><a href="#5-2-get-reviews-views-reviews-done-reviewsdone">5.2. GET `/reviews/views/reviews-done` — ReviewsDone</a></li><li><a href="#5-3-post-reviews-id-finish-finishreview">5.3. POST `/reviews/{id}/finish` — FinishReview</a></li><li><a href="#5-4-post-reviews-id-rescore-rescore">5.4. POST `/reviews/{id}/rescore` — Rescore</a></li></ol></li><li><a href="#6-task">6. `Task`</a><ol><li><a href="#6-1-get-tasks-id-task-по-id">6.1. GET `/tasks/{id}` — Task по id</a></li><li><a href="#6-2-get-tasks-views-tasks-of-case-tasksofcase">6.2. GET `/tasks/views/tasks-of-case` — TasksOfCase</a></li><li><a href="#6-3-get-tasks-views-task-dues-taskdues">6.3. GET `/tasks/views/task-dues` — TaskDues</a></li><li><a href="#6-4-post-tasks-id-finish-finish">6.4. POST `/tasks/{id}/finish` — Finish</a></li></ol></li><li><a href="#7-заявка-case">7. Заявка · `Case`</a><ol><li><a href="#7-1-get-cases-id-заявка-по-id">7.1. GET `/cases/{id}` — Заявка по id</a></li><li><a href="#7-2-get-cases-views-overdue-overdue">7.2. GET `/cases/views/overdue` — Overdue</a></li><li><a href="#7-3-get-cases-views-high-priority-highpriority">7.3. GET `/cases/views/high-priority` — HighPriority</a></li><li><a href="#7-4-get-cases-views-closed-since-closedsince">7.4. GET `/cases/views/closed-since` — ClosedSince</a></li><li><a href="#7-5-get-cases-views-cases-of-unit-casesofunit">7.5. GET `/cases/views/cases-of-unit` — CasesOfUnit</a></li><li><a href="#7-6-get-cases-views-registry-registry">7.6. GET `/cases/views/registry` — Registry</a></li><li><a href="#7-7-get-cases-views-by-archived-byarchived">7.7. GET `/cases/views/by-archived` — ByArchived</a></li><li><a href="#7-8-get-cases-views-search-search">7.8. GET `/cases/views/search` — Search</a></li><li><a href="#7-9-get-cases-views-not-owned-by-notownedby">7.9. GET `/cases/views/not-owned-by` — NotOwnedBy</a></li><li><a href="#7-10-get-cases-views-by-deadline-bydeadline">7.10. GET `/cases/views/by-deadline` — ByDeadline</a></li><li><a href="#7-11-post-cases-open">7.11. POST `/cases` — Open</a></li><li><a href="#7-12-post-cases-id-add-task-addtask">7.12. POST `/cases/{id}/add-task` — AddTask</a></li><li><a href="#7-13-post-cases-id-remark-remark">7.13. POST `/cases/{id}/remark` — Remark</a></li><li><a href="#7-14-post-cases-id-close-close">7.14. POST `/cases/{id}/close` — Close</a></li><li><a href="#7-15-post-cases-id-plan-plan">7.15. POST `/cases/{id}/plan` — Plan</a></li><li><a href="#7-16-post-cases-id-fork-fork">7.16. POST `/cases/{id}/fork` — Fork</a></li><li><a href="#7-17-post-cases-id-start-review-startreview">7.17. POST `/cases/{id}/start-review` — StartReview</a></li><li><a href="#7-18-post-cases-id-request-extension-requestextension">7.18. POST `/cases/{id}/request-extension` — RequestExtension</a></li><li><a href="#7-19-post-cases-id-set-kind-setkind">7.19. POST `/cases/{id}/set-kind` — SetKind</a></li><li><a href="#7-20-post-cases-id-set-channels-setchannels">7.20. POST `/cases/{id}/set-channels` — SetChannels</a></li><li><a href="#7-21-post-cases-id-escalate-escalate">7.21. POST `/cases/{id}/escalate` — Escalate</a></li><li><a href="#7-22-post-cases-id-split-split">7.22. POST `/cases/{id}/split` — Split</a></li><li><a href="#7-23-post-cases-id-archive-archive">7.23. POST `/cases/{id}/archive` — Archive</a></li><li><a href="#7-24-post-cases-id-set-deadline-setdeadline">7.24. POST `/cases/{id}/set-deadline` — SetDeadline</a></li><li><a href="#7-25-post-cases-id-update-extra-updateextra">7.25. POST `/cases/{id}/update-extra` — UpdateExtra</a></li><li><a href="#7-26-post-cases-id-retitle-retitle">7.26. POST `/cases/{id}/retitle` — Retitle</a></li><li><a href="#7-27-post-cases-id-take-takecase">7.27. POST `/cases/{id}/take` — TakeCase</a></li><li><a href="#7-28-post-cases-id-give-givecase">7.28. POST `/cases/{id}/give` — GiveCase</a></li></ol></li><li><a href="#8-workcalendar">8. `WorkCalendar`</a><ol><li><a href="#8-1-get-work-calendars-id-workcalendar-по-id">8.1. GET `/work-calendars/{id}` — WorkCalendar по id</a></li><li><a href="#8-2-post-work-calendars-publishyear">8.2. POST `/work-calendars` — PublishYear</a></li></ol></li><li><a href="#9-link">9. `Link`</a><ol><li><a href="#9-1-get-links-id-link-по-id">9.1. GET `/links/{id}` — Link по id</a></li></ol></li><li><a href="#10-region">10. `Region`</a><ol><li><a href="#10-1-get-regions-id-region-по-id">10.1. GET `/regions/{id}` — Region по id</a></li><li><a href="#10-2-post-regions-createregion">10.2. POST `/regions` — CreateRegion</a></li></ol></li><li><a href="#11-period">11. `Period`</a><ol><li><a href="#11-1-get-periods-id-period-по-id">11.1. GET `/periods/{id}` — Period по id</a></li><li><a href="#11-2-get-periods-views-periods-of-region-periodsofregion">11.2. GET `/periods/views/periods-of-region` — PeriodsOfRegion</a></li><li><a href="#11-3-post-periods-openperiod">11.3. POST `/periods` — OpenPeriod</a></li><li><a href="#11-4-post-periods-id-rename-renameperiod">11.4. POST `/periods/{id}/rename` — RenamePeriod</a></li></ol></li><li><a href="#12-dictcasekind">12. `DictCaseKind`</a><ol><li><a href="#12-1-get-dict-case-kinds-id-dictcasekind-по-id">12.1. GET `/dict-case-kinds/{id}` — DictCaseKind по id</a></li><li><a href="#12-2-get-dict-case-kinds-views-dict-case-kind-list-dictcasekindlist">12.2. GET `/dict-case-kinds/views/dict-case-kind-list` — DictCaseKindList</a></li><li><a href="#12-3-post-dict-case-kinds-id-update-updatedictcasekind">12.3. POST `/dict-case-kinds/{id}/update` — UpdateDictCaseKind</a></li><li><a href="#12-4-post-dict-case-kinds-id-set-dict-case-kind-active-setdictcasekindactive">12.4. POST `/dict-case-kinds/{id}/set-dict-case-kind-active` — SetDictCaseKindActive</a></li></ol></li><li><a href="#13-канал-dictchannel">13. Канал · `DictChannel`</a><ol><li><a href="#13-1-get-dict-channels-id-канал-по-id">13.1. GET `/dict-channels/{id}` — Канал по id</a></li><li><a href="#13-2-get-dict-channels-views-dict-channel-list-dictchannellist">13.2. GET `/dict-channels/views/dict-channel-list` — DictChannelList</a></li><li><a href="#13-3-post-dict-channels-id-update-updatedictchannel">13.3. POST `/dict-channels/{id}/update` — UpdateDictChannel</a></li><li><a href="#13-4-post-dict-channels-id-set-dict-channel-active-setdictchannelactive">13.4. POST `/dict-channels/{id}/set-dict-channel-active` — SetDictChannelActive</a></li></ol></li><li><a href="#14-прочее">14. Прочее</a><ol><li><a href="#14-1-get-cases-views-cases-of-unit-count-casesofunitcount-сколько-записей-count">14.1. GET `/cases/views/cases-of-unit/count` — CasesOfUnitCount: сколько записей (@count)</a></li><li><a href="#14-2-get-cases-views-registry-count-registrycount-сколько-записей-count">14.2. GET `/cases/views/registry/count` — RegistryCount: сколько записей (@count)</a></li><li><a href="#14-3-get-cases-views-search-count-searchcount-сколько-записей-count">14.3. GET `/cases/views/search/count` — SearchCount: сколько записей (@count)</a></li><li><a href="#14-4-get-notifications-уведомления-участника">14.4. GET `/notifications` — Уведомления участника</a></li></ol></li><li><a href="#15-схемы">15. Схемы</a><ol><li><a href="#15-1-taskdueview">15.1. `TaskDueView`</a></li><li><a href="#15-2-casetypeview">15.2. `CaseTypeView`</a></li><li><a href="#15-3-unitview">15.3. `UnitView`</a></li><li><a href="#15-4-staffview">15.4. `StaffView`</a></li><li><a href="#15-5-boardview">15.5. `BoardView`</a></li><li><a href="#15-6-reviewview">15.6. `ReviewView`</a></li><li><a href="#15-7-taskview">15.7. `TaskView`</a></li><li><a href="#15-8-caseview">15.8. `CaseView`</a></li><li><a href="#15-9-workcalendarview">15.9. `WorkCalendarView`</a></li><li><a href="#15-10-linkview">15.10. `LinkView`</a></li><li><a href="#15-11-regionview">15.11. `RegionView`</a></li><li><a href="#15-12-periodview">15.12. `PeriodView`</a></li><li><a href="#15-13-dictcasekindview">15.13. `DictCaseKindView`</a></li><li><a href="#15-14-dictchannelview">15.14. `DictChannelView`</a></li><li><a href="#15-15-createcasetyperequest">15.15. `CreateCaseTypeRequest`</a></li><li><a href="#15-16-updatecasetyperequest">15.16. `UpdateCaseTypeRequest`</a></li><li><a href="#15-17-setcasetypeactiverequest">15.17. `SetCaseTypeActiveRequest`</a></li><li><a href="#15-18-createunitrequest">15.18. `CreateUnitRequest`</a></li><li><a href="#15-19-createstaffrequest">15.19. `CreateStaffRequest`</a></li><li><a href="#15-20-createboardrequest">15.20. `CreateBoardRequest`</a></li><li><a href="#15-21-addexpertrequest">15.21. `AddExpertRequest`</a></li><li><a href="#15-22-finishreviewrequest">15.22. `FinishReviewRequest`</a></li><li><a href="#15-23-rescorerequest">15.23. `RescoreRequest`</a></li><li><a href="#15-24-finishrequest">15.24. `FinishRequest`</a></li><li><a href="#15-25-openrequest">15.25. `OpenRequest`</a></li><li><a href="#15-26-addtaskrequest">15.26. `AddTaskRequest`</a></li><li><a href="#15-27-remarkrequest">15.27. `RemarkRequest`</a></li><li><a href="#15-28-closerequest">15.28. `CloseRequest`</a></li><li><a href="#15-29-planrequest">15.29. `PlanRequest`</a></li><li><a href="#15-30-forkrequest">15.30. `ForkRequest`</a></li><li><a href="#15-31-startreviewrequest">15.31. `StartReviewRequest`</a></li><li><a href="#15-32-requestextensionrequest">15.32. `RequestExtensionRequest`</a></li><li><a href="#15-33-setkindrequest">15.33. `SetKindRequest`</a></li><li><a href="#15-34-setchannelsrequest">15.34. `SetChannelsRequest`</a></li><li><a href="#15-35-escalaterequest">15.35. `EscalateRequest`</a></li><li><a href="#15-36-splitrequest">15.36. `SplitRequest`</a></li><li><a href="#15-37-archiverequest">15.37. `ArchiveRequest`</a></li><li><a href="#15-38-setdeadlinerequest">15.38. `SetDeadlineRequest`</a></li><li><a href="#15-39-updateextrarequest">15.39. `UpdateExtraRequest`</a></li><li><a href="#15-40-retitlerequest">15.40. `RetitleRequest`</a></li><li><a href="#15-41-takecaserequest">15.41. `TakeCaseRequest`</a></li><li><a href="#15-42-givecaserequest">15.42. `GiveCaseRequest`</a></li><li><a href="#15-43-publishyearrequest">15.43. `PublishYearRequest`</a></li><li><a href="#15-44-createregionrequest">15.44. `CreateRegionRequest`</a></li><li><a href="#15-45-openperiodrequest">15.45. `OpenPeriodRequest`</a></li><li><a href="#15-46-renameperiodrequest">15.46. `RenamePeriodRequest`</a></li><li><a href="#15-47-updatedictcasekindrequest">15.47. `UpdateDictCaseKindRequest`</a></li><li><a href="#15-48-setdictcasekindactiverequest">15.48. `SetDictCaseKindActiveRequest`</a></li><li><a href="#15-49-updatedictchannelrequest">15.49. `UpdateDictChannelRequest`</a></li><li><a href="#15-50-setdictchannelactiverequest">15.50. `SetDictChannelActiveRequest`</a></li><li><a href="#15-51-error">15.51. `Error`</a></li><li><a href="#15-52-casetypelist">15.52. `CaseTypeList`</a></li><li><a href="#15-53-boardlist">15.53. `BoardList`</a></li><li><a href="#15-54-reviewlist">15.54. `ReviewList`</a></li><li><a href="#15-55-tasklist">15.55. `TaskList`</a></li><li><a href="#15-56-taskduelist">15.56. `TaskDueList`</a></li><li><a href="#15-57-caselist">15.57. `CaseList`</a></li><li><a href="#15-58-periodlist">15.58. `PeriodList`</a></li><li><a href="#15-59-dictcasekindlist">15.59. `DictCaseKindList`</a></li><li><a href="#15-60-dictchannellist">15.60. `DictChannelList`</a></li><li><a href="#15-61-notificationview">15.61. `NotificationView`</a></li><li><a href="#15-62-notificationlist">15.62. `NotificationList`</a></li></ol></li></ol></details>
+<details class="toc" open><summary>Разделы</summary><ol><li><a href="#содержание">Содержание</a><li><a href="#1-casetype">1. `CaseType`</a><ol><li><a href="#1-1-get-case-types-id-casetype-по-id">1.1. GET `/case-types/{id}` — CaseType по id</a></li><li><a href="#1-2-get-case-types-views-case-type-list-casetypelist">1.2. GET `/case-types/views/case-type-list` — CaseTypeList</a></li><li><a href="#1-3-post-case-types-добавить-значение">1.3. POST `/case-types` — Добавить значение</a></li><li><a href="#1-4-post-case-types-id-update-исправить-значение">1.4. POST `/case-types/{id}/update` — Исправить значение</a></li><li><a href="#1-5-post-case-types-id-set-case-type-active-действует-не-действует">1.5. POST `/case-types/{id}/set-case-type-active` — Действует / не действует</a></li></ol></li><li><a href="#2-unit">2. `Unit`</a><ol><li><a href="#2-1-get-units-id-unit-по-id">2.1. GET `/units/{id}` — Unit по id</a></li><li><a href="#2-2-post-units-createunit">2.2. POST `/units` — CreateUnit</a></li></ol></li><li><a href="#3-staff">3. `Staff`</a><ol><li><a href="#3-1-get-staffs-id-staff-по-id">3.1. GET `/staffs/{id}` — Staff по id</a></li><li><a href="#3-2-post-staffs-createstaff">3.2. POST `/staffs` — CreateStaff</a></li></ol></li><li><a href="#4-board">4. `Board`</a><ol><li><a href="#4-1-get-boards-id-board-по-id">4.1. GET `/boards/{id}` — Board по id</a></li><li><a href="#4-2-get-boards-views-boards-of-expert-boardsofexpert">4.2. GET `/boards/views/boards-of-expert` — BoardsOfExpert</a></li><li><a href="#4-3-post-boards-createboard">4.3. POST `/boards` — CreateBoard</a></li><li><a href="#4-4-post-boards-id-add-expert-addexpert">4.4. POST `/boards/{id}/add-expert` — AddExpert</a></li></ol></li><li><a href="#5-review">5. `Review`</a><ol><li><a href="#5-1-get-reviews-id-review-по-id">5.1. GET `/reviews/{id}` — Review по id</a></li><li><a href="#5-2-get-reviews-views-reviews-done-reviewsdone">5.2. GET `/reviews/views/reviews-done` — ReviewsDone</a></li><li><a href="#5-3-post-reviews-id-finish-finishreview">5.3. POST `/reviews/{id}/finish` — FinishReview</a></li><li><a href="#5-4-post-reviews-id-rescore-rescore">5.4. POST `/reviews/{id}/rescore` — Rescore</a></li></ol></li><li><a href="#6-task">6. `Task`</a><ol><li><a href="#6-1-get-tasks-id-task-по-id">6.1. GET `/tasks/{id}` — Task по id</a></li><li><a href="#6-2-get-tasks-views-tasks-of-case-tasksofcase">6.2. GET `/tasks/views/tasks-of-case` — TasksOfCase</a></li><li><a href="#6-3-get-tasks-views-task-dues-taskdues">6.3. GET `/tasks/views/task-dues` — TaskDues</a></li><li><a href="#6-4-post-tasks-id-finish-finish">6.4. POST `/tasks/{id}/finish` — Finish</a></li></ol></li><li><a href="#7-заявка-case">7. Заявка · `Case`</a><ol><li><a href="#7-1-get-cases-id-заявка-по-id">7.1. GET `/cases/{id}` — Заявка по id</a></li><li><a href="#7-2-get-cases-views-overdue-overdue">7.2. GET `/cases/views/overdue` — Overdue</a></li><li><a href="#7-3-get-cases-views-high-priority-highpriority">7.3. GET `/cases/views/high-priority` — HighPriority</a></li><li><a href="#7-4-get-cases-views-closed-since-closedsince">7.4. GET `/cases/views/closed-since` — ClosedSince</a></li><li><a href="#7-5-get-cases-views-cases-of-unit-casesofunit">7.5. GET `/cases/views/cases-of-unit` — CasesOfUnit</a></li><li><a href="#7-6-get-cases-views-registry-registry">7.6. GET `/cases/views/registry` — Registry</a></li><li><a href="#7-7-get-cases-views-by-archived-byarchived">7.7. GET `/cases/views/by-archived` — ByArchived</a></li><li><a href="#7-8-get-cases-views-search-search">7.8. GET `/cases/views/search` — Search</a></li><li><a href="#7-9-get-cases-views-not-owned-by-notownedby">7.9. GET `/cases/views/not-owned-by` — NotOwnedBy</a></li><li><a href="#7-10-get-cases-views-by-deadline-bydeadline">7.10. GET `/cases/views/by-deadline` — ByDeadline</a></li><li><a href="#7-11-post-cases-open">7.11. POST `/cases` — Open</a></li><li><a href="#7-12-post-cases-id-add-task-addtask">7.12. POST `/cases/{id}/add-task` — AddTask</a></li><li><a href="#7-13-post-cases-id-add-task-taken-addtasktaken">7.13. POST `/cases/{id}/add-task-taken` — AddTaskTaken</a></li><li><a href="#7-14-post-cases-id-remark-remark">7.14. POST `/cases/{id}/remark` — Remark</a></li><li><a href="#7-15-post-cases-id-close-close">7.15. POST `/cases/{id}/close` — Close</a></li><li><a href="#7-16-post-cases-id-plan-plan">7.16. POST `/cases/{id}/plan` — Plan</a></li><li><a href="#7-17-post-cases-id-fork-fork">7.17. POST `/cases/{id}/fork` — Fork</a></li><li><a href="#7-18-post-cases-id-start-review-startreview">7.18. POST `/cases/{id}/start-review` — StartReview</a></li><li><a href="#7-19-post-cases-id-request-extension-requestextension">7.19. POST `/cases/{id}/request-extension` — RequestExtension</a></li><li><a href="#7-20-post-cases-id-set-kind-setkind">7.20. POST `/cases/{id}/set-kind` — SetKind</a></li><li><a href="#7-21-post-cases-id-set-channels-setchannels">7.21. POST `/cases/{id}/set-channels` — SetChannels</a></li><li><a href="#7-22-post-cases-id-escalate-escalate">7.22. POST `/cases/{id}/escalate` — Escalate</a></li><li><a href="#7-23-post-cases-id-split-split">7.23. POST `/cases/{id}/split` — Split</a></li><li><a href="#7-24-post-cases-id-archive-archive">7.24. POST `/cases/{id}/archive` — Archive</a></li><li><a href="#7-25-post-cases-id-set-deadline-setdeadline">7.25. POST `/cases/{id}/set-deadline` — SetDeadline</a></li><li><a href="#7-26-post-cases-id-update-extra-updateextra">7.26. POST `/cases/{id}/update-extra` — UpdateExtra</a></li><li><a href="#7-27-post-cases-id-retitle-retitle">7.27. POST `/cases/{id}/retitle` — Retitle</a></li><li><a href="#7-28-post-cases-id-take-takecase">7.28. POST `/cases/{id}/take` — TakeCase</a></li><li><a href="#7-29-post-cases-id-give-givecase">7.29. POST `/cases/{id}/give` — GiveCase</a></li></ol></li><li><a href="#8-workcalendar">8. `WorkCalendar`</a><ol><li><a href="#8-1-get-work-calendars-id-workcalendar-по-id">8.1. GET `/work-calendars/{id}` — WorkCalendar по id</a></li><li><a href="#8-2-post-work-calendars-publishyear">8.2. POST `/work-calendars` — PublishYear</a></li></ol></li><li><a href="#9-link">9. `Link`</a><ol><li><a href="#9-1-get-links-id-link-по-id">9.1. GET `/links/{id}` — Link по id</a></li></ol></li><li><a href="#10-region">10. `Region`</a><ol><li><a href="#10-1-get-regions-id-region-по-id">10.1. GET `/regions/{id}` — Region по id</a></li><li><a href="#10-2-post-regions-createregion">10.2. POST `/regions` — CreateRegion</a></li></ol></li><li><a href="#11-period">11. `Period`</a><ol><li><a href="#11-1-get-periods-id-period-по-id">11.1. GET `/periods/{id}` — Period по id</a></li><li><a href="#11-2-get-periods-views-periods-of-region-periodsofregion">11.2. GET `/periods/views/periods-of-region` — PeriodsOfRegion</a></li><li><a href="#11-3-post-periods-openperiod">11.3. POST `/periods` — OpenPeriod</a></li><li><a href="#11-4-post-periods-id-rename-renameperiod">11.4. POST `/periods/{id}/rename` — RenamePeriod</a></li></ol></li><li><a href="#12-dictcasekind">12. `DictCaseKind`</a><ol><li><a href="#12-1-get-dict-case-kinds-id-dictcasekind-по-id">12.1. GET `/dict-case-kinds/{id}` — DictCaseKind по id</a></li><li><a href="#12-2-get-dict-case-kinds-views-dict-case-kind-list-dictcasekindlist">12.2. GET `/dict-case-kinds/views/dict-case-kind-list` — DictCaseKindList</a></li><li><a href="#12-3-post-dict-case-kinds-id-update-исправить-значение">12.3. POST `/dict-case-kinds/{id}/update` — Исправить значение</a></li><li><a href="#12-4-post-dict-case-kinds-id-set-dict-case-kind-active-действует-не-действует">12.4. POST `/dict-case-kinds/{id}/set-dict-case-kind-active` — Действует / не действует</a></li></ol></li><li><a href="#13-канал-связи-dictchannel">13. Канал связи · `DictChannel`</a><ol><li><a href="#13-1-get-dict-channels-id-канал-связи-по-id">13.1. GET `/dict-channels/{id}` — Канал связи по id</a></li><li><a href="#13-2-get-dict-channels-views-dict-channel-list-dictchannellist">13.2. GET `/dict-channels/views/dict-channel-list` — DictChannelList</a></li><li><a href="#13-3-post-dict-channels-id-update-исправить-значение">13.3. POST `/dict-channels/{id}/update` — Исправить значение</a></li><li><a href="#13-4-post-dict-channels-id-set-dict-channel-active-используется-не-используется">13.4. POST `/dict-channels/{id}/set-dict-channel-active` — Используется / не используется</a></li></ol></li><li><a href="#14-прочее">14. Прочее</a><ol><li><a href="#14-1-get-cases-views-cases-of-unit-count-casesofunitcount-сколько-записей-count">14.1. GET `/cases/views/cases-of-unit/count` — CasesOfUnitCount: сколько записей (@count)</a></li><li><a href="#14-2-get-cases-views-registry-count-registrycount-сколько-записей-count">14.2. GET `/cases/views/registry/count` — RegistryCount: сколько записей (@count)</a></li><li><a href="#14-3-get-cases-views-search-count-searchcount-сколько-записей-count">14.3. GET `/cases/views/search/count` — SearchCount: сколько записей (@count)</a></li><li><a href="#14-4-get-notifications-уведомления-участника">14.4. GET `/notifications` — Уведомления участника</a></li></ol></li><li><a href="#15-схемы">15. Схемы</a><ol><li><a href="#15-1-taskdueview">15.1. `TaskDueView`</a></li><li><a href="#15-2-casetypeview">15.2. `CaseTypeView`</a></li><li><a href="#15-3-unitview">15.3. `UnitView`</a></li><li><a href="#15-4-staffview">15.4. `StaffView`</a></li><li><a href="#15-5-boardview">15.5. `BoardView`</a></li><li><a href="#15-6-reviewview">15.6. `ReviewView`</a></li><li><a href="#15-7-taskview">15.7. `TaskView`</a></li><li><a href="#15-8-caseview">15.8. `CaseView`</a></li><li><a href="#15-9-workcalendarview">15.9. `WorkCalendarView`</a></li><li><a href="#15-10-linkview">15.10. `LinkView`</a></li><li><a href="#15-11-regionview">15.11. `RegionView`</a></li><li><a href="#15-12-periodview">15.12. `PeriodView`</a></li><li><a href="#15-13-dictcasekindview">15.13. `DictCaseKindView`</a></li><li><a href="#15-14-dictchannelview">15.14. `DictChannelView`</a></li><li><a href="#15-15-createcasetyperequest">15.15. `CreateCaseTypeRequest`</a></li><li><a href="#15-16-updatecasetyperequest">15.16. `UpdateCaseTypeRequest`</a></li><li><a href="#15-17-setcasetypeactiverequest">15.17. `SetCaseTypeActiveRequest`</a></li><li><a href="#15-18-createunitrequest">15.18. `CreateUnitRequest`</a></li><li><a href="#15-19-createstaffrequest">15.19. `CreateStaffRequest`</a></li><li><a href="#15-20-createboardrequest">15.20. `CreateBoardRequest`</a></li><li><a href="#15-21-addexpertrequest">15.21. `AddExpertRequest`</a></li><li><a href="#15-22-finishreviewrequest">15.22. `FinishReviewRequest`</a></li><li><a href="#15-23-rescorerequest">15.23. `RescoreRequest`</a></li><li><a href="#15-24-finishrequest">15.24. `FinishRequest`</a></li><li><a href="#15-25-openrequest">15.25. `OpenRequest`</a></li><li><a href="#15-26-addtaskrequest">15.26. `AddTaskRequest`</a></li><li><a href="#15-27-addtasktakenrequest">15.27. `AddTaskTakenRequest`</a></li><li><a href="#15-28-remarkrequest">15.28. `RemarkRequest`</a></li><li><a href="#15-29-closerequest">15.29. `CloseRequest`</a></li><li><a href="#15-30-planrequest">15.30. `PlanRequest`</a></li><li><a href="#15-31-forkrequest">15.31. `ForkRequest`</a></li><li><a href="#15-32-startreviewrequest">15.32. `StartReviewRequest`</a></li><li><a href="#15-33-requestextensionrequest">15.33. `RequestExtensionRequest`</a></li><li><a href="#15-34-setkindrequest">15.34. `SetKindRequest`</a></li><li><a href="#15-35-setchannelsrequest">15.35. `SetChannelsRequest`</a></li><li><a href="#15-36-escalaterequest">15.36. `EscalateRequest`</a></li><li><a href="#15-37-splitrequest">15.37. `SplitRequest`</a></li><li><a href="#15-38-archiverequest">15.38. `ArchiveRequest`</a></li><li><a href="#15-39-setdeadlinerequest">15.39. `SetDeadlineRequest`</a></li><li><a href="#15-40-updateextrarequest">15.40. `UpdateExtraRequest`</a></li><li><a href="#15-41-retitlerequest">15.41. `RetitleRequest`</a></li><li><a href="#15-42-takecaserequest">15.42. `TakeCaseRequest`</a></li><li><a href="#15-43-givecaserequest">15.43. `GiveCaseRequest`</a></li><li><a href="#15-44-publishyearrequest">15.44. `PublishYearRequest`</a></li><li><a href="#15-45-createregionrequest">15.45. `CreateRegionRequest`</a></li><li><a href="#15-46-openperiodrequest">15.46. `OpenPeriodRequest`</a></li><li><a href="#15-47-renameperiodrequest">15.47. `RenamePeriodRequest`</a></li><li><a href="#15-48-updatedictcasekindrequest">15.48. `UpdateDictCaseKindRequest`</a></li><li><a href="#15-49-setdictcasekindactiverequest">15.49. `SetDictCaseKindActiveRequest`</a></li><li><a href="#15-50-updatedictchannelrequest">15.50. `UpdateDictChannelRequest`</a></li><li><a href="#15-51-setdictchannelactiverequest">15.51. `SetDictChannelActiveRequest`</a></li><li><a href="#15-52-error">15.52. `Error`</a></li><li><a href="#15-53-casetypelist">15.53. `CaseTypeList`</a></li><li><a href="#15-54-boardlist">15.54. `BoardList`</a></li><li><a href="#15-55-reviewlist">15.55. `ReviewList`</a></li><li><a href="#15-56-tasklist">15.56. `TaskList`</a></li><li><a href="#15-57-taskduelist">15.57. `TaskDueList`</a></li><li><a href="#15-58-caselist">15.58. `CaseList`</a></li><li><a href="#15-59-periodlist">15.59. `PeriodList`</a></li><li><a href="#15-60-dictcasekindlist">15.60. `DictCaseKindList`</a></li><li><a href="#15-61-dictchannellist">15.61. `DictChannelList`</a></li><li><a href="#15-62-notificationview">15.62. `NotificationView`</a></li><li><a href="#15-63-notificationlist">15.63. `NotificationList`</a></li></ol></li></ol></details>
 </aside>
 <main>
 <!-- Сгенерировано из go/api/zz_openapi.json и модели командой specscript render / gen. Не редактировать. --><h1 id="http-api">HTTP API</h1>
@@ -85,15 +85,15 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><a href="#api-board">4. Board</a> — <a href="#op-getboard">GET /boards/{id}</a> · <a href="#op-boardsofexpert">GET /boards/views/boards-of-expert</a> · <a href="#op-createboard">POST /boards</a> · <a href="#op-addexpert">POST /boards/{id}/add-expert</a></li>
 <li><a href="#api-review">5. Review</a> — <a href="#op-getreview">GET /reviews/{id}</a> · <a href="#op-reviewsdone">GET /reviews/views/reviews-done</a> · <a href="#op-finishreview">POST /reviews/{id}/finish</a> · <a href="#op-rescore">POST /reviews/{id}/rescore</a></li>
 <li><a href="#api-task">6. Task</a> — <a href="#op-gettask">GET /tasks/{id}</a> · <a href="#op-tasksofcase">GET /tasks/views/tasks-of-case</a> · <a href="#op-taskdues">GET /tasks/views/task-dues</a> · <a href="#op-finish">POST /tasks/{id}/finish</a></li>
-<li><a href="#api-case">7. Заявка</a> — <a href="#op-getcase">GET /cases/{id}</a> · <a href="#op-overdue">GET /cases/views/overdue</a> · <a href="#op-highpriority">GET /cases/views/high-priority</a> · <a href="#op-closedsince">GET /cases/views/closed-since</a> · <a href="#op-casesofunit">GET /cases/views/cases-of-unit</a> · <a href="#op-registry">GET /cases/views/registry</a> · <a href="#op-byarchived">GET /cases/views/by-archived</a> · <a href="#op-search">GET /cases/views/search</a> · <a href="#op-notownedby">GET /cases/views/not-owned-by</a> · <a href="#op-bydeadline">GET /cases/views/by-deadline</a> · <a href="#op-open">POST /cases</a> · <a href="#op-addtask">POST /cases/{id}/add-task</a> · <a href="#op-remark">POST /cases/{id}/remark</a> · <a href="#op-close">POST /cases/{id}/close</a> · <a href="#op-plan">POST /cases/{id}/plan</a> · <a href="#op-fork">POST /cases/{id}/fork</a> · <a href="#op-startreview">POST /cases/{id}/start-review</a> · <a href="#op-requestextension">POST /cases/{id}/request-extension</a> · <a href="#op-setkind">POST /cases/{id}/set-kind</a> · <a href="#op-setchannels">POST /cases/{id}/set-channels</a> · <a href="#op-escalate">POST /cases/{id}/escalate</a> · <a href="#op-split">POST /cases/{id}/split</a> · <a href="#op-archive">POST /cases/{id}/archive</a> · <a href="#op-setdeadline">POST /cases/{id}/set-deadline</a> · <a href="#op-updateextra">POST /cases/{id}/update-extra</a> · <a href="#op-retitle">POST /cases/{id}/retitle</a> · <a href="#op-takecase">POST /cases/{id}/take</a> · <a href="#op-givecase">POST /cases/{id}/give</a></li>
+<li><a href="#api-case">7. Заявка</a> — <a href="#op-getcase">GET /cases/{id}</a> · <a href="#op-overdue">GET /cases/views/overdue</a> · <a href="#op-highpriority">GET /cases/views/high-priority</a> · <a href="#op-closedsince">GET /cases/views/closed-since</a> · <a href="#op-casesofunit">GET /cases/views/cases-of-unit</a> · <a href="#op-registry">GET /cases/views/registry</a> · <a href="#op-byarchived">GET /cases/views/by-archived</a> · <a href="#op-search">GET /cases/views/search</a> · <a href="#op-notownedby">GET /cases/views/not-owned-by</a> · <a href="#op-bydeadline">GET /cases/views/by-deadline</a> · <a href="#op-open">POST /cases</a> · <a href="#op-addtask">POST /cases/{id}/add-task</a> · <a href="#op-addtasktaken">POST /cases/{id}/add-task-taken</a> · <a href="#op-remark">POST /cases/{id}/remark</a> · <a href="#op-close">POST /cases/{id}/close</a> · <a href="#op-plan">POST /cases/{id}/plan</a> · <a href="#op-fork">POST /cases/{id}/fork</a> · <a href="#op-startreview">POST /cases/{id}/start-review</a> · <a href="#op-requestextension">POST /cases/{id}/request-extension</a> · <a href="#op-setkind">POST /cases/{id}/set-kind</a> · <a href="#op-setchannels">POST /cases/{id}/set-channels</a> · <a href="#op-escalate">POST /cases/{id}/escalate</a> · <a href="#op-split">POST /cases/{id}/split</a> · <a href="#op-archive">POST /cases/{id}/archive</a> · <a href="#op-setdeadline">POST /cases/{id}/set-deadline</a> · <a href="#op-updateextra">POST /cases/{id}/update-extra</a> · <a href="#op-retitle">POST /cases/{id}/retitle</a> · <a href="#op-takecase">POST /cases/{id}/take</a> · <a href="#op-givecase">POST /cases/{id}/give</a></li>
 <li><a href="#api-workcalendar">8. WorkCalendar</a> — <a href="#op-getworkcalendar">GET /work-calendars/{id}</a> · <a href="#op-publishyear">POST /work-calendars</a></li>
 <li><a href="#api-link">9. Link</a> — <a href="#op-getlink">GET /links/{id}</a></li>
 <li><a href="#api-region">10. Region</a> — <a href="#op-getregion">GET /regions/{id}</a> · <a href="#op-createregion">POST /regions</a></li>
 <li><a href="#api-period">11. Period</a> — <a href="#op-getperiod">GET /periods/{id}</a> · <a href="#op-periodsofregion">GET /periods/views/periods-of-region</a> · <a href="#op-openperiod">POST /periods</a> · <a href="#op-renameperiod">POST /periods/{id}/rename</a></li>
 <li><a href="#api-dictcasekind">12. DictCaseKind</a> — <a href="#op-getdictcasekind">GET /dict-case-kinds/{id}</a> · <a href="#op-dictcasekindlist">GET /dict-case-kinds/views/dict-case-kind-list</a> · <a href="#op-updatedictcasekind">POST /dict-case-kinds/{id}/update</a> · <a href="#op-setdictcasekindactive">POST /dict-case-kinds/{id}/set-dict-case-kind-active</a></li>
-<li><a href="#api-dictchannel">13. Канал</a> — <a href="#op-getdictchannel">GET /dict-channels/{id}</a> · <a href="#op-dictchannellist">GET /dict-channels/views/dict-channel-list</a> · <a href="#op-updatedictchannel">POST /dict-channels/{id}/update</a> · <a href="#op-setdictchannelactive">POST /dict-channels/{id}/set-dict-channel-active</a></li>
+<li><a href="#api-dictchannel">13. Канал связи</a> — <a href="#op-getdictchannel">GET /dict-channels/{id}</a> · <a href="#op-dictchannellist">GET /dict-channels/views/dict-channel-list</a> · <a href="#op-updatedictchannel">POST /dict-channels/{id}/update</a> · <a href="#op-setdictchannelactive">POST /dict-channels/{id}/set-dict-channel-active</a></li>
 <li><a href="#api-other">14. Прочее</a> — <a href="#op-casesofunitcount">GET /cases/views/cases-of-unit/count</a> · <a href="#op-registrycount">GET /cases/views/registry/count</a> · <a href="#op-searchcount">GET /cases/views/search/count</a> · <a href="#op-listnotifications">GET /notifications</a></li>
-<li><a href="#api-schemas">15. Схемы</a> — <a href="#s-taskdueview">TaskDueView</a> · <a href="#s-casetypeview">CaseTypeView</a> · <a href="#s-unitview">UnitView</a> · <a href="#s-staffview">StaffView</a> · <a href="#s-boardview">BoardView</a> · <a href="#s-reviewview">ReviewView</a> · <a href="#s-taskview">TaskView</a> · <a href="#s-caseview">CaseView</a> · <a href="#s-workcalendarview">WorkCalendarView</a> · <a href="#s-linkview">LinkView</a> · <a href="#s-regionview">RegionView</a> · <a href="#s-periodview">PeriodView</a> · <a href="#s-dictcasekindview">DictCaseKindView</a> · <a href="#s-dictchannelview">DictChannelView</a> · <a href="#s-createcasetyperequest">CreateCaseTypeRequest</a> · <a href="#s-updatecasetyperequest">UpdateCaseTypeRequest</a> · <a href="#s-setcasetypeactiverequest">SetCaseTypeActiveRequest</a> · <a href="#s-createunitrequest">CreateUnitRequest</a> · <a href="#s-createstaffrequest">CreateStaffRequest</a> · <a href="#s-createboardrequest">CreateBoardRequest</a> · <a href="#s-addexpertrequest">AddExpertRequest</a> · <a href="#s-finishreviewrequest">FinishReviewRequest</a> · <a href="#s-rescorerequest">RescoreRequest</a> · <a href="#s-finishrequest">FinishRequest</a> · <a href="#s-openrequest">OpenRequest</a> · <a href="#s-addtaskrequest">AddTaskRequest</a> · <a href="#s-remarkrequest">RemarkRequest</a> · <a href="#s-closerequest">CloseRequest</a> · <a href="#s-planrequest">PlanRequest</a> · <a href="#s-forkrequest">ForkRequest</a> · <a href="#s-startreviewrequest">StartReviewRequest</a> · <a href="#s-requestextensionrequest">RequestExtensionRequest</a> · <a href="#s-setkindrequest">SetKindRequest</a> · <a href="#s-setchannelsrequest">SetChannelsRequest</a> · <a href="#s-escalaterequest">EscalateRequest</a> · <a href="#s-splitrequest">SplitRequest</a> · <a href="#s-archiverequest">ArchiveRequest</a> · <a href="#s-setdeadlinerequest">SetDeadlineRequest</a> · <a href="#s-updateextrarequest">UpdateExtraRequest</a> · <a href="#s-retitlerequest">RetitleRequest</a> · <a href="#s-takecaserequest">TakeCaseRequest</a> · <a href="#s-givecaserequest">GiveCaseRequest</a> · <a href="#s-publishyearrequest">PublishYearRequest</a> · <a href="#s-createregionrequest">CreateRegionRequest</a> · <a href="#s-openperiodrequest">OpenPeriodRequest</a> · <a href="#s-renameperiodrequest">RenamePeriodRequest</a> · <a href="#s-updatedictcasekindrequest">UpdateDictCaseKindRequest</a> · <a href="#s-setdictcasekindactiverequest">SetDictCaseKindActiveRequest</a> · <a href="#s-updatedictchannelrequest">UpdateDictChannelRequest</a> · <a href="#s-setdictchannelactiverequest">SetDictChannelActiveRequest</a> · <a href="#s-error">Error</a> · <a href="#s-casetypelist">CaseTypeList</a> · <a href="#s-boardlist">BoardList</a> · <a href="#s-reviewlist">ReviewList</a> · <a href="#s-tasklist">TaskList</a> · <a href="#s-taskduelist">TaskDueList</a> · <a href="#s-caselist">CaseList</a> · <a href="#s-periodlist">PeriodList</a> · <a href="#s-dictcasekindlist">DictCaseKindList</a> · <a href="#s-dictchannellist">DictChannelList</a> · <a href="#s-notificationview">NotificationView</a> · <a href="#s-notificationlist">NotificationList</a></li>
+<li><a href="#api-schemas">15. Схемы</a> — <a href="#s-taskdueview">TaskDueView</a> · <a href="#s-casetypeview">CaseTypeView</a> · <a href="#s-unitview">UnitView</a> · <a href="#s-staffview">StaffView</a> · <a href="#s-boardview">BoardView</a> · <a href="#s-reviewview">ReviewView</a> · <a href="#s-taskview">TaskView</a> · <a href="#s-caseview">CaseView</a> · <a href="#s-workcalendarview">WorkCalendarView</a> · <a href="#s-linkview">LinkView</a> · <a href="#s-regionview">RegionView</a> · <a href="#s-periodview">PeriodView</a> · <a href="#s-dictcasekindview">DictCaseKindView</a> · <a href="#s-dictchannelview">DictChannelView</a> · <a href="#s-createcasetyperequest">CreateCaseTypeRequest</a> · <a href="#s-updatecasetyperequest">UpdateCaseTypeRequest</a> · <a href="#s-setcasetypeactiverequest">SetCaseTypeActiveRequest</a> · <a href="#s-createunitrequest">CreateUnitRequest</a> · <a href="#s-createstaffrequest">CreateStaffRequest</a> · <a href="#s-createboardrequest">CreateBoardRequest</a> · <a href="#s-addexpertrequest">AddExpertRequest</a> · <a href="#s-finishreviewrequest">FinishReviewRequest</a> · <a href="#s-rescorerequest">RescoreRequest</a> · <a href="#s-finishrequest">FinishRequest</a> · <a href="#s-openrequest">OpenRequest</a> · <a href="#s-addtaskrequest">AddTaskRequest</a> · <a href="#s-addtasktakenrequest">AddTaskTakenRequest</a> · <a href="#s-remarkrequest">RemarkRequest</a> · <a href="#s-closerequest">CloseRequest</a> · <a href="#s-planrequest">PlanRequest</a> · <a href="#s-forkrequest">ForkRequest</a> · <a href="#s-startreviewrequest">StartReviewRequest</a> · <a href="#s-requestextensionrequest">RequestExtensionRequest</a> · <a href="#s-setkindrequest">SetKindRequest</a> · <a href="#s-setchannelsrequest">SetChannelsRequest</a> · <a href="#s-escalaterequest">EscalateRequest</a> · <a href="#s-splitrequest">SplitRequest</a> · <a href="#s-archiverequest">ArchiveRequest</a> · <a href="#s-setdeadlinerequest">SetDeadlineRequest</a> · <a href="#s-updateextrarequest">UpdateExtraRequest</a> · <a href="#s-retitlerequest">RetitleRequest</a> · <a href="#s-takecaserequest">TakeCaseRequest</a> · <a href="#s-givecaserequest">GiveCaseRequest</a> · <a href="#s-publishyearrequest">PublishYearRequest</a> · <a href="#s-createregionrequest">CreateRegionRequest</a> · <a href="#s-openperiodrequest">OpenPeriodRequest</a> · <a href="#s-renameperiodrequest">RenamePeriodRequest</a> · <a href="#s-updatedictcasekindrequest">UpdateDictCaseKindRequest</a> · <a href="#s-setdictcasekindactiverequest">SetDictCaseKindActiveRequest</a> · <a href="#s-updatedictchannelrequest">UpdateDictChannelRequest</a> · <a href="#s-setdictchannelactiverequest">SetDictChannelActiveRequest</a> · <a href="#s-error">Error</a> · <a href="#s-casetypelist">CaseTypeList</a> · <a href="#s-boardlist">BoardList</a> · <a href="#s-reviewlist">ReviewList</a> · <a href="#s-tasklist">TaskList</a> · <a href="#s-taskduelist">TaskDueList</a> · <a href="#s-caselist">CaseList</a> · <a href="#s-periodlist">PeriodList</a> · <a href="#s-dictcasekindlist">DictCaseKindList</a> · <a href="#s-dictchannellist">DictChannelList</a> · <a href="#s-notificationview">NotificationView</a> · <a href="#s-notificationlist">NotificationList</a></li>
 </ul>
 <p><a id="api-casetype"></a></p>
 <h2 id="1-casetype">1. <code>CaseType</code></h2>
@@ -121,19 +121,19 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <tr>
 <td>POST</td>
 <td><a href="#op-createcasetype"><code>/case-types</code></a></td>
-<td>CreateCaseType</td>
+<td>Добавить значение</td>
 <td>Clerk</td>
 </tr>
 <tr>
 <td>POST</td>
 <td><a href="#op-updatecasetype"><code>/case-types/{id}/update</code></a></td>
-<td>UpdateCaseType</td>
+<td>Исправить значение</td>
 <td>Clerk</td>
 </tr>
 <tr>
 <td>POST</td>
 <td><a href="#op-setcasetypeactive"><code>/case-types/{id}/set-case-type-active</code></a></td>
-<td>SetCaseTypeActive</td>
+<td>Действует / не действует</td>
 <td>Clerk</td>
 </tr>
 </tbody></table>
@@ -158,9 +158,9 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
 </ul>
 <p><a id="op-createcasetype"></a></p>
-<h3 id="1-3-post-case-types-createcasetype">1.3. POST <code>/case-types</code> — CreateCaseType</h3>
+<h3 id="1-3-post-case-types-добавить-значение">1.3. POST <code>/case-types</code> — Добавить значение</h3>
 <ul>
-<li><strong>В модели:</strong> <a href="model.html#createcasetype">CreateCaseType</a> — <code>CreateCaseType: создаёт CaseType → Active</code>.</li>
+<li><strong>В модели:</strong> <a href="model.html#createcasetype">Добавить значение</a> — <code>CreateCaseType: создаёт CaseType → Active</code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
 <li><strong>Тело:</strong> <a href="#s-createcasetyperequest">CreateCaseTypeRequest</a> (можно пустое).</li>
@@ -169,9 +169,9 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Отказы по правилам (422):</strong> <a href="model.html#dictionarycodeinvalid">DictionaryCodeInvalid</a> <code>DictionaryCodeInvalid</code>, <a href="model.html#dictionaryperiodinvalid">DictionaryPeriodInvalid</a> <code>DictionaryPeriodInvalid</code>.</li>
 </ul>
 <p><a id="op-updatecasetype"></a></p>
-<h3 id="1-4-post-case-types-id-update-updatecasetype">1.4. POST <code>/case-types/{id}/update</code> — UpdateCaseType</h3>
+<h3 id="1-4-post-case-types-id-update-исправить-значение">1.4. POST <code>/case-types/{id}/update</code> — Исправить значение</h3>
 <ul>
-<li><strong>В модели:</strong> <a href="model.html#updatecasetype">UpdateCaseType</a> — <code>UpdateCaseType: Active, Inactive → статус не меняется</code>.</li>
+<li><strong>В модели:</strong> <a href="model.html#updatecasetype">Исправить значение</a> — <code>UpdateCaseType: Active, Inactive → статус не меняется</code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
 <li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
@@ -181,9 +181,9 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Отказы по правилам (422):</strong> <a href="model.html#dictionaryperiodinvalid">DictionaryPeriodInvalid</a> <code>DictionaryPeriodInvalid</code>.</li>
 </ul>
 <p><a id="op-setcasetypeactive"></a></p>
-<h3 id="1-5-post-case-types-id-set-case-type-active-setcasetypeactive">1.5. POST <code>/case-types/{id}/set-case-type-active</code> — SetCaseTypeActive</h3>
+<h3 id="1-5-post-case-types-id-set-case-type-active-действует-не-действует">1.5. POST <code>/case-types/{id}/set-case-type-active</code> — Действует / не действует</h3>
 <ul>
-<li><strong>В модели:</strong> <a href="model.html#setcasetypeactive">SetCaseTypeActive</a> — <code>SetCaseTypeActive: Active, Inactive → Active | Inactive</code>.</li>
+<li><strong>В модели:</strong> <a href="model.html#setcasetypeactive">Действует / не действует</a> — <code>SetCaseTypeActive: Active, Inactive → Active | Inactive</code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
 <li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
@@ -609,6 +609,12 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tr>
 <tr>
 <td>POST</td>
+<td><a href="#op-addtasktaken"><code>/cases/{id}/add-task-taken</code></a></td>
+<td>AddTaskTaken</td>
+<td>Clerk</td>
+</tr>
+<tr>
+<td>POST</td>
 <td><a href="#op-remark"><code>/cases/{id}/remark</code></a></td>
 <td>Remark</td>
 <td>Clerk</td>
@@ -827,8 +833,21 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
 <li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>.</li>
 </ul>
+<p><a id="op-addtasktaken"></a></p>
+<h3 id="7-13-post-cases-id-add-task-taken-addtasktaken">7.13. POST <code>/cases/{id}/add-task-taken</code> — AddTaskTaken</h3>
+<ul>
+<li><strong>В модели:</strong> <a href="model.html#addtasktaken">AddTaskTaken</a> — <code>AddTaskTaken: Open → статус не меняется</code>.</li>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
+<li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
+<li><strong>Тело:</strong> <a href="#s-addtasktakenrequest">AddTaskTakenRequest</a> (можно пустое).</li>
+<li><strong>Ответ 200:</strong> Case после команды — <a href="#s-caseview">CaseView</a>; заголовки <code>ETag</code>.</li>
+<li><strong>Ответ 201:</strong> создан Task — <a href="#s-taskview">TaskView</a>; заголовки <code>ETag</code>, <code>Location</code>.</li>
+<li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a> · <a href="#codes">409</a> · <a href="#codes">412</a> · <a href="#codes">422</a>.</li>
+<li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>.</li>
+</ul>
 <p><a id="op-remark"></a></p>
-<h3 id="7-13-post-cases-id-remark-remark">7.13. POST <code>/cases/{id}/remark</code> — Remark</h3>
+<h3 id="7-14-post-cases-id-remark-remark">7.14. POST <code>/cases/{id}/remark</code> — Remark</h3>
 <ul>
 <li><strong>В модели:</strong> <a href="model.html#remark">Remark</a> — <code>Remark: Open → </code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
@@ -841,7 +860,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>.</li>
 </ul>
 <p><a id="op-close"></a></p>
-<h3 id="7-14-post-cases-id-close-close">7.14. POST <code>/cases/{id}/close</code> — Close</h3>
+<h3 id="7-15-post-cases-id-close-close">7.15. POST <code>/cases/{id}/close</code> — Close</h3>
 <ul>
 <li><strong>В модели:</strong> <a href="model.html#close">Close</a> — <code>Close: Open → Closed</code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
@@ -853,7 +872,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>.</li>
 </ul>
 <p><a id="op-plan"></a></p>
-<h3 id="7-15-post-cases-id-plan-plan">7.15. POST <code>/cases/{id}/plan</code> — Plan</h3>
+<h3 id="7-16-post-cases-id-plan-plan">7.16. POST <code>/cases/{id}/plan</code> — Plan</h3>
 <ul>
 <li><strong>В модели:</strong> <a href="model.html#plan">Plan</a> — <code>Plan: Open → </code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
@@ -865,7 +884,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>.</li>
 </ul>
 <p><a id="op-fork"></a></p>
-<h3 id="7-16-post-cases-id-fork-fork">7.16. POST <code>/cases/{id}/fork</code> — Fork</h3>
+<h3 id="7-17-post-cases-id-fork-fork">7.17. POST <code>/cases/{id}/fork</code> — Fork</h3>
 <ul>
 <li><strong>В модели:</strong> <a href="model.html#fork">Fork</a> — <code>Fork: Open → статус не меняется</code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
@@ -877,7 +896,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>, <a href="model.html#linkexists">LinkExists</a> <code>LinkExists</code>.</li>
 </ul>
 <p><a id="op-startreview"></a></p>
-<h3 id="7-17-post-cases-id-start-review-startreview">7.17. POST <code>/cases/{id}/start-review</code> — StartReview</h3>
+<h3 id="7-18-post-cases-id-start-review-startreview">7.18. POST <code>/cases/{id}/start-review</code> — StartReview</h3>
 <ul>
 <li><strong>В модели:</strong> <a href="model.html#startreview">StartReview</a> — <code>StartReview: Open → статус не меняется</code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
@@ -890,7 +909,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>, <a href="model.html#reviewexists">ReviewExists</a> <code>ReviewExists</code>.</li>
 </ul>
 <p><a id="op-requestextension"></a></p>
-<h3 id="7-18-post-cases-id-request-extension-requestextension">7.18. POST <code>/cases/{id}/request-extension</code> — RequestExtension</h3>
+<h3 id="7-19-post-cases-id-request-extension-requestextension">7.19. POST <code>/cases/{id}/request-extension</code> — RequestExtension</h3>
 <ul>
 <li><strong>В модели:</strong> <a href="model.html#requestextension">RequestExtension</a> — <code>RequestExtension: Open → </code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
@@ -902,7 +921,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>, <a href="model.html#extensiontoolate">ExtensionTooLate</a> <code>ExtensionTooLate</code>.</li>
 </ul>
 <p><a id="op-setkind"></a></p>
-<h3 id="7-19-post-cases-id-set-kind-setkind">7.19. POST <code>/cases/{id}/set-kind</code> — SetKind</h3>
+<h3 id="7-20-post-cases-id-set-kind-setkind">7.20. POST <code>/cases/{id}/set-kind</code> — SetKind</h3>
 <ul>
 <li><strong>В модели:</strong> <a href="model.html#setkind">SetKind</a> — <code>SetKind: Open → статус не меняется</code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
@@ -914,7 +933,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>, <a href="model.html#kindleveldown">KindLevelDown</a> <code>KindLevelDown</code>.</li>
 </ul>
 <p><a id="op-setchannels"></a></p>
-<h3 id="7-20-post-cases-id-set-channels-setchannels">7.20. POST <code>/cases/{id}/set-channels</code> — SetChannels</h3>
+<h3 id="7-21-post-cases-id-set-channels-setchannels">7.21. POST <code>/cases/{id}/set-channels</code> — SetChannels</h3>
 <ul>
 <li><strong>В модели:</strong> <a href="model.html#setchannels">SetChannels</a> — <code>SetChannels: Open → статус не меняется</code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
@@ -926,7 +945,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>, <a href="model.html#fieldsmissing">FieldsMissing</a> <code>FieldsMissing</code>.</li>
 </ul>
 <p><a id="op-escalate"></a></p>
-<h3 id="7-21-post-cases-id-escalate-escalate">7.21. POST <code>/cases/{id}/escalate</code> — Escalate</h3>
+<h3 id="7-22-post-cases-id-escalate-escalate">7.22. POST <code>/cases/{id}/escalate</code> — Escalate</h3>
 <ul>
 <li><strong>В модели:</strong> <a href="model.html#escalate">Escalate</a> — <code>Escalate: Open → </code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
@@ -938,7 +957,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>, <a href="model.html#linkexists">LinkExists</a> <code>LinkExists</code>.</li>
 </ul>
 <p><a id="op-split"></a></p>
-<h3 id="7-22-post-cases-id-split-split">7.22. POST <code>/cases/{id}/split</code> — Split</h3>
+<h3 id="7-23-post-cases-id-split-split">7.23. POST <code>/cases/{id}/split</code> — Split</h3>
 <ul>
 <li><strong>В модели:</strong> <a href="model.html#split">Split</a> — <code>Split: Open → </code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
@@ -950,7 +969,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>, <a href="model.html#linkexists">LinkExists</a> <code>LinkExists</code>.</li>
 </ul>
 <p><a id="op-archive"></a></p>
-<h3 id="7-23-post-cases-id-archive-archive">7.23. POST <code>/cases/{id}/archive</code> — Archive</h3>
+<h3 id="7-24-post-cases-id-archive-archive">7.24. POST <code>/cases/{id}/archive</code> — Archive</h3>
 <ul>
 <li><strong>В модели:</strong> <a href="model.html#archive">Archive</a> — <code>Archive: Closed → статус не меняется</code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
@@ -962,7 +981,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>, <a href="model.html#tooearlytoarchive">TooEarlyToArchive</a> <code>TooEarlyToArchive</code>.</li>
 </ul>
 <p><a id="op-setdeadline"></a></p>
-<h3 id="7-24-post-cases-id-set-deadline-setdeadline">7.24. POST <code>/cases/{id}/set-deadline</code> — SetDeadline</h3>
+<h3 id="7-25-post-cases-id-set-deadline-setdeadline">7.25. POST <code>/cases/{id}/set-deadline</code> — SetDeadline</h3>
 <ul>
 <li><strong>В модели:</strong> <a href="model.html#setdeadline">SetDeadline</a> — <code>SetDeadline: Open → статус не меняется</code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
@@ -974,7 +993,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>.</li>
 </ul>
 <p><a id="op-updateextra"></a></p>
-<h3 id="7-25-post-cases-id-update-extra-updateextra">7.25. POST <code>/cases/{id}/update-extra</code> — UpdateExtra</h3>
+<h3 id="7-26-post-cases-id-update-extra-updateextra">7.26. POST <code>/cases/{id}/update-extra</code> — UpdateExtra</h3>
 <ul>
 <li><strong>В модели:</strong> <a href="model.html#updateextra">UpdateExtra</a> — <code>UpdateExtra: Open → статус не меняется</code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
@@ -986,7 +1005,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>, <a href="model.html#extrainvalid">ExtraInvalid</a> <code>ExtraInvalid</code>.</li>
 </ul>
 <p><a id="op-retitle"></a></p>
-<h3 id="7-26-post-cases-id-retitle-retitle">7.26. POST <code>/cases/{id}/retitle</code> — Retitle</h3>
+<h3 id="7-27-post-cases-id-retitle-retitle">7.27. POST <code>/cases/{id}/retitle</code> — Retitle</h3>
 <ul>
 <li><strong>В модели:</strong> <a href="model.html#retitle">Retitle</a> — <code>Retitle: Open → </code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
@@ -998,7 +1017,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>.</li>
 </ul>
 <p><a id="op-takecase"></a></p>
-<h3 id="7-27-post-cases-id-take-takecase">7.27. POST <code>/cases/{id}/take</code> — TakeCase</h3>
+<h3 id="7-28-post-cases-id-take-takecase">7.28. POST <code>/cases/{id}/take</code> — TakeCase</h3>
 <ul>
 <li><strong>В модели:</strong> <a href="model.html#takecase">TakeCase</a> — <code>TakeCase: Open → статус не меняется</code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
@@ -1010,7 +1029,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Отказы по правилам (422):</strong> <a href="model.html#casenotopen">CaseNotOpen</a> <code>CaseNotOpen</code>, <a href="model.html#duplicatecase">DuplicateCase</a> <code>DuplicateCase</code>.</li>
 </ul>
 <p><a id="op-givecase"></a></p>
-<h3 id="7-28-post-cases-id-give-givecase">7.28. POST <code>/cases/{id}/give</code> — GiveCase</h3>
+<h3 id="7-29-post-cases-id-give-givecase">7.29. POST <code>/cases/{id}/give</code> — GiveCase</h3>
 <ul>
 <li><strong>В модели:</strong> <a href="model.html#givecase">GiveCase</a> — <code>GiveCase: Open → статус не меняется</code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
@@ -1250,13 +1269,13 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <tr>
 <td>POST</td>
 <td><a href="#op-updatedictcasekind"><code>/dict-case-kinds/{id}/update</code></a></td>
-<td>UpdateDictCaseKind</td>
+<td>Исправить значение</td>
 <td>Clerk</td>
 </tr>
 <tr>
 <td>POST</td>
 <td><a href="#op-setdictcasekindactive"><code>/dict-case-kinds/{id}/set-dict-case-kind-active</code></a></td>
-<td>SetDictCaseKindActive</td>
+<td>Действует / не действует</td>
 <td>Clerk</td>
 </tr>
 </tbody></table>
@@ -1281,9 +1300,9 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
 </ul>
 <p><a id="op-updatedictcasekind"></a></p>
-<h3 id="12-3-post-dict-case-kinds-id-update-updatedictcasekind">12.3. POST <code>/dict-case-kinds/{id}/update</code> — UpdateDictCaseKind</h3>
+<h3 id="12-3-post-dict-case-kinds-id-update-исправить-значение">12.3. POST <code>/dict-case-kinds/{id}/update</code> — Исправить значение</h3>
 <ul>
-<li><strong>В модели:</strong> <a href="model.html#updatedictcasekind">UpdateDictCaseKind</a> — <code>UpdateDictCaseKind: Active, Inactive → статус не меняется</code>.</li>
+<li><strong>В модели:</strong> <a href="model.html#updatedictcasekind">Исправить значение</a> — <code>UpdateDictCaseKind: Active, Inactive → статус не меняется</code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
 <li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
@@ -1293,9 +1312,9 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Отказы по правилам (422):</strong> <a href="model.html#dictionaryperiodinvalid">DictionaryPeriodInvalid</a> <code>DictionaryPeriodInvalid</code>.</li>
 </ul>
 <p><a id="op-setdictcasekindactive"></a></p>
-<h3 id="12-4-post-dict-case-kinds-id-set-dict-case-kind-active-setdictcasekindactive">12.4. POST <code>/dict-case-kinds/{id}/set-dict-case-kind-active</code> — SetDictCaseKindActive</h3>
+<h3 id="12-4-post-dict-case-kinds-id-set-dict-case-kind-active-действует-не-действует">12.4. POST <code>/dict-case-kinds/{id}/set-dict-case-kind-active</code> — Действует / не действует</h3>
 <ul>
-<li><strong>В модели:</strong> <a href="model.html#setdictcasekindactive">SetDictCaseKindActive</a> — <code>SetDictCaseKindActive: Active, Inactive → Active | Inactive</code>.</li>
+<li><strong>В модели:</strong> <a href="model.html#setdictcasekindactive">Действует / не действует</a> — <code>SetDictCaseKindActive: Active, Inactive → Active | Inactive</code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
 <li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
@@ -1305,7 +1324,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </ul>
 <p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
 <p><a id="api-dictchannel"></a></p>
-<h2 id="13-канал-dictchannel">13. Канал · <code>DictChannel</code></h2>
+<h2 id="13-канал-связи-dictchannel">13. Канал связи · <code>DictChannel</code></h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -1318,7 +1337,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <tbody><tr>
 <td>GET</td>
 <td><a href="#op-getdictchannel"><code>/dict-channels/{id}</code></a></td>
-<td>Канал по id</td>
+<td>Канал связи по id</td>
 <td>Clerk</td>
 </tr>
 <tr>
@@ -1330,21 +1349,21 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <tr>
 <td>POST</td>
 <td><a href="#op-updatedictchannel"><code>/dict-channels/{id}/update</code></a></td>
-<td>UpdateDictChannel</td>
+<td>Исправить значение</td>
 <td>Clerk</td>
 </tr>
 <tr>
 <td>POST</td>
 <td><a href="#op-setdictchannelactive"><code>/dict-channels/{id}/set-dict-channel-active</code></a></td>
-<td>SetDictChannelActive</td>
+<td>Используется / не используется</td>
 <td>Clerk</td>
 </tr>
 </tbody></table>
 </div>
 <p><a id="op-getdictchannel"></a></p>
-<h3 id="13-1-get-dict-channels-id-канал-по-id">13.1. GET <code>/dict-channels/{id}</code> — Канал по id</h3>
+<h3 id="13-1-get-dict-channels-id-канал-связи-по-id">13.1. GET <code>/dict-channels/{id}</code> — Канал связи по id</h3>
 <ul>
-<li><strong>В модели:</strong> <a href="model.html#dictchannel">Канал по id</a>.</li>
+<li><strong>В модели:</strong> <a href="model.html#dictchannel">Канал связи по id</a>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
 <li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели).</li>
@@ -1361,9 +1380,9 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Ошибки:</strong> <a href="#codes">400</a> · <a href="#codes">401</a> · <a href="#codes">403</a> · <a href="#codes">404</a>.</li>
 </ul>
 <p><a id="op-updatedictchannel"></a></p>
-<h3 id="13-3-post-dict-channels-id-update-updatedictchannel">13.3. POST <code>/dict-channels/{id}/update</code> — UpdateDictChannel</h3>
+<h3 id="13-3-post-dict-channels-id-update-исправить-значение">13.3. POST <code>/dict-channels/{id}/update</code> — Исправить значение</h3>
 <ul>
-<li><strong>В модели:</strong> <a href="model.html#updatedictchannel">UpdateDictChannel</a> — <code>UpdateDictChannel: Active, Inactive → статус не меняется</code>.</li>
+<li><strong>В модели:</strong> <a href="model.html#updatedictchannel">Исправить значение</a> — <code>UpdateDictChannel: Active, Inactive → статус не меняется</code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
 <li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
@@ -1373,9 +1392,9 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Отказы по правилам (422):</strong> <a href="model.html#dictionaryperiodinvalid">DictionaryPeriodInvalid</a> <code>DictionaryPeriodInvalid</code>.</li>
 </ul>
 <p><a id="op-setdictchannelactive"></a></p>
-<h3 id="13-4-post-dict-channels-id-set-dict-channel-active-setdictchannelactive">13.4. POST <code>/dict-channels/{id}/set-dict-channel-active</code> — SetDictChannelActive</h3>
+<h3 id="13-4-post-dict-channels-id-set-dict-channel-active-используется-не-используется">13.4. POST <code>/dict-channels/{id}/set-dict-channel-active</code> — Используется / не используется</h3>
 <ul>
-<li><strong>В модели:</strong> <a href="model.html#setdictchannelactive">SetDictChannelActive</a> — <code>SetDictChannelActive: Active, Inactive → Active | Inactive</code>.</li>
+<li><strong>В модели:</strong> <a href="model.html#setdictchannelactive">Используется / не используется</a> — <code>SetDictChannelActive: Active, Inactive → Active | Inactive</code>.</li>
 <li><strong>Кто:</strong> Clerk.</li>
 <li><strong>Параметры:</strong> <code>id</code> (в пути, строка).</li>
 <li><strong>Заголовки:</strong> <code>X-Actor</code>; <code>X-Actor-Id</code> (необязательный) — кто именно выполняет команду (actor.id в модели); <code>If-Match</code> (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.</li>
@@ -1950,7 +1969,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tr>
 <tr>
 <td><code>allowed</code></td>
-<td>список: строка (<code>AddTask</code>, <code>Remark</code>, <code>Close</code>, <code>Plan</code>, <code>Fork</code>, <code>StartReview</code>, <code>RequestExtension</code>, <code>SetKind</code>, <code>SetChannels</code>, <code>Escalate</code>, <code>Split</code>, <code>Archive</code>, <code>SetDeadline</code>, <code>UpdateExtra</code>, <code>Retitle</code>, <code>TakeCase</code>, <code>GiveCase</code>)</td>
+<td>список: строка (<code>AddTask</code>, <code>AddTaskTaken</code>, <code>Remark</code>, <code>Close</code>, <code>Plan</code>, <code>Fork</code>, <code>StartReview</code>, <code>RequestExtension</code>, <code>SetKind</code>, <code>SetChannels</code>, <code>Escalate</code>, <code>Split</code>, <code>Archive</code>, <code>SetDeadline</code>, <code>UpdateExtra</code>, <code>Retitle</code>, <code>TakeCase</code>, <code>GiveCase</code>)</td>
 <td>да</td>
 <td>только чтение; команды, которые участник запроса может вызвать сейчас: роль, статус и проверки без параметров команды (проверки с параметрами — только при вызове)</td>
 </tr>
@@ -2616,8 +2635,33 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tr>
 </tbody></table>
 </div>
+<p><a id="s-addtasktakenrequest"></a></p>
+<h3 id="15-27-addtasktakenrequest">15.27. <code>AddTaskTakenRequest</code></h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательно</th>
+<th>Описание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>note</code></td>
+<td>строка</td>
+<td>да</td>
+<td></td>
+</tr>
+<tr>
+<td><code>dueOn</code></td>
+<td>дата</td>
+<td>да</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
 <p><a id="s-remarkrequest"></a></p>
-<h3 id="15-27-remarkrequest">15.27. <code>RemarkRequest</code></h3>
+<h3 id="15-28-remarkrequest">15.28. <code>RemarkRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2642,7 +2686,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-closerequest"></a></p>
-<h3 id="15-28-closerequest">15.28. <code>CloseRequest</code></h3>
+<h3 id="15-29-closerequest">15.29. <code>CloseRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2655,7 +2699,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </table>
 </div>
 <p><a id="s-planrequest"></a></p>
-<h3 id="15-29-planrequest">15.29. <code>PlanRequest</code></h3>
+<h3 id="15-30-planrequest">15.30. <code>PlanRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2668,7 +2712,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </table>
 </div>
 <p><a id="s-forkrequest"></a></p>
-<h3 id="15-30-forkrequest">15.30. <code>ForkRequest</code></h3>
+<h3 id="15-31-forkrequest">15.31. <code>ForkRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2681,7 +2725,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </table>
 </div>
 <p><a id="s-startreviewrequest"></a></p>
-<h3 id="15-31-startreviewrequest">15.31. <code>StartReviewRequest</code></h3>
+<h3 id="15-32-startreviewrequest">15.32. <code>StartReviewRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2700,7 +2744,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-requestextensionrequest"></a></p>
-<h3 id="15-32-requestextensionrequest">15.32. <code>RequestExtensionRequest</code></h3>
+<h3 id="15-33-requestextensionrequest">15.33. <code>RequestExtensionRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2713,7 +2757,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </table>
 </div>
 <p><a id="s-setkindrequest"></a></p>
-<h3 id="15-33-setkindrequest">15.33. <code>SetKindRequest</code></h3>
+<h3 id="15-34-setkindrequest">15.34. <code>SetKindRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2732,7 +2776,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-setchannelsrequest"></a></p>
-<h3 id="15-34-setchannelsrequest">15.34. <code>SetChannelsRequest</code></h3>
+<h3 id="15-35-setchannelsrequest">15.35. <code>SetChannelsRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2751,7 +2795,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-escalaterequest"></a></p>
-<h3 id="15-35-escalaterequest">15.35. <code>EscalateRequest</code></h3>
+<h3 id="15-36-escalaterequest">15.36. <code>EscalateRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2764,7 +2808,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </table>
 </div>
 <p><a id="s-splitrequest"></a></p>
-<h3 id="15-36-splitrequest">15.36. <code>SplitRequest</code></h3>
+<h3 id="15-37-splitrequest">15.37. <code>SplitRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2777,7 +2821,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </table>
 </div>
 <p><a id="s-archiverequest"></a></p>
-<h3 id="15-37-archiverequest">15.37. <code>ArchiveRequest</code></h3>
+<h3 id="15-38-archiverequest">15.38. <code>ArchiveRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2790,7 +2834,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </table>
 </div>
 <p><a id="s-setdeadlinerequest"></a></p>
-<h3 id="15-38-setdeadlinerequest">15.38. <code>SetDeadlineRequest</code></h3>
+<h3 id="15-39-setdeadlinerequest">15.39. <code>SetDeadlineRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2809,7 +2853,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-updateextrarequest"></a></p>
-<h3 id="15-39-updateextrarequest">15.39. <code>UpdateExtraRequest</code></h3>
+<h3 id="15-40-updateextrarequest">15.40. <code>UpdateExtraRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2828,7 +2872,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-retitlerequest"></a></p>
-<h3 id="15-40-retitlerequest">15.40. <code>RetitleRequest</code></h3>
+<h3 id="15-41-retitlerequest">15.41. <code>RetitleRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2847,7 +2891,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-takecaserequest"></a></p>
-<h3 id="15-41-takecaserequest">15.41. <code>TakeCaseRequest</code></h3>
+<h3 id="15-42-takecaserequest">15.42. <code>TakeCaseRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2860,7 +2904,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </table>
 </div>
 <p><a id="s-givecaserequest"></a></p>
-<h3 id="15-42-givecaserequest">15.42. <code>GiveCaseRequest</code></h3>
+<h3 id="15-43-givecaserequest">15.43. <code>GiveCaseRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2879,7 +2923,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-publishyearrequest"></a></p>
-<h3 id="15-43-publishyearrequest">15.43. <code>PublishYearRequest</code></h3>
+<h3 id="15-44-publishyearrequest">15.44. <code>PublishYearRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2916,7 +2960,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-createregionrequest"></a></p>
-<h3 id="15-44-createregionrequest">15.44. <code>CreateRegionRequest</code></h3>
+<h3 id="15-45-createregionrequest">15.45. <code>CreateRegionRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2941,7 +2985,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-openperiodrequest"></a></p>
-<h3 id="15-45-openperiodrequest">15.45. <code>OpenPeriodRequest</code></h3>
+<h3 id="15-46-openperiodrequest">15.46. <code>OpenPeriodRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2978,7 +3022,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-renameperiodrequest"></a></p>
-<h3 id="15-46-renameperiodrequest">15.46. <code>RenamePeriodRequest</code></h3>
+<h3 id="15-47-renameperiodrequest">15.47. <code>RenamePeriodRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -2997,7 +3041,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-updatedictcasekindrequest"></a></p>
-<h3 id="15-47-updatedictcasekindrequest">15.47. <code>UpdateDictCaseKindRequest</code></h3>
+<h3 id="15-48-updatedictcasekindrequest">15.48. <code>UpdateDictCaseKindRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -3046,7 +3090,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-setdictcasekindactiverequest"></a></p>
-<h3 id="15-48-setdictcasekindactiverequest">15.48. <code>SetDictCaseKindActiveRequest</code></h3>
+<h3 id="15-49-setdictcasekindactiverequest">15.49. <code>SetDictCaseKindActiveRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -3065,7 +3109,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-updatedictchannelrequest"></a></p>
-<h3 id="15-49-updatedictchannelrequest">15.49. <code>UpdateDictChannelRequest</code></h3>
+<h3 id="15-50-updatedictchannelrequest">15.50. <code>UpdateDictChannelRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -3108,7 +3152,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-setdictchannelactiverequest"></a></p>
-<h3 id="15-50-setdictchannelactiverequest">15.50. <code>SetDictChannelActiveRequest</code></h3>
+<h3 id="15-51-setdictchannelactiverequest">15.51. <code>SetDictChannelActiveRequest</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -3127,7 +3171,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-error"></a></p>
-<h3 id="15-51-error">15.51. <code>Error</code></h3>
+<h3 id="15-52-error">15.52. <code>Error</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -3158,7 +3202,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-casetypelist"></a></p>
-<h3 id="15-52-casetypelist">15.52. <code>CaseTypeList</code></h3>
+<h3 id="15-53-casetypelist">15.53. <code>CaseTypeList</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -3177,7 +3221,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-boardlist"></a></p>
-<h3 id="15-53-boardlist">15.53. <code>BoardList</code></h3>
+<h3 id="15-54-boardlist">15.54. <code>BoardList</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -3196,7 +3240,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-reviewlist"></a></p>
-<h3 id="15-54-reviewlist">15.54. <code>ReviewList</code></h3>
+<h3 id="15-55-reviewlist">15.55. <code>ReviewList</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -3215,7 +3259,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-tasklist"></a></p>
-<h3 id="15-55-tasklist">15.55. <code>TaskList</code></h3>
+<h3 id="15-56-tasklist">15.56. <code>TaskList</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -3234,7 +3278,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-taskduelist"></a></p>
-<h3 id="15-56-taskduelist">15.56. <code>TaskDueList</code></h3>
+<h3 id="15-57-taskduelist">15.57. <code>TaskDueList</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -3253,7 +3297,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-caselist"></a></p>
-<h3 id="15-57-caselist">15.57. <code>CaseList</code></h3>
+<h3 id="15-58-caselist">15.58. <code>CaseList</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -3278,7 +3322,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-periodlist"></a></p>
-<h3 id="15-58-periodlist">15.58. <code>PeriodList</code></h3>
+<h3 id="15-59-periodlist">15.59. <code>PeriodList</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -3297,7 +3341,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-dictcasekindlist"></a></p>
-<h3 id="15-59-dictcasekindlist">15.59. <code>DictCaseKindList</code></h3>
+<h3 id="15-60-dictcasekindlist">15.60. <code>DictCaseKindList</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -3316,7 +3360,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-dictchannellist"></a></p>
-<h3 id="15-60-dictchannellist">15.60. <code>DictChannelList</code></h3>
+<h3 id="15-61-dictchannellist">15.61. <code>DictChannelList</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -3335,7 +3379,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-notificationview"></a></p>
-<h3 id="15-61-notificationview">15.61. <code>NotificationView</code></h3>
+<h3 id="15-62-notificationview">15.62. <code>NotificationView</code></h3>
 <div class="table"><table>
 <thead>
 <tr>
@@ -3396,7 +3440,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </tbody></table>
 </div>
 <p><a id="s-notificationlist"></a></p>
-<h3 id="15-62-notificationlist">15.62. <code>NotificationList</code></h3>
+<h3 id="15-63-notificationlist">15.63. <code>NotificationList</code></h3>
 <div class="table"><table>
 <thead>
 <tr>

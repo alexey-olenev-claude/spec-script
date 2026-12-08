@@ -15,6 +15,7 @@ var ActorSystem = core.ActorSystem
 
 type AddExpertInput = core.AddExpertInput
 type AddTaskInput = core.AddTaskInput
+type AddTaskTakenInput = core.AddTaskTakenInput
 type AnnotateInput = core.AnnotateInput
 type ArchiveInput = core.ArchiveInput
 type Board = core.Board
@@ -231,6 +232,9 @@ type TaskStatus = core.TaskStatus
 const TaskStatusCancelled = core.TaskStatusCancelled
 const TaskStatusDone = core.TaskStatusDone
 const TaskStatusNew = core.TaskStatusNew
+
+type TaskTaken = core.TaskTaken
+
 const TimeZone = core.TimeZone
 
 type Unit = core.Unit

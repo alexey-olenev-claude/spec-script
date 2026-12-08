@@ -131,6 +131,14 @@ extern dec ownKey(target: Model, column: valueof string, kind?: valueof "text" |
  */
 extern dec dictionary(target: Model | Enum, table: valueof string, by: EnumMember, fields?: Model);
 
+/**
+ * Подписи справочника (на той же модели или enum, что и @dictionary): title — название справочника (по умолчанию — @label модели
+ * или enum, у системного справочника с fields — @label модели fields), create, update, active — подписи его команд
+ * (по умолчанию «Добавить значение», «Исправить значение», «Действует / не действует»). Все ключи необязательны:
+ * @dictionaryLabels(#{ title: "Роль сотрудника" }).
+ */
+extern dec dictionaryLabels(target: Model | Enum, labels: valueof unknown);
+
 /** Значения своих полей системного справочника (fields в @dictionary) для значения enum: @dictionaryValue(#{ isTerminal: true }). */
 extern dec dictionaryValue(target: EnumMember, values: valueof unknown);
 

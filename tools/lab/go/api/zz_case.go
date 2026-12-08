@@ -140,6 +140,29 @@ func (r AddTaskRequest) input() (in domain.AddTaskInput, err error) {
 	return in, nil
 }
 
+// AddTaskTakenRequest — тело POST /cases/{id}/add-task-taken.
+type AddTaskTakenRequest struct {
+	Note  *string `json:"note"`
+	DueOn *string `json:"dueOn"`
+}
+
+func (r AddTaskTakenRequest) input() (in domain.AddTaskTakenInput, err error) {
+	note, err := specrt.Required("note", r.Note)
+	if err != nil {
+		return in, err
+	}
+	in.Note = note
+	dueOn, err := specrt.Required("dueOn", r.DueOn)
+	if err != nil {
+		return in, err
+	}
+	in.DueOn = dueOn
+	if err = specrt.Date("dueOn", in.DueOn); err != nil {
+		return in, err
+	}
+	return in, nil
+}
+
 // RemarkRequest — тело POST /cases/{id}/remark.
 type RemarkRequest struct {
 	Urgent *bool   `json:"urgent"`
@@ -946,6 +969,55 @@ func cmdAddTask(svc *domain.Service, c config) http.HandlerFunc {
 		}
 		id := r.PathValue("id")
 		out, err := svc.AddTask(r.Context(), actor, id, in, opts...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		// создан агрегат — 201, Location и его представление; иначе — CaseView после команды
+		if cid, ok := out.CreatedOf("Task"); ok {
+			n, err := svc.GetTask(r.Context(), cid)
+			if err != nil {
+				specrt.WriteError(w, err)
+				return
+			}
+			w.Header().Set("Location", "/tasks/"+cid)
+			writeTask(w, r, svc, actor, http.StatusCreated, n)
+			return
+		}
+		x, err := svc.GetCase(r.Context(), id)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		writeCase(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// cmdAddTaskTaken: POST /cases/{id}/add-task-taken -> AddTaskTaken.
+func cmdAddTaskTaken(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		var req AddTaskTakenRequest
+		if err := specrt.DecodeJSON(r, &req); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := req.input()
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		out, err := svc.AddTaskTaken(r.Context(), actor, id, in, opts...)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return

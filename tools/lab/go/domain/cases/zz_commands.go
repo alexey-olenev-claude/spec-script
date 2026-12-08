@@ -209,6 +209,86 @@ func (s *CaseService) addTask(ctx context.Context, st Store, actor Actor, x *Cas
 	return out, nil
 }
 
+// AddTaskTaken: Open → статус не меняется.
+func (s *CaseService) AddTaskTaken(ctx context.Context, actor Actor, id string, in AddTaskTakenInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
+	var res specrt.Outcome
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if done, err := st.Journal().Done(ctx, specrt.RequestKey(ctx)); err != nil {
+			return err
+		} else if done != nil {
+			if done.Command != "AddTaskTaken" || done.Aggregate != "Case" || done.AggregateID != id {
+				return specrt.ErrConflict.With("ключ запроса уже использован: " + done.Command + " " + done.AggregateID)
+			}
+			res = specrt.Replayed(*done)
+			return nil
+		}
+		x, err := st.Cases().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := specrt.CheckVersion(x.Version, opts); err != nil {
+			return err
+		}
+		before := specrt.Snapshot(x)
+		out, err := s.addTaskTaken(ctx, st, actor, x, in)
+		if err != nil {
+			return err
+		}
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "AddTaskTaken", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+			return err
+		}
+		res = *out
+		if err := s.Notify(ctx, st, out.Events); err != nil {
+			return err
+		}
+		return st.Outbox().Add(ctx, out.Events)
+	})
+	if err != nil {
+		s.Refused(ctx, actor, "AddTaskTaken", "Case", id, err)
+	}
+	return res, err
+}
+
+func (s *CaseService) addTaskTaken(ctx context.Context, st Store, actor Actor, x *Case, in AddTaskTakenInput) (*specrt.Outcome, error) {
+	if !specrt.OneOf(actor.Role, RoleClerk) {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	switch x.Status {
+	case CaseStatusOpen:
+	default:
+		return nil, specrt.ErrNotDecided
+	}
+
+	out := &specrt.Outcome{}
+	var created []func() error
+
+	n := &Task{Status: TaskStatusNew}
+	n.ID = s.IDs.New("Task", x.ID)
+	n.CaseID = x.ID
+	n.Note = in.Note                              // input.note
+	n.DueOn = specrt.EndOfDay(in.DueOn, TimeZone) // endOfDay(input.dueOn)
+	if err := CheckTask(n); err != nil {
+		return nil, err
+	}
+	created = append(created, func() error { return st.Tasks().Create(ctx, n) })
+	out.Created = append(out.Created, specrt.Ref{Aggregate: "Task", ID: n.ID})
+	out.Events = append(out.Events, specrt.Event{Name: "TaskAdded", Aggregate: "Task", ID: n.ID, Data: TaskAdded{TaskID: n.ID, CaseID: n.CaseID, Note: n.Note}})
+	out.Events = append(out.Events, specrt.Event{Name: "TaskTaken", Aggregate: "Task", ID: n.ID, Data: TaskTaken{TaskID: n.ID}})
+
+	if err := CheckCase(x); err != nil {
+		return nil, err
+	}
+	if err := st.Cases().Save(ctx, x); err != nil {
+		return nil, err
+	}
+	for _, create := range created {
+		if err := create(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // Remark: Open →  | .
 func (s *CaseService) Remark(ctx context.Context, actor Actor, id string, in RemarkInput, opts ...specrt.CallOpt) (specrt.Outcome, error) {
 	var res specrt.Outcome

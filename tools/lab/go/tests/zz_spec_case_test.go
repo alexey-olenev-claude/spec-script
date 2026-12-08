@@ -63,6 +63,37 @@ func TestScenario_add_task_ok(t *testing.T) {
 	h.event("TaskAdded", 0, `{"caseId":"00000000-0000-7000-8000-000000000001","note":"позвонить"}`)
 }
 
+// Подзадачу сразу взяли — уведомление о ней не отправляется — уведомление выпущено и снято одной командой (в одной транзакции)
+func TestScenario_l72_add_task_taken(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	h.st.SeedNumber("Case.number", 1)
+	h.ensure("CaseType", "code-1")
+	h.ensure("Staff", "exp-1")
+	testIDs.Start(map[string]int64{"Case": 1})
+	h.seedNotes("task:1")
+	var in domain.AddTaskTakenInput
+	h.patch(&in, `{"note":"позвонить","dueOn":"2026-11-20"}`)
+	allowed := h.allowedOf(func() ([][]string, error) { return h.svc.AllowedCase(h.ctx, domain.ActorClerk, case_) })
+	err := h.call(domain.ActorClerk, "/cases/"+case_.ID+"/add-task-taken", `{"note":"позвонить","dueOn":"2026-11-20"}`, func() error {
+		_, err := h.svc.AddTaskTaken(h.ctx, domain.ActorClerk, case_.ID, in)
+		return err
+	})
+	h.allowedAgrees("AddTaskTaken", allowed, err, false)
+	h.ok(err)
+	h.journaled("AddTaskTaken", "ok", "", "Clerk")
+	h.expect(h.st.Task("1"), `{"id":"1","status":"New","caseId":"00000000-0000-7000-8000-000000000001","note":"позвонить"}`)
+	h.createdAt("/tasks/1")
+	h.view(h.st.Task("1"), `{"id":"1","status":"New","caseId":"00000000-0000-7000-8000-000000000001","note":"позвонить"}`)
+	h.events("TaskAdded", "TaskTaken")
+	h.notified(`[]`)
+	h.withdrawn("task:1")
+}
+
 // Закрыть — новые подзадачи отменяются; момент закрытия — время команды
 func TestScenario_close_ok(t *testing.T) {
 	h := newHarness(t)

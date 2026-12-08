@@ -95,6 +95,7 @@ export const $decorators = {
       ctx.program.stateMap(key('dictionary')).set(t, { table, by, fields });
       if (t.kind === 'Model') ctx.program.stateMap(key('aggregate')).set(t, true);   // справочник-модель — агрегат
     },
+    dictionaryLabels: (ctx, t, labels) => ctx.program.stateMap(key('dictionaryLabels')).set(t, labels),
     number: (ctx, t, template) => ctx.program.stateMap(key('number')).set(t, template),
     uniqueBy: (ctx, t, fields, error, when) => push(ctx, 'uniqueBy', t, { fields, error, when }),
     check: (ctx, t, id, expr) => push(ctx, 'check', t, { id, expr }),

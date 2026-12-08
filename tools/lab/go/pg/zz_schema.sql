@@ -340,7 +340,7 @@ CREATE TABLE dict_channel (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
-COMMENT ON TABLE dict_channel IS 'Канал. Каналы связи с заявителем.';
+COMMENT ON TABLE dict_channel IS 'Канал связи. Каналы связи с заявителем.';
 COMMENT ON COLUMN dict_channel.code IS 'код';
 COMMENT ON COLUMN dict_channel.is_active IS 'действует';
 COMMENT ON COLUMN dict_channel.title IS 'название';

@@ -469,7 +469,12 @@ function notesOf(events: Ev[], world: World, created: Created[]): { error: strin
       if (!s) return { error: `в given нет ${r.aggregate} ${rid} (нужен уведомлению о ${e.name}: связь «${rn}»)` };
       c[rn] = full(r.aggregate, s);
     }
-    for (const w of R.withdraws) if (!w.when || cel(w.when, c)) { withdrawn.push(String(celValue(w.key, c))); fired.push(`unnotify#${ir.unnotify!.indexOf(w)}`); }
+    for (const w of R.withdraws) if (!w.when || cel(w.when, c)) {
+      const key = String(celValue(w.key, c));
+      withdrawn.push(key); fired.push(`unnotify#${ir.unnotify!.indexOf(w)}`);
+      // уведомление, выпущенное событием этой же команды раньше, снимается тоже — до отправки (как в Go: одна транзакция)
+      for (let i = notes.length - 1; i >= 0; i--) if (notes[i].key === key) notes.splice(i, 1);
+    }
     for (const n of R.notes) {
       if (n.when && !cel(n.when, c)) continue;
       fired.push(`notify#${ir.notify!.indexOf(n)}`);

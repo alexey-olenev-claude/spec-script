@@ -263,6 +263,8 @@ export function buildIR(program: Program, source = 'tsp') {
       // у общего справочника без модели их нет (название одного из enum ввело бы в заблуждение)
       if (group.length === 1) doc(n, t);
       if (fm) doc(n, fm);
+      const dl = group.map(([x]) => get('dictionaryLabels', x)).find(Boolean);   // @dictionaryLabels — у любого enum справочника
+      if (dl?.title) labels[n] = dl.title;
       const conflicts: string[] = [];   // один код в нескольких enum с разными названиями — берётся первое
       const values: any[] = [];
       for (const [t2] of group) {
@@ -623,9 +625,14 @@ export function buildIR(program: Program, source = 'tsp') {
     if (pattern !== undefined) { dictErrors.add('DictionaryCodeInvalid'); docs.DictionaryCodeInvalid ??= 'Код значения справочника не подходит под формат.'; }
     const codeGuard = pattern !== undefined ? [{ expr: `input.code.matches('${String(pattern).replaceAll('\\', '\\\\').replaceAll("'", "\\'")}')`, error: 'DictionaryCodeInvalid', param: 'code' }] : [];
     const set = Object.fromEntries(Object.keys(own).map(f => [f, `input.${f}`]));
+    // подписи команд: @dictionaryLabels или по умолчанию (на страницах прав, в журнале и истории — не коды команд)
+    const dl = get('dictionaryLabels', t) ?? {};
+    if (t.kind === 'Model' && dl.title) labels[n] = dl.title;
+    for (const k of Object.keys(dl)) if (!['title', 'create', 'update', 'active'].includes(k)) report(`@dictionaryLabels: ключ «${k}» — есть title, create, update, active`, t);
     const add = (cn: string, cmd: any) => {
       if (allCmdNames.has(cn) || viewNames.has(cn) || a.commands[cn]) { report(`${n}: имя ${cn} занято — оно нужно стандартной команде справочника`, t); return; }
       a.commands[cn] = { ...cmd, standard: true }; ops.set(`${n}.${cn}`, t as any); allCmdNames.add(cn);
+      labels[`${n}.${cn}`] ??= cn.startsWith('Create') ? (dl.create ?? 'Добавить значение') : cn.startsWith('Update') ? (dl.update ?? 'Исправить значение') : (dl.active ?? 'Действует / не действует');
       docs[`${n}.${cn}`] ??= cn.startsWith('Create') ? 'Добавить значение справочника: код задаётся один раз и не меняется.'
         : cn.startsWith('Update') ? 'Изменить значение справочника (название, порядок, описание, даты действия, свои поля) — и действующее, и недействующее.'
         : 'Включить или отключить значение справочника (active: да — действует).';

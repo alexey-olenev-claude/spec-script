@@ -16,7 +16,13 @@ func (s *Base) Notify(ctx context.Context, st Store, events []specrt.Event) erro
 		case TaskAdded:
 			_ = ev
 			// кому: event.caseId; текст: 'Подзадача: ' + event.note
-			if err := st.Notifications().Add(ctx, specrt.Notes("TaskAdded", []string{ev.CaseID}, "Подзадача: "+ev.Note, "", "")); err != nil {
+			if err := st.Notifications().Add(ctx, specrt.Notes("TaskAdded", []string{ev.CaseID}, "Подзадача: "+ev.Note, "", "task:"+ev.TaskID)); err != nil {
+				return err
+			}
+		case TaskTaken:
+			_ = ev
+			// снять: 'task:' + event.taskId
+			if err := st.Notifications().Withdraw(ctx, []string{"task:" + ev.TaskID}); err != nil {
 				return err
 			}
 		}

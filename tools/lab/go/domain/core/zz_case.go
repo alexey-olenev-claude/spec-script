@@ -53,6 +53,11 @@ type AddTaskInput struct {
 	DueOn string `json:"dueOn"`
 }
 
+type AddTaskTakenInput struct {
+	Note  string `json:"note"`
+	DueOn string `json:"dueOn"`
+}
+
 type RemarkInput struct {
 	Urgent bool   `json:"urgent"`
 	Remark string `json:"remark"`

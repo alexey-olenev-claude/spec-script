@@ -106,6 +106,7 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	POST /tasks/{id}/finish
 //	POST /cases
 //	POST /cases/{id}/add-task
+//	POST /cases/{id}/add-task-taken
 //	POST /cases/{id}/remark
 //	POST /cases/{id}/close
 //	POST /cases/{id}/plan
@@ -185,6 +186,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("POST /tasks/{id}/finish", cmdFinish(svc, c))
 	mux.HandleFunc("POST /cases", cmdOpen(svc, c))
 	mux.HandleFunc("POST /cases/{id}/add-task", cmdAddTask(svc, c))
+	mux.HandleFunc("POST /cases/{id}/add-task-taken", cmdAddTaskTaken(svc, c))
 	mux.HandleFunc("POST /cases/{id}/remark", cmdRemark(svc, c))
 	mux.HandleFunc("POST /cases/{id}/close", cmdClose(svc, c))
 	mux.HandleFunc("POST /cases/{id}/plan", cmdPlan(svc, c))

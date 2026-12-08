@@ -39,9 +39,9 @@
 | --- | --- | --- | --- |
 | GET | [`/breeds/{id}`](#op-getbreed) | Порода по id | администратор сети, владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом |
 | GET | [`/breeds/views/breed-list`](#op-breedlist) | BreedList | владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом, администратор сети |
-| POST | [`/breeds`](#op-createbreed) | CreateBreed | администратор сети |
-| POST | [`/breeds/{id}/update`](#op-updatebreed) | UpdateBreed | администратор сети |
-| POST | [`/breeds/{id}/set-breed-active`](#op-setbreedactive) | SetBreedActive | администратор сети |
+| POST | [`/breeds`](#op-createbreed) | Добавить значение | администратор сети |
+| POST | [`/breeds/{id}/update`](#op-updatebreed) | Исправить значение | администратор сети |
+| POST | [`/breeds/{id}/set-breed-active`](#op-setbreedactive) | Действует / не действует | администратор сети |
 
 <a id="op-getbreed"></a>
 
@@ -66,9 +66,9 @@
 
 <a id="op-createbreed"></a>
 
-### 1.3. POST `/breeds` — CreateBreed
+### 1.3. POST `/breeds` — Добавить значение
 
-- **В модели:** [CreateBreed](model.md#createbreed) — `CreateBreed: создаёт Breed → Active`.
+- **В модели:** [Добавить значение](model.md#createbreed) — `CreateBreed: создаёт Breed → Active`.
 - **Кто:** администратор сети.
 - **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
 - **Тело:** [CreateBreedRequest](#s-createbreedrequest) (можно пустое).
@@ -78,9 +78,9 @@
 
 <a id="op-updatebreed"></a>
 
-### 1.4. POST `/breeds/{id}/update` — UpdateBreed
+### 1.4. POST `/breeds/{id}/update` — Исправить значение
 
-- **В модели:** [UpdateBreed](model.md#updatebreed) — `UpdateBreed: Active, Inactive → статус не меняется`.
+- **В модели:** [Исправить значение](model.md#updatebreed) — `UpdateBreed: Active, Inactive → статус не меняется`.
 - **Кто:** администратор сети.
 - **Параметры:** `id` (в пути, строка).
 - **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
@@ -91,9 +91,9 @@
 
 <a id="op-setbreedactive"></a>
 
-### 1.5. POST `/breeds/{id}/set-breed-active` — SetBreedActive
+### 1.5. POST `/breeds/{id}/set-breed-active` — Действует / не действует
 
-- **В модели:** [SetBreedActive](model.md#setbreedactive) — `SetBreedActive: Active, Inactive → Active | Inactive`.
+- **В модели:** [Действует / не действует](model.md#setbreedactive) — `SetBreedActive: Active, Inactive → Active | Inactive`.
 - **Кто:** администратор сети.
 - **Параметры:** `id` (в пути, строка).
 - **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
@@ -111,9 +111,9 @@
 | --- | --- | --- | --- |
 | GET | [`/price-items/{id}`](#op-getpriceitem) | Услуга по id | администратор сети, владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом |
 | GET | [`/price-items/views/price-item-list`](#op-priceitemlist) | PriceItemList | владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом, администратор сети |
-| POST | [`/price-items`](#op-createpriceitem) | CreatePriceItem | администратор сети |
-| POST | [`/price-items/{id}/update`](#op-updatepriceitem) | UpdatePriceItem | администратор сети |
-| POST | [`/price-items/{id}/set-price-item-active`](#op-setpriceitemactive) | SetPriceItemActive | администратор сети |
+| POST | [`/price-items`](#op-createpriceitem) | Добавить значение | администратор сети |
+| POST | [`/price-items/{id}/update`](#op-updatepriceitem) | Исправить значение | администратор сети |
+| POST | [`/price-items/{id}/set-price-item-active`](#op-setpriceitemactive) | Действует / не действует | администратор сети |
 
 <a id="op-getpriceitem"></a>
 
@@ -138,9 +138,9 @@
 
 <a id="op-createpriceitem"></a>
 
-### 2.3. POST `/price-items` — CreatePriceItem
+### 2.3. POST `/price-items` — Добавить значение
 
-- **В модели:** [CreatePriceItem](model.md#createpriceitem) — `CreatePriceItem: создаёт PriceItem → Active`.
+- **В модели:** [Добавить значение](model.md#createpriceitem) — `CreatePriceItem: создаёт PriceItem → Active`.
 - **Кто:** администратор сети.
 - **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
 - **Тело:** [CreatePriceItemRequest](#s-createpriceitemrequest) (можно пустое).
@@ -150,9 +150,9 @@
 
 <a id="op-updatepriceitem"></a>
 
-### 2.4. POST `/price-items/{id}/update` — UpdatePriceItem
+### 2.4. POST `/price-items/{id}/update` — Исправить значение
 
-- **В модели:** [UpdatePriceItem](model.md#updatepriceitem) — `UpdatePriceItem: Active, Inactive → статус не меняется`.
+- **В модели:** [Исправить значение](model.md#updatepriceitem) — `UpdatePriceItem: Active, Inactive → статус не меняется`.
 - **Кто:** администратор сети.
 - **Параметры:** `id` (в пути, строка).
 - **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
@@ -163,9 +163,9 @@
 
 <a id="op-setpriceitemactive"></a>
 
-### 2.5. POST `/price-items/{id}/set-price-item-active` — SetPriceItemActive
+### 2.5. POST `/price-items/{id}/set-price-item-active` — Действует / не действует
 
-- **В модели:** [SetPriceItemActive](model.md#setpriceitemactive) — `SetPriceItemActive: Active, Inactive → Active | Inactive`.
+- **В модели:** [Действует / не действует](model.md#setpriceitemactive) — `SetPriceItemActive: Active, Inactive → Active | Inactive`.
 - **Кто:** администратор сети.
 - **Параметры:** `id` (в пути, строка).
 - **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
@@ -758,8 +758,8 @@
 | --- | --- | --- | --- |
 | GET | [`/dict-specieses/{id}`](#op-getdictspecies) | Вид животного по id | администратор сети, владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом |
 | GET | [`/dict-specieses/views/dict-species-list`](#op-dictspecieslist) | DictSpeciesList | владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом, администратор сети |
-| POST | [`/dict-specieses/{id}/update`](#op-updatedictspecies) | UpdateDictSpecies | администратор сети |
-| POST | [`/dict-specieses/{id}/set-dict-species-active`](#op-setdictspeciesactive) | SetDictSpeciesActive | администратор сети |
+| POST | [`/dict-specieses/{id}/update`](#op-updatedictspecies) | Исправить значение | администратор сети |
+| POST | [`/dict-specieses/{id}/set-dict-species-active`](#op-setdictspeciesactive) | Действует / не действует | администратор сети |
 
 <a id="op-getdictspecies"></a>
 
@@ -784,9 +784,9 @@
 
 <a id="op-updatedictspecies"></a>
 
-### 8.3. POST `/dict-specieses/{id}/update` — UpdateDictSpecies
+### 8.3. POST `/dict-specieses/{id}/update` — Исправить значение
 
-- **В модели:** [UpdateDictSpecies](model.md#updatedictspecies) — `UpdateDictSpecies: Active, Inactive → статус не меняется`.
+- **В модели:** [Исправить значение](model.md#updatedictspecies) — `UpdateDictSpecies: Active, Inactive → статус не меняется`.
 - **Кто:** администратор сети.
 - **Параметры:** `id` (в пути, строка).
 - **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.
@@ -797,9 +797,9 @@
 
 <a id="op-setdictspeciesactive"></a>
 
-### 8.4. POST `/dict-specieses/{id}/set-dict-species-active` — SetDictSpeciesActive
+### 8.4. POST `/dict-specieses/{id}/set-dict-species-active` — Действует / не действует
 
-- **В модели:** [SetDictSpeciesActive](model.md#setdictspeciesactive) — `SetDictSpeciesActive: Active, Inactive → Active | Inactive`.
+- **В модели:** [Действует / не действует](model.md#setdictspeciesactive) — `SetDictSpeciesActive: Active, Inactive → Active | Inactive`.
 - **Кто:** администратор сети.
 - **Параметры:** `id` (в пути, строка).
 - **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели); `If-Match` (необязательный) — ETag из GET: выполнить, только если агрегат не менялся.

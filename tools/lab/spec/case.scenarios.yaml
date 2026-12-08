@@ -29,6 +29,22 @@ scenarios:
       events: [{ TaskAdded: { caseId: case_1, note: позвонить } }]
       notified: [{ to: case_1, text: "Подзадача: позвонить" }]
 
+  - id: l72/add-task-taken
+    section: main
+    title: Подзадачу сразу взяли — уведомление о ней не отправляется
+    why: уведомление выпущено и снято одной командой (в одной транзакции)
+    given:
+      Case: { status: Open }
+    when:
+      AddTaskTaken: { note: позвонить, dueOn: 2026-11-20 }
+      by: Clerk
+    then:
+      created:
+        Task: { id: task_1, status: New, caseId: case_1, note: позвонить }
+      events: [TaskAdded, TaskTaken]
+      notified: []
+      withdrawn: ["task:1"]
+
   - id: close/ok
     section: main
     title: Закрыть — новые подзадачи отменяются; момент закрытия — время команды

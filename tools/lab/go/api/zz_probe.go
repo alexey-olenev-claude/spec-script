@@ -58,7 +58,7 @@ func viewP01NoteNotInput(q *specrt.QueryParams) (in domain.P01NoteNotInput, err 
 		return in, err
 	}
 	if s_ == nil {
-		return in, &specrt.InputError{Field: "s", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("s", "required")
 	}
 	in.S = *s_
 	return in, q.Done()
@@ -71,7 +71,7 @@ func viewP02NotNoteEqInput(q *specrt.QueryParams) (in domain.P02NotNoteEqInput, 
 		return in, err
 	}
 	if s_ == nil {
-		return in, &specrt.InputError{Field: "s", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("s", "required")
 	}
 	in.S = *s_
 	return in, q.Done()
@@ -84,7 +84,7 @@ func viewP03NoMOrLeInput(q *specrt.QueryParams) (in domain.P03NoMOrLeInput, err 
 		return in, err
 	}
 	if k == nil {
-		return in, &specrt.InputError{Field: "k", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("k", "required")
 	}
 	in.K = *k
 	return in, q.Done()
@@ -108,7 +108,7 @@ func viewP06SearchInput(q *specrt.QueryParams) (in domain.P06SearchInput, err er
 		return in, err
 	}
 	if s_ == nil {
-		return in, &specrt.InputError{Field: "s", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("s", "required")
 	}
 	in.S = *s_
 	return in, q.Done()
@@ -121,7 +121,7 @@ func viewP07ExtraHasInput(q *specrt.QueryParams) (in domain.P07ExtraHasInput, er
 		return in, err
 	}
 	if s_ == nil {
-		return in, &specrt.InputError{Field: "s", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("s", "required")
 	}
 	in.S = *s_
 	return in, q.Done()
@@ -139,7 +139,7 @@ func viewP09OwnerNotInput(q *specrt.QueryParams) (in domain.P09OwnerNotInput, er
 		return in, err
 	}
 	if s_ == nil {
-		return in, &specrt.InputError{Field: "s", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("s", "required")
 	}
 	in.S = *s_
 	return in, q.Done()
@@ -162,7 +162,7 @@ func viewP11OptParamInput(q *specrt.QueryParams) (in domain.P11OptParamInput, er
 		return in, err
 	}
 	if k == nil {
-		return in, &specrt.InputError{Field: "k", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("k", "required")
 	}
 	in.K = *k
 	return in, q.Done()
@@ -175,7 +175,7 @@ func viewP12DayFlagInput(q *specrt.QueryParams) (in domain.P12DayFlagInput, err 
 		return in, err
 	}
 	if d == nil {
-		return in, &specrt.InputError{Field: "d", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("d", "required")
 	}
 	in.D = *d
 	if err = specrt.Date("d", in.D); err != nil {
@@ -199,7 +199,7 @@ func viewP14NotPrefixInput(q *specrt.QueryParams) (in domain.P14NotPrefixInput, 
 		return in, err
 	}
 	if s_ == nil {
-		return in, &specrt.InputError{Field: "s", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("s", "required")
 	}
 	in.S = *s_
 	return in, q.Done()

@@ -430,7 +430,7 @@ func registryAfter(s string, keys []specrt.SortKey) (*Case, error) {
 		ptrs = append(ptrs, registrySortPtr(x, k.Field))
 	}
 	if err := specrt.FromCursor(s, append(ptrs, &x.ID)...); err != nil || spec != specrt.SortSpec(keys) {
-		return nil, &specrt.InputError{Field: "after", Detail: "курсор от другого порядка или не из этого представления — начните с первой страницы"}
+		return nil, specrt.Invalid("after", "cursorOrder")
 	}
 	return x, nil
 }
@@ -649,7 +649,7 @@ func (s *CaseService) ByArchived(ctx context.Context, actor Actor, in ByArchived
 		q := ByArchivedQuery{In: in, Exact: true}
 		// страница: после записи из курсора, не больше limit; кандидатов — на одного больше (есть ли следующая)
 		if page.Sort != "" {
-			return &specrt.InputError{Field: "sort", Detail: "у этого представления порядок не выбирается"}
+			return specrt.Invalid("sort", "sortFixed")
 		}
 		q.Sort = []specrt.SortKey{{Field: "archivedAt", Desc: true}} // @orderBy
 		after, err := byArchivedAfter(page.After)
@@ -800,7 +800,7 @@ func (s *CaseService) Search(ctx context.Context, actor Actor, in SearchInput, p
 		}())}, Exact: in.DueBefore == nil}
 		// страница: после записи из курсора, не больше limit; кандидатов — на одного больше (есть ли следующая)
 		if page.Sort != "" {
-			return &specrt.InputError{Field: "sort", Detail: "у этого представления порядок не выбирается"}
+			return specrt.Invalid("sort", "sortFixed")
 		}
 		q.Sort = []specrt.SortKey{{Field: "title"}} // @orderBy
 		after, err := searchAfter(page.After)
@@ -1128,7 +1128,7 @@ func (s *CaseService) ByDeadline(ctx context.Context, actor Actor, in ByDeadline
 		q := ByDeadlineQuery{In: in, Exact: true}
 		// страница: после записи из курсора, не больше limit; кандидатов — на одного больше (есть ли следующая)
 		if page.Sort != "" {
-			return &specrt.InputError{Field: "sort", Detail: "у этого представления порядок не выбирается"}
+			return specrt.Invalid("sort", "sortFixed")
 		}
 		q.Sort = []specrt.SortKey{{Field: "deadlineAt"}} // @orderBy
 		after, err := byDeadlineAfter(page.After)

@@ -10,6 +10,9 @@ import { loadProfile } from './rel.ts';
 
 const profile = loadProfile();
 const OUT = 'out', HTML = 'out/html';
+// язык страницы (project.lang): атрибут lang и подписи меню
+const LANG = profile?.project?.lang ?? 'ru';
+const UI = (({ ru: { sections: 'Разделы' }, en: { sections: 'Contents' } } as Record<string, { sections: string }>)[LANG]) ?? { sections: 'Contents' };
 const MERMAID = 'https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs';
 
 if (!profile?.render?.html) {
@@ -65,7 +68,7 @@ function page(md: string): string {
   const nav = docs.map(d => `<a class="doc${d === md ? ' cur' : ''}" href="${pageOf(d)}">${esc(docTitle(d))}</a>`).join('');
   const toc = tocHtml(heads);
   return `<!doctype html>
-<html lang="ru">
+<html lang="${LANG}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -75,7 +78,7 @@ function page(md: string): string {
 <body>
 <aside>
 <nav class="docs">${nav}</nav>
-${toc ? `<details class="toc" open><summary>Разделы</summary>${toc}</details>` : ''}
+${toc ? `<details class="toc" open><summary>${UI.sections}</summary>${toc}</details>` : ''}
 </aside>
 <main>
 ${body}

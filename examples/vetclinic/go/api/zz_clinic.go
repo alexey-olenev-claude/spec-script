@@ -141,7 +141,7 @@ func viewClinicsOfStaffInput(q *specrt.QueryParams) (in domain.ClinicsOfStaffInp
 		return in, err
 	}
 	if staffID == nil {
-		return in, &specrt.InputError{Field: "staffId", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("staffId", "required")
 	}
 	in.StaffID = *staffID
 	return in, q.Done()

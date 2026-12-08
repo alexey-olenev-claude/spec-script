@@ -18,7 +18,8 @@ import (
 )
 
 // InputError — тело запроса не соответствует DTO: не JSON, лишнее поле, нет обязательного, неверный формат.
-type InputError struct{ Field, Detail string }
+// InputError — неверный запрос (400): поле, причина (ключ Messages: клиент переводит по ней) и текст.
+type InputError struct{ Field, Reason, Detail string }
 
 // Unwrap — неверный запрос это и ошибка модели InvalidInput (errors.Is, проверки сценариев без HTTP).
 func (e *InputError) Unwrap() error { return ErrInvalidInput }
@@ -34,7 +35,7 @@ func (e *InputError) Error() string {
 func Required[T any](field string, p *T) (T, error) {
 	if p == nil {
 		var zero T
-		return zero, &InputError{Field: field, Detail: "обязательное поле"}
+		return zero, Invalid(field, "required")
 	}
 	return *p, nil
 }
@@ -42,7 +43,7 @@ func Required[T any](field string, p *T) (T, error) {
 // Date — дата в формате ГГГГ-ММ-ДД.
 func Date(field, s string) error {
 	if _, err := time.Parse(time.DateOnly, s); err != nil {
-		return &InputError{Field: field, Detail: "ожидается дата ГГГГ-ММ-ДД"}
+		return Invalid(field, "date")
 	}
 	return nil
 }
@@ -52,10 +53,10 @@ func DecodeJSON(r *http.Request, dst any) error {
 	d := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
 	d.DisallowUnknownFields()
 	if err := d.Decode(dst); err != nil && !errors.Is(err, io.EOF) {
-		return &InputError{Detail: err.Error()}
+		return Invalid("", "json", err.Error())
 	}
 	if d.More() {
-		return &InputError{Detail: "после JSON-объекта есть лишние данные"}
+		return Invalid("", "jsonTrailing")
 	}
 	return nil
 }
@@ -120,6 +121,7 @@ func Status(err error) (int, string) {
 type ErrorBody struct {
 	Error  string `json:"error"`
 	Field  string `json:"field,omitempty"`
+	Reason string `json:"reason,omitempty"` // причина неверного запроса (specrt.Messages): клиент показывает свой текст
 	Detail string `json:"detail,omitempty"`
 }
 
@@ -131,7 +133,7 @@ func WriteError(w http.ResponseWriter, err error) {
 	}
 	var in *InputError
 	if errors.As(err, &in) {
-		body.Field, body.Detail = in.Field, in.Detail
+		body.Field, body.Reason, body.Detail = in.Field, in.Reason, in.Detail
 	}
 	if code == http.StatusInternalServerError {
 		body.Detail = fmt.Sprint(err)          // прототип: внутренняя ошибка видна клиенту
@@ -161,7 +163,7 @@ func IfMatch(r *http.Request) ([]CallOpt, error) {
 	s, ok2 := strings.CutSuffix(s, `"`)
 	v, err := strconv.ParseInt(s, 10, 64)
 	if !ok || !ok2 || err != nil {
-		return nil, &InputError{Field: "If-Match", Detail: `ожидается одна версия в кавычках, например "3"`}
+		return nil, Invalid("If-Match", "ifMatch")
 	}
 	return []CallOpt{IfVersion(v)}, nil
 }
@@ -184,7 +186,7 @@ func (q *QueryParams) String(name string) (*string, error) {
 		return nil, nil
 	}
 	if len(vs) != 1 {
-		return nil, &InputError{Field: name, Detail: "ожидается одно значение"}
+		return nil, Invalid(name, "single")
 	}
 	return &vs[0], nil
 }
@@ -210,7 +212,7 @@ func (q *QueryParams) Int(name string) (*int64, error) {
 	}
 	n, err := strconv.ParseInt(*s, 10, 64)
 	if err != nil {
-		return nil, &InputError{Field: name, Detail: "ожидается целое число"}
+		return nil, Invalid(name, "int")
 	}
 	return &n, nil
 }
@@ -223,7 +225,7 @@ func (q *QueryParams) Bool(name string) (bool, error) {
 	}
 	b, err := strconv.ParseBool(*s)
 	if err != nil {
-		return false, &InputError{Field: name, Detail: "ожидается true или false"}
+		return false, Invalid(name, "bool")
 	}
 	return b, nil
 }
@@ -232,7 +234,7 @@ func (q *QueryParams) Bool(name string) (bool, error) {
 func (q *QueryParams) Done() error {
 	for _, k := range slices.Sorted(maps.Keys(q.v)) {
 		if !q.used[k] {
-			return &InputError{Field: k, Detail: "неизвестный параметр"}
+			return Invalid(k, "unknownParam")
 		}
 	}
 	return nil

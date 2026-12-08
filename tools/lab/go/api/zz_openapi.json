@@ -12016,6 +12016,10 @@
           "field": {
             "type": "string"
           },
+          "reason": {
+            "type": "string",
+            "description": "причина неверного запроса (400): по ней клиент показывает свой текст (specrt.Messages)"
+          },
           "detail": {
             "type": "string"
           }

@@ -148,7 +148,7 @@ func viewPetsOfOwnerInput(q *specrt.QueryParams) (in domain.PetsOfOwnerInput, er
 		return in, err
 	}
 	if ownerID == nil {
-		return in, &specrt.InputError{Field: "ownerId", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("ownerId", "required")
 	}
 	in.OwnerID = *ownerID
 	return in, q.Done()
@@ -161,7 +161,7 @@ func viewPetByChipInput(q *specrt.QueryParams) (in domain.PetByChipInput, err er
 		return in, err
 	}
 	if chipNumber == nil {
-		return in, &specrt.InputError{Field: "chipNumber", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("chipNumber", "required")
 	}
 	in.ChipNumber = *chipNumber
 	return in, q.Done()

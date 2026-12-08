@@ -23,7 +23,7 @@ type PageOf[T any] struct {
 func PageLimit(limit, size, max int) (int, error) {
 	switch {
 	case limit < 0:
-		return 0, &InputError{Field: "limit", Detail: "не меньше 1"}
+		return 0, Invalid("limit", "limitMin")
 	case limit == 0:
 		return size, nil
 	case limit > max:
@@ -43,7 +43,7 @@ func Cursor(vals ...any) string {
 
 // FromCursor — значения курсора в поля (указатели, в том же порядке); чужой или испорченный курсор — неверный запрос.
 func FromCursor(s string, into ...any) error {
-	bad := &InputError{Field: "after", Detail: "курсор не из этого представления"}
+	bad := Invalid("after", "cursor")
 	b, err := base64.RawURLEncoding.DecodeString(s)
 	if err != nil {
 		return bad

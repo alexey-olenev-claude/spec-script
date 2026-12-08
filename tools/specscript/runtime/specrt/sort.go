@@ -26,7 +26,7 @@ func ParseSort(s string, allowed []string, def []SortKey) ([]SortKey, error) {
 		p = strings.TrimSpace(p)
 		k := SortKey{Field: strings.TrimPrefix(p, "-"), Desc: strings.HasPrefix(p, "-")}
 		if !slices.Contains(allowed, k.Field) || seen[k.Field] {
-			return nil, &InputError{Field: "sort", Detail: "сортировка по: " + strings.Join(allowed, ", ") + " (через запятую, «-» — по убыванию)"}
+			return nil, Invalid("sort", "sortAllowed", strings.Join(allowed, ", "))
 		}
 		seen[k.Field] = true
 		out = append(out, k)

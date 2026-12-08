@@ -24,6 +24,7 @@ cd "$R"
 
 [ "$(git branch --show-current)" = "main" ] || { echo "✖ релиз — с ветки main"; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "✖ рабочая копия не чистая: закоммитьте или уберите изменения"; git status --short; exit 1; }
+grep -qE "^## ${V}( |$)" "$T/CHANGELOG.md" || { echo "✖ в tools/specscript/CHANGELOG.md нет раздела «## $V» — что нового и что поправить при обновлении (⚠)"; exit 1; }
 for tag in "v$V" "npm-v$V"; do
   git rev-parse -q --verify "refs/tags/$tag" >/dev/null && { echo "✖ тег $tag уже есть: выпущенную версию не меняют — возьмите следующую"; exit 1; }
 done

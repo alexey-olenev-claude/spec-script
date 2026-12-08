@@ -75,7 +75,7 @@ func viewTasksOfCaseInput(q *specrt.QueryParams) (in domain.TasksOfCaseInput, er
 		return in, err
 	}
 	if caseID == nil {
-		return in, &specrt.InputError{Field: "caseId", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("caseId", "required")
 	}
 	in.CaseID = *caseID
 	return in, q.Done()
@@ -88,7 +88,7 @@ func viewTaskDuesInput(q *specrt.QueryParams) (in domain.TaskDuesInput, err erro
 		return in, err
 	}
 	if caseID == nil {
-		return in, &specrt.InputError{Field: "caseId", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("caseId", "required")
 	}
 	in.CaseID = *caseID
 	return in, q.Done()

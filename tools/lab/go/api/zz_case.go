@@ -389,7 +389,7 @@ func viewClosedSinceInput(q *specrt.QueryParams) (in domain.ClosedSinceInput, er
 		return in, err
 	}
 	if since == nil {
-		return in, &specrt.InputError{Field: "since", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("since", "required")
 	}
 	in.Since = *since
 	if in.Since, err = specrt.ParseMoment("since", in.Since); err != nil {
@@ -405,7 +405,7 @@ func viewCasesOfUnitInput(q *specrt.QueryParams) (in domain.CasesOfUnitInput, er
 		return in, err
 	}
 	if unitID == nil {
-		return in, &specrt.InputError{Field: "unitId", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("unitId", "required")
 	}
 	in.UnitID = *unitID
 	return in, q.Done()
@@ -426,7 +426,7 @@ func viewRegistryInput(q *specrt.QueryParams) (in domain.RegistryInput, page spe
 	}
 	if limit != nil {
 		if *limit < 1 {
-			return in, page, &specrt.InputError{Field: "limit", Detail: "не меньше 1"}
+			return in, page, specrt.Invalid("limit", "limitMin")
 		}
 		page.Limit = int(min(*limit, 3))
 	}
@@ -468,7 +468,7 @@ func viewByArchivedInput(q *specrt.QueryParams) (in domain.ByArchivedInput, page
 	}
 	if limit != nil {
 		if *limit < 1 {
-			return in, page, &specrt.InputError{Field: "limit", Detail: "не меньше 1"}
+			return in, page, specrt.Invalid("limit", "limitMin")
 		}
 		page.Limit = int(min(*limit, 500))
 	}
@@ -490,7 +490,7 @@ func viewSearchInput(q *specrt.QueryParams) (in domain.SearchInput, page specrt.
 	}
 	if limit != nil {
 		if *limit < 1 {
-			return in, page, &specrt.InputError{Field: "limit", Detail: "не меньше 1"}
+			return in, page, specrt.Invalid("limit", "limitMin")
 		}
 		page.Limit = int(min(*limit, 500))
 	}
@@ -536,7 +536,7 @@ func viewNotOwnedByInput(q *specrt.QueryParams) (in domain.NotOwnedByInput, err 
 		return in, err
 	}
 	if who == nil {
-		return in, &specrt.InputError{Field: "who", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("who", "required")
 	}
 	in.Who = *who
 	return in, q.Done()
@@ -557,7 +557,7 @@ func viewByDeadlineInput(q *specrt.QueryParams) (in domain.ByDeadlineInput, page
 	}
 	if limit != nil {
 		if *limit < 1 {
-			return in, page, &specrt.InputError{Field: "limit", Detail: "не меньше 1"}
+			return in, page, specrt.Invalid("limit", "limitMin")
 		}
 		page.Limit = int(min(*limit, 500))
 	}

@@ -64,7 +64,7 @@ func viewStaffByPositionInput(q *specrt.QueryParams) (in domain.StaffByPositionI
 		return in, err
 	}
 	if position == nil {
-		return in, &specrt.InputError{Field: "position", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("position", "required")
 	}
 	in.Position = domain.Position(*position)
 	return in, q.Done()

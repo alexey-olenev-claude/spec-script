@@ -23,7 +23,7 @@ func MomentTime(s string) time.Time {
 func ParseMoment(field, s string) (string, error) {
 	t, err := time.Parse(time.RFC3339, s)
 	if err != nil {
-		return "", &InputError{Field: field, Detail: "ожидается момент RFC 3339, например 2026-11-03T10:00:00+03:00"}
+		return "", Invalid(field, "moment")
 	}
 	return Moment(t), nil
 }

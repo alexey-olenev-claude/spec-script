@@ -185,7 +185,7 @@ for (const r of routes.views) {
     `func view${r.view}Input(q *specrt.QueryParams) (in domain.${r.view}Input, ${PG ? 'page specrt.Page, ' : ''}err error) {\n`;
   if (PG) dto += `\tafter, err := q.String("after")\n\tif err != nil {\n\t\treturn in, page, err\n\t}\n\tif after != nil {\n\t\tpage.After = *after\n\t}\n` +
     `\tlimit, err := q.Int("limit")\n\tif err != nil {\n\t\treturn in, page, err\n\t}\n` +
-    `\tif limit != nil {\n\t\tif *limit < 1 {\n\t\t\treturn in, page, &specrt.InputError{Field: "limit", Detail: "не меньше 1"}\n\t\t}\n\t\tpage.Limit = int(min(*limit, ${PG.max}))\n\t}\n` +
+    `\tif limit != nil {\n\t\tif *limit < 1 {\n\t\t\treturn in, page, specrt.Invalid("limit", "limitMin")\n\t\t}\n\t\tpage.Limit = int(min(*limit, ${PG.max}))\n\t}\n` +
     (v.sortable ? `\tsort, err := q.String("sort")\n\tif err != nil {\n\t\treturn in, page, err\n\t}\n\tif sort != nil {\n\t\tpage.Sort = *sort\n\t}\n` : '');
   const RET_IN = PG ? 'in, page' : 'in';
   for (const [n, f] of Object.entries<any>(v.params)) {
@@ -202,7 +202,7 @@ for (const r of routes.views) {
     if (f.optional && f.type === 'enum') dto += `\tif ${tmp} != nil {\n\t\tv := domain.${goEnum(ir, f.enum)}(*${tmp})\n\t\tin.${P} = &v\n\t}\n`;
     else if (f.optional) dto += `\tin.${P} = ${tmp}\n`;
     else dto += `\tif ${tmp} == nil {\n` +
-      `\t\treturn ${RET_IN}, &specrt.InputError{Field: ${q(n)}, Detail: "обязательный параметр"}\n` +
+      `\t\treturn ${RET_IN}, specrt.Invalid(${q(n)}, "required")\n` +
       `\t}\n` +
       `\tin.${P} = ${f.type === 'enum' ? `domain.${goEnum(ir, f.enum)}(*${tmp})` : `*${tmp}`}\n`;
     if (f.type === 'utcDateTime') dto += f.optional
@@ -307,7 +307,7 @@ if (NOTIFY) h += `// listNotifications: GET ${NOTES_PATH}?after=<курсор>&l
   `\t\tactor, err := c.who(r, External...)\n\t\t${fail}` +
   `\t\tqp := specrt.Query(r)\n\t\tafter, err := qp.Int("after")\n\t\t${fail}\t\tlimit, err := qp.Int("limit")\n\t\t${fail}` +
   `\t\tif err := qp.Done(); err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n` +
-  `\t\tif specrt.Deref(after) < 0 || specrt.Deref(limit) < 0 {\n\t\t\tspecrt.WriteError(w, &specrt.InputError{Field: "after", Detail: "after и limit — не меньше 0"})\n\t\t\treturn\n\t\t}\n` +
+  `\t\tif specrt.Deref(after) < 0 || specrt.Deref(limit) < 0 {\n\t\t\tspecrt.WriteError(w, specrt.Invalid("after", "notNegative"))\n\t\t\treturn\n\t\t}\n` +
   `\t\txs, err := svc.Notifications(r.Context(), actor, specrt.Deref(after), int(specrt.Deref(limit)))\n\t\t${fail}` +
   `\t\tout := NotificationList{Items: specrt.Map(xs, notificationView), Cursor: specrt.Deref(after)}\n\t\tif len(xs) > 0 {\n\t\t\tout.Cursor = xs[len(xs)-1].Seq\n\t\t}\n` +
   `\t\tspecrt.WriteJSON(w, http.StatusOK, out)\n\t}\n}\n\n`;
@@ -427,7 +427,8 @@ for (const r of routes.commands) {
 }
 schemas.Error = {
   type: 'object', required: ['error'],
-  properties: { error: { type: 'string', description: 'код ошибки' }, field: { type: 'string' }, detail: { type: 'string' } },
+  properties: { error: { type: 'string', description: 'код ошибки' }, field: { type: 'string' },
+    reason: { type: 'string', description: 'причина неверного запроса (400): по ней клиент показывает свой текст (specrt.Messages)' }, detail: { type: 'string' } },
 };
 const err = (description: string, codes?: string[]) => ({
   description,

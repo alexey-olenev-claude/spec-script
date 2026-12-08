@@ -80,7 +80,7 @@ func viewPeriodsOfRegionInput(q *specrt.QueryParams) (in domain.PeriodsOfRegionI
 		return in, err
 	}
 	if regionID == nil {
-		return in, &specrt.InputError{Field: "regionId", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("regionId", "required")
 	}
 	in.RegionID = *regionID
 	return in, q.Done()

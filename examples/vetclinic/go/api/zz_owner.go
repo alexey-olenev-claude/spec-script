@@ -96,7 +96,7 @@ func viewOwnerByPhoneInput(q *specrt.QueryParams) (in domain.OwnerByPhoneInput, 
 		return in, err
 	}
 	if phone == nil {
-		return in, &specrt.InputError{Field: "phone", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("phone", "required")
 	}
 	in.Phone = *phone
 	return in, q.Done()

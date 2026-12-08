@@ -357,7 +357,7 @@ func viewAppointmentsOfOwnerInput(q *specrt.QueryParams) (in domain.Appointments
 		return in, err
 	}
 	if ownerID == nil {
-		return in, &specrt.InputError{Field: "ownerId", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("ownerId", "required")
 	}
 	in.OwnerID = *ownerID
 	return in, q.Done()
@@ -370,7 +370,7 @@ func viewClinicDayInput(q *specrt.QueryParams) (in domain.ClinicDayInput, err er
 		return in, err
 	}
 	if clinicID == nil {
-		return in, &specrt.InputError{Field: "clinicId", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("clinicId", "required")
 	}
 	in.ClinicID = *clinicID
 	day, err := q.String("day")
@@ -378,7 +378,7 @@ func viewClinicDayInput(q *specrt.QueryParams) (in domain.ClinicDayInput, err er
 		return in, err
 	}
 	if day == nil {
-		return in, &specrt.InputError{Field: "day", Detail: "обязательный параметр"}
+		return in, specrt.Invalid("day", "required")
 	}
 	in.Day = *day
 	if err = specrt.Date("day", in.Day); err != nil {

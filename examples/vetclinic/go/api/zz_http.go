@@ -206,7 +206,7 @@ func listNotifications(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		if specrt.Deref(after) < 0 || specrt.Deref(limit) < 0 {
-			specrt.WriteError(w, &specrt.InputError{Field: "after", Detail: "after и limit — не меньше 0"})
+			specrt.WriteError(w, specrt.Invalid("after", "notNegative"))
 			return
 		}
 		xs, err := svc.Notifications(r.Context(), actor, specrt.Deref(after), int(specrt.Deref(limit)))

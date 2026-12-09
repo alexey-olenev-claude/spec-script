@@ -9,7 +9,9 @@ T="${SPEC_TOOLS:?запускайте через specscript verify}"
 step() { printf '\n== %s\n' "$1"; }
 # каталог Go-кода проекта (profile.yaml: project.goDir, по умолчанию go)
 GO="$(node --input-type=module -e "const m = await import('$T/src/rel.ts'); console.log(m.goPath())")"
-GEN=(out "$GO/domain" "$GO/tests" "$GO/pg" "$GO/api" "$GO/kafka")
+# клиент TypeScript (profile.yaml: api.ts.dir), если включён
+TS="$(node --input-type=module -e "const m = await import('$T/src/rel.ts'); console.log(m.loadProfile().api?.ts?.dir ?? '')")"
+GEN=(out "$GO/domain" "$GO/tests" "$GO/pg" "$GO/api" "$GO/kafka" ${TS:+"$TS"})
 # только существующие каталоги: find по отсутствующему (нет go/kafka) — ошибка, и pipefail молча оборвал бы verify
 hash() { local d=(); for x in "${GEN[@]}"; do [ -d "$x" ] && d+=("$x"); done; find "${d[@]}" -type f \( -name 'zz_*' -o -path 'out/*' \) | sort | xargs cat | shasum; }
 gen() { node "$T/bin/specscript.ts" steps; }   # шаги — src/steps.ts
@@ -36,6 +38,23 @@ else echo "  staticcheck не установлен — пропущено (go in
 
 step "Go: тесты из сценариев"
 (cd "$GO" && go test -p 1 -count=1 ./...)
+
+if [ -n "$TS" ]; then
+  step "Клиент TypeScript ($TS): строгая проверка типов"
+  tsc=""
+  for c in node_modules/.bin/tsc "$T/node_modules/.bin/tsc"; do [ -x "$c" ] && { tsc="$c"; break; }; done
+  if [ -z "$tsc" ]; then echo "  пропущено: нет typescript (npm i -D typescript)"
+  else
+    files=("$TS/zz_api.ts" "$TS/zz_labels.ts")
+    # хуки — если в проекте есть @tanstack/react-query
+    if [ -f "$TS/zz_hooks.ts" ]; then
+      if node -e "require.resolve('@tanstack/react-query', { paths: ['$TS'] })" 2>/dev/null; then files+=("$TS/zz_hooks.ts")
+      else echo "  zz_hooks.ts — пропущено: @tanstack/react-query не установлен рядом с клиентом"; fi
+    fi
+    "$tsc" --noEmit --strict --target es2022 --module esnext --moduleResolution bundler --lib es2022,dom --skipLibCheck "${files[@]}"
+    echo "  ${#files[@]} файл(а): типы верны"
+  fi
+fi
 
 step "Сценарии через HTTP (DTO, коды ответов, представления)"
 (cd "$GO" && SPEC_VIA=http go test -count=1 ./tests/)

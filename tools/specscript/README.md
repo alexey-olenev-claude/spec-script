@@ -64,6 +64,7 @@ Go-код — в каталоге `go/`; другой — `project.goDir: vet-se
 | `api.auth` | схемы входа: OIDC (токен и вход через сервис), OAuth2 (introspection), заголовки для разработки | [вход](docs/service.md#вход-apiauth-oidc-oauth2) |
 | `api.allowed` | поле `allowed` в представлениях | [allowed](docs/reading.md#какие-команды-доступны-allowed) |
 | `api.basePath` | `/api/v1` — префикс всех маршрутов API и входа; в OpenAPI — `servers[0].url` | [префикс](docs/service.md#префикс-api-экраны-и-обёртка) |
+| `api.ts` | `{ dir: web/src/api, reactQuery: true }` — клиент TypeScript по OpenAPI: типы, функции операций, ошибки с подписью, подписи модели; хуки TanStack Query | [клиент](docs/service.md#клиент-typescript-apits) |
 
 Хранение в Postgres — ключи, имена, таблицы, блокировки — описано отдельно: [docs/storage.md](docs/storage.md).
 

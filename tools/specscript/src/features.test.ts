@@ -783,3 +783,70 @@ interface NoteViews {
     assert.ok(r.out.includes(s), `нет «${s}» в\n${r.out}`);
   assert.ok(!r.out.includes('ByUnit'), r.out);
 });
+
+test('api.ts: клиент TypeScript — типы строгие, запросы (путь, query, тело, If-Match, роль), ошибки с подписью, ETag; хуки TanStack', () => {
+  const dir = project(COMMON + `
+@aggregate @initial(S.Active) @terminal()
+@sample(#{ id: "n-1", text: "a" })
+model Note { @label("текст") id: string; @status status: S; text: string; }
+/** Текст пустой — так нельзя. */
+@error model TextEmpty {}
+@commands(Note)
+interface NoteCommands {
+  @by(Actor.Clerk) @factory(#{ id: "input.id" }) @branch(#{ set: #{ text: "input.text" }, emits: #[] }) Add(id: string, @nonEmpty(TextEmpty) text: string): void;
+  @label("Исправить") @by(Actor.Clerk) @from(S.Active) @keepStatus @effect("text", "input.text") Edit(text: string): void;
+}
+@views(Note)
+interface NoteViews { @by(Actor.Clerk) @filter("words(input.q).all(w, self.text.lower().contains(w))") @orderBy("id") @page(2) Find(q: string): Note[]; }
+`, 'title: t\nsections: { s: { title: Р } }\nscenarios: []\n');
+  writeFileSync(join(dir, 'profile.yaml'), 'project: { name: t, module: specdev/t, model: tsp/main.tsp }\nstorage: { kind: memory }\napi: { kind: http, basePath: /api/v1, ts: { dir: web/api, reactQuery: true } }\n');
+  const g = specscript(dir, 'gen');
+  assert.ok(g.ok, g.out);
+  const ts = join(dir, 'web/api');
+  for (const f of ['zz_api.ts', 'zz_labels.ts', 'zz_hooks.ts']) assert.ok(existsSync(join(ts, f)), f);
+  const api = readFileSync(join(ts, 'zz_api.ts'), 'utf8');
+  assert.match(api, /add: \(body: AddRequest, x\?: CallOptions\): Promise<NoteView> =>/);
+  assert.match(api, /edit: \(id: string, body: EditRequest, x\?: CallOptions\): Promise<NoteView> =>/);
+  assert.match(api, /find: \(query: \{ q: string; after\?: string; limit\?: number \}, x\?: CallOptions\): Promise<NoteList> =>/);
+  assert.match(api, /export interface ErrorBody \{/);
+  assert.match(readFileSync(join(ts, 'zz_hooks.ts'), 'utf8'), /useFindPages: \(query: Omit</);
+  // строгая проверка типов ядра (хуки — без @tanstack здесь)
+  const tsc = spawnSync(join(TOOLS, 'node_modules/.bin/tsc'), ['--noEmit', '--strict', '--target', 'es2022', '--module', 'esnext', '--moduleResolution', 'bundler', '--lib', 'es2022,dom',
+    join(ts, 'zz_api.ts'), join(ts, 'zz_labels.ts')], { encoding: 'utf8' });
+  assert.equal(tsc.status, 0, tsc.stdout + tsc.stderr);
+  // поведение — с подменённым fetch: node исполняет TypeScript без сборки (импорт — с расширением)
+  writeFileSync(join(ts, 'run.ts'), `import { createApi, etagOf, ApiError } from './api.ts'
+const calls: { url: string; init: RequestInit }[] = []
+const reply = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } })
+let next: Response
+globalThis.fetch = (async (url: string, init: RequestInit) => { calls.push({ url, init }); return next }) as typeof fetch
+const api = createApi({ headers: () => ({ 'X-Actor': 'Clerk' }) })
+next = reply(201, { id: 'n 1', status: 'Active', text: 'a' }, { ETag: '"3"' })
+const n = await api.add({ id: 'n 1', text: 'a' })
+next = reply(200, { id: 'n 1', status: 'Active', text: 'b' })
+await api.edit(n.id, { text: 'b' }, { ifMatch: etagOf(n), actorRole: 'Clerk' })
+next = reply(200, { items: [], cursor: '' })
+await api.find({ q: 'нефть самара', limit: 2 })
+next = reply(422, { error: 'TextEmpty' })
+let e: ApiError | undefined
+try { await api.add({ id: 'x', text: '' }) } catch (x) { e = x as ApiError }
+next = reply(503, { error: 'Internal', detail: 'внутреннее' })
+let e5: ApiError | undefined
+try { await api.find({ q: 'x' }) } catch (x) { e5 = x as ApiError }
+console.log(JSON.stringify({ etag: etagOf(n), calls: calls.map(c => ({ url: c.url, method: c.init.method, headers: c.init.headers, body: c.init.body })),
+  e: { status: e?.status, code: e?.code, title: e?.title, isError: e instanceof Error }, e5: { title: e5?.title, detail: e5?.detail } }))
+`);
+  writeFileSync(join(ts, 'api.ts'), readFileSync(join(ts, 'zz_api.ts'), 'utf8').replace("from './zz_labels'", "from './zz_labels.ts'"));
+  const r = spawnSync(process.execPath, [join(ts, 'run.ts')], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.etag, '"3"');
+  assert.deepEqual(out.calls.map((c: any) => [c.method, c.url]), [['POST', '/api/v1/notes'], ['POST', '/api/v1/notes/n%201/edit'], ['GET', '/api/v1/notes/views/find?q=%D0%BD%D0%B5%D1%84%D1%82%D1%8C+%D1%81%D0%B0%D0%BC%D0%B0%D1%80%D0%B0&limit=2'], ['POST', '/api/v1/notes'], ['GET', '/api/v1/notes/views/find?q=x']]);
+  assert.deepEqual(out.calls[1].headers, { Accept: 'application/json', 'X-Actor': 'Clerk', 'Content-Type': 'application/json', 'If-Match': '"3"', 'X-Actor-Role': 'Clerk' });
+  assert.equal(out.calls[1].body, '{"text":"b"}');
+  assert.deepEqual(out.e, { status: 422, code: 'TextEmpty', title: 'Текст пустой — так нельзя.', isError: true });
+  assert.deepEqual(out.e5, { title: 'Сервис временно недоступен' });   // подробности 5xx экрану не показываются
+  const labels = readFileSync(join(ts, 'zz_labels.ts'), 'utf8');
+  assert.match(labels, /"Edit": "Исправить"/);
+  assert.match(labels, /"Note.id": "текст"/);
+});

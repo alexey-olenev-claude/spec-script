@@ -45,6 +45,42 @@ app.Options{
 }
 ```
 
+## Клиент TypeScript (`api.ts`)
+
+`api.ts: { dir: web/src/api }` — `gen` пишет клиент веб-интерфейса по OpenAPI сервиса и подписям модели; руками его не
+правят (`zz_*.ts`), `verify` проверяет типы строго (`tsc --strict`).
+
+| Файл | Что |
+| --- | --- |
+| `zz_api.ts` | типы всех схем (`AppointmentView`, `CancelRequest`, `OwnerList`, `ErrorBody`), `createApi()` — функция на каждую операцию (`operationId`), `ApiError`, `etagOf()` |
+| `zz_labels.ts` | подписи модели: ошибки (подпись и описание), значения перечислений, команды, агрегаты, поля — те же, что в `out/model.md` |
+| `zz_hooks.ts` | при `reactQuery: true` — `apiHooks(api)`: `useQuery` на чтение, `useInfiniteQuery` на страницы (`…Pages`), `useMutation` на команды |
+
+```ts
+import { createApi, etagOf, ApiError } from './api/zz_api'
+import { enumLabel, commandLabel } from './api/zz_labels'
+
+const api = createApi()                                   // адрес — api.basePath от адреса страницы; cookie сессии — same-origin
+const day = await api.clinicDay({ clinicId: 'msk_center', day: '2026-11-10' })
+const appt = await api.getAppointment(id)
+try {
+  await api.cancel(appt.id, { reason: 'уезжаем' }, { ifMatch: etagOf(appt) })   // изменилась после чтения — 412
+} catch (e) {
+  if (e instanceof ApiError) toast(e.title)               // «Владелец отменяет запись не позже чем за 2 часа до начала…»
+}
+appt.allowed.map(c => commandLabel(c))                    // кнопки: «Подтвердить», «Отменить»
+enumLabel('AppointmentStatus', appt.status)               // «подтверждена»
+```
+
+- **Без зависимостей:** ядро — `fetch`. Свои заголовки (токен, участник за шлюзом) — `createApi({ headers: () => ({ Authorization: … }) })`;
+  другой адрес — `baseUrl`; тесты — `fetch`.
+- **Ошибка** — `ApiError`: `status`, `code` (код сервиса), `title` — текст для человека: подпись ошибки модели, нет —
+  её описание, нет и его — общий текст по статусу; `field`, `reason` — у неверного запроса (400); подробности 5xx не показываются.
+- **Версия:** `etagOf(ответ)` — ETag агрегата из последнего ответа; `ifMatch` команды — «только если не менялся».
+- **Хуки:** `const { useClinicDay, useCancel } = apiHooks(api)` — один раз в модуле; после любой команды запросы API
+  запрашиваются заново (команда меняет и связанные записи). Нужен `@tanstack/react-query` в проекте интерфейса.
+- Маршруты `@httpImpl` и свои маршруты `impl/` (вход, выгрузки) — не в клиенте: их пишет проект.
+
 ## Сборка без node_modules (`specscript vendor-runtime`)
 
 Проект ссылается на общий Go-код инструментов (`specrt`, `pgrt`, `kafkart`, `authrt`) в `node_modules`: сборке образа

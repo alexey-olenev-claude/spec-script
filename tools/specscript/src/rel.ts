@@ -193,6 +193,7 @@ export type Profile = {
     session?: { cookie: string; roleHeader?: string };
     allowed?: boolean;                  // поле allowed в представлениях агрегатов: какие команды участник может вызвать сейчас
     basePath?: string;                  // префикс маршрутов API: /api/v1 (OpenAPI — servers[0].url)
+    ts?: { dir: string; reactQuery?: boolean };   // клиент TypeScript (emit-ts): каталог и хуки TanStack Query
   };
 };
 

@@ -585,13 +585,15 @@ CREATE TABLE journal (
   changes jsonb NOT NULL,
   events jsonb NOT NULL,
   created jsonb NOT NULL,
-  request_key text
+  request_key text,
+  refs jsonb NOT NULL DEFAULT '[]'
 );
 CREATE INDEX journal_aggregate_aggregate_id_idx ON journal (aggregate, aggregate_id);
 CREATE INDEX journal_actor_id_idx ON journal (actor_id);
 CREATE INDEX journal_request_key_idx ON journal (request_key);
 CREATE UNIQUE INDEX journal_request_key_ok ON journal (request_key) WHERE outcome = 'ok';
 CREATE INDEX journal_created_idx ON journal USING gin (created jsonb_path_ops);
+CREATE INDEX journal_refs_idx ON journal USING gin (refs jsonb_path_ops);
 
 CREATE TABLE outbox (
   id bigserial PRIMARY KEY,

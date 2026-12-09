@@ -40,7 +40,7 @@ func (s *ReviewService) FinishReview(ctx context.Context, actor Actor, id string
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "FinishReview", "Review", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "FinishReview", "Review", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -113,7 +113,7 @@ func (s *ReviewService) Rescore(ctx context.Context, actor Actor, id string, in 
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Rescore", "Review", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Rescore", "Review", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out

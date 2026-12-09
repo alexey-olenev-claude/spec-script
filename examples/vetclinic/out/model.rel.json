@@ -1799,5 +1799,6 @@
   "journalRequestKey": true,
   "journalReplay": true,
   "journalCreated": true,
+  "journalRefs": true,
   "authSessions": true
 }

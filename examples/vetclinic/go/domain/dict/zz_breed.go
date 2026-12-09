@@ -39,7 +39,7 @@ func (s *DictService) CreateBreed(ctx context.Context, actor Actor, in CreateBre
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "CreateBreed", "Breed", x.ID, specrt.Changes(nil, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "CreateBreed", "Breed", x.ID, specrt.Changes(nil, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -135,7 +135,7 @@ func (s *DictService) UpdateBreed(ctx context.Context, actor Actor, id string, i
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "UpdateBreed", "Breed", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "UpdateBreed", "Breed", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -228,7 +228,7 @@ func (s *DictService) SetBreedActive(ctx context.Context, actor Actor, id string
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "SetBreedActive", "Breed", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "SetBreedActive", "Breed", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out

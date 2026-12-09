@@ -36,7 +36,7 @@ func (s *CaseService) Open(ctx context.Context, actor Actor, in OpenInput) (spec
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Open", "Case", x.ID, specrt.Changes(nil, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Open", "Case", x.ID, specrt.Changes(nil, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -154,7 +154,7 @@ func (s *CaseService) AddTask(ctx context.Context, actor Actor, id string, in Ad
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "AddTask", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "AddTask", "Case", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -236,7 +236,7 @@ func (s *CaseService) AddTaskTaken(ctx context.Context, actor Actor, id string, 
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "AddTaskTaken", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "AddTaskTaken", "Case", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -318,7 +318,7 @@ func (s *CaseService) Remark(ctx context.Context, actor Actor, id string, in Rem
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Remark", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Remark", "Case", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -409,7 +409,7 @@ func (s *CaseService) Close(ctx context.Context, actor Actor, id string, in Clos
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Close", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Close", "Case", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -519,7 +519,7 @@ func (s *CaseService) Plan(ctx context.Context, actor Actor, id string, in PlanI
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Plan", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Plan", "Case", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -615,7 +615,7 @@ func (s *CaseService) Fork(ctx context.Context, actor Actor, id string, in ForkI
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Fork", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Fork", "Case", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -708,7 +708,7 @@ func (s *CaseService) StartReview(ctx context.Context, actor Actor, id string, i
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "StartReview", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "StartReview", "Case", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -792,7 +792,7 @@ func (s *CaseService) RequestExtension(ctx context.Context, actor Actor, id stri
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "RequestExtension", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "RequestExtension", "Case", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -882,7 +882,7 @@ func (s *CaseService) SetKind(ctx context.Context, actor Actor, id string, in Se
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "SetKind", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "SetKind", "Case", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -969,7 +969,7 @@ func (s *CaseService) SetChannels(ctx context.Context, actor Actor, id string, i
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "SetChannels", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "SetChannels", "Case", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -1060,7 +1060,7 @@ func (s *CaseService) Escalate(ctx context.Context, actor Actor, id string, in E
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Escalate", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Escalate", "Case", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -1166,7 +1166,7 @@ func (s *CaseService) Split(ctx context.Context, actor Actor, id string, in Spli
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Split", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Split", "Case", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -1263,7 +1263,7 @@ func (s *CaseService) Archive(ctx context.Context, actor Actor, id string, in Ar
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Archive", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Archive", "Case", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -1347,7 +1347,7 @@ func (s *CaseService) SetDeadline(ctx context.Context, actor Actor, id string, i
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "SetDeadline", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "SetDeadline", "Case", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -1423,7 +1423,7 @@ func (s *CaseService) UpdateExtra(ctx context.Context, actor Actor, id string, i
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "UpdateExtra", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "UpdateExtra", "Case", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -1509,7 +1509,7 @@ func (s *CaseService) Retitle(ctx context.Context, actor Actor, id string, in Re
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Retitle", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Retitle", "Case", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -1604,7 +1604,7 @@ func (s *CaseService) TakeCase(ctx context.Context, actor Actor, id string, in T
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "TakeCase", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "TakeCase", "Case", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -1676,7 +1676,7 @@ func (s *CaseService) AttachUnit(ctx context.Context, actor Actor, id string, in
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "AttachUnit", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "AttachUnit", "Case", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -1760,7 +1760,7 @@ func (s *CaseService) GiveCase(ctx context.Context, actor Actor, id string, in G
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "GiveCase", "Case", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "GiveCase", "Case", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out

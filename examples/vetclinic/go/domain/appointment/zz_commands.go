@@ -39,7 +39,7 @@ func (s *AppointmentService) Request(ctx context.Context, actor Actor, in Reques
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Request", "Appointment", x.ID, specrt.Changes(nil, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Request", "Appointment", x.ID, specrt.Changes(nil, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -168,7 +168,7 @@ func (s *AppointmentService) Book(ctx context.Context, actor Actor, in BookInput
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Book", "Appointment", x.ID, specrt.Changes(nil, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Book", "Appointment", x.ID, specrt.Changes(nil, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -297,7 +297,7 @@ func (s *AppointmentService) WalkIn(ctx context.Context, actor Actor, in WalkInI
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "WalkIn", "Appointment", x.ID, specrt.Changes(nil, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "WalkIn", "Appointment", x.ID, specrt.Changes(nil, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -428,7 +428,7 @@ func (s *AppointmentService) Confirm(ctx context.Context, actor Actor, id string
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Confirm", "Appointment", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Confirm", "Appointment", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -512,7 +512,7 @@ func (s *AppointmentService) Cancel(ctx context.Context, actor Actor, id string,
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Cancel", "Appointment", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Cancel", "Appointment", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -610,7 +610,7 @@ func (s *AppointmentService) CheckIn(ctx context.Context, actor Actor, id string
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "CheckIn", "Appointment", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "CheckIn", "Appointment", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -697,7 +697,7 @@ func (s *AppointmentService) Reschedule(ctx context.Context, actor Actor, id str
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Reschedule", "Appointment", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Reschedule", "Appointment", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -792,7 +792,7 @@ func (s *AppointmentService) Remind(ctx context.Context, actor Actor, id string,
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Remind", "Appointment", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Remind", "Appointment", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -878,7 +878,7 @@ func (s *AppointmentService) MarkNoShow(ctx context.Context, actor Actor, id str
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "MarkNoShow", "Appointment", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "MarkNoShow", "Appointment", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -957,7 +957,7 @@ func (s *AppointmentService) ExpireRequest(ctx context.Context, actor Actor, id 
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "ExpireRequest", "Appointment", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "ExpireRequest", "Appointment", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -1040,7 +1040,7 @@ func (s *AppointmentService) StartVisit(ctx context.Context, actor Actor, id str
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "StartVisit", "Appointment", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "StartVisit", "Appointment", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -1143,7 +1143,7 @@ func (s *AppointmentService) CompleteVisit(ctx context.Context, actor Actor, id 
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "CompleteVisit", "Appointment", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "CompleteVisit", "Appointment", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -1216,7 +1216,7 @@ func (s *AppointmentService) CancelForDeceased(ctx context.Context, actor Actor,
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "CancelForDeceased", "Appointment", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "CancelForDeceased", "Appointment", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out

@@ -37,7 +37,7 @@ func (s *DealService) CreateDeal(ctx context.Context, actor Actor, in CreateDeal
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "CreateDeal", "Deal", x.ID, specrt.Changes(nil, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "CreateDeal", "Deal", x.ID, specrt.Changes(nil, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -182,7 +182,7 @@ func (s *DealService) Touch(ctx context.Context, actor Actor, id string, in Touc
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Touch", "Deal", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Touch", "Deal", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out

@@ -37,7 +37,7 @@ func (s *TicketService) OpenTicket(ctx context.Context, actor Actor, in OpenTick
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "OpenTicket", "Ticket", x.ID, specrt.Changes(nil, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "OpenTicket", "Ticket", x.ID, specrt.Changes(nil, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -124,7 +124,7 @@ func (s *TicketService) Allocate(ctx context.Context, actor Actor, id string, in
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Allocate", "Ticket", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Allocate", "Ticket", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -202,7 +202,7 @@ func (s *TicketService) Remind(ctx context.Context, actor Actor, id string, in R
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Remind", "Ticket", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "Remind", "Ticket", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -289,7 +289,7 @@ func (s *TicketService) ShiftDeadline(ctx context.Context, actor Actor, id strin
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "ShiftDeadline", "Ticket", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "ShiftDeadline", "Ticket", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -376,7 +376,7 @@ func (s *TicketService) CloseTicket(ctx context.Context, actor Actor, id string,
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "CloseTicket", "Ticket", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "CloseTicket", "Ticket", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out

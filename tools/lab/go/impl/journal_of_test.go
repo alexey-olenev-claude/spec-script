@@ -55,22 +55,30 @@ func checkJournalOf(t *testing.T, uow domain.UnitOfWork, ids specrt.IDs) {
 		}
 		return out
 	}
-	// заявка: открыта и к ней добавлена подзадача — команды над ней
-	if got := commands(specrt.Ref{Aggregate: "Case", ID: c1}); len(got) != 2 || got[0] != "Open Case "+c1 || got[1] != "AddTask Case "+c1 {
+	// действие над дочерним объектом (подзадача ссылается на заявку полем @ref): id подзадачи заявке знать не нужно
+	if _, err := svc.Finish(ctx, domain.ActorClerk, task, domain.FinishInput{}); err != nil {
+		t.Fatal(err)
+	}
+	// заявка: открыта, добавлена подзадача, подзадача выполнена — в её хронологии все три (по ссылке подзадачи)
+	if got := commands(specrt.Ref{Aggregate: "Case", ID: c1}); len(got) != 3 || got[0] != "Open Case "+c1 || got[1] != "AddTask Case "+c1 || got[2] != "Finish Task "+task {
 		t.Errorf("хронология заявки %s: %v", c1, got)
 	}
-	// подзадача: создана командой заявки (created) — только она, не записи заявки с тем же id
-	if got := commands(specrt.Ref{Aggregate: "Task", ID: task}); len(got) != 1 || got[0] != "AddTask Case "+c1 {
+	// подзадача: создана командой заявки (created) и выполнена — не записи заявки с тем же id
+	if got := commands(specrt.Ref{Aggregate: "Task", ID: task}); len(got) != 2 || got[0] != "AddTask Case "+c1 || got[1] != "Finish Task "+task {
 		t.Errorf("хронология подзадачи %s: %v", task, got)
 	}
-	// несколько объектов сразу — по порядку журнала, без повторов; после курсора
+	// несколько объектов сразу — по порядку журнала, без повторов
 	all := commands(specrt.Ref{Aggregate: "Case", ID: c1}, specrt.Ref{Aggregate: "Task", ID: task})
-	if len(all) != 2 {
+	if len(all) != 3 {
 		t.Errorf("заявка и подзадача вместе: %v", all)
+	}
+	// чужая заявка — без подзадачи первой
+	if got := commands(specrt.Ref{Aggregate: "Case", ID: c2}); len(got) != 2 {
+		t.Errorf("хронология второй заявки: %v", got)
 	}
 	es, _ := svc.JournalOf(ctx, []specrt.Ref{{Aggregate: "Case", ID: c1}}, 0, 1)
 	next, _ := svc.JournalOf(ctx, []specrt.Ref{{Aggregate: "Case", ID: c1}}, es[0].ID, 0)
-	if len(es) != 1 || len(next) != 1 || next[0].Command != "AddTask" {
+	if len(es) != 1 || len(next) != 2 || next[0].Command != "AddTask" {
 		t.Errorf("страницы: %+v / %+v", es, next)
 	}
 	if got := commands(); len(got) != 0 {

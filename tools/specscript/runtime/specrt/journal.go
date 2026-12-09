@@ -23,6 +23,7 @@ type JournalEntry struct {
 	Changes     map[string]Change `json:"changes,omitempty"`
 	Events      []string          `json:"events,omitempty"`     // имена событий команды (и вызванных ею), по порядку
 	Created     []Ref             `json:"created,omitempty"`    // созданные агрегаты
+	Refs        []Ref             `json:"refs,omitempty"`       // ссылки агрегата команды (@ref, @refs) после неё: хронология родителя (JournalOf)
 	RequestKey  string            `json:"requestKey,omitempty"` // ключ запроса (WithRequestKey): квитанция запроса ↔ запись журнала
 }
 
@@ -72,6 +73,12 @@ func Journaled(actorID, role, command, aggregate, id string, changes map[string]
 	return e
 }
 
+// About — запись со ссылками агрегата команды (JournalRefs): по ним JournalOf находит её в хронологии родителя.
+func (e JournalEntry) About(refs []Ref) JournalEntry {
+	e.Refs = refs
+	return e
+}
+
 // Refusal — запись об отказе по правилу (ошибка модели или встроенная); nil — не отказ (сбой: в журнал не идёт).
 func Refusal(actorID, role, command, aggregate, id string, err error) *JournalEntry {
 	var de *DomainError
@@ -106,13 +113,19 @@ var ErrRequestKeyRace = errors.New("ключ запроса: параллель�
 // Replayed — итог команды, уже выполненной по этому ключу запроса: созданные агрегаты (события повторно не публикуются).
 func Replayed(e JournalEntry) Outcome { return Outcome{Created: e.Created} }
 
-// JournalAbout — запись журнала об одном из объектов: команда над ним (агрегат и id) или создала его (Created).
+// JournalAbout — запись журнала об одном из объектов: команда над ним (агрегат и id), создала его (Created)
+// или выполнялась над агрегатом, который на него ссылается (Refs: расход сделки — в хронологии сделки).
 func JournalAbout(e JournalEntry, refs []Ref) bool {
 	for _, r := range refs {
 		if e.Aggregate == r.Aggregate && e.AggregateID == r.ID {
 			return true
 		}
 		for _, c := range e.Created {
+			if c == r {
+				return true
+			}
+		}
+		for _, c := range e.Refs {
 			if c == r {
 				return true
 			}

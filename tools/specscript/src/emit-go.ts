@@ -60,6 +60,33 @@ export const ruleParamGo = (pd: any) => (pd.type === 'model' && ir.aggregates[pd
       `${structFields(a.fields)}\n` +
       `\tVersion int64 \`json:"version"\`\n` +
       `}\n\n`;
+    // журнал: ссылки агрегата (@ref, @refs) — по ним JournalOf находит действия над дочерними объектами (расход сделки)
+    if (JOURNAL) {
+      const rs = Object.values<any>(a.relations ?? {}).filter((r: any) => r.field && !r.enum && !ir.aggregates[r.aggregate]?.dictionary);
+      s += `// JournalRefs — ссылки ${name} на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+` +
+        `func (x *${name}) JournalRefs() []${RT}.Ref {
+	var out []${RT}.Ref
+` +
+        rs.map((r: any) => {
+          const F = `x.${pascal(r.field)}`, R = (v: string) => `${RT}.Ref{Aggregate: ${q(r.aggregate)}, ID: ${v}}`;
+          return r.many ? `	for _, id := range ${F} {
+		out = append(out, ${R('id')})
+	}
+`
+            : r.optional ? `	if ${F} != nil {
+		out = append(out, ${R('*' + F)})
+	}
+`
+            : `	if ${F} != "" {
+		out = append(out, ${R(F)})
+	}
+`;
+        }).join('') + `	return out
+}
+
+`;
+    }
   }
   files['domain/zz_types.go'] = s;
 }
@@ -328,7 +355,8 @@ for (const [name, a] of aggs) {
     const F = !!c.factory;
     s += `// ${cn}: ${F ? 'создаёт ' + name : c.from.join(', ')} → ${doc}.${c.internal ? ' Внутренняя команда.' : ''}${c.timer ? ' Запускается таймером.' : ''}${F ? ' Созданный — первый в Outcome.Created.' : ''}\n`;
     // журнал действий: запись — в транзакции команды (было → стало по её агрегату); отказ — отдельной записью после отката
-    const jAdd = (before: string) => JOURNAL ? `\t\tif err := st.Journal().Add(ctx, ${RT}.Journaled(actor.ID, string(actor.Role), ${q(cn)}, ${q(name)}, x.ID, ${RT}.Changes(${before}, x), out)); err != nil {\n` +
+    // ссылки агрегата после команды (у удалённого — его последнее состояние): JournalOf по родителю находит и эту запись
+    const jAdd = (before: string) => JOURNAL ? `\t\tif err := st.Journal().Add(ctx, ${RT}.Journaled(actor.ID, string(actor.Role), ${q(cn)}, ${q(name)}, x.ID, ${RT}.Changes(${before}, x), out).About(x.JournalRefs())); err != nil {\n` +
       `\t\t\treturn err\n` +
       `\t\t}\n` : '';
     // повтор запроса: этот ключ уже выполнила эта команда — её итог без повторного выполнения; ключ другой команды — Conflict

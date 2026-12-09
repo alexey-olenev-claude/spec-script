@@ -267,8 +267,8 @@ func (j journal) Add(ctx context.Context, e specrt.JournalEntry) error {
 	if e.RequestKey == "" {
 		e.RequestKey = specrt.RequestKey(ctx) // ключ запроса (WithRequestKey)
 	}
-	_, err := j.tx.Exec(ctx, "INSERT INTO journal (actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, request_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''))",
-		e.ActorID, e.ActorRole, e.Command, e.Aggregate, e.AggregateID, e.Outcome, toJSON(orEmpty(e.Changes)), toJSON(orEmptyList(e.Events)), toJSON(orEmptyList(e.Created)), e.RequestKey)
+	_, err := j.tx.Exec(ctx, "INSERT INTO journal (actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, request_key, refs) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), $11)",
+		e.ActorID, e.ActorRole, e.Command, e.Aggregate, e.AggregateID, e.Outcome, toJSON(orEmpty(e.Changes)), toJSON(orEmptyList(e.Events)), toJSON(orEmptyList(e.Created)), e.RequestKey, toJSON(orEmptyList(e.Refs)))
 	// тот же ключ успешно выполнила параллельная транзакция — повтор транзакции вернёт её итог
 	if pe := (*pgconn.PgError)(nil); errors.As(err, &pe) && pe.Code == "23505" && pe.ConstraintName == "journal_request_key_ok" {
 		return specrt.ErrRequestKeyRace
@@ -280,7 +280,7 @@ func (j journal) Done(ctx context.Context, key string) (*specrt.JournalEntry, er
 	if key == "" {
 		return nil, nil
 	}
-	rows, err := j.tx.Query(ctx, "SELECT id, at, actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, COALESCE(request_key, '') FROM journal WHERE request_key = $1 AND outcome = 'ok'", key)
+	rows, err := j.tx.Query(ctx, "SELECT id, at, actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, COALESCE(request_key, ''), refs FROM journal WHERE request_key = $1 AND outcome = 'ok'", key)
 	if err != nil {
 		return nil, err
 	}
@@ -304,9 +304,9 @@ func (j journal) Of(ctx context.Context, refs []specrt.Ref, after int64, limit i
 		args = append(args, r.Aggregate, r.ID, toJSON([]specrt.Ref{r}))
 		n := len(args)
 		p := func(k int) string { return "$" + strconv.Itoa(k) }
-		or = append(or, "(aggregate = "+p(n-2)+" AND aggregate_id = "+p(n-1)+") OR created @> "+p(n)+"::jsonb")
+		or = append(or, "(aggregate = "+p(n-2)+" AND aggregate_id = "+p(n-1)+") OR created @> "+p(n)+"::jsonb OR refs @> "+p(n)+"::jsonb")
 	}
-	rows, err := j.tx.Query(ctx, "SELECT id, at, actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, COALESCE(request_key, '') FROM journal WHERE id > $1 AND ("+strings.Join(or, " OR ")+") ORDER BY id LIMIT $2", args...)
+	rows, err := j.tx.Query(ctx, "SELECT id, at, actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, COALESCE(request_key, ''), refs FROM journal WHERE id > $1 AND ("+strings.Join(or, " OR ")+") ORDER BY id LIMIT $2", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -317,7 +317,7 @@ func (j journal) Before(ctx context.Context, before int64, limit int) ([]specrt.
 	if limit <= 0 {
 		limit = 1000
 	}
-	rows, err := j.tx.Query(ctx, "SELECT id, at, actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, COALESCE(request_key, '') FROM journal WHERE $1 <= 0 OR id < $1 ORDER BY id DESC LIMIT $2", before, limit)
+	rows, err := j.tx.Query(ctx, "SELECT id, at, actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, COALESCE(request_key, ''), refs FROM journal WHERE $1 <= 0 OR id < $1 ORDER BY id DESC LIMIT $2", before, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -328,7 +328,7 @@ func (j journal) After(ctx context.Context, after int64, limit int) ([]specrt.Jo
 	if limit <= 0 {
 		limit = 1000
 	}
-	rows, err := j.tx.Query(ctx, "SELECT id, at, actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, COALESCE(request_key, '') FROM journal WHERE id > $1 ORDER BY id LIMIT $2", after, limit)
+	rows, err := j.tx.Query(ctx, "SELECT id, at, actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, COALESCE(request_key, ''), refs FROM journal WHERE id > $1 ORDER BY id LIMIT $2", after, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -336,13 +336,14 @@ func (j journal) After(ctx context.Context, after int64, limit int) ([]specrt.Jo
 }
 
 func scanJournal(row pgx.CollectableRow) (e specrt.JournalEntry, err error) {
-	var changes, events, created []byte
-	if err = row.Scan(&e.ID, &e.At, &e.ActorID, &e.ActorRole, &e.Command, &e.Aggregate, &e.AggregateID, &e.Outcome, &changes, &events, &created, &e.RequestKey); err != nil {
+	var changes, events, created, refs []byte
+	if err = row.Scan(&e.ID, &e.At, &e.ActorID, &e.ActorRole, &e.Command, &e.Aggregate, &e.AggregateID, &e.Outcome, &changes, &events, &created, &e.RequestKey, &refs); err != nil {
 		return
 	}
 	fromJSON(changes, &e.Changes)
 	fromJSON(events, &e.Events)
 	fromJSON(created, &e.Created)
+	fromJSON(refs, &e.Refs)
 	return
 }
 

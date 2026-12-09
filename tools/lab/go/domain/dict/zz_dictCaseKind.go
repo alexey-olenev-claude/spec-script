@@ -37,7 +37,7 @@ func (s *DictService) UpdateDictCaseKind(ctx context.Context, actor Actor, id st
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "UpdateDictCaseKind", "DictCaseKind", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "UpdateDictCaseKind", "DictCaseKind", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out
@@ -130,7 +130,7 @@ func (s *DictService) SetDictCaseKindActive(ctx context.Context, actor Actor, id
 		if err != nil {
 			return err
 		}
-		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "SetDictCaseKindActive", "DictCaseKind", x.ID, specrt.Changes(before, x), out)); err != nil {
+		if err := st.Journal().Add(ctx, specrt.Journaled(actor.ID, string(actor.Role), "SetDictCaseKindActive", "DictCaseKind", x.ID, specrt.Changes(before, x), out).About(x.JournalRefs())); err != nil {
 			return err
 		}
 		res = *out

@@ -762,12 +762,12 @@ if (rel.notifications) {
       `}\n\n`;
 }
 if (rel.journal) {
-  const JC = "id, at, actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, COALESCE(request_key, '')";
+  const JC = "id, at, actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, COALESCE(request_key, ''), refs";
   st += `func (t *txStore) Journal() domain.Journal { return journal{t.tx} }\n\ntype journal struct{ tx pgx.Tx }\n\n`;
   st += `// Add: запись журнала действий — в транзакции команды (откат команды откатывает и запись).\nfunc (j journal) Add(ctx context.Context, e specrt.JournalEntry) error {\n` +
     `\tif e.RequestKey == "" {\n\t\te.RequestKey = specrt.RequestKey(ctx) // ключ запроса (WithRequestKey)\n\t}\n` +
-    `\t_, err := j.tx.Exec(ctx, "INSERT INTO journal (actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, request_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''))",\n` +
-    `\t\te.ActorID, e.ActorRole, e.Command, e.Aggregate, e.AggregateID, e.Outcome, toJSON(orEmpty(e.Changes)), toJSON(orEmptyList(e.Events)), toJSON(orEmptyList(e.Created)), e.RequestKey)\n` +
+    `\t_, err := j.tx.Exec(ctx, "INSERT INTO journal (actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, request_key, refs) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), $11)",\n` +
+    `\t\te.ActorID, e.ActorRole, e.Command, e.Aggregate, e.AggregateID, e.Outcome, toJSON(orEmpty(e.Changes)), toJSON(orEmptyList(e.Events)), toJSON(orEmptyList(e.Created)), e.RequestKey, toJSON(orEmptyList(e.Refs)))\n` +
     `\t// тот же ключ успешно выполнила параллельная транзакция — повтор транзакции вернёт её итог\n` +
     `\tif pe := (*pgconn.PgError)(nil); errors.As(err, &pe) && pe.Code == "23505" && pe.ConstraintName == "journal_request_key_ok" {\n\t\treturn specrt.ErrRequestKeyRace\n\t}\n` +
     `\treturn err\n}\n\n` +
@@ -780,7 +780,7 @@ if (rel.journal) {
     `\targs := []any{after, limit}\n\tvar or []string\n\tfor _, r := range refs {\n` +
     `\t\targs = append(args, r.Aggregate, r.ID, toJSON([]specrt.Ref{r}))\n\t\tn := len(args)\n` +
     `\t\tp := func(k int) string { return "$" + strconv.Itoa(k) }\n` +
-    `\t\tor = append(or, "(aggregate = "+p(n-2)+" AND aggregate_id = "+p(n-1)+") OR created @> "+p(n)+"::jsonb")\n\t}\n` +
+    `\t\tor = append(or, "(aggregate = "+p(n-2)+" AND aggregate_id = "+p(n-1)+") OR created @> "+p(n)+"::jsonb OR refs @> "+p(n)+"::jsonb")\n\t}\n` +
     `\trows, err := j.tx.Query(ctx, ${q(`SELECT ${JC} FROM journal WHERE id > $1 AND (`)}+strings.Join(or, " OR ")+") ORDER BY id LIMIT $2", args...)\n` +
     `\tif err != nil {\n\t\treturn nil, err\n\t}\n\treturn pgx.CollectRows(rows, scanJournal)\n}\n\n`;
   st += `func (j journal) Before(ctx context.Context, before int64, limit int) ([]specrt.JournalEntry, error) {\n\tif limit <= 0 {\n\t\tlimit = 1000\n\t}\n` +
@@ -793,9 +793,9 @@ if (rel.journal) {
       `\t}\n` +
       `\treturn pgx.CollectRows(rows, scanJournal)\n` +
       `}\n\n`;
-  st += `func scanJournal(row pgx.CollectableRow) (e specrt.JournalEntry, err error) {\n\tvar changes, events, created []byte\n` +
-    `\tif err = row.Scan(&e.ID, &e.At, &e.ActorID, &e.ActorRole, &e.Command, &e.Aggregate, &e.AggregateID, &e.Outcome, &changes, &events, &created, &e.RequestKey); err != nil {\n\t\treturn\n\t}\n` +
-    `\tfromJSON(changes, &e.Changes)\n\tfromJSON(events, &e.Events)\n\tfromJSON(created, &e.Created)\n\treturn\n}\n\n` +
+  st += `func scanJournal(row pgx.CollectableRow) (e specrt.JournalEntry, err error) {\n\tvar changes, events, created, refs []byte\n` +
+    `\tif err = row.Scan(&e.ID, &e.At, &e.ActorID, &e.ActorRole, &e.Command, &e.Aggregate, &e.AggregateID, &e.Outcome, &changes, &events, &created, &e.RequestKey, &refs); err != nil {\n\t\treturn\n\t}\n` +
+    `\tfromJSON(changes, &e.Changes)\n\tfromJSON(events, &e.Events)\n\tfromJSON(created, &e.Created)\n\tfromJSON(refs, &e.Refs)\n\treturn\n}\n\n` +
     `func orEmpty[K comparable, V any](m map[K]V) map[K]V {\n` +
       `\tif m == nil {\n` +
       `\t\treturn map[K]V{}\n` +

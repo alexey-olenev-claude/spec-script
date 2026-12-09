@@ -2,6 +2,10 @@
 
 package core
 
+import (
+	"specdev/specscript/specrt"
+)
+
 // Role — роль участника (@by в модели).
 type Role string
 
@@ -269,12 +273,24 @@ type CaseType struct {
 	Version     int64          `json:"version"`
 }
 
+// JournalRefs — ссылки CaseType на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+func (x *CaseType) JournalRefs() []specrt.Ref {
+	var out []specrt.Ref
+	return out
+}
+
 // Unit — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type Unit struct {
 	ID      string     `json:"id"`
 	Status  UnitStatus `json:"status"`
 	Name    string     `json:"name"`
 	Version int64      `json:"version"`
+}
+
+// JournalRefs — ссылки Unit на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+func (x *Unit) JournalRefs() []specrt.Ref {
+	var out []specrt.Ref
+	return out
 }
 
 // Staff — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
@@ -285,6 +301,12 @@ type Staff struct {
 	Version int64       `json:"version"`
 }
 
+// JournalRefs — ссылки Staff на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+func (x *Staff) JournalRefs() []specrt.Ref {
+	var out []specrt.Ref
+	return out
+}
+
 // Board — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type Board struct {
 	ID        string      `json:"id"`
@@ -293,6 +315,18 @@ type Board struct {
 	ExpertIds []string    `json:"expertIds"`
 	HeadIds   []string    `json:"headIds"`
 	Version   int64       `json:"version"`
+}
+
+// JournalRefs — ссылки Board на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+func (x *Board) JournalRefs() []specrt.Ref {
+	var out []specrt.Ref
+	for _, id := range x.ExpertIds {
+		out = append(out, specrt.Ref{Aggregate: "Staff", ID: id})
+	}
+	for _, id := range x.HeadIds {
+		out = append(out, specrt.Ref{Aggregate: "Staff", ID: id})
+	}
+	return out
 }
 
 // Review — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
@@ -307,6 +341,18 @@ type Review struct {
 	Version    int64        `json:"version"`
 }
 
+// JournalRefs — ссылки Review на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+func (x *Review) JournalRefs() []specrt.Ref {
+	var out []specrt.Ref
+	if x.CaseID != "" {
+		out = append(out, specrt.Ref{Aggregate: "Case", ID: x.CaseID})
+	}
+	if x.ReviewerID != nil {
+		out = append(out, specrt.Ref{Aggregate: "Staff", ID: *x.ReviewerID})
+	}
+	return out
+}
+
 // Task — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type Task struct {
 	ID           string     `json:"id"`
@@ -319,6 +365,21 @@ type Task struct {
 	ParentTaskID *string    `json:"parentTaskId,omitempty"`
 	ReviewID     *string    `json:"reviewId,omitempty"`
 	Version      int64      `json:"version"`
+}
+
+// JournalRefs — ссылки Task на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+func (x *Task) JournalRefs() []specrt.Ref {
+	var out []specrt.Ref
+	if x.CaseID != "" {
+		out = append(out, specrt.Ref{Aggregate: "Case", ID: x.CaseID})
+	}
+	if x.ParentTaskID != nil {
+		out = append(out, specrt.Ref{Aggregate: "Task", ID: *x.ParentTaskID})
+	}
+	if x.ReviewID != nil {
+		out = append(out, specrt.Ref{Aggregate: "Review", ID: *x.ReviewID})
+	}
+	return out
 }
 
 // Case — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
@@ -347,6 +408,30 @@ type Case struct {
 	Version       int64          `json:"version"`
 }
 
+// JournalRefs — ссылки Case на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+func (x *Case) JournalRefs() []specrt.Ref {
+	var out []specrt.Ref
+	if x.UnitID != nil {
+		out = append(out, specrt.Ref{Aggregate: "Unit", ID: *x.UnitID})
+	}
+	for _, id := range x.UnitIds {
+		out = append(out, specrt.Ref{Aggregate: "Unit", ID: id})
+	}
+	if x.PreviousID != nil {
+		out = append(out, specrt.Ref{Aggregate: "Case", ID: *x.PreviousID})
+	}
+	if x.BoardID != nil {
+		out = append(out, specrt.Ref{Aggregate: "Board", ID: *x.BoardID})
+	}
+	if x.OwnerID != nil {
+		out = append(out, specrt.Ref{Aggregate: "Staff", ID: *x.OwnerID})
+	}
+	if x.LastTaskID != nil {
+		out = append(out, specrt.Ref{Aggregate: "Task", ID: *x.LastTaskID})
+	}
+	return out
+}
+
 // WorkCalendar — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type WorkCalendar struct {
 	ID         string         `json:"id"`
@@ -355,6 +440,12 @@ type WorkCalendar struct {
 	Workdays   []string       `json:"workdays"`
 	ShortHours []int64        `json:"shortHours"`
 	Version    int64          `json:"version"`
+}
+
+// JournalRefs — ссылки WorkCalendar на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+func (x *WorkCalendar) JournalRefs() []specrt.Ref {
+	var out []specrt.Ref
+	return out
 }
 
 // Link — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
@@ -366,12 +457,30 @@ type Link struct {
 	Version      int64      `json:"version"`
 }
 
+// JournalRefs — ссылки Link на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+func (x *Link) JournalRefs() []specrt.Ref {
+	var out []specrt.Ref
+	if x.ChildCaseID != "" {
+		out = append(out, specrt.Ref{Aggregate: "Case", ID: x.ChildCaseID})
+	}
+	if x.ParentCaseID != "" {
+		out = append(out, specrt.Ref{Aggregate: "Case", ID: x.ParentCaseID})
+	}
+	return out
+}
+
 // Region — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type Region struct {
 	ID      string     `json:"id"`
 	Status  UnitStatus `json:"status"`
 	Name    string     `json:"name"`
 	Version int64      `json:"version"`
+}
+
+// JournalRefs — ссылки Region на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+func (x *Region) JournalRefs() []specrt.Ref {
+	var out []specrt.Ref
+	return out
 }
 
 // Period — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
@@ -382,6 +491,18 @@ type Period struct {
 	RegionID   *string    `json:"regionId,omitempty"`
 	PreviousID *string    `json:"previousId,omitempty"`
 	Version    int64      `json:"version"`
+}
+
+// JournalRefs — ссылки Period на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+func (x *Period) JournalRefs() []specrt.Ref {
+	var out []specrt.Ref
+	if x.RegionID != nil {
+		out = append(out, specrt.Ref{Aggregate: "Region", ID: *x.RegionID})
+	}
+	if x.PreviousID != nil {
+		out = append(out, specrt.Ref{Aggregate: "Period", ID: *x.PreviousID})
+	}
+	return out
 }
 
 // Probe — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
@@ -403,6 +524,21 @@ type Probe struct {
 	Version  int64          `json:"version"`
 }
 
+// JournalRefs — ссылки Probe на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+func (x *Probe) JournalRefs() []specrt.Ref {
+	var out []specrt.Ref
+	if x.OwnerID != nil {
+		out = append(out, specrt.Ref{Aggregate: "Staff", ID: *x.OwnerID})
+	}
+	if x.CaseID != nil {
+		out = append(out, specrt.Ref{Aggregate: "Case", ID: *x.CaseID})
+	}
+	if x.ParentID != nil {
+		out = append(out, specrt.Ref{Aggregate: "Probe", ID: *x.ParentID})
+	}
+	return out
+}
+
 // Label — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type Label struct {
 	ID      string      `json:"id"`
@@ -410,6 +546,12 @@ type Label struct {
 	Name    string      `json:"name"`
 	Color   string      `json:"color"`
 	Version int64       `json:"version"`
+}
+
+// JournalRefs — ссылки Label на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+func (x *Label) JournalRefs() []specrt.Ref {
+	var out []specrt.Ref
+	return out
 }
 
 // Pool — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
@@ -425,6 +567,12 @@ type Pool struct {
 	Version    int64      `json:"version"`
 }
 
+// JournalRefs — ссылки Pool на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+func (x *Pool) JournalRefs() []specrt.Ref {
+	var out []specrt.Ref
+	return out
+}
+
 // DealExtra — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type DealExtra struct {
 	ID      string      `json:"id"`
@@ -432,6 +580,15 @@ type DealExtra struct {
 	DealID  string      `json:"dealId"`
 	Amount  int64       `json:"amount"`
 	Version int64       `json:"version"`
+}
+
+// JournalRefs — ссылки DealExtra на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+func (x *DealExtra) JournalRefs() []specrt.Ref {
+	var out []specrt.Ref
+	if x.DealID != "" {
+		out = append(out, specrt.Ref{Aggregate: "Deal", ID: x.DealID})
+	}
+	return out
 }
 
 // Deal — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
@@ -444,6 +601,18 @@ type Deal struct {
 	Level   int64      `json:"level"`
 	Day     *string    `json:"day,omitempty"`
 	Version int64      `json:"version"`
+}
+
+// JournalRefs — ссылки Deal на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+func (x *Deal) JournalRefs() []specrt.Ref {
+	var out []specrt.Ref
+	if x.AID != "" {
+		out = append(out, specrt.Ref{Aggregate: "Pool", ID: x.AID})
+	}
+	if x.BID != "" {
+		out = append(out, specrt.Ref{Aggregate: "Pool", ID: x.BID})
+	}
+	return out
 }
 
 // Ticket — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
@@ -459,6 +628,12 @@ type Ticket struct {
 	Version     int64        `json:"version"`
 }
 
+// JournalRefs — ссылки Ticket на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+func (x *Ticket) JournalRefs() []specrt.Ref {
+	var out []specrt.Ref
+	return out
+}
+
 // Lot — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type Lot struct {
 	ID       string    `json:"id"`
@@ -469,6 +644,12 @@ type Lot struct {
 	Moisture *int64    `json:"moisture,omitempty"`
 	Price    int64     `json:"price"`
 	Version  int64     `json:"version"`
+}
+
+// JournalRefs — ссылки Lot на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+func (x *Lot) JournalRefs() []specrt.Ref {
+	var out []specrt.Ref
+	return out
 }
 
 // DictCaseKind — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
@@ -485,6 +666,12 @@ type DictCaseKind struct {
 	Version     int64              `json:"version"`
 }
 
+// JournalRefs — ссылки DictCaseKind на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+func (x *DictCaseKind) JournalRefs() []specrt.Ref {
+	var out []specrt.Ref
+	return out
+}
+
 // DictChannel — агрегат. Version — номер изменения (хранилище проверяет его при записи; ETag в HTTP).
 type DictChannel struct {
 	ID          string            `json:"id"`
@@ -495,4 +682,10 @@ type DictChannel struct {
 	ValidFrom   *string           `json:"validFrom,omitempty"`
 	ValidTo     *string           `json:"validTo,omitempty"`
 	Version     int64             `json:"version"`
+}
+
+// JournalRefs — ссылки DictChannel на другие агрегаты (поля @ref, @refs; справочники — нет): в записи журнала, для хронологии объекта.
+func (x *DictChannel) JournalRefs() []specrt.Ref {
+	var out []specrt.Ref
+	return out
 }

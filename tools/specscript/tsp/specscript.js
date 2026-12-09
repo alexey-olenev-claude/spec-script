@@ -43,7 +43,7 @@ export const $decorators = {
     unnotify: (ctx, t, opts) => push(ctx, 'unnotify', t, opts),
     timer: (ctx, t, opts) => ctx.program.stateMap(key('timer')).set(t, opts ?? true),
     internalCommand: set('internalCommand'),
-    httpImpl: set('httpImpl'),
+    httpImpl: (ctx, target, body) => ctx.program.stateMap(key('httpImpl')).set(target, body ?? true),   // body — модель тела запроса
     transactional: set('transactional'),
 
     initial: (ctx, t, state) => ctx.program.stateMap(key('initial')).set(t, state),

@@ -326,6 +326,13 @@ if (NOTIFY) h += `// listNotifications: GET ${NOTES_PATH}?after=<курсор>&l
   `\t\tspecrt.WriteJSON(w, http.StatusOK, out)\n\t}\n}\n\n`;
 
 const W = ALLOWED ? 'r, svc, actor, ' : '';
+// @httpImpl(Тело): обработчик impl/ отвечает тем же представлением, что сгенерированные маршруты (ETag, allowed)
+for (const agg of new Set(routes.impl.filter((r: any) => ir.aggregates[r.agg].commands[r.cmd].httpBody).map((r: any) => r.agg as string)))
+  h += `// Write${agg} — ответ обработчика impl/ (@httpImpl с телом) после команды: ${agg} по id — 200, версия в ETag${ALLOWED ? ', allowed' : ''};\n` +
+    `// ошибка чтения — ответ с ошибкой. Как у сгенерированных маршрутов.\n` +
+    `func Write${agg}(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, id string) {\n` +
+    `\tx, err := svc.Get${agg}(r.Context(), id)\n\tif err != nil {\n\t\tspecrt.WriteError(w, err)\n\t\treturn\n\t}\n` +
+    (ALLOWED ? `\twrite${agg}(w, r, svc, actor, http.StatusOK, x)\n}\n\n` : `\t_ = actor\n\twrite${agg}(w, http.StatusOK, x)\n}\n\n`);
 for (const agg of Object.keys(routes.bases)) {
   h += ALLOWED
     ? `// write${agg} — представление с версией в ETag и командами, доступными участнику (allowed).\n` +
@@ -431,6 +438,11 @@ function limitsInto(sp: any, f: any) {
   }
   if (f.normalize) sp.description = `сервер нормализует: ${f.normalize.map((x: string) => (x === 'trim' ? 'убирает пробелы по краям' : 'латиницу — в строчные')).join(', ')}`;
   return sp;
+}
+// @httpImpl(Тело): тело запроса обработчика impl/ — модель (необязательные поля — не обязательны)
+for (const r of routes.impl) {
+  const b = ir.aggregates[r.agg].commands[r.cmd].httpBody;
+  if (b) schemas[`${r.cmd}Request`] = objectOf(ir.types[b], Object.entries<any>(ir.types[b]).filter(([, f]) => !f.optional && f.type !== 'boolean').map(([n]) => n));
 }
 for (const r of routes.commands) {
   const ps = ir.aggregates[r.agg].commands[r.cmd].params;
@@ -552,12 +564,14 @@ for (const r of routes.impl) {
   const docOf = ir.docs?.[`${r.agg}.${r.cmd}`];
   paths[r.path] = { post: {
     operationId: lower(r.cmd), summary: `${r.cmd}: ${r.factory ? `создаёт ${r.agg}` : c.from.join(', ')} (делает impl/)`,
-    description: `${docOf ? docOf + ' ' : ''}Кто может: ${c.actors.filter((x: string) => x !== SYSTEM).join(', ')}. Тело запроса и ответ задаёт impl/.`,
+    description: `${docOf ? docOf + ' ' : ''}Кто может: ${c.actors.filter((x: string) => x !== SYSTEM).join(', ')}. ${c.httpBody ? `Тело — ${c.httpBody}; ответ — ${r.agg} после команды.` : 'Тело запроса и ответ задаёт impl/.'}`,
     'x-impl': true,
     parameters: [...(r.factory ? [] : [idParam]), ...actorParams,
       ...(r.factory ? [] : [{ name: 'If-Match', in: 'header', required: false, description: 'ETag из GET: выполнить, только если агрегат не менялся', schema: { type: 'string' } }])],
+    // @httpImpl(Тело): тело и ответ описаны — клиенты получают типизированный вызов; обработчик отвечает api.Write<Агрегат>
+    ...(c.httpBody ? { requestBody: { required: true, content: { 'application/json': { schema: ref(`${r.cmd}Request`) } } } } : {}),
     responses: {
-      default: { description: 'ответ задаёт impl/' },
+      ...(c.httpBody ? { 200: ok(r.agg, `${r.agg} после команды`), 400: err('запрос не соответствует телу') } : { default: { description: 'ответ задаёт impl/' } }),
       401: err('нет участника'), 403: err('команда не разрешена участнику'), 404: err('не найден'),
       ...(model.length ? { 422: err('отказ по правилу модели', model) } : {}),
     },

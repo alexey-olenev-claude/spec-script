@@ -204,6 +204,28 @@ api:
 командой приходит файл (снимок, результат анализа). В OpenAPI — операция с `x-impl: true`: путь, «Кто может», описание из модели, 401/403/404/422;
 тело и ответ не описаны (их задаёт обработчик). Тесты сценариев вызывают такую команду напрямую.
 
+Если тело — JSON, а не файл, его описывает модель: `@httpImpl(ChangeDestinationBody)`. Тогда в OpenAPI — тело
+`ChangeDestinationRequest` и ответ как у обычной команды (представление агрегата, ETag), а клиент TypeScript (`api.ts`)
+получает типизированный вызов и хук (`api.changeDestination(id, { destinationStationCode })`). Обработчик досчитывает
+остальные параметры команды и отвечает тем же представлением:
+
+```tsp
+/** Что присылает экран: станцию; цены и сроки перевозки обработчик узнаёт у перевозчика. */
+model ChangeDestinationBody { @label("станция назначения") destinationStationCode: string; }
+
+@httpImpl(ChangeDestinationBody)
+ChangeDestination(@ref(Station, "newStation") destinationStationCode: string, @scale(2) railPrice?: int64, …): void;
+```
+
+```go
+var b domain.ChangeDestinationBody                     // тип тела — из модели
+if err := json.NewDecoder(r.Body).Decode(&b); err != nil { … }
+opts, _ := specrt.IfMatch(r)
+in := domain.ChangeDestinationInput{DestinationStationCode: b.DestinationStationCode, RailPrice: quote.Rail, …}
+if _, err := svc.ChangeDestination(r.Context(), actor, id, in, opts...); err != nil { specrt.WriteError(w, err); return }
+api.WriteEconomics(w, r, svc, actor, id)               // 200, ETag, allowed — как сгенерированные маршруты
+```
+
 ## Маршруты в mux проекта
 
 `api.Routes(mux, svc, opts...)` регистрирует все сгенерированные маршруты точными шаблонами (метод + путь) в mux проекта —

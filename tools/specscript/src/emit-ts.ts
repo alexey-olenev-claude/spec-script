@@ -6,7 +6,7 @@
 //   <dir>/zz_labels.ts  — подписи модели: ошибки, значения перечислений, команды, агрегаты, поля (те же, что в out/model.md)
 //   <dir>/zz_hooks.ts   — при reactQuery: apiHooks(api) — useQuery на чтение, useInfiniteQuery на страницы, useMutation
 //                         на команды (после команды — запросы API заново)
-// Маршруты impl/ (@httpImpl) — без функции: тело и ответ задаёт обработчик проекта.
+// Маршруты impl/ (@httpImpl) — без функции (тело и ответ задаёт обработчик), с моделью тела @httpImpl(Тело) — с функцией.
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, rmSync } from 'node:fs';
 import { loadProfile, goPath } from './rel.ts';
@@ -167,7 +167,7 @@ const enc = encodeURIComponent
   type Op = { name: string; method: string; path: string; pathParams: string[]; query: any[]; body?: { type: string; required: boolean }; result: string; doc: string; tag: string; paged: boolean; isGet: boolean };
   const ops: Op[] = [];
   for (const [path, methods] of Object.entries<any>(oa.paths ?? {})) for (const [m, o] of Object.entries<any>(methods)) {
-    if (o['x-impl']) continue;
+    if (o['x-impl'] && !o.requestBody) continue;   // @httpImpl без модели тела — тело и ответ задаёт обработчик
     const params = (o.parameters ?? []) as any[];
     const pathParams = [...path.matchAll(/\{(\w+)\}/g)].map(x => x[1]);
     const query = params.filter(p => p.in === 'query');

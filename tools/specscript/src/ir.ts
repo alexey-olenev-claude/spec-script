@@ -403,6 +403,12 @@ export function buildIR(program: Program, source = 'tsp') {
       if (has('internalCommand', op)) cmd.internal = true;
       if (has('httpImpl', op)) {
         cmd.httpImpl = true;
+        // модель тела запроса: в OpenAPI — тело и ответ как у обычной команды; тип — в ir.types (как у проекции)
+        const body = get('httpImpl', op);
+        if (body && typeof body === 'object') {
+          if (has('aggregate', body) || has('event', body)) report(`${aggModel.name}.${opName}: @httpImpl(${body.name}) — тело запроса — модель-структура, не агрегат и не событие`, decNode(op, 'httpImpl'));
+          else { fieldType(body); cmd.httpBody = body.name; }
+        }
         if (cmd.internal || has('timer', op)) report(`${aggModel.name}.${opName}: @httpImpl — у команды без HTTP (@internalCommand, @timer) не нужен`, decNode(op, 'httpImpl'));
       }
       if (has('transactional', op)) cmd.consistency = 'transaction';

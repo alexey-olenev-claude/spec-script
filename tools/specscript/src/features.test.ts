@@ -850,3 +850,63 @@ console.log(JSON.stringify({ etag: etagOf(n), calls: calls.map(c => ({ url: c.ur
   assert.match(labels, /"Edit": "Исправить"/);
   assert.match(labels, /"Note.id": "текст"/);
 });
+
+test('@httpImpl(Тело): тело запроса и ответ в OpenAPI, типизированный вызов в клиенте TypeScript, api.Write<Агрегат> для обработчика', () => {
+  const dir = project(COMMON + `
+@aggregate @initial(S.Active) @terminal()
+@sample(#{ id: "n-1", text: "a", price: 0 })
+model Note { id: string; @status status: S; text: string; @scale(2) price: int64; }
+/** Что приходит в обработчик: цену он узнаёт сам. */
+model RepriceBody { @label("текст") text: string; note?: string; }
+@commands(Note)
+interface NoteCommands {
+  @by(Actor.Clerk) @from(S.Active) @keepStatus @httpImpl(RepriceBody) @effect("text", "input.text") @effect("price", "input.price") Reprice(text: string, @scale(2) price: int64): void;
+  @by(Actor.Clerk) @from(S.Active) @keepStatus @httpImpl @effect("text", "input.text") Upload(text: string): void;
+}
+`, 'title: t\nsections: { s: { title: Р } }\nscenarios:\n  - { id: e/1, section: s, title: x, given: { Note: { status: Active } }, when: { Reprice: { text: b, price: 100 }, by: Clerk }, then: { Note: { text: b } } }\n  - { id: e/2, section: s, title: y, given: { Note: { status: Active } }, when: { Upload: { text: c }, by: Clerk }, then: { Note: { text: c } } }\n');
+  writeFileSync(join(dir, 'profile.yaml'), 'project: { name: t, module: specdev/t, model: tsp/main.tsp }\nstorage: { kind: memory }\napi: { kind: http, allowed: true, ts: { dir: web/api } }\n');
+  const g = specscript(dir, 'gen');
+  assert.ok(g.ok, g.out);
+  const oa = JSON.parse(readFileSync(join(dir, 'go/api/zz_openapi.json'), 'utf8'));
+  const rep = oa.paths['/notes/{id}/reprice'].post, up = oa.paths['/notes/{id}/upload'].post;
+  assert.equal(rep['x-impl'], true);
+  assert.deepEqual(rep.requestBody.content['application/json'].schema, { $ref: '#/components/schemas/RepriceRequest' });
+  assert.deepEqual(oa.components.schemas.RepriceRequest.required, ['text']);
+  assert.ok(rep.responses['200'].headers.ETag && rep.responses['200'].content['application/json'].schema.$ref.endsWith('NoteView'));
+  assert.ok(!up.requestBody && up.responses.default, 'без модели — как раньше');
+  const ts = readFileSync(join(dir, 'web/api/zz_api.ts'), 'utf8');
+  assert.match(ts, /reprice: \(id: string, body: RepriceRequest, x\?: CallOptions\): Promise<NoteView> =>/);
+  assert.doesNotMatch(ts, /upload: \(/);
+  // обработчик impl/: тело — своя модель, цену досчитывает сам, отвечает тем же представлением
+  mkdirSync(join(dir, 'go/impl'), { recursive: true });
+  writeFileSync(join(dir, 'go/impl/reprice.go'), `package impl
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"specdev/specscript/specrt"
+	"specdev/t/api"
+	"specdev/t/domain"
+)
+
+func Reprice(svc *domain.Service, actor domain.Actor) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var b domain.RepriceBody
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		opts, err := specrt.IfMatch(r)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		id := r.PathValue("id")
+		if _, err := svc.Reprice(r.Context(), actor, id, domain.RepriceInput{Text: b.Text, Price: 100}, opts...); err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		api.WriteNote(w, r, svc, actor, id)
+	}
+}
+`);
+  goTest(dir);
+});

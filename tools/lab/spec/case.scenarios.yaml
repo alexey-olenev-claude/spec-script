@@ -176,6 +176,29 @@ scenarios:
       by: Clerk
     then: { ids: [case_3, case_2, case_1, case_4] }
 
+  - id: tasks/find-words
+    section: main
+    title: (проверка инструмента) поиск по словам — все слова запроса в заметке или названии заявки, порядок и регистр не важны
+    given:
+      Case: [{ status: Open, title: Поставка нефти }, { id: case_2, status: Open, title: Ремонт }]
+      Task: [{ id: task_11, status: New, note: Самара срочно }, { id: task_12, status: New, note: Самара }, { id: task_13, status: New, caseId: case_2, note: Самара нефть }]
+    query:
+      FindTasks: { q: "  НЕФТ   самара " }
+      by: Clerk
+    then: { ids: [task_12, task_13, task_11] }
+
+  - id: tasks/find-words-none
+    section: main
+    title: (проверка инструмента) поиск по словам — слова нет нигде
+    given:
+      Case: { status: Open, title: Поставка нефти }
+      Task: { id: task_11, status: New, note: Самара }
+    query:
+      FindTasks: { q: нефть казань }
+      by: Clerk
+      count: true
+    then: { count: 0 }
+
   - id: given/bad-id
     section: main
     title: (проверка инструмента) нечисловой id отклоняется

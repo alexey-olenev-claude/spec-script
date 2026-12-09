@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"strings"
 
 	"specdev/specscript/specrt"
 )
@@ -104,4 +105,128 @@ func (s *TaskService) TaskDues(ctx context.Context, actor Actor, in TaskDuesInpu
 		res = []TaskDue{}
 	}
 	return res, err
+}
+
+// FindTasks — представление: !has(input.q) || words(input.q).all(w, (self.note + ' ' + kase.title).lower().contains(w)); порядок: note.
+// cmpFindTasks — порядок FindTasks: note, id.
+func cmpFindTasks(a, b *Task) int {
+	if c := cmp.Compare(a.Note, b.Note); c != 0 {
+		return c
+	}
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
+func (s *TaskService) FindTasks(ctx context.Context, actor Actor, in FindTasksInput) ([]*Task, error) {
+	var res []*Task
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		// значения условий для SQL (Postgres): !has(input.q); input.q
+		q := FindTasksQuery{In: in, Args: []any{specrt.SQLArg(in.Q == nil), specrt.SQLArg(func() any {
+			if !(in.Q == nil) {
+				return (*in.Q)
+			}
+			return nil
+		}())}, Exact: true}
+		kaseOf := specrt.NewRelated(func(id string) (*Case, error) { return st.Cases().Peek(ctx, id) },
+			func(ids []string) ([]*Case, error) { return st.Cases().PeekMany(ctx, ids) }, func(x *Case) string { return x.ID })
+		var picked []*Task
+		for {
+			xs, more, err := st.Tasks().FindTasks(ctx, q)
+			if err != nil {
+				return err
+			}
+			{
+				var ids []string
+				for _, x := range xs {
+					ids = append(ids, x.CaseID)
+				}
+				if err := kaseOf.Prime(ids); err != nil {
+					return err
+				}
+			}
+			for _, x := range xs {
+				kase, err := kaseOf.Get(x.CaseID)
+				if err != nil {
+					return err
+				}
+				_ = kase
+				// !has(input.q) || words(input.q).all(w, (self.note + ' ' + kase.title).lower().contains(w))
+				if (in.Q == nil) || specrt.All(specrt.Words((*in.Q)), func(w string) bool { return strings.Contains(strings.ToLower(x.Note+" "+kase.Title), w) }) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpFindTasks)
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*Task{}
+	}
+	return res, err
+}
+
+// FindTasksCount — сколько записей в FindTasks (@count), без страниц.
+func (s *TaskService) FindTasksCount(ctx context.Context, actor Actor, in FindTasksInput) (int, error) {
+	var n int
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		// значения условий для SQL (Postgres): !has(input.q); input.q
+		q := FindTasksQuery{In: in, Args: []any{specrt.SQLArg(in.Q == nil), specrt.SQLArg(func() any {
+			if !(in.Q == nil) {
+				return (*in.Q)
+			}
+			return nil
+		}())}, Exact: true}
+		if c, exact, err := st.Tasks().FindTasksCount(ctx, q); err != nil {
+			return err
+		} else if exact {
+			n = c
+			return nil
+		}
+		kaseOf := specrt.NewRelated(func(id string) (*Case, error) { return st.Cases().Peek(ctx, id) },
+			func(ids []string) ([]*Case, error) { return st.Cases().PeekMany(ctx, ids) }, func(x *Case) string { return x.ID })
+		var picked []*Task
+		for {
+			xs, more, err := st.Tasks().FindTasks(ctx, q)
+			if err != nil {
+				return err
+			}
+			{
+				var ids []string
+				for _, x := range xs {
+					ids = append(ids, x.CaseID)
+				}
+				if err := kaseOf.Prime(ids); err != nil {
+					return err
+				}
+			}
+			for _, x := range xs {
+				kase, err := kaseOf.Get(x.CaseID)
+				if err != nil {
+					return err
+				}
+				_ = kase
+				// !has(input.q) || words(input.q).all(w, (self.note + ' ' + kase.title).lower().contains(w))
+				if (in.Q == nil) || specrt.All(specrt.Words((*in.Q)), func(w string) bool { return strings.Contains(strings.ToLower(x.Note+" "+kase.Title), w) }) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		n = len(picked)
+		return nil
+	})
+	return n, err
 }

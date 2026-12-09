@@ -98,6 +98,19 @@ func (r taskRepo) TaskDues(ctx context.Context, q domain.TaskDuesQuery) ([]*doma
 	return xs, false, err
 }
 
+// FindTasks: в SQL — всё условие; условие целиком — в Service.
+// FindTasksCount: всё условие — в SQL.
+func (r taskRepo) FindTasksCount(ctx context.Context, q domain.FindTasksQuery) (int, bool, error) {
+	var n int
+	err := r.t.tx.QueryRow(ctx, "SELECT count(*) FROM task WHERE ($1::boolean OR NOT EXISTS (SELECT 1 FROM regexp_split_to_table(lower($2::text COLLATE \"und-x-icu\"), '\\s+') AS w2(v) WHERE w2.v <> '' AND strpos(lower(((COALESCE(attrs->>'note', '') || ' ') || COALESCE((SELECT s1.title FROM kno_case s1 WHERE s1.id = task.case_id), '')) COLLATE \"und-x-icu\"), w2.v) = 0))", q.Args...).Scan(&n)
+	return n, err == nil, err
+}
+
+func (r taskRepo) FindTasks(ctx context.Context, q domain.FindTasksQuery) ([]*domain.Task, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM task WHERE ($1::boolean OR NOT EXISTS (SELECT 1 FROM regexp_split_to_table(lower($2::text COLLATE \"und-x-icu\"), '\\s+') AS w2(v) WHERE w2.v <> '' AND strpos(lower(((COALESCE(attrs->>'note', '') || ' ') || COALESCE((SELECT s1.title FROM kno_case s1 WHERE s1.id = task.case_id), '')) COLLATE \"und-x-icu\"), w2.v) = 0)) ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
 func (r taskRepo) ByCaseIDMany(ctx context.Context, ids []string) ([]domain.Task, error) {
 	var out []domain.Task
 	for _, id := range ids {

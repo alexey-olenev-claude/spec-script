@@ -97,6 +97,11 @@ type TaskRepo interface {
 	// TaskDues — кандидаты для представления TaskDues: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	TaskDues(ctx context.Context, q TaskDuesQuery) ([]*Task, bool, error)
+	// FindTasks — кандидаты для представления FindTasks: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	FindTasks(ctx context.Context, q FindTasksQuery) ([]*Task, bool, error)
+	// FindTasksCount — сколько подходит, если условие целиком считает хранилище (второй результат — true); иначе считает Service.
+	FindTasksCount(ctx context.Context, q FindTasksQuery) (int, bool, error)
 }
 
 type CaseRepo interface {

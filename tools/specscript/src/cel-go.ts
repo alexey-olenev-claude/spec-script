@@ -449,6 +449,13 @@ export function createCelGo(ir: any, pascal: (s: string) => string) {
             if (x.type.k === 'list') return { code: `len(${x.code}) > 0`, type: BOOL, binary: true };
             return fail(`has() для обязательного поля — всегда true`);
           }
+          if (name === 'words') {
+            // words(s) — слова строки в нижнем регистре (поиск «по словам»: words(input.q).all(w, текст.lower().contains(w)))
+            if (args.length !== 1) fail(`words(строка)`);
+            const x = go(args[0]);
+            if (x.type.k !== 'string') fail(`words: аргумент — строка, получено ${show(x.type)}`);
+            return { code: `specrt.Words(${x.code})`, type: { k: 'list', of: STR } };
+          }
           if (name === 'merge') {
             // merge(a, b) — набор значений b поверх a (null удаляет ключ): set: #{ extra: "merge(self.extra, input.extra)" }
             if (args.length !== 2) fail(`merge(набор, набор)`);

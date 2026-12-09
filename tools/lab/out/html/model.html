@@ -85,7 +85,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><a href="#task-states">6.2. Статусы</a></li>
 <li><a href="#task-matrix">6.3. Что можно в каждом статусе</a></li>
 <li><a href="#task-commands">6.4. Команды</a>: <a href="#annotate">Annotate</a> · <a href="#finish">Finish</a> · <a href="#cancel">Cancel</a></li>
-<li><a href="#task-views">6.5. Представления</a>: <a href="#tasksofcase">TasksOfCase</a> · <a href="#taskdues">TaskDues</a></li>
+<li><a href="#task-views">6.5. Представления</a>: <a href="#tasksofcase">TasksOfCase</a> · <a href="#taskdues">TaskDues</a> · <a href="#findtasks">FindTasks</a></li>
 </ul>
 </li>
 <li><a href="#case">7. Заявка</a> — Заявка: её id получают другие системы.<ul>
@@ -877,6 +877,16 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </li>
 <li><strong>Порядок:</strong> <code>note</code>, <code>id</code>.</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-l46-items-moment">Момент в элементах проекции — в любом поясе</a></li>
+</ul>
+<p><a id="findtasks"></a></p>
+<h4 id="findtasks">FindTasks</h4>
+<ul>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <em>q</em> (строка, необязательное).</li>
+<li><strong>Показывает:</strong> task, где <em>q</em> не указан <strong>или</strong> все слова <em>q</em> есть в &quot;<code>note</code> <code>kase.название</code>&quot; в нижнем регистре.</li>
+<li><strong>Порядок:</strong> <code>note</code>, <code>id</code>.</li>
+<li><strong>Счётчик:</strong> сколько записей подходит.</li>
+<li><strong>Примеры:</strong> <a href="scenarios.html#sc-tasks-find-words">(проверка инструмента) поиск по словам — все слова запроса в заметке или названии заявки, порядок и регистр не важны</a> · <a href="scenarios.html#sc-tasks-find-words-none">(проверка инструмента) поиск по словам — слова нет нигде</a></li>
 </ul>
 <p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
 <p><a id="case"></a></p>

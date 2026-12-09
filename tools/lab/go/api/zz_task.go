@@ -94,6 +94,16 @@ func viewTaskDuesInput(q *specrt.QueryParams) (in domain.TaskDuesInput, err erro
 	return in, q.Done()
 }
 
+// viewFindTasksInput — параметры GET /tasks/views/find-tasks.
+func viewFindTasksInput(q *specrt.QueryParams) (in domain.FindTasksInput, err error) {
+	qV, err := q.String("q")
+	if err != nil {
+		return in, err
+	}
+	in.Q = qV
+	return in, q.Done()
+}
+
 // writeTask — представление с версией в ETag и командами, доступными участнику (allowed).
 func writeTask(w http.ResponseWriter, r *http.Request, svc *domain.Service, actor domain.Actor, code int, x *domain.Task) {
 	al, err := svc.AllowedTask(r.Context(), actor, x)
@@ -121,6 +131,28 @@ func getTask(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		writeTask(w, r, svc, actor, http.StatusOK, x)
+	}
+}
+
+// viewFindTasksCount: GET /tasks/views/find-tasks/count -> FindTasksCount.
+func viewFindTasksCount(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewFindTasksInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		n, err := svc.FindTasksCount(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		specrt.WriteJSON(w, http.StatusOK, specrt.Count{Count: n})
 	}
 }
 
@@ -174,6 +206,37 @@ func viewTaskDues(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		specrt.WriteJSON(w, http.StatusOK, TaskDueList{Items: specrt.Map(xs, taskDueView)})
+	}
+}
+
+// viewFindTasks: GET /tasks/views/find-tasks -> FindTasks.
+func viewFindTasks(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewFindTasksInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.FindTasks(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		items := specrt.Map(xs, taskView)
+		al, err := svc.AllowedTask(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, TaskList{Items: items})
 	}
 }
 

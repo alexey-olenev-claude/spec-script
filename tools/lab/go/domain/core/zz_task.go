@@ -67,3 +67,19 @@ type TaskDuesQuery struct {
 	Exact bool
 	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
+
+type FindTasksInput struct {
+	Q *string `json:"q,omitempty"`
+}
+
+// FindTasksQuery — запрос кандидатов FindTasks у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
+type FindTasksQuery struct {
+	In    FindTasksInput
+	Args  []any
+	After *Task
+	Limit int
+	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
+}

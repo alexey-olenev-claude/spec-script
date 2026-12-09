@@ -26,7 +26,7 @@
 - [3. Staff](#api-staff) — [GET /staffs/{id}](#op-getstaff) · [POST /staffs](#op-createstaff)
 - [4. Board](#api-board) — [GET /boards/{id}](#op-getboard) · [GET /boards/views/boards-of-expert](#op-boardsofexpert) · [POST /boards](#op-createboard) · [POST /boards/{id}/add-expert](#op-addexpert)
 - [5. Review](#api-review) — [GET /reviews/{id}](#op-getreview) · [GET /reviews/views/review-stats](#op-reviewstats) · [GET /reviews/views/reviews-done](#op-reviewsdone) · [POST /reviews/{id}/finish](#op-finishreview) · [POST /reviews/{id}/rescore](#op-rescore)
-- [6. Task](#api-task) — [GET /tasks/{id}](#op-gettask) · [GET /tasks/views/tasks-of-case](#op-tasksofcase) · [GET /tasks/views/task-dues](#op-taskdues) · [POST /tasks/{id}/finish](#op-finish)
+- [6. Task](#api-task) — [GET /tasks/{id}](#op-gettask) · [GET /tasks/views/tasks-of-case](#op-tasksofcase) · [GET /tasks/views/task-dues](#op-taskdues) · [GET /tasks/views/find-tasks](#op-findtasks) · [POST /tasks/{id}/finish](#op-finish)
 - [7. Заявка](#api-case) — [GET /cases/{id}](#op-getcase) · [GET /cases/views/case-flow](#op-caseflow) · [GET /cases/views/overdue](#op-overdue) · [GET /cases/views/high-priority](#op-highpriority) · [GET /cases/views/closed-since](#op-closedsince) · [GET /cases/views/cases-of-unit](#op-casesofunit) · [GET /cases/views/owners-of-unit](#op-ownersofunit) · [GET /cases/views/by-owner-name](#op-byownername) · [GET /cases/views/registry](#op-registry) · [GET /cases/views/by-archived](#op-byarchived) · [GET /cases/views/search](#op-search) · [GET /cases/views/not-owned-by](#op-notownedby) · [GET /cases/views/by-deadline](#op-bydeadline) · [POST /cases](#op-open) · [POST /cases/{id}/add-task](#op-addtask) · [POST /cases/{id}/add-task-taken](#op-addtasktaken) · [POST /cases/{id}/remark](#op-remark) · [POST /cases/{id}/close](#op-close) · [POST /cases/{id}/plan](#op-plan) · [POST /cases/{id}/fork](#op-fork) · [POST /cases/{id}/start-review](#op-startreview) · [POST /cases/{id}/request-extension](#op-requestextension) · [POST /cases/{id}/set-kind](#op-setkind) · [POST /cases/{id}/set-channels](#op-setchannels) · [POST /cases/{id}/escalate](#op-escalate) · [POST /cases/{id}/split](#op-split) · [POST /cases/{id}/archive](#op-archive) · [POST /cases/{id}/set-deadline](#op-setdeadline) · [POST /cases/{id}/update-extra](#op-updateextra) · [POST /cases/{id}/retitle](#op-retitle) · [POST /cases/{id}/take](#op-takecase) · [POST /cases/{id}/give](#op-givecase)
 - [8. WorkCalendar](#api-workcalendar) — [GET /work-calendars/{id}](#op-getworkcalendar) · [POST /work-calendars](#op-publishyear)
 - [9. Link](#api-link) — [GET /links/{id}](#op-getlink)
@@ -41,7 +41,7 @@
 - [18. Lot](#api-lot) — [GET /lots/{id}](#op-getlot) · [GET /lots/views/heavy-lots](#op-heavylots) · [GET /lots/views/lot-totals](#op-lottotals) · [POST /lots](#op-createlot) · [POST /lots/{id}/set-moisture](#op-setmoisture) · [POST /lots/{id}/ship](#op-ship)
 - [19. DictCaseKind](#api-dictcasekind) — [GET /dict-case-kinds/{id}](#op-getdictcasekind) · [GET /dict-case-kinds/views/dict-case-kind-list](#op-dictcasekindlist) · [POST /dict-case-kinds/{id}/update](#op-updatedictcasekind) · [POST /dict-case-kinds/{id}/set-dict-case-kind-active](#op-setdictcasekindactive)
 - [20. Канал связи](#api-dictchannel) — [GET /dict-channels/{id}](#op-getdictchannel) · [GET /dict-channels/views/dict-channel-list](#op-dictchannellist) · [POST /dict-channels/{id}/update](#op-updatedictchannel) · [POST /dict-channels/{id}/set-dict-channel-active](#op-setdictchannelactive)
-- [21. Прочее](#api-other) — [GET /cases/views/cases-of-unit/count](#op-casesofunitcount) · [GET /cases/views/owners-of-unit/count](#op-ownersofunitcount) · [GET /cases/views/registry/count](#op-registrycount) · [GET /cases/views/search/count](#op-searchcount) · [GET /notifications](#op-listnotifications)
+- [21. Прочее](#api-other) — [GET /tasks/views/find-tasks/count](#op-findtaskscount) · [GET /cases/views/cases-of-unit/count](#op-casesofunitcount) · [GET /cases/views/owners-of-unit/count](#op-ownersofunitcount) · [GET /cases/views/registry/count](#op-registrycount) · [GET /cases/views/search/count](#op-searchcount) · [GET /notifications](#op-listnotifications)
 - [22. Схемы](#api-schemas) — [ReviewStatsRowView](#s-reviewstatsrowview) · [TaskDueView](#s-taskdueview) · [CaseFlowRowView](#s-caseflowrowview) · [CaseOwnerRowView](#s-caseownerrowview) · [ProbeStatsView](#s-probestatsview) · [ProbeWeeksView](#s-probeweeksview) · [ProbeDaysView](#s-probedaysview) · [ProbeNotesView](#s-probenotesview) · [ProbeOwnersView](#s-probeownersview) · [DealStatsView](#s-dealstatsview) · [DealYearRowView](#s-dealyearrowview) · [LotWeightView](#s-lotweightview) · [LotTotalsRowView](#s-lottotalsrowview) · [CaseTypeView](#s-casetypeview) · [UnitView](#s-unitview) · [StaffView](#s-staffview) · [BoardView](#s-boardview) · [ReviewView](#s-reviewview) · [TaskView](#s-taskview) · [CaseView](#s-caseview) · [WorkCalendarView](#s-workcalendarview) · [LinkView](#s-linkview) · [RegionView](#s-regionview) · [PeriodView](#s-periodview) · [ProbeView](#s-probeview) · [LabelView](#s-labelview) · [PoolView](#s-poolview) · [DealExtraView](#s-dealextraview) · [DealView](#s-dealview) · [TicketView](#s-ticketview) · [LotView](#s-lotview) · [DictCaseKindView](#s-dictcasekindview) · [DictChannelView](#s-dictchannelview) · [CreateCaseTypeRequest](#s-createcasetyperequest) · [UpdateCaseTypeRequest](#s-updatecasetyperequest) · [SetCaseTypeActiveRequest](#s-setcasetypeactiverequest) · [CreateUnitRequest](#s-createunitrequest) · [CreateStaffRequest](#s-createstaffrequest) · [CreateBoardRequest](#s-createboardrequest) · [AddExpertRequest](#s-addexpertrequest) · [FinishReviewRequest](#s-finishreviewrequest) · [RescoreRequest](#s-rescorerequest) · [FinishRequest](#s-finishrequest) · [OpenRequest](#s-openrequest) · [AddTaskRequest](#s-addtaskrequest) · [AddTaskTakenRequest](#s-addtasktakenrequest) · [RemarkRequest](#s-remarkrequest) · [CloseRequest](#s-closerequest) · [PlanRequest](#s-planrequest) · [ForkRequest](#s-forkrequest) · [StartReviewRequest](#s-startreviewrequest) · [RequestExtensionRequest](#s-requestextensionrequest) · [SetKindRequest](#s-setkindrequest) · [SetChannelsRequest](#s-setchannelsrequest) · [EscalateRequest](#s-escalaterequest) · [SplitRequest](#s-splitrequest) · [ArchiveRequest](#s-archiverequest) · [SetDeadlineRequest](#s-setdeadlinerequest) · [UpdateExtraRequest](#s-updateextrarequest) · [RetitleRequest](#s-retitlerequest) · [TakeCaseRequest](#s-takecaserequest) · [GiveCaseRequest](#s-givecaserequest) · [PublishYearRequest](#s-publishyearrequest) · [CreateRegionRequest](#s-createregionrequest) · [OpenPeriodRequest](#s-openperiodrequest) · [RenamePeriodRequest](#s-renameperiodrequest) · [CreateLabelRequest](#s-createlabelrequest) · [LoadRequest](#s-loadrequest) · [CreateDealRequest](#s-createdealrequest) · [TouchRequest](#s-touchrequest) · [OpenTicketRequest](#s-openticketrequest) · [AllocateRequest](#s-allocaterequest) · [ShiftDeadlineRequest](#s-shiftdeadlinerequest) · [CloseTicketRequest](#s-closeticketrequest) · [CreateLotRequest](#s-createlotrequest) · [SetMoistureRequest](#s-setmoisturerequest) · [ShipRequest](#s-shiprequest) · [UpdateDictCaseKindRequest](#s-updatedictcasekindrequest) · [SetDictCaseKindActiveRequest](#s-setdictcasekindactiverequest) · [UpdateDictChannelRequest](#s-updatedictchannelrequest) · [SetDictChannelActiveRequest](#s-setdictchannelactiverequest) · [Error](#s-error) · [CaseTypeList](#s-casetypelist) · [BoardList](#s-boardlist) · [ReviewStatsRowList](#s-reviewstatsrowlist) · [ReviewList](#s-reviewlist) · [TaskList](#s-tasklist) · [TaskDueList](#s-taskduelist) · [CaseFlowRowList](#s-caseflowrowlist) · [CaseList](#s-caselist) · [CaseOwnerRowList](#s-caseownerrowlist) · [PeriodList](#s-periodlist) · [ProbeList](#s-probelist) · [ProbeStatsList](#s-probestatslist) · [ProbeWeeksList](#s-probeweekslist) · [ProbeDaysList](#s-probedayslist) · [ProbeNotesList](#s-probenoteslist) · [ProbeOwnersList](#s-probeownerslist) · [LabelList](#s-labellist) · [DealStatsList](#s-dealstatslist) · [DealYearRowList](#s-dealyearrowlist) · [TicketList](#s-ticketlist) · [LotWeightList](#s-lotweightlist) · [LotTotalsRowList](#s-lottotalsrowlist) · [DictCaseKindList](#s-dictcasekindlist) · [DictChannelList](#s-dictchannellist) · [NotificationView](#s-notificationview) · [NotificationList](#s-notificationlist)
 
 <a id="api-casetype"></a>
@@ -321,6 +321,7 @@
 | GET | [`/tasks/{id}`](#op-gettask) | Task по id | Clerk |
 | GET | [`/tasks/views/tasks-of-case`](#op-tasksofcase) | TasksOfCase | Clerk |
 | GET | [`/tasks/views/task-dues`](#op-taskdues) | TaskDues | Clerk |
+| GET | [`/tasks/views/find-tasks`](#op-findtasks) | FindTasks | Clerk |
 | POST | [`/tasks/{id}/finish`](#op-finish) | Finish | Clerk |
 
 <a id="op-gettask"></a>
@@ -356,9 +357,20 @@
 - **Ответ 200:** TaskDue по порядку — [TaskDueList](#s-taskduelist).
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
 
+<a id="op-findtasks"></a>
+
+### 6.4. GET `/tasks/views/find-tasks` — FindTasks
+
+- **В модели:** [FindTasks](model.md#findtasks) — `FindTasks: !has(input.q) || words(input.q).all(w, (self.note + ' ' + kase.title).lower().contains(w))`.
+- **Кто:** Clerk.
+- **Параметры:** `q` (в запросе, строка, необязательный).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** Task по порядку — [TaskList](#s-tasklist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
 <a id="op-finish"></a>
 
-### 6.4. POST `/tasks/{id}/finish` — Finish
+### 6.5. POST `/tasks/{id}/finish` — Finish
 
 - **В модели:** [Finish](model.md#finish) — `Finish: New → Done`.
 - **Кто:** Clerk.
@@ -1771,15 +1783,26 @@
 
 | Метод | Путь | Что | Кто |
 | --- | --- | --- | --- |
+| GET | [`/tasks/views/find-tasks/count`](#op-findtaskscount) | FindTasksCount: сколько записей (@count) | Clerk |
 | GET | [`/cases/views/cases-of-unit/count`](#op-casesofunitcount) | CasesOfUnitCount: сколько записей (@count) | Clerk |
 | GET | [`/cases/views/owners-of-unit/count`](#op-ownersofunitcount) | OwnersOfUnitCount: сколько записей (@count) | Clerk |
 | GET | [`/cases/views/registry/count`](#op-registrycount) | RegistryCount: сколько записей (@count) | Clerk |
 | GET | [`/cases/views/search/count`](#op-searchcount) | SearchCount: сколько записей (@count) | Clerk |
 | GET | [`/notifications`](#op-listnotifications) | Уведомления участника | Clerk |
 
+<a id="op-findtaskscount"></a>
+
+### 21.1. GET `/tasks/views/find-tasks/count` — FindTasksCount: сколько записей (@count)
+
+- **Кто:** Clerk.
+- **Параметры:** `q` (в запросе, строка, необязательный).
+- **Заголовки:** `X-Actor`; `X-Actor-Id` (необязательный) — кто именно выполняет команду (actor.id в модели).
+- **Ответ 200:** сколько записей — объект.
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
+
 <a id="op-casesofunitcount"></a>
 
-### 21.1. GET `/cases/views/cases-of-unit/count` — CasesOfUnitCount: сколько записей (@count)
+### 21.2. GET `/cases/views/cases-of-unit/count` — CasesOfUnitCount: сколько записей (@count)
 
 - **Кто:** Clerk.
 - **Параметры:** `unitId` (в запросе, строка).
@@ -1789,7 +1812,7 @@
 
 <a id="op-ownersofunitcount"></a>
 
-### 21.2. GET `/cases/views/owners-of-unit/count` — OwnersOfUnitCount: сколько записей (@count)
+### 21.3. GET `/cases/views/owners-of-unit/count` — OwnersOfUnitCount: сколько записей (@count)
 
 - **Кто:** Clerk.
 - **Параметры:** `unitId` (в запросе, строка).
@@ -1799,7 +1822,7 @@
 
 <a id="op-registrycount"></a>
 
-### 21.3. GET `/cases/views/registry/count` — RegistryCount: сколько записей (@count)
+### 21.4. GET `/cases/views/registry/count` — RegistryCount: сколько записей (@count)
 
 - **Кто:** Clerk.
 - **Параметры:** `status` (в запросе, строка (`Open`, `Closed`), необязательный); `q` (в запросе, строка, необязательный).
@@ -1809,7 +1832,7 @@
 
 <a id="op-searchcount"></a>
 
-### 21.4. GET `/cases/views/search/count` — SearchCount: сколько записей (@count)
+### 21.5. GET `/cases/views/search/count` — SearchCount: сколько записей (@count)
 
 - **Кто:** Clerk.
 - **Параметры:** `q` (в запросе, строка, необязательный); `key` (в запросе, строка, необязательный); `value` (в запросе, строка, необязательный); `owner` (в запросе, строка, необязательный); `dueBefore` (в запросе, строка, необязательный).
@@ -1819,7 +1842,7 @@
 
 <a id="op-listnotifications"></a>
 
-### 21.5. GET `/notifications` — Уведомления участника
+### 21.6. GET `/notifications` — Уведомления участника
 
 - **В модели:** [Уведомления участника](model.md#уведомления) — `Уведомления участника запроса после курсора`.
 - **Кто:** Clerk.

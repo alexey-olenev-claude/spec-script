@@ -808,6 +808,24 @@
               "dueOn": "self.dueOn"
             }
           }
+        },
+        "FindTasks": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "q": {
+              "type": "string",
+              "optional": true
+            }
+          },
+          "filter": "!has(input.q) || words(input.q).all(w, (self.note + ' ' + kase.title).lower().contains(w))",
+          "order": [
+            {
+              "field": "note"
+            }
+          ],
+          "count": true
         }
       }
     },

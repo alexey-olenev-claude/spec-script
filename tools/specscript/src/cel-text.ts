@@ -150,6 +150,7 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
           return lit === undefined ? `${go(args[0], 5)} + ${go(k, 6)} рабочих часов` : `${go(args[0], 5)} ${lit < 0 ? '−' : '+'} ${Math.abs(lit)} рабочих часов`;
         }
         if (name === 'workHoursBetween') return `рабочих часов с ${go(args[0], 7)} по ${go(args[1], 7)}`;
+        if (name === 'words') return `слова ${go(args[0], 7)}`;
         if (name === 'minutesBetween') return `полных минут от ${go(args[0], 7)} до ${go(args[1], 7)}`;
         if (name === 'addDays') {
           const k = args[1], lit = k.op === 'value' ? Number(k.args) : k.op === '-_' && k.args.op === 'value' ? -Number(k.args.args) : undefined;
@@ -178,6 +179,12 @@ export function celText(expr: string, ctx?: CelCtx, want?: Ty): string {
         if (name === 'startsWith') return wrap(`${go(tgt, 7)} начинается с ${go(sargs[0], 7)}`, 4);
         if (name === 'endsWith') return wrap(`${go(tgt, 7)} заканчивается на ${go(sargs[0], 7)}`, 4);
         if (name === 'contains') return wrap(`${go(tgt, 7)} содержит ${go(sargs[0], 7)}`, 4);
+        // поиск по словам: words(q).all(w, текст.contains(w)) — «все слова q есть в тексте»
+        if (name === 'all' && tgt?.op === 'call' && tgt.args[0] === 'words') {
+          const [, , [v, body]] = n.args;
+          if (body?.op === 'rcall' && body.args[0] === 'contains' && body.args[2]?.[0]?.op === 'id' && body.args[2][0].args === v.args)
+            return wrap(`все слова ${go(tgt.args[1][0], 7)} есть в ${go(body.args[1], 7)}`, 4);
+        }
         if (name === 'all') return `для каждого ${named ? '' : 'из '}${lambda(n)}`;
         if (name === 'exists') return `хотя бы для одного ${named ? '' : 'из '}${lambda(n)}`;
         if (name === 'map') return lambda(n);

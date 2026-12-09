@@ -540,6 +540,13 @@ interface TaskViews {
   @orderBy("note")
   @project(#{ note: "self.note", dueOn: "self.dueOn" })
   TaskDues(caseId: string): TaskDue[];
+
+  // 0.17.1: поиск по словам — каждое слово запроса (без учёта регистра, в любом порядке) есть в заметке или названии заявки
+  @by(Actor.Clerk)
+  @filter("!has(input.q) || words(input.q).all(w, (self.note + ' ' + kase.title).lower().contains(w))")
+  @orderBy("note")
+  @count
+  FindTasks(q?: string): Task[];
 }
 
 /** L-74: строка сводки заявок — вид и месяц архива. */

@@ -43,7 +43,7 @@
    - [6.2. Статусы](#task-states)
    - [6.3. Что можно в каждом статусе](#task-matrix)
    - [6.4. Команды](#task-commands): [Annotate](#annotate) · [Finish](#finish) · [Cancel](#cancel)
-   - [6.5. Представления](#task-views): [TasksOfCase](#tasksofcase) · [TaskDues](#taskdues)
+   - [6.5. Представления](#task-views): [TasksOfCase](#tasksofcase) · [TaskDues](#taskdues) · [FindTasks](#findtasks)
 - [7. Заявка](#case) — Заявка: её id получают другие системы.
    - [7.1. Поля](#case-fields)
    - [7.2. Статусы](#case-states)
@@ -682,6 +682,17 @@ stateDiagram-v2
    - dueOn `dueOn` ← `срок`
 - **Порядок:** `note`, `id`.
 - **Примеры:** [Момент в элементах проекции — в любом поясе](scenarios.md#sc-l46-items-moment)
+
+<a id="findtasks"></a>
+
+#### FindTasks
+
+- **Кто:** Clerk.
+- **Параметры:** *q* (строка, необязательное).
+- **Показывает:** task, где *q* не указан **или** все слова *q* есть в "`note` `kase.название`" в нижнем регистре.
+- **Порядок:** `note`, `id`.
+- **Счётчик:** сколько записей подходит.
+- **Примеры:** [(проверка инструмента) поиск по словам — все слова запроса в заметке или названии заявки, порядок и регистр не важны](scenarios.md#sc-tasks-find-words) · [(проверка инструмента) поиск по словам — слова нет нигде](scenarios.md#sc-tasks-find-words-none)
 
 [↑ к содержанию](#содержание)
 

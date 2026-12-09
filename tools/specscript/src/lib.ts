@@ -555,6 +555,8 @@ const env = new Environment({ unlistedVariablesAreDyn: true, homogeneousAggregat
   .registerFunction('string.specTrim(): string', (x: string) => x.replace(trimRe, ''))
   .registerFunction('string.specLowerAscii(): string', (x: string) => x.replace(/[A-Z]/g, c => c.toLowerCase()))
   .registerFunction('string.lower(): string', (x: string) => x.toLowerCase())   // как strings.ToLower (Unicode)
+  // как specrt.Words: слова (между пробелами) в нижнем регистре
+  .registerFunction('words(string): list<string>', (x: string) => x.toLowerCase().split(/\s+/).filter(Boolean))
   .registerFunction('string.specMatches(string): bool', (x: string, re: string) => {
     if (!reCache.has(re)) reCache.set(re, new RegExp(re, 'u'));
     return reCache.get(re)!.test(x);

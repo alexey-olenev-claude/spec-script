@@ -168,6 +168,8 @@ type ExtraStatus = core.ExtraStatus
 
 const ExtraStatusActive = core.ExtraStatusActive
 
+type FindTasksInput = core.FindTasksInput
+type FindTasksQuery = core.FindTasksQuery
 type FinishInput = core.FinishInput
 type FinishReviewInput = core.FinishReviewInput
 type ForkInput = core.ForkInput

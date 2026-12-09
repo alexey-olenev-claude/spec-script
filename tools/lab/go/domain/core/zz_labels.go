@@ -319,6 +319,7 @@ var viewLabels = map[string]string{
 	"ReviewsDone":           "ReviewsDone",
 	"TasksOfCase":           "TasksOfCase",
 	"TaskDues":              "TaskDues",
+	"FindTasks":             "FindTasks",
 	"CaseFlow":              "CaseFlow",
 	"Overdue":               "Overdue",
 	"HighPriority":          "HighPriority",

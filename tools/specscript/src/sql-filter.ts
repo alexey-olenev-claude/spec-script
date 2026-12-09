@@ -5,6 +5,7 @@
 //   - части без self (параметры, actor, now, has(input.x)) — вычисляет Go и передаёт параметром ($n);
 //   - ==, !=, <, <=, >, >= (строки — побайтно, COLLATE "C", как в Go), in [..], in input.список, has(self.x),
 //     startsWith / endsWith / contains по строковой колонке, lower() (Unicode, ICU — как strings.ToLower);
+//   - поиск по словам: words(q).all(w, текст.contains(w)) — текст из колонок, литералов, +, lower() и полей связей;
 //   - набор значений (Record<unknown>, jsonb): self.extra.ключ, self.extra[k] — строкой (нет ключа — пусто),
 //     k in self.extra и has(self.extra.ключ) — ключ есть и не null;
 //   - x in self.список — массив (= ANY), таблица списка и членство (EXISTS);
@@ -198,6 +199,39 @@ export function sqlFilter(expr: string | undefined, aggName: string, ir: any, ta
     return { sql: `EXISTS (SELECT 1 FROM ${rt.name} ${a} WHERE ${a}.${key} = ${c.q}${qid(ref.name)}${inner.sql === 'TRUE' ? '' : ` AND ${inner.sql}`})`, ex: inner.ex };
   };
 
+  // строка из полей записи для поиска (words): колонка, литерал, склейка +, lower(), поле связанной записи (подзапрос);
+  // пустое поле — пустая строка (текст поиска не теряет остальных частей)
+  // текстовое поле таблицы: колонка или ключ набора полей (storage.tables.<А>.extra: attrs->>'note')
+  const textOf = (t: Table, field: string, q: string): string | undefined => {
+    const col = t.columns.find(k => k.path.length === 1 && k.path[0] === field && !k.json && !k.array);
+    if (col) return col.kind === 'text' && !col.enum && !col.flag ? `${q}${qid(col.name)}` : undefined;
+    const jk = t.jsonKeys?.keys.find(k => k.path.length === 1 && k.path[0] === field);
+    return jk && jk.kind === 'text' ? `${q}${qid(t.jsonKeys!.column)}->>'${jk.name}'` : undefined;
+  };
+  const strSql = (n: any, c: Ctx): string | undefined => {
+    if (n.op === 'value' && typeof n.args === 'string') return `'${n.args.replace(/'/g, "''")}'`;
+    if (n.op === '+') { const [a, b] = n.args.map((x: any) => strSql(x, c)); return a && b ? `(${a} || ${b})` : undefined; }
+    if (n.op === 'rcall' && n.args[0] === 'lower' && !n.args[2]?.length) { const x = strSql(n.args[1], c); return x && LOWER(x); }
+    if (n.op === '.' && n.args[0].op === 'id' && n.args[0].args !== c.me && keys && !inline) {
+      const r = ir.aggregates[c.agg].relations?.[n.args[0].args];
+      if (!r?.field || r.many || r.enum) return;
+      const rt = keys.rel.tables.find(t => t.role === 'root' && t.aggregate === r.aggregate);
+      const ref = c.t.columns.find(k => k.path.length === 1 && k.path[0] === r.field && !k.json);
+      if (!rt || !ref?.references) return;
+      const a = `s${++alias}`, key = ref.referencesColumn ? qid(ref.referencesColumn) : qid(keys.pk(rt));
+      const v = textOf(rt, n.args[1], `${a}.`);
+      // ссылка — с именем внешней таблицы: в подзапросе своя колонка с тем же именем перехватила бы её
+      return v && `COALESCE((SELECT ${v} FROM ${rt.name} ${a} WHERE ${a}.${key} = ${c.q || `${c.outer}.`}${qid(ref.name)}), '')`;
+    }
+    if (n.op === '.' && n.args[0].op === 'id' && n.args[0].args === c.me && !inline) {
+      const v = textOf(c.t, n.args[1], c.q);
+      if (v) return `COALESCE(${v}, '')`;
+    }
+    const l = colOf(n, c);
+    if (!l || l.kind !== 'text' || l.c.enum) return;
+    return l.c.nullable ? `COALESCE(${l.sql}, '')` : l.sql;
+  };
+
   function cond(n: any, c: Ctx, pol: number): Out {
     G = c.g;
     const m0 = mark();
@@ -225,6 +259,16 @@ export function sqlFilter(expr: string | undefined, aggName: string, ir: any, ta
         return ok(m0, col && ir.aggregates[c.agg].fields[x.args[1]]?.optional ? `${c.q}${qid(col.name)} IS NOT NULL` : undefined, pol);
       }
       case 'rcall': {
+        // поиск по словам: words(q).all(w, текст.contains(w)) — нет слова запроса, которого нет в тексте
+        if (n.args[0] === 'all' && n.args[1]?.op === 'call' && n.args[1].args[0] === 'words') {
+          const q0 = n.args[1].args[1]?.[0], [v, body] = n.args[2] ?? [];
+          const isW = (x: any) => x?.op === 'id' && x.args === v?.args;
+          if (!q0 || !closed(q0, c) || body?.op !== 'rcall' || body.args[0] !== 'contains' || !isW(body.args[2]?.[0])) return ok(m0, undefined, pol);
+          const text = strSql(body.args[1], c);
+          if (!text) return back(m0, pol);
+          const a = `w${++alias}`;
+          return ok(m0, `NOT EXISTS (SELECT 1 FROM regexp_split_to_table(${LOWER(`${param(q0)}::text`)}, '\\s+') AS ${a}(v) WHERE ${a}.v <> '' AND strpos(${text}, ${a}.v) = 0)`, pol);
+        }
         const [fn, obj, [arg]] = n.args, l = colOf(obj, c);
         if (!l || l.kind !== 'text' || l.c.enum || !arg || !closed(arg, c)) return ok(m0, undefined, pol);
         const p = `${param(arg)}::text`;

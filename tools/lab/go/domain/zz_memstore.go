@@ -642,6 +642,15 @@ func (r memTaskRepo) TaskDues(_ context.Context, _ TaskDuesQuery) ([]*Task, bool
 	return r.all(), false, nil
 }
 
+// FindTasks: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memTaskRepo) FindTasks(_ context.Context, _ FindTasksQuery) ([]*Task, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memTaskRepo) FindTasksCount(_ context.Context, _ FindTasksQuery) (int, bool, error) {
+	return 0, false, nil // считает Service
+}
+
 func (r memTaskRepo) ByCaseIDMany(ctx context.Context, ids []string) ([]Task, error) {
 	out := []Task{}
 	for _, id := range ids {

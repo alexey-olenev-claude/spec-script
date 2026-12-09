@@ -410,6 +410,63 @@ func TestScenario_cases_by_owner_name(t *testing.T) {
 	h.ids(ids, "00000000-0000-7000-8000-000000000003", "00000000-0000-7000-8000-000000000002", "00000000-0000-7000-8000-000000000001", "00000000-0000-7000-8000-000000000004")
 }
 
+// (проверка инструмента) поиск по словам — все слова запроса в заметке или названии заявки, порядок и регистр не важны
+func TestScenario_tasks_find_words(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"title":"Поставка нефти"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002","title":"Ремонт"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	task := domain.SampleTask(domain.TaskStatusNew)
+	h.patch(task, `{"id":"11","note":"Самара срочно"}`)
+	h.st.PutTask(task)
+	task2 := domain.SampleTask(domain.TaskStatusNew)
+	h.patch(task2, `{"id":"12","note":"Самара"}`)
+	h.st.PutTask(task2)
+	task3 := domain.SampleTask(domain.TaskStatusNew)
+	h.patch(task3, `{"id":"13","caseId":"00000000-0000-7000-8000-000000000002","note":"Самара нефть"}`)
+	h.st.PutTask(task3)
+	h.st.SeedNumber("Case.number", 2)
+	var in domain.FindTasksInput
+	h.patch(&in, `{"q":"  НЕФТ   самара "}`)
+	ids, err := h.query(domain.ActorClerk, "/tasks/views/find-tasks?q=%20%20%D0%9D%D0%95%D0%A4%D0%A2%20%20%20%D1%81%D0%B0%D0%BC%D0%B0%D1%80%D0%B0%20", func() ([]string, error) {
+		xs, err := h.svc.FindTasks(h.ctx, domain.ActorClerk, in)
+		return specrt.Map(xs, func(x *domain.Task) string { return x.ID }), err
+	})
+	h.ok(err)
+	h.ids(ids, "12", "13", "11")
+}
+
+// (проверка инструмента) поиск по словам — слова нет нигде
+func TestScenario_tasks_find_words_none(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"title":"Поставка нефти"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	task := domain.SampleTask(domain.TaskStatusNew)
+	h.patch(task, `{"id":"11","note":"Самара"}`)
+	h.st.PutTask(task)
+	h.st.SeedNumber("Case.number", 1)
+	var in domain.FindTasksInput
+	h.patch(&in, `{"q":"нефть казань"}`)
+	n, err := h.count(domain.ActorClerk, "/tasks/views/find-tasks/count?q=%D0%BD%D0%B5%D1%84%D1%82%D1%8C%20%D0%BA%D0%B0%D0%B7%D0%B0%D0%BD%D1%8C", func() (int, error) {
+		return h.svc.FindTasksCount(h.ctx, domain.ActorClerk, in)
+	})
+	h.ok(err)
+	if n != 0 {
+		t.Errorf("count: %d, ожидалось 0", n)
+	}
+}
+
 // (проверка инструмента) нечисловой id отклоняется
 func TestScenario_given_bad_id(t *testing.T) {
 	h := newHarness(t)

@@ -1,6 +1,9 @@
 package specrt
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Strings — список строк или значений enum для колонки-массива (text[], storage.tables.<А>.arrays).
 // Всегда не nil: колонка NOT NULL, пустой список — '{}'.
@@ -56,3 +59,7 @@ func FromInts[T int16 | int32 | int64](xs []T) []int64 {
 	}
 	return out
 }
+
+// Words — слова строки (между пробелами) в нижнем регистре, по Unicode: поиск «по словам» —
+// words(input.q).all(w, текст.lower().contains(w)) — каждое слово запроса есть в тексте, в любом порядке.
+func Words(s string) []string { return strings.Fields(strings.ToLower(s)) }

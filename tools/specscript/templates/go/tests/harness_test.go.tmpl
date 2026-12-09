@@ -142,7 +142,7 @@ func (h *harness) ids(got []string, want ...string) {
 }
 
 func (h *harness) http(actor domain.Actor, method, path, body string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req := httptest.NewRequest(method, api.BasePath+path, strings.NewReader(body))   // api.basePath
 	req.Header.Set(specrt.ActorHeader, string(actor.Role))
 	if actor.ID != "" {
 		req.Header.Set(specrt.ActorIDHeader, actor.ID)
@@ -158,6 +158,7 @@ func (h *harness) createdAt(location string) {
 	if h.api == nil || h.last == nil {
 		return
 	}
+	location = api.BasePath + location
 	if h.last.Code != http.StatusCreated || h.last.Header().Get("Location") != location {
 		h.t.Fatalf("ожидалось 201 Location %s, получено %d Location %q", location, h.last.Code, h.last.Header().Get("Location"))
 	}

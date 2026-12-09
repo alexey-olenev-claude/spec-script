@@ -2764,6 +2764,273 @@
         }
       }
     },
+    "/cases/views/owners-of-unit": {
+      "get": {
+        "operationId": "ownersOfUnit",
+        "summary": "OwnersOfUnit: has(self.unitId) && self.unitId == input.unitId && unit.name != ''",
+        "description": "Кто может: Clerk. Порядок: title, id.",
+        "parameters": [
+          {
+            "name": "unitId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Clerk"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CaseOwnerRow по порядку",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseOwnerRowList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "параметр не соответствует типу или неизвестен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "представление не разрешено участнику",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "не найден связанный агрегат",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cases/views/owners-of-unit/count": {
+      "get": {
+        "operationId": "ownersOfUnitCount",
+        "summary": "OwnersOfUnitCount: сколько записей (@count)",
+        "description": "Те же параметры и права, что у /cases/views/owners-of-unit; без страниц.",
+        "parameters": [
+          {
+            "name": "unitId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Clerk"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "сколько записей",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "count"
+                  ],
+                  "properties": {
+                    "count": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "параметр не соответствует типу или неизвестен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "представление не разрешено участнику",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "не найден связанный агрегат",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cases/views/by-owner-name": {
+      "get": {
+        "operationId": "byOwnerName",
+        "summary": "ByOwnerName: все",
+        "description": "Кто может: Clerk. Порядок: owner.name, -title, id.",
+        "parameters": [
+          {
+            "name": "X-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Clerk"
+              ]
+            }
+          },
+          {
+            "name": "X-Actor-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "кто именно выполняет команду (actor.id в модели)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Case по порядку",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "параметр не соответствует типу или неизвестен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "нет участника",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "представление не разрешено участнику",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "не найден связанный агрегат",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/cases/views/registry": {
       "get": {
         "operationId": "registry",
@@ -14430,6 +14697,22 @@
           }
         }
       },
+      "CaseOwnerRowView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "owner"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          }
+        }
+      },
       "ProbeStatsView": {
         "type": "object",
         "additionalProperties": false,
@@ -17032,6 +17315,20 @@
           "cursor": {
             "type": "string",
             "description": "следующая страница (@page): передать в after; нет — дальше записей нет"
+          }
+        }
+      },
+      "CaseOwnerRowList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseOwnerRowView"
+            }
           }
         }
       },

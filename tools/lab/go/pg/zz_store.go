@@ -331,6 +331,17 @@ func (j journal) Done(ctx context.Context, key string) (*specrt.JournalEntry, er
 	return &xs[0], nil
 }
 
+func (j journal) Before(ctx context.Context, before int64, limit int) ([]specrt.JournalEntry, error) {
+	if limit <= 0 {
+		limit = 1000
+	}
+	rows, err := j.tx.Query(ctx, "SELECT id, at, actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, COALESCE(request_key, '') FROM journal WHERE $1 <= 0 OR id < $1 ORDER BY id DESC LIMIT $2", before, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, scanJournal)
+}
+
 func (j journal) After(ctx context.Context, after int64, limit int) ([]specrt.JournalEntry, error) {
 	if limit <= 0 {
 		limit = 1000

@@ -543,6 +543,8 @@ interface TaskViews {
 }
 
 /** L-74: строка сводки заявок — вид и месяц архива. */
+/** 0.17: заявка и её ответственный (проекция через связь). */
+model CaseOwnerRow { title: string; owner: string; }
 model CaseFlowRow { kind: CaseKind; month?: string; cases: int64; open: int64; }
 
 /** L-74: строка сводки проверок — по статусу. */
@@ -573,6 +575,19 @@ interface CaseViews {
   @filter("has(self.unitId) && self.unitId == input.unitId && unit.name != ''")
   @count   // L-67: условие не целиком в SQL — считает Go
   CasesOfUnit(unitId: string): Case[];
+
+  // 0.17: счётчик представления с проекцией через связь — загружает только связи условия (owner — только для проекции)
+  @by(Actor.Clerk)
+  @filter("has(self.unitId) && self.unitId == input.unitId && unit.name != ''")
+  @orderBy("title")
+  @count
+  @project(#{ title: "self.title", owner: "has(self.ownerId) ? owner.name : ''" })
+  OwnersOfUnit(unitId: string): CaseOwnerRow[];
+
+  // 0.17: порядок по полю связанной записи — имя ответственного (без ответственного — в конце), затем название по убыванию
+  @by(Actor.Clerk)
+  @orderBy("owner.name", "-title")
+  ByOwnerName(): Case[];
 
   // L-67: реестр — страницами, необязательные фильтры и поиск по подстроке в SQL
   @by(Actor.Clerk)

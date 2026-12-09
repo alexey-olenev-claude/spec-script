@@ -1,0 +1,4 @@
+id;title;sortOrder;region;status
+complaint;Жалоба;10;center;Active
+request;"Обращение; общее";20;;Active
+legacy;Прежний вид;90;;Inactive

@@ -29,6 +29,29 @@ if err == nil {
 `SIGTERM` — штатная: HTTP дожидается запросов, проходы и доставка завершаются. Go-зависимости сервиса (`pgx`, `franz-go`,
 для `api.auth` — `go-oidc`, `x/oauth2`) `gen` сам добавляет в `go.mod` тех же версий, что у инструментов.
 
+## Префикс API, экраны и обёртка
+
+`api.basePath: /api/v1` — все сгенерированные маршруты (и `openapi.json`, и вход `/auth/…`) — под префиксом, `Location`
+созданного — с ним же; в OpenAPI пути — без префикса, он в `servers[0].url`. `api.BasePath` — тот же префикс в Go
+(свои маршруты `@httpImpl`: `api.BasePath + "/visits/{id}/add-attachment"`).
+
+`app.Options.Root` — обработчик «/» (экраны SPA, статика): всё, что не API и не свои маршруты. `app.Options.Wrap` — обёртка
+корневого обработчика (заголовки безопасности, журнал запросов, CORS):
+
+```go
+app.Options{
+	Root: spa.Handler(),   // index.html на всё остальное
+	Wrap: func(h http.Handler) http.Handler { return secure.Headers(h) },
+}
+```
+
+## Сборка без node_modules (`specscript vendor-runtime`)
+
+Проект ссылается на общий Go-код инструментов (`specrt`, `pgrt`, `kafkart`, `authrt`) в `node_modules`: сборке образа
+нужны `npm ci` и доступ к GitHub. `specscript vendor-runtime` копирует его в `go/third_party/specscript` и меняет
+`replace` в `go.mod` — каталог `go/` собирается сам по себе. Копию коммитят; `npm run gen` обновляет её вместе с версией
+инструментов (руками не правят); `specscript vendor-runtime --off` — обратно на `node_modules`.
+
 ## Коды ответа при обрыве и сроке
 
 - **499** `ClientClosedRequest` — клиент ушёл, не дождавшись ответа (контекст запроса отменён): не сбой сервиса, в журнал —
@@ -47,9 +70,14 @@ domain.CommandLabel("Request")                       // «Записаться»
 domain.AggregateLabel("Appointment"), domain.ViewLabel("ClinicDay")
 domain.FieldLabel("AppointmentSlot", "ownerPhone")   // «телефон владельца»
 for _, f := range domain.Fields("AppointmentSlot") { … } // заголовки CSV: f.Name (как в JSON), f.Label, f.Scale (знаков после запятой), f.Optional
+domain.ErrorLabel("CancelTooLate"), domain.ErrorDoc("CancelTooLate")   // ошибка по коду из ответа API: подпись и описание
 ```
 
-Нет подписи — имя (значения, команды, поля).
+Нет подписи — имя (значения, команды, поля, ошибки).
+
+**Журнал действий** (`journal: true`) для экранов: `svc.JournalAfter(ctx, after, limit)` — по порядку записи (выгрузка,
+синхронизация); `svc.JournalBefore(ctx, before, limit)` — от новых к старым («последние действия»): `before = 0` — с самой
+новой, следующая страница — `before` = номер последней записи страницы.
 
 ## Проходы таймеров (`@timer`)
 

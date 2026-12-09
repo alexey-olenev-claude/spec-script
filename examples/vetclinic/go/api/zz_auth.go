@@ -28,7 +28,7 @@ func Auth(svc *domain.Service, env func(string) string, sessions authrt.SessionS
 		}
 		return v
 	}
-	a := &authrt.Authenticator{Sessions: sessions}
+	a := &authrt.Authenticator{Sessions: sessions, Base: BasePath}
 
 	// staff — oidc; роли: Receptionist, Vet, Nurse, Manager, Admin
 	if env("VET_STAFF_ISSUER") != "" {

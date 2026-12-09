@@ -649,6 +649,18 @@ export function buildIR(program: Program, source = 'tsp') {
         if (!okReturn) report(`${where}: результат представления — ${aggModel.name}[] (или проекция с @project)`, op);
       }
       for (const o of v.order) {
+        // поле связанной записи (0.17): «связь.поле» по ссылке @ref — без страниц (ключ курсора — в другой таблице)
+        const dot = o.field.indexOf('.');
+        if (dot > 0) {
+          const rn = o.field.slice(0, dot), tf = o.field.slice(dot + 1), r = agg.relations?.[rn], tg = r && ir.aggregates[r.aggregate];
+          const tfd = tg?.fields?.[tf];
+          if (!r || r.many) report(`${where}: @orderBy «${o.field}» — «${rn}» не связь @ref у ${aggModel.name} (связи: ${Object.entries<any>(agg.relations ?? {}).filter(([, x]) => !x.many).map(([n]) => n).join(', ') || 'нет'})`, decNode(op, 'orderBy'));
+          else if (!tfd || tf.includes('.')) report(`${where}: @orderBy «${o.field}» — у ${r.aggregate} нет поля «${tf}»`, decNode(op, 'orderBy'));
+          else if (['list', 'model', 'boolean'].includes(tfd.type) || tfd.type.startsWith('ref:')) report(`${where}: @orderBy «${o.field}» — сортировать можно по простому полю связанной записи (не да/нет)`, decNode(op, 'orderBy'));
+          else if (get('page', op)) report(`${where}: @orderBy «${o.field}» — порядок по полю связанной записи пока без @page (курсор страницы — по полям самой записи)`, decNode(op, 'orderBy'));
+          else o.rel = { name: rn, field: r.field, aggregate: r.aggregate, target: tf, optional: !!(r.optional || tfd.optional) };
+          continue;
+        }
         const f = agg.fields[o.field];
         if (!f) report(`${where}: @orderBy — у ${aggModel.name} нет поля «${o.field}»`, decNode(op, 'orderBy'));
         else if (['list', 'model'].includes(f.type) || f.optional && f.type === 'boolean') report(`${where}: @orderBy «${o.field}» — сортировать можно по простому полю (необязательное да/нет — нельзя)`, decNode(op, 'orderBy'));

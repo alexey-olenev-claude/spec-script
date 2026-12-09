@@ -40,6 +40,15 @@ func checkRequestKeys(t *testing.T, uow domain.UnitOfWork, journal func() []spec
 			t.Errorf("запись %d (%s, %s): ключ %q, нужен %q", i+1, got[i].Command, got[i].Outcome, got[i].RequestKey, want)
 		}
 	}
+	// 0.17: от новых к старым — страницами по курсору (before = номер последней записи страницы)
+	page1, err := svc.JournalBefore(context.Background(), 0, 2)
+	if err != nil || len(page1) != 2 || page1[0].ID != got[2].ID || page1[1].ID != got[1].ID {
+		t.Fatalf("первая страница от новых: %+v %v", page1, err)
+	}
+	page2, err := svc.JournalBefore(context.Background(), page1[1].ID, 2)
+	if err != nil || len(page2) != 1 || page2[0].ID != got[0].ID {
+		t.Fatalf("вторая страница: %+v %v", page2, err)
+	}
 }
 
 func TestJournalRequestKeyMemory(t *testing.T) {

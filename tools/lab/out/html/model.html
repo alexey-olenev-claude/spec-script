@@ -93,7 +93,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><a href="#case-states">7.2. Статусы</a></li>
 <li><a href="#case-matrix">7.3. Что можно в каждом статусе</a></li>
 <li><a href="#case-commands">7.4. Команды</a>: <a href="#open">Open</a> · <a href="#addtask">AddTask</a> · <a href="#addtasktaken">AddTaskTaken</a> · <a href="#remark">Remark</a> · <a href="#close">Close</a> · <a href="#plan">Plan</a> · <a href="#fork">Fork</a> · <a href="#startreview">StartReview</a> · <a href="#requestextension">RequestExtension</a> · <a href="#setkind">SetKind</a> · <a href="#setchannels">SetChannels</a> · <a href="#escalate">Escalate</a> · <a href="#split">Split</a> · <a href="#archive">Archive</a> · <a href="#setdeadline">SetDeadline</a> · <a href="#updateextra">UpdateExtra</a> · <a href="#retitle">Retitle</a> · <a href="#takecase">TakeCase</a> · <a href="#attachunit">AttachUnit</a> · <a href="#givecase">GiveCase</a></li>
-<li><a href="#case-views">7.5. Представления</a>: <a href="#caseflow">CaseFlow</a> · <a href="#overdue">Overdue</a> · <a href="#highpriority">HighPriority</a> · <a href="#closedsince">ClosedSince</a> · <a href="#casesofunit">CasesOfUnit</a> · <a href="#registry">Registry</a> · <a href="#byarchived">ByArchived</a> · <a href="#search">Search</a> · <a href="#notownedby">NotOwnedBy</a> · <a href="#bydeadline">ByDeadline</a></li>
+<li><a href="#case-views">7.5. Представления</a>: <a href="#caseflow">CaseFlow</a> · <a href="#overdue">Overdue</a> · <a href="#highpriority">HighPriority</a> · <a href="#closedsince">ClosedSince</a> · <a href="#casesofunit">CasesOfUnit</a> · <a href="#ownersofunit">OwnersOfUnit</a> · <a href="#byownername">ByOwnerName</a> · <a href="#registry">Registry</a> · <a href="#byarchived">ByArchived</a> · <a href="#search">Search</a> · <a href="#notownedby">NotOwnedBy</a> · <a href="#bydeadline">ByDeadline</a></li>
 </ul>
 </li>
 <li><a href="#workcalendar">8. WorkCalendar</a> — Производственный календарь года: id — год. L-61: правило с рабочими днями — и в allowed.<ul>
@@ -1412,6 +1412,29 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Порядок:</strong> <code>id</code>.</li>
 <li><strong>Счётчик:</strong> сколько записей подходит.</li>
 <li><strong>Примеры:</strong> <a href="scenarios.html#sc-cases-of-unit">Заявки подразделения</a> · <a href="scenarios.html#sc-cases-of-unit-count">Сколько заявок у подразделения</a></li>
+</ul>
+<p><a id="ownersofunit"></a></p>
+<h4 id="ownersofunit">OwnersOfUnit</h4>
+<ul>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Параметры:</strong> <em>unitId</em> (строка).</li>
+<li><strong>Показывает:</strong> по одному на каждый «Заявка», где <code>unitId</code> указан <strong>и</strong> <code>unitId</code> = <em>unitId</em> <strong>и</strong> <code>unit.name</code> ≠ пусто.</li>
+<li><strong>Состав</strong> (CaseOwnerRow):<ul>
+<li>title <code>title</code> ← <code>название</code></li>
+<li>owner <code>owner</code> ← если <code>ownerId</code> указан, то <code>owner.name</code>, иначе пусто</li>
+</ul>
+</li>
+<li><strong>Порядок:</strong> <code>название</code>, <code>id</code>.</li>
+<li><strong>Счётчик:</strong> сколько записей подходит.</li>
+<li><strong>Примеры:</strong> <a href="scenarios.html#sc-cases-owners-of-unit">(проверка инструмента) счётчик с проекцией через связь — связь проекции счётчику не нужна</a> · <a href="scenarios.html#sc-cases-owners-of-unit-count">(проверка инструмента) счётчик с проекцией через связь</a></li>
+</ul>
+<p><a id="byownername"></a></p>
+<h4 id="byownername">ByOwnerName</h4>
+<ul>
+<li><strong>Кто:</strong> Clerk.</li>
+<li><strong>Показывает:</strong> заявка — все.</li>
+<li><strong>Порядок:</strong> <code>ownerId → name</code>, <code>название</code> по убыванию, <code>id</code>.</li>
+<li><strong>Примеры:</strong> <a href="scenarios.html#sc-cases-by-owner-name">(проверка инструмента) порядок по полю связанной записи — имя ответственного, без него — в конце</a></li>
 </ul>
 <p><a id="registry"></a></p>
 <h4 id="registry">Registry</h4>

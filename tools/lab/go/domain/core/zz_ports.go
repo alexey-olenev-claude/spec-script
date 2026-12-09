@@ -127,6 +127,14 @@ type CaseRepo interface {
 	CasesOfUnit(ctx context.Context, q CasesOfUnitQuery) ([]*Case, bool, error)
 	// CasesOfUnitCount — сколько подходит, если условие целиком считает хранилище (второй результат — true); иначе считает Service.
 	CasesOfUnitCount(ctx context.Context, q CasesOfUnitQuery) (int, bool, error)
+	// OwnersOfUnit — кандидаты для представления OwnersOfUnit: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	OwnersOfUnit(ctx context.Context, q OwnersOfUnitQuery) ([]*Case, bool, error)
+	// OwnersOfUnitCount — сколько подходит, если условие целиком считает хранилище (второй результат — true); иначе считает Service.
+	OwnersOfUnitCount(ctx context.Context, q OwnersOfUnitQuery) (int, bool, error)
+	// ByOwnerName — кандидаты для представления ByOwnerName: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	ByOwnerName(ctx context.Context, q ByOwnerNameQuery) ([]*Case, bool, error)
 	// Registry — кандидаты для представления Registry: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	Registry(ctx context.Context, q RegistryQuery) ([]*Case, bool, error)
@@ -448,6 +456,8 @@ type Journal interface {
 	Add(ctx context.Context, e specrt.JournalEntry) error
 	// After — записи с номером больше after, по порядку, не больше limit.
 	After(ctx context.Context, after int64, limit int) ([]specrt.JournalEntry, error)
+	// Before — от новых к старым: записи с номером меньше before (0 — с самой новой), не больше limit.
+	Before(ctx context.Context, before int64, limit int) ([]specrt.JournalEntry, error)
 	// Done — успешная команда, выполненная по этому ключу запроса (specrt.WithRequestKey); нет или ключ пуст — nil.
 	Done(ctx context.Context, requestKey string) (*specrt.JournalEntry, error)
 }

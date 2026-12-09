@@ -30,6 +30,29 @@
 
 Раздел версии с ⚠ — что поправить в проекте при обновлении; в минорной и патч-версии таких пунктов нет, кроме исправлений.
 
+## 0.17.0
+
+Миграции и сборка сервиса, префикс API, начальные данные справочников; отложенное.
+
+- **Миграции повторно применимы** (`evolve --write`): `IF NOT EXISTS` / `IF EXISTS`, ограничения, переименования, смена
+  типа и identity — с проверкой по каталогу (`DO`), перенос данных — пока есть источник, `backfill` — только пустые,
+  `INSERT … ON CONFLICT DO NOTHING`. Пометка `-- specscript: повторно применима`: тест миграций выполняет такую миграцию
+  дважды подряд и сверяет схему. Уже записанные миграции не меняются.
+- **goose:** `storage.migrations.format: goose` — `-- +goose Up`, тела `$$ … $$` — в `StatementBegin/End` (`evolve --write`,
+  `--impl`, `seed`); `pg.Migrate` применяет раздел Up (`pgrt.UpSQL`).
+- **Префикс API:** `api.basePath: /api/v1` — маршруты, `openapi.json`, вход `/auth/…` и `Location` — под префиксом,
+  OpenAPI — `servers[0].url`; `api.BasePath`, `authrt.Authenticator.Base`. `app.Options.Root` — обработчик «/» (экраны SPA),
+  `app.Options.Wrap` — обёртка корневого обработчика (заголовки безопасности).
+- **Начальные строки справочников:** `specscript seed <файл.yaml|.csv> [--write <имя>]` — проверка по модели и миграция
+  `INSERT … ON CONFLICT (код) DO NOTHING`.
+- **Сборка без node_modules:** `specscript vendor-runtime` — рантайм Go копией в `go/third_party/specscript`, `replace` в
+  `go.mod` — на неё; `gen` обновляет копию, `--off` — обратно.
+- `@orderBy` по полю связанной записи: `"clinic.name"` (ссылка `@ref`, простое поле; пока без `@page`) — симулятор, Go в
+  памяти и на Postgres одинаково.
+- Счётчик (`@count`) в Go загружает только связи условия, не проекции и сводки.
+- `domain.ErrorLabel(code)`, `domain.ErrorDoc(code)` — подпись и описание ошибки модели; `svc.JournalBefore(ctx, before, limit)` —
+  журнал от новых к старым страницами.
+
 ## 0.16.1 — L-75, L-76
 
 - HTTP (L-75): запрос, оборванный клиентом (контекст отменён), — 499 `ClientClosedRequest` и запись INFO, а не 500 и ERROR;

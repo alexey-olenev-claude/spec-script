@@ -5,6 +5,8 @@
 //   specscript render    читаемый вид: out/README.md (содержание), model.md, scenarios.md, schema.md, api.md
 //   specscript gen       генерация Go (domain, tests, pg, api, kafka)
 //   specscript evolve    разница схемы и API с последней миграцией; specscript evolve --write <имя>
+//   specscript seed <файл.yaml|.csv> [--write <имя>]   начальные строки справочников миграцией
+//   specscript vendor-runtime [--off]   рантайм Go — копией в проект (сборка без node_modules)
 //   specscript migrate <переход> [--write]   разовые переходы проекта (не каждодневные команды): без --write — отчёт
 //       ids — на числовые ключи: переписать id в сценариях и образцах
 //   specscript verify    всё целиком: модель, сценарии, генерация, go test, Postgres, Kafka, детерминизм
@@ -25,17 +27,20 @@ function run(cmd: string, args: string[], quiet = false): void {
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
 const node = (f: string, args: string[] = [], quiet = false) => run(process.execPath, [src(f), ...args], quiet);
-const gen = (quiet = false) => GEN.forEach(f => node(f, [], quiet));
+const step = (f: string, quiet = false) => node(f, f === 'vendor-runtime.ts' ? ['--refresh'] : [], quiet);   // копия рантайма — только обновить, если есть
+const gen = (quiet = false) => GEN.forEach(f => step(f, quiet));
 
 const [cmd, ...args] = process.argv.slice(2);
 switch (cmd) {
   case 'ir': node('tsp-to-ir.ts', args); break;
   case 'check': node('tsp-to-ir.ts'); node('check.ts', args); break;
   case 'render': node('tsp-to-ir.ts', [], true); RENDER.forEach(f => node(f)); break;
-  case 'steps': ALL.forEach(f => node(f)); break;   // все шаги генерации (verify; модель уже собрана)
+  case 'steps': ALL.forEach(f => step(f)); break;   // все шаги генерации (verify; модель уже собрана)
   case 'gen': node('tsp-to-ir.ts'); gen(); break;
   // --write добавляет миграцию в папку миграций: при storage.migrations.embed встроенный список (go/pg/zz_migrations.go) — заново
   case 'evolve': node('tsp-to-ir.ts', [], true); gen(true); node('evolve.ts', args); if (args[0] === '--write' || args[0] === '--impl') node('emit-pg.ts', [], true); break;
+  // начальные строки справочников — миграцией (INSERT … ON CONFLICT DO NOTHING); при embed — встроенный список заново
+  case 'seed': node('tsp-to-ir.ts', [], true); gen(true); node('seed.ts', args); if (args.includes('--write')) node('emit-pg.ts', [], true); break;
   // разовые переходы проекта: отдельно от команд языка
   case 'migrate': {
     const MIGRATIONS: Record<string, string> = { ids: 'migrate-ids.ts' };
@@ -43,6 +48,8 @@ switch (cmd) {
     node('tsp-to-ir.ts', [], true); node(MIGRATIONS[args[0]], args.slice(1));
     break;
   }
+  // рантайм Go — копией в проект: сборка без node_modules (--off — обратно)
+  case 'vendor-runtime': node('vendor-runtime.ts', args); break;
   case 'verify': run('bash', [join(TOOLS, 'scripts', 'verify.sh'), ...args]); break;
   case 'init': node('init.ts', args); break;
   case 'version': case '--version': {
@@ -51,6 +58,6 @@ switch (cmd) {
     break;
   }
   default:
-    console.log('specscript <ir|check|render|gen|evolve|verify|init|version> — каждый день; specscript migrate — разовые переходы — см. tools/specscript/README.md');
+    console.log('specscript <ir|check|render|gen|evolve|seed|vendor-runtime|verify|init|version> — каждый день; specscript migrate — разовые переходы — см. tools/specscript/README.md');
     process.exit(cmd ? 1 : 0);
 }

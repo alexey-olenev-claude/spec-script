@@ -324,6 +324,8 @@ var viewLabels = map[string]string{
 	"HighPriority":          "HighPriority",
 	"ClosedSince":           "ClosedSince",
 	"CasesOfUnit":           "CasesOfUnit",
+	"OwnersOfUnit":          "OwnersOfUnit",
+	"ByOwnerName":           "ByOwnerName",
 	"Registry":              "Registry",
 	"ByArchived":            "ByArchived",
 	"Search":                "Search",
@@ -369,6 +371,41 @@ var viewLabels = map[string]string{
 	"DictChannelList":       "DictChannelList",
 }
 
+// подписи ошибок модели (@label; нет — код)
+var errorLabels = map[string]string{
+	"CaseNotOpen":             "CaseNotOpen",
+	"ReviewExists":            "ReviewExists",
+	"RecordClosed":            "RecordClosed",
+	"DuplicateCase":           "DuplicateCase",
+	"KindLevelDown":           "KindLevelDown",
+	"TooEarlyToArchive":       "TooEarlyToArchive",
+	"CaseNotClosed":           "CaseNotClosed",
+	"LinkExists":              "LinkExists",
+	"ExtraInvalid":            "ExtraInvalid",
+	"FieldsMissing":           "FieldsMissing",
+	"ExtensionTooLate":        "ExtensionTooLate",
+	"UnitNotActive":           "UnitNotActive",
+	"LabelNameTooLong":        "LabelNameTooLong",
+	"LabelColorInvalid":       "LabelColorInvalid",
+	"NotEnough":               "NotEnough",
+	"NothingFree":             "NothingFree",
+	"TooEarlyToRemind":        "TooEarlyToRemind",
+	"AlreadyAllocated":        "AlreadyAllocated",
+	"NotAllocated":            "NotAllocated",
+	"LotIsShipped":            "LotIsShipped",
+	"TooLight":                "TooLight",
+	"DictionaryPeriodInvalid": "DictionaryPeriodInvalid",
+	"DictionaryCodeInvalid":   "DictionaryCodeInvalid",
+}
+
+// описания ошибок модели (doc-комментарий)
+var errorDocs = map[string]string{
+	"RecordClosed":            "Запись в конечном статусе больше не меняется (общая ошибка конечного статуса lab).",
+	"ExtraInvalid":            "Настраиваемые поля не соответствуют профилю своей версии.",
+	"DictionaryPeriodInvalid": "У значения справочника «действует по» раньше, чем «действует с».",
+	"DictionaryCodeInvalid":   "Код значения справочника не подходит под формат.",
+}
+
 // AggregateLabel — подпись агрегата («User» → «Пользователь»); нет — имя.
 func AggregateLabel(name string) string { return labelOr(aggregateLabels, name) }
 
@@ -377,6 +414,12 @@ func CommandLabel(name string) string { return labelOr(commandLabels, name) }
 
 // ViewLabel — подпись представления.
 func ViewLabel(name string) string { return labelOr(viewLabels, name) }
+
+// ErrorLabel — подпись ошибки модели по коду (поле code ответа API: «CancelTooLate»); нет подписи — код.
+func ErrorLabel(code string) string { return labelOr(errorLabels, code) }
+
+// ErrorDoc — описание ошибки модели (doc-комментарий, как в out/model.md); нет — пусто.
+func ErrorDoc(code string) string { return errorDocs[code] }
 
 func labelOr(m map[string]string, k string) string {
 	if v, ok := m[k]; ok {
@@ -591,6 +634,10 @@ var fieldsOf = map[string][]FieldMeta{
 		{Name: "month", Label: "month", Optional: true},
 		{Name: "cases", Label: "cases"},
 		{Name: "open", Label: "open"},
+	},
+	"CaseOwnerRow": {
+		{Name: "title", Label: "title"},
+		{Name: "owner", Label: "owner"},
 	},
 	"ProbeStats": {
 		{Name: "kind", Label: "kind"},

@@ -25,6 +25,18 @@ func caseFlowRowView(x domain.CaseFlowRow) CaseFlowRowView {
 	}
 }
 
+type CaseOwnerRowView struct {
+	Title string `json:"title"`
+	Owner string `json:"owner"`
+}
+
+func caseOwnerRowView(x domain.CaseOwnerRow) CaseOwnerRowView {
+	return CaseOwnerRowView{
+		Title: x.Title,
+		Owner: x.Owner,
+	}
+}
+
 // CaseView — ответ GET /cases/{id}: поля и вычисляемые значения.
 type CaseView struct {
 	ID            string         `json:"id"`
@@ -367,6 +379,11 @@ type CaseList struct {
 	Cursor string     `json:"cursor,omitempty"`
 }
 
+// CaseOwnerRowList — ответ представления: проекции по порядку.
+type CaseOwnerRowList struct {
+	Items []CaseOwnerRowView `json:"items"`
+}
+
 // viewCaseFlowInput — параметры GET /cases/views/case-flow.
 func viewCaseFlowInput(q *specrt.QueryParams) (in domain.CaseFlowInput, err error) {
 	return in, q.Done()
@@ -408,6 +425,24 @@ func viewCasesOfUnitInput(q *specrt.QueryParams) (in domain.CasesOfUnitInput, er
 		return in, specrt.Invalid("unitId", "required")
 	}
 	in.UnitID = *unitID
+	return in, q.Done()
+}
+
+// viewOwnersOfUnitInput — параметры GET /cases/views/owners-of-unit.
+func viewOwnersOfUnitInput(q *specrt.QueryParams) (in domain.OwnersOfUnitInput, err error) {
+	unitID, err := q.String("unitId")
+	if err != nil {
+		return in, err
+	}
+	if unitID == nil {
+		return in, specrt.Invalid("unitId", "required")
+	}
+	in.UnitID = *unitID
+	return in, q.Done()
+}
+
+// viewByOwnerNameInput — параметры GET /cases/views/by-owner-name.
+func viewByOwnerNameInput(q *specrt.QueryParams) (in domain.ByOwnerNameInput, err error) {
 	return in, q.Done()
 }
 
@@ -616,6 +651,28 @@ func viewCasesOfUnitCount(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
+// viewOwnersOfUnitCount: GET /cases/views/owners-of-unit/count -> OwnersOfUnitCount.
+func viewOwnersOfUnitCount(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewOwnersOfUnitInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		n, err := svc.OwnersOfUnitCount(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		specrt.WriteJSON(w, http.StatusOK, specrt.Count{Count: n})
+	}
+}
+
 // viewRegistryCount: GET /cases/views/registry/count -> RegistryCount.
 func viewRegistryCount(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -789,6 +846,59 @@ func viewCasesOfUnit(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		xs, err := svc.CasesOfUnit(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		items := specrt.Map(xs, caseView)
+		al, err := svc.AllowedCase(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, CaseList{Items: items})
+	}
+}
+
+// viewOwnersOfUnit: GET /cases/views/owners-of-unit -> OwnersOfUnit.
+func viewOwnersOfUnit(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewOwnersOfUnitInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.OwnersOfUnit(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		specrt.WriteJSON(w, http.StatusOK, CaseOwnerRowList{Items: specrt.Map(xs, caseOwnerRowView)})
+	}
+}
+
+// viewByOwnerName: GET /cases/views/by-owner-name -> ByOwnerName.
+func viewByOwnerName(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewByOwnerNameInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.ByOwnerName(r.Context(), actor, in)
 		if err != nil {
 			specrt.WriteError(w, err)
 			return

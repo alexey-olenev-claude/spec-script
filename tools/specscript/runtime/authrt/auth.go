@@ -79,6 +79,7 @@ type Authenticator struct {
 	RoleHeader string           // заголовок выбора роли у участника с несколькими ролями; по умолчанию X-Actor-Role
 	Now        func() time.Time // для тестов
 	Skipped    []string         // схемы профиля, выключенные при сборке (не задан адрес провайдера) — для лога
+	Base       string           // префикс маршрутов /auth/… (api.basePath): /api/v1/auth/staff/login
 
 	once      sync.Once
 	mu        sync.Mutex

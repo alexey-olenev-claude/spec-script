@@ -513,20 +513,22 @@ const coveredViewErrors = new Set<string>(); // "Type.View:Error"
 // Порядок как в Go: ключи @orderBy, затем id; строки — побайтно.
 const cmpVal = (a: any, b: any) => (a === b ? 0 : a < b ? -1 : 1);
 // порядок представления: ключи @orderBy, затем id (числовой ключ — как число: 9 раньше 10, как в Go и Postgres)
-function rowCmp(type: string, keys: { field: string; desc?: boolean }[]) {
+// поле связанной записи («clinic.name», o.rel) — из записи, на которую ссылается строка (нет ссылки или записи — пусто)
+function rowCmp(type: string, keys: { field: string; desc?: boolean; rel?: any }[], world?: World) {
   const num = KINDS[type] === 'number';
   const idCmp = (x: string, y: string) => (num ? (x.length - y.length || cmpVal(x, y)) : cmpVal(x, y));
+  const val = (r: Dict, k: { field: string; rel?: any }) => k.rel ? (r[k.rel.field] == null ? undefined : world?.[k.rel.aggregate]?.[String(r[k.rel.field])]?.[k.rel.target]) : r[k.field];
   return (a: Dict, b: Dict) => {
     for (const k of keys) {
-      const x = a[k.field], y = b[k.field];
+      const x = val(a, k), y = val(b, k);
       if (x == null || y == null) { if (x == null && y == null) continue; return x == null ? 1 : -1; }   // пустые — в конце
       const c = cmpVal(x, y); if (c) return k.desc ? -c : c;
     }
     return idCmp(String(a.id), String(b.id));
   };
 }
-function order(type: string, list: Dict[], keys: { field: string; desc?: boolean }[]): Dict[] {
-  return [...list].sort(rowCmp(type, keys));
+function order(type: string, list: Dict[], keys: { field: string; desc?: boolean; rel?: any }[], world?: World): Dict[] {
+  return [...list].sort(rowCmp(type, keys, world));
 }
 
 // Контекст CEL для чтения: self, его связи и обратные связи (@hasMany) — те, на которые ссылается выражение.
@@ -662,7 +664,7 @@ function runQuery0(world: World, type: string, view: string, args: Dict, actor: 
     const rows = summarize(type, v.summary, picked, base, world);
     return 'error' in rows ? rows : { ids: [], rows };
   }
-  let sorted = order(type, picked, keys), more: boolean | undefined;
+  let sorted = order(type, picked, keys, world), more: boolean | undefined;
   // страница (@page): после записи after (по порядку представления), не больше limit (по умолчанию size, не больше max)
   if (v.page && !page.all) {
     if (page.after !== undefined) {

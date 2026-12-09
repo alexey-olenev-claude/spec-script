@@ -302,7 +302,7 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
         li.push(`**Состав** (${L(pm, pm)}):\n` + Object.entries<string>(v.projection.fields).map(([f, e]) =>
           `   - ${L(`${pm}.${f}`, f)} \`${f}\` ← ${celText(e, vctx, ir.types[pm][f])}`).join('\n'));
       }
-      li.push(`**Порядок:** ${[...v.order.map((o: any) => `\`${fieldL(name, o.field)}\`${o.desc ? ' по убыванию' : ''}`), `\`${fieldL(name, 'id')}\``].join(', ')}.`);
+      li.push(`**Порядок:** ${[...v.order.map((o: any) => `\`${o.rel ? `${fieldL(name, o.rel.field)} → ${fieldL(o.rel.aggregate, o.rel.target)}` : fieldL(name, o.field)}\`${o.desc ? ' по убыванию' : ''}`), `\`${fieldL(name, 'id')}\``].join(', ')}.`);
       if (v.summary) {
         // ключи и итоги — как @project: строка результата ← что (поле, выражение над правилами и связями — текстом)
         const S = v.summary, rm = S.model;

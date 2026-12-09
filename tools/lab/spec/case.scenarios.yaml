@@ -140,6 +140,42 @@ scenarios:
       count: true
     then: { count: 1 }
 
+  - id: cases/owners-of-unit
+    section: main
+    title: (проверка инструмента) счётчик с проекцией через связь — связь проекции счётчику не нужна
+    given:
+      Unit: { status: Active }
+      Staff: { id: "1001", status: Active, name: Анна }
+      Case: [{ status: Open, unitId: unit_5, unitIds: [unit_5], ownerId: "1001" }, { id: case_2, status: Open }]
+    query:
+      OwnersOfUnit: { unitId: "5" }
+      by: Clerk
+    then:
+      rows: [{ title: Заявка, owner: Анна }]
+
+  - id: cases/owners-of-unit-count
+    section: main
+    title: (проверка инструмента) счётчик с проекцией через связь
+    given:
+      Unit: { status: Active }
+      Case: [{ status: Open, unitId: unit_5, unitIds: [unit_5] }, { id: case_2, status: Open }]
+    query:
+      OwnersOfUnit: { unitId: "5" }
+      by: Clerk
+      count: true
+    then: { count: 1 }
+
+  - id: cases/by-owner-name
+    section: main
+    title: (проверка инструмента) порядок по полю связанной записи — имя ответственного, без него — в конце
+    given:
+      Staff: [{ id: "1001", status: Active, name: Борис }, { id: "1002", status: Active, name: Анна }]
+      Case: [{ status: Open, ownerId: "1001" }, { id: case_2, status: Open, ownerId: "1002", title: а }, { id: case_3, status: Open, ownerId: "1002", title: б }, { id: case_4, status: Open }]
+    query:
+      ByOwnerName: {}
+      by: Clerk
+    then: { ids: [case_3, case_2, case_1, case_4] }
+
   - id: given/bad-id
     section: main
     title: (проверка инструмента) нечисловой id отклоняется

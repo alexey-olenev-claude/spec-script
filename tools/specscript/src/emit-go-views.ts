@@ -100,9 +100,12 @@ export function emitViews(c: ViewCtx): string {
     const PG = v.page as { size: number; max: number } | undefined, cmpFn = `cmp${vn}`;
     // порядок представления — одна функция: сортировка, курсор страницы (после какой записи)
     const cmpOf = (f: string, x: string, y: string) => a.fields[f].type === 'boolean' ? `${RT}.CompareBool(${x}.${pascal(f)}, ${y}.${pascal(f)})` : `cmp.Compare(${x}.${pascal(f)}, ${y}.${pascal(f)})`;
-    s += `// ${cmpFn} — порядок ${vn}: ${[...v.order.map((o: any) => (o.desc ? '-' : '') + o.field), 'id'].join(', ')}${v.order.some((o: any) => a.fields[o.field].optional) ? ' (пустые — в конце)' : ''}.\n` +
-      `func ${cmpFn}(a, b *${T}) int {\n`;
-    for (const o of v.order) s += `\tif c := ${a.fields[o.field].optional ? `${RT}.CompareOpt(a.${pascal(o.field)}, b.${pascal(o.field)}, ${!!o.desc})` : o.desc ? cmpOf(o.field, 'b', 'a') : cmpOf(o.field, 'a', 'b')}; c != 0 {\n` +
+    // поле связанной записи (o.rel: «clinic.name») — значения по id записи: картой, собранной загрузчиком связи перед сортировкой
+    const relOrd = v.order.filter((o: any) => o.rel);
+    const relGo = (o: any) => cg.goOf(cg.fromField({ ...ir.aggregates[o.rel.aggregate].fields[o.rel.target], optional: false }));
+    s += `// ${cmpFn} — порядок ${vn}: ${[...v.order.map((o: any) => (o.desc ? '-' : '') + o.field), 'id'].join(', ')}${v.order.some((o: any) => o.rel || a.fields[o.field].optional) ? ' (пустые — в конце)' : ''}.\n` +
+      `func ${cmpFn}(a, b *${T}${relOrd.map((o: any, i: number) => `, k${i} map[string]*${relGo(o)}`).join('')}) int {\n`;
+    for (const o of v.order) s += `\tif c := ${o.rel ? `${RT}.CompareOpt(k${relOrd.indexOf(o)}[a.ID], k${relOrd.indexOf(o)}[b.ID], ${!!o.desc})` : a.fields[o.field].optional ? `${RT}.CompareOpt(a.${pascal(o.field)}, b.${pascal(o.field)}, ${!!o.desc})` : o.desc ? cmpOf(o.field, 'b', 'a') : cmpOf(o.field, 'a', 'b')}; c != 0 {\n` +
       `\t\treturn c\n` +
       `\t}\n`;
     s += `\treturn ${ID_KINDS[name] === 'number' ? `${RT}.CompareNumID` : 'cmp.Compare'}(a.ID, b.ID)\n}\n\n`;
@@ -281,7 +284,8 @@ func ${lc}After(s string, keys []${RT}.SortKey) (*${T}, error) {
         `\t\tq.After, q.Limit = after, limit+1\n`;
       // загрузчики связей (кеш по id) — один раз на выборку: общие для фильтра и проекции
       const pf = (v.projection?.fields ?? {}) as Record<string, string>;
-      const LV = readLoads([v.filter ?? '', ...Object.values(pf), v.summary ? summaryExprs(v.summary) : ''].join(' '), '\t\t\t');
+      const relExpr = relOrd.map((o: any) => o.field).join(' ');   // поля связей порядка — те же загрузчики
+      const LV = readLoads([v.filter ?? '', ...Object.values(pf), v.summary ? summaryExprs(v.summary) : '', relExpr].join(' '), '\t\t\t');
       s += LV.pre.replace(/^\t/gm, '');
       // кандидаты — порциями, пока не наберётся страница (часть условия — только в Go: хранилище отдаёт больше)
       s += `\t\tvar picked []*${T}\n\t\tfor {\n` +
@@ -299,6 +303,17 @@ func ${lc}After(s string, keys []${RT}.SortKey) (*${T}, error) {
       };
       s += loop(!!PG);
       if (v.summary) { const LS = readLoads(summaryExprs(v.summary), '\t\t\t'); s += summaryGo(v.summary, { ...base, ...LS.scope }, LS); }
+      else if (relOrd.length) {
+        // значения полей связанных записей — по id записи (нет ссылки или записи — пусто, в конце)
+        const LR = readLoads(relExpr, '\t\t\t');
+        s += relOrd.map((o: any, i: number) => `\t\tk${i} := make(map[string]*${relGo(o)}, len(picked))\n`).join('') +
+          `\t\tfor _, x := range picked {\n` + LR.per +
+          relOrd.map((o: any, i: number) => {
+            const opt = ir.aggregates[o.rel.aggregate].fields[o.rel.target].optional, F = pascal(o.rel.target);
+            return `\t\t\tif ${o.rel.name} != nil {\n` + (opt ? `\t\t\t\tk${i}[x.ID] = ${o.rel.name}.${F}\n` : `\t\t\t\tv := ${o.rel.name}.${F}\n\t\t\t\tk${i}[x.ID] = &v\n`) + `\t\t\t}\n`;
+          }).join('') + `\t\t}\n` +
+          `\t\tslices.SortFunc(picked, func(a, b *${T}) int { return ${cmpFn}(a, b${relOrd.map((_: any, i: number) => `, k${i}`).join('')}) })\n`;
+      }
       else s += `\t\tslices.SortFunc(picked, ${SK ? 'cmpK' : cmpFn})\n`;
       if (PG) s += `\t\tnext = ""\n\t\tif len(picked) > limit {\n\t\t\tpicked = picked[:limit]\n\t\t\tnext = ${SK ? `${lc}CursorBy(picked[limit-1], keys)` : `${vn}Cursor(picked[limit-1])`}\n\t\t}\n`;
       if (v.summary) { /* строки — выше */ }
@@ -319,24 +334,27 @@ func ${lc}After(s string, keys []${RT}.SortKey) (*${T}, error) {
         (PG ? `\treturn ${OUT}{Items: res, Cursor: next}, err\n}\n\n` : `\treturn res, err\n}\n\n`);
       const needs = cg.takeNeeds();
       s = s.slice(0, viewStart) + guarded(s.slice(viewStart), { t: '\t\t', named: '(err_ error)', plain: 'error', err: 'err_', calendar: calUse ? calendarDecl('\t\t') : undefined, needs });
-      return { pre, LV, loop, needs };
+      return { pre, loop };
     };
-    const { pre, LV, loop, needs } = emitView(PG, vn);
+    const { pre, loop } = emitView(PG, vn);
     if (PG) emitView(undefined, `${vn}All`);
     if (v.count) {
       // счётчик: те же проверки; всё условие в SQL — count(*) в базе, иначе — кандидаты и условие в Go
       const cv = { filter: v.filter, guards: v.guards }, calC = usesCalendar(JSON.stringify(cv));   // проекция не считается
+      // загрузчики — только для условия: связи проекции и сводки счётчику не нужны
+      cg.takeNeeds();
+      const LC = readLoads(v.filter ?? '', '\t\t\t');
       const c = `// ${vn}Count — сколько записей в ${vn} (@count), без страниц.\n` +
         `func (s *Service) ${vn}Count(ctx context.Context, actor Actor, in ${vn}Input) (int, error) {\n` +
         `${usesNow(cv) ? '\tnow := s.now() // время запроса\n' : ''}\tvar n int\n` +
         `\terr := s.uow.Do(ctx, func(st Store) ${RET} {\n${LOAD}` + pre +
         `\t\tif c, exact, err := ${repo(name)}.${vn}Count(ctx, q); err != nil {\n\t\t\treturn err\n\t\t} else if exact {\n\t\t\tn = c\n\t\t\treturn nil\n\t\t}\n` +
-        LV.pre.replace(/^\t/gm, '') +
+        LC.pre.replace(/^\t/gm, '') +
         `\t\tvar picked []*${T}\n\t\tfor {\n` +
         `\t\t\txs, more, err := ${repo(name)}.${vn}(ctx, q)\n\t\t\tif err != nil {\n\t\t\t\treturn err\n\t\t\t}\n` +
-        LV.prime('xs') + loop(false) +
+        LC.prime('xs') + loop(false) +
         `\t\tn = len(picked)\n\t\treturn nil\n\t})\n\treturn n, err\n}\n\n`;
-      s += guarded(c, { t: '\t\t', named: '(err_ error)', plain: 'error', err: 'err_', calendar: calC ? calendarDecl('\t\t') : undefined, needs });
+      s += guarded(c, { t: '\t\t', named: '(err_ error)', plain: 'error', err: 'err_', calendar: calC ? calendarDecl('\t\t') : undefined, needs: cg.takeNeeds() });
     }
   }
   return s;

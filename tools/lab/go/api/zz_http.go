@@ -15,6 +15,9 @@ import (
 //go:embed zz_openapi.json
 var openapi []byte
 
+// BasePath — префикс маршрутов API (profile.yaml: api.basePath); пусто — от корня.
+const BasePath = ""
+
 // External — участники, которые могут прийти по HTTP (System — только изнутри).
 var External = []domain.Role{domain.RoleClerk}
 
@@ -92,6 +95,9 @@ func New(svc *domain.Service, opts ...Option) http.Handler {
 //	GET  /cases/views/closed-since
 //	GET  /cases/views/cases-of-unit
 //	GET  /cases/views/cases-of-unit/count
+//	GET  /cases/views/owners-of-unit
+//	GET  /cases/views/owners-of-unit/count
+//	GET  /cases/views/by-owner-name
 //	GET  /cases/views/registry
 //	GET  /cases/views/registry/count
 //	GET  /cases/views/by-archived
@@ -229,6 +235,8 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /cases/views/high-priority", viewHighPriority(svc, c))
 	mux.HandleFunc("GET /cases/views/closed-since", viewClosedSince(svc, c))
 	mux.HandleFunc("GET /cases/views/cases-of-unit", viewCasesOfUnit(svc, c))
+	mux.HandleFunc("GET /cases/views/owners-of-unit", viewOwnersOfUnit(svc, c))
+	mux.HandleFunc("GET /cases/views/by-owner-name", viewByOwnerName(svc, c))
 	mux.HandleFunc("GET /cases/views/registry", viewRegistry(svc, c))
 	mux.HandleFunc("GET /cases/views/by-archived", viewByArchived(svc, c))
 	mux.HandleFunc("GET /cases/views/search", viewSearch(svc, c))
@@ -273,6 +281,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /dict-case-kinds/views/dict-case-kind-list", viewDictCaseKindList(svc, c))
 	mux.HandleFunc("GET /dict-channels/views/dict-channel-list", viewDictChannelList(svc, c))
 	mux.HandleFunc("GET /cases/views/cases-of-unit/count", viewCasesOfUnitCount(svc, c))
+	mux.HandleFunc("GET /cases/views/owners-of-unit/count", viewOwnersOfUnitCount(svc, c))
 	mux.HandleFunc("GET /cases/views/registry/count", viewRegistryCount(svc, c))
 	mux.HandleFunc("GET /cases/views/search/count", viewSearchCount(svc, c))
 	mux.HandleFunc("POST /case-types", cmdCreateCaseType(svc, c))

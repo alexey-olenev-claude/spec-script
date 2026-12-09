@@ -33,7 +33,7 @@ test('новое обязательное поле — нужно значени
   assert.deepEqual(p.problems, []);
   assert.deepEqual(p.sql, [
     'ALTER TABLE invoices ADD COLUMN currency text;',
-    "UPDATE invoices SET currency = 'RUB';",
+    "UPDATE invoices SET currency = 'RUB' WHERE currency IS NULL;",
     'ALTER TABLE invoices ALTER COLUMN currency SET NOT NULL;',
     "ALTER TABLE invoices ADD CONSTRAINT invoices_currency_check CHECK (currency IN ('RUB', 'USD'));",
   ]);

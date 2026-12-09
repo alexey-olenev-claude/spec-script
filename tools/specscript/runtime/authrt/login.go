@@ -28,11 +28,11 @@ func (a *Authenticator) Routes(mux *http.ServeMux) {
 		if s.Kind != OIDC || s.Login == nil {
 			continue
 		}
-		mux.HandleFunc("GET /auth/"+s.Name+"/login", func(w http.ResponseWriter, r *http.Request) { a.login(w, r, s) })
-		mux.HandleFunc("GET /auth/"+s.Name+"/callback", func(w http.ResponseWriter, r *http.Request) { a.callback(w, r, s) })
+		mux.HandleFunc("GET "+a.Base+"/auth/"+s.Name+"/login", func(w http.ResponseWriter, r *http.Request) { a.login(w, r, s) })
+		mux.HandleFunc("GET "+a.Base+"/auth/"+s.Name+"/callback", func(w http.ResponseWriter, r *http.Request) { a.callback(w, r, s) })
 	}
-	mux.HandleFunc("POST /auth/logout", a.logout)
-	mux.HandleFunc("GET /auth/me", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST "+a.Base+"/auth/logout", a.logout)
+	mux.HandleFunc("GET "+a.Base+"/auth/me", func(w http.ResponseWriter, r *http.Request) {
 		who, err := a.Identify(r)
 		if err != nil {
 			specrt.WriteError(w, err)

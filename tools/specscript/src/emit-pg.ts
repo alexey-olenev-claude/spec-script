@@ -775,6 +775,9 @@ if (rel.journal) {
     `\trows, err := j.tx.Query(ctx, ${q(`SELECT ${JC} FROM journal WHERE request_key = $1 AND outcome = 'ok'`)}, key)\n` +
     `\tif err != nil {\n\t\treturn nil, err\n\t}\n\txs, err := pgx.CollectRows(rows, scanJournal)\n` +
     `\tif err != nil || len(xs) == 0 {\n\t\treturn nil, err\n\t}\n\treturn &xs[0], nil\n}\n\n`;
+  st += `func (j journal) Before(ctx context.Context, before int64, limit int) ([]specrt.JournalEntry, error) {\n\tif limit <= 0 {\n\t\tlimit = 1000\n\t}\n` +
+    `\trows, err := j.tx.Query(ctx, ${q(`SELECT ${JC} FROM journal WHERE $1 <= 0 OR id < $1 ORDER BY id DESC LIMIT $2`)}, before, limit)\n` +
+    `\tif err != nil {\n\t\treturn nil, err\n\t}\n\treturn pgx.CollectRows(rows, scanJournal)\n}\n\n`;
   st += `func (j journal) After(ctx context.Context, after int64, limit int) ([]specrt.JournalEntry, error) {\n\tif limit <= 0 {\n\t\tlimit = 1000\n\t}\n` +
     `\trows, err := j.tx.Query(ctx, ${q(`SELECT ${JC} FROM journal WHERE id > $1 ORDER BY id LIMIT $2`)}, after, limit)\n` +
       `\tif err != nil {\n` +

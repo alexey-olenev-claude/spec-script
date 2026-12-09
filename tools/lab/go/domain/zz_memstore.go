@@ -164,6 +164,16 @@ func (j memJournal) Done(_ context.Context, key string) (*specrt.JournalEntry, e
 	return nil, nil
 }
 
+func (j memJournal) Before(_ context.Context, before int64, limit int) ([]specrt.JournalEntry, error) {
+	var out []specrt.JournalEntry
+	for i := len(j.d.Journal) - 1; i >= 0; i-- {
+		if e := j.d.Journal[i]; (before <= 0 || e.ID < before) && (limit <= 0 || len(out) < limit) {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
 func (j memJournal) After(_ context.Context, after int64, limit int) ([]specrt.JournalEntry, error) {
 	var out []specrt.JournalEntry
 	for _, e := range j.d.Journal {
@@ -775,6 +785,20 @@ func (r memCaseRepo) CasesOfUnit(_ context.Context, _ CasesOfUnitQuery) ([]*Case
 
 func (r memCaseRepo) CasesOfUnitCount(_ context.Context, _ CasesOfUnitQuery) (int, bool, error) {
 	return 0, false, nil // считает Service
+}
+
+// OwnersOfUnit: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memCaseRepo) OwnersOfUnit(_ context.Context, _ OwnersOfUnitQuery) ([]*Case, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memCaseRepo) OwnersOfUnitCount(_ context.Context, _ OwnersOfUnitQuery) (int, bool, error) {
+	return 0, false, nil // считает Service
+}
+
+// ByOwnerName: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memCaseRepo) ByOwnerName(_ context.Context, _ ByOwnerNameQuery) ([]*Case, bool, error) {
+	return r.all(), false, nil
 }
 
 // Registry: в памяти — все (фильтр, порядок и страница — в Service).

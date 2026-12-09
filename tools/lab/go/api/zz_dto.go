@@ -56,6 +56,8 @@ func View(x any) any {
 		return taskDueView(v)
 	case domain.CaseFlowRow:
 		return caseFlowRowView(v)
+	case domain.CaseOwnerRow:
+		return caseOwnerRowView(v)
 	case domain.ProbeStats:
 		return probeStatsView(v)
 	case domain.ProbeWeeks:

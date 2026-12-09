@@ -349,6 +349,105 @@ var viewLabels = map[string]string{
 	"DictSpeciesList":     "DictSpeciesList",
 }
 
+// подписи ошибок модели (@label; нет — код)
+var errorLabels = map[string]string{
+	"StaffIsDismissed":        "StaffIsDismissed",
+	"EmployeeIdInvalid":       "EmployeeIdInvalid",
+	"NameEmpty":               "NameEmpty",
+	"AppointmentNumberTaken":  "AppointmentNumberTaken",
+	"PhoneTaken":              "PhoneTaken",
+	"ChipTaken":               "ChipTaken",
+	"PetDeceased":             "PetDeceased",
+	"InvoiceNumberTaken":      "InvoiceNumberTaken",
+	"InvoiceClosed":           "InvoiceClosed",
+	"VisitClosed":             "VisitClosed",
+	"VaccinationRenewed":      "VaccinationRenewed",
+	"AppointmentClosed":       "AppointmentClosed",
+	"SlotTaken":               "SlotTaken",
+	"ClinicCodeInvalid":       "ClinicCodeInvalid",
+	"StaffNotActive":          "StaffNotActive",
+	"AlreadyOnStaff":          "AlreadyOnStaff",
+	"NotOnStaff":              "NotOnStaff",
+	"PhoneInvalid":            "PhoneInvalid",
+	"ClinicSuspended":         "ClinicSuspended",
+	"ClinicNotSuspended":      "ClinicNotSuspended",
+	"HasFutureAppointments":   "HasFutureAppointments",
+	"EmailInvalid":            "EmailInvalid",
+	"NotYourRecord":           "NotYourRecord",
+	"ReasonEmpty":             "ReasonEmpty",
+	"BreedOfOtherSpecies":     "BreedOfOtherSpecies",
+	"OwnerBlocked":            "OwnerBlocked",
+	"OwnerNotBlocked":         "OwnerNotBlocked",
+	"ChipInvalid":             "ChipInvalid",
+	"NotYourPet":              "NotYourPet",
+	"AllergyKnown":            "AllergyKnown",
+	"AllergyUnknown":          "AllergyUnknown",
+	"StartsInPast":            "StartsInPast",
+	"NotClinicVet":            "NotClinicVet",
+	"NotClinicStaff":          "NotClinicStaff",
+	"NotYourAppointment":      "NotYourAppointment",
+	"AlreadyConfirmed":        "AlreadyConfirmed",
+	"NotConfirmed":            "NotConfirmed",
+	"AlreadyCheckedIn":        "AlreadyCheckedIn",
+	"CancelTooLate":           "CancelTooLate",
+	"AlreadyReminded":         "AlreadyReminded",
+	"TooEarlyToRemind":        "TooEarlyToRemind",
+	"TooEarlyForNoShow":       "TooEarlyForNoShow",
+	"TooEarlyToExpire":        "TooEarlyToExpire",
+	"NotCheckedIn":            "NotCheckedIn",
+	"VisitAlreadyStarted":     "VisitAlreadyStarted",
+	"ExamEmpty":               "ExamEmpty",
+	"ExamMissing":             "ExamMissing",
+	"DiagnosisInactive":       "DiagnosisInactive",
+	"DrugEmpty":               "DrugEmpty",
+	"DosageEmpty":             "DosageEmpty",
+	"DaysInvalid":             "DaysInvalid",
+	"ServiceInactive":         "ServiceInactive",
+	"ServiceAlreadyAdded":     "ServiceAlreadyAdded",
+	"ServiceNotAdded":         "ServiceNotAdded",
+	"VaccineInactive":         "VaccineInactive",
+	"AlreadyVaccinated":       "AlreadyVaccinated",
+	"NotDueSoon":              "NotDueSoon",
+	"NotDueYet":               "NotDueYet",
+	"NotOverdueYet":           "NotOverdueYet",
+	"AlreadyRemindedSoon":     "AlreadyRemindedSoon",
+	"AlreadyRemindedDue":      "AlreadyRemindedDue",
+	"AlreadyOverdue":          "AlreadyOverdue",
+	"AmountInvalid":           "AmountInvalid",
+	"Overpayment":             "Overpayment",
+	"UseInsurancePayment":     "UseInsurancePayment",
+	"PolicyEmpty":             "PolicyEmpty",
+	"InsuranceAlreadyUsed":    "InsuranceAlreadyUsed",
+	"InsuranceDenied":         "InsuranceDenied",
+	"AlreadyPaid":             "AlreadyPaid",
+	"HasPayments":             "HasPayments",
+	"NothingToRefund":         "NothingToRefund",
+	"DictionaryPeriodInvalid": "DictionaryPeriodInvalid",
+	"DictionaryCodeInvalid":   "DictionaryCodeInvalid",
+}
+
+// описания ошибок модели (doc-комментарий)
+var errorDocs = map[string]string{
+	"StaffIsDismissed":        "Уволенного не меняют: если человек вернулся — его принимают заново.",
+	"InvoiceClosed":           "Счёт отменён или возвращён — он больше не меняется.",
+	"VisitClosed":             "Приём завершён — он больше не меняется.",
+	"VaccinationRenewed":      "Прививку заменила новая — она больше не меняется.",
+	"AppointmentClosed":       "Запись завершена, отменена или питомец не пришёл — она больше не меняется.",
+	"SlotTaken":               "У врача на это время уже есть запись.",
+	"CancelTooLate":           "Владелец отменяет запись не позже чем за 2 часа до начала; позже — только регистратура.",
+	"TooEarlyToExpire":        "Время приёма ещё не наступило — заявку можно подтвердить.",
+	"ExamMissing":             "Завершить приём можно только после осмотра.",
+	"AlreadyVaccinated":       "Эту прививку на приёме уже сделали.",
+	"Overpayment":             "Больше суммы счёта заплатить нельзя.",
+	"UseInsurancePayment":     "Страховкой платят отдельной командой — с номером полиса.",
+	"InsuranceAlreadyUsed":    "Страховку по счёту применяют один раз.",
+	"InsuranceDenied":         "Страховая не подтвердила покрытие этой суммы.",
+	"HasPayments":             "Счёт с платежами не отменяют — по нему делают возврат.",
+	"NothingToRefund":         "По счёту ничего не заплачено — его отменяют, а не возвращают.",
+	"DictionaryPeriodInvalid": "У значения справочника «действует по» раньше, чем «действует с».",
+	"DictionaryCodeInvalid":   "Код значения справочника не подходит под формат.",
+}
+
 // AggregateLabel — подпись агрегата («User» → «Пользователь»); нет — имя.
 func AggregateLabel(name string) string { return labelOr(aggregateLabels, name) }
 
@@ -357,6 +456,12 @@ func CommandLabel(name string) string { return labelOr(commandLabels, name) }
 
 // ViewLabel — подпись представления.
 func ViewLabel(name string) string { return labelOr(viewLabels, name) }
+
+// ErrorLabel — подпись ошибки модели по коду (поле code ответа API: «CancelTooLate»); нет подписи — код.
+func ErrorLabel(code string) string { return labelOr(errorLabels, code) }
+
+// ErrorDoc — описание ошибки модели (doc-комментарий, как в out/model.md); нет — пусто.
+func ErrorDoc(code string) string { return errorDocs[code] }
 
 func labelOr(m map[string]string, k string) string {
 	if v, ok := m[k]; ok {

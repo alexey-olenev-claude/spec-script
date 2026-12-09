@@ -337,6 +337,237 @@ func (s *CaseService) CasesOfUnitCount(ctx context.Context, actor Actor, in Case
 	return n, err
 }
 
+// OwnersOfUnit — представление: has(self.unitId) && self.unitId == input.unitId && unit.name != ”; порядок: title; проекция CaseOwnerRow.
+// cmpOwnersOfUnit — порядок OwnersOfUnit: title, id.
+func cmpOwnersOfUnit(a, b *Case) int {
+	if c := cmp.Compare(a.Title, b.Title); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.ID, b.ID)
+}
+
+func (s *CaseService) OwnersOfUnit(ctx context.Context, actor Actor, in OwnersOfUnitInput) ([]CaseOwnerRow, error) {
+	var res []CaseOwnerRow
+	err := s.UOW.Do(ctx, func(st Store) error {
+		res = nil // повтор транзакции — заново
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		// значения условий для SQL (Postgres): input.unitId
+		q := OwnersOfUnitQuery{In: in, Args: []any{specrt.SQLArg(in.UnitID)}, Exact: true}
+		unitOf := specrt.NewRelated(func(id string) (*Unit, error) { return st.Units().Peek(ctx, id) },
+			func(ids []string) ([]*Unit, error) { return st.Units().PeekMany(ctx, ids) }, func(x *Unit) string { return x.ID })
+		ownerOf := specrt.NewRelated(func(id string) (*Staff, error) { return st.Staffs().Peek(ctx, id) },
+			func(ids []string) ([]*Staff, error) { return st.Staffs().PeekMany(ctx, ids) }, func(x *Staff) string { return x.ID })
+		var picked []*Case
+		for {
+			xs, more, err := st.Cases().OwnersOfUnit(ctx, q)
+			if err != nil {
+				return err
+			}
+			{
+				var ids []string
+				for _, x := range xs {
+					if x.UnitID != nil {
+						ids = append(ids, *x.UnitID)
+					}
+				}
+				if err := unitOf.Prime(ids); err != nil {
+					return err
+				}
+			}
+			{
+				var ids []string
+				for _, x := range xs {
+					if x.OwnerID != nil {
+						ids = append(ids, *x.OwnerID)
+					}
+				}
+				if err := ownerOf.Prime(ids); err != nil {
+					return err
+				}
+			}
+			for _, x := range xs {
+				var unit *Unit
+				if x.UnitID != nil {
+					r, err := unitOf.Get(*x.UnitID)
+					if err != nil {
+						return err
+					}
+					unit = r
+				}
+				_ = unit
+				// has(self.unitId) && self.unitId == input.unitId && unit.name != ''
+				if ((x.UnitID != nil) && ((*x.UnitID) == in.UnitID)) && (unit.Name != "") {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpOwnersOfUnit)
+		for _, x := range picked {
+			var owner *Staff
+			if x.OwnerID != nil {
+				r, err := ownerOf.Get(*x.OwnerID)
+				if err != nil {
+					return err
+				}
+				owner = r
+			}
+			_ = owner
+			res = append(res, CaseOwnerRow{
+				Title: x.Title, // self.title
+				Owner: func() string {
+					if x.OwnerID != nil {
+						return owner.Name
+					}
+					return ""
+				}(), // has(self.ownerId) ? owner.name : ''
+			})
+		}
+		return nil
+	})
+	if res == nil {
+		res = []CaseOwnerRow{}
+	}
+	return res, err
+}
+
+// OwnersOfUnitCount — сколько записей в OwnersOfUnit (@count), без страниц.
+func (s *CaseService) OwnersOfUnitCount(ctx context.Context, actor Actor, in OwnersOfUnitInput) (int, error) {
+	var n int
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		// значения условий для SQL (Postgres): input.unitId
+		q := OwnersOfUnitQuery{In: in, Args: []any{specrt.SQLArg(in.UnitID)}, Exact: true}
+		if c, exact, err := st.Cases().OwnersOfUnitCount(ctx, q); err != nil {
+			return err
+		} else if exact {
+			n = c
+			return nil
+		}
+		unitOf := specrt.NewRelated(func(id string) (*Unit, error) { return st.Units().Peek(ctx, id) },
+			func(ids []string) ([]*Unit, error) { return st.Units().PeekMany(ctx, ids) }, func(x *Unit) string { return x.ID })
+		var picked []*Case
+		for {
+			xs, more, err := st.Cases().OwnersOfUnit(ctx, q)
+			if err != nil {
+				return err
+			}
+			{
+				var ids []string
+				for _, x := range xs {
+					if x.UnitID != nil {
+						ids = append(ids, *x.UnitID)
+					}
+				}
+				if err := unitOf.Prime(ids); err != nil {
+					return err
+				}
+			}
+			for _, x := range xs {
+				var unit *Unit
+				if x.UnitID != nil {
+					r, err := unitOf.Get(*x.UnitID)
+					if err != nil {
+						return err
+					}
+					unit = r
+				}
+				_ = unit
+				// has(self.unitId) && self.unitId == input.unitId && unit.name != ''
+				if ((x.UnitID != nil) && ((*x.UnitID) == in.UnitID)) && (unit.Name != "") {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		n = len(picked)
+		return nil
+	})
+	return n, err
+}
+
+// ByOwnerName — представление: все; порядок: owner.name, -title.
+// cmpByOwnerName — порядок ByOwnerName: owner.name, -title, id (пустые — в конце).
+func cmpByOwnerName(a, b *Case, k0 map[string]*string) int {
+	if c := specrt.CompareOpt(k0[a.ID], k0[b.ID], false); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(b.Title, a.Title); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.ID, b.ID)
+}
+
+func (s *CaseService) ByOwnerName(ctx context.Context, actor Actor, in ByOwnerNameInput) ([]*Case, error) {
+	var res []*Case
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		q := ByOwnerNameQuery{In: in, Exact: true}
+		ownerOf := specrt.NewRelated(func(id string) (*Staff, error) { return st.Staffs().Peek(ctx, id) },
+			func(ids []string) ([]*Staff, error) { return st.Staffs().PeekMany(ctx, ids) }, func(x *Staff) string { return x.ID })
+		var picked []*Case
+		for {
+			xs, more, err := st.Cases().ByOwnerName(ctx, q)
+			if err != nil {
+				return err
+			}
+			{
+				var ids []string
+				for _, x := range xs {
+					if x.OwnerID != nil {
+						ids = append(ids, *x.OwnerID)
+					}
+				}
+				if err := ownerOf.Prime(ids); err != nil {
+					return err
+				}
+			}
+			for _, x := range xs {
+				picked = append(picked, x)
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		k0 := make(map[string]*string, len(picked))
+		for _, x := range picked {
+			var owner *Staff
+			if x.OwnerID != nil {
+				r, err := ownerOf.Get(*x.OwnerID)
+				if err != nil {
+					return err
+				}
+				owner = r
+			}
+			_ = owner
+			if owner != nil {
+				v := owner.Name
+				k0[x.ID] = &v
+			}
+		}
+		slices.SortFunc(picked, func(a, b *Case) int { return cmpByOwnerName(a, b, k0) })
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*Case{}
+	}
+	return res, err
+}
+
 // Registry — представление: (!has(input.status) || self.status == input.status) && (!has(input.q) || self.title.contains(input.q)); порядок: -title.
 // cmpRegistry — порядок Registry: -title, id.
 func cmpRegistry(a, b *Case) int {

@@ -9,6 +9,8 @@ var (
 	AggregateLabel = core.AggregateLabel
 	CommandLabel   = core.CommandLabel
 	ViewLabel      = core.ViewLabel
+	ErrorLabel     = core.ErrorLabel
+	ErrorDoc       = core.ErrorDoc
 	FieldLabel     = core.FieldLabel
 	Fields         = core.Fields
 )

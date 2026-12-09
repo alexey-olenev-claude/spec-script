@@ -48,7 +48,7 @@ Go-код — в каталоге `go/`; другой — `project.goDir: vet-se
 | `render: { html: true }` | читаемый вид ещё и в HTML: `out/html/` (`index.html`, `model.html`, `scenarios.html`, `schema.html`, `api.html`) — меню документов и оглавление, светлая и тёмная тема; диаграммы — Mermaid с CDN (для них нужен интернет) | — |
 | `project.lang` | язык читаемого вида (HTML: `lang`, подписи меню), по умолчанию `ru`; тексты ответов 400 — `specrt.Messages` (у ответа — `reason`: клиент показывает свой текст) | — |
 | `storage.sqlDir` | папка SQL-дополнений к схеме (`*.sql`: индексы по выражению, представления, начальные строки), по умолчанию `storage` | [SQL-дополнения](docs/storage.md#sql-дополнения-к-схеме-storagesql) |
-| `storage.migrations` | `{ dir: db/migrations, embed: true }` — папка миграций (по умолчанию `migrations`) и встраивать ли их в Go (`pg.Migrate`; по умолчанию нет — применяет развёртывание) | — |
+| `storage.migrations` | `{ dir: db/migrations, embed: true, format: goose }` — папка миграций (по умолчанию `migrations`), встраивать ли их в Go (`pg.Migrate`; по умолчанию нет — применяет развёртывание) и разметка goose (`-- +goose Up`, `StatementBegin/End`) | [миграции](docs/storage.md#миграции-повторно-применимы-goose) |
 | `storage.serverLogic, testRole` | тонкая база: без функций и триггеров генератора, защита — правами рабочей учётной записи (выдаёт администратор: `pg/zz_grants.sql`; в миграциях ролей и прав нет) | [тонкая база](docs/storage.md#тонкая-база-без-функций-и-триггеров) |
 | `storage.refsForeignKeys` | внешние ключи у списков ссылок (`@refs`) | [база](docs/storage.md#база-по-регламенту-схема-имена-служебные-колонки-комментарии) |
 | `storage.models` | явные таблицы (`tsp/storage.tsp`, `SpecScript.Storage`) | [что где](#что-где) |
@@ -63,6 +63,7 @@ Go-код — в каталоге `go/`; другой — `project.goDir: vet-se
 | `api.kind, actor, session` | HTTP API и как клиент передаёт участника | [участник](docs/model.md#кто-выполняет-команду) |
 | `api.auth` | схемы входа: OIDC (токен и вход через сервис), OAuth2 (introspection), заголовки для разработки | [вход](docs/service.md#вход-apiauth-oidc-oauth2) |
 | `api.allowed` | поле `allowed` в представлениях | [allowed](docs/reading.md#какие-команды-доступны-allowed) |
+| `api.basePath` | `/api/v1` — префикс всех маршрутов API и входа; в OpenAPI — `servers[0].url` | [префикс](docs/service.md#префикс-api-экраны-и-обёртка) |
 
 Хранение в Postgres — ключи, имена, таблицы, блокировки — описано отдельно: [docs/storage.md](docs/storage.md).
 
@@ -81,6 +82,8 @@ specscript evolve                # что изменилось со времен
 specscript evolve --write <имя>  # записать migrations/NNNN_<имя>.sql и снимок
                                  #   миграции применяет развёртывание (init-контейнер, свой инструмент); встроить их в Go
                                  #   (pg.Migrations, pg.Migrate) — storage.migrations: { embed: true }, по умолчанию нет
+specscript seed <файл> --write <имя>  # начальные строки справочников (YAML или CSV) — миграцией INSERT … ON CONFLICT DO NOTHING
+specscript vendor-runtime        # рантайм Go — копией в go/third_party/specscript: сборка сервиса без node_modules (--off — обратно)
 specscript render                # читаемый вид: out/*.md; при render.html — и out/html/*.html
 specscript verify [--ci]         # всё: сценарии напрямую, через HTTP, на Postgres и Kafka в Docker; детерминизм
                                  #   и Go: gofmt (impl/ — отформатирован), go vet, staticcheck — если установлен

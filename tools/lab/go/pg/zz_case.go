@@ -208,6 +208,25 @@ func (r caseRepo) CasesOfUnit(ctx context.Context, q domain.CasesOfUnitQuery) ([
 	return xs, false, err
 }
 
+// OwnersOfUnit: в SQL — всё условие; условие целиком — в Service.
+// OwnersOfUnitCount: всё условие — в SQL.
+func (r caseRepo) OwnersOfUnitCount(ctx context.Context, q domain.OwnersOfUnitQuery) (int, bool, error) {
+	var n int
+	err := r.t.tx.QueryRow(ctx, "SELECT count(*) FROM kno_case WHERE (unit_id IS NOT NULL AND unit_id = (CASE WHEN $1::text ~ '^[0-9]{1,18}$' THEN $1::text::bigint END)) AND EXISTS (SELECT 1 FROM unit p1 WHERE p1.id = unit_id AND p1.name <> '')", q.Args...).Scan(&n)
+	return n, err == nil, err
+}
+
+func (r caseRepo) OwnersOfUnit(ctx context.Context, q domain.OwnersOfUnitQuery) ([]*domain.Case, bool, error) {
+	xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case WHERE (unit_id IS NOT NULL AND unit_id = (CASE WHEN $1::text ~ '^[0-9]{1,18}$' THEN $1::text::bigint END)) AND EXISTS (SELECT 1 FROM unit p1 WHERE p1.id = unit_id AND p1.name <> '') ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
+// ByOwnerName: все строки; условие целиком — в Service.
+func (r caseRepo) ByOwnerName(ctx context.Context, q domain.ByOwnerNameQuery) ([]*domain.Case, bool, error) {
+	xs, err := r.list(ctx, "SELECT external_uuid::text FROM kno_case ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
 // Registry: в SQL — всё условие; условие целиком — в Service.
 // RegistryCount: всё условие — в SQL.
 func (r caseRepo) RegistryCount(ctx context.Context, q domain.RegistryQuery) (int, bool, error) {

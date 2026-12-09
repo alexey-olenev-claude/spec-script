@@ -1748,6 +1748,52 @@
           "order": [],
           "count": true
         },
+        "OwnersOfUnit": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {
+            "unitId": {
+              "type": "string"
+            }
+          },
+          "filter": "has(self.unitId) && self.unitId == input.unitId && unit.name != ''",
+          "order": [
+            {
+              "field": "title"
+            }
+          ],
+          "count": true,
+          "projection": {
+            "model": "CaseOwnerRow",
+            "fields": {
+              "title": "self.title",
+              "owner": "has(self.ownerId) ? owner.name : ''"
+            }
+          }
+        },
+        "ByOwnerName": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "order": [
+            {
+              "field": "owner.name",
+              "rel": {
+                "name": "owner",
+                "field": "ownerId",
+                "aggregate": "Staff",
+                "target": "name",
+                "optional": true
+              }
+            },
+            {
+              "field": "title",
+              "desc": true
+            }
+          ]
+        },
         "Registry": {
           "actors": [
             "Clerk"
@@ -4174,6 +4220,14 @@
         "type": "int"
       }
     },
+    "CaseOwnerRow": {
+      "title": {
+        "type": "string"
+      },
+      "owner": {
+        "type": "string"
+      }
+    },
     "ProbeStats": {
       "kind": {
         "type": "enum",
@@ -4608,7 +4662,7 @@
     "Deal.Touch": "Обычная команда: id сделки — в необязательный параметр вызванной.",
     "ReviewStatsRow": "L-74: строка сводки проверок — по статусу.",
     "TaskDue": "Подзадача заявки.",
-    "CaseFlowRow": "L-74: строка сводки заявок — вид и месяц архива.",
+    "CaseOwnerRow": "L-74: строка сводки заявок — вид и месяц архива.0.17: заявка и её ответственный (проекция через связь).",
     "ProbeStats": "Сводка по выражениям (0.16): ключи и итоги — выражения над записью и связями; считает Go.",
     "ProbeWeeks": "Неделя по необязательному моменту (в поясе проекта); без момента — пустой ключ.",
     "ProbeDays": "Неделя и квартал по дате — целиком в SQL (GROUP BY в базе).",

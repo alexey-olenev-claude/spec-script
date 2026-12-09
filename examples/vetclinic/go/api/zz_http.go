@@ -15,6 +15,9 @@ import (
 //go:embed zz_openapi.json
 var openapi []byte
 
+// BasePath — префикс маршрутов API (profile.yaml: api.basePath); пусто — от корня.
+const BasePath = ""
+
 // External — участники, которые могут прийти по HTTP (System — только изнутри).
 var External = []domain.Role{domain.RoleAdmin, domain.RoleOwner, domain.RoleReceptionist, domain.RoleVet, domain.RoleNurse, domain.RoleManager}
 

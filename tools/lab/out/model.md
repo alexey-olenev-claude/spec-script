@@ -49,7 +49,7 @@
    - [7.2. Статусы](#case-states)
    - [7.3. Что можно в каждом статусе](#case-matrix)
    - [7.4. Команды](#case-commands): [Open](#open) · [AddTask](#addtask) · [AddTaskTaken](#addtasktaken) · [Remark](#remark) · [Close](#close) · [Plan](#plan) · [Fork](#fork) · [StartReview](#startreview) · [RequestExtension](#requestextension) · [SetKind](#setkind) · [SetChannels](#setchannels) · [Escalate](#escalate) · [Split](#split) · [Archive](#archive) · [SetDeadline](#setdeadline) · [UpdateExtra](#updateextra) · [Retitle](#retitle) · [TakeCase](#takecase) · [AttachUnit](#attachunit) · [GiveCase](#givecase)
-   - [7.5. Представления](#case-views): [CaseFlow](#caseflow) · [Overdue](#overdue) · [HighPriority](#highpriority) · [ClosedSince](#closedsince) · [CasesOfUnit](#casesofunit) · [Registry](#registry) · [ByArchived](#byarchived) · [Search](#search) · [NotOwnedBy](#notownedby) · [ByDeadline](#bydeadline)
+   - [7.5. Представления](#case-views): [CaseFlow](#caseflow) · [Overdue](#overdue) · [HighPriority](#highpriority) · [ClosedSince](#closedsince) · [CasesOfUnit](#casesofunit) · [OwnersOfUnit](#ownersofunit) · [ByOwnerName](#byownername) · [Registry](#registry) · [ByArchived](#byarchived) · [Search](#search) · [NotOwnedBy](#notownedby) · [ByDeadline](#bydeadline)
 - [8. WorkCalendar](#workcalendar) — Производственный календарь года: id — год. L-61: правило с рабочими днями — и в allowed.
    - [8.1. Поля](#workcalendar-fields)
    - [8.2. Статусы](#workcalendar-states)
@@ -1065,6 +1065,29 @@ stateDiagram-v2
 - **Порядок:** `id`.
 - **Счётчик:** сколько записей подходит.
 - **Примеры:** [Заявки подразделения](scenarios.md#sc-cases-of-unit) · [Сколько заявок у подразделения](scenarios.md#sc-cases-of-unit-count)
+
+<a id="ownersofunit"></a>
+
+#### OwnersOfUnit
+
+- **Кто:** Clerk.
+- **Параметры:** *unitId* (строка).
+- **Показывает:** по одному на каждый «Заявка», где `unitId` указан **и** `unitId` = *unitId* **и** `unit.name` ≠ пусто.
+- **Состав** (CaseOwnerRow):
+   - title `title` ← `название`
+   - owner `owner` ← если `ownerId` указан, то `owner.name`, иначе пусто
+- **Порядок:** `название`, `id`.
+- **Счётчик:** сколько записей подходит.
+- **Примеры:** [(проверка инструмента) счётчик с проекцией через связь — связь проекции счётчику не нужна](scenarios.md#sc-cases-owners-of-unit) · [(проверка инструмента) счётчик с проекцией через связь](scenarios.md#sc-cases-owners-of-unit-count)
+
+<a id="byownername"></a>
+
+#### ByOwnerName
+
+- **Кто:** Clerk.
+- **Показывает:** заявка — все.
+- **Порядок:** `ownerId → name`, `название` по убыванию, `id`.
+- **Примеры:** [(проверка инструмента) порядок по полю связанной записи — имя ответственного, без него — в конце](scenarios.md#sc-cases-by-owner-name)
 
 <a id="registry"></a>
 

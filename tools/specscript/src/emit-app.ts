@@ -72,6 +72,10 @@ ${kafka ? `	if b := env(${q(E('KAFKA_BROKERS'))}); b != "" {\n\t\tc.KafkaBrokers
 // Options — что добавляет проект.
 type Options struct {
 	Routes     func(mux *http.ServeMux, svc *domain.Service)          // свои маршруты (@httpImpl, экраны, свой вход)
+	// Root — обработчик «/»: всё, что не API и не свои маршруты (экраны SPA, статика). API — под api.BasePath.
+	Root http.Handler
+	// Wrap — обёртка корневого обработчика: заголовки безопасности, журнал запросов, CORS.
+	Wrap func(http.Handler) http.Handler
 	Background []func(ctx context.Context, svc *domain.Service) error // свои фоновые задачи (внешние системы, specrt.Loop)
 	// Setup — до маршрутов и фоновых задач: пул базы для своего хранения impl/ (сессии входа, хеши паролей) — в той же базе.
 	Setup func(ctx context.Context, db *pgxpool.Pool, svc *domain.Service) error
@@ -131,7 +135,14 @@ func authRoutes(mux *http.ServeMux, svc *domain.Service, db *pgxpool.Pool, cfg C
 g += `	if opt.Routes != nil {
 		opt.Routes(mux, svc)
 	}
-	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	if opt.Root != nil {
+		mux.Handle("/", opt.Root)
+	}
+	var root http.Handler = mux
+	if opt.Wrap != nil {
+		root = opt.Wrap(root)
+	}
+	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: root, ReadHeaderTimeout: 10 * time.Second}
 	parts := []func(ctx context.Context) error{
 		func(context.Context) error {
 			log.Info("HTTP", "addr", srv.Addr)

@@ -181,6 +181,11 @@ type CaseFlowRow struct {
 	Open  int64    `json:"open"`
 }
 
+type CaseOwnerRow struct {
+	Title string `json:"title"`
+	Owner string `json:"owner"`
+}
+
 type ProbeStats struct {
 	Kind      CaseKind `json:"kind"`
 	Q         string   `json:"q"`

@@ -13,6 +13,7 @@ import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync
 import { parse as parseYaml } from 'yaml';
 import { loadProfile, migrationsOf, sqlDirOf, upgradeRel, keyOf, pkColumn, type Column, type Rel, type Table, goPath } from './rel.ts';
 import { JOURNAL_REQUEST_KEY_INDEX, JOURNAL_REQUEST_KEY_OK, JOURNAL_GUARD, JOURNAL_GUARD_OFF, journalDDL, keyFnOff, keyFnSQL, addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUTH_SESSIONS, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff, notificationsDDL, notificationClassDDL, notesTable, notesObjects, sqlName } from './ddl.ts';
+import { RERUN_MARK, colExists, doIf, goose, rerunnable, tableExists } from './migration-sql.ts';
 
 export type Decisions = {
   rename?: Record<string, string>;                    // "Агрегат": "Новое" | "Агрегат.поле[.поле]": "новоеИмя"
@@ -267,7 +268,7 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
     const pk = qid(pkColumn(root));
     B.add.push(`ALTER TABLE ${root.name} ADD COLUMN ${qid(ref.name)} bigint;`);
     B.data.push(`-- ${p.aggregate}: ${from.map(([c]) => c.path.join('.')).join(', ')} -> часть ${p.name}\n` +
-      `DO $$ DECLARE r record; k bigint; BEGIN\n  FOR r IN SELECT ${pk} AS key_${from.map(([, o], i) => `, ${qid(o.name)} AS v${i}`).join('')} FROM ${root.name} LOOP\n` +
+      `DO $$ DECLARE r record; k bigint; BEGIN\n  IF NOT ${colExists(root.name, from[0][1].name)} THEN RETURN; END IF;   -- уже перенесено\n  FOR r IN SELECT ${pk} AS key_${from.map(([, o], i) => `, ${qid(o.name)} AS v${i}`).join('')} FROM ${root.name} LOOP\n` +
       `    INSERT INTO ${p.name} (${from.map(([c]) => qid(c.name)).join(', ')}) VALUES (${from.map((_, i) => `r.v${i}`).join(', ')}) RETURNING id INTO k;\n` +
       `    UPDATE ${root.name} SET ${qid(ref.name)} = k WHERE ${pk} = r.key_;\n  END LOOP;\nEND $$;`);
     B.alter.push(`ALTER TABLE ${root.name} ALTER COLUMN ${qid(ref.name)} SET NOT NULL;`);
@@ -284,10 +285,10 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
     const h = hostOf(cur, g), byOld = og.columns.find(c => c.path.length === 1 && c.path[0] === g.hosted!.by)!;
     const pairs = g.columns.filter(c => !c.hostKey).map(c => [c, og.columns.find(o => colKey(o) === colKey(c))] as const).filter(([, o]) => o);
     B.add.push(...hostedColumns(g));
-    B.data.push(`-- ${og.name} -> колонки ${g.hosted!.prefix}* в ${h.name} (${g.aggregate} хранится в строке ${h.aggregate})\n` +
+    B.data.push(`-- ${og.name} -> колонки ${g.hosted!.prefix}* в ${h.name} (${g.aggregate} хранится в строке ${h.aggregate})\n` + doIf(tableExists(og.name),
       `UPDATE ${h.name} h SET ${[...pairs.map(([c, o]) => `${qid(c.name)} = g.${qid(o!.name)}`), `${g.hosted!.version} = g.${old.versionColumn ?? 'version'}`].join(', ')} ` +
       `FROM ${og.name} g WHERE h.${qid(pkColumn(h))} = g.${qid(byOld.name)};` +
-      (g.hosted!.seq ? `\nSELECT setval('${g.hosted!.seq}', COALESCE((SELECT max(${qid(keyOf(g).column)}) FROM ${h.name}), 0) + 1, false);` : ''));
+      (g.hosted!.seq ? `\nPERFORM setval('${g.hosted!.seq}', COALESCE((SELECT max(${qid(keyOf(g).column)}) FROM ${h.name}), 0) + 1, false);` : '')));
     B.removeTables.push(`DROP TABLE ${og.name} CASCADE;`);   // внешние ключи на неё пересоздаются на таблицу хозяина (ниже, ограничения)
   };
   // колонки хозяина -> отдельная таблица: строки — где гость есть
@@ -295,10 +296,10 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
     const h = hostOf(old, og), byNew = t.columns.find(c => c.path.length === 1 && c.path[0] === og.hosted!.by)!;
     const pairs = t.columns.filter(c => c !== byNew).map(c => [c, og.columns.find(o => colKey(o) === colKey(c))] as const).filter(([, o]) => o);
     B.create.push(createTable(cur, t));
-    B.data.push(`-- колонки ${og.hosted!.prefix}* в ${h.name} -> ${t.name}\n` +
+    B.data.push(`-- колонки ${og.hosted!.prefix}* в ${h.name} -> ${t.name}\n` + doIf(colExists(h.name, og.hosted!.status),
       `INSERT INTO ${t.name} (${[...pairs.map(([c]) => qid(c.name)), qid(byNew.name), cur.versionColumn ?? 'version'].join(', ')}) ${keyOf(t).issued === 'db' ? 'OVERRIDING SYSTEM VALUE ' : ''}` +
       `SELECT ${[...pairs.map(([, o]) => `h.${qid(o!.name)}`), `h.${qid(pkColumn(h))}`, `h.${og.hosted!.version}`].join(', ')} FROM ${h.name} h WHERE h.${qid(og.hosted!.status)} IS NOT NULL;` +
-      (keyOf(t).issued === 'db' && !keyOf(t).surrogate ? `\nSELECT setval(pg_get_serial_sequence('${t.name}', 'id'), COALESCE((SELECT max(id) FROM ${t.name}), 0) + 1, false);` : ''));
+      (keyOf(t).issued === 'db' && !keyOf(t).surrogate ? `\nPERFORM setval(pg_get_serial_sequence('${t.name}', 'id'), COALESCE((SELECT max(id) FROM ${t.name}), 0) + 1, false);` : '')));
     B.removeCols.push(...og.columns.filter(c => !c.hostKey).map(c => `ALTER TABLE ${h.name} DROP COLUMN ${qid(c.name)};`), `ALTER TABLE ${h.name} DROP COLUMN ${og.hosted!.version};`,
       ...(og.hosted!.seq ? [`DROP SEQUENCE IF EXISTS ${og.hosted!.seq};`] : []));
   };
@@ -330,7 +331,7 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
           const col = qid(c.name), js = qid(ot.jsonKeys!.column), cast = { text: '', bigint: '::bigint', int: '::integer', boolean: '::boolean', date: '::date', timestamptz: '::timestamptz' }[c.kind as string];
           B.add.push(`ALTER TABLE ${t.name} ADD COLUMN ${col} ${sqlType(c)};`);
           B.data.push(`-- ${ot.jsonKeys!.column}->'${ok.name}' -> ${t.name}.${c.name} (поле — колонкой)\n` +
-            `UPDATE ${t.name} SET ${col} = (${js}->>'${ok.name}')${cast ?? ''}, ${js} = ${js} - '${ok.name}';`);
+            `UPDATE ${t.name} SET ${col} = (${js}->>'${ok.name}')${cast ?? ''}, ${js} = ${js} - '${ok.name}' WHERE ${js} ? '${ok.name}';`);
           if (!c.nullable) B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${col} SET NOT NULL;`);
           continue;
         }
@@ -341,8 +342,8 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
         if (ol?.role === 'list' && !curBy.has(`${t.aggregate}.${c.path[0]}`)) {
           const col = qid(c.name), val = qid(ol.columns[0].name);
           B.add.push(`ALTER TABLE ${t.name} ADD COLUMN ${col} ${sqlType(c)};`);
-          B.data.push(`-- ${ol.name} -> ${t.name}.${c.name} (список — колонкой-массивом)\n` +
-            `UPDATE ${t.name} r SET ${col} = COALESCE((SELECT array_agg(l.${val} ORDER BY l.pos) FROM ${ol.name} l WHERE l.${ol.parentColumn} = r.${qid(pkColumn(t))}), '{}');`);
+          B.data.push(`-- ${ol.name} -> ${t.name}.${c.name} (список — колонкой-массивом)\n` + doIf(tableExists(ol.name),
+            `UPDATE ${t.name} r SET ${col} = COALESCE((SELECT array_agg(l.${val} ORDER BY l.pos) FROM ${ol.name} l WHERE l.${ol.parentColumn} = r.${qid(pkColumn(t))}), '{}');`));
           B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${col} SET NOT NULL;`);
           continue;
         }
@@ -351,7 +352,7 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
           const v = want('backfill', k);
           if (v === undefined) { problems.push(`новое обязательное поле ${k}: какое значение у существующих записей? → backfill: { ${k}: <SQL>${c.json ? `, например "'[]'"` : ''} }`); skipped.add(`${t.name}.${c.name}`); continue; }
           B.add.push(`ALTER TABLE ${t.name} ADD COLUMN ${qid(c.name)} ${sqlType(c)};`);
-          B.data.push(`UPDATE ${t.name} SET ${qid(c.name)} = ${v};`);
+          B.data.push(`UPDATE ${t.name} SET ${qid(c.name)} = ${v} WHERE ${qid(c.name)} IS NULL;`);
           B.alter.push(`ALTER TABLE ${t.name} ALTER COLUMN ${qid(c.name)} SET NOT NULL;`);
         }
         continue;
@@ -407,16 +408,16 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
       if (nk && !c.idOf) {
         const col = qid(c.name), js = qid(t.jsonKeys!.column);
         const v = c.kind === 'timestamptz' ? `to_char(${col} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')` : c.kind === 'date' ? `to_char(${col}, 'YYYY-MM-DD')` : col;
-        B.data.push(`-- ${ot.name}.${c.name} -> ${t.jsonKeys!.column}->'${nk.name}' (поле — ключом)\n` +
-          `UPDATE ${t.name} SET ${js} = ${js} || jsonb_build_object('${nk.name}', ${v}) WHERE ${col} IS NOT NULL;`);
+        B.data.push(`-- ${ot.name}.${c.name} -> ${t.jsonKeys!.column}->'${nk.name}' (поле — ключом)\n` + doIf(colExists(t.name, c.name),
+          `UPDATE ${t.name} SET ${js} = ${js} || jsonb_build_object('${nk.name}', ${v}) WHERE ${col} IS NOT NULL;`));
         B.removeCols.push(`ALTER TABLE ${t.name} DROP COLUMN ${col};`);
         continue;
       }
       if (nk) { problems.push(`${k}: колонка ${ot.name}.${c.name} -> ключ ${t.jsonKeys!.column}->'${nk.name}' — ссылка по ключу базы: перенос вручную (migrations/, после evolve --write)`); continue; }
       const nl = c.array ? curBy.get(`${t.aggregate}.${c.path[0]}`) : undefined;
       if (nl?.role === 'list' && !oldBy.has(`${t.aggregate}.${c.path[0]}`)) {
-        B.data.push(`-- ${t.name}.${c.name} -> ${nl.name} (колонка-массив — таблицей списка)\n` +
-          `INSERT INTO ${nl.name} (${nl.parentColumn}, pos, ${qid(nl.columns[0].name)}) SELECT r.${qid(pkColumn(t))}, u.ord - 1, u.v FROM ${ot.name} r, unnest(r.${qid(c.name)}) WITH ORDINALITY AS u(v, ord);`);
+        B.data.push(`-- ${t.name}.${c.name} -> ${nl.name} (колонка-массив — таблицей списка)\n` + doIf(colExists(t.name, c.name),
+          `INSERT INTO ${nl.name} (${nl.parentColumn}, pos, ${qid(nl.columns[0].name)}) SELECT r.${qid(pkColumn(t))}, u.ord - 1, u.v FROM ${ot.name} r, unnest(r.${qid(c.name)}) WITH ORDINALITY AS u(v, ord);`));
         B.removeCols.push(`ALTER TABLE ${t.name} DROP COLUMN ${qid(c.name)};`);
         continue;
       }
@@ -428,10 +429,10 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
   const movedTo = (ot: Table) => ot.role === 'list' ? cur.tables.find(t => t.role === 'member' && t.aggregate === ot.aggregate && t.members!.fields[ot.field!] !== undefined) : undefined;
   for (const [key, ot] of oldBy) if (!curBy.has(key) && movedTo(ot)) {
     const mt = movedTo(ot)!, m = mt.members!, val = qid(ot.columns[0].name), who = qid(m.memberColumn), rp = qid(`${mt.name}_id`);
-    B.data.push(`-- ${key} -> ${mt.name} / ${m.roleTable} (роль ${m.fields[ot.field!]})\n` +
+    B.data.push(`-- ${key} -> ${mt.name} / ${m.roleTable} (роль ${m.fields[ot.field!]})\n` + doIf(tableExists(ot.name),
       `INSERT INTO ${mt.name} (${mt.parentColumn}, ${who}) SELECT ${ot.parentColumn}, ${val} FROM ${ot.name} ON CONFLICT (${mt.parentColumn}, ${who}) DO NOTHING;\n` +   // список и членство — одного вида значения
       `INSERT INTO ${m.roleTable} (${rp}, ${qid(m.roleColumn)}${m.pos ? ', pos' : ''}) SELECT m.id, '${m.fields[ot.field!].replace(/'/g, "''")}'${m.pos ? ', l.pos' : ''} FROM ${ot.name} l` +
-      ` JOIN ${mt.name} m ON m.${mt.parentColumn} = l.${ot.parentColumn} AND m.${who} = l.${val} ON CONFLICT DO NOTHING;`);
+      ` JOIN ${mt.name} m ON m.${mt.parentColumn} = l.${ot.parentColumn} AND m.${who} = l.${val} ON CONFLICT DO NOTHING;`));
     B.removeTables.unshift(`DROP TABLE ${ot.name};`);
   }
   // поле ушло из членства: его роли — по решению (в них данные)
@@ -651,7 +652,7 @@ function compareSchemas(olds: any, curs: any, isReq: (name: string) => boolean, 
 }
 
 // ---------- CLI ----------
-const DIR = migrationsOf().dir, SNAP = `${DIR}/snapshot.json`, NEXT = `${DIR}/next.yaml`;   // storage.migrations.dir
+const MIG = migrationsOf(), DIR = MIG.dir, SNAP = `${DIR}/snapshot.json`, NEXT = `${DIR}/next.yaml`;   // storage.migrations.dir
 const readJSON = (p: string) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : undefined);
 
 export function current() {
@@ -717,8 +718,10 @@ if (import.meta.main) {
     if (!name || !/^[a-z0-9_]+$/.test(name)) { console.log('✖ имя миграции: латиница, цифры, _ (например auth_tables)'); process.exit(1); }
     mkdirSync(DIR, { recursive: true });
     const num = String(readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f)).length + 1).padStart(4, '0');
-    writeFileSync(`${DIR}/${num}_${name}.sql`, `${IMPL_MARK} таблицы impl/ (не модель). Пишется руками; применяется по порядку вместе с миграциями модели.\n` +
-      `-- Только свои таблицы: таблицы модели меняет specscript evolve. Уже применённую миграцию не правят — новая: specscript evolve --impl <имя>.\n\n`);
+    const head = `${IMPL_MARK} таблицы impl/ (не модель). Пишется руками; применяется по порядку вместе с миграциями модели.\n` +
+      `-- Только свои таблицы: таблицы модели меняет specscript evolve. Уже применённую миграцию не правят — новая: specscript evolve --impl <имя>.\n` +
+      `-- Пишите повторно применимо: CREATE … IF NOT EXISTS, DROP … IF EXISTS, ADD COLUMN IF NOT EXISTS.\n`;
+    writeFileSync(`${DIR}/${num}_${name}.sql`, MIG.goose ? head + `-- Тело функции ($$ … $$) — между «-- +goose StatementBegin» и «-- +goose StatementEnd».\n-- +goose Up\n\n` : head + '\n');
     console.log(`Записано: ${DIR}/${num}_${name}.sql — допишите SQL`);
     process.exit(0);
   }
@@ -769,8 +772,11 @@ if (import.meta.main) {
   const num = String(n).padStart(4, '0');
   if (p.sql.length) {
     const why = existsSync(NEXT) ? readFileSync(NEXT, 'utf8').trim().split('\n').map(l => '-- ' + l).join('\n') + '\n\n' : '';
-    writeFileSync(`${DIR}/${num}_${name}.sql`, `-- Миграция ${num}: ${name}. Сгенерирована specscript evolve; после записи — исходник, можно править руками.\n` +
-      `${why ? '-- Решения (migrations/next.yaml):\n' + why : '\n'}${p.sql.join('\n')}\n`);
+    const head = `-- Миграция ${num}: ${name}. Сгенерирована specscript evolve; после записи — исходник, можно править руками.\n` +
+      `${RERUN_MARK}: каждый оператор можно выполнить ещё раз без ошибки (тест миграций это проверяет).\n` +
+      `${why ? '-- Решения (migrations/next.yaml):\n' + why : '\n'}`;
+    const body = rerunnable(p.sql.join('\n') + '\n');
+    writeFileSync(`${DIR}/${num}_${name}.sql`, MIG.goose ? goose(head, body) : head + body);
     console.log(`Записано: ${DIR}/${num}_${name}.sql`);
   }
   const cur = current();

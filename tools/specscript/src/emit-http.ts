@@ -33,6 +33,13 @@ const routes = httpRoutes(ir);
 const ALLOWED = allowedEnabled(loadProfile());
 const NOTIFY = hasNotify(ir);   // уведомления (@notify): GET /notifications
 const NOTES_PATH = '/notifications';
+// api.basePath (/api/v1): все маршруты API (и вход /auth/…) — под префиксом; в OpenAPI — servers[0].url
+const BASE = (() => {
+  const b = loadProfile()?.api?.basePath;
+  if (b === undefined || b === '' || b === '/') return '';
+  if (typeof b !== 'string' || !/^(\/[A-Za-z0-9._~-]+)+$/.test(b)) throw new Error(`profile.yaml: api.basePath — путь вида /api/v1 (без / в конце), сейчас ${JSON.stringify(b)}`);
+  return b;
+})();
 const NOTE_CLASS = (ir.notify ?? []).some((n: any) => n.class);   // @notify class — поле class в ответе
 const q = (s: string) => JSON.stringify(s);
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
@@ -250,6 +257,7 @@ const roleList = (actors: string[]) => actors.filter(x => x !== SYSTEM).map(x =>
 const fail = `if err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n`;
 let h = `package api\n\n`;
 h += `//go:embed zz_openapi.json\nvar openapi []byte\n\n`;
+h += `// BasePath — префикс маршрутов API (profile.yaml: api.basePath)${BASE ? '' : '; пусто — от корня'}.\nconst BasePath = ${q(BASE)}\n\n`;
 h += `// External — участники, которые могут прийти по HTTP (System — только изнутри).\nvar External = []domain.Role{${external.map((x: string) => `domain.Role${x}`).join(', ')}}\n\n`;
 h += `// ActorFunc — кто выполняет запрос. allowed — роли, которым операция разрешена (@by; для GET агрегата — все External):
 // у пользователя с несколькими ролями (Admin и Parent) хук выбирает подходящую.
@@ -291,21 +299,21 @@ h += `// New — HTTP API сервиса отдельным обработчик
   `\tRoutes(mux, svc, opts...)\n` +
   `\treturn mux\n` +
   `}\n\n`;
-h += `// Routes регистрирует маршруты API в mux проекта — точные шаблоны (метод + путь), рядом с маршрутами impl/ и экранами:\n//\n//\tGET  /openapi.json\n` +
+h += `// Routes регистрирует маршруты API в mux проекта — точные шаблоны (метод + путь), рядом с маршрутами impl/ и экранами${BASE ? ` (все — под ${BASE})` : ''}:\n//\n//\tGET  /openapi.json\n` +
   Object.entries(routes.bases).filter(([a]) => !ir.aggregates[a].read?.none).map(([, b]) => `//\tGET  ${b}/{id}`).join('\n') + '\n' +
   routes.views.flatMap(r => [`//\tGET  ${r.path}`, ...(ir.aggregates[r.agg].views[r.view].count ? [`//\tGET  ${r.path}/count`] : [])]).join('\n') + (routes.views.length ? '\n' : '') +
   routes.commands.map(r => `//\tPOST ${r.path}`).join('\n') + '\n' + (NOTIFY ? `//\tGET  ${NOTES_PATH}\n` : '') +
-  (routes.impl.length ? `//\n// Делает impl/ (@httpImpl) — обработчик регистрирует проект:\n//\n${routes.impl.map(r => `//\tPOST ${r.path}`).join('\n')}\n` : '') +
+  (routes.impl.length ? `//\n// Делает impl/ (@httpImpl) — обработчик регистрирует проект${BASE ? ' (путь — api.BasePath + …)' : ''}:\n//\n${routes.impl.map(r => `//\tPOST ${r.path}`).join('\n')}\n` : '') +
   `func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {\n\tc := config{actor: HeaderActor}\n\tfor _, o := range opts {\n\t\to(&c)\n\t}\n` +
-  `\tmux.HandleFunc("GET /openapi.json", func(w http.ResponseWriter, _ *http.Request) {\n\t\tw.Header().Set("Content-Type", "application/json")\n\t\t_, _ = w.Write(openapi)\n\t})\n`;
+  `\tmux.HandleFunc("GET ${BASE}/openapi.json", func(w http.ResponseWriter, _ *http.Request) {\n\t\tw.Header().Set("Content-Type", "application/json")\n\t\t_, _ = w.Write(openapi)\n\t})\n`;
 // чтение по id: только агрегаты без @noRead
 const readable = (agg: string) => !ir.aggregates[agg].read?.none;
 const readRoles = (agg: string) => ir.aggregates[agg].read?.actors ?? external;
-for (const [agg, b] of Object.entries(routes.bases)) if (readable(agg)) h += `\tmux.HandleFunc(${q(`GET ${b}/{id}`)}, get${agg}(svc, c))\n`;
-for (const r of routes.views) h += `\tmux.HandleFunc(${q(`GET ${r.path}`)}, view${r.view}(svc, c))\n`;
-for (const r of routes.views.filter(r => ir.aggregates[r.agg].views[r.view].count)) h += `\tmux.HandleFunc(${q(`GET ${r.path}/count`)}, view${r.view}Count(svc, c))\n`;
-for (const r of routes.commands) h += `\tmux.HandleFunc(${q(`POST ${r.path}`)}, cmd${r.cmd}(svc, c))\n`;
-if (NOTIFY) h += `\tmux.HandleFunc(${q(`GET ${NOTES_PATH}`)}, listNotifications(svc, c))\n`;
+for (const [agg, b] of Object.entries(routes.bases)) if (readable(agg)) h += `\tmux.HandleFunc(${q(`GET ${BASE}${b}/{id}`)}, get${agg}(svc, c))\n`;
+for (const r of routes.views) h += `\tmux.HandleFunc(${q(`GET ${BASE}${r.path}`)}, view${r.view}(svc, c))\n`;
+for (const r of routes.views.filter(r => ir.aggregates[r.agg].views[r.view].count)) h += `\tmux.HandleFunc(${q(`GET ${BASE}${r.path}/count`)}, view${r.view}Count(svc, c))\n`;
+for (const r of routes.commands) h += `\tmux.HandleFunc(${q(`POST ${BASE}${r.path}`)}, cmd${r.cmd}(svc, c))\n`;
+if (NOTIFY) h += `\tmux.HandleFunc(${q(`GET ${BASE}${NOTES_PATH}`)}, listNotifications(svc, c))\n`;
 h += `}\n\n`;
 if (NOTIFY) h += `// listNotifications: GET ${NOTES_PATH}?after=<курсор>&limit=<n> -> Notifications: уведомления участника запроса после курсора.\n` +
   `func listNotifications(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
@@ -370,13 +378,13 @@ for (const r of routes.commands.filter(r => r.factory))
     `\t\tin, err := req.input()\n\t\t${fail}` +
     `\t\tout, err := svc.${r.cmd}(r.Context(), actor, in)\n\t\t${fail}` +
     `\t\tid := out.Created[0].ID\n\t\tx, err := svc.Get${r.agg}(r.Context(), id)\n\t\t${fail}` +
-    `\t\tw.Header().Set("Location", ${q(routes.bases[r.agg] + '/')}+id)\n\t\twrite${r.agg}(w, ${W}http.StatusCreated, x)\n\t}\n}\n\n`;
+    `\t\tw.Header().Set("Location", ${q(BASE + routes.bases[r.agg] + '/')}+id)\n\t\twrite${r.agg}(w, ${W}http.StatusCreated, x)\n\t}\n}\n\n`;
 
 for (const r of routes.commands.filter(r => !r.factory)) {
   const answer = r.creates
     ? `\t\t// создан агрегат — 201, Location и его представление; иначе — ${view(r.agg)} после команды\n` +
       `\t\tif cid, ok := out.CreatedOf(${q(r.creates)}); ok {\n\t\t\tn, err := svc.Get${r.creates}(r.Context(), cid)\n\t\t\t${fail.replace(/\n\t\t/g, '\n\t\t\t')}` +
-      `\t\t\tw.Header().Set("Location", ${q(routes.bases[r.creates] + '/')}+cid)\n\t\t\twrite${r.creates}(w, ${W}http.StatusCreated, n)\n\t\t\treturn\n\t\t}\n`
+      `\t\t\tw.Header().Set("Location", ${q(BASE + routes.bases[r.creates] + '/')}+cid)\n\t\t\twrite${r.creates}(w, ${W}http.StatusCreated, n)\n\t\t\treturn\n\t\t}\n`
     : '';
   h += `// cmd${r.cmd}: POST ${r.path} -> ${r.cmd}.\n` +
     `func cmd${r.cmd}(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
@@ -613,6 +621,7 @@ const openapi = JSON.stringify({
     : auth.kind === 'headers'
     ? 'Сгенерировано из модели (src/emit-http.ts). Участник — по умолчанию заголовки X-Actor и X-Actor-Id (api.WithActor — свой способ).'
     : `Сгенерировано из модели (src/emit-http.ts). Участник — по сессии в cookie ${(auth as any).cookie} (api.WithActor).` },
+  ...(BASE ? { servers: [{ url: BASE }] } : {}),
   ...(auth.kind === 'session' ? { security: [{ session: [] }] } : {}),
   paths, components: { schemas, ...(auth.kind === 'session' ? { securitySchemes: { session: { type: 'apiKey', in: 'cookie', name: (auth as any).cookie, description: 'сессия; участник определяется сервером (api.WithActor)' } } }
     : AUTH ? { securitySchemes } : {}) },
@@ -630,7 +639,7 @@ function authGo(schemes: AuthScheme[]): string {
     `// (authrt.PgSessions — общие для экземпляров; nil — в памяти процесса). Маршруты входа — a.Routes(mux), участник — api.WithActor(AuthActor(a)).\n// Схема без адреса провайдера (issuer, introspect) выключена — она в a.Skipped (стоит записать в лог); прочие пропуски — ошибка.\n` +
     `func Auth(svc *domain.Service, env func(string) string, sessions authrt.SessionStore) (*authrt.Authenticator, error) {\n` +
     `\tvar missing []string\n\tneed := func(k, what string) string {\n\t\tv := env(k)\n\t\tif v == "" {\n\t\t\tmissing = append(missing, k+" ("+what+")")\n\t\t}\n\t\treturn v\n\t}\n` +
-    `\ta := &authrt.Authenticator{Sessions: sessions}\n`;
+    `\ta := &authrt.Authenticator{Sessions: sessions, Base: BasePath}\n`;
   for (const s of schemes) {
     g += `\n\t// ${s.name} — ${s.kind}; роли: ${s.possible.join(', ')}\n`;
     if (s.kind === 'headers') {

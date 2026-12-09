@@ -26,3 +26,14 @@ func (s *Base) JournalAfter(ctx context.Context, after int64, limit int) ([]spec
 	})
 	return res, err
 }
+
+// JournalBefore — страница журнала от новых к старым (экран «последние действия»): записи с номером меньше before,
+// before = 0 — с самой новой. Следующая страница — before = ID последней записи; меньше limit записей — дальше нет.
+func (s *Base) JournalBefore(ctx context.Context, before int64, limit int) ([]specrt.JournalEntry, error) {
+	var res []specrt.JournalEntry
+	err := s.UOW.Do(ctx, func(st Store) (err error) {
+		res, err = st.Journal().Before(ctx, before, limit)
+		return err
+	})
+	return res, err
+}

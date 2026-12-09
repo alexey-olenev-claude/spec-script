@@ -5,6 +5,7 @@ package pg
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -48,6 +49,40 @@ func TestMigrationsMatchModel(t *testing.T) {
 	if !slices.Equal(slices.DeleteFunc(again, func(s string) bool { return strings.Contains(s, "schema_migrations") }), full) {
 		t.Error("повторный Migrate изменил схему")
 	}
+	// миграция, отмеченная как повторно применимая, выполняется ещё раз сразу за собой — без ошибки и без изменений схемы
+	// (так переживают повтор развёртывания, потерянную отметку schema_migrations, ручной прогон файла)
+	if !slices.ContainsFunc(ms, func(m Migration) bool { return pgrt.Rerunnable(m.SQL) }) {
+		return
+	}
+	catalog(t, ctx, url, "m_twice", func(db *pgxpool.Pool) error {
+		for _, m := range ms {
+			if _, err := db.Exec(ctx, pgrt.UpSQL(m.SQL)); err != nil {
+				return fmt.Errorf("миграция %04d_%s: %w", m.Version, m.Name, err)
+			}
+			if !pgrt.Rerunnable(m.SQL) {
+				continue
+			}
+			first := objects(t, ctx, db, "m_twice")
+			if _, err := db.Exec(ctx, pgrt.UpSQL(m.SQL)); err != nil {
+				return fmt.Errorf("миграция %04d_%s, повторно: %w", m.Version, m.Name, err)
+			}
+			if second := objects(t, ctx, db, "m_twice"); !slices.Equal(first, second) {
+				t.Errorf("миграция %04d_%s, повторно, изменила схему:\n было  %v\n стало %v", m.Version, m.Name, diff(first, second), diff(second, first))
+			}
+		}
+		return nil
+	})
+}
+
+// diff — элементы a, которых нет в b.
+func diff(a, b []string) []string {
+	var out []string
+	for _, s := range a {
+		if !slices.Contains(b, s) {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // ofImpl — объект таблицы из миграций impl/ (ImplTables): модель о них не знает.
@@ -89,6 +124,12 @@ func catalog(t *testing.T, ctx context.Context, url, schema string, fresh func(*
 			t.Fatal(err)
 		}
 	}
+	return objects(t, ctx, db, schema)
+}
+
+// objects — описание объектов схемы: колонки, ограничения, индексы, комментарии, триггеры, функции генератора.
+func objects(t *testing.T, ctx context.Context, db *pgxpool.Pool, schema string) []string {
+	t.Helper()
 	rows, err := db.Query(ctx, `
 SELECT 'column ' || table_name || '.' || column_name || ' ' || data_type || ' null=' || is_nullable || ' default=' || coalesce(column_default, '')
   FROM information_schema.columns WHERE table_schema = $1

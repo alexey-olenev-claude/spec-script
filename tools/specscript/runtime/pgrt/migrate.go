@@ -5,6 +5,7 @@ package pgrt
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -48,7 +49,7 @@ func Migrate(ctx context.Context, db *pgxpool.Pool, migrations []Migration) erro
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, m.SQL); err != nil {
+		if _, err := tx.Exec(ctx, UpSQL(m.SQL)); err != nil {
 			_ = tx.Rollback(ctx)
 			return fmt.Errorf("миграция %04d_%s: %w", m.Version, m.Name, err)
 		}
@@ -62,3 +63,17 @@ func Migrate(ctx context.Context, db *pgxpool.Pool, migrations []Migration) erro
 	}
 	return nil
 }
+
+// UpSQL — текст миграции для применения: в разметке goose — только раздел Up (до «-- +goose Down»);
+// остальная разметка goose — комментарии, Postgres их пропускает.
+func UpSQL(sql string) string {
+	for _, mark := range []string{"\n-- +goose Down", "\n--+goose Down"} {
+		if i := strings.Index(sql, mark); i >= 0 {
+			return sql[:i+1]
+		}
+	}
+	return sql
+}
+
+// Rerunnable — миграция отмечена генератором как повторно применимая (specscript evolve, 0.17): тест выполняет её дважды.
+func Rerunnable(sql string) bool { return strings.Contains(sql, "-- specscript: повторно применима") }

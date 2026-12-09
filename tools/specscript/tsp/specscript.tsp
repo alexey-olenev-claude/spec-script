@@ -443,7 +443,11 @@ extern dec filter(target: Operation, expr: valueof string);
  */
 extern dec project(target: Operation, fields: valueof unknown);
 
-/** Порядок: поля агрегата по возрастанию, "-поле" — по убыванию; необязательное поле — пустые в конце. Последний ключ всегда id. */
+/**
+ * Порядок: поля агрегата по возрастанию, "-поле" — по убыванию; необязательное поле — пустые в конце. Последний ключ всегда id.
+ * Поле связанной записи — "связь.поле" по ссылке @ref: @orderBy("clinic.name") — по названию филиала записи (нет ссылки —
+ * в конце); пока без @page.
+ */
 extern dec orderBy(target: Operation, ...fields: valueof string[]);
 
 /**

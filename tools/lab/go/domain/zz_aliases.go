@@ -32,6 +32,8 @@ type ByArchivedInput = core.ByArchivedInput
 type ByArchivedQuery = core.ByArchivedQuery
 type ByDeadlineInput = core.ByDeadlineInput
 type ByDeadlineQuery = core.ByDeadlineQuery
+type ByOwnerNameInput = core.ByOwnerNameInput
+type ByOwnerNameQuery = core.ByOwnerNameQuery
 type CalendarStatus = core.CalendarStatus
 
 const CalendarStatusActive = core.CalendarStatusActive
@@ -52,6 +54,7 @@ const CaseKindComplaint = core.CaseKindComplaint
 const CaseKindRequest = core.CaseKindRequest
 
 type CaseOpened = core.CaseOpened
+type CaseOwnerRow = core.CaseOwnerRow
 type CaseRepo = core.CaseRepo
 type CasesOfUnitInput = core.CasesOfUnitInput
 type CasesOfUnitQuery = core.CasesOfUnitQuery
@@ -222,6 +225,8 @@ const OutChannelSms = core.OutChannelSms
 
 type OverdueInput = core.OverdueInput
 type OverdueQuery = core.OverdueQuery
+type OwnersOfUnitInput = core.OwnersOfUnitInput
+type OwnersOfUnitQuery = core.OwnersOfUnitQuery
 type P01NoteNotInput = core.P01NoteNotInput
 type P01NoteNotQuery = core.P01NoteNotQuery
 type P02NotNoteEqInput = core.P02NotNoteEqInput

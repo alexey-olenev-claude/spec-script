@@ -151,6 +151,8 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
     `\tAdd(ctx context.Context, e ${RT}.JournalEntry) error\n` +
       `\t// After — записи с номером больше after, по порядку, не больше limit.\n` +
       `\tAfter(ctx context.Context, after int64, limit int) ([]${RT}.JournalEntry, error)\n` +
+      `\t// Before — от новых к старым: записи с номером меньше before (0 — с самой новой), не больше limit.\n` +
+      `\tBefore(ctx context.Context, before int64, limit int) ([]${RT}.JournalEntry, error)\n` +
       `\t// Done — успешная команда, выполненная по этому ключу запроса (specrt.WithRequestKey); нет или ключ пуст — nil.\n` +
       `\tDone(ctx context.Context, requestKey string) (*${RT}.JournalEntry, error)\n` +
       `}\n\n`;
@@ -229,7 +231,11 @@ if (JOURNAL) files['domain/zz_journal.go'] = `package domain\n\n` +
   `\t_ = s.uow.Do(ctx, func(st Store) error { return st.Journal().Add(ctx, *e) })\n}\n\n` +
   `// JournalAfter — записи журнала с номером больше after, по порядку (экран аудитора — в impl/: кто может читать журнал, решает проект).\n` +
   `func (s *Service) JournalAfter(ctx context.Context, after int64, limit int) ([]${RT}.JournalEntry, error) {\n\tvar res []${RT}.JournalEntry\n` +
-  `\terr := s.uow.Do(ctx, func(st Store) (err error) {\n\t\tres, err = st.Journal().After(ctx, after, limit)\n\t\treturn err\n\t})\n\treturn res, err\n}\n`;
+  `\terr := s.uow.Do(ctx, func(st Store) (err error) {\n\t\tres, err = st.Journal().After(ctx, after, limit)\n\t\treturn err\n\t})\n\treturn res, err\n}\n\n` +
+  `// JournalBefore — страница журнала от новых к старым (экран «последние действия»): записи с номером меньше before,\n` +
+  `// before = 0 — с самой новой. Следующая страница — before = ID последней записи; меньше limit записей — дальше нет.\n` +
+  `func (s *Service) JournalBefore(ctx context.Context, before int64, limit int) ([]${RT}.JournalEntry, error) {\n\tvar res []${RT}.JournalEntry\n` +
+  `\terr := s.uow.Do(ctx, func(st Store) (err error) {\n\t\tres, err = st.Journal().Before(ctx, before, limit)\n\t\treturn err\n\t})\n\treturn res, err\n}\n`;
 
 // ---------- zz_notify.go: уведомления по событиям команды (emit-go-notify.ts) ----------
 if (NOTIFY) emitNotify();
@@ -788,11 +794,15 @@ emitTests();
   const aggsL = Object.keys(ir.aggregates).map(an => [an, L[an] ?? an] as [string, string]);
   const cmds = Object.entries<any>(ir.aggregates).flatMap(([an, a]) => Object.keys(a.commands).map(cn => [cn, L[`${an}.${cn}`] ?? cn] as [string, string]));
   const views = Object.entries<any>(ir.aggregates).flatMap(([an, a]) => Object.keys(a.views ?? {}).map(vn => [vn, L[`${an}.${vn}`] ?? vn] as [string, string]));
+  const errs: string[] = ir.errors ?? [];
   g += map('aggregateLabels', 'подписи агрегатов', aggsL) + map('commandLabels', 'подписи команд (имена команд уникальны в модели)', cmds) +
-    map('viewLabels', 'подписи представлений', views);
+    map('viewLabels', 'подписи представлений', views) + map('errorLabels', 'подписи ошибок модели (@label; нет — код)', errs.map(e => [e, L[e] ?? e])) +
+    map('errorDocs', 'описания ошибок модели (doc-комментарий)', errs.filter(e => ir.docs?.[e]).map(e => [e, String(ir.docs[e])]));
   g += `// AggregateLabel — подпись агрегата («User» → «Пользователь»); нет — имя.\nfunc AggregateLabel(name string) string { return labelOr(aggregateLabels, name) }\n\n` +
     `// CommandLabel — подпись команды («BlockUser» → «Заблокировать»): журнал хранит имя команды строкой.\nfunc CommandLabel(name string) string { return labelOr(commandLabels, name) }\n\n` +
     `// ViewLabel — подпись представления.\nfunc ViewLabel(name string) string { return labelOr(viewLabels, name) }\n\n` +
+    `// ErrorLabel — подпись ошибки модели по коду (поле code ответа API: «CancelTooLate»); нет подписи — код.\nfunc ErrorLabel(code string) string { return labelOr(errorLabels, code) }\n\n` +
+    `// ErrorDoc — описание ошибки модели (doc-комментарий, как в out/model.md); нет — пусто.\nfunc ErrorDoc(code string) string { return errorDocs[code] }\n\n` +
     `func labelOr(m map[string]string, k string) string {\n\tif v, ok := m[k]; ok {\n\t\treturn v\n\t}\n\treturn k\n}\n\n`;
   // поля агрегатов и моделей (строки представлений, проекции, части): имя в JSON, подпись, масштаб — по порядку модели
   const models: [string, Record<string, any>][] = [...Object.entries<any>(ir.aggregates).map(([an, a]) => [an, a.fields] as [string, any]),
@@ -807,7 +817,7 @@ emitTests();
     `\tfor _, f := range fieldsOf[model] {\n\t\tif f.Name == field {\n\t\t\treturn f.Label\n\t\t}\n\t}\n\treturn field\n}\n`;
   files['domain/core/zz_labels.go'] = g;
   files['domain/zz_labels.go'] = `package domain\n\nimport "${MOD}/domain/core"\n\n// Подписи модели (@label) — для impl/: выгрузки, журнал, экраны (см. core/zz_labels.go).\nvar (\n` +
-    `\tAggregateLabel = core.AggregateLabel\n\tCommandLabel   = core.CommandLabel\n\tViewLabel      = core.ViewLabel\n\tFieldLabel     = core.FieldLabel\n\tFields         = core.Fields\n)\n\n` +
+    `\tAggregateLabel = core.AggregateLabel\n\tCommandLabel   = core.CommandLabel\n\tViewLabel      = core.ViewLabel\n\tErrorLabel     = core.ErrorLabel\n\tErrorDoc       = core.ErrorDoc\n\tFieldLabel     = core.FieldLabel\n\tFields         = core.Fields\n)\n\n` +
     `// FieldMeta — поле модели: имя, подпись, масштаб.\ntype FieldMeta = core.FieldMeta\n`;
 
 }

@@ -3,7 +3,7 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync, readdirSync, rmSync, existsSync, cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +14,7 @@ const BIN = join(TOOLS, 'bin', 'specscript.ts');
 const HAS_GO = spawnSync('go', ['version']).status === 0;
 
 const dirs: string[] = [];
-after(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
+after(() => { if (!process.env.SPEC_KEEP) for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
 
 // проект: profile.yaml, tsp/main.tsp, spec/main.scenarios.yaml; @specdev/specscript — ссылкой на эти инструменты
 function project(model: string, scenarios: string): string {
@@ -604,4 +604,182 @@ func main() {
 }
 `);
   goTest(dir);
+});
+
+test('миграции: повторно применимы; storage.migrations.format: goose — разметка goose (Up, StatementBegin/End), impl/ — тоже', () => {
+  const model = (extra: string) => COMMON + `
+enum K { X, Y }
+@aggregate @initial(S.Active) @terminal() @noDelete
+@sample(#{ id: "n-1", text: "a"${extra ? ', kind: "X"' : ''} })
+model Note { id: string; @status status: S; text: string;${extra} }
+@commands(Note)
+interface NoteCommands {
+  @by(Actor.Clerk) @from(S.Active) @keepStatus @effect("text", "input.text") Edit(text: string): void;
+}
+`;
+  const scen = 'title: t\nsections: { s: { title: Р } }\nscenarios:\n  - { id: e/1, section: s, title: x, given: { Note: { status: Active } }, when: { Edit: { text: b }, by: Clerk }, then: { Note: { text: b } } }\n';
+  const dir = project(model(''), scen);
+  writeFileSync(join(dir, 'profile.yaml'), 'project: { name: t, module: specdev/t, model: tsp/main.tsp }\n' +
+    'storage: { kind: postgres, migrations: { format: goose, embed: true } }\napi: { kind: http }\njournal: true\n');
+  const g1 = specscript(dir, 'gen');
+  assert.ok(g1.ok, g1.out);
+  assert.ok(specscript(dir, 'evolve', '--write', 'init').ok);
+  // второе изменение: новое обязательное поле (значение для прежних строк) и колонка с CHECK
+  writeFileSync(join(dir, 'tsp/main.tsp'), `import "@specdev/specscript";\nusing SpecScript;\nnamespace T;\n\n` + model(' kind: K;'));
+  writeFileSync(join(dir, 'migrations/next.yaml'), `backfill: { Note.kind: "'X'" }\n`);
+  const g2 = specscript(dir, 'gen');
+  assert.ok(g2.ok, g2.out);
+  const w = specscript(dir, 'evolve', '--write', 'kind');
+  assert.ok(w.ok, w.out);
+  assert.ok(specscript(dir, 'evolve', '--impl', 'own').ok);
+  for (const f of readdirSync(join(dir, 'migrations')).filter(f => f.endsWith('.sql'))) {
+    const s = readFileSync(join(dir, 'migrations', f), 'utf8'), lines = s.split('\n');
+    const up = lines.indexOf('-- +goose Up');
+    assert.ok(up > 0 && lines.slice(0, up).every(l => l.startsWith('--') || !l.trim()), `${f}: «-- +goose Up» перед первым оператором\n${s}`);
+    assert.equal(s.split('StatementBegin').length, s.split('StatementEnd').length, f);
+    let block = false;
+    for (const l of lines) {
+      const t = l.trim();
+      if (t === '-- +goose StatementBegin') block = true;
+      else if (t === '-- +goose StatementEnd') block = false;
+      else if (!t.startsWith('--') && l.split('$$').length === 2 && !block && !t.endsWith('$$;')) assert.fail(`${f}: тело $$ вне StatementBegin/End: ${l}`);
+    }
+    if (!f.includes('own')) assert.ok(s.includes('-- specscript: повторно применима'), f);
+  }
+  const init = readFileSync(join(dir, 'migrations/0001_init.sql'), 'utf8'), kind = readFileSync(join(dir, 'migrations/0002_kind.sql'), 'utf8');
+  assert.match(init, /CREATE TABLE IF NOT EXISTS notes/);
+  assert.match(init, /-- \+goose StatementBegin\nCREATE OR REPLACE FUNCTION specscript_no_delete/);
+  assert.match(init, /DROP TRIGGER IF EXISTS specscript_no_delete ON notes;/);
+  assert.match(kind, /ALTER TABLE notes ADD COLUMN IF NOT EXISTS kind text;/);
+  assert.match(kind, /UPDATE notes SET kind = 'X' WHERE kind IS NULL;/);
+  assert.match(kind, /-- \+goose StatementBegin\nDO \$m\$ BEGIN\n  IF NOT EXISTS \(SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass\('notes'\) AND conname = 'notes_kind_check'\)/);
+  // Postgres (SPEC_PG_URL): цепочка = схема модели; каждая миграция — дважды подряд без изменений
+  goTest(dir);
+});
+
+test('api.basePath: маршруты, Location и вход — под префиксом, OpenAPI servers; app.Options: Root («/» для экранов) и Wrap', () => {
+  const dir = project(COMMON + `
+@aggregate @initial(S.Active) @terminal()
+@sample(#{ id: "n-1", text: "a" })
+model Note { id: string; @status status: S; text: string; }
+@commands(Note)
+interface NoteCommands {
+  @by(Actor.Clerk) @factory(#{ id: "input.id" }) @branch(#{ set: #{ text: "input.text" }, emits: #[] }) Add(id: string, text: string): void;
+  @by(Actor.Clerk) @from(S.Active) @keepStatus @effect("text", "input.text") Edit(text: string): void;
+}
+@views(Note)
+interface NoteViews { @by(Actor.Clerk) @orderBy("id") Notes(): Note[]; }
+`, 'title: t\nsections: { s: { title: Р } }\nscenarios:\n' +
+    '  - { id: e/1, section: s, title: x, given: { Note: { status: Active } }, when: { Edit: { text: b }, by: Clerk }, then: { Note: { text: b } } }\n' +
+    '  - { id: e/2, section: s, title: y, when: { Add: { id: n-2, text: c }, by: Clerk }, then: { created: { Note: { id: n-2, text: c } } } }\n' +
+    '  - { id: e/3, section: s, title: z, given: { Note: { status: Active } }, query: { Notes: {}, by: Clerk }, then: { ids: [n-1] } }\n');
+  writeFileSync(join(dir, 'profile.yaml'), 'project: { name: t, module: specdev/t, model: tsp/main.tsp }\nstorage: { kind: postgres }\napi: { kind: http, basePath: /api/v1 }\n');
+  const g = specscript(dir, 'gen');
+  assert.ok(g.ok, g.out);
+  assert.ok(specscript(dir, 'evolve', '--write', 'init').ok);
+  const go = goText(dir);
+  for (const s of ['const BasePath = "/api/v1"', 'mux.HandleFunc("GET /api/v1/openapi.json"', 'mux.HandleFunc("GET /api/v1/notes/{id}"',
+    'mux.HandleFunc("POST /api/v1/notes"', 'mux.HandleFunc("POST /api/v1/notes/{id}/edit"', 'w.Header().Set("Location", "/api/v1/notes/"+id)'])
+    assert.ok(go.includes(s), `нет «${s}»`);
+  assert.match(go, /Root\s+http\.Handler/);
+  assert.match(go, /Wrap\s+func\(http\.Handler\) http\.Handler/);
+  const oa = JSON.parse(readFileSync(join(dir, 'go/api/zz_openapi.json'), 'utf8'));
+  assert.deepEqual(oa.servers, [{ url: '/api/v1' }]);
+  assert.ok(oa.paths['/notes/{id}'], 'пути OpenAPI — относительно servers[0].url');
+  // неверный префикс — понятная ошибка
+  writeFileSync(join(dir, 'profile.yaml'), 'project: { name: t, module: specdev/t, model: tsp/main.tsp }\nstorage: { kind: postgres }\napi: { kind: http, basePath: api/v1/ }\n');
+  const bad = specscript(dir, 'gen');
+  assert.ok(!bad.ok && bad.out.includes('api.basePath — путь вида /api/v1'), bad.out);
+  writeFileSync(join(dir, 'profile.yaml'), 'project: { name: t, module: specdev/t, model: tsp/main.tsp }\nstorage: { kind: postgres }\napi: { kind: http, basePath: /api/v1 }\n');
+  assert.ok(specscript(dir, 'gen').ok);
+  mkdirSync(join(dir, 'go/cmd/t'), { recursive: true });
+  writeFileSync(join(dir, 'go/cmd/t/main.go'), `package main
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"os"
+
+	"specdev/t/app"
+	"specdev/t/impl"
+)
+
+func main() {
+	cfg, err := app.FromEnv(os.Getenv)
+	if err != nil {
+		return
+	}
+	_ = app.Run(context.Background(), slog.Default(), cfg, impl.Effects(), app.Options{
+		Root: http.FileServer(http.Dir("web")),
+		Wrap: func(h http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("X-Content-Type-Options", "nosniff")
+				h.ServeHTTP(w, r)
+			})
+		},
+	})
+}
+`);
+  const via = process.env.SPEC_VIA;
+  process.env.SPEC_VIA = 'http';   // сценарии — запросами к API под префиксом
+  try { goTest(dir); } finally { if (via === undefined) delete process.env.SPEC_VIA; else process.env.SPEC_VIA = via; }
+});
+
+test('vendor-runtime: рантайм Go — копией в проект, go/ собирается отдельно (без node_modules); gen её обновляет; --off — обратно', { skip: !HAS_GO }, () => {
+  const dir = project(COMMON + `
+@aggregate @initial(S.Active) @terminal()
+@sample(#{ id: "n-1", text: "a" })
+model Note { id: string; @status status: S; text: string; }
+@commands(Note)
+interface NoteCommands { @by(Actor.Clerk) @from(S.Active) @keepStatus @effect("text", "input.text") Edit(text: string): void; }
+`, 'title: t\nsections: { s: { title: Р } }\nscenarios:\n  - { id: e/1, section: s, title: x, given: { Note: { status: Active } }, when: { Edit: { text: b }, by: Clerk }, then: { Note: { text: b } } }\n');
+  assert.ok(specscript(dir, 'gen').ok);
+  const v = specscript(dir, 'vendor-runtime');
+  assert.ok(v.ok, v.out);
+  const rt = join(dir, 'go/third_party/specscript');
+  assert.match(readFileSync(join(dir, 'go/go.mod'), 'utf8'), /^replace specdev\/specscript => \.\/third_party\/specscript$/m);
+  assert.equal(readFileSync(join(rt, 'VERSION'), 'utf8').trim(), JSON.parse(readFileSync(join(TOOLS, 'package.json'), 'utf8')).version);
+  for (const p of ['go.mod', 'go.sum', 'specrt/http.go', 'pgrt/migrate.go', 'authrt/auth.go']) assert.ok(existsSync(join(rt, p)), p);
+  const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(join(d, e.name)) : [e.name]);
+  assert.ok(!walk(rt).some(f => f.endsWith('_test.go')), 'тесты рантайма в копию не попадают');
+  // gen обновляет копию: лишний файл уходит, версия та же
+  writeFileSync(join(rt, 'specrt/stale.go'), 'package specrt\n');
+  assert.ok(specscript(dir, 'gen').ok);
+  assert.ok(!existsSync(join(rt, 'specrt/stale.go')));
+  // каталог go/ — сам по себе: копия в другое место собирается и проходит тесты без node_modules и инструментов
+  const alone = mkdtempSync(join(tmpdir(), 'specscript-go-'));
+  dirs.push(alone);
+  cpSync(join(dir, 'go'), alone, { recursive: true });
+  const env = { ...process.env, GOPROXY: 'off', GOFLAGS: '-mod=mod' };
+  assert.equal(spawnSync('go', ['mod', 'tidy'], { cwd: alone, encoding: 'utf8', env }).status, 0);
+  const b = spawnSync('go', ['test', '-count=1', './...'], { cwd: alone, encoding: 'utf8', env });
+  assert.equal(b.status, 0, b.stdout + b.stderr);
+  // обратно
+  assert.ok(specscript(dir, 'vendor-runtime', '--off').ok);
+  assert.match(readFileSync(join(dir, 'go/go.mod'), 'utf8'), /^replace specdev\/specscript => \.\.\/node_modules\/@specdev\/specscript\/runtime$/m);
+  assert.ok(!existsSync(rt));
+});
+
+test('@orderBy по полю связанной записи: только связь @ref и простое поле, без @page — понятные ошибки', () => {
+  const dir = project(COMMON + `
+@aggregate @initial(S.Active) @terminal() @sample(#{ id: "u-1", name: "a", ok: true })
+model Unit { id: string; @status status: S; name: string; ok: boolean; }
+@aggregate @initial(S.Active) @terminal() @sample(#{ id: "n-1", text: "a", unitId: "u-1", tags: #[] })
+model Note { id: string; @status status: S; text: string; @ref(Unit, "unit") unitId: string; tags: string[]; }
+@views(Note)
+interface NoteViews {
+  @by(Actor.Clerk) @orderBy("unit.name") ByUnit(): Note[];
+  @by(Actor.Clerk) @orderBy("nope.name") ByNope(): Note[];
+  @by(Actor.Clerk) @orderBy("unit.title") ByTitle(): Note[];
+  @by(Actor.Clerk) @orderBy("unit.ok") ByOk(): Note[];
+  @by(Actor.Clerk) @orderBy("unit.name") @page(10) Paged(): Note[];
+}
+`, 'title: t\nsections: { s: { title: Р } }\nscenarios: []\n');
+  const r = specscript(dir, 'ir');
+  assert.ok(!r.ok);
+  for (const s of ['@orderBy «nope.name» — «nope» не связь @ref у Note (связи: unit)', '@orderBy «unit.title» — у Unit нет поля «title»',
+    '@orderBy «unit.ok» — сортировать можно по простому полю связанной записи', '@orderBy «unit.name» — порядок по полю связанной записи пока без @page'])
+    assert.ok(r.out.includes(s), `нет «${s}» в\n${r.out}`);
+  assert.ok(!r.out.includes('ByUnit'), r.out);
 });

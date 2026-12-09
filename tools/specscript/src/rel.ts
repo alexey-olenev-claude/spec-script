@@ -162,7 +162,7 @@ export type Profile = {
     serverLogic?: 'none';
     // миграции: папка (по умолчанию migrations) и встраивать ли их в Go (pg.Migrations, pg.Migrate) — по умолчанию нет:
     // их применяет развёртывание (init-контейнер, свой инструмент), а не сервис
-    migrations?: { dir?: string; embed?: boolean };
+    migrations?: { dir?: string; embed?: boolean; format?: string };
     sqlDir?: string;            // папка SQL-дополнений к схеме (*.sql), по умолчанию storage
     testRole?: string;          // учётная запись тестового стенда: на ней тесты проверяют права (с serverLogic: none — обязательно);
                                 // на стендах роль и права — у администратора (pg/zz_grants.sql)
@@ -192,6 +192,7 @@ export type Profile = {
     actor?: 'headers' | 'session';      // как клиент передаёт участника (только OpenAPI; в Go — api.WithActor)
     session?: { cookie: string; roleHeader?: string };
     allowed?: boolean;                  // поле allowed в представлениях агрегатов: какие команды участник может вызвать сейчас
+    basePath?: string;                  // префикс маршрутов API: /api/v1 (OpenAPI — servers[0].url)
   };
 };
 
@@ -729,5 +730,10 @@ export function buildRel(ir: any, profile: Profile): Rel {
 // папка миграций проекта и встраивать ли их в Go (storage.migrations)
 // папка SQL-дополнений к схеме (storage.sqlDir)
 export const sqlDirOf = (p: Profile | undefined = loadProfile()) => p?.storage?.sqlDir ?? 'storage';
-export const migrationsOf = (p: Profile | undefined = loadProfile()) => ({ dir: p?.storage?.migrations?.dir ?? 'migrations', embed: !!p?.storage?.migrations?.embed });
+// format: goose — файлы в разметке goose (-- +goose Up, StatementBegin/End); по умолчанию — простой SQL
+export const migrationsOf = (p: Profile | undefined = loadProfile()) => {
+  const format = p?.storage?.migrations?.format;
+  if (format !== undefined && format !== 'goose') throw new Error(`profile.yaml: storage.migrations.format — goose или не указывать (сейчас ${format})`);
+  return { dir: p?.storage?.migrations?.dir ?? 'migrations', embed: !!p?.storage?.migrations?.embed, goose: format === 'goose' };
+};
 export const goPath = (sub = '', p?: Profile) => { const d = projectOf(p).goDir; return sub ? `${d}/${sub}` : d; };

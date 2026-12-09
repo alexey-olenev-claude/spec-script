@@ -30,6 +30,10 @@ func TestLabels(t *testing.T) {
 	if len(fs) == 0 || fs[0].Name != "id" || total.Label != "сумма, коп." {
 		t.Errorf("поля счёта: %+v", total)
 	}
+	// ошибка модели: подпись (нет @label — код) и описание — по коду из ответа API
+	if domain.ErrorLabel("CancelTooLate") != "CancelTooLate" || domain.ErrorDoc("CancelTooLate") != "Владелец отменяет запись не позже чем за 2 часа до начала; позже — только регистратура." {
+		t.Errorf("ошибка: %q / %q", domain.ErrorLabel("CancelTooLate"), domain.ErrorDoc("CancelTooLate"))
+	}
 	if domain.CommandLabel("Nope") != "Nope" {
 		t.Error("нет подписи — имя")
 	}

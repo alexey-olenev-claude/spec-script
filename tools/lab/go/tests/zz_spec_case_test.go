@@ -318,6 +318,98 @@ func TestScenario_cases_of_unit_count(t *testing.T) {
 	}
 }
 
+// (проверка инструмента) счётчик с проекцией через связь — связь проекции счётчику не нужна
+func TestScenario_cases_owners_of_unit(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	unit := domain.SampleUnit(domain.UnitStatusActive)
+	h.st.PutUnit(unit)
+	staff := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff, `{"id":"1001","name":"Анна"}`)
+	h.st.PutStaff(staff)
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"unitId":"5","unitIds":["5"],"ownerId":"1001"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	h.st.SeedNumber("Case.number", 2)
+	var in domain.OwnersOfUnitInput
+	h.patch(&in, `{"unitId":"5"}`)
+	items, err := h.items(domain.ActorClerk, "/cases/views/owners-of-unit?unitId=5", func() (any, error) {
+		return h.svc.OwnersOfUnit(h.ctx, domain.ActorClerk, in)
+	})
+	h.ok(err)
+	h.itemsAre(items, `[{"title":"Заявка","owner":"Анна"}]`)
+}
+
+// (проверка инструмента) счётчик с проекцией через связь
+func TestScenario_cases_owners_of_unit_count(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	unit := domain.SampleUnit(domain.UnitStatusActive)
+	h.st.PutUnit(unit)
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"unitId":"5","unitIds":["5"]}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	h.st.SeedNumber("Case.number", 2)
+	var in domain.OwnersOfUnitInput
+	h.patch(&in, `{"unitId":"5"}`)
+	n, err := h.count(domain.ActorClerk, "/cases/views/owners-of-unit/count?unitId=5", func() (int, error) {
+		return h.svc.OwnersOfUnitCount(h.ctx, domain.ActorClerk, in)
+	})
+	h.ok(err)
+	if n != 1 {
+		t.Errorf("count: %d, ожидалось 1", n)
+	}
+}
+
+// (проверка инструмента) порядок по полю связанной записи — имя ответственного, без него — в конце
+func TestScenario_cases_by_owner_name(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	staff := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff, `{"id":"1001","name":"Борис"}`)
+	h.st.PutStaff(staff)
+	staff2 := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff2, `{"id":"1002","name":"Анна"}`)
+	h.st.PutStaff(staff2)
+	case_ := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case_, `{"ownerId":"1001"}`)
+	case_.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 1)
+	h.st.PutCase(case_)
+	case2 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case2, `{"id":"00000000-0000-7000-8000-000000000002","ownerId":"1002","title":"а"}`)
+	case2.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 2)
+	h.st.PutCase(case2)
+	case3 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case3, `{"id":"00000000-0000-7000-8000-000000000003","ownerId":"1002","title":"б"}`)
+	case3.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 3)
+	h.st.PutCase(case3)
+	case4 := domain.SampleCase(domain.CaseStatusOpen)
+	h.patch(case4, `{"id":"00000000-0000-7000-8000-000000000004"}`)
+	case4.Number = specrt.NumberNow("КНО-{yyyy}-{seq:5}", 4)
+	h.st.PutCase(case4)
+	h.st.SeedNumber("Case.number", 4)
+	var in domain.ByOwnerNameInput
+	ids, err := h.query(domain.ActorClerk, "/cases/views/by-owner-name", func() ([]string, error) {
+		xs, err := h.svc.ByOwnerName(h.ctx, domain.ActorClerk, in)
+		return specrt.Map(xs, func(x *domain.Case) string { return x.ID }), err
+	})
+	h.ok(err)
+	h.ids(ids, "00000000-0000-7000-8000-000000000003", "00000000-0000-7000-8000-000000000002", "00000000-0000-7000-8000-000000000001", "00000000-0000-7000-8000-000000000004")
+}
+
 // (проверка инструмента) нечисловой id отклоняется
 func TestScenario_given_bad_id(t *testing.T) {
 	h := newHarness(t)

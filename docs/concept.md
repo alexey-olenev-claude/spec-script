@@ -39,7 +39,7 @@ IR (intermediate representation) — один JSON со всей моделью 
 - **Почему не граф TypeSpec:** в IR слова домена (`aggregate`, `command`, `transition`), а не модели с декораторами; эмиттер можно писать на Go; у IR своя версия и JSON Schema.
 
 ```json
-{"aggregate": "billing.Invoice",
+{"aggregate": "Invoice",
  "invariants": [{"id": "inv-total", "expr": "self.total.amount >= 0"}],
  "stateMachine": {"field": "status", "initial": "Draft", "terminal": ["Paid", "Cancelled"],
    "transitions": [{"id": "t-issue", "from": ["Draft"], "to": "Issued",
@@ -65,7 +65,7 @@ IR (intermediate representation) — один JSON со всей моделью 
 @transition(#{ from: #[InvoiceStatus.Draft], to: InvoiceStatus.Issued })
 @guard("size(self.lines) > 0", InvoiceEmpty)
 @emits(InvoiceIssued)
-@authorize("billing.issue", #{ permit: #["principal is Accountant"] })
+@authorize("invoice.issue", #{ permit: #["principal is Receptionist"] })
 op IssueInvoice(id: InvoiceId): Invoice | InvoiceEmpty;
 ```
 
@@ -89,7 +89,7 @@ op IssueInvoice(id: InvoiceId): Invoice | InvoiceEmpty;
 
 ```
 ? Invoice: Issued × EditLines — разрешить / запретить с ошибкой / невозможно?
-? discount: Basic, orderTotal < 0 — невалидный вход или нужно правило?
+? vaccineInterval: Rodent, ageMonths < 0 — невалидный вход или нужно правило?
 ```
 
 ## Сценарии
@@ -115,7 +115,7 @@ op IssueInvoice(id: InvoiceId): Invoice | InvoiceEmpty;
     Invoice: { status: Draft, lines: [] }
   when:
     IssueInvoice: { dueDate: 2026-12-01 }
-    by: Accountant
+    by: Receptionist
   then:
     error: InvoiceEmpty
 ```
@@ -160,7 +160,7 @@ op IssueInvoice(id: InvoiceId): Invoice | InvoiceEmpty;
 | Что меняли | Строк | Кто |
 | --- | --- | --- |
 | Сценарии (YAML) | ~210 | агент по ответам человека |
-| Модель (`billing.tsp`) | ~85 | агент |
+| Модель (`.tsp`) | ~85 | агент |
 | Инструменты (язык, IR, симулятор, эмиттер) | ~110 | разработчик языка |
 | Код агента (`impl/`) | 1 | агент |
 | Сгенерировано (Go, IR, Markdown) | ~750 | эмиттеры |
@@ -189,7 +189,7 @@ op IssueInvoice(id: InvoiceId): Invoice | InvoiceEmpty;
 | **Актор (principal)** | Тот, кто выполняет действие: пользователь, роль, сервис. |
 | **Автомат (FSM)** | Конечный автомат: набор состояний и разрешённых переходов между ними. |
 | **Alloy** | Два разных инструмента с одним именем: (1) библиотека для генерации кода, на которой строятся эмиттеры TypeSpec; (2) язык формальных моделей (здесь не используется). |
-| **Bounded context** | Часть системы со своим словарём и моделью (например, «биллинг»). |
+| **Bounded context** | Часть системы со своим словарём и моделью (например, «расчёты с владельцами»). |
 | **Cedar** | Язык политик доступа от AWS (permit/forbid), спроектированный под автоматический анализ. |
 | **CEL** | Common Expression Language от Google. Маленький язык выражений без циклов и побочных эффектов: `size(self.lines) > 0`. Есть реализации для Go и JS. |
 | **DDD** | Domain-Driven Design: проектирование вокруг модели предметной области (агрегаты, команды, события, контексты). |
@@ -226,7 +226,7 @@ op IssueInvoice(id: InvoiceId): Invoice | InvoiceEmpty;
 - [x] Как группировать сценарии? → поле `section`.
 - [x] Как не писать все поля в `given`? → образцы по статусам.
 - [x] Как образцы записываются в TypeSpec? → свои `@sample` и `@sampleFor(статус, отличия)`.
-- [x] Можно ли выразить модель на TypeSpec? → да: модель прототипа (счета, `billing.tsp`; пример удалён — его место занял `examples/vetclinic`) давала IR, совпадающую с рукописной; рукописная удалена.
+- [x] Можно ли выразить модель на TypeSpec? → да: модель первого прототипа (счета и платежи; пример удалён — его место занял `examples/vetclinic`) давала IR, совпадающую с рукописной; рукописная удалена.
 - [x] Получается ли из модели нормальный код? → Go-эмиттер (`tools/specscript/src/emit-go.ts`): ~800 строк Go из 180 строк `.tsp`; агент пишет 4 метода эффектов (~30 строк); 28 тестов из сценариев проходят; повторная генерация даёт тот же результат байт в байт.
 - [x] Go: CEL транслируется в обычный Go-код (`src/cel-go.ts`) с проверкой типов по IR. Опечатка в поле, несуществующее значение enum, несовпадение типов и сравнение необязательного поля без `has()` — ошибки генерации. Сгенерированный код без внешних зависимостей.
 - [x] Проверки модели и CEL работают внутри компилятора TypeSpec (`$onValidate` в `tsp/lib/spec.js`) — ошибки видны в редакторе и в `tsp compile`, подсвечивается конкретный декоратор. Проверку CEL выполняет тот же транслятор, что генерирует Go, поэтому «проверено» и «сгенерировано» не могут разойтись.
@@ -241,8 +241,8 @@ op IssueInvoice(id: InvoiceId): Invoice | InvoiceEmpty;
 - [x] Читаемый вид: сценарии (`out/scenarios.md`, один документ с содержанием) на тех же названиях — «Дано / Когда / Тогда».
 - [ ] Читаемый вид: HTML-страница в сборке.
 - [x] Инструменты отделены от проекта: `tools/specscript/` (язык, генераторы, команда `specscript`, Go-модуль `specdev/specscript` — рантайм, Relay, миграции, Kafka; шаблоны общего Go-кода проекта), `examples/vetclinic/` — проект на них. Параметры проекта — `profile.yaml: project`. `specscript init` создаёт пустой проект, на котором `specscript verify` проходит.
-- [x] Кто выполняет команду: `actor.id` в CEL (автор, связанный родитель), `as:` в сценарии, `domain.Actor{Role, ID}`, заголовок `X-Actor-Id`. Списки в CEL: `+ [x]`, `filter`. Появилось на втором домене (`education-game`): правила доступа — бизнес-правила, их должно быть видно в читаемом виде.
-- [x] Связь «один ко многим» (`@refs` на поле или параметре, `invokesEach`), несколько агрегатов одного вида в сценарии (`given` списком, `on:`), пустой список `[]` в поле-список, параметр-список в HTTP. Появилось на втором домене: публикация сюжета — все задания разом в одной транзакции. Сюжет и путешествие — внутри «Ребёнка»: «этап открыт» выражается через уже пройденные этапы (без хранимого номера текущего этапа и каскадов).
+- [x] Кто выполняет команду: `actor.id` в CEL (автор, связанный участник), `as:` в сценарии, `domain.Actor{Role, ID}`, заголовок `X-Actor-Id`. Списки в CEL: `+ [x]`, `filter`. Появилось на втором домене: правила доступа — бизнес-правила, их должно быть видно в читаемом виде.
+- [x] Связь «один ко многим» (`@refs` на поле или параметре, `invokesEach`), несколько агрегатов одного вида в сценарии (`given` списком, `on:`), пустой список `[]` в поле-список, параметр-список в HTTP. Появилось на втором домене: публикация набора — все его элементы разом в одной транзакции. Вложенный процесс — внутри агрегата-владельца: «этап открыт» выражается через уже пройденные этапы (без хранимого номера текущего этапа и каскадов).
 - [x] Скилл `specscript:new` (`tools/specscript/skills/new`): замысел и объём → вопросы → пересказ → `specscript init` → части (сценарии, модель, проверка, код) → читаемый вид на утверждение; приёмы с двух проектов (статус, кто действует, время, один ко многим, агент как события и команды System, хранение).
 - [x] Плагин Claude Code `specscript` — это `tools/specscript` (`.claude-plugin/plugin.json`, скиллы `specscript:new` и `specscript:change`); каталог плагинов `spec-dev` — `.claude-plugin/marketplace.json` в корне репозитория. `specscript init` пишет в проект `CLAUDE.md` с правилами. Установка: `claude plugin marketplace add <spec-dev>` и `claude plugin install specscript@spec-dev`.
 - [ ] Плагин: публикация каталога (git-репозиторий), версия инструментов для проекта не из рабочей копии.

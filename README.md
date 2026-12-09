@@ -9,6 +9,22 @@
   на приём, приём и прививки, счета и оплата).
 - `docs/concept.md` — концепция и решения.
 
+## С чего начать
+
+1. **[Кукбук](tools/specscript/docs/cookbook.md)** — рецепты на коде примера: справочник, агрегат со статусами, команда и
+   её сценарии, создание, ветки, роли, связи, представления, сводки, события и уведомления, таймеры, внешняя система,
+   вход через Keycloak, запуск сервиса, изменение требований и миграции.
+2. **[Пример — ветклиника](examples/vetclinic)**: [модель](examples/vetclinic/tsp) (агрегаты, команды, представления),
+   [сценарии](examples/vetclinic/spec) (источник истины для поведения), [профиль](examples/vetclinic/profile.yaml),
+   [точка запуска](examples/vetclinic/go/cmd/vetclinic/main.go) и [код impl/](examples/vetclinic/go/impl) — всё, что написано
+   руками. Остальное сгенерировано; читаемый вид — после `npm run render` в `examples/vetclinic/out/`.
+3. **[Язык по темам](tools/specscript/README.md)** — оглавление: модель, выражения, чтение, события, сервис, хранение;
+   все настройки профиля и команды.
+4. **[Журнал изменений](tools/specscript/CHANGELOG.md)** — что нового в версии и что поправить в проекте при обновлении;
+   правила совместимости.
+
+Последняя версия — первый раздел журнала изменений; в командах ниже `X.Y.Z` — она.
+
 ## Версии
 
 У инструментов одна версия на всё: плагины Claude Code и OpenCode (скиллы), генераторы с командой `specscript` и общий Go-код.
@@ -27,7 +43,7 @@ Claude Code или OpenCode. Клон репозитория не нужен.
 **Плагин для Claude Code** — каталог плагинов подключается по тегу:
 
 ```
-claude plugin marketplace add alexey-olenev-claude/spec-script#v0.2.0
+claude plugin marketplace add alexey-olenev-claude/spec-script#vX.Y.Z
 claude plugin install specscript@spec-dev
 ```
 
@@ -37,7 +53,7 @@ claude plugin install specscript@spec-dev
 **Плагин для OpenCode** — пакет по тегу:
 
 ```
-opencode plugin add github:alexey-olenev-claude/spec-script#npm-v0.3.0
+opencode plugin add github:alexey-olenev-claude/spec-script#npm-vX.Y.Z
 ```
 
 Команда ставит пакет и добавляет его в `~/.config/opencode/opencode.jsonc` (`"plugins"`). Скиллы — `specscript-new`
@@ -47,13 +63,13 @@ opencode plugin add github:alexey-olenev-claude/spec-script#npm-v0.3.0
 **Новый проект** — той же версии (агент делает это сам по скиллу `specscript:new` / `specscript-new`):
 
 ```
-npx github:alexey-olenev-claude/spec-script#npm-v0.2.0 init <каталог> <имя> <go-модуль>
+npx github:alexey-olenev-claude/spec-script#npm-vX.Y.Z init <каталог> <имя> <go-модуль>
 ```
 
 **Существующий проект** — версия записана в его `package.json`; после клонирования проекта достаточно `npm install`:
 
 ```json
-"devDependencies": { "@specdev/specscript": "github:alexey-olenev-claude/spec-script#npm-v0.2.0" }
+"devDependencies": { "@specdev/specscript": "github:alexey-olenev-claude/spec-script#npm-vX.Y.Z" }
 ```
 
 Общий Go-код берётся из того же установленного пакета — в `go/go.mod`:
@@ -67,21 +83,21 @@ replace specdev/specscript => ../node_modules/@specdev/specscript/runtime
 
 ## Переход на новую версию
 
-1. Проект: поменять тег в `package.json` (`…#npm-v0.3.0`), затем `npm install` и `npm run verify`.
+1. Проект: поменять тег в `package.json` (`…#npm-vX.Y.Z`), затем `npm install` и `npm run verify`.
    Генераторы изменились — изменится и сгенерированный код: он коммитится вместе со сменой версии.
 2. Плагин: подключить каталог заново с новым тегом.
 
    ```
    claude plugin marketplace remove spec-dev
-   claude plugin marketplace add alexey-olenev-claude/spec-script#v0.3.0
+   claude plugin marketplace add alexey-olenev-claude/spec-script#vX.Y.Z
    claude plugin install specscript@spec-dev
    ```
 
    В OpenCode — поменять тег у пакета в `"plugins"` (`~/.config/opencode/opencode.jsonc`) или удалить и добавить заново:
 
    ```
-   opencode plugin remove github:alexey-olenev-claude/spec-script#npm-v0.3.0
-   opencode plugin add github:alexey-olenev-claude/spec-script#npm-v0.4.0
+   opencode plugin remove github:alexey-olenev-claude/spec-script#npm-vX.Y.Z      # прежняя
+   opencode plugin add github:alexey-olenev-claude/spec-script#npm-vX.Y.Z         # новая
    ```
 
 Версия плагина на машине и версия инструментов в проекте закрепляются отдельно — держите их одинаковыми:
@@ -90,9 +106,9 @@ replace specdev/specscript => ../node_modules/@specdev/specscript/runtime
 ## Выпуск версии
 
 ```
-tools/specscript/scripts/release.sh 0.3.0          # проверки, сборка, коммит «Релиз v0.3.0», теги v0.3.0 и npm-v0.3.0
-tools/specscript/scripts/release.sh 0.3.0 --push   # то же и отправка main с тегами
-tools/specscript/scripts/release.sh 0.3.0 --push --install   # и перевести на эту версию плагины Claude Code и OpenCode на этой машине
+tools/specscript/scripts/release.sh X.Y.Z          # проверки, сборка, коммит «Релиз vX.Y.Z», теги vX.Y.Z и npm-vX.Y.Z
+tools/specscript/scripts/release.sh X.Y.Z --push   # то же и отправка main с тегами
+tools/specscript/scripts/release.sh X.Y.Z --push --install   # и перевести на эту версию плагины Claude Code и OpenCode на этой машине
 ```
 
 Скрипт ставит версию в `package.json` и `.claude-plugin/plugin.json`, гоняет тесты инструментов (с проверкой типов плагина

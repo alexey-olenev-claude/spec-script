@@ -47,13 +47,13 @@ model AppointmentConfirmed { appointmentId: string; number: string; @ref(Clinic,
 model AppointmentCheckedIn { appointmentId: string; number: string; clinicId: string; petId: string; vetId: string; }
 ```
 
-Условие — `when` (`@notify(#{ when: "event.kind == 'Confirmed'", … })`), получатели — строка или список (`"child.parentIds"`).
+Условие — `when` (`@notify(#{ when: "event.kind == 'Confirmed'", … })`), получатели — строка или список (`"clinic.receptionistIds"`).
 
 - `to` — id участника (`actor.id`) или список id; `text` — текст; необязательные `when`, `link`, `key`. Всё — CEL:
   `event.<поле>` — данные события; связи — агрегаты по полям события с `@ref` (у одного поля их может быть несколько:
-  один id — ребёнок и его учётная запись). Значения — по состоянию **после** команды (созданные ею агрегаты — тоже).
+  один id — владелец и его учётная запись в приложении). Значения — по состоянию **после** команды (созданные ею агрегаты — тоже).
   Нужного значения нет в событии — добавьте поле: оно заполняется по имени из агрегата или параметра команды, как остальные.
-- Тексты — от третьего лица без рода («Маша: сделано — …», «Мама: работа принята — …»): пол участника модель не знает.
+- Тексты — от третьего лица без рода («Иванова Анна: приём завершён — …», «Петров Иван: запись отменена — …»): пол участника модель не знает.
 - `class: NotificationClass.Critical` — класс уведомления (значение перечисления модели; классы — правило бизнеса):
   в строке `notifications` и в `specrt.Notification.Class`, в ответе `GET /notifications` — поле `class`, в `out/model.md` —
   колонка «Класс» (название — `@label` значения). Каналы по классу (почта для критичных) выбирает доставка в `impl/`.
@@ -70,9 +70,9 @@ model AppointmentCheckedIn { appointmentId: string; number: string; clinicId: st
 - Порядок событий команды — и уведомлений по ним: сначала события вызванных команд (`invokes`, затем `invokesEach`, каждая —
   по тем же правилам), потом события самого агрегата, потом — созданного (`creates`, в том числе с `when`). Внутри события —
   правила `@notify` по порядку в модели, получатели — по порядку в списке. Так считают и симулятор, и Go.
-- Сценарий: `then: { notified: [{ to: par-1, text: "Маша: сделано — Упражнение 5", link: /p/hw/hw-1 }] }` — по порядку (события,
+- Сценарий: `then: { notified: [{ to: owner_1, text: "Запись ПР-2026-00001 подтверждена: Центральный, Рекс", link: /appointments/appointment_1 }] }` — по порядку (события,
   правила, получатели), сравниваются указанные поля (`to`, `text`, `link`, `key`, `event`); `notified: []` — никому.
-  Снятие — `then: { withdrawn: ["msg:msg-1"] }`. Без этих ключей уведомления не сравниваются, но считаются: агрегат связи
+  Снятие — `then: { withdrawn: ["appt:appointment_1"] }`. Без этих ключей уведомления не сравниваются, но считаются: агрегат связи
   должен быть в `given`. `specscript check` показывает «Уведомления без сценария» — правила, которые ни один сценарий не проверил.
 
 ## Фоновая работа и события внутри процесса
@@ -81,11 +81,11 @@ model AppointmentCheckedIn { appointmentId: string; number: string; clinicId: st
 
 ```go
 subs := &domain.Subscribers{            // поле на каждое событие модели; данные уже разобраны в тип события
-	StoryRequested:    []func(context.Context, domain.StoryRequested) error{specrt.WakeOn[domain.StoryRequested](worker)},
-	AttachmentRemoved: []func(context.Context, domain.AttachmentRemoved) error{files.AttachmentRemoved},
-	Bad:               func(e specrt.Envelope, err error) { log.Error("событие не читается", "id", e.ID, "err", err) },
+	InvoiceIssued:  []func(context.Context, domain.InvoiceIssued) error{specrt.WakeOn[domain.InvoiceIssued](receipts)},
+	VisitCompleted: []func(context.Context, domain.VisitCompleted) error{reports.VisitCompleted},
+	Bad:            func(e specrt.Envelope, err error) { log.Error("событие не читается", "id", e.ID, "err", err) },
 }
-relay := &pg.Relay{DB: db, Pub: subs, Source: "homework-story"}
+relay := &pg.Relay{DB: db, Pub: subs, Source: "vetclinic"}
 ```
 
 Опечатка в имени события — ошибка компиляции. Правила доставки — в `specrt.Deliver`: «хотя бы один раз», обработчик

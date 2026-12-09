@@ -12,14 +12,14 @@
 ```yaml
 storage:
   kind: postgres
-  schema: kno                 # все таблицы (и outbox, notifications, journal, schema_migrations) — в этой схеме
+  schema: vet                 # все таблицы (и outbox, notifications, journal, schema_migrations) — в этой схеме
   audit: true                 # created_at и updated_at в каждой таблице; updated_at меняет хранилище в той же транзакции
   versionColumn: row_version  # колонка версии строки (по умолчанию version)
   comments: true              # COMMENT ON TABLE / COLUMN из @label и описаний модели; свой текст таблицы — comment в storage.tables
   onDelete: restrict          # внешние ключи — с явным ON DELETE RESTRICT
   refsForeignKeys: true       # списки ссылок (@refs) — с внешним ключом и индексом (по умолчанию — без: ссылки проверяет модель)
-  keys: bigint                # числовые ключи — см. «Ключи»; id в сценариях — kno_case_1
-  idPrefix: { KnoCase: case } # свой префикс id в сценариях: case_1
+  keys: bigint                # числовые ключи — см. «Ключи»; id в сценариях — appointment_1
+  idPrefix: { Appointment: appt } # свой префикс id в сценариях: appt_1
   naming:
     tables: singular          # таблицы — в единственном числе (по умолчанию — во множественном); уведомления — notification
     foreignKey: "{table}_{column}_fkey"
@@ -29,17 +29,17 @@ storage:
     check: "{table}_{column}_check"
     primaryKey: "{table}_pkey"
   tables:
-    Case: { table: kno_case, columns: { registeredOn: registration_date } }   # имена таблиц и колонок — как раньше
+    Appointment: { table: visit_booking, columns: { startsAt: start_time } }   # имена таблиц и колонок — как раньше
 ```
 
 - **Схема.** SQL — без имени схемы; подключение — `pg.Open(ctx, url)`: ставит `search_path` и создаёт схему, если её нет.
   Так же подключаются тесты и миграции. `pg.SchemaName` — имя схемы.
 - **Имена.** Шаблоны — `{table}`, `{column}`, `{columns}` (через `_`). Имя таблицы — зарезервированное слово Postgres
-  (`case`, `user`, `order` — при единственном числе) — ошибка: задайте имя в `storage.tables`.
+  (`user`, `order`, `group` — при единственном числе) — ошибка: задайте имя в `storage.tables`.
 - **Комментарии** — «название. описание» из `@label` и `/** … */`; у списков — «агрегат: поле»; у служебных колонок — стандартные.
   Изменили текст в модели — `specscript evolve` даёт `COMMENT ON` в миграции; тест миграций сравнивает и комментарии.
-- **Свои комментарии таблиц** (при `comments: true`) — `comment` в профиле: у агрегата (`storage.tables.KnoCase.comment`), списка
-  (`storage.tables.KnoCase.tags.comment`), части (`part.<таблица>.comment`, у ссылки — `refComment`), членства (`members.comment`,
+- **Свои комментарии таблиц** (при `comments: true`) — `comment` в профиле: у агрегата (`storage.tables.Pet.comment`), списка
+  (`storage.tables.Visit.prescriptions.comment`), части (`part.<таблица>.comment`, у ссылки — `refComment`), членства (`members.comment`,
   `members.roles.comment`). Без них — название и описание из модели. Смена текста — `COMMENT ON` в миграции.
 - **Миграции.** Включение `audit` — `ADD COLUMN`; смена `versionColumn` — `RENAME COLUMN`. Смену схемы и шаблонов имён `ALTER`
   не выразить: пока данных нет — решение `recreate: true` в `migrations/next.yaml` (прежние таблицы удаляются, схема создаётся заново).
@@ -77,8 +77,8 @@ storage:
 | `@idKey("text", #{ column: "employee_id", surrogate: true })` | своя строка (табельный номер) | `id bigint identity` + `employee_id text UNIQUE` | модель |
 
 ```tsp
-@aggregate @idKey("uuid")                                          // project.id uuid, ссылки на проект — uuid
-model Project { id: string; }
+@aggregate @idKey("uuid")                                          // vaccination.id uuid, ссылки на прививку — uuid
+model Vaccination { id: string; }
 
 @aggregate @idKey("text", #{ column: "employee_id", surrogate: true })   // в домене — табельный номер
 model Staff { id: string; }                                        // ссылки на сотрудника — *_id bigint REFERENCES staff (id)
@@ -86,7 +86,7 @@ model Staff { id: string; }                                        // ссылк
 
 - **Ссылки** (`@ref`, `@refs`, строки списков, членство) в базе указывают на первичный ключ: его тип, внешний ключ на него.
   Перевод «id домена ↔ ключ» (UUID, табельный номер ↔ `bigint`) делает SQL хранилища; в Go поля остаются строками,
-  правила и сценарии не меняются (`actor.id in project.expertIds`, `executorId: exp-1`).
+  правила и сценарии не меняются (`actor.id in clinic.vetIds`, `vetId: "1001"`).
 - **Суррогатный ключ:** записать ссылку на агрегат, которого нет, — отказ (как нарушение внешнего ключа); читать по такому
   id — пусто. В Postgres-тестах отсутствующую цель ссылки из `given` создаёт заготовка (ниже).
 - **`@factory(#{ id })` и `creates.id`** разрешены только агрегатам, чей ключ задаёт модель; где id выдаёт база или код —
@@ -124,7 +124,7 @@ model Staff { id: string; }                                        // ссылк
 
 Переход переписывает id в сценариях (`given`, `when`, `then`, `query`, `read`) и образцах (`@sample`, `@sampleFor`):
 
-- каждому прежнему id — одна запись `агрегат_число` во всех файлах (`case-1` → `kno_case_1`, числа — по порядку; число
+- каждому прежнему id — одна запись `агрегат_число` во всех файлах (`pet-1` → `pet_1`, числа — по порядку; число
   без префикса получает префикс), id созданных командой — следующие по порядку;
 - что считать id, решает модель (`id`, `@ref`, `@refs`, параметры-ссылки), а не совпадение текста; оформление и комментарии
   файлов сохраняются;
@@ -137,15 +137,16 @@ model Staff { id: string; }                                        // ссылк
 ## Список колонкой-массивом (`text[]`)
 
 По умолчанию поле-список хранится своей таблицей (`<агрегат>_<поле>`: ссылка на агрегат, `pos`, `value`). Список строк
-или значений enum можно хранить колонкой-массивом агрегата — так, как в целевой схеме `answer_dispatch.channels text[]`:
+или значений enum можно хранить колонкой-массивом агрегата — так, как в целевой схеме `pet.allergies text[]`:
 
 ```yaml
 storage:
   tables:
-    AnswerDispatch: { arrays: [channels] }        # колонка channels text[] NOT NULL, пустой список — '{}'
+    Pet: { arrays: [allergies] }                  # колонка allergies text[] NOT NULL, пустой список — '{}'
+    Owner: { arrays: [reminderChannels] }         # список enum: колонка reminder_channels text[]
 ```
 
-- Порядок значений сохраняется; у enum — `CHECK (channels <@ ARRAY['Mail', 'Sms']::text[])`. Имя колонки — `columns` того же агрегата.
+- Порядок значений сохраняется; у enum — `CHECK (reminder_channels <@ ARRAY['Sms', 'Email']::text[])`. Имя колонки — `columns` того же агрегата.
 - Кроме строк и enum — даты (`plainDate[]` → `date[]`) и целые (`int64[]` → `bigint[]`, `int32[]` → `integer[]`, `int16[]` → `smallint[]`;
   диапазон элементов проверяет домен). Производственный календарь: `WorkCalendar: { arrays: [holidays, workdays] }` — без двух таблиц.
 - Не ссылки: у массива ссылок не было бы внешнего ключа (для них — таблица списка или членство).
@@ -155,16 +156,16 @@ storage:
 ## Поля модели ключами в `jsonb`
 
 Модель не меняется: поле остаётся полем — с типом, `@label`, правилами, `has()`; меняется только хранение. Профиль кладёт его
-ключом в колонку `jsonb` — так, как целевая схема держит редкие и необязательные реквизиты (`kno_case.extra`):
+ключом в колонку `jsonb` — так, как целевая схема держит редкие и необязательные реквизиты (`pet.extra`):
 
 ```yaml
 storage:
   tables:
-    KnoCase:
+    Pet:
       extra:
         column: extra                                   # колонка поля Record<unknown> (настраиваемые поля) или новая служебная
-        fields: [appealKind, channel, subtopicId]       # ключ — по правилу колонок (appeal_kind); или { appealKind: appeal_kind }
-      indexes: [[appealKind]]                           # индекс выражением ((extra->>'appeal_kind'))
+        fields: [color, specialMarks]                   # ключ — по правилу колонок (special_marks); или { specialMarks: special_marks }
+      indexes: [[specialMarks]]                         # индекс выражением ((extra->>'special_marks'))
 ```
 
 - Значение — в виде API: enum — код, число — число, дата — `ГГГГ-ММ-ДД`, момент — `…T…Z`, ссылка — id. Нет ключа — поле не задано;
@@ -180,24 +181,24 @@ storage:
 
 ## Членство: несколько списков агрегата в паре связующих таблиц
 
-Когда в модели у агрегата несколько полей-списков одних и тех же людей по ролям (`expertIds`, `headIds`, …), а схема по
-регламенту хранит их как «член + роли», — это настройка профиля; модель, правила (`actor.id in project.expertIds`) и
+Когда в модели у агрегата несколько полей-списков одних и тех же людей по ролям (`vetIds`, `nurseIds`, …), а схема по
+регламенту хранит их как «член + роли», — это настройка профиля; модель, правила (`actor.id in clinic.vetIds`) и
 сценарии не меняются:
 
 ```yaml
 storage:
   tables:
-    Project:
+    Clinic:
       members:
-        table: project_member          # (id, project_id, employee_id), пара «проект + сотрудник» не повторяется
-        column: employee_id            # кто член
-        roles: { table: member_role, column: role_code, ref: dict_role, pos: false }   # (project_member_id, role_code)
-        fields: { expertIds: Expert, headIds: Head, adminIds: ProjectAdmin }           # поле-список -> код роли
+        table: clinic_staff            # (id, clinic_id, staff_id), пара «филиал + сотрудник» не повторяется
+        column: staff_id               # кто член
+        roles: { table: clinic_staff_role, column: role_code, ref: dict_staff_role, pos: false }   # (clinic_staff_id, role_code)
+        fields: { vetIds: Vet, nurseIds: Nurse, managerIds: Manager }                            # поле-список -> код роли
 ```
 
 - **Чтение:** поле-список — члены с этой ролью, одним запросом на агрегат. **Запись — разницей:** новые члены и роли
   добавляются, лишние роли снимаются, член без ролей удаляется; строка члена (и её `id`) живёт, пока у него есть роль.
-- **Порядок в списке:** без `pos` — по `id` члена (кто раньше стал членом проекта — раньше). Если человек получает вторую
+- **Порядок в списке:** без `pos` — по `id` члена (кто раньше стал членом филиала — раньше). Если человек получает вторую
   роль позже, в этом списке он встанет по своему `id`, а не в конец, — тогда тесты в Postgres разойдутся с памятью.
   Нужен точный порядок — `pos: true` (колонка `pos` в таблице ролей). Повтор id в одном списке не хранится.
 - **`ref`** — справочник ролей (агрегат или таблица): внешний ключ кода роли на него; коды из `fields` сверяются с его значениями.
@@ -205,21 +206,21 @@ storage:
   колонка члена — `bigint` со ссылкой на него, как `staff_id`). `@hasMany` по такому полю работает
   (запрос по членству), представления фильтруют его в коде, как любой список.
 - **Миграция:** список, перешедший в членство, переносится сам (`INSERT … SELECT` из прежней таблицы, затем `DROP`).
-  Поле, убранное из членства, — по решению `drop: [Project.members.expertIds]` (его роли удаляются).
-- То же подходит подразделению: `unit_head`, `unit_executor` → членство в подразделении.
+  Поле, убранное из членства, — по решению `drop: [Clinic.members.nurseIds]` (его роли удаляются).
+- То же подходит смене дежурства: `shift_vet`, `shift_nurse` → членство в смене.
 
 ## Часть полей агрегата — в отдельной таблице «один к одному»
 
 ```yaml
 storage:
   tables:
-    KnoCase:
+    Pet:
       part:
-        incoming_doc:                        # таблица части: id bigint identity + колонки полей
-          ref: incoming_doc_id               # kno_case.incoming_doc_id bigint NOT NULL UNIQUE REFERENCES incoming_doc (id)
-          fields: { authority: regulator_code, cbIncomingNumber: doc_number, cbDocumentDate: doc_at }
-          comment: "Входящий документ органа: …"   # COMMENT ON TABLE части (storage.comments)
-          refComment: "Основной входящий документ заявки."   # комментарий колонки-ссылки
+        pet_passport:                        # таблица части: id bigint identity + колонки полей
+          ref: pet_passport_id               # pet.pet_passport_id bigint NOT NULL UNIQUE REFERENCES pet_passport (id)
+          fields: { passportIssuer: issuer_code, passportNumber: doc_number, passportIssuedOn: issued_on }
+          comment: "Ветеринарный паспорт питомца: …"   # COMMENT ON TABLE части (storage.comments)
+          refComment: "Ветпаспорт питомца."   # комментарий колонки-ссылки
 ```
 
 - Только профиль: модель, правила и сценарии не меняются, меняется хранилище Postgres. Частей у агрегата может быть несколько;
@@ -242,12 +243,12 @@ storage:
 ```yaml
 storage:
   tables:
-    PostControl:
-      hostedIn: { table: kno_case, by: knoCaseId, prefix: post_control_ }   # table — для читателя: проверяется
+    Hospitalization:
+      hostedIn: { table: visit, by: visitId, prefix: hospitalization_ }   # table — для читателя: проверяется
 ```
 
 - `by` — обязательная ссылка гостя на хозяина (`@ref`); её колонки нет — это ключ строки хозяина. `prefix` (по умолчанию —
-  имя агрегата, `post_control_`) — перед каждой колонкой гостя: `post_control_status`, `post_control_started_on`.
+  имя агрегата, `hospitalization_`) — перед каждой колонкой гостя: `hospitalization_status`, `hospitalization_admitted_on`.
 - **Гость есть, когда его статус не NULL.** Колонки гостя в базе допускают NULL; обязательное поле — `CHECK (статус IS NULL OR поле IS NOT NULL)`.
 - **Свой id** — колонка `<prefix>id`, уникальная, со своей последовательностью (`<хозяин>_<prefix>id_seq`); ссылки других агрегатов
   на гостя — внешний ключ на неё. **Своя версия** — `<prefix>version`: правки хозяина и гостя не конфликтуют, но строку блокируют одну.
@@ -263,10 +264,10 @@ storage:
 ## Ограничения и индексы базы в модели
 
 ```tsp
-@uniqueBy(#["projectId", "incomingNo"], DuplicateIncoming, "self.status != 'Cancelled'")   // одна действующая заявка на входящий номер
-@check("no-self-link", "self.childId != self.parentId")                                      // инвариант модели и CHECK в базе
-@indexBy(#["deadline", "-registeredOn"], "self.status == 'InProgress'")                      // частичный индекс с порядком
-model KnoCase { … }
+@uniqueBy(#["vetId", "startsAt"], SlotTaken, "self.status != 'Cancelled'")   // у врача на одно время — одна действующая запись
+@check("no-self-link", "self.vetId != self.assistantId")                       // инвариант модели и CHECK в базе
+@indexBy(#["clinicId", "-startsAt"], "self.status == 'Confirmed'")             // частичный индекс с порядком
+model Appointment { … }
 ```
 
 - **`@uniqueBy`** — уникальность по нескольким полям, с условием — частичная. Нарушение — ошибка модели: одинаково в симуляторе,
@@ -276,8 +277,8 @@ model KnoCase { … }
 - **`@indexBy`** — индекс по полям агрегата, `-поле` — по убыванию, с условием — частичный. Индекс, который генератор
   и так строит (по ссылке, из профиля), второй раз не создаётся; два разных объекта с одним именем — ошибка `gen`.
 - **Условие** (`@uniqueBy`, `@check`, `@indexBy`) — по обязательным простым полям; для необязательного — `has(self.поле)`
-  (`IS NOT NULL`): `@indexBy(#["dueOn"], "has(self.executorId)")`. Две ссылки на один вид агрегата сравниваются и при
-  числовых ключах: `@check("notSelf", "self.childCaseId != self.parentCaseId")`.
+  (`IS NOT NULL`): `@indexBy(#["startsAt"], "has(self.visitId)")`. Две ссылки на один вид агрегата сравниваются и при
+  числовых ключах: `@check("notSelf", "self.donorPetId != self.recipientPetId")`.
 - **Условие** — CEL по обязательным простым полям: сравнения, `in`, `&&`, `||`, `!`. Что не переводится в SQL — ошибка; такое —
   `@invariant` (только модель) или SQL-дополнение. Индекс по выражению и GIN — тоже SQL-дополнением.
 - Имена — по шаблонам `storage.naming`; изменение — миграция (`specscript evolve`): прежний объект снимается, новый создаётся.
@@ -306,10 +307,10 @@ model KnoCase { … }
 ```yaml
 storage:
   serverLogic: none      # без функций и триггеров генератора
-  testRole: kno_app      # учётная запись тестового стенда: права на ней проверяет TestAppRoleDenied (прежнее имя — appRole)
+  testRole: vet_app      # учётная запись тестового стенда: права на ней проверяет TestAppRoleDenied (прежнее имя — appRole)
 ```
 
-- **Ключ ссылки** — подзапросом в той же записи: `COALESCE((SELECT id FROM kno_case WHERE external_uuid = $1), …)`.
+- **Ключ ссылки** — подзапросом в той же записи: `COALESCE((SELECT id FROM invoice WHERE external_uuid = $1), …)`.
   Нет такой записи — `NotFound`, как с функцией (и у необязательной ссылки: не молчаливый `NULL`); пустое значение — `NULL`.
 - **Защита — правами рабочей учётной записи:** `SELECT, INSERT, UPDATE` на всё; `DELETE` — кроме таблиц `@noDelete`;
   журнал — только `SELECT, INSERT`; `TRUNCATE` — никому.
@@ -328,7 +329,7 @@ storage:
 
 - **Блокировку строки (`FOR UPDATE`) берёт только агрегат, который команда меняет:** её цель и цели `invokes` / `invokesEach`
   (`Repo.Get`). Всё остальное читается без блокировки (`Repo.Peek`): `Read…`, `Get…` для API, представления, `allowed`,
-  связанные агрегаты для правил (`project.expertIds`), `@hasMany`, получатели уведомлений. Чтения не ждут команд и не
+  связанные агрегаты для правил (`clinic.vetIds`), `@hasMany`, получатели уведомлений. Чтения не ждут команд и не
   блокируют их. Правило видит связанный агрегат таким, каким он был на момент чтения.
 - **Повтор транзакции:** взаимная блокировка (`40P01`) или конфликт сериализации (`40001`) — `Store.Do` повторяет транзакцию
   целиком, до трёх раз с паузой 20–100 мс. Команда выполняется заново вместе с эффектами `impl/`: эффекты работают только с

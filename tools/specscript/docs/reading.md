@@ -23,17 +23,17 @@ closedAt?: utcDateTime;                                          // момент
   `set: #{ overdueMinutes: "minutesBetween(self.deadlineAt, now)" }`.
 - **В сценариях** моменты пишутся в любом поясе и сравниваются как моменты: `deadlineAt: 2026-11-23T23:59:59+03:00`.
 - **Переход с дат:** поле `plainDate` → `utcDateTime` — `evolve` спросит правило перевода:
-  `convert: { KnoCase.deadline: "(deadline + time '23:59:59') AT TIME ZONE 'Europe/Moscow'" }` в `migrations/next.yaml`.
+  `convert: { Vaccination.dueOn: "(due_on + time '23:59:59') AT TIME ZONE 'Europe/Moscow'" }` в `migrations/next.yaml`.
 - `input.today` остаётся; переходить на `date(now)` можно постепенно.
 
 ## Настраиваемые поля (`json`) и внешние правила
 
 ```tsp
-/** Значения настраиваемых полей соответствуют профилю своей версии. */
+/** Дополнительные сведения о питомце соответствуют настройке полей своей версии. */
 @externalRule
-op extraValid(revision: string, status: CaseStatus, extra: Record<unknown>): boolean;
+op extraValid(revision: string, status: PetStatus, extra: Record<unknown>): boolean;
 
-model KnoCase { extra: Record<unknown>; … }
+model Pet { extra: Record<unknown>; … }
 
 @guard("extraValid(self.fieldConfigRevisionId, self.status, input.extra)", ExtraInvalid)
 @effect("extra", "merge(self.extra, input.extra)")
@@ -43,17 +43,17 @@ UpdateExtra(extra: Record<unknown>): void;
 - **Набор значений** `Record<unknown>` — поле или параметр, состав которого задают данные: `jsonb NOT NULL` в базе,
   `map[string]any` в Go, объект в API. Пустой — `{}`. Эффекты: `"input.extra"` (заменить) или `"merge(self.extra, input.extra)"`
   (новое поверх старого, `null` удаляет ключ).
-- **Ключи в правилах** — строкой: `has(self.extra.priority)`, `self.extra.priority == 'high'`. Это поля, которые модель знает
+- **Ключи в правилах** — строкой: `has(self.extra.pedigree)`, `self.extra.pedigree == 'rkf'`. Это поля, которые модель знает
   по имени, — в конфигурации они должны быть «системными»; `check` перечисляет их в замечаниях.
 - **Внешнее правило** — логическая функция, которую реализует `impl/`: `Effects.Rules` с методом
-  `ExtraValid(ctx, revision string, status CaseStatus, extra map[string]any) (ok bool, why string, err error)`.
+  `ExtraValid(ctx, revision string, status PetStatus, extra map[string]any) (ok bool, why string, err error)`.
   Вызывается только целиком в `@guard` (иное — ошибка модели); отказ — ошибкой guard с пояснением `why` (в ответе API — `detail`).
   `err` — сбой самой проверки, не отказ. Нет `Effects.Rules` — ошибка `specrt.ErrRulesMissing`.
   Ключ настраиваемых полей, занятый полем модели (`storage.tables.<А>.extra`), — отказ команды `InvalidInput`
-  («ключ payout_currency занят полем модели payoutCurrency»), в `given` — ошибка сценария: иначе в базе значение тихо пропало бы.
-  Параметр — любое значение модели, в том числе агрегат целиком: `op caseFieldsValid(c: KnoCase, fields: string[])`,
-  в порте — `c *KnoCase` (`self` и связанные агрегаты передаются без копии); аргумент — любое выражение CEL:
-  `@guard("caseFieldsValid(self, (has(self.a) ? ['a'] : []) + ['b'])", FieldsMissing)`. В фабрике `self` ещё нет.
+  («ключ chip_number занят полем модели chipNumber»), в `given` — ошибка сценария: иначе в базе значение тихо пропало бы.
+  Параметр — любое значение модели, в том числе агрегат целиком: `op petFieldsValid(p: Pet, fields: string[])`,
+  в порте — `p *Pet` (`self` и связанные агрегаты передаются без копии); аргумент — любое выражение CEL:
+  `@guard("petFieldsValid(self, (has(self.a) ? ['a'] : []) + ['b'])", FieldsMissing)`. В фабрике `self` ещё нет.
 - **В сценарии** правило — заглушка: `given: { rules: { extraValid: false } }`, по умолчанию выполнено. Так же в Go-тестах
   из сценариев (`Service.SetRules`); реализацию проверяют тесты `impl/`.
 - Доступность команды (`allowed`) правило не учитывает: отказ — при выполнении.
@@ -61,9 +61,9 @@ UpdateExtra(extra: Record<unknown>): void;
 ## Кто видит агрегат по id
 
 ```tsp
-@readBy(Actor.Parent, Actor.Admin)
-@readGuard("actor.role == 'Admin' || actor.id in self.parentIds")
-model Child { ... }
+@readBy(Actor.Owner, Actor.Receptionist, Actor.Vet, Actor.Nurse, Actor.Manager)
+@readGuard("actor.role != 'Owner' || self.ownerId == actor.id")
+model Pet { ... }
 ```
 
 - `@readBy` — роли; другая роль — `ActorNotAllowed` (403). `@readGuard` — условие на CEL: `self`, его связи
@@ -71,7 +71,7 @@ model Child { ... }
 - Без правила — читает любой внешний участник (как раньше). `@noRead` — по id не читается (только представления).
 - Go: `Service.Read<Агрегат>(ctx, actor, id)` — с правилом; `Service.Get<Агрегат>(ctx, id)` — без участника, для `impl/`.
   HTTP `GET /<агрегаты>/{id}` — через `Read`. Ответ команды — агрегат после неё (без правила чтения: её выполнил сам участник).
-- Сценарий: `read: { Child: kid-1, by: Parent, as: par-1 }` → `then: { Child: { поля } }` или `then: { error: NotFound }`.
+- Сценарий: `read: { Pet: pet_1, by: Owner, as: owner_1 }` → `then: { Pet: { поля } }` или `then: { error: NotFound }`.
 - `spec evolve`: правило — в OpenAPI (`x-read`); убрали роль или добавили/изменили условие — несовместимо, добавили роль — совместимо.
 
 ## Представления
@@ -103,27 +103,28 @@ interface VaccinationViews {
 - `@page(50, 500)` — страницами: параметры `after` (курсор из прошлого ответа) и `limit` (по умолчанию 50, не больше 500),
   ответ `{ items, cursor }` (пустой `cursor` — дальше нет); `Service.X(ctx, actor, in, specrt.Page{After, Limit})`,
   целиком без страниц — `Service.XAll` (выгрузка в `impl/`). Курсор записи — `domain.XCursor(x)`.
-- `@sortable("registeredOn", "deadline")` — порядок по выбору клиента (со страницами): параметр `sort=-deadline,number`
+- `@sortable("issuedAt", "total")` — порядок по выбору клиента (со страницами): параметр `sort=-total,issuedAt`
   (`specrt.Page.Sort`), нет — `@orderBy`, поле не из списка — 400; курсор помнит порядок (с другим — 400). В Postgres —
-  `ORDER BY` и «после курсора» по выбранным колонкам; поле не колонкой (ключ jsonb) — страницу считает Go. Сценарий — `sort: "-deadline"`.
+  `ORDER BY` и «после курсора» по выбранным колонкам; поле не колонкой (ключ jsonb) — страницу считает Go. Сценарий — `sort: "-total"`.
 - **Сводка** — `@groupBy` (группы) и `@totals` (итоги), результат — список модели строки (поля — имена ключей и итогов):
 
   ```tsp
-  model MarginByBuyerRow { buyerId?: string; tons: int64; margin: int64; revenue: int64; low: int64; avgMargin?: int64; }
+  // у счёта: @rule("paidShare", "self.paid * 100 / self.total", "доля оплаченного, %")
+  model RevenueByVetRow { vetId?: string; invoices: int64; billed: int64; debt: int64; low: int64; avgShare?: int64; }
 
-  @by(Actor.Director, Actor.Employee)
-  @filter("deal.stage != 'Cancelled' && deal.tradingDay >= input.from && deal.tradingDay <= input.to && (actor.role == 'Director' || deal.responsibleId == actor.id)")
-  @groupBy("deal.buyerId")                                  // ключи: поле, выражение, правило, цепочка связей
-  @totals(#{ tons: "sum(self.tons)", margin: "sum(self.tons * marginPerTon)", revenue: "sum(self.tons * self.salePerTon)",
-    low: "count(marginPerTon < 30000)", avgMargin: "avgWeighted(marginPerTon, self.tons)" })
-  MarginByBuyer(from: plainDate, to: plainDate): MarginByBuyerRow[];
+  @by(Actor.Manager, Actor.Vet)
+  @filter("self.status != 'Cancelled' && date(self.issuedAt) >= input.from && date(self.issuedAt) <= input.to && (actor.role == 'Manager' || visit.vetId == actor.id)")
+  @groupBy("visit.vetId")                                   // ключи: поле, выражение, правило, цепочка связей
+  @totals(#{ invoices: "count()", billed: "sum(self.total)", debt: "sum(self.total - self.paid)",
+    low: "count(paidShare < 50)", avgShare: "avgWeighted(paidShare, self.total)" })
+  RevenueByVet(from: plainDate, to: plainDate): RevenueByVetRow[];
   ```
 
-  - **Ключи:** поле (`kind`), выражение над записью, её правилами и связями (`deal.buyerId`, `"band=marginPerTon < 0 ? 'lt0' : '0+'"`,
-    `"has(self.requestId) ? request.consigneeId : ''"`) и отрезки даты или момента в поясе проекта — `day`, `month`, `year`,
-    `week` (ISO 8601: `2026-W05`), `quarter` (`2026-Q1`): `"q=quarter(deal.tradingDay)"`. Имя ключа — `имя=…`; без него —
-    имя поля, функции или последнего звена (`deal.buyerId` → `buyerId`). Пустой ключ — отдельная группа, в конце.
-    Ключ-ссылка (`executorId`, `@ref(Staff)`) — в строке сводки обычной строкой (`executorId?: string`): id, как в API (табельный
+  - **Ключи:** поле (`status`), выражение над записью, её правилами и связями (`visit.vetId`, `"band=paidShare < 50 ? 'lt50' : '50+'"`,
+    `"has(pet.breedCode) ? pet.breed.title : ''"`) и отрезки даты или момента в поясе проекта — `day`, `month`, `year`,
+    `week` (ISO 8601: `2026-W05`), `quarter` (`2026-Q1`): `"q=quarter(self.issuedAt)"`. Имя ключа — `имя=…`; без него —
+    имя поля, функции или последнего звена (`visit.vetId` → `vetId`). Пустой ключ — отдельная группа, в конце.
+    Ключ-ссылка (`vetId`, `@ref(Staff)`) — в строке сводки обычной строкой (`vetId?: string`): id, как в API (табельный
     номер, число ключа или UUID у `@externalId`); сводка по ней считается в базе.
   - **Итоги:** `count()`, `count(условие)`, `sum`, `min`, `max`, `avg` — от выражения (поля, правила, произведения),
     `avgWeighted(значение, вес)` — Σ(значение × вес) / Σ вес. Средние — с точностью поля строки (`@scale`), половина
@@ -135,19 +136,19 @@ interface VaccinationViews {
     по два доп. расхода; сводка за год (≈ 10 тыс. сделок) по правилу, цепочке связей и обратной связи, с кварталами —
     50–60 мс, два года (со сравнением) — ≈ 110 мс (Postgres 16 в Docker, Apple M5 Pro). Без пакетного чтения обратной
     связи — 2,5 с на год.
-  - Сценарий — `then: { rows: [{ buyerId: counterparty_1, tons: 24000 }] }` (указанные поля, строки — по порядку ключей);
+  - Сценарий — `then: { rows: [{ vetId: "1001", invoices: 2, billed: 460000 }] }` (указанные поля, строки — по порядку ключей);
     в читаемом виде — ключи и итоги текстом, правила — названиями.
 - `@count` — счётчик: `GET …/count` → `{ count }`, `Service.XCount`. Условие целиком в SQL — `count(*)` в базе; часть только для Go
   под необязательным параметром (`!has(input.term) || <Go>`) — в базе, когда параметр не задан (решается на каждый запрос).
 
-Генерация: метод `HomeworkRepo.ChildHomework` (кандидаты), `Service.ChildHomework(ctx, actor, in)` — участник, проверки,
-фильтр и порядок; HTTP — `GET /homeworks/views/child-homework?childId=…` → `{ "items": [...] }` (только `System` — без HTTP).
+Генерация: метод `VaccinationRepo.VaccinationsOfPet` (кандидаты), `Service.VaccinationsOfPet(ctx, actor, in)` — участник, проверки,
+фильтр и порядок; HTTP — `GET /vaccinations/views/vaccinations-of-pet?petId=…` → `{ "items": [...] }` (только `System` — без HTTP).
 Postgres проверяет `@filter` сам: сравнения полей (строки — побайтно), `has(self.поле)`, `in [...]` и `in input.список`,
 `startsWith`/`endsWith`/`contains`, `lower()` (без учёта регистра, по Unicode: `self.title.lower().contains(input.q.lower())`;
 в базе — ICU, `und-x-icu`), набор значений `Record<unknown>` (`self.extra.ключ`, `self.extra[input.k]` — строкой, нет ключа —
 пусто; `input.k in self.extra`), `x in self.список` (массив, таблица списка, членство), условия по связанному агрегату
 (ссылка, в том числе необязательная под `has` — `EXISTS`); части без `self` (`input`, `actor`, `now`, `has(input.x)`) считает Go и передаёт параметром —
-необязательные фильтры `(!has(input.status) || self.status == input.status)` и права `self.executorId == actor.id` идут
+необязательные фильтры `(!has(input.status) || self.status == input.status)` и права `self.vetId == actor.id` идут
 в базу. Сколько переведено — в комментарии к методу в `go/pg/zz_store.go` («всё условие» / «часть условия»); остальное
 (макросы `exists`, функции дат над полями) проверяет только Go. Фильтр целиком всегда проверяется в Go, поэтому в памяти
 и в Postgres результат одинаковый. Страница — `ORDER BY … LIMIT` с условием «после курсора»; агрегаты выборки и связанные
@@ -156,18 +157,21 @@ Postgres проверяет `@filter` сам: сравнения полей (с�
 Сценарий запроса — `query` вместо `when`; `then` — id по порядку или отказ (страница — `limit`, `after: <id последней записи>`, `then: { ids, more }`; счётчик — `count: true`, `then: { count: N }`):
 
 ```yaml
-- id: parent/list
-  section: parent
-  title: Родитель видит задания ребёнка
+- id: vacc/pet-list
+  section: access
+  title: Прививки питомца — ближайший срок первым, заменённые не видны
   given:
-    Child: { status: NoDraft }
-    Homework: [{ id: hw-1, status: Upcoming }, { id: hw-2, status: Deleted }]
+    Pet: { id: pet_1, status: Alive, ownerId: owner_1 }
+    Vaccination:
+      - { id: vaccination_1, status: Active, petId: pet_1, vaccineCode: rabies, dueOn: 2027-11-10 }
+      - { id: vaccination_2, status: Active, petId: pet_1, vaccineCode: dhpp, dueOn: 2027-05-10 }
+      - { id: vaccination_3, petId: pet_1, status: Renewed, vaccineCode: dhpp, givenOn: 2025-05-10, dueOn: 2026-05-10 }
   query:
-    ChildHomework: { childId: kid-1 }
-    by: Parent
-    as: par-1
+    VaccinationsOfPet: { petId: pet_1 }
+    by: Owner
+    as: owner_1
   then:
-    ids: [hw-1]          # [] — пусто; или error: NotLinked
+    ids: [vaccination_2, vaccination_1]   # [] — пусто; или error: NotYourPet
 ```
 
 `specscript check` предупреждает о представлениях без сценария и без сценария отказа на каждую `@guard`.
@@ -178,14 +182,14 @@ Postgres проверяет `@filter` сам: сравнения полей (с�
 
 `api: { allowed: true }` в профиле — у представления агрегата (`GET /<агрегаты>/{id}`, ответ команды, представления
 без проекции) поле `allowed`: команды этого агрегата, которые участник запроса может вызвать сейчас. Экрану не нужно
-повторять матрицу (`if status === ...`): кнопка — `h.allowed.includes('Confirm')`; в OpenAPI — enum имён команд
+повторять матрицу (`if status === ...`): кнопка — `appointment.allowed.includes('Confirm')`; в OpenAPI — enum имён команд
 (в TS — объединение строк).
 
 - Считается в домене (`Service.Allowed<Агрегат>(ctx, actor, xs...)`) теми же проверками, что у команды: роль (`@by`),
   статус (`@from`; запрещённые и конечные — нет), `@guard` без параметров команды. Связанного агрегата нет — команды нет.
 - В списке — команды с HTTP-маршрутом (и `@httpImpl`), кроме фабрик, `System`-only, внутренних и таймеров.
 - Проверки с `input.*` и связью по параметру — только при вызове. Те из них, что смотрят и на состояние
-  (`input.parentId in self.confirmedBy`), отмечены в `out/model.md`: «кнопка может показаться, а команда — отказать».
+  (`input.serviceCode in self.serviceCodes`), отмечены в `out/model.md`: «кнопка может показаться, а команда — отказать».
 - Тесты сценариев проверяют свойство: команда прошла — она была в `allowed` до вызова; отказ по роли или статусу —
   её там не было.
 - Проекции (`@project`) поля `allowed` не получают.

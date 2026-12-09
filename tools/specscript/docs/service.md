@@ -42,11 +42,11 @@ if err == nil {
 без повторения текстов.
 
 ```go
-domain.ClientDealStatus("Submitted").Label()        // «Поданы» — у каждого перечисления; роли: domain.RoleEmployee.Label()
-domain.CommandLabel("BlockUser")                     // «Заблокировать»; журнал хранит имя команды и агрегата строками
-domain.AggregateLabel("User"), domain.ViewLabel("MyRequests")
-domain.FieldLabel("ClientDealRow", "pricePerTon")    // «цена с доставкой до станции, ₽/т»
-for _, f := range domain.Fields("ClientDealRow") { … } // заголовки CSV: f.Name (как в JSON), f.Label, f.Scale (знаков после запятой), f.Optional
+domain.AppointmentStatus("Requested").Label()       // «заявка» — у каждого перечисления; роли: domain.RoleVet.Label()
+domain.CommandLabel("Request")                       // «Записаться»; журнал хранит имя команды и агрегата строками
+domain.AggregateLabel("Appointment"), domain.ViewLabel("ClinicDay")
+domain.FieldLabel("AppointmentSlot", "ownerPhone")   // «телефон владельца»
+for _, f := range domain.Fields("AppointmentSlot") { … } // заголовки CSV: f.Name (как в JSON), f.Label, f.Scale (знаков после запятой), f.Optional
 ```
 
 Нет подписи — имя (значения, команды, поля).
@@ -132,8 +132,8 @@ api:
 ## HTTP делает impl/
 
 `@httpImpl` на команде: она есть в `Service` (матрица, сценарии, тесты — как у обычной), но сгенерированного маршрута нет.
-Проект регистрирует свой обработчик на том же пути (`POST /homeworks/{id}/add-attachment`) — например, когда вместе с
-командой приходит файл. В OpenAPI — операция с `x-impl: true`: путь, «Кто может», описание из модели, 401/403/404/422;
+Проект регистрирует свой обработчик на том же пути (`POST /visits/{id}/add-attachment`) — например, когда вместе с
+командой приходит файл (снимок, результат анализа). В OpenAPI — операция с `x-impl: true`: путь, «Кто может», описание из модели, 401/403/404/422;
 тело и ответ не описаны (их задаёт обработчик). Тесты сценариев вызывают такую команду напрямую.
 
 ## Маршруты в mux проекта

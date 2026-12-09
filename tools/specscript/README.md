@@ -27,7 +27,7 @@ package.json              devDependencies: "@specdev/specscript": версия �
 ```
 
 Пояс проекта для `date()` и `endOfDay()` — `project.timezone: Europe/Moscow` (по умолчанию UTC).
-Go-код — в каталоге `go/`; другой — `project.goDir: kno-service` в профиле (новый проект: `specscript init … --go-dir kno-service`).
+Go-код — в каталоге `go/`; другой — `project.goDir: vet-service` в профиле (новый проект: `specscript init … --go-dir vet-service`).
 При переносе каталога путь `replace` в `go.mod` поправьте вручную: он относительный.
 
 ## Профиль (`profile.yaml`): все настройки
@@ -44,7 +44,7 @@ Go-код — в каталоге `go/`; другой — `project.goDir: kno-se
 | `storage.kind` | `memory` или `postgres` | [база](docs/storage.md#база-по-регламенту-схема-имена-служебные-колонки-комментарии) |
 | `storage.schema, naming, audit, versionColumn, comments, onDelete` | схема, имена объектов, служебные колонки, комментарии, ON DELETE | [база](docs/storage.md#база-по-регламенту-схема-имена-служебные-колонки-комментарии) |
 | `storage.keys` | `bigint` — числовые ключи из базы | [ключи](docs/storage.md#ключи-числовые-uuid-свой-ключ-суррогатный-ключ) |
-| `storage.idPrefix` | префикс id в сценариях: `{ KnoCase: case }` → `case_1` | [id в сценариях](docs/model.md#id-в-сценариях-и-образцах-агрегат_число) |
+| `storage.idPrefix` | префикс id в сценариях: `{ Appointment: appt }` → `appt_1` | [id в сценариях](docs/model.md#id-в-сценариях-и-образцах-агрегат_число) |
 | `render: { html: true }` | читаемый вид ещё и в HTML: `out/html/` (`index.html`, `model.html`, `scenarios.html`, `schema.html`, `api.html`) — меню документов и оглавление, светлая и тёмная тема; диаграммы — Mermaid с CDN (для них нужен интернет) | — |
 | `project.lang` | язык читаемого вида (HTML: `lang`, подписи меню), по умолчанию `ru`; тексты ответов 400 — `specrt.Messages` (у ответа — `reason`: клиент показывает свой текст) | — |
 | `storage.sqlDir` | папка SQL-дополнений к схеме (`*.sql`: индексы по выражению, представления, начальные строки), по умолчанию `storage` | [SQL-дополнения](docs/storage.md#sql-дополнения-к-схеме-storagesql) |
@@ -75,7 +75,7 @@ specscript render                # out/README.md → model.md, scenarios.md, sch
 specscript gen                   # go/domain, go/tests, go/pg, go/api, go/kafka (zz_*)
                                  #   go/domain: core/ — типы, порты, проверки; <агрегат>/ — команды (zz_commands.go),
                                  #   представления (zz_views.go), чтение (zz_read.go); dict/ — справочники; в domain — Service и
-                                 #   псевдонимы: impl/, pg и api пишут domain.KnoCase, svc.TakeInWork, как раньше;
+                                 #   псевдонимы: impl/, pg и api пишут domain.Appointment, svc.CheckIn, как раньше;
                                  #   pg, api — файл на агрегат (zz_<агрегат>.go), tests — на файл сценариев (zz_spec_<файл>_test.go)
 specscript evolve                # что изменилось со времени последней миграции: SQL, API, события
 specscript evolve --write <имя>  # записать migrations/NNNN_<имя>.sql и снимок

@@ -4,28 +4,28 @@
 
 ## Кто выполняет команду
 
-`@by` задаёт роли. Если правило зависит от того, кто именно действует (автор, связанный родитель), —
-`actor.id` в CEL: `@guard("actor.id == self.authorId", NotAuthor)`, `@guard("actor.id in child.parentIds", NotLinked)`.
-В сценарии — `as:` рядом с `by:` (`by: Parent`, `as: par-1`). В Go — `domain.Actor{Role, ID}`
+`@by` задаёт роли. Если правило зависит от того, кто именно действует (владелец записи, врач филиала), —
+`actor.id` в CEL: `@guard("self.ownerId == actor.id", NotYourAppointment)`, `@guard("actor.id in clinic.vetIds", NotClinicVet)`.
+В сценарии — `as:` рядом с `by:` (`by: Owner`, `as: owner_1`). В Go — `domain.Actor{Role, ID}`
 (`domain.ActorSystem` и т. п. — без ID), по HTTP — заголовки `X-Actor` (роль) и `X-Actor-Id`.
 Прототип доверяет заголовкам; в продакшене их ставит шлюз после аутентификации.
 Если участник — запись агрегата (сотрудник), это `@participant` у агрегата: `@effect("ownerId", "actor.id")` тогда пишет
 ссылку на него, а запись `actor.id` в ссылку на другой агрегат — ошибка модели. Postgres-тесты заводят участника заготовкой.
 
-Списки в CEL: `self.ids + [actor.id]`, `self.ids.filter(p, p != input.parentId)`, `x in self.ids`.
-Литерал пишется по типу места: в поле `roles: Actor[]` — `"['Admin', 'Parent']"`, в том числе в ветках
-`"input.alsoParent ? ['Admin', 'Parent'] : ['Admin']"` (значения проверяются по enum).
+Списки в CEL: `self.vetIds + [actor.id]`, `self.vetIds.filter(s, s != input.staffId)`, `input.staffId in self.vetIds`.
+Литерал пишется по типу места: в поле `roles: Actor[]` — `"['Admin', 'Manager']"`, в том числе в ветках
+`"input.alsoManager ? ['Admin', 'Manager'] : ['Admin']"` (значения проверяются по enum).
 
-Связь по параметру — `@ref` на параметре любой команды: `LinkParent(@ref(Account, "parent") parentId: string)`
-с `@guard("'Parent' in parent.roles", NotAParent)`. Агрегат читается в той же транзакции до проверок;
+Связь по параметру — `@ref` на параметре любой команды: `AssignStaff(@ref(Staff, "staff") staffId: string)`
+с `@guard("staff.status == 'Active'", StaffNotActive)`. Агрегат читается в той же транзакции до проверок;
 нет такого — `NotFound` (404). В сценарии связанный агрегат — в `given`, иначе `then: { error: NotFound }`.
-Необязательный параметр (`@ref(SchoolTask, "previous") previousId?: string`) — связь только под `has()`:
-`@guard("!has(input.previousId) || previous.childId == input.childId", NotSameLesson)`; в Go — указатель, nil без параметра.
-По связи параметра можно вызвать команду: `invokes: "file.Detach"`.
+Необязательный параметр (`@ref(Breed, "breed") breedCode?: string`) — связь только под `has()`:
+`@guard("!has(input.breedCode) || breed.species == input.species", BreedOfOtherSpecies)`; в Go — указатель, nil без параметра.
+По связи параметра можно вызвать команду: `invokes: "staff.JoinClinic"`.
 
 Вызванная команда выполняется от имени системы: в её `@by` должен быть `System` (иначе — ошибка модели).
 Несколько вызовов в одной ветке — списком, по порядку, в той же транзакции (ошибка любого откатывает всё):
-`@branch(#{ invokes: #[#{ command: "stage.Count" }, #{ command: "kid.Notify", args: #{ text: "self.title" } }], ... })`.
+`@branch(#{ invokes: #[#{ command: "appointment.CompleteVisit" }, #{ command: "pet.RecordVaccination", args: #{ vaccineCode: "input.vaccineCode", visitId: "self.id", clinicId: "self.clinicId" } }], ... })`.
 
 Ответ команды, которая создала агрегат (`creates` — свой или в вызванной команде, если тип один), — 201,
 `Location` созданного и его представление; не создала в этот раз — 200 и представление самой команды.
@@ -40,7 +40,7 @@
 По HTTP участника по умолчанию дают заголовки (`api.HeaderActor`). Свой способ — хук:
 `api.New(svc, api.WithActor(func(r *http.Request, allowed []domain.Role) (domain.Actor, error) {...}))`
 (или `api.Routes(mux, svc, api.WithActor(...))` — см. «Маршруты в mux проекта»).
-`allowed` — роли из `@by` операции (для `GET /<агрегаты>/{id}` — все внешние): пользователю с ролями Admin и Parent
+`allowed` — роли из `@by` операции (для `GET /<агрегаты>/{id}` — все внешние): пользователю с ролями Admin и Manager
 хук выбирает подходящую. Ошибка модели из хука — как есть (`specrt.ErrUnauthenticated` — 401,
 `specrt.ErrActorNotAllowed` — 403), прочие (хранилище сессий недоступно) — 500; роль не из `allowed` — 403 (проверяет сервис).
 
@@ -115,9 +115,9 @@ StartVisit(): void;
   ```tsp
   @factory
   @by(Actor.Admin)
-  @branch(#{ set: #{ login: "input.login" }, emits: #["UserCreated"],
-             invokes: #[#{ command: "company.AttachClientUser", when: "has(input.companyId)", args: #{ userId: "self.id" } }] })
-  CreateUser(login: string, @ref(Counterparty, "company") companyId?: string): void;
+  @branch(#{ set: #{ name: "input.name", position: "input.position" }, emits: #["StaffHired"],
+             invokes: #[#{ command: "clinic.AssignStaff", when: "has(input.clinicId)", args: #{ staffId: "self.id" } }] })
+  Hire(name: string, position: Position, @ref(Clinic, "clinic") clinicId?: string): void;
   ```
 
   Необязательная связь — под `has(input.<параметр>)` в `when` ветки или вызова. Вызов — в той же транзакции, **после записи
@@ -131,23 +131,23 @@ Enum ролей (`@by`) можно использовать и как тип п�
 ## Команды в конечном статусе
 
 Конечный статус (`@terminal`) — из него нет переходов, и любая команда там отказывает `@terminalError`. Исключение —
-команда, у которой конечный статус явно в `@from`: она в нём разрешена без смены статуса (постконтроль закрытой заявки):
+команда, у которой конечный статус явно в `@from`: она в нём разрешена без смены статуса (уточнить диагноз завершённого приёма):
 
 ```tsp
-@from(CaseStatus.Open, CaseStatus.Closed)
+@from(VisitStatus.InProgress, VisitStatus.Completed)
 @keepStatus
-@effect("classification", "input.classification")
-Classify(classification: Classification): void;
+@effect("diagnosisCode", "input.diagnosisCode")
+SetDiagnosis(@ref(Diagnosis, "diagnosis") diagnosisCode: string): void;
 ```
 
-Остальным командам ничего дописывать не нужно — они по-прежнему отказывают в закрытой. Переход из конечного — только
+Остальным командам ничего дописывать не нужно — они по-прежнему отказывают в завершённом. Переход из конечного — только
 в другое конечное (архив):
 
 ```tsp
-@terminal(CaseStatus.Closed, CaseStatus.Archived)
+@terminal(VisitStatus.Completed, VisitStatus.Archived)
 …
-@from(CaseStatus.Closed)
-@to(CaseStatus.Archived)
+@from(VisitStatus.Completed)
+@to(VisitStatus.Archived)
 Archive(): void;
 ```
 
@@ -155,16 +155,16 @@ Archive(): void;
 
 ## Уникальность
 
-`@unique(LoginTaken) login: string` — значение не повторяется среди всех агрегатов вида; иначе ошибка модели.
+`@unique(PhoneTaken) phone: string` — значение не повторяется среди всех агрегатов вида; иначе ошибка модели.
 Проверяется при каждой записи — создании и любой команде, которая меняет поле. MemStore проверяет сам, Postgres —
-уникальным индексом (`accounts_login_key`); нарушение — `LoginTaken` (422), а не 500; две одновременные записи —
+уникальным индексом (`owner_phone_key`); нарушение — `PhoneTaken` (422), а не 500; две одновременные записи —
 одна проходит, другая получает ошибку (`go/pg/zz_unique_test.go`). Сценарий — `given` с агрегатом с тем же значением
-→ `then: { error: LoginTaken }`. `specscript evolve`: на новой таблице индекс создаётся сразу, на таблице с данными —
-только с решением `unique: [Account.login]` в `migrations/next.yaml` (повторы — убрать в `sql`).
+→ `then: { error: PhoneTaken }`. `specscript evolve`: на новой таблице индекс создаётся сразу, на таблице с данными —
+только с решением `unique: [Owner.phone]` в `migrations/next.yaml` (повторы — убрать в `sql`).
 
 ## Неудаляемые записи
 
-`@noDelete` на агрегате — записи не удаляются (материалы дела, журналы). Команды удаления в модели и так нет; запрет — в самой
+`@noDelete` на агрегате — записи не удаляются (история приёмов, журналы). Команды удаления в модели и так нет; запрет — в самой
 базе: триггеры `specscript_no_delete` и `specscript_no_truncate` на таблице агрегата отказывают на `DELETE` и `TRUNCATE`
 (и из `impl/`, и вручную). Добавили `@noDelete` — `specscript evolve` пишет миграцию с триггерами; сняли — только по решению
 `allowDelete: [Агрегат]` в `migrations/next.yaml`. Тест миграций сравнивает и триггеры.
@@ -176,12 +176,12 @@ Archive(): void;
 **Именованное условие — `@rule`** (на агрегате). Условие, которое повторяется или длинное, пишется один раз:
 
 ```tsp
-@rule("linkedParent", "actor.id in child.parentIds", "связанный родитель")
-@rule("stageOpen", "child.stages.exists(s, …)", "этап задания открыт")
-model Homework { … }
+@rule("clinicVet", "actor.id in clinic.vetIds", "врач филиала")
+@rule("clinicMedic", "actor.id in clinic.vetIds || actor.id in clinic.nurseIds", "врач или медсестра филиала")
+model Visit { … }
 
-@guard("linkedParent", NotLinked)                 // вместо выражения — имя
-@guard("linkedParent && !self.credited", …)       // и внутри выражений
+@guard("clinicVet", NotClinicVet)                 // вместо выражения — имя
+@guard("clinicMedic && !has(self.completedAt)", …)   // и внутри выражений
 ```
 
 Имя подставляется как `(выражение)` во всех CEL агрегата (`@guard`, `when`, `set`, `@filter`, `@project`, `@readGuard`,
@@ -207,8 +207,8 @@ AddAttachment(
 | `@matches(re, E)` | RE2 (пишите `^…$`) | — | каждый элемент (строки) |
 | `@oneOf(#[…], E)` | одно из значений | одно из значений | — |
 
-`@oneOf` у параметра-перечисления сужает его значения: `@oneOf(#[Actor.Parent, Actor.Student], BadRole) role: Actor`.
-У числа с `@scale(n)` (вес в сотых тонны) n в `@atMost`/`@atLeast` — целое: `@scale(2) @atLeast(100, TooLight)` — не меньше 1,00;
+`@oneOf` у параметра-перечисления сужает его значения: `@oneOf(#[Actor.Vet, Actor.Nurse], BadRole) role: Actor`.
+У числа с `@scale(n)` (вес питомца в сотых килограмма) n в `@atMost`/`@atLeast` — целое: `@scale(2) @atLeast(100, TooLight)` — не меньше 1,00;
 в читаемом виде — «не меньше 1,00» ([числа с фиксированной точкой](cel.md#числа-с-фиксированной-точкой-scale)).
 
 Нарушение — указанная ошибка модели (422), как у `@guard`. Проверяются **до** `@guard` (сначала форма ввода, потом
@@ -219,12 +219,12 @@ AddAttachment(
 `@guard`, `when`, `set`, события) `input.<имя>` уже нормализованный — выражение не повторяется в проверке и в `set`:
 
 ```tsp
-CreateAccount(@trim @lowerAscii @matches("^[a-z0-9._-]{3,32}$", BadLogin) login: string,
-              @trim @nonEmpty(NameRequired) name: string): void;
-@branch(#{ set: #{ login: "input.login", name: "input.name" } })
+Register(@trim @lowerAscii @matches("^[^@ ]+@[^@ .]+[.][^@ ]+$", EmailInvalid) email: string,
+         @trim @nonEmpty(NameEmpty) name: string): void;
+@branch(#{ set: #{ email: "input.email", name: "input.name" } })
 ```
 
-У нормализуемого параметра `pattern` и `maxLength` в OpenAPI не выдаются (клиент шлёт «  Masha », сервер приводит сам);
+У нормализуемого параметра `pattern` и `maxLength` в OpenAPI не выдаются (клиент шлёт «  Petrov@Example.com », сервер приводит сам);
 в описании свойства — что именно делает сервер.
 В `out/model.md` ограничения стоят у параметра, а в «Проверках» остаются правила бизнеса. В OpenAPI — ограничения
 схемы запроса (`minLength`, `maximum`, `pattern`, `maxItems`, `enum`): клиент может проверить до отправки;
@@ -233,39 +233,39 @@ CreateAccount(@trim @lowerAscii @matches("^[a-z0-9._-]{3,32}$", BadLogin) login:
 **Вызов по условию и общие эффекты** — чтобы независимые «если» не размножали ветки:
 
 ```tsp
-@branch(#{ to: HomeworkStatus.Deleted, set: #{ attachmentIds: "[]" }, emits: #["HomeworkRemoved"],
-           invokes: #[#{ command: "child.RemoveFromStage", when: "self.published", args: #{ homeworkId: "self.id" } },
-                      #{ command: "school.HomeworkDeleted", when: "has(self.schoolTaskId)" }] })
+@branch(#{ to: AppointmentStatus.Cancelled, set: #{ cancelReason: "input.reason" }, emits: #["AppointmentCancelled"],
+           invokes: #[#{ command: "vet.FreeSlot", when: "self.status == 'Confirmed'", args: #{ appointmentId: "self.id" } },
+                      #{ command: "visit.Abort", when: "has(self.visitId)" }] })
 ```
 
 `when` вызова считается по состоянию до команды; `has(...)` в нём разрешает необязательную связь.
 Все выражения ветки — `set`, `creates.set`, `when` и `args` вызовов (`invokes`, `invokesEach`) — считаются по состоянию
 до команды; новые значения записываются в агрегат после вызовов. Так считают и симулятор, и Go.
-Так же — создание по условию: `creates: #{ when: "self.published && stageOpen", aggregate: "Message", … }`
+Так же — создание по условию: `creates: #{ when: "size(self.serviceCodes) > 0 && clinicVet", aggregate: "Invoice", … }`
 (события `creates.emits` — только если создан). `@creates` на команде вместе с `@branch` — создаётся в каждой ветке,
 перед собственными `creates` ветки.
 
 Несколько созданных в ветке — списком, по порядку записи, в одной транзакции; у каждого свои `when`, `set`, `link`, `backlink`, `emits`:
-`creates: #[#{ aggregate: "AnswerDispatch", … }, #{ when: "self.kind == 'PNO'", aggregate: "CbNoticeTask", … }]`.
+`creates: #[#{ aggregate: "Invoice", … }, #{ when: "size(self.vaccineCodes) > 0", aggregate: "Vaccination", … }]`.
 События о созданных — после событий самого агрегата, по порядку создания.
 
 Имя у созданного — `as`: следующие `creates` ветки читают его в `set`, `id`, `when`:
-`creates: #[#{ as: "risk", aggregate: "Risk", … }, #{ aggregate: "Deviation", set: #{ riskId: "risk.id" } }]`. Ссылаться можно
+`creates: #[#{ as: "invoice", aggregate: "Invoice", … }, #{ aggregate: "PaymentReminder", set: #{ invoiceId: "invoice.id" } }]`. Ссылаться можно
 только на созданного раньше (в базе он вставляется первым) и без `when` (иначе его может не быть). Один вид несколько раз —
-у каждого имя; в сценарии `then.created: { Checkpoint: [ {…}, {…} ] }` — по порядку создания (при строковых id — `id` у каждого).
+у каждого имя; в сценарии `then.created: { Vaccination: [ {…}, {…} ] }` — по порядку создания (при строковых id — `id` у каждого).
 У команды с эффектом агента (порт в `impl/`) созданный — одного вида.
 HTTP: команда, создающая один вид, отвечает `201` и `Location`; несколько видов — как обычная команда.
 `@effect` и `@emits` вместе с `@branch` — общие для всех веток (в ветке остаётся только то, чем она отличается):
 
 ```tsp
-@effect("confirmedBy", "self.confirmedBy.filter(p, p != input.parentId)")
-@emits(ConfirmationCancelled)
-@branch(#{ when: "size(self.confirmedBy) > 1" })
-@branch(#{ when: "self.studentMarked", to: HomeworkStatus.AwaitingReview })
-@branch(#{ to: HomeworkStatus.Upcoming })
+@effect("paid", "self.paid + input.amount")
+@effect("payments", "self.payments + [{'method': input.method, 'amount': input.amount, 'paidAt': now}]")
+@emits(PaymentReceived)
+@branch(#{ when: "self.paid + input.amount == self.total", to: InvoiceStatus.Paid, emits: #["InvoicePaid"] })
+@branch(#{ to: InvoiceStatus.PartiallyPaid })
 ```
 
-Большую модель делите на файлы по агрегатам (`tsp/homework.tsp`, `tsp/child.tsp`, в `main.tsp` — `import`): так читается diff.
+Большую модель делите на файлы по агрегатам (`tsp/appointment.tsp`, `tsp/pet.tsp`, в `main.tsp` — `import`): так читается diff.
 
 # Связи между агрегатами
 
@@ -273,27 +273,27 @@ HTTP: команда, создающая один вид, отвечает `201`
 
 ## Связь «один ко многим»
 
-`@refs(Homework, "draftHomeworks") draftHomeworkIds: string[]` — на поле агрегата или параметре команды.
-В CEL `draftHomeworks` — список агрегатов: `selected.all(h, !h.published)`,
-`draftHomeworks.filter(h, size(h.confirmedBy) > 0).map(h, h.id)`.
-`invokesEach: "draftHomeworks.Publish"` в `@branch` — команда каждого из них в той же транзакции; список берётся по состоянию
+`@refs(Staff, "vets") vetIds: string[]` — на поле агрегата или параметре команды.
+В CEL `vets` — список агрегатов: `vets.all(v, v.status == 'Active')`,
+`vets.filter(v, v.position == 'Vet').map(v, v.id)`.
+`invokesEach: "vets.LeaveClinic"` в `@branch` — команда каждого из них в той же транзакции; список берётся по состоянию
 до команды. С условием и параметрами — та же запись, что у вызова в `invokes` (в CEL `item` — текущий агрегат):
-`invokesEach: #{ command: "subTasks.WithdrawWithCase", when: "item.status in ['New', 'InProgress']", args: #{ … } }`.
-Несколько — списком: `invokesEach: #[#{ command: "subTasks.Cancel", when: … }, #{ command: "drafts.Withdraw" }]`.
-Работает и по `@hasMany` (агрегаты, которые ссылаются на этот): у подзадачи остаются обычные конечные статусы, а список id
-в заявке не нужен.
+`invokesEach: #{ command: "appointments.Cancel", when: "item.status in ['Requested', 'Confirmed']", args: #{ … } }`.
+Несколько — списком: `invokesEach: #[#{ command: "appointments.CancelForDeceased", when: … }, #{ command: "vaccinations.Renew" }]`.
+Работает и по `@hasMany` (агрегаты, которые ссылаются на этот): у записи на приём остаются обычные конечные статусы, а список id
+у питомца не нужен.
 В хранилище — дочерняя таблица без внешнего ключа (список перезаписывается целиком; ссылки проверяет модель).
 
-В сценарии несколько агрегатов одного вида — списком: `Homework: [{ id: hw-2 }, { id: hw-3 }]`;
-команда — над первым или над `on: hw-3`; в `then` — по `id` или по порядку в `given`.
+В сценарии несколько агрегатов одного вида — списком: `Appointment: [{ id: appointment_2 }, { id: appointment_3 }]`;
+команда — над первым или над `on: appointment_3`; в `then` — по `id` или по порядку в `given`.
 Ячейка матрицы засчитывается и тогда, когда команду вызвала другая команда; команде, которая не зависит
 от статуса (из всех незавершённых, статус не меняет и не читает), достаточно одного сценария.
 
 ## Обратная связь и проекции
 
-`@hasMany("homeworks", Homework, "childId")` у Child — задания ребёнка (у которых `childId` = id; поле-список —
-«содержит id»). Поле-ссылка может быть необязательным (`@ref(Counterparty, "company") companyId?: string` и
-`@hasMany("users", User, "companyId")` у Counterparty): запись без значения ничья — ни в одну связь не попадает
+`@hasMany("appointments", Appointment, "petId")` у Pet — записи питомца (у которых `petId` = id; поле-список —
+«содержит id»). Поле-ссылка может быть необязательным (`@ref(Clinic, "homeClinic") homeClinicId?: string` у Owner и
+`@hasMany("owners", Owner, "homeClinicId")` у Clinic): запись без значения ничья — ни в одну связь не попадает
 (в Go в памяти — nil не совпадает ни с каким id, в Postgres — колонка `NULL`, поиск по тому же индексу ссылки). Только для чтения: `@filter`, `@project`, `@readGuard` и команды — `@guard`, `when`, `set`, `args` у `invokes`,
 `creates.set` (по состоянию до команды, в той же транзакции; в фабрике — нет: агрегата ещё нет). Менять связанные агрегаты —
 их командами (`invokes`, `invokesEach`). Хранилище ищет по колонке (индекс ссылки) или по дочерней таблице списка
@@ -303,8 +303,8 @@ HTTP: команда, создающая один вид, отвечает `201`
 (в Go — в той же транзакции, один раз на id):
 
 ```tsp
-@readGuard("subTasks.exists(t, actor.id in t.unit.headIds)")          // подзадача → её подразделение
-@notify(#{ to: "kase.subTasks.filter(t, t.status != 'Done').map(t, t.executorId)", text: "…" })   // заявка события → её подзадачи
+@readGuard("appointments.exists(a, actor.id in a.clinic.vetIds)")          // запись → её филиал
+@notify(#{ to: "pet.appointments.filter(a, a.status == 'Confirmed').map(a, a.vetId)", text: "…" })   // питомец события → его записи
 ```
 
 Так пишутся правила чтения, проверки команд, `@filter`/`@project` и `@notify` (в `to` пустые получатели пропускаются).
@@ -312,36 +312,37 @@ HTTP: команда, создающая один вид, отвечает `201`
 или `@rule`. В сценарии связанные агрегаты — в `given`.
 
 ```tsp
-@hasMany("wishes", Wish, "childId")
-@rule("spent", "sum(wishes.filter(w, w.status in ['Pending', 'Granted']).map(w, w.price))")
-model Child { … }
+@hasMany("invoices", Invoice, "ownerId")
+@rule("debt", "sum(invoices.filter(i, i.status in ['Issued', 'PartiallyPaid']).map(i, i.total - i.paid))")
+model Owner { … }
 
-@guard("stars - spent >= reward.price", NotEnoughStars)   // в команде Child
+@guard("creditLimit - debt >= input.amount", CreditLimitExceeded)   // в команде Owner
 ```
 
 Проекция — представление, которое отдаёт не агрегат, а модель с полями на CEL:
 
 ```tsp
-model JourneyStage { n: int64; text: string; done: int64; total: int64; }
-model Journey { stages: JourneyStage[]; hiddenAhead: boolean; }
+model VaccineLine { vaccine: string; dueOn: plainDate; overdue: boolean; }
+model PetCard { name: string; vaccinations: VaccineLine[]; hasOverdue: boolean; }
 
-@views(Child)
-interface ChildScreens {
-  @by(Actor.Student) @guard("actor.id == input.childId", NotOwnHomework)
-  @filter("self.id == input.childId")
+@views(Pet)
+interface PetScreens {
+  @by(Actor.Owner) @guard("pet.ownerId == actor.id", NotYourPet)
+  @filter("self.id == input.petId")
   @project(#{
-    stages: "self.stages.filter(s, <открыт>).map(s, {'n': s.n, 'text': s.text, 'done': size(...), 'total': size(s.homeworkIds)})",
-    hiddenAhead: "self.stages.exists(s, !<открыт>)",
+    name: "self.name",
+    vaccinations: "vaccinations.filter(v, v.status != 'Renewed').map(v, {'vaccine': v.vaccineCode, 'dueOn': v.dueOn, 'overdue': v.status == 'Overdue'})",
+    hasOverdue: "vaccinations.exists(v, v.status == 'Overdue')",
   })
-  StudentJourney(childId: string): Journey[];
+  OwnerPetCard(@ref(Pet, "pet") petId: string): PetCard[];
 }
 ```
 
 - Структура — литерал словаря `{'поле': значение}`; тип — по месту (поле проекции, элемент `map`, элемент списка в `set`,
-  `args`, `eachArgs`: `attachments: "self.attachments + [{'id': input.fileId, 'name': input.name}]"`), поля проверяются.
+  `args`, `eachArgs`: `prescriptions: "self.prescriptions + [{'drug': input.drug, 'dosage': input.dosage, 'days': input.days}]"`), поля проверяются.
 - Списки: `xs[i]` (вне границ в Go — нулевое значение; пишите `size(xs) > i ? xs[i].name : ''`).
-- Даты: `addDays(дата, n)` — на n дней позже, `-13` — раньше: «за 14 дней, включая сегодня» — `h.completedOn >= addDays(input.today, -13)`.
-- Go: тип проекции в `domain`, `Service.StudentJourney` → `[]Journey`; HTTP — `{ "items": [JourneyView...] }`.
+- Даты: `addDays(дата, n)` — на n дней позже, `-13` — раньше: «за 14 дней, включая сегодня» — `v.givenOn >= addDays(input.today, -13)`.
+- Go: тип проекции в `domain`, `Service.OwnerPetCard` → `[]PetCard`; HTTP — `{ "items": [PetCardView...] }`.
 - Сценарий: `then: { items: [{ поля }, ...] }` (или `rows` — то же самое, как у сводки) — по порядку; у каждого элемента сравниваются указанные поля, и в списках объектов
   внутри элемента — тоже только указанные (длина списка — строго): новое поле проекции не требует править старые ожидания.
 
@@ -350,29 +351,29 @@ interface ChildScreens {
 `has()` в `when` ветки, `creates` и вызова открывает необязательные связи и значения в `set`, `creates.set` и `args`:
 
 ```tsp
-@branch(#{ when: "has(input.subTaskId)", creates: #{ …, set: #{ unitId: "subTask.unitId" } } })
-@creates(Material, …, #{ set: #{ unitId: "has(input.subTaskId) ? subTask.unitId : null" } })   // null — поля нет
+@branch(#{ when: "has(input.visitId)", creates: #{ …, set: #{ clinicId: "visit.clinicId" } } })
+@creates(LabResult, …, #{ set: #{ clinicId: "has(input.visitId) ? visit.clinicId : null" } })   // null — поля нет
 ```
 
 В `?:` ветка `null` или необязательное значение делает результат необязательным — для необязательного поля.
-Другая ветка может быть и литералом значения перечисления: `@effect("disputeDocument", "input.kind == 'Odu' ? 'Request' : null")`.
+Другая ветка может быть и литералом значения перечисления: `@effect("coveredBy", "input.fromInsurer ? 'Insurance' : null")`.
 
 ## id в сценариях и образцах: `агрегат_число`
 
-Там, где id агрегата — число или UUID, в сценариях и образцах он пишется с префиксом: `kno_case_1`, `sub_task_3`,
-`period_2026`. Префикс — имя агрегата в `snake_case` или свой: `storage.idPrefix: { KnoCase: case }` → `case_1`.
+Там, где id агрегата — число или UUID, в сценариях и образцах он пишется с префиксом: `invoice_1`, `vaccination_3`,
+`period_2026`. Префикс — имя агрегата в `snake_case` или свой: `storage.idPrefix: { Appointment: appt }` → `appt_1`.
 
 - **Число — это ключ.** У `@externalId` запись та же, UUID для симулятора и тестов выводится из числа. В API, событиях
   и базе префикса нет. Число без префикса (`"17"`) тоже принимается, но без проверки вида ссылки.
-- **Запись понимается и внутри текста:** `link: "/cases/case_1"` — это `/cases/1`.
+- **Запись понимается и внутри текста:** `link: "/appointments/appt_1"` — это `/appointments/1`.
 - **Без префикса:** id-строки (обычный агрегат без числовых ключей, `@ownKey("code")`, справочник — `RUB`) и id не агрегатов
-  (сотрудники: `as:`, `executorId`).
+  (участники: `as:`, `createdBy`).
 - **Проверка вида ссылки.** Там, где модель знает вид id (`id` в `given`, `@ref`, `@refs`, параметры-ссылки, `when.on`,
-  `then.ids`), чужой префикс — ошибка `check`: «`answer_1` — это id Answer, а здесь id KnoCase».
-- **Созданные командой** получают следующий номер после id этого вида в `given`: есть `sub_task_1` и `sub_task_2` —
-  будет `sub_task_3`, нет ни одной — `sub_task_1`. Одинаково в симуляторе и Go-тестах (`specrt.ScenarioIDs`); id можно
+  `then.ids`), чужой префикс — ошибка `check`: «`visit_1` — это id Visit, а здесь id Invoice».
+- **Созданные командой** получают следующий номер после id этого вида в `given`: есть `vaccination_1` и `vaccination_2` —
+  будет `vaccination_3`, нет ни одной — `vaccination_1`. Одинаково в симуляторе и Go-тестах (`specrt.ScenarioIDs`); id можно
   писать в `then.created` и ссылаться на него в `then`.
-- **Сообщения `check`** показывают id так, как они записаны в сценарии; у числа — подписью: `"1"  [1 — sub_task_1]`.
+- **Сообщения `check`** показывают id так, как они записаны в сценарии; у числа — подписью: `"1"  [1 — vaccination_1]`.
 
 ## Номер для людей из последовательности (`@number`)
 
@@ -388,7 +389,7 @@ interface ChildScreens {
   (`appointment_3` → `ПР-2026-00003`; id не число — по порядку в `given`): писать номер в каждом `given` не нужно, а номер
   из образца не повторяется. Созданный командой получает следующий после наибольшего. Одинаково в симуляторе, памяти и
   Postgres. Шаблон с `{yyyy}` в `then` привязывает сценарий к году — год лучше не проверять.
-- id агрегата в тексте уведомления (`'… по заявке ' + event.knoCaseId`) при числовых ключах покажет человеку ключ или UUID:
+- id агрегата в тексте уведомления (`'… по счёту ' + event.invoiceId`) при числовых ключах покажет человеку ключ или UUID:
   `check` перечисляет такие правила `@notify` в замечаниях — в текст ставят номер.
 
 ## Справочники
@@ -426,19 +427,19 @@ model SpeciesAttrs { @label("интервал прививок, дней") @edit
   журнал, история показывают их, а не коды). Свои и название справочника — `@dictionaryLabels(#{ title: "Роль сотрудника",
   create, update, active })` на той же модели или enum (у системного справочника на enum иначе — название enum).
 - **Код Go:** команды, чтение и списки справочников — в пакете `go/domain/dict` (файл на справочник), их типы — в `go/domain/core`.
-- **Ссылка на значение** — обычный `@ref(CaseType, "caseType") caseTypeCode?: string`: в базе — внешний ключ на `code`.
-  Правило «только действующее значение» — обычным `@guard("caseType.status == 'Active'", …)`: это бизнес-решение.
-- **Системный справочник** — `@dictionary` на enum: агрегат назван по таблице (`dict_case_kind` → `DictCaseKind`), команды создания нет. Строки значений создаёт
+- **Ссылка на значение** — обычный `@ref(Diagnosis, "diagnosis") diagnosisCode?: string`: в базе — внешний ключ на `code`.
+  Правило «только действующее значение» — обычным `@guard("diagnosis.status == 'Active'", …)`: это бизнес-решение.
+- **Системный справочник** — `@dictionary` на enum: агрегат назван по таблице (`dict_species` → `DictSpecies`), команды создания нет. Строки значений создаёт
   схема базы (названия — из `@label`), новое значение enum — `INSERT … ON CONFLICT DO NOTHING` в миграции; название,
   порядок, описание, даты и «действует» дальше ведёт приложение. Поля этого enum в других таблицах получают внешний ключ
   на `code`. В сценариях и тестах значения есть всегда; чтобы выполнить команду над значением, укажите его в `given`.
 - **Свои поля системного справочника** — модель третьим параметром, значения — у значений enum; их задаёт модель
-  (в базе обновляются миграцией), приложение не меняет: `@dictionary("dict_status", Actor.Admin, StatusAttrs)`,
-  `@dictionaryValue(#{ isTerminal: true }) Closed`. Поля — обязательные `string`, `int`, `boolean`.
-- **Поле, которое ведёт приложение** — `@editable` у поля модели (`@editable olaDays: int32`): оно в команде `Update<Справочник>`,
+  (в базе обновляются миграцией), приложение не меняет: `@dictionary("dict_species", Actor.Admin, SpeciesAttrs)`,
+  `@dictionaryValue(#{ vaccinationIntervalDays: 365 }) Dog`. Поля — обязательные `string`, `int`, `boolean`.
+- **Поле, которое ведёт приложение** — `@editable` у поля модели (`@editable vaccinationIntervalDays: int32`): оно в команде `Update<Справочник>`,
   значение из `@dictionaryValue` — начальное (для новой строки), заполнение таблицы его правку не перезаписывает.
 - **Строка справочника в правилах** — `@ref` с enum на поле или параметре команды этого enum:
-  `CreateSubTask(@ref(SubTaskType, "taskType") subTaskType: SubTaskType)` и в CEL `taskType.olaDays` (агрегат справочника
+  `AddPet(@ref(Species, "speciesRow") species: Species)` и в CEL `speciesRow.vaccinationIntervalDays` (агрегат справочника
   строится сам — поэтому в `@ref` enum). Тип поля или параметра остаётся enum.
 - **Одна таблица на несколько enum** — тот же `@dictionary("dict_channel", …)` на каждом: один справочник
   (`DictChannel`), строки — объединение кодов, поля каждого enum ссылаются на него. Название и описание

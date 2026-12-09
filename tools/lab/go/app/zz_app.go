@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"specdev/lab/api"
 	"specdev/lab/domain"
 	"specdev/lab/pg"
@@ -49,8 +50,14 @@ func FromEnv(env func(string) string) (Config, error) {
 
 // Options — что добавляет проект.
 type Options struct {
-	Routes     func(mux *http.ServeMux, svc *domain.Service)          // свои маршруты (@httpImpl, экраны)
+	Routes     func(mux *http.ServeMux, svc *domain.Service)          // свои маршруты (@httpImpl, экраны, свой вход)
 	Background []func(ctx context.Context, svc *domain.Service) error // свои фоновые задачи (внешние системы, specrt.Loop)
+	// Setup — до маршрутов и фоновых задач: пул базы для своего хранения impl/ (сессии входа, хеши паролей) — в той же базе.
+	Setup func(ctx context.Context, db *pgxpool.Pool, svc *domain.Service) error
+	// Actor — кто выполняет запрос (свой вход: api.actor: session, сессия в cookie); без него — заголовки X-Actor (только за шлюзом).
+	Actor api.ActorFunc
+	// Subscribers — обработчики событий внутри процесса (impl/): Relay доставляет им события из outbox.
+	Subscribers *domain.Subscribers
 }
 
 // Run — сервис, пока не отменят ctx (SIGTERM): HTTP и фоновые задачи проекта.
@@ -64,9 +71,18 @@ func Run(ctx context.Context, log *slog.Logger, cfg Config, fx domain.Effects, o
 		return fmt.Errorf("база: %w", err)
 	}
 	svc := domain.NewService(pg.New(db), pg.NewIDs(db), fx)
+	if opt.Setup != nil {
+		if err := opt.Setup(ctx, db, svc); err != nil {
+			return err
+		}
+	}
 	mux := http.NewServeMux()
-	log.Warn("участник — из заголовков X-Actor / X-Actor-Id без проверки: сервис доступен только через шлюз (вход — api.auth в профиле)")
-	api.Routes(mux, svc)
+	if opt.Actor != nil {
+		api.Routes(mux, svc, api.WithActor(opt.Actor))
+	} else {
+		log.Warn("участник — из заголовков X-Actor / X-Actor-Id без проверки: сервис доступен только через шлюз (свой вход — Options.Actor или api.auth в профиле)")
+		api.Routes(mux, svc)
+	}
 	if opt.Routes != nil {
 		opt.Routes(mux, svc)
 	}
@@ -85,6 +101,12 @@ func Run(ctx context.Context, log *slog.Logger, cfg Config, fx domain.Effects, o
 			defer cancel()
 			return srv.Shutdown(sctx)
 		},
+	}
+	if opt.Subscribers != nil {
+		relay := &pg.Relay{DB: db, Pub: opt.Subscribers, Source: "lab"}
+		parts = append(parts, func(ctx context.Context) error { return relay.Run(ctx, time.Second) })
+	} else {
+		log.Warn("события копятся в outbox: обработчиков нет (Options.Subscribers), брокер не задан (events.broker)")
 	}
 	for _, b := range opt.Background {
 		parts = append(parts, func(ctx context.Context) error { return b(ctx, svc) })

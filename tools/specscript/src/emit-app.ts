@@ -32,6 +32,7 @@ const kafka = P.events?.broker === 'kafka';
 const embed = !!P.storage?.migrations?.embed;
 const schema = !!P.storage?.schema;
 const bigint = P.storage?.keys === 'bigint';
+const events = Object.keys(ir.events ?? {}).length > 0;
 const timers = Object.values<any>(ir.aggregates).some(a => Object.values<any>(a.commands).some(c => c.timerRun));
 
 const q = JSON.stringify;
@@ -70,9 +71,13 @@ ${kafka ? `	if b := env(${q(E('KAFKA_BROKERS'))}); b != "" {\n\t\tc.KafkaBrokers
 
 // Options — что добавляет проект.
 type Options struct {
-	Routes     func(mux *http.ServeMux, svc *domain.Service)          // свои маршруты (@httpImpl, экраны)
+	Routes     func(mux *http.ServeMux, svc *domain.Service)          // свои маршруты (@httpImpl, экраны, свой вход)
 	Background []func(ctx context.Context, svc *domain.Service) error // свои фоновые задачи (внешние системы, specrt.Loop)
-}
+	// Setup — до маршрутов и фоновых задач: пул базы для своего хранения impl/ (сессии входа, хеши паролей) — в той же базе.
+	Setup func(ctx context.Context, db *pgxpool.Pool, svc *domain.Service) error
+	// Actor — кто выполняет запрос (свой вход: api.actor: session, сессия в cookie)${auth ? '; без него — схемы api.auth' : '; без него — заголовки X-Actor (только за шлюзом)'}.
+	Actor api.ActorFunc
+${events ? `	// Subscribers — обработчики событий внутри процесса (impl/): Relay доставляет им события из outbox${kafka ? ', если Kafka не задана' : ''}.\n	Subscribers *domain.Subscribers\n` : ''}}
 
 // Run — сервис, пока не отменят ctx (SIGTERM): HTTP${timers ? ', таймеры' : ''}${kafka ? ', доставка событий' : ''} и фоновые задачи проекта.
 func Run(ctx context.Context, log *slog.Logger, cfg Config, fx domain.Effects, opt Options) error {
@@ -85,9 +90,30 @@ func Run(ctx context.Context, log *slog.Logger, cfg Config, fx domain.Effects, o
 		return fmt.Errorf("база: %w", err)
 	}
 ${embed ? `	if err := pg.Migrate(ctx, db); err != nil {\n\t\treturn fmt.Errorf("миграции: %w", err)\n\t}\n` : ''}	svc := domain.NewService(pg.New(db), ${bigint ? 'pg.NewIDs(db)' : `${'specrt'}.UUIDs{}`}, fx)
+	if opt.Setup != nil {
+		if err := opt.Setup(ctx, db, svc); err != nil {
+			return err
+		}
+	}
 	mux := http.NewServeMux()
 `;
-if (auth) g += `	a, err := api.Auth(svc, cfg.Env, authrt.PgSessions{DB: db})
+if (auth) g += `	if opt.Actor != nil {
+		api.Routes(mux, svc, api.WithActor(opt.Actor))
+	} else if err := authRoutes(mux, svc, db, cfg, log); err != nil {
+		return err
+	}
+`;
+else g += `	if opt.Actor != nil {
+		api.Routes(mux, svc, api.WithActor(opt.Actor))
+	} else {
+		log.Warn("участник — из заголовков X-Actor / X-Actor-Id без проверки: сервис доступен только через шлюз (свой вход — Options.Actor или api.auth в профиле)")
+		api.Routes(mux, svc)
+	}
+`;
+const authFn = !auth ? '' : `
+// authRoutes — вход по схемам api.auth: маршруты /auth/…, участник запроса.
+func authRoutes(mux *http.ServeMux, svc *domain.Service, db *pgxpool.Pool, cfg Config, log *slog.Logger) error {
+	a, err := api.Auth(svc, cfg.Env, authrt.PgSessions{DB: db})
 	if err != nil {
 		return err
 	}
@@ -99,9 +125,8 @@ if (auth) g += `	a, err := api.Auth(svc, cfg.Env, authrt.PgSessions{DB: db})
 	}
 	a.Routes(mux)
 	api.Routes(mux, svc, api.WithActor(api.AuthActor(a)))
-`;
-else g += `	log.Warn("участник — из заголовков X-Actor / X-Actor-Id без проверки: сервис доступен только через шлюз (вход — api.auth в профиле)")
-	api.Routes(mux, svc)
+	return nil
+}
 `;
 g += `	if opt.Routes != nil {
 		opt.Routes(mux, svc)
@@ -124,6 +149,9 @@ g += `	if opt.Routes != nil {
 `;
 if (timers) g += `		func(ctx context.Context) error { return domain.RunTimers(ctx, svc, cfg.Loc, log) },\n`;
 g += `	}\n`;
+// доставка событий из outbox: в Kafka (events.broker и брокеры заданы), иначе — обработчикам impl/ (Subscribers); один Relay
+const subsRelay = `relay := &pg.Relay{DB: db, Pub: opt.Subscribers, Source: ${q(P.events?.source ?? PROJECT.name)}}
+		parts = append(parts, func(ctx context.Context) error { return relay.Run(ctx, time.Second) })`;
 if (kafka) g += `	if len(cfg.KafkaBrokers) > 0 {
 		cl, err := kgo.NewClient(kgo.SeedBrokers(cfg.KafkaBrokers...))
 		if err != nil {
@@ -132,8 +160,16 @@ if (kafka) g += `	if len(cfg.KafkaBrokers) > 0 {
 		defer cl.Close()
 		relay := &pg.Relay{DB: db, Pub: kafka.New(cl), Source: ${q(P.events?.source ?? PROJECT.name)}}
 		parts = append(parts, func(ctx context.Context) error { return relay.Run(ctx, time.Second) })
-	} else {
+	}${events ? ` else if opt.Subscribers != nil {
+		${subsRelay}
+	}` : ''} else {
 		log.Warn("${E('KAFKA_BROKERS')} не задан: события копятся в outbox и уйдут после подключения Kafka")
+	}
+`;
+else if (events) g += `	if opt.Subscribers != nil {
+		${subsRelay}
+	} else {
+		log.Warn("события копятся в outbox: обработчиков нет (Options.Subscribers), брокер не задан (events.broker)")
 	}
 `;
 g += `	for _, b := range opt.Background {
@@ -156,6 +192,7 @@ g += `	for _, b := range opt.Background {
   }
 }
 
+g += authFn;
 const written = writeGo({ [`${DIR}/zz_app.go`]: g }, HEADER, {
   known: { context: 'context', errors: 'errors', fmt: 'fmt', http: 'net/http', slog: 'log/slog', strings: 'strings', time: 'time',
     pgxpool: 'github.com/jackc/pgx/v5/pgxpool', kgo: 'github.com/twmb/franz-go/pkg/kgo',

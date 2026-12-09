@@ -11,11 +11,19 @@
 cfg, err := app.FromEnv(os.Getenv)   // VET_DATABASE_URL, VET_HTTP_ADDR, VET_KAFKA_BROKERS, VET_TZ (project.envPrefix: VET)
 if err == nil {
 	err = app.Run(ctx, log, cfg, impl.Effects(), app.Options{
-		Routes:     func(mux *http.ServeMux, svc *domain.Service) { /* @httpImpl, экраны */ },
-		Background: []func(context.Context, *domain.Service) error{ /* внешние системы, specrt.Loop */ },
+		Routes:      func(mux *http.ServeMux, svc *domain.Service) { /* @httpImpl, экраны, свой вход: /auth/login */ },
+		Background:  []func(context.Context, *domain.Service) error{ /* внешние системы, specrt.Loop */ },
+		Setup:       func(ctx context.Context, db *pgxpool.Pool, svc *domain.Service) error { /* своё хранение impl/ в той же базе */ return nil },
+		Actor:       sessions.Actor,   // свой вход (api.actor: session): кто выполняет запрос; без него — api.auth или заголовки
+		Subscribers: &domain.Subscribers{ /* обработчики событий impl/ */ },
 	})
 }
 ```
+
+- **События** из outbox доставляет один `pg.Relay`: в Kafka (`events.broker: kafka` и заданы брокеры), иначе — обработчикам
+  `Options.Subscribers`; ни того ни другого — события копятся в outbox (предупреждение в логе).
+- **Вход:** `Options.Actor` — свой (сессия в cookie, `api.actor: session`); нет — схемы `api.auth`; нет и их — заголовки
+  X-Actor (предупреждение: сервис только за шлюзом).
 
 Переменные окружения — с префиксом `project.envPrefix` (по умолчанию имя проекта: `VETCLINIC_DATABASE_URL`). Остановка по
 `SIGTERM` — штатная: HTTP дожидается запросов, проходы и доставка завершаются. Go-зависимости сервиса (`pgx`, `franz-go`,

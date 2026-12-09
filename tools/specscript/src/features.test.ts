@@ -545,3 +545,61 @@ interface UserCommands {
   assert.ok(!g.ok);
   assert.match(g.out, /storage\.appRole переименован \(0\.15\) — storage\.testRole: kno_app/);
 });
+
+test('go/app: свой вход (Options.Actor), события обработчикам impl/ (Options.Subscribers), пул базы для impl (Options.Setup)', () => {
+  const dir = project(COMMON + `
+@aggregate @initial(S.Active) @terminal()
+@sample(#{ id: "n-1", text: "a" })
+model Note { id: string; @status status: S; text: string; }
+@event model NoteEdited { noteId: string; text: string; }
+@commands(Note)
+interface NoteCommands {
+  @by(Actor.Clerk) @from(S.Active) @keepStatus @effect("text", "input.text") @emits(NoteEdited) Edit(text: string): void;
+}
+`, 'title: t\nsections: { s: { title: Р } }\nscenarios:\n  - { id: e/1, section: s, title: x, given: { Note: { status: Active } }, when: { Edit: { text: b }, by: Clerk }, then: { Note: { text: b }, events: [NoteEdited] } }\n');
+  writeFileSync(join(dir, 'profile.yaml'), 'project: { name: t, module: specdev/t, model: tsp/main.tsp }\nstorage: { kind: postgres }\n' +
+    'events: { delivery: outbox, source: t }\napi: { kind: http, actor: session, session: { cookie: t_session } }\n');
+  const g = specscript(dir, 'gen');
+  assert.ok(g.ok, g.out);
+  const app = readFileSync(join(dir, 'go/app/zz_app.go'), 'utf8');
+  assert.match(app, /Subscribers \*domain\.Subscribers/);
+  assert.match(app, /Actor api\.ActorFunc/);
+  assert.match(app, /Setup func\(ctx context\.Context, db \*pgxpool\.Pool, svc \*domain\.Service\) error/);
+  assert.match(app, /relay := &pg\.Relay\{DB: db, Pub: opt\.Subscribers, Source: "t"\}/);
+  assert.match(app, /api\.Routes\(mux, svc, api\.WithActor\(opt\.Actor\)\)/);
+  assert.doesNotMatch(app, /kgo\./);
+  // main проекта собирает сервис со своим входом и обработчиками — компилируется
+  mkdirSync(join(dir, 'go/cmd/t'), { recursive: true });
+  writeFileSync(join(dir, 'go/cmd/t/main.go'), `package main
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"os"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"specdev/t/api"
+	"specdev/t/app"
+	"specdev/t/domain"
+	"specdev/t/impl"
+)
+
+func main() {
+	cfg, err := app.FromEnv(os.Getenv)
+	if err != nil {
+		return
+	}
+	subs := &domain.Subscribers{NoteEdited: []func(context.Context, domain.NoteEdited) error{func(context.Context, domain.NoteEdited) error { return nil }}}
+	_ = app.Run(context.Background(), slog.Default(), cfg, impl.Effects(), app.Options{
+		Subscribers: subs,
+		Actor:       func(r *http.Request, _ []domain.Role) (domain.Actor, error) { return domain.Actor{Role: domain.RoleClerk, ID: "u"}, nil },
+		Setup:       func(context.Context, *pgxpool.Pool, *domain.Service) error { return nil },
+		Routes:      func(mux *http.ServeMux, _ *domain.Service) { mux.HandleFunc("POST /auth/login", func(http.ResponseWriter, *http.Request) {}) },
+	})
+	_ = api.HeaderActor
+}
+`);
+  goTest(dir);
+});

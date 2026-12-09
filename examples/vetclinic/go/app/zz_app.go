@@ -58,8 +58,14 @@ func FromEnv(env func(string) string) (Config, error) {
 
 // Options — что добавляет проект.
 type Options struct {
-	Routes     func(mux *http.ServeMux, svc *domain.Service)          // свои маршруты (@httpImpl, экраны)
+	Routes     func(mux *http.ServeMux, svc *domain.Service)          // свои маршруты (@httpImpl, экраны, свой вход)
 	Background []func(ctx context.Context, svc *domain.Service) error // свои фоновые задачи (внешние системы, specrt.Loop)
+	// Setup — до маршрутов и фоновых задач: пул базы для своего хранения impl/ (сессии входа, хеши паролей) — в той же базе.
+	Setup func(ctx context.Context, db *pgxpool.Pool, svc *domain.Service) error
+	// Actor — кто выполняет запрос (свой вход: api.actor: session, сессия в cookie); без него — схемы api.auth.
+	Actor api.ActorFunc
+	// Subscribers — обработчики событий внутри процесса (impl/): Relay доставляет им события из outbox, если Kafka не задана.
+	Subscribers *domain.Subscribers
 }
 
 // Run — сервис, пока не отменят ctx (SIGTERM): HTTP, таймеры, доставка событий и фоновые задачи проекта.
@@ -73,19 +79,17 @@ func Run(ctx context.Context, log *slog.Logger, cfg Config, fx domain.Effects, o
 		return fmt.Errorf("база: %w", err)
 	}
 	svc := domain.NewService(pg.New(db), pg.NewIDs(db), fx)
+	if opt.Setup != nil {
+		if err := opt.Setup(ctx, db, svc); err != nil {
+			return err
+		}
+	}
 	mux := http.NewServeMux()
-	a, err := api.Auth(svc, cfg.Env, authrt.PgSessions{DB: db})
-	if err != nil {
+	if opt.Actor != nil {
+		api.Routes(mux, svc, api.WithActor(opt.Actor))
+	} else if err := authRoutes(mux, svc, db, cfg, log); err != nil {
 		return err
 	}
-	for _, s := range a.Skipped {
-		log.Warn("схема входа выключена", "scheme", s)
-	}
-	if len(a.Schemes) == 0 {
-		return fmt.Errorf("ни одной схемы входа (api.auth): задайте адреса провайдеров или включите заголовки для разработки")
-	}
-	a.Routes(mux)
-	api.Routes(mux, svc, api.WithActor(api.AuthActor(a)))
 	if opt.Routes != nil {
 		opt.Routes(mux, svc)
 	}
@@ -114,6 +118,9 @@ func Run(ctx context.Context, log *slog.Logger, cfg Config, fx domain.Effects, o
 		defer cl.Close()
 		relay := &pg.Relay{DB: db, Pub: kafka.New(cl), Source: "vetclinic"}
 		parts = append(parts, func(ctx context.Context) error { return relay.Run(ctx, time.Second) })
+	} else if opt.Subscribers != nil {
+		relay := &pg.Relay{DB: db, Pub: opt.Subscribers, Source: "vetclinic"}
+		parts = append(parts, func(ctx context.Context) error { return relay.Run(ctx, time.Second) })
 	} else {
 		log.Warn("VET_KAFKA_BROKERS не задан: события копятся в outbox и уйдут после подключения Kafka")
 	}
@@ -121,4 +128,21 @@ func Run(ctx context.Context, log *slog.Logger, cfg Config, fx domain.Effects, o
 		parts = append(parts, func(ctx context.Context) error { return b(ctx, svc) })
 	}
 	return specrt.RunAll(ctx, parts...)
+}
+
+// authRoutes — вход по схемам api.auth: маршруты /auth/…, участник запроса.
+func authRoutes(mux *http.ServeMux, svc *domain.Service, db *pgxpool.Pool, cfg Config, log *slog.Logger) error {
+	a, err := api.Auth(svc, cfg.Env, authrt.PgSessions{DB: db})
+	if err != nil {
+		return err
+	}
+	for _, s := range a.Skipped {
+		log.Warn("схема входа выключена", "scheme", s)
+	}
+	if len(a.Schemes) == 0 {
+		return fmt.Errorf("ни одной схемы входа (api.auth): задайте адреса провайдеров или включите заголовки для разработки")
+	}
+	a.Routes(mux)
+	api.Routes(mux, svc, api.WithActor(api.AuthActor(a)))
+	return nil
 }

@@ -1,6 +1,6 @@
 {
   "_comment": "Состояние модели после последней миграции. Пишет specscript evolve --write.",
-  "migration": 25,
+  "migration": 26,
   "rel": {
     "tables": [
       {
@@ -2008,6 +2008,7 @@
     "journal": true,
     "journalRequestKey": true,
     "journalReplay": true,
+    "journalCreated": true,
     "serverLogic": "none",
     "appRole": "lab_app"
   },

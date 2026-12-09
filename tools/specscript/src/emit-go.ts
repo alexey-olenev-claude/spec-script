@@ -151,6 +151,8 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
     `\tAdd(ctx context.Context, e ${RT}.JournalEntry) error\n` +
       `\t// After — записи с номером больше after, по порядку, не больше limit.\n` +
       `\tAfter(ctx context.Context, after int64, limit int) ([]${RT}.JournalEntry, error)\n` +
+      `\t// Of — записи об объектах: команда над одним из них (агрегат и id) или создала его; номер больше after, по порядку, не больше limit.\n` +
+      `\tOf(ctx context.Context, refs []${RT}.Ref, after int64, limit int) ([]${RT}.JournalEntry, error)\n` +
       `\t// Before — от новых к старым: записи с номером меньше before (0 — с самой новой), не больше limit.\n` +
       `\tBefore(ctx context.Context, before int64, limit int) ([]${RT}.JournalEntry, error)\n` +
       `\t// Done — успешная команда, выполненная по этому ключу запроса (specrt.WithRequestKey); нет или ключ пуст — nil.\n` +
@@ -232,6 +234,11 @@ if (JOURNAL) files['domain/zz_journal.go'] = `package domain\n\n` +
   `// JournalAfter — записи журнала с номером больше after, по порядку (экран аудитора — в impl/: кто может читать журнал, решает проект).\n` +
   `func (s *Service) JournalAfter(ctx context.Context, after int64, limit int) ([]${RT}.JournalEntry, error) {\n\tvar res []${RT}.JournalEntry\n` +
   `\terr := s.uow.Do(ctx, func(st Store) (err error) {\n\t\tres, err = st.Journal().After(ctx, after, limit)\n\t\treturn err\n\t})\n\treturn res, err\n}\n\n` +
+  `// JournalOf — хронология объектов для экрана (история сделки): записи, где команда выполнялась над одним из refs\n` +
+  `// (агрегат и id) или создала его; номер больше after, по порядку, не больше limit. Кто может смотреть — решает проект (impl/).\n` +
+  `// Агрегат в ссылке обязателен: при числовых ключах id разных агрегатов совпадают.\n` +
+  `func (s *Service) JournalOf(ctx context.Context, refs []${RT}.Ref, after int64, limit int) ([]${RT}.JournalEntry, error) {\n\tvar res []${RT}.JournalEntry\n` +
+  `\terr := s.uow.Do(ctx, func(st Store) (err error) {\n\t\tres, err = st.Journal().Of(ctx, refs, after, limit)\n\t\treturn err\n\t})\n\treturn res, err\n}\n\n` +
   `// JournalBefore — страница журнала от новых к старым (экран «последние действия»): записи с номером меньше before,\n` +
   `// before = 0 — с самой новой. Следующая страница — before = ID последней записи; меньше limit записей — дальше нет.\n` +
   `func (s *Service) JournalBefore(ctx context.Context, before int64, limit int) ([]${RT}.JournalEntry, error) {\n\tvar res []${RT}.JournalEntry\n` +

@@ -331,6 +331,28 @@ func (j journal) Done(ctx context.Context, key string) (*specrt.JournalEntry, er
 	return &xs[0], nil
 }
 
+func (j journal) Of(ctx context.Context, refs []specrt.Ref, after int64, limit int) ([]specrt.JournalEntry, error) {
+	if len(refs) == 0 {
+		return nil, nil
+	}
+	if limit <= 0 {
+		limit = 1000
+	}
+	args := []any{after, limit}
+	var or []string
+	for _, r := range refs {
+		args = append(args, r.Aggregate, r.ID, toJSON([]specrt.Ref{r}))
+		n := len(args)
+		p := func(k int) string { return "$" + strconv.Itoa(k) }
+		or = append(or, "(aggregate = "+p(n-2)+" AND aggregate_id = "+p(n-1)+") OR created @> "+p(n)+"::jsonb")
+	}
+	rows, err := j.tx.Query(ctx, "SELECT id, at, actor_id, actor_role, command, aggregate, aggregate_id, outcome, changes, events, created, COALESCE(request_key, '') FROM journal WHERE id > $1 AND ("+strings.Join(or, " OR ")+") ORDER BY id LIMIT $2", args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, scanJournal)
+}
+
 func (j journal) Before(ctx context.Context, before int64, limit int) ([]specrt.JournalEntry, error) {
 	if limit <= 0 {
 		limit = 1000

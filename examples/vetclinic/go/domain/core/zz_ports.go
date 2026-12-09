@@ -266,6 +266,8 @@ type Journal interface {
 	Add(ctx context.Context, e specrt.JournalEntry) error
 	// After — записи с номером больше after, по порядку, не больше limit.
 	After(ctx context.Context, after int64, limit int) ([]specrt.JournalEntry, error)
+	// Of — записи об объектах: команда над одним из них (агрегат и id) или создала его; номер больше after, по порядку, не больше limit.
+	Of(ctx context.Context, refs []specrt.Ref, after int64, limit int) ([]specrt.JournalEntry, error)
 	// Before — от новых к старым: записи с номером меньше before (0 — с самой новой), не больше limit.
 	Before(ctx context.Context, before int64, limit int) ([]specrt.JournalEntry, error)
 	// Done — успешная команда, выполненная по этому ключу запроса (specrt.WithRequestKey); нет или ключ пуст — nil.

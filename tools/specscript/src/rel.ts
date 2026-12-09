@@ -127,6 +127,7 @@ export type Naming = { tables?: 'plural' | 'singular'; primaryKey?: string; fore
 export type Rel = { tables: Table[]; notificationsTable?: string; notifications?: true; notificationClass?: true; journal?: true; authSessions?: true;
   journalRequestKey?: true;     // у журнала есть request_key (0.7.3): у снимка прежних версий её нет — evolve добавит
   journalReplay?: true;         // уникальный ключ успешной команды (0.7.8): повтор запроса возвращает её итог
+  journalCreated?: true;        // GIN по created (0.18.3): хронология объекта — JournalOf
   serverLogic?: 'none';         // без функций и триггеров генератора (storage.serverLogic)
   appRole?: string;             // учётная запись тестового стенда (storage.appRole); на стендах права выдаёт администратор (pg/zz_grants.sql)
   schema?: string;              // схема БД (storage.schema): объекты — в ней, подключение — с search_path
@@ -719,7 +720,7 @@ export function buildRel(ir: any, profile: Profile): Rel {
     ...(notifications && notesT !== 'notifications' ? { notificationsTable: notesT } : {}),
     ...(notifications ? { notifications: true as const } : {}),
     ...(notifications && cls ? { notificationClass: true as const } : {}),
-    ...(profile.journal ? { journal: true as const, journalRequestKey: true as const, journalReplay: true as const } : {}),
+    ...(profile.journal ? { journal: true as const, journalRequestKey: true as const, journalReplay: true as const, journalCreated: true as const } : {}),
     // вход через сервис (api.auth.<схема>.login): сессии — в таблице auth_session (pgrt.Sessions)
     ...(Object.values<any>((profile.api as any)?.auth ?? {}).some(x => x?.login) ? { authSessions: true as const } : {}),
     ...(st.serverLogic === 'none' ? { serverLogic: 'none' as const } : {}),

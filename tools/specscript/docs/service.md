@@ -114,6 +114,10 @@ domain.ErrorLabel("CancelTooLate"), domain.ErrorDoc("CancelTooLate")   // оши
 **Журнал действий** (`journal: true`) для экранов: `svc.JournalAfter(ctx, after, limit)` — по порядку записи (выгрузка,
 синхронизация); `svc.JournalBefore(ctx, before, limit)` — от новых к старым («последние действия»): `before = 0` — с самой
 новой, следующая страница — `before` = номер последней записи страницы.
+Хронология объекта для экрана (история сделки, `GET /deals/{id}/history` в `impl/`) — `svc.JournalOf(ctx, refs, after, limit)`:
+записи, где команда выполнялась над одним из объектов или создала его (`created`), по порядку, страницами по `after`.
+Объект — агрегат и id (`specrt.Ref{Aggregate: "Deal", ID: id}`): при числовых ключах id разных агрегатов совпадают.
+В Postgres — по индексу `(aggregate, aggregate_id)` и GIN по `created`.
 
 ## Проходы таймеров (`@timer`)
 

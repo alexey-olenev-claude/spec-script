@@ -1,6 +1,6 @@
 {
   "_comment": "Состояние модели после последней миграции. Пишет specscript evolve --write.",
-  "migration": 7,
+  "migration": 8,
   "rel": {
     "tables": [
       {
@@ -1800,6 +1800,7 @@
     "journal": true,
     "journalRequestKey": true,
     "journalReplay": true,
+    "journalCreated": true,
     "authSessions": true
   },
   "openapi": {

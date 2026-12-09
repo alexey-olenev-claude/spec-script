@@ -105,3 +105,18 @@ var ErrRequestKeyRace = errors.New("ключ запроса: параллель�
 
 // Replayed — итог команды, уже выполненной по этому ключу запроса: созданные агрегаты (события повторно не публикуются).
 func Replayed(e JournalEntry) Outcome { return Outcome{Created: e.Created} }
+
+// JournalAbout — запись журнала об одном из объектов: команда над ним (агрегат и id) или создала его (Created).
+func JournalAbout(e JournalEntry, refs []Ref) bool {
+	for _, r := range refs {
+		if e.Aggregate == r.Aggregate && e.AggregateID == r.ID {
+			return true
+		}
+		for _, c := range e.Created {
+			if c == r {
+				return true
+			}
+		}
+	}
+	return false
+}

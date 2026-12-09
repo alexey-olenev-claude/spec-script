@@ -179,11 +179,13 @@ export const notificationClassDDL = () => NOTIFICATION_CLASS.replaceAll('notific
 // ключ запроса (specrt.WithRequestKey): квитанция запроса ↔ запись журнала; без ключа — NULL
 export const JOURNAL_REQUEST_KEY_INDEX = 'CREATE INDEX journal_request_key_idx ON journal (request_key);';
 // повтор запроса: успешная команда с этим ключом — одна (итог повтора — из её записи, L-60)
+// хронология объекта (JournalOf): записи, где объект создан командой, — по created (jsonb, содержит ссылку)
+export const JOURNAL_CREATED_INDEX = 'CREATE INDEX journal_created_idx ON journal USING gin (created jsonb_path_ops);';
 export const JOURNAL_REQUEST_KEY_OK = "CREATE UNIQUE INDEX journal_request_key_ok ON journal (request_key) WHERE outcome = 'ok';";
 export const JOURNAL = `CREATE TABLE journal (\n  id bigserial PRIMARY KEY,\n  at timestamptz NOT NULL DEFAULT now(),\n  actor_id text NOT NULL,\n  actor_role text NOT NULL,\n` +
   `  command text NOT NULL,\n  aggregate text NOT NULL,\n  aggregate_id text NOT NULL,\n  outcome text NOT NULL,\n  changes jsonb NOT NULL,\n  events jsonb NOT NULL,\n  created jsonb NOT NULL,\n  request_key text\n);\n` +
   `CREATE INDEX journal_aggregate_aggregate_id_idx ON journal (aggregate, aggregate_id);\nCREATE INDEX journal_actor_id_idx ON journal (actor_id);\n` +
-  `${JOURNAL_REQUEST_KEY_INDEX}\n${JOURNAL_REQUEST_KEY_OK}`;
+  `${JOURNAL_REQUEST_KEY_INDEX}\n${JOURNAL_REQUEST_KEY_OK}\n${JOURNAL_CREATED_INDEX}`;
 // неизменяемость журнала триггерами (по умолчанию); с serverLogic: none — правами (grantsSQL)
 export const JOURNAL_GUARD = `CREATE OR REPLACE FUNCTION specscript_journal_immutable() RETURNS trigger LANGUAGE plpgsql AS $$\n` +
   `BEGIN\n  RAISE EXCEPTION 'журнал действий не меняется и не удаляется' USING ERRCODE = 'restrict_violation';\nEND\n$$;\n` +

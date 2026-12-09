@@ -27,6 +27,18 @@ func (s *Base) JournalAfter(ctx context.Context, after int64, limit int) ([]spec
 	return res, err
 }
 
+// JournalOf — хронология объектов для экрана (история сделки): записи, где команда выполнялась над одним из refs
+// (агрегат и id) или создала его; номер больше after, по порядку, не больше limit. Кто может смотреть — решает проект (impl/).
+// Агрегат в ссылке обязателен: при числовых ключах id разных агрегатов совпадают.
+func (s *Base) JournalOf(ctx context.Context, refs []specrt.Ref, after int64, limit int) ([]specrt.JournalEntry, error) {
+	var res []specrt.JournalEntry
+	err := s.UOW.Do(ctx, func(st Store) (err error) {
+		res, err = st.Journal().Of(ctx, refs, after, limit)
+		return err
+	})
+	return res, err
+}
+
 // JournalBefore — страница журнала от новых к старым (экран «последние действия»): записи с номером меньше before,
 // before = 0 — с самой новой. Следующая страница — before = ID последней записи; меньше limit записей — дальше нет.
 func (s *Base) JournalBefore(ctx context.Context, before int64, limit int) ([]specrt.JournalEntry, error) {

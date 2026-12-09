@@ -2006,6 +2006,7 @@
   "journal": true,
   "journalRequestKey": true,
   "journalReplay": true,
+  "journalCreated": true,
   "serverLogic": "none",
   "appRole": "lab_app"
 }

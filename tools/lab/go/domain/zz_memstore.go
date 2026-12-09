@@ -164,6 +164,16 @@ func (j memJournal) Done(_ context.Context, key string) (*specrt.JournalEntry, e
 	return nil, nil
 }
 
+func (j memJournal) Of(_ context.Context, refs []specrt.Ref, after int64, limit int) ([]specrt.JournalEntry, error) {
+	var out []specrt.JournalEntry
+	for _, e := range j.d.Journal {
+		if e.ID > after && (limit <= 0 || len(out) < limit) && specrt.JournalAbout(e, refs) {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
 func (j memJournal) Before(_ context.Context, before int64, limit int) ([]specrt.JournalEntry, error) {
 	var out []specrt.JournalEntry
 	for i := len(j.d.Journal) - 1; i >= 0; i-- {

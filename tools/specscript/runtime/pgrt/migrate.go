@@ -76,4 +76,6 @@ func UpSQL(sql string) string {
 }
 
 // Rerunnable — миграция отмечена генератором как повторно применимая (specscript evolve, 0.17): тест выполняет её дважды.
-func Rerunnable(sql string) bool { return strings.Contains(sql, "-- specscript: повторно применима") }
+func Rerunnable(sql string) bool {
+	return strings.Contains(sql, "-- specscript: повторно применима")
+}

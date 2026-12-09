@@ -295,6 +295,42 @@ func (r probeRepo) S04Notes(ctx context.Context, q domain.S04NotesQuery) ([]*dom
 	return xs, false, err
 }
 
+// S05Owners: все строки; условие целиком — в Service.
+// S05OwnersSummary: сводка — GROUP BY в базе.
+func (r probeRepo) S05OwnersSummary(ctx context.Context, q domain.S05OwnersQuery) ([]domain.ProbeOwners, bool, error) {
+	rows, err := r.t.tx.Query(ctx, "SELECT (SELECT k.employee_id FROM staff k WHERE k.id = probe.owner_id), (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = probe.case_id), count(*) FROM probe GROUP BY 1, 2 ORDER BY NULLIF((SELECT k.employee_id FROM staff k WHERE k.id = probe.owner_id), '') COLLATE \"C\" NULLS LAST, NULLIF((SELECT k.external_uuid::text FROM kno_case k WHERE k.id = probe.case_id), '') COLLATE \"C\" NULLS LAST", q.Args...)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	out := []domain.ProbeOwners{}
+	for rows.Next() {
+		var k0 *string
+		var k1 *string
+		var t0 int64
+		if err := rows.Scan(&k0, &k1, &t0); err != nil {
+			return nil, false, err
+		}
+		var r domain.ProbeOwners
+		if k0 != nil {
+			x := string(*k0)
+			r.OwnerID = &x
+		}
+		if k1 != nil {
+			x := string(*k1)
+			r.CaseID = &x
+		}
+		r.Probes = t0
+		out = append(out, r)
+	}
+	return out, true, rows.Err()
+}
+
+func (r probeRepo) S05Owners(ctx context.Context, q domain.S05OwnersQuery) ([]*domain.Probe, bool, error) {
+	xs, err := r.list(ctx, "SELECT id::text FROM probe ORDER BY id", q.Args...)
+	return xs, false, err
+}
+
 // P15OptFlag: в SQL — всё условие; условие целиком — в Service.
 func (r probeRepo) P15OptFlag(ctx context.Context, q domain.P15OptFlagQuery) ([]*domain.Probe, bool, error) {
 	xs, err := r.list(ctx, "SELECT id::text FROM probe WHERE ($1::boolean OR flag = $2::boolean) ORDER BY id", q.Args...)

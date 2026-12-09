@@ -7846,6 +7846,87 @@
           }
         }
       },
+      "/probes/views/s05-owners": {
+        "get": {
+          "operationId": "s05Owners",
+          "summary": "S05Owners: все",
+          "description": "Кто может: Clerk. Порядок: id.",
+          "parameters": [
+            {
+              "name": "X-Actor",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Clerk"
+                ]
+              }
+            },
+            {
+              "name": "X-Actor-Id",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              },
+              "description": "кто именно выполняет команду (actor.id в модели)"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "ProbeOwners по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProbeOwnersList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "/probes/views/p15-opt-flag": {
         "get": {
           "operationId": "p15OptFlag",
@@ -16483,6 +16564,33 @@
             }
           }
         },
+        "ProbeOwnersView": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ownerId",
+            "caseId",
+            "probes"
+          ],
+          "properties": {
+            "ownerId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "caseId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "probes": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
         "DealStatsView": {
           "type": "object",
           "additionalProperties": false,
@@ -19020,6 +19128,20 @@
               "type": "array",
               "items": {
                 "$ref": "#/components/schemas/ProbeNotesView"
+              }
+            }
+          }
+        },
+        "ProbeOwnersList": {
+          "type": "object",
+          "required": [
+            "items"
+          ],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ProbeOwnersView"
               }
             }
           }

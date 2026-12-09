@@ -3,6 +3,7 @@ package specrt
 // HTTP: разбор запроса, участник, ошибки -> коды ответа. От модели не зависит.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -79,6 +80,9 @@ func Actor[A ~string](r *http.Request, external ...A) (A, error) {
 	return "", ErrUnauthenticated
 }
 
+// StatusClientClosedRequest — клиент закрыл соединение, не дождавшись ответа (код nginx; в net/http его нет).
+const StatusClientClosedRequest = 499
+
 // Status — код ответа для ошибки.
 //
 //	400 InvalidInput      — запрос не соответствует DTO или типу параметра
@@ -88,8 +92,16 @@ func Actor[A ~string](r *http.Request, external ...A) (A, error) {
 //	409 Conflict          — агрегат изменён одновременно другим запросом
 //	412 PreconditionFailed — If-Match не совпал с версией: клиент видел устаревшие данные
 //	422 <ошибка модели>   — бизнес-правило отказало (@error)
+//	499 ClientClosedRequest — клиент оборвал запрос (ушёл со страницы): не сбой сервиса, в журнал — без ERROR (как у nginx)
 //	500                   — ячейка не решена, нет ветки, нарушен инвариант: ошибка модели или реализации
+//	504 Timeout           — истёк срок запроса на стороне сервера (context.DeadlineExceeded): сбой, в журнал — ERROR
 func Status(err error) (int, string) {
+	switch {
+	case errors.Is(err, context.Canceled):
+		return StatusClientClosedRequest, "ClientClosedRequest"
+	case errors.Is(err, context.DeadlineExceeded):
+		return http.StatusGatewayTimeout, "Timeout"
+	}
 	var in *InputError
 	if errors.As(err, &in) {
 		return http.StatusBadRequest, ErrInvalidInput.Code
@@ -135,9 +147,14 @@ func WriteError(w http.ResponseWriter, err error) {
 	if errors.As(err, &in) {
 		body.Field, body.Reason, body.Detail = in.Field, in.Reason, in.Detail
 	}
-	if code == http.StatusInternalServerError {
+	switch code {
+	case http.StatusInternalServerError:
 		body.Detail = fmt.Sprint(err)          // прототип: внутренняя ошибка видна клиенту
 		slog.Error("ответ 500", "ошибка", err) // причина — в журнал сервиса (и у чтений)
+	case http.StatusGatewayTimeout:
+		slog.Error("ответ 504: истёк срок запроса", "ошибка", err)
+	case StatusClientClosedRequest:
+		slog.Info("запрос оборван клиентом (499)", "ошибка", err) // ушёл со страницы: не сбой сервиса
 	}
 	WriteJSON(w, code, body)
 }

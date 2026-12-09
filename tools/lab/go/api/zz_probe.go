@@ -73,6 +73,20 @@ func probeNotesView(x domain.ProbeNotes) ProbeNotesView {
 	}
 }
 
+type ProbeOwnersView struct {
+	OwnerID *string `json:"ownerId"`
+	CaseID  *string `json:"caseId"`
+	Probes  int64   `json:"probes"`
+}
+
+func probeOwnersView(x domain.ProbeOwners) ProbeOwnersView {
+	return ProbeOwnersView{
+		OwnerID: x.OwnerID,
+		CaseID:  x.CaseID,
+		Probes:  x.Probes,
+	}
+}
+
 // ProbeView — ответ GET /probes/{id}: поля и вычисляемые значения.
 type ProbeView struct {
 	ID       string         `json:"id"`
@@ -135,6 +149,11 @@ type ProbeDaysList struct {
 // ProbeNotesList — ответ представления: проекции по порядку.
 type ProbeNotesList struct {
 	Items []ProbeNotesView `json:"items"`
+}
+
+// ProbeOwnersList — ответ представления: проекции по порядку.
+type ProbeOwnersList struct {
+	Items []ProbeOwnersView `json:"items"`
 }
 
 // viewP01NoteNotInput — параметры GET /probes/views/p01-note-not.
@@ -375,6 +394,11 @@ func viewS03DaysInput(q *specrt.QueryParams) (in domain.S03DaysInput, err error)
 
 // viewS04NotesInput — параметры GET /probes/views/s04-notes.
 func viewS04NotesInput(q *specrt.QueryParams) (in domain.S04NotesInput, err error) {
+	return in, q.Done()
+}
+
+// viewS05OwnersInput — параметры GET /probes/views/s05-owners.
+func viewS05OwnersInput(q *specrt.QueryParams) (in domain.S05OwnersInput, err error) {
 	return in, q.Done()
 }
 
@@ -1157,6 +1181,28 @@ func viewS04Notes(svc *domain.Service, c config) http.HandlerFunc {
 			return
 		}
 		specrt.WriteJSON(w, http.StatusOK, ProbeNotesList{Items: specrt.Map(xs, probeNotesView)})
+	}
+}
+
+// viewS05Owners: GET /probes/views/s05-owners -> S05Owners.
+func viewS05Owners(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleClerk)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, err := viewS05OwnersInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs, err := svc.S05Owners(r.Context(), actor, in)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		specrt.WriteJSON(w, http.StatusOK, ProbeOwnersList{Items: specrt.Map(xs, probeOwnersView)})
 	}
 }
 

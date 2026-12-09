@@ -1074,7 +1074,8 @@ export function buildIR(program: Program, source = 'tsp') {
             if (!fd) { report(`${aName}.${vName}: @groupBy — у ${aName} нет поля «${k.field}»`, decNode(op, 'groupBy')); continue; }
             if (k.fn && !['plainDate', 'utcDateTime'].includes(fd.type)) report(`${aName}.${vName}: @groupBy ${k.fn}(self.${k.field}) — от даты или момента`, decNode(op, 'groupBy'));
             if (!k.fn && (['list', 'model', 'json', 'utcDateTime'].includes(fd.type))) report(`${aName}.${vName}: @groupBy «${k.field}» — по простому полю (момент — через day/month/year)`, decNode(op, 'groupBy'));
-            const want = k.fn === 'year' ? 'int' : k.fn ? 'string' : fd.type, rf = pm[k.name];
+            // ссылка (@ref) — в строке сводки обычной строкой: id агрегата, как в API (при числовых ключах — внешний, UUID у @externalId)
+            const want = k.fn === 'year' ? 'int' : k.fn ? 'string' : String(fd.type).startsWith('ref:') ? 'string' : fd.type, rf = pm[k.name];
             if (!rf) report(`${aName}.${vName}: у ${S.model} нет поля «${k.name}» (ключ сводки)`, op);
             else if (rf.type !== want || (rf.enum ?? null) !== (k.fn ? null : fd.enum ?? null) || (!!fd.optional && !rf.optional))
               report(`${aName}.${vName}: ${S.model}.${k.name} — ${want}${fd.enum && !k.fn ? ` ${fd.enum}` : ''}${fd.optional ? ', необязательное' : ''} (как ключ сводки)`, op);

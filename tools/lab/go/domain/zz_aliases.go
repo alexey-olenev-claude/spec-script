@@ -282,6 +282,7 @@ const PoolStatusOpen = core.PoolStatusOpen
 type Probe = core.Probe
 type ProbeDays = core.ProbeDays
 type ProbeNotes = core.ProbeNotes
+type ProbeOwners = core.ProbeOwners
 type ProbeRepo = core.ProbeRepo
 type ProbeStats = core.ProbeStats
 type ProbeStatus = core.ProbeStatus
@@ -333,6 +334,8 @@ type S03DaysInput = core.S03DaysInput
 type S03DaysQuery = core.S03DaysQuery
 type S04NotesInput = core.S04NotesInput
 type S04NotesQuery = core.S04NotesQuery
+type S05OwnersInput = core.S05OwnersInput
+type S05OwnersQuery = core.S05OwnersQuery
 
 var SampleBoard = core.SampleBoard
 var SampleCase = core.SampleCase

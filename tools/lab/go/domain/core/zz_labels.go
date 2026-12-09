@@ -355,6 +355,7 @@ var viewLabels = map[string]string{
 	"S02Weeks":              "S02Weeks",
 	"S03Days":               "S03Days",
 	"S04Notes":              "S04Notes",
+	"S05Owners":             "S05Owners",
 	"P15OptFlag":            "P15OptFlag",
 	"P16FlaggedChild":       "P16FlaggedChild",
 	"LabelByName":           "LabelByName",
@@ -613,6 +614,11 @@ var fieldsOf = map[string][]FieldMeta{
 	"ProbeNotes": {
 		{Name: "note", Label: "note"},
 		{Name: "total", Label: "total", Optional: true},
+		{Name: "probes", Label: "probes"},
+	},
+	"ProbeOwners": {
+		{Name: "ownerId", Label: "ownerId", Optional: true},
+		{Name: "caseId", Label: "caseId", Optional: true},
 		{Name: "probes", Label: "probes"},
 	},
 	"DealStats": {

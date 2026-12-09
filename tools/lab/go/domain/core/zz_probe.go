@@ -424,6 +424,21 @@ type S04NotesQuery struct {
 	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
 
+type S05OwnersInput struct {
+}
+
+// S05OwnersQuery — запрос кандидатов S05Owners у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
+type S05OwnersQuery struct {
+	In    S05OwnersInput
+	Args  []any
+	After *Probe
+	Limit int
+	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
+}
+
 type P15OptFlagInput struct {
 	B *bool `json:"b,omitempty"`
 }

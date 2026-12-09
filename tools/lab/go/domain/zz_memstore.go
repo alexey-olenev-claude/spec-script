@@ -1312,6 +1312,15 @@ func (r memProbeRepo) S04NotesSummary(_ context.Context, _ S04NotesQuery) ([]Pro
 	return nil, false, nil // считает Service
 }
 
+// S05Owners: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memProbeRepo) S05Owners(_ context.Context, _ S05OwnersQuery) ([]*Probe, bool, error) {
+	return r.all(), false, nil
+}
+
+func (r memProbeRepo) S05OwnersSummary(_ context.Context, _ S05OwnersQuery) ([]ProbeOwners, bool, error) {
+	return nil, false, nil // считает Service
+}
+
 // P15OptFlag: в памяти — все (фильтр, порядок и страница — в Service).
 func (r memProbeRepo) P15OptFlag(_ context.Context, _ P15OptFlagQuery) ([]*Probe, bool, error) {
 	return r.all(), false, nil

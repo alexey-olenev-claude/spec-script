@@ -291,6 +291,11 @@ type ProbeRepo interface {
 	S04Notes(ctx context.Context, q S04NotesQuery) ([]*Probe, bool, error)
 	// S04NotesSummary — строки сводки, если её целиком считает хранилище (второй результат — true); иначе считает Service.
 	S04NotesSummary(ctx context.Context, q S04NotesQuery) ([]ProbeNotes, bool, error)
+	// S05Owners — кандидаты для представления S05Owners: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	S05Owners(ctx context.Context, q S05OwnersQuery) ([]*Probe, bool, error)
+	// S05OwnersSummary — строки сводки, если её целиком считает хранилище (второй результат — true); иначе считает Service.
+	S05OwnersSummary(ctx context.Context, q S05OwnersQuery) ([]ProbeOwners, bool, error)
 	// P15OptFlag — кандидаты для представления P15OptFlag: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	P15OptFlag(ctx context.Context, q P15OptFlagQuery) ([]*Probe, bool, error)

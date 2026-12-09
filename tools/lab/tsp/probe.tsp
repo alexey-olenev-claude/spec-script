@@ -41,6 +41,8 @@ model ProbeWeeks { week?: string; probes: int64; }
 model ProbeDays { w: string; q: string; probes: int64; }
 /** Пустой ключ ("") — в конце; необязательное поле строки под обязательным ключом. */
 model ProbeNotes { note: string; total?: string; probes: int64; }
+/** L-76: ключ — ссылка: в строке обычной строкой (id как в API); сводка — в базе. */
+model ProbeOwners { ownerId?: string; caseId?: string; probes: int64; }
 
 @views(Probe)
 interface ProbeViews {
@@ -76,6 +78,7 @@ interface ProbeViews {
   @by(Actor.Clerk) @groupBy("week=week(self.at)") @totals(#{ probes: "count()" }) S02Weeks(): ProbeWeeks[];
   @by(Actor.Clerk) @groupBy("w=week(self.day)", "q=quarter(self.day)") @totals(#{ probes: "count()" }) S03Days(): ProbeDays[];
   @by(Actor.Clerk) @groupBy("note=has(self.note) ? self.note : ''", "total='все'") @totals(#{ probes: "count()" }) S04Notes(): ProbeNotes[];
+  @by(Actor.Clerk) @groupBy("ownerId", "caseId") @totals(#{ probes: "count()" }) S05Owners(): ProbeOwners[];
   @by(Actor.Clerk) @filter("!has(input.b) || self.flag == input.b") P15OptFlag(b?: boolean): Probe[];   // 0.12: необязательный boolean
   @by(Actor.Clerk) @filter("children.exists(c, c.flag)") P16FlaggedChild(): Probe[];   // 0.12: @hasMany по необязательной ссылке
 }

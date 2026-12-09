@@ -131,7 +131,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><a href="#probe-states">12.2. Статусы</a></li>
 <li><a href="#probe-matrix">12.3. Что можно в каждом статусе</a></li>
 <li><a href="#probe-commands">12.4. Команды</a>: </li>
-<li><a href="#probe-views">12.5. Представления</a>: <a href="#p01notenot">P01NoteNot</a> · <a href="#p02notnoteeq">P02NotNoteEq</a> · <a href="#p03nomorle">P03NoMOrLe</a> · <a href="#p04kindin">P04KindIn</a> · <a href="#p05kindnotin">P05KindNotIn</a> · <a href="#p06search">P06Search</a> · <a href="#p07extrahas">P07ExtraHas</a> · <a href="#p08extranot">P08ExtraNot</a> · <a href="#p09ownernot">P09OwnerNot</a> · <a href="#p10notopencase">P10NotOpenCase</a> · <a href="#p11optparam">P11OptParam</a> · <a href="#p12dayflag">P12DayFlag</a> · <a href="#p13past">P13Past</a> · <a href="#p14notprefix">P14NotPrefix</a> · <a href="#p17notmine">P17NotMine</a> · <a href="#p18mine">P18Mine</a> · <a href="#p19suffix">P19Suffix</a> · <a href="#p20lowerstart">P20LowerStart</a> · <a href="#p21ascii">P21Ascii</a> · <a href="#p22workdays">P22WorkDays</a> · <a href="#p23allchildrenflagged">P23AllChildrenFlagged</a> · <a href="#s01stats">S01Stats</a> · <a href="#s02weeks">S02Weeks</a> · <a href="#s03days">S03Days</a> · <a href="#s04notes">S04Notes</a> · <a href="#p15optflag">P15OptFlag</a> · <a href="#p16flaggedchild">P16FlaggedChild</a></li>
+<li><a href="#probe-views">12.5. Представления</a>: <a href="#p01notenot">P01NoteNot</a> · <a href="#p02notnoteeq">P02NotNoteEq</a> · <a href="#p03nomorle">P03NoMOrLe</a> · <a href="#p04kindin">P04KindIn</a> · <a href="#p05kindnotin">P05KindNotIn</a> · <a href="#p06search">P06Search</a> · <a href="#p07extrahas">P07ExtraHas</a> · <a href="#p08extranot">P08ExtraNot</a> · <a href="#p09ownernot">P09OwnerNot</a> · <a href="#p10notopencase">P10NotOpenCase</a> · <a href="#p11optparam">P11OptParam</a> · <a href="#p12dayflag">P12DayFlag</a> · <a href="#p13past">P13Past</a> · <a href="#p14notprefix">P14NotPrefix</a> · <a href="#p17notmine">P17NotMine</a> · <a href="#p18mine">P18Mine</a> · <a href="#p19suffix">P19Suffix</a> · <a href="#p20lowerstart">P20LowerStart</a> · <a href="#p21ascii">P21Ascii</a> · <a href="#p22workdays">P22WorkDays</a> · <a href="#p23allchildrenflagged">P23AllChildrenFlagged</a> · <a href="#s01stats">S01Stats</a> · <a href="#s02weeks">S02Weeks</a> · <a href="#s03days">S03Days</a> · <a href="#s04notes">S04Notes</a> · <a href="#s05owners">S05Owners</a> · <a href="#p15optflag">P15OptFlag</a> · <a href="#p16flaggedchild">P16FlaggedChild</a></li>
 </ul>
 </li>
 <li><a href="#label">13. Label</a><ul>
@@ -2137,6 +2137,28 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 </ul>
 </li>
 <li><p><strong>Примеры:</strong> <a href="scenarios.html#sc-probe-s04">S04Notes — пустой ключ (&quot;&quot;) — последней группой; обязательный ключ в необязательном поле строки</a></p>
+</li>
+</ul>
+<p><a id="s05owners"></a></p>
+<h4 id="s05owners">S05Owners</h4>
+<ul>
+<li><p><strong>Кто:</strong> Clerk.</p>
+</li>
+<li><p><strong>Показывает:</strong> probe — все.</p>
+</li>
+<li><p><strong>Порядок:</strong> <code>id</code>.</p>
+</li>
+<li><p><strong>Сводка</strong> (ProbeOwners) — группы:</p>
+<ul>
+<li>ownerId <code>ownerId</code> ← <code>ownerId</code></li>
+<li>caseId <code>caseId</code> ← <code>caseId</code></li>
+</ul>
+<p> Итоги по группе:</p>
+<ul>
+<li>probes <code>probes</code> ← сколько записей</li>
+</ul>
+</li>
+<li><p><strong>Примеры:</strong> <a href="scenarios.html#sc-probe-s05">S05Owners — ключи-ссылки (сотрудник по табельному номеру, заявка) — сводка в базе</a></p>
 </li>
 </ul>
 <p><a id="p15optflag"></a></p>

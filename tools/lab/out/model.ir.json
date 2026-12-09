@@ -2705,6 +2705,32 @@
             ]
           }
         },
+        "S05Owners": {
+          "actors": [
+            "Clerk"
+          ],
+          "params": {},
+          "order": [],
+          "summary": {
+            "model": "ProbeOwners",
+            "keys": [
+              {
+                "name": "ownerId",
+                "field": "ownerId"
+              },
+              {
+                "name": "caseId",
+                "field": "caseId"
+              }
+            ],
+            "totals": [
+              {
+                "name": "probes",
+                "fn": "count"
+              }
+            ]
+          }
+        },
         "P15OptFlag": {
           "actors": [
             "Clerk"
@@ -4214,6 +4240,19 @@
         "type": "int"
       }
     },
+    "ProbeOwners": {
+      "ownerId": {
+        "type": "string",
+        "optional": true
+      },
+      "caseId": {
+        "type": "string",
+        "optional": true
+      },
+      "probes": {
+        "type": "int"
+      }
+    },
     "DealStats": {
       "lvl": {
         "type": "int"
@@ -4574,6 +4613,7 @@
     "ProbeWeeks": "Неделя по необязательному моменту (в поясе проекта); без момента — пустой ключ.",
     "ProbeDays": "Неделя и квартал по дате — целиком в SQL (GROUP BY в базе).",
     "ProbeNotes": "Пустой ключ (\"\") — в конце; необязательное поле строки под обязательным ключом.",
+    "ProbeOwners": "L-76: ключ — ссылка: в строке обычной строкой (id как в API); сводка — в базе.",
     "Deal.DealYear": "Год сделок — для замера скорости (impl/load_test.go, SPEC_LOAD=1): отбор по дате в SQL, правило и связи — в Go.",
     "DealYearRow": "Сводка по правилу и цепочке связей (0.16): как «маржа по покупателям» potok.",
     "LotWeight": "Вес и влажность партии.",

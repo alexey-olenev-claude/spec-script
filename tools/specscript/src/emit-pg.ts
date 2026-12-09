@@ -210,7 +210,9 @@ function summarySql(t: Table, vn: string, v: any, where: string[], f: { exact: b
         : `to_char(${d}, '${k.fn === 'day' ? 'YYYY-MM-DD' : k.fn === 'month' ? 'YYYY-MM' : k.fn === 'week' ? 'IYYY-"W"IW' : 'YYYY-"Q"Q'}')`;
     } else e = c.kind === 'date' ? `to_char(${qid(c.name)}, 'YYYY-MM-DD')` : rd(t, c);
     sel.push(e);
-    const go = k.fn === 'year' || ['int', 'bigint', 'smallint'].includes(c.kind) && !k.fn ? 'int64' : c.kind === 'boolean' && !k.fn ? 'bool' : 'string';
+    // ссылка — id домена строкой (rd: число ключа, табельный номер или UUID @externalId), а не ключ таблицы
+    const isRef = String(fd.type).startsWith('ref:');
+    const go = !isRef && (k.fn === 'year' || ['int', 'bigint', 'smallint'].includes(c.kind) && !k.fn) ? 'int64' : !isRef && c.kind === 'boolean' && !k.fn ? 'bool' : 'string';
     const T = goType(pm[k.name]).replace(/^\*/, '');
     const TT = /^[A-Z]/.test(T) ? `domain.${T}` : T;   // перечисление домена — domain.X; встроенный тип — как есть
     scan.push({ decl: `\t\tvar ${v} ${opt ? '*' : ''}${go}\n`, v,
@@ -228,7 +230,7 @@ function summarySql(t: Table, vn: string, v: any, where: string[], f: { exact: b
   const nk = S.keys.length, by = Array.from({ length: nk }, (_, i) => String(i + 1));
   // порядок — выражениями ключей (номер колонки с COLLATE Postgres понял бы как число); строки — побайтно, как в Go
   // строки — побайтно; пустая строка, как и NULL, — в конце (как в Go и симуляторе)
-  const order = S.keys.map((k: any, i: number) => !k.fn && col(k.field).kind === 'text' ? `NULLIF(${sel[i]}, '') COLLATE "C" NULLS LAST` : `${sel[i]} NULLS LAST`);
+  const order = S.keys.map((k: any, i: number) => pm[k.name].type === 'string' && !k.fn ? `NULLIF(${sel[i]}, '') COLLATE "C" NULLS LAST` : `${sel[i]} NULLS LAST`);
   const sql = `SELECT ${sel.join(', ')} FROM ${t.name}${where.length ? ' WHERE ' + where.join(' AND ') : ''}${nk ? ` GROUP BY ${by.join(', ')} ORDER BY ${order.join(', ')}` : ''}`;
   return `// ${vn}Summary: сводка — GROUP BY в базе${f.exact ? '' : ` (когда ${f.exactIf}; иначе — Go)`}.\nfunc (r ${R}) ${vn}Summary(ctx context.Context, q domain.${vn}Query) ([]domain.${S.model}, bool, error) {\n` +
     (f.exact ? '' : `\tif !q.Exact {\n\t\treturn nil, false, nil\n\t}\n`) +

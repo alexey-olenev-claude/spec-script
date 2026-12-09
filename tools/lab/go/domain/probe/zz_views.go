@@ -1266,6 +1266,75 @@ func (s *ProbeService) S04Notes(ctx context.Context, actor Actor, in S04NotesInp
 	return res, err
 }
 
+// S05Owners — представление: все; проекция ProbeOwners.
+// cmpS05Owners — порядок S05Owners: id.
+func cmpS05Owners(a, b *Probe) int {
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
+func (s *ProbeService) S05Owners(ctx context.Context, actor Actor, in S05OwnersInput) ([]ProbeOwners, error) {
+	var res []ProbeOwners
+	err := s.UOW.Do(ctx, func(st Store) error {
+		res = nil // повтор транзакции — заново
+		if !specrt.OneOf(actor.Role, RoleClerk) {
+			return specrt.ErrActorNotAllowed
+		}
+		q := S05OwnersQuery{In: in, Exact: true}
+		if rows, ok, err := st.Probes().S05OwnersSummary(ctx, q); err != nil {
+			return err
+		} else if ok {
+			res = rows
+			return nil
+		}
+		var picked []*Probe
+		for {
+			xs, more, err := st.Probes().S05Owners(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				picked = append(picked, x)
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		// сводка: ownerId=ownerId, caseId=caseId
+		groups := map[string]*ProbeOwners{}
+		var rows []*ProbeOwners
+		for _, x := range picked {
+			k0 := x.OwnerID
+			k1 := x.CaseID
+			gk := specrt.GroupKey(k0, k1)
+			r := groups[gk]
+			if r == nil {
+				r = &ProbeOwners{OwnerID: k0, CaseID: k1}
+				groups[gk] = r
+				rows = append(rows, r)
+			}
+			r.Probes++
+		}
+		slices.SortFunc(rows, func(a, b *ProbeOwners) int {
+			if c := specrt.CompareGroupKey(a.OwnerID, b.OwnerID); c != 0 {
+				return c
+			}
+			if c := specrt.CompareGroupKey(a.CaseID, b.CaseID); c != 0 {
+				return c
+			}
+			return 0
+		})
+		for _, r := range rows {
+			res = append(res, *r)
+		}
+		return nil
+	})
+	if res == nil {
+		res = []ProbeOwners{}
+	}
+	return res, err
+}
+
 // P15OptFlag — представление: !has(input.b) || self.flag == input.b.
 // cmpP15OptFlag — порядок P15OptFlag: id.
 func cmpP15OptFlag(a, b *Probe) int {

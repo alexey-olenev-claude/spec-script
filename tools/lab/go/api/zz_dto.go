@@ -64,6 +64,8 @@ func View(x any) any {
 		return probeDaysView(v)
 	case domain.ProbeNotes:
 		return probeNotesView(v)
+	case domain.ProbeOwners:
+		return probeOwnersView(v)
 	case domain.DealStats:
 		return dealStatsView(v)
 	case domain.DealYearRow:

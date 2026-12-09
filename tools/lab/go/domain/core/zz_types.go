@@ -209,6 +209,12 @@ type ProbeNotes struct {
 	Probes int64   `json:"probes"`
 }
 
+type ProbeOwners struct {
+	OwnerID *string `json:"ownerId,omitempty"`
+	CaseID  *string `json:"caseId,omitempty"`
+	Probes  int64   `json:"probes"`
+}
+
 type DealStats struct {
 	Lvl        int64  `json:"lvl"`
 	Band       string `json:"band"`

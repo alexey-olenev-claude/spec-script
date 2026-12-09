@@ -77,7 +77,7 @@
    - [12.2. Статусы](#probe-states)
    - [12.3. Что можно в каждом статусе](#probe-matrix)
    - [12.4. Команды](#probe-commands): 
-   - [12.5. Представления](#probe-views): [P01NoteNot](#p01notenot) · [P02NotNoteEq](#p02notnoteeq) · [P03NoMOrLe](#p03nomorle) · [P04KindIn](#p04kindin) · [P05KindNotIn](#p05kindnotin) · [P06Search](#p06search) · [P07ExtraHas](#p07extrahas) · [P08ExtraNot](#p08extranot) · [P09OwnerNot](#p09ownernot) · [P10NotOpenCase](#p10notopencase) · [P11OptParam](#p11optparam) · [P12DayFlag](#p12dayflag) · [P13Past](#p13past) · [P14NotPrefix](#p14notprefix) · [P17NotMine](#p17notmine) · [P18Mine](#p18mine) · [P19Suffix](#p19suffix) · [P20LowerStart](#p20lowerstart) · [P21Ascii](#p21ascii) · [P22WorkDays](#p22workdays) · [P23AllChildrenFlagged](#p23allchildrenflagged) · [S01Stats](#s01stats) · [S02Weeks](#s02weeks) · [S03Days](#s03days) · [S04Notes](#s04notes) · [P15OptFlag](#p15optflag) · [P16FlaggedChild](#p16flaggedchild)
+   - [12.5. Представления](#probe-views): [P01NoteNot](#p01notenot) · [P02NotNoteEq](#p02notnoteeq) · [P03NoMOrLe](#p03nomorle) · [P04KindIn](#p04kindin) · [P05KindNotIn](#p05kindnotin) · [P06Search](#p06search) · [P07ExtraHas](#p07extrahas) · [P08ExtraNot](#p08extranot) · [P09OwnerNot](#p09ownernot) · [P10NotOpenCase](#p10notopencase) · [P11OptParam](#p11optparam) · [P12DayFlag](#p12dayflag) · [P13Past](#p13past) · [P14NotPrefix](#p14notprefix) · [P17NotMine](#p17notmine) · [P18Mine](#p18mine) · [P19Suffix](#p19suffix) · [P20LowerStart](#p20lowerstart) · [P21Ascii](#p21ascii) · [P22WorkDays](#p22workdays) · [P23AllChildrenFlagged](#p23allchildrenflagged) · [S01Stats](#s01stats) · [S02Weeks](#s02weeks) · [S03Days](#s03days) · [S04Notes](#s04notes) · [S05Owners](#s05owners) · [P15OptFlag](#p15optflag) · [P16FlaggedChild](#p16flaggedchild)
 - [13. Label](#label)
    - [13.1. Поля](#label-fields)
    - [13.2. Вычисляемые поля](#label-derived)
@@ -1709,6 +1709,21 @@ stateDiagram-v2
    Итоги по группе:
    - probes `probes` ← сколько записей
 - **Примеры:** [S04Notes — пустой ключ ("") — последней группой; обязательный ключ в необязательном поле строки](scenarios.md#sc-probe-s04)
+
+<a id="s05owners"></a>
+
+#### S05Owners
+
+- **Кто:** Clerk.
+- **Показывает:** probe — все.
+- **Порядок:** `id`.
+- **Сводка** (ProbeOwners) — группы:
+   - ownerId `ownerId` ← `ownerId`
+   - caseId `caseId` ← `caseId`
+
+   Итоги по группе:
+   - probes `probes` ← сколько записей
+- **Примеры:** [S05Owners — ключи-ссылки (сотрудник по табельному номеру, заявка) — сводка в базе](scenarios.md#sc-probe-s05)
 
 <a id="p15optflag"></a>
 

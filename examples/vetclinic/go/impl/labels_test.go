@@ -1,0 +1,36 @@
+package impl
+
+import (
+	"testing"
+
+	"specdev/vetclinic/domain"
+)
+
+// Подписи модели в Go — те же, что в out/model.md: для выгрузок и экранов impl/.
+func TestLabels(t *testing.T) {
+	if got := domain.AppointmentStatus("Requested").Label(); got != "заявка" {
+		t.Errorf("значение: %q", got)
+	}
+	if got := domain.RoleOwner.Label(); got != "владелец питомца" {
+		t.Errorf("роль: %q", got)
+	}
+	if domain.CommandLabel("Request") != "Записаться" || domain.AggregateLabel("Appointment") != "Запись на приём" || domain.ViewLabel("ClinicDay") != "Расписание филиала на день" {
+		t.Error("команда, агрегат, представление")
+	}
+	if domain.FieldLabel("AppointmentSlot", "ownerPhone") != "телефон владельца" || domain.FieldLabel("Invoice", "nope") != "nope" {
+		t.Error("поле")
+	}
+	fs := domain.Fields("Invoice")
+	var total domain.FieldMeta
+	for _, f := range fs {
+		if f.Name == "total" {
+			total = f
+		}
+	}
+	if len(fs) == 0 || fs[0].Name != "id" || total.Label != "сумма, коп." {
+		t.Errorf("поля счёта: %+v", total)
+	}
+	if domain.CommandLabel("Nope") != "Nope" {
+		t.Error("нет подписи — имя")
+	}
+}

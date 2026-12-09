@@ -29,6 +29,21 @@ if err == nil {
 `SIGTERM` — штатная: HTTP дожидается запросов, проходы и доставка завершаются. Go-зависимости сервиса (`pgx`, `franz-go`,
 для `api.auth` — `go-oidc`, `x/oauth2`) `gen` сам добавляет в `go.mod` тех же версий, что у инструментов.
 
+## Подписи модели в Go (выгрузки, журнал, экраны `impl/`)
+
+Тексты `@label` — те же, что в читаемом виде (`domain/core/zz_labels.go`, из того же IR): `impl/` строит выгрузки и экраны
+без повторения текстов.
+
+```go
+domain.ClientDealStatus("Submitted").Label()        // «Поданы» — у каждого перечисления; роли: domain.RoleEmployee.Label()
+domain.CommandLabel("BlockUser")                     // «Заблокировать»; журнал хранит имя команды и агрегата строками
+domain.AggregateLabel("User"), domain.ViewLabel("MyRequests")
+domain.FieldLabel("ClientDealRow", "pricePerTon")    // «цена с доставкой до станции, ₽/т»
+for _, f := range domain.Fields("ClientDealRow") { … } // заголовки CSV: f.Name (как в JSON), f.Label, f.Scale (знаков после запятой), f.Optional
+```
+
+Нет подписи — имя (значения, команды, поля).
+
 ## Проходы таймеров (`@timer`)
 
 Команда-таймер — над каждой записью из представления «кому пора», от имени системы. Связка — в модели:

@@ -8,7 +8,7 @@
 
 import { MOD, ir, DRY, HEADER, RT, ALLOWED, ROUTES, NOTIFY, JOURNAL, NUMBERS, USES_NOW, USES_TIME, NOW_SCOPE, usesNow, RET, LOAD, guarded, loadersGo, lower, plural, q, bq, enumConst, cg, needsHook, boolExpr, goType, structFields, files, aggs, backFields } from './go-ctx.ts';
 import { branchesOf, createsOf, eachesOf, intRange, idKinds, type Dict } from './lib.ts';
-import { pascal, goName, calScope, usesCalendar, relsOf, relOrMany, relScope, readScope, mentions, allOf, type Scope, ruleCall } from './cel-go.ts';
+import { goEnum, pascal, goName, calScope, usesCalendar, relsOf, relOrMany, relScope, readScope, mentions, allOf, type Scope, ruleCall } from './cel-go.ts';
 import { eventSource, branchEmissions } from './events.ts';
 import { RUNTIME, goPath, projectOf, buildRel, loadProfile, extraReserved } from './rel.ts';
 import { allowedPlan, SYSTEM } from './http.ts';
@@ -766,6 +766,50 @@ emitTests();
     views: Object.fromEntries(aggs.map(([n, a]) => [n, Object.keys(a.views ?? {})])) });
   for (const k of Object.keys(files)) delete files[k];
   Object.assign(files, split);
+}
+
+// ---------- подписи модели (@label) для impl/: выгрузки, журнал, экраны — domain/core/zz_labels.go ----------
+// Тексты — ровно из модели (те же, что в out/model.md); нет подписи — имя.
+{
+  const L: Record<string, string> = ir.labels ?? {};
+  const lab = (k: string, fb: string) => q(L[k] ?? fb);
+  let g = `package core\n\n`;
+  for (const en of Object.keys(ir.enums ?? {})) {
+    const T = goEnum(ir, en), vals: string[] = ir.enums[en];
+    g += `// Label — подпись значения ${en} из модели (@label); нет — само значение.\nfunc (v ${T}) Label() string {\n\tswitch v {\n` +
+      vals.map(v => `\tcase ${enumConst(en, v)}:\n\t\treturn ${lab(`${en}.${v}`, v)}\n`).join('') + `\t}\n\treturn string(v)\n}\n\n`;
+  }
+  // роли (@by): перечисление ролей — тип Role
+  if (ir.roleEnum && !(ir.enums ?? {})[ir.roleEnum] && (ir.roles ?? []).length)
+    g += `// Label — подпись роли из модели (@label у значения ${ir.roleEnum}); нет — имя роли.\nfunc (v Role) Label() string {\n\tswitch v {\n` +
+      (ir.roles as string[]).map(r => `\tcase Role${r}:\n\t\treturn ${lab(`${ir.roleEnum}.${r}`, r)}\n`).join('') + `\t}\n\treturn string(v)\n}\n\n`;
+  const map = (name: string, doc: string, entries: [string, string][]) =>
+    `// ${doc}\nvar ${name} = map[string]string{\n${entries.map(([k, v]) => `\t${q(k)}: ${q(v)},\n`).join('')}}\n\n`;
+  const aggsL = Object.keys(ir.aggregates).map(an => [an, L[an] ?? an] as [string, string]);
+  const cmds = Object.entries<any>(ir.aggregates).flatMap(([an, a]) => Object.keys(a.commands).map(cn => [cn, L[`${an}.${cn}`] ?? cn] as [string, string]));
+  const views = Object.entries<any>(ir.aggregates).flatMap(([an, a]) => Object.keys(a.views ?? {}).map(vn => [vn, L[`${an}.${vn}`] ?? vn] as [string, string]));
+  g += map('aggregateLabels', 'подписи агрегатов', aggsL) + map('commandLabels', 'подписи команд (имена команд уникальны в модели)', cmds) +
+    map('viewLabels', 'подписи представлений', views);
+  g += `// AggregateLabel — подпись агрегата («User» → «Пользователь»); нет — имя.\nfunc AggregateLabel(name string) string { return labelOr(aggregateLabels, name) }\n\n` +
+    `// CommandLabel — подпись команды («BlockUser» → «Заблокировать»): журнал хранит имя команды строкой.\nfunc CommandLabel(name string) string { return labelOr(commandLabels, name) }\n\n` +
+    `// ViewLabel — подпись представления.\nfunc ViewLabel(name string) string { return labelOr(viewLabels, name) }\n\n` +
+    `func labelOr(m map[string]string, k string) string {\n\tif v, ok := m[k]; ok {\n\t\treturn v\n\t}\n\treturn k\n}\n\n`;
+  // поля агрегатов и моделей (строки представлений, проекции, части): имя в JSON, подпись, масштаб — по порядку модели
+  const models: [string, Record<string, any>][] = [...Object.entries<any>(ir.aggregates).map(([an, a]) => [an, a.fields] as [string, any]),
+    ...Object.entries<any>(ir.types ?? {}).map(([tn, f]) => [tn, f] as [string, any])];
+  g += `// FieldMeta — поле модели для выгрузок и экранов: имя (как в JSON), подпись (@label), знаков после запятой (@scale), необязательное.\n` +
+    `type FieldMeta struct {\n\tName     string\n\tLabel    string\n\tScale    int\n\tOptional bool\n}\n\n` +
+    `var fieldsOf = map[string][]FieldMeta{\n` + models.map(([m, fs]) => `\t${q(m)}: {\n` + Object.entries<any>(fs ?? {}).map(([f, fd]) =>
+      `\t\t{Name: ${q(f)}, Label: ${lab(`${m}.${f}`, f)}${fd?.scale ? `, Scale: ${fd.scale}` : ''}${fd?.optional ? ', Optional: true' : ''}},\n`).join('') + `\t},\n`).join('') + `}\n\n` +
+    `// Fields — поля модели (агрегата или строки представления) по порядку модели: заголовки выгрузки без повторения текстов.\n` +
+    `func Fields(model string) []FieldMeta { return fieldsOf[model] }\n\n` +
+    `// FieldLabel — подпись поля модели («ClientDealRow», «pricePerTon»); нет — имя поля.\nfunc FieldLabel(model, field string) string {\n` +
+    `\tfor _, f := range fieldsOf[model] {\n\t\tif f.Name == field {\n\t\t\treturn f.Label\n\t\t}\n\t}\n\treturn field\n}\n`;
+  files['domain/core/zz_labels.go'] = g;
+  files['domain/zz_labels.go'] = `package domain\n\nimport "${MOD}/domain/core"\n\n// Подписи модели (@label) — для impl/: выгрузки, журнал, экраны (см. core/zz_labels.go).\nvar (\n` +
+    `\tAggregateLabel = core.AggregateLabel\n\tCommandLabel   = core.CommandLabel\n\tViewLabel      = core.ViewLabel\n\tFieldLabel     = core.FieldLabel\n\tFields         = core.Fields\n)\n\n` +
+    `// FieldMeta — поле модели: имя, подпись, масштаб.\ntype FieldMeta = core.FieldMeta\n`;
+
 }
 
 // ---------- проходы таймеров (@timer(#{ view, every, at })): domain/zz_timers.go ----------

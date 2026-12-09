@@ -561,6 +561,8 @@ interface NoteCommands {
     'events: { delivery: outbox, source: t }\napi: { kind: http, actor: session, session: { cookie: t_session } }\n');
   const g = specscript(dir, 'gen');
   assert.ok(g.ok, g.out);
+  const m = specscript(dir, 'evolve', '--write', 'init');   // тесты на Postgres (SPEC_PG_URL) сверяют миграции со схемой
+  assert.ok(m.ok, m.out);
   const app = readFileSync(join(dir, 'go/app/zz_app.go'), 'utf8');
   assert.match(app, /Subscribers \*domain\.Subscribers/);
   assert.match(app, /Actor api\.ActorFunc/);

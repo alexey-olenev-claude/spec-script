@@ -4,59 +4,150 @@
 
 ## Кто выполняет команду
 
-`@by` задаёт роли. Если правило зависит от того, кто именно действует (владелец записи, врач филиала), —
-`actor.id` в CEL: `@guard("self.ownerId == actor.id", NotYourAppointment)`, `@guard("actor.id in clinic.vetIds", NotClinicVet)`.
-В сценарии — `as:` рядом с `by:` (`by: Owner`, `as: owner_1`). В Go — `domain.Actor{Role, ID}`
-(`domain.ActorSystem` и т. п. — без ID), по HTTP — заголовки `X-Actor` (роль) и `X-Actor-Id`.
-Прототип доверяет заголовкам; в продакшене их ставит шлюз после аутентификации.
-Если участник — запись агрегата (сотрудник), это `@participant` у агрегата: `@effect("ownerId", "actor.id")` тогда пишет
-ссылку на него, а запись `actor.id` в ссылку на другой агрегат — ошибка модели. Postgres-тесты заводят участника заготовкой.
+Участник команды — **роль** и, если правило зависит от того, кто именно действует, **id**.
 
-Списки в CEL: `self.vetIds + [actor.id]`, `self.vetIds.filter(s, s != input.staffId)`, `input.staffId in self.vetIds`.
-Литерал пишется по типу места: в поле `roles: Actor[]` — `"['Admin', 'Manager']"`, в том числе в ветках
-`"input.alsoManager ? ['Admin', 'Manager'] : ['Admin']"` (значения проверяются по enum).
+| Где | Роль | Кто именно |
+| --- | --- | --- |
+| модель | `@by(Actor.Owner, Actor.Receptionist)` | `actor.id` в CEL |
+| сценарий | `by: Owner` | `as: owner_1` |
+| Go | `domain.Actor{Role: domain.RoleOwner, ID: "owner_1"}` | `domain.ActorSystem` — без id |
+| HTTP | заголовок `X-Actor` | заголовок `X-Actor-Id` |
 
-Связь по параметру — `@ref` на параметре любой команды: `AssignStaff(@ref(Staff, "staff") staffId: string)`
-с `@guard("staff.status == 'Active'", StaffNotActive)`. Агрегат читается в той же транзакции до проверок;
-нет такого — `NotFound` (404). В сценарии связанный агрегат — в `given`, иначе `then: { error: NotFound }`.
-Необязательный параметр (`@ref(Breed, "breed") breedCode?: string`) — связь только под `has()`:
-`@guard("!has(input.breedCode) || breed.species == input.species", BreedOfOtherSpecies)`; в Go — указатель, nil без параметра.
-По связи параметра можно вызвать команду: `invokes: "staff.JoinClinic"`.
+### Правило про конкретного участника
 
-Вызванная команда выполняется от имени системы: в её `@by` должен быть `System` (иначе — ошибка модели).
-Несколько вызовов в одной ветке — списком, по порядку, в той же транзакции (ошибка любого откатывает всё):
-`@branch(#{ invokes: #[#{ command: "appointment.CompleteVisit" }, #{ command: "pet.RecordVaccination", args: #{ vaccineCode: "input.vaccineCode", visitId: "self.id", clinicId: "self.clinicId" } }], ... })`.
+```tsp
+@by(Actor.Owner, Actor.Receptionist)
+@guard("actor.role != 'Owner' || self.ownerId == actor.id", NotYourAppointment)   // владелец — только свою запись
+@guard("actor.id in clinic.vetIds", NotClinicVet)                                // врач этого филиала
+```
 
-Ответ команды, которая создала агрегат (`creates` — свой или в вызванной команде, если тип один), — 201,
-`Location` созданного и его представление; не создала в этот раз — 200 и представление самой команды.
+```yaml
+when:
+  Cancel: { reason: уезжаем }
+  by: Owner
+  as: owner_1          # actor.id
+```
 
-Сценарий без параметра команды: список — пустой, строка/число — нулевое значение (как в Go);
-необязательный — отсутствует (`has(input.x)` ложно). Ошибка вычисления — `✖` этого сценария, остальные проверяются.
+Участник не из `@by` — встроенная ошибка `ActorNotAllowed` (403); на неё тоже пишется сценарий отказа.
 
-Встроенные ошибки в `then.error` (в Go — `specrt.Err…`): `NotFound`, `AlreadyExists`, `ActorNotAllowed`
-(участник не из `@by` — сценарий отказа), `InvalidInput`, `Conflict`, `PreconditionFailed`, `Unauthenticated`;
-остальные — `@error` модели (`spec check` проверяет имя).
+### Участник — запись модели (`@participant`)
 
-По HTTP участника по умолчанию дают заголовки (`api.HeaderActor`). Свой способ — хук:
-`api.New(svc, api.WithActor(func(r *http.Request, allowed []domain.Role) (domain.Actor, error) {...}))`
-(или `api.Routes(mux, svc, api.WithActor(...))` — см. «Маршруты в mux проекта»).
-`allowed` — роли из `@by` операции (для `GET /<агрегаты>/{id}` — все внешние): пользователю с ролями Admin и Manager
-хук выбирает подходящую. Ошибка модели из хука — как есть (`specrt.ErrUnauthenticated` — 401,
-`specrt.ErrActorNotAllowed` — 403), прочие (хранилище сессий недоступно) — 500; роль не из `allowed` — 403 (проверяет сервис).
+Если участник — сам агрегат модели (сотрудник), у агрегата `@participant`. Тогда `actor.id` — ссылка на него:
+
+```tsp
+@effect("ownerId", "actor.id")    // ownerId — @ref(Staff): пишется ссылка на сотрудника
+```
+
+Запись `actor.id` в ссылку на агрегат, который не `@participant`, — ошибка модели. Тесты на Postgres заводят участника
+заготовкой (строкой в его таблице).
+
+### Списки участников в CEL
+
+| Что | CEL |
+| --- | --- |
+| добавить | `self.vetIds + [actor.id]` |
+| убрать | `self.vetIds.filter(s, s != input.staffId)` |
+| проверить | `input.staffId in self.vetIds` |
+| литерал перечисления | `"['Admin', 'Manager']"` в поле `roles: Actor[]` — значения проверяются по enum |
+| литерал в ветке | `"input.alsoManager ? ['Admin', 'Manager'] : ['Admin']"` |
+
+### Связь по параметру команды
+
+`@ref` на параметре — агрегат читается в той же транзакции до проверок:
+
+```tsp
+@guard("staff.status == 'Active'", StaffNotActive)
+AssignStaff(@ref(Staff, "staff") staffId: string): void;
+```
+
+- Записи нет — `NotFound` (404). В сценарии связанный агрегат — в `given`, иначе `then: { error: NotFound }`.
+- Необязательный параметр — связь только под `has()`; в Go — указатель, `nil` без параметра:
+
+  ```tsp
+  @guard("!has(input.breedCode) || breed.species == self.species", BreedOfOtherSpecies)
+  ChangeBreed(@ref(Breed, "breed") breedCode?: string): void;   // без параметра — порода не указана
+  ```
+
+- По связи параметра можно вызвать команду: `invokes: "staff.JoinClinic"`.
+
+### Вызов команд другого агрегата
+
+Вызванная команда выполняется **от имени системы**: в её `@by` должен быть `System` (иначе — ошибка модели).
+Несколько вызовов — списком, по порядку, в той же транзакции: ошибка любого откатывает всё.
+
+```tsp
+@branch(#{ invokes: #[
+  #{ command: "appointment.CompleteVisit" },
+  #{ command: "pet.RecordVaccination", args: #{ vaccineCode: "input.vaccineCode", visitId: "self.id", clinicId: "self.clinicId" } },
+], … })
+```
+
+### Ответ команды
+
+| Что сделала команда | Ответ |
+| --- | --- |
+| создала агрегат (`creates` — своя или вызванная, если тип один) | 201, `Location` созданного и его представление |
+| не создала (в этот раз) | 200 и представление агрегата команды |
+
+### Параметр, не указанный в сценарии
+
+| Тип параметра | Значение |
+| --- | --- |
+| список | пустой |
+| строка, число | нулевое значение (как в Go) |
+| необязательный | нет (`has(input.x)` ложно) |
+
+Ошибка вычисления — `✖` этого сценария; остальные сценарии проверяются.
+
+### Встроенные ошибки
+
+В `then.error` — имя; в Go — `specrt.Err…`; остальные коды — `@error` модели (`check` проверяет имя), HTTP 422.
+
+| Ошибка | HTTP | Когда |
+| --- | --- | --- |
+| `InvalidInput` | 400 | параметр не прошёл проверку формы |
+| `Unauthenticated` | 401 | участник не определён (нет входа) |
+| `ActorNotAllowed` | 403 | роль не из `@by` |
+| `NotFound` | 404 | нет агрегата или связи по id (или правило чтения не пускает) |
+| `AlreadyExists`, `Conflict` | 409 | такой уже есть; параллельное изменение |
+| `PreconditionFailed` | 412 | версия в `If-Match` устарела |
+
+### Участник по HTTP
+
+По умолчанию участника дают заголовки (`api.HeaderActor`): `X-Actor` — роль, `X-Actor-Id` — id. Заголовкам можно
+доверять, только если их ставит шлюз после входа. Иначе — схемы входа `api.auth` ([вход](service.md#вход-apiauth-oidc-oauth2))
+или свой способ — хук:
+
+```go
+api.Routes(mux, svc, api.WithActor(func(r *http.Request, allowed []domain.Role) (domain.Actor, error) {
+	// сессия из cookie → участник; allowed — роли из @by операции (для GET /<агрегаты>/{id} — все внешние)
+}))
+```
+
+- Пользователю с несколькими ролями (Admin и Manager) хук выбирает подходящую из `allowed`; роль не из `allowed` — 403
+  (проверяет сервис).
+- Ошибка модели из хука — как есть: `specrt.ErrUnauthenticated` — 401, `specrt.ErrActorNotAllowed` — 403; прочие
+  (хранилище сессий недоступно) — 500.
+- `api.New(svc, api.WithActor(…))` — то же отдельным обработчиком ([маршруты в mux проекта](service.md#маршруты-в-mux-проекта)).
+
+### Участник в OpenAPI
 
 Как клиент передаёт участника, OpenAPI (`go/api/zz_openapi.json`) узнаёт из профиля:
 
 ```yaml
 api:
   kind: http
-  actor: session            # headers — по умолчанию: X-Actor (обязательный) и X-Actor-Id в каждой операции
-  session: { cookie: hs_session, roleHeader: X-Act-As }   # roleHeader — необязательно
+  actor: session                                           # по умолчанию headers
+  session: { cookie: vet_session, roleHeader: X-Act-As }   # roleHeader — необязательно
 ```
 
-При `actor: session` в операциях нет X-Actor / X-Actor-Id; `components.securitySchemes.session` — `apiKey in: cookie`
-с именем `session.cookie`, глобальный `security`; если задан `roleHeader` — в каждой операции необязательный заголовок
-с enum внешних ролей («от какой роли действует учётная запись с несколькими ролями»). «Кто может», 401/403 — как раньше.
-Сгенерированный Go не меняется: сессию читает хук `api.WithActor` в `main`, тесты по-прежнему ходят заголовками.
+| `api.actor` | В операциях OpenAPI |
+| --- | --- |
+| `headers` (по умолчанию) | заголовки `X-Actor` (обязательный) и `X-Actor-Id` |
+| `session` | без заголовков участника; `securitySchemes.session` — `apiKey in: cookie` с именем `session.cookie`, глобальный `security`; с `roleHeader` — необязательный заголовок выбора роли (enum внешних ролей) |
+
+«Кто может» и ответы 401/403 — в обоих случаях. Сгенерированный Go от `api.actor` не меняется: сессию читает хук
+`api.WithActor`, тесты сценариев ходят заголовками.
 
 ## Создание без родителя (фабрика)
 

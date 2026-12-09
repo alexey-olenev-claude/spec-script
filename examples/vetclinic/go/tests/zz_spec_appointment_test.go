@@ -1372,6 +1372,44 @@ func TestScenario_appt_clinic_day(t *testing.T) {
 	h.itemsAre(items, `[{"number":"ПР-2026-00001","startsAt":"2026-11-10T08:00:00Z","status":"Confirmed","petName":"Рекс","vetName":"Иванова Анна","ownerPhone":"+79160000001"}]`)
 }
 
+// Расписание дня — по врачам (ФИО), у врача — по времени
+func TestScenario_appt_clinic_day_by_vet(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	clinic := domain.SampleClinic(domain.ClinicStatusOpen)
+	h.patch(clinic, `{"id":"msk_center","vetIds":["1001","1002"]}`)
+	pet := domain.SamplePet(domain.PetStatusAlive)
+	h.patch(pet, `{"id":"1","ownerId":"1","name":"Рекс"}`)
+	owner := domain.SampleOwner(domain.OwnerStatusActive)
+	h.patch(owner, `{"id":"1","phone":"+79160000001"}`)
+	staff := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff, `{"id":"1001","name":"Петров Олег"}`)
+	staff2 := domain.SampleStaff(domain.StaffStatusActive)
+	h.patch(staff2, `{"id":"1002","name":"Иванова Анна"}`)
+	appointment := domain.SampleAppointment(domain.AppointmentStatusConfirmed)
+	h.patch(appointment, `{"id":"1","vetId":"1001","startsAt":"2026-11-10T06:00:00Z","number":"ПР-2026-00001"}`)
+	appointment2 := domain.SampleAppointment(domain.AppointmentStatusConfirmed)
+	h.patch(appointment2, `{"id":"2","vetId":"1002","startsAt":"2026-11-10T09:00:00Z","number":"ПР-2026-00002"}`)
+	appointment3 := domain.SampleAppointment(domain.AppointmentStatusRequested)
+	h.patch(appointment3, `{"id":"3","vetId":"1002","startsAt":"2026-11-10T07:00:00Z","number":"ПР-2026-00003"}`)
+	h.st.PutStaff(staff)
+	h.st.PutStaff(staff2)
+	h.st.PutClinic(clinic)
+	h.st.PutOwner(owner)
+	h.st.PutPet(pet)
+	h.st.PutAppointment(appointment)
+	h.st.PutAppointment(appointment2)
+	h.st.PutAppointment(appointment3)
+	var in domain.ClinicDayInput
+	h.patch(&in, `{"clinicId":"msk_center","day":"2026-11-10"}`)
+	items, err := h.items(domain.ActorReceptionist, "/appointments/views/clinic-day?clinicId=msk_center&day=2026-11-10", func() (any, error) {
+		return h.svc.ClinicDay(h.ctx, domain.ActorReceptionist, in)
+	})
+	h.ok(err)
+	h.itemsAre(items, `[{"number":"ПР-2026-00003","vetName":"Иванова Анна"},{"number":"ПР-2026-00002","vetName":"Иванова Анна"},{"number":"ПР-2026-00001","vetName":"Петров Олег"}]`)
+}
+
 // Филиал с будущими записями не закрыть
 func TestScenario_appt_suspend_with_future(t *testing.T) {
 	h := newHarness(t)

@@ -84,9 +84,10 @@ func (r UnblockRequest) input() (in domain.UnblockInput, err error) {
 	return in, nil
 }
 
-// OwnerList — ответ представления: агрегаты по порядку.
+// OwnerList — ответ представления: агрегаты по порядку; cursor — следующая страница (@page; пусто — дальше нет).
 type OwnerList struct {
-	Items []OwnerView `json:"items"`
+	Items  []OwnerView `json:"items"`
+	Cursor string      `json:"cursor,omitempty"`
 }
 
 // viewOwnerByPhoneInput — параметры GET /owners/views/owner-by-phone.
@@ -100,6 +101,36 @@ func viewOwnerByPhoneInput(q *specrt.QueryParams) (in domain.OwnerByPhoneInput, 
 	}
 	in.Phone = *phone
 	return in, q.Done()
+}
+
+// viewFindOwnersInput — параметры GET /owners/views/find-owners; страница — after и limit.
+func viewFindOwnersInput(q *specrt.QueryParams) (in domain.FindOwnersInput, page specrt.Page, err error) {
+	after, err := q.String("after")
+	if err != nil {
+		return in, page, err
+	}
+	if after != nil {
+		page.After = *after
+	}
+	limit, err := q.Int("limit")
+	if err != nil {
+		return in, page, err
+	}
+	if limit != nil {
+		if *limit < 1 {
+			return in, page, specrt.Invalid("limit", "limitMin")
+		}
+		page.Limit = int(min(*limit, 100))
+	}
+	qV, err := q.String("q")
+	if err != nil {
+		return in, page, err
+	}
+	if qV == nil {
+		return in, page, specrt.Invalid("q", "required")
+	}
+	in.Q = *qV
+	return in, page, q.Done()
 }
 
 // writeOwner — представление с версией в ETag и командами, доступными участнику (allowed).
@@ -163,6 +194,38 @@ func viewOwnerByPhone(svc *domain.Service, c config) http.HandlerFunc {
 	}
 }
 
+// viewFindOwners: GET /owners/views/find-owners -> FindOwners.
+func viewFindOwners(svc *domain.Service, c config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := c.who(r, domain.RoleReceptionist, domain.RoleVet, domain.RoleNurse, domain.RoleManager)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		in, page, err := viewFindOwnersInput(specrt.Query(r))
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		p, err := svc.FindOwners(r.Context(), actor, in, page)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		xs := p.Items
+		items := specrt.Map(xs, ownerView)
+		al, err := svc.AllowedOwner(r.Context(), actor, xs...)
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
+		for i := range items {
+			items[i].Allowed = al[i]
+		}
+		specrt.WriteJSON(w, http.StatusOK, OwnerList{Items: items, Cursor: p.Cursor})
+	}
+}
+
 // cmdRegister: POST /owners -> Register (создаёт Owner): 201, Location и представление созданного.
 func cmdRegister(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -192,7 +255,7 @@ func cmdRegister(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		w.Header().Set("Location", "/owners/"+id)
+		w.Header().Set("Location", "/api/v1/owners/"+id)
 		writeOwner(w, r, svc, actor, http.StatusCreated, x)
 	}
 }
@@ -271,7 +334,7 @@ func cmdAddPet(svc *domain.Service, c config) http.HandlerFunc {
 				specrt.WriteError(w, err)
 				return
 			}
-			w.Header().Set("Location", "/pets/"+cid)
+			w.Header().Set("Location", "/api/v1/pets/"+cid)
 			writePet(w, r, svc, actor, http.StatusCreated, n)
 			return
 		}

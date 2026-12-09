@@ -5,6 +5,7 @@ package domain
 import (
 	"specdev/vetclinic/domain/core"
 	"specdev/vetclinic/domain/invoice"
+	"specdev/vetclinic/domain/owner"
 )
 
 // Имена core и пакетов агрегатов — в пакете domain: impl/, pg, api и тесты пишут их, как раньше, без core.
@@ -179,6 +180,7 @@ var ErrPetDeceased = core.ErrPetDeceased
 var ErrPhoneInvalid = core.ErrPhoneInvalid
 var ErrPhoneTaken = core.ErrPhoneTaken
 var ErrPolicyEmpty = core.ErrPolicyEmpty
+var ErrQueryEmpty = core.ErrQueryEmpty
 var ErrReasonEmpty = core.ErrReasonEmpty
 var ErrServiceAlreadyAdded = core.ErrServiceAlreadyAdded
 var ErrServiceInactive = core.ErrServiceInactive
@@ -199,6 +201,8 @@ var ErrVisitClosed = core.ErrVisitClosed
 type ExpiredRequestsInput = core.ExpiredRequestsInput
 type ExpiredRequestsQuery = core.ExpiredRequestsQuery
 type ExpireRequestInput = core.ExpireRequestInput
+type FindOwnersInput = core.FindOwnersInput
+type FindOwnersQuery = core.FindOwnersQuery
 type HireInput = core.HireInput
 type InsurancePaymentReceived = core.InsurancePaymentReceived
 type Invoice = core.Invoice
@@ -421,5 +425,7 @@ const VisitStatusInProgress = core.VisitStatusInProgress
 
 type WalkInInput = core.WalkInInput
 
+var FindOwnersCursor = owner.FindOwnersCursor
+var FindOwnersSortValue = owner.FindOwnersSortValue
 var InvoicesOfOwnerCursor = invoice.InvoicesOfOwnerCursor
 var InvoicesOfOwnerSortValue = invoice.InvoicesOfOwnerSortValue

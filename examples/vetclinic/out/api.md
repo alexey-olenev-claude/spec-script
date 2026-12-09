@@ -35,7 +35,7 @@
 - [3. Диагноз](#api-diagnosis) — [GET /diagnosises/{id}](#op-getdiagnosis) · [GET /diagnosises/views/diagnosis-list](#op-diagnosislist) · [POST /diagnosises](#op-creatediagnosis) · [POST /diagnosises/{id}/update](#op-updatediagnosis) · [POST /diagnosises/{id}/set-diagnosis-active](#op-setdiagnosisactive)
 - [4. Вакцина](#api-vaccine) — [GET /vaccines/{id}](#op-getvaccine) · [GET /vaccines/views/vaccine-list](#op-vaccinelist) · [POST /vaccines](#op-createvaccine) · [POST /vaccines/{id}/update](#op-updatevaccine) · [POST /vaccines/{id}/set-vaccine-active](#op-setvaccineactive)
 - [5. Сотрудник](#api-staff) — [GET /staffs/{id}](#op-getstaff) · [GET /staffs/views/staff-by-position](#op-staffbyposition) · [POST /staffs](#op-hire) · [POST /staffs/{id}/change-position](#op-changeposition) · [POST /staffs/{id}/dismiss](#op-dismiss)
-- [6. Владелец](#api-owner) — [GET /owners/{id}](#op-getowner) · [GET /owners/views/owner-by-phone](#op-ownerbyphone) · [POST /owners](#op-register) · [POST /owners/{id}/update-contacts](#op-updatecontacts) · [POST /owners/{id}/add-pet](#op-addpet) · [POST /owners/{id}/block](#op-block) · [POST /owners/{id}/unblock](#op-unblock)
+- [6. Владелец](#api-owner) — [GET /owners/{id}](#op-getowner) · [GET /owners/views/owner-by-phone](#op-ownerbyphone) · [GET /owners/views/find-owners](#op-findowners) · [POST /owners](#op-register) · [POST /owners/{id}/update-contacts](#op-updatecontacts) · [POST /owners/{id}/add-pet](#op-addpet) · [POST /owners/{id}/block](#op-block) · [POST /owners/{id}/unblock](#op-unblock)
 - [7. Счёт](#api-invoice) — [GET /invoices/{id}](#op-getinvoice) · [GET /invoices/views/invoices-of-owner](#op-invoicesofowner) · [GET /invoices/views/unpaid-invoices](#op-unpaidinvoices) · [GET /invoices/views/clinic-revenue](#op-clinicrevenue) · [POST /invoices/{id}/pay](#op-pay) · [POST /invoices/{id}/pay-by-insurance](#op-paybyinsurance) · [POST /invoices/{id}/cancel](#op-cancelinvoice) · [POST /invoices/{id}/refund](#op-refund)
 - [8. Приём](#api-visit) — [GET /visits/{id}](#op-getvisit) · [GET /visits/views/visits-of-pet](#op-visitsofpet) · [POST /visits/{id}/record-exam](#op-recordexam) · [POST /visits/{id}/prescribe](#op-prescribe) · [POST /visits/{id}/add-service](#op-addservice) · [POST /visits/{id}/remove-service](#op-removeservice) · [POST /visits/{id}/vaccinate](#op-vaccinate) · [POST /visits/{id}/complete](#op-complete)
 - [9. Прививка](#api-vaccination) — [GET /vaccinations/{id}](#op-getvaccination) · [GET /vaccinations/views/vaccinations-of-pet](#op-vaccinationsofpet)
@@ -441,6 +441,7 @@
 | --- | --- | --- | --- |
 | GET | [`/owners/{id}`](#op-getowner) | Владелец по id | владелец питомца, администратор регистратуры, врач, медсестра, управляющий филиалом |
 | GET | [`/owners/views/owner-by-phone`](#op-ownerbyphone) | Владелец по телефону | администратор регистратуры, врач, медсестра, управляющий филиалом |
+| GET | [`/owners/views/find-owners`](#op-findowners) | Поиск владельца | администратор регистратуры, врач, медсестра, управляющий филиалом |
 | POST | [`/owners`](#op-register) | Зарегистрировать владельца | администратор регистратуры |
 | POST | [`/owners/{id}/update-contacts`](#op-updatecontacts) | Изменить контакты | владелец питомца, администратор регистратуры |
 | POST | [`/owners/{id}/add-pet`](#op-addpet) | Завести питомца | владелец питомца, администратор регистратуры |
@@ -471,9 +472,22 @@
 - **Ответ 200:** Owner по порядку — [OwnerList](#s-ownerlist).
 - **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes).
 
+<a id="op-findowners"></a>
+
+### 6.3. GET `/owners/views/find-owners` — Поиск владельца
+
+- **В модели:** [Поиск владельца](model.md#findowners) — `FindOwners: words(input.q).all(w, (self.name + ' ' + self.phone).lower().contains(w))`.
+- **Кто:** администратор регистратуры, врач, медсестра, управляющий филиалом.
+- **Вход:** [`staff`](#auth), [`staffSession`](#auth), [`dev`](#auth).
+- **Параметры:** `q` (в запросе, строка); `after` (в запросе, строка, необязательный); `limit` (в запросе, целое, необязательный).
+- **Заголовки:** `X-Actor-Role` (необязательный) — от какой роли действует участник с несколькими ролями.
+- **Ответ 200:** Owner по порядку — [OwnerList](#s-ownerlist).
+- **Ошибки:** [400](#codes) · [401](#codes) · [403](#codes) · [404](#codes) · [422](#codes).
+- **Отказы по правилам (422):** [QueryEmpty](model.md#queryempty) `QueryEmpty`.
+
 <a id="op-register"></a>
 
-### 6.3. POST `/owners` — Зарегистрировать владельца
+### 6.4. POST `/owners` — Зарегистрировать владельца
 
 - **В модели:** [Зарегистрировать владельца](model.md#register) — `Register: создаёт Owner → Active`.
 - **Кто:** администратор регистратуры.
@@ -486,7 +500,7 @@
 
 <a id="op-updatecontacts"></a>
 
-### 6.4. POST `/owners/{id}/update-contacts` — Изменить контакты
+### 6.5. POST `/owners/{id}/update-contacts` — Изменить контакты
 
 - **В модели:** [Изменить контакты](model.md#updatecontacts) — `UpdateContacts: Active, Blocked → статус не меняется`.
 - **Кто:** владелец питомца, администратор регистратуры.
@@ -500,7 +514,7 @@
 
 <a id="op-addpet"></a>
 
-### 6.5. POST `/owners/{id}/add-pet` — Завести питомца
+### 6.6. POST `/owners/{id}/add-pet` — Завести питомца
 
 - **В модели:** [Завести питомца](model.md#addpet) — `AddPet: Active → статус не меняется`.
 - **Кто:** владелец питомца, администратор регистратуры.
@@ -515,7 +529,7 @@
 
 <a id="op-block"></a>
 
-### 6.6. POST `/owners/{id}/block` — Заблокировать
+### 6.7. POST `/owners/{id}/block` — Заблокировать
 
 - **В модели:** [Заблокировать](model.md#block) — `Block: Active → Blocked`.
 - **Кто:** управляющий филиалом.
@@ -529,7 +543,7 @@
 
 <a id="op-unblock"></a>
 
-### 6.7. POST `/owners/{id}/unblock` — Разблокировать
+### 6.8. POST `/owners/{id}/unblock` — Разблокировать
 
 - **В модели:** [Разблокировать](model.md#unblock) — `Unblock: Blocked → Active`.
 - **Кто:** управляющий филиалом.
@@ -2207,6 +2221,7 @@
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
 | `items` | список: [OwnerView](#s-ownerview) | да |  |
+| `cursor` | строка | нет | следующая страница (@page): передать в after; нет — дальше записей нет |
 
 <a id="s-invoicelist"></a>
 

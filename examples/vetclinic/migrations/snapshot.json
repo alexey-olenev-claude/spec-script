@@ -1809,6 +1809,11 @@
       "version": "0",
       "description": "Сгенерировано из модели (src/emit-http.ts). Вход — схемы staff (oidc), owners (oidc), dev (headers) (api.auth): у операции — какие из них дают нужную роль."
     },
+    "servers": [
+      {
+        "url": "/api/v1"
+      }
+    ],
     "paths": {
       "/breeds/{id}": {
         "get": {
@@ -3853,6 +3858,149 @@
           ]
         }
       },
+      "/owners/views/find-owners": {
+        "get": {
+          "operationId": "findOwners",
+          "summary": "FindOwners: words(input.q).all(w, (self.name + ' ' + self.phone).lower().contains(w))",
+          "description": "Кто может: Receptionist, Vet, Nurse, Manager. Порядок: name, id.",
+          "parameters": [
+            {
+              "name": "q",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "minLength": 1,
+                "description": "сервер нормализует: убирает пробелы по краям"
+              }
+            },
+            {
+              "name": "after",
+              "in": "query",
+              "required": false,
+              "description": "курсор: после какой записи (cursor прошлого ответа)",
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "description": "сколько записей (по умолчанию 20, больше 100 — 100)",
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 20
+              }
+            },
+            {
+              "name": "X-Actor-Role",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "Admin",
+                  "Owner",
+                  "Receptionist",
+                  "Vet",
+                  "Nurse",
+                  "Manager"
+                ]
+              },
+              "description": "от какой роли действует участник с несколькими ролями",
+              "x-actor-role": true
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Owner по порядку",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/OwnerList"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "параметр не соответствует типу или неизвестен",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "нет участника",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "представление не разрешено участнику",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "не найден связанный агрегат",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "отказ по правилу модели",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Error"
+                      },
+                      {
+                        "properties": {
+                          "error": {
+                            "enum": [
+                              "QueryEmpty"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "security": [
+            {
+              "staff": []
+            },
+            {
+              "staffSession": []
+            },
+            {
+              "dev": []
+            }
+          ]
+        }
+      },
       "/invoices/views/invoices-of-owner": {
         "get": {
           "operationId": "invoicesOfOwner",
@@ -4928,7 +5076,7 @@
         "get": {
           "operationId": "clinicDay",
           "summary": "ClinicDay: self.clinicId == input.clinicId && date(self.startsAt) == input.day && self.status != 'Cancelled'",
-          "description": "Кто может: Receptionist, Vet, Nurse, Manager. Порядок: startsAt, id.",
+          "description": "Кто может: Receptionist, Vet, Nurse, Manager. Порядок: vet.name, startsAt, id.",
           "parameters": [
             {
               "name": "clinicId",
@@ -16550,6 +16698,10 @@
               "items": {
                 "$ref": "#/components/schemas/OwnerView"
               }
+            },
+            "cursor": {
+              "type": "string",
+              "description": "следующая страница (@page): передать в after; нет — дальше записей нет"
             }
           }
         },

@@ -60,9 +60,12 @@ func (s *AppointmentService) AppointmentsOfOwner(ctx context.Context, actor Acto
 	return res, err
 }
 
-// ClinicDay — представление: self.clinicId == input.clinicId && date(self.startsAt) == input.day && self.status != 'Cancelled'; порядок: startsAt; проекция AppointmentSlot.
-// cmpClinicDay — порядок ClinicDay: startsAt, id.
-func cmpClinicDay(a, b *Appointment) int {
+// ClinicDay — представление: self.clinicId == input.clinicId && date(self.startsAt) == input.day && self.status != 'Cancelled'; порядок: vet.name, startsAt; проекция AppointmentSlot.
+// cmpClinicDay — порядок ClinicDay: vet.name, startsAt, id (пустые — в конце).
+func cmpClinicDay(a, b *Appointment, k0 map[string]*string) int {
+	if c := specrt.CompareOpt(k0[a.ID], k0[b.ID], false); c != 0 {
+		return c
+	}
 	if c := cmp.Compare(a.StartsAt, b.StartsAt); c != 0 {
 		return c
 	}
@@ -128,7 +131,19 @@ func (s *AppointmentService) ClinicDay(ctx context.Context, actor Actor, in Clin
 			}
 			q.After = xs[len(xs)-1]
 		}
-		slices.SortFunc(picked, cmpClinicDay)
+		k0 := make(map[string]*string, len(picked))
+		for _, x := range picked {
+			vet, err := vetOf.Get(x.VetID)
+			if err != nil {
+				return err
+			}
+			_ = vet
+			if vet != nil {
+				v := vet.Name
+				k0[x.ID] = &v
+			}
+		}
+		slices.SortFunc(picked, func(a, b *Appointment) int { return cmpClinicDay(a, b, k0) })
 		for _, x := range picked {
 			pet, err := petOf.Get(x.PetID)
 			if err != nil {

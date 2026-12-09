@@ -151,6 +151,40 @@ scenarios:
       by: Receptionist
     then: { ids: [owner_2] }
 
+  - id: owner/find-words
+    section: owner
+    title: Регистратура находит владельца по части ФИО и телефона — в любом порядке и регистре
+    given:
+      Owner:
+        - { id: owner_1, status: Active, name: Иванова Мария, phone: "+79160000001" }
+        - { id: owner_2, status: Active, name: Иванов Пётр, phone: "+79160000002" }
+        - { id: owner_3, status: Active, name: Петрова Анна, phone: "+79160000011" }
+    query:
+      FindOwners: { q: "0001 ИВАНОВ" }
+      by: Receptionist
+    then: { ids: [owner_1] }
+
+  - id: owner/find-words-many
+    section: owner
+    title: Поиск по фамилии — все подходящие, по ФИО
+    given:
+      Owner:
+        - { id: owner_1, status: Active, name: Иванова Мария, phone: "+79160000001" }
+        - { id: owner_2, status: Active, name: Иванов Пётр, phone: "+79160000002" }
+        - { id: owner_3, status: Active, name: Петрова Анна, phone: "+79160000011" }
+    query:
+      FindOwners: { q: иванов }
+      by: Receptionist
+    then: { ids: [owner_2, owner_1] }
+
+  - id: owner/find-empty
+    section: owner
+    title: Пустой запрос — ошибка
+    query:
+      FindOwners: { q: "  " }
+      by: Receptionist
+    then: { error: QueryEmpty }
+
   # ---------- питомец ----------
   - id: pet/add
     section: pet

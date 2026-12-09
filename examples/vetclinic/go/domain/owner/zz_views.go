@@ -3,8 +3,11 @@
 package owner
 
 import (
+	"cmp"
 	"context"
 	"slices"
+	"strings"
+	"unicode/utf8"
 
 	"specdev/specscript/specrt"
 )
@@ -43,6 +46,141 @@ func (s *OwnerService) OwnerByPhone(ctx context.Context, actor Actor, in OwnerBy
 			q.After = xs[len(xs)-1]
 		}
 		slices.SortFunc(picked, cmpOwnerByPhone)
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*Owner{}
+	}
+	return res, err
+}
+
+// FindOwners — представление: words(input.q).all(w, (self.name + ' ' + self.phone).lower().contains(w)); порядок: name.
+// cmpFindOwners — порядок FindOwners: name, id.
+func cmpFindOwners(a, b *Owner) int {
+	if c := cmp.Compare(a.Name, b.Name); c != 0 {
+		return c
+	}
+	return specrt.CompareNumID(a.ID, b.ID)
+}
+
+// FindOwnersSortValue — значение ключа порядка записи (условие «после курсора» в хранилище).
+func FindOwnersSortValue(x *Owner, field string) any {
+	switch field {
+	case "name":
+		return x.Name
+	}
+	return nil
+}
+
+// FindOwnersCursor — курсор страницы FindOwners после записи x (ключи порядка и id): specrt.Page.After.
+func FindOwnersCursor(x *Owner) string {
+	return specrt.Cursor(x.Name, x.ID)
+}
+
+func findOwnersAfter(s string) (*Owner, error) {
+	if s == "" {
+		return nil, nil
+	}
+	x := &Owner{}
+	if err := specrt.FromCursor(s, &x.Name, &x.ID); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+func (s *OwnerService) FindOwners(ctx context.Context, actor Actor, in FindOwnersInput, page specrt.Page) (specrt.PageOf[*Owner], error) {
+	var res []*Owner
+	var next string
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleReceptionist, RoleVet, RoleNurse, RoleManager) {
+			return specrt.ErrActorNotAllowed
+		}
+		in.Q = strings.TrimSpace(in.Q)
+		// size(input.q) > 0
+		if !(int64(utf8.RuneCountInString(in.Q)) > 0) {
+			return ErrQueryEmpty
+		}
+		// значения условий для SQL (Postgres): input.q
+		q := FindOwnersQuery{In: in, Args: []any{specrt.SQLArg(in.Q)}, Exact: true}
+		// страница: после записи из курсора, не больше limit; кандидатов — на одного больше (есть ли следующая)
+		if page.Sort != "" {
+			return specrt.Invalid("sort", "sortFixed")
+		}
+		q.Sort = []specrt.SortKey{{Field: "name"}} // @orderBy
+		after, err := findOwnersAfter(page.After)
+		if err != nil {
+			return err
+		}
+		limit, err := specrt.PageLimit(page.Limit, 20, 100)
+		if err != nil {
+			return err
+		}
+		q.After, q.Limit = after, limit+1
+		var picked []*Owner
+		for {
+			xs, more, err := st.Owners().FindOwners(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				// words(input.q).all(w, (self.name + ' ' + self.phone).lower().contains(w))
+				if specrt.All(specrt.Words(in.Q), func(w string) bool { return strings.Contains(strings.ToLower(x.Name+" "+x.Phone), w) }) && (after == nil || cmpFindOwners(x, after) > 0) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 || len(picked) > limit {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpFindOwners)
+		next = ""
+		if len(picked) > limit {
+			picked = picked[:limit]
+			next = FindOwnersCursor(picked[limit-1])
+		}
+		res = picked
+		return nil
+	})
+	if res == nil {
+		res = []*Owner{}
+	}
+	return specrt.PageOf[*Owner]{Items: res, Cursor: next}, err
+}
+
+// FindOwnersAll — FindOwners целиком, без страниц (выгрузка в impl/).
+func (s *OwnerService) FindOwnersAll(ctx context.Context, actor Actor, in FindOwnersInput) ([]*Owner, error) {
+	var res []*Owner
+	err := s.UOW.Do(ctx, func(st Store) error {
+		if !specrt.OneOf(actor.Role, RoleReceptionist, RoleVet, RoleNurse, RoleManager) {
+			return specrt.ErrActorNotAllowed
+		}
+		in.Q = strings.TrimSpace(in.Q)
+		// size(input.q) > 0
+		if !(int64(utf8.RuneCountInString(in.Q)) > 0) {
+			return ErrQueryEmpty
+		}
+		// значения условий для SQL (Postgres): input.q
+		q := FindOwnersQuery{In: in, Args: []any{specrt.SQLArg(in.Q)}, Exact: true}
+		var picked []*Owner
+		for {
+			xs, more, err := st.Owners().FindOwners(ctx, q)
+			if err != nil {
+				return err
+			}
+			for _, x := range xs {
+				// words(input.q).all(w, (self.name + ' ' + self.phone).lower().contains(w))
+				if specrt.All(specrt.Words(in.Q), func(w string) bool { return strings.Contains(strings.ToLower(x.Name+" "+x.Phone), w) }) {
+					picked = append(picked, x)
+				}
+			}
+			if !more || len(xs) == 0 {
+				break
+			}
+			q.After = xs[len(xs)-1]
+		}
+		slices.SortFunc(picked, cmpFindOwners)
 		res = picked
 		return nil
 	})

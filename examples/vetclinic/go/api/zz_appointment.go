@@ -543,7 +543,7 @@ func cmdRequest(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		w.Header().Set("Location", "/appointments/"+id)
+		w.Header().Set("Location", "/api/v1/appointments/"+id)
 		writeAppointment(w, r, svc, actor, http.StatusCreated, x)
 	}
 }
@@ -577,7 +577,7 @@ func cmdBook(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		w.Header().Set("Location", "/appointments/"+id)
+		w.Header().Set("Location", "/api/v1/appointments/"+id)
 		writeAppointment(w, r, svc, actor, http.StatusCreated, x)
 	}
 }
@@ -611,7 +611,7 @@ func cmdWalkIn(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		w.Header().Set("Location", "/appointments/"+id)
+		w.Header().Set("Location", "/api/v1/appointments/"+id)
 		writeAppointment(w, r, svc, actor, http.StatusCreated, x)
 	}
 }
@@ -804,7 +804,7 @@ func cmdStartVisit(svc *domain.Service, c config) http.HandlerFunc {
 				specrt.WriteError(w, err)
 				return
 			}
-			w.Header().Set("Location", "/visits/"+cid)
+			w.Header().Set("Location", "/api/v1/visits/"+cid)
 			writeVisit(w, r, svc, actor, http.StatusCreated, n)
 			return
 		}

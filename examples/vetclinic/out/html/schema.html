@@ -1,0 +1,1770 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Реляционная схема (PostgreSQL)</title>
+<style>
+:root{--bg:#ffffff;--fg:#1f2328;--muted:#59636e;--line:#d1d9e0;--soft:#f6f8fa;--link:#0969da;--cur:#ddf4ff}
+@media (prefers-color-scheme: dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9198a1;--line:#3d444d;--soft:#151b23;--link:#4493f8;--cur:#122d42}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;display:grid;grid-template-columns:300px minmax(0,1fr)}
+aside{position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid var(--line);background:var(--soft);padding:16px;font-size:14px}
+main{padding:24px 40px 80px;max-width:1100px;min-width:0}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+.docs{display:flex;flex-direction:column;gap:2px;margin-bottom:16px}
+.docs a{padding:6px 10px;border-radius:6px;color:var(--fg)}.docs a.cur{background:var(--cur);font-weight:600}
+.toc summary{cursor:pointer;color:var(--muted);margin-bottom:6px}
+.toc ol{list-style:none;padding-left:0;margin:0}.toc ol ol{padding-left:14px}
+.toc li{margin:2px 0}.toc a{color:var(--fg)}
+h1,h2,h3,h4{line-height:1.25;margin:1.6em 0 .6em}h1{font-size:1.9em;margin-top:0}h2{font-size:1.45em;border-bottom:1px solid var(--line);padding-bottom:.3em}
+h2,h3,h4,[id]{scroll-margin-top:16px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--soft);padding:.15em .35em;border-radius:4px}
+pre{background:var(--soft);padding:12px 14px;border-radius:6px;overflow:auto}pre code{background:none;padding:0}
+pre.mermaid{background:none;text-align:center}
+.table{overflow-x:auto;margin:1em 0}
+table{border-collapse:collapse;font-size:14px}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}th{background:var(--soft)}
+blockquote{margin:1em 0;padding:0 1em;color:var(--muted);border-left:4px solid var(--line)}
+hr{border:0;border-top:1px solid var(--line);margin:2em 0}
+@media (max-width:860px){body{display:block}aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}.toc{display:none}main{padding:16px}}
+</style>
+</head>
+<body>
+<aside>
+<nav class="docs"><a class="doc" href="index.html">vetclinic: документация</a><a class="doc" href="api.html">HTTP API</a><a class="doc" href="model.html">Модель системы</a><a class="doc" href="scenarios.html">Сценарии</a><a class="doc cur" href="schema.html">Реляционная схема (PostgreSQL)</a></nav>
+<details class="toc" open><summary>Разделы</summary><ol><li><a href="#содержание">Содержание</a><li><a href="#1-dict-breed-порода-breed">1. `dict_breed` — Порода — `Breed`</a><li><a href="#2-dict-service-услуга-priceitem">2. `dict_service` — Услуга — `PriceItem`</a><li><a href="#3-dict-diagnosis-диагноз-diagnosis">3. `dict_diagnosis` — Диагноз — `Diagnosis`</a><li><a href="#4-dict-vaccine-вакцина-vaccine">4. `dict_vaccine` — Вакцина — `Vaccine`</a><li><a href="#5-staff-сотрудник-staff">5. `staff` — Сотрудник — `Staff`</a><li><a href="#6-owner-владелец-owner">6. `owner` — Владелец — `Owner`</a><li><a href="#7-invoice-счёт-invoice">7. `invoice` — Счёт — `Invoice`</a><li><a href="#8-invoice-lines-счёт-список-строки-invoice-lines">8. `invoice_lines` — Счёт: список «строки» — `Invoice.lines`</a><li><a href="#9-invoice-payments-счёт-список-платежи-invoice-payments">9. `invoice_payments` — Счёт: список «платежи» — `Invoice.payments`</a><li><a href="#10-visit-приём-visit">10. `visit` — Приём — `Visit`</a><li><a href="#11-visit-prescriptions-приём-список-назначения-visit-prescriptions">11. `visit_prescriptions` — Приём: список «назначения» — `Visit.prescriptions`</a><li><a href="#12-visit-service-codes-приём-список-услуги-visit-servicecodes">12. `visit_service_codes` — Приём: список «услуги» — `Visit.serviceCodes`</a><li><a href="#13-visit-vaccine-codes-приём-список-прививки-visit-vaccinecodes">13. `visit_vaccine_codes` — Приём: список «прививки» — `Visit.vaccineCodes`</a><li><a href="#14-vaccination-прививка-vaccination">14. `vaccination` — Прививка — `Vaccination`</a><li><a href="#15-pet-питомец-pet">15. `pet` — Питомец — `Pet`</a><li><a href="#16-appointment-запись-на-приём-appointment">16. `appointment` — Запись на приём — `Appointment`</a><li><a href="#17-clinic-филиал-clinic">17. `clinic` — Филиал — `Clinic`</a><li><a href="#18-clinic-staff-филиал-члены-списки-врачи-медсёстры-администраторы-регистратуры-управляющие">18. `clinic_staff` — Филиал: члены — списки «врачи», «медсёстры», «администраторы регистратуры», «управляющие»</a><li><a href="#19-clinic-staff-role-филиал-роли-членов">19. `clinic_staff_role` — Филиал: роли членов</a><li><a href="#20-dict-species-вид-животного-dictspecies">20. `dict_species` — Вид животного — `DictSpecies`</a><li><a href="#21-outbox-служебная">21. `outbox` — служебная</a><li><a href="#journal-служебная">`journal` — служебная</a><li><a href="#22-notifications-служебная">22. `notifications` — служебная</a></li></ol></details>
+</aside>
+<main>
+<!-- Сгенерировано из модели (tsp/) и profile.yaml командой specscript render / gen. Не редактировать. --><h1 id="реляционная-схема-postgresql">Реляционная схема (PostgreSQL)</h1>
+<p>Как модель хранится в базе: таблица на агрегат и таблица на каждое поле-список. Та же схема — в <code>go/pg/zz_schema.sql</code>; изменения схемы — миграции <code>migrations/</code> (<code>specscript evolve</code>). Описание полей и правил — <a href="model.html">model.md</a>.</p>
+<p><a id="содержание"></a></p>
+<h2 id="содержание">Содержание</h2>
+<ul>
+<li><a href="#t-dict_breed">1. dict_breed</a> — Порода — <code>Breed</code></li>
+<li><a href="#t-dict_service">2. dict_service</a> — Услуга — <code>PriceItem</code></li>
+<li><a href="#t-dict_diagnosis">3. dict_diagnosis</a> — Диагноз — <code>Diagnosis</code></li>
+<li><a href="#t-dict_vaccine">4. dict_vaccine</a> — Вакцина — <code>Vaccine</code></li>
+<li><a href="#t-staff">5. staff</a> — Сотрудник — <code>Staff</code></li>
+<li><a href="#t-owner">6. owner</a> — Владелец — <code>Owner</code></li>
+<li><a href="#t-invoice">7. invoice</a> — Счёт — <code>Invoice</code></li>
+<li><a href="#t-invoice_lines">8. invoice_lines</a> — Счёт: список «строки» — <code>Invoice.lines</code></li>
+<li><a href="#t-invoice_payments">9. invoice_payments</a> — Счёт: список «платежи» — <code>Invoice.payments</code></li>
+<li><a href="#t-visit">10. visit</a> — Приём — <code>Visit</code></li>
+<li><a href="#t-visit_prescriptions">11. visit_prescriptions</a> — Приём: список «назначения» — <code>Visit.prescriptions</code></li>
+<li><a href="#t-visit_service_codes">12. visit_service_codes</a> — Приём: список «услуги» — <code>Visit.serviceCodes</code></li>
+<li><a href="#t-visit_vaccine_codes">13. visit_vaccine_codes</a> — Приём: список «прививки» — <code>Visit.vaccineCodes</code></li>
+<li><a href="#t-vaccination">14. vaccination</a> — Прививка — <code>Vaccination</code></li>
+<li><a href="#t-pet">15. pet</a> — Питомец — <code>Pet</code></li>
+<li><a href="#t-appointment">16. appointment</a> — Запись на приём — <code>Appointment</code></li>
+<li><a href="#t-clinic">17. clinic</a> — Филиал — <code>Clinic</code></li>
+<li><a href="#t-clinic_staff">18. clinic_staff</a> — Филиал: члены — списки «врачи», «медсёстры», «администраторы регистратуры», «управляющие»</li>
+<li><a href="#t-clinic_staff_role">19. clinic_staff_role</a> — Филиал: роли членов</li>
+<li><a href="#t-dict_species">20. dict_species</a> — Вид животного — <code>DictSpecies</code></li>
+<li><a href="#t-outbox">21. outbox</a> — служебная: события до отправки</li>
+<li><a href="#t-journal">journal</a> — служебная: журнал действий</li>
+<li><a href="#t-notifications">22. notifications</a> — служебная: уведомления участникам</li>
+</ul>
+<p><strong>Связи:</strong></p>
+<pre class="mermaid">erDiagram
+  dict_species ||--o{ dict_breed : &quot;species&quot;
+  visit ||--o{ invoice : &quot;visit_id&quot;
+  clinic ||--o{ invoice : &quot;clinic_id&quot;
+  pet ||--o{ invoice : &quot;pet_id&quot;
+  owner ||--o{ invoice : &quot;owner_id&quot;
+  invoice ||--o{ invoice_lines : &quot;строки&quot;
+  invoice ||--o{ invoice_payments : &quot;платежи&quot;
+  appointment ||--o{ visit : &quot;appointment_id&quot;
+  clinic ||--o{ visit : &quot;clinic_id&quot;
+  pet ||--o{ visit : &quot;pet_id&quot;
+  owner ||--o{ visit : &quot;owner_id&quot;
+  staff ||--o{ visit : &quot;vet_id&quot;
+  dict_diagnosis |o--o{ visit : &quot;diagnosis_code&quot;
+  invoice |o--o{ visit : &quot;invoice_id&quot;
+  visit ||--o{ visit_prescriptions : &quot;назначения&quot;
+  visit ||--o{ visit_service_codes : &quot;услуги&quot;
+  visit ||--o{ visit_vaccine_codes : &quot;прививки&quot;
+  pet ||--o{ vaccination : &quot;pet_id&quot;
+  owner ||--o{ vaccination : &quot;owner_id&quot;
+  clinic ||--o{ vaccination : &quot;clinic_id&quot;
+  visit ||--o{ vaccination : &quot;visit_id&quot;
+  dict_vaccine ||--o{ vaccination : &quot;vaccine_code&quot;
+  owner ||--o{ pet : &quot;owner_id&quot;
+  dict_species ||--o{ pet : &quot;species&quot;
+  dict_breed |o--o{ pet : &quot;breed_code&quot;
+  clinic ||--o{ appointment : &quot;clinic_id&quot;
+  pet ||--o{ appointment : &quot;pet_id&quot;
+  owner ||--o{ appointment : &quot;owner_id&quot;
+  staff ||--o{ appointment : &quot;vet_id&quot;
+  visit |o--o{ appointment : &quot;visit_id&quot;
+  clinic ||--o{ clinic_staff : &quot;члены&quot;
+  staff ||--o{ clinic_staff : &quot;staff_id&quot;
+  clinic_staff ||--o{ clinic_staff_role : &quot;роли&quot;
+  dict_breed {
+    text code
+    boolean is_active
+    text title
+    integer sort_order
+    text description
+    date valid_from
+    date valid_to
+    text species FK
+  }
+  dict_service {
+    text code
+    boolean is_active
+    text title
+    integer sort_order
+    text description
+    date valid_from
+    date valid_to
+    bigint price
+  }
+  dict_diagnosis {
+    text code
+    boolean is_active
+    text title
+    integer sort_order
+    text description
+    date valid_from
+    date valid_to
+  }
+  dict_vaccine {
+    text code
+    boolean is_active
+    text title
+    integer sort_order
+    text description
+    date valid_from
+    date valid_to
+  }
+  staff {
+    text employee_id
+    text status
+    text name
+    text position
+    date dismissed_on
+  }
+  owner {
+    bigint id PK
+    text status
+    text name
+    text phone
+    text email
+    text block_reason
+  }
+  invoice {
+    uuid external_uuid
+    text status
+    text number
+    bigint visit_id FK
+    text clinic_id FK
+    bigint pet_id FK
+    bigint owner_id FK
+    bigint total
+    bigint paid
+    timestamptz issued_at
+    text insurance_policy
+    text cancel_reason
+    text refund_reason
+  }
+  invoice_lines {
+    text invoice_id FK
+    integer pos
+    text service_code
+    text title
+    bigint price
+  }
+  invoice_payments {
+    text invoice_id FK
+    integer pos
+    text method
+    bigint amount
+    timestamptz paid_at
+  }
+  visit {
+    bigint id PK
+    text status
+    bigint appointment_id FK
+    text clinic_id FK
+    bigint pet_id FK
+    bigint owner_id FK
+    bigint vet_id FK
+    timestamptz started_at
+    text examination
+    text diagnosis_code FK
+    timestamptz completed_at
+    bigint invoice_id FK
+  }
+  visit_prescriptions {
+    text visit_id FK
+    integer pos
+    text drug
+    text dosage
+    integer days
+  }
+  visit_service_codes {
+    text visit_id FK
+    integer pos
+    text value
+  }
+  visit_vaccine_codes {
+    text visit_id FK
+    integer pos
+    text value
+  }
+  vaccination {
+    bigint id PK
+    text status
+    bigint pet_id FK
+    bigint owner_id FK
+    text clinic_id FK
+    bigint visit_id FK
+    text vaccine_code FK
+    date given_on
+    date due_on
+    timestamptz reminded_soon_at
+    timestamptz reminded_due_at
+  }
+  pet {
+    bigint id PK
+    text status
+    bigint owner_id FK
+    text name
+    text species FK
+    text breed_code FK
+    date birth_date
+    text sex
+    text chip_number
+    jsonb extra
+    date died_on
+    text[] allergies
+  }
+  appointment {
+    bigint id PK
+    text status
+    text number
+    text clinic_id FK
+    bigint pet_id FK
+    bigint owner_id FK
+    bigint vet_id FK
+    timestamptz starts_at
+    text reason
+    timestamptz checked_in_at
+    timestamptz reminded_at
+    text cancel_reason
+    bigint visit_id FK
+  }
+  clinic {
+    text code
+    text status
+    text name
+    text address
+    text phone
+  }
+  clinic_staff {
+    bigint id PK
+    text clinic_id FK
+    bigint staff_id FK
+  }
+  clinic_staff_role {
+    bigint clinic_staff_id FK
+    text role_code
+  }
+  dict_species {
+    text code
+    boolean is_active
+    text title
+    integer sort_order
+    text description
+    date valid_from
+    date valid_to
+    integer vaccination_interval_days
+  }</pre>
+<p><a id="t-dict_breed"></a></p>
+<h2 id="1-dict-breed-порода-breed">1. <code>dict_breed</code> — Порода — <code>Breed</code></h2>
+<p>Строка — один агрегат «Порода» (<a href="model.html#breed">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>code</code></td>
+<td>text</td>
+<td>нет</td>
+<td>код <code>id</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>is_active</code></td>
+<td>boolean</td>
+<td>нет</td>
+<td>действует <code>status</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>text</td>
+<td>нет</td>
+<td>название <code>title</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>sort_order</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>порядок <code>sortOrder</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>text</td>
+<td>да</td>
+<td>описание <code>description</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>valid_from</code></td>
+<td>date</td>
+<td>да</td>
+<td>действует с <code>validFrom</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>valid_to</code></td>
+<td>date</td>
+<td>да</td>
+<td>действует по <code>validTo</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>species</code></td>
+<td>text</td>
+<td>нет</td>
+<td>вид животного <code>species</code></td>
+<td>одно из: «собака» <code>Dog</code>, «кошка» <code>Cat</code>, «птица» <code>Bird</code>, «грызун» <code>Rodent</code> — <code>dict_breed_species_check</code>; ссылка → <a href="#t-dict_species">dict_species</a> — <code>dict_breed_species_fk</code></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Индексы:</strong></p>
+<ul>
+<li><code>dict_breed_species_idx</code> — поиск по <code>species</code></li>
+</ul>
+<p><strong>Строки не удаляются</strong> (<code>@noDelete</code>): триггеры <code>specscript_no_delete</code> и <code>specscript_no_truncate</code> запрещают DELETE и TRUNCATE.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-dict_service"></a></p>
+<h2 id="2-dict-service-услуга-priceitem">2. <code>dict_service</code> — Услуга — <code>PriceItem</code></h2>
+<p>Строка — один агрегат «Услуга» (<a href="model.html#priceitem">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>code</code></td>
+<td>text</td>
+<td>нет</td>
+<td>код <code>id</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>is_active</code></td>
+<td>boolean</td>
+<td>нет</td>
+<td>действует <code>status</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>text</td>
+<td>нет</td>
+<td>название <code>title</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>sort_order</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>порядок <code>sortOrder</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>text</td>
+<td>да</td>
+<td>описание <code>description</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>valid_from</code></td>
+<td>date</td>
+<td>да</td>
+<td>действует с <code>validFrom</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>valid_to</code></td>
+<td>date</td>
+<td>да</td>
+<td>действует по <code>validTo</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>price</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>цена, коп. <code>price</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Строки не удаляются</strong> (<code>@noDelete</code>): триггеры <code>specscript_no_delete</code> и <code>specscript_no_truncate</code> запрещают DELETE и TRUNCATE.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-dict_diagnosis"></a></p>
+<h2 id="3-dict-diagnosis-диагноз-diagnosis">3. <code>dict_diagnosis</code> — Диагноз — <code>Diagnosis</code></h2>
+<p>Строка — один агрегат «Диагноз» (<a href="model.html#diagnosis">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>code</code></td>
+<td>text</td>
+<td>нет</td>
+<td>код <code>id</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>is_active</code></td>
+<td>boolean</td>
+<td>нет</td>
+<td>действует <code>status</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>text</td>
+<td>нет</td>
+<td>название <code>title</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>sort_order</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>порядок <code>sortOrder</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>text</td>
+<td>да</td>
+<td>описание <code>description</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>valid_from</code></td>
+<td>date</td>
+<td>да</td>
+<td>действует с <code>validFrom</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>valid_to</code></td>
+<td>date</td>
+<td>да</td>
+<td>действует по <code>validTo</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Строки не удаляются</strong> (<code>@noDelete</code>): триггеры <code>specscript_no_delete</code> и <code>specscript_no_truncate</code> запрещают DELETE и TRUNCATE.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-dict_vaccine"></a></p>
+<h2 id="4-dict-vaccine-вакцина-vaccine">4. <code>dict_vaccine</code> — Вакцина — <code>Vaccine</code></h2>
+<p>Строка — один агрегат «Вакцина» (<a href="model.html#vaccine">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>code</code></td>
+<td>text</td>
+<td>нет</td>
+<td>код <code>id</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>is_active</code></td>
+<td>boolean</td>
+<td>нет</td>
+<td>действует <code>status</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>text</td>
+<td>нет</td>
+<td>название <code>title</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>sort_order</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>порядок <code>sortOrder</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>text</td>
+<td>да</td>
+<td>описание <code>description</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>valid_from</code></td>
+<td>date</td>
+<td>да</td>
+<td>действует с <code>validFrom</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>valid_to</code></td>
+<td>date</td>
+<td>да</td>
+<td>действует по <code>validTo</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Строки не удаляются</strong> (<code>@noDelete</code>): триггеры <code>specscript_no_delete</code> и <code>specscript_no_truncate</code> запрещают DELETE и TRUNCATE.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-staff"></a></p>
+<h2 id="5-staff-сотрудник-staff">5. <code>staff</code> — Сотрудник — <code>Staff</code></h2>
+<p>Строка — один агрегат «Сотрудник» (<a href="model.html#staff">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>employee_id</code></td>
+<td>text</td>
+<td>нет</td>
+<td>табельный номер <code>id</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>text</td>
+<td>нет</td>
+<td>статус <code>status</code></td>
+<td>одно из: «работает» <code>Active</code>, «уволен» <code>Dismissed</code> — <code>staff_status_check</code></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>text</td>
+<td>нет</td>
+<td>ФИО <code>name</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>position</code></td>
+<td>text</td>
+<td>нет</td>
+<td>должность <code>position</code></td>
+<td>одно из: «врач» <code>Vet</code>, «медсестра» <code>Nurse</code>, «администратор регистратуры» <code>Receptionist</code>, «управляющий» <code>Manager</code> — <code>staff_position_check</code></td>
+</tr>
+<tr>
+<td><code>dismissed_on</code></td>
+<td>date</td>
+<td>да</td>
+<td>дата увольнения <code>dismissedOn</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Строки не удаляются</strong> (<code>@noDelete</code>): триггеры <code>specscript_no_delete</code> и <code>specscript_no_truncate</code> запрещают DELETE и TRUNCATE.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-owner"></a></p>
+<h2 id="6-owner-владелец-owner">6. <code>owner</code> — Владелец — <code>Owner</code></h2>
+<p>Строка — один агрегат «Владелец» (<a href="model.html#owner">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>номер владельца <code>id</code></td>
+<td><strong>первичный ключ</strong></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>text</td>
+<td>нет</td>
+<td>статус <code>status</code></td>
+<td>одно из: «активен» <code>Active</code>, «заблокирован» <code>Blocked</code> — <code>owner_status_check</code></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>text</td>
+<td>нет</td>
+<td>ФИО <code>name</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>phone</code></td>
+<td>text</td>
+<td>нет</td>
+<td>телефон <code>phone</code></td>
+<td><strong>уникально</strong> (иначе PhoneTaken)</td>
+</tr>
+<tr>
+<td><code>email</code></td>
+<td>text</td>
+<td>да</td>
+<td>email <code>email</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>block_reason</code></td>
+<td>text</td>
+<td>да</td>
+<td>причина блокировки <code>blockReason</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Индексы:</strong></p>
+<ul>
+<li><code>owner_phone_key</code> — <strong>уникально</strong> <code>phone</code>; нарушение — ошибка «PhoneTaken»</li>
+</ul>
+<p><strong>Строки не удаляются</strong> (<code>@noDelete</code>): триггеры <code>specscript_no_delete</code> и <code>specscript_no_truncate</code> запрещают DELETE и TRUNCATE.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-invoice"></a></p>
+<h2 id="7-invoice-счёт-invoice">7. <code>invoice</code> — Счёт — <code>Invoice</code></h2>
+<p>Строка — один агрегат «Счёт» (<a href="model.html#invoice">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>external_uuid</code></td>
+<td>uuid</td>
+<td>нет</td>
+<td>счёт <code>id</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>text</td>
+<td>нет</td>
+<td>статус <code>status</code></td>
+<td>одно из: «выставлен» <code>Issued</code>, «частично оплачен» <code>PartiallyPaid</code>, «оплачен» <code>Paid</code>, «отменён» <code>Cancelled</code>, «возвращён» <code>Refunded</code> — <code>invoice_status_check</code></td>
+</tr>
+<tr>
+<td><code>number</code></td>
+<td>text</td>
+<td>нет</td>
+<td>номер <code>number</code></td>
+<td><strong>уникально</strong> (иначе InvoiceNumberTaken)</td>
+</tr>
+<tr>
+<td><code>visit_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>приём <code>visitId</code></td>
+<td>ссылка → <a href="#t-visit">visit</a> — <code>invoice_visit_id_fk</code></td>
+</tr>
+<tr>
+<td><code>clinic_id</code></td>
+<td>text</td>
+<td>нет</td>
+<td>филиал <code>clinicId</code></td>
+<td>ссылка → <a href="#t-clinic">clinic</a> — <code>invoice_clinic_id_fk</code></td>
+</tr>
+<tr>
+<td><code>pet_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>питомец <code>petId</code></td>
+<td>ссылка → <a href="#t-pet">pet</a> — <code>invoice_pet_id_fk</code></td>
+</tr>
+<tr>
+<td><code>owner_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>владелец <code>ownerId</code></td>
+<td>ссылка → <a href="#t-owner">owner</a> — <code>invoice_owner_id_fk</code></td>
+</tr>
+<tr>
+<td><code>total</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>сумма, коп. <code>total</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>paid</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>оплачено, коп. <code>paid</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>issued_at</code></td>
+<td>timestamptz</td>
+<td>нет</td>
+<td>выставлен <code>issuedAt</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>insurance_policy</code></td>
+<td>text</td>
+<td>да</td>
+<td>страховой полис <code>insurancePolicy</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cancel_reason</code></td>
+<td>text</td>
+<td>да</td>
+<td>причина отмены <code>cancelReason</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>refund_reason</code></td>
+<td>text</td>
+<td>да</td>
+<td>причина возврата <code>refundReason</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Индексы и ограничения:</strong></p>
+<ul>
+<li><code>invoice_visit_id_idx</code> — поиск по <code>visit_id</code></li>
+<li><code>invoice_clinic_id_idx</code> — поиск по <code>clinic_id</code></li>
+<li><code>invoice_pet_id_idx</code> — поиск по <code>pet_id</code></li>
+<li><code>invoice_owner_id_idx</code> — поиск по <code>owner_id</code></li>
+<li><code>invoice_number_key</code> — <strong>уникально</strong> <code>number</code>; нарушение — ошибка «InvoiceNumberTaken»</li>
+<li><code>invoice_number_seq</code> — поиск: <code>CREATE SEQUENCE invoice_number_seq OWNED BY invoice.number</code></li>
+</ul>
+<p><strong>Строки не удаляются</strong> (<code>@noDelete</code>): триггеры <code>specscript_no_delete</code> и <code>specscript_no_truncate</code> запрещают DELETE и TRUNCATE.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-invoice_lines"></a></p>
+<h2 id="8-invoice-lines-счёт-список-строки-invoice-lines">8. <code>invoice_lines</code> — Счёт: список «строки» — <code>Invoice.lines</code></h2>
+<p>Строка — элемент списка, по порядку <code>pos</code>; удаляется вместе с агрегатом (<a href="#t-invoice">invoice</a>).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>service_code</code></td>
+<td>text</td>
+<td>нет</td>
+<td>услуга <code>serviceCode</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>text</td>
+<td>нет</td>
+<td>название <code>title</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>price</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>цена, коп. <code>price</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>invoice_id</code></td>
+<td>text</td>
+<td>нет</td>
+<td>—</td>
+<td>ссылка → <a href="#t-invoice">invoice</a>, удаление каскадом; первичный ключ вместе с <code>pos</code></td>
+</tr>
+<tr>
+<td><code>pos</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>—</td>
+<td>порядок в списке</td>
+</tr>
+</tbody></table>
+</div>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-invoice_payments"></a></p>
+<h2 id="9-invoice-payments-счёт-список-платежи-invoice-payments">9. <code>invoice_payments</code> — Счёт: список «платежи» — <code>Invoice.payments</code></h2>
+<p>Строка — элемент списка, по порядку <code>pos</code>; удаляется вместе с агрегатом (<a href="#t-invoice">invoice</a>).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>method</code></td>
+<td>text</td>
+<td>нет</td>
+<td>способ <code>method</code></td>
+<td>одно из: «наличные» <code>Cash</code>, «карта» <code>Card</code>, «страховка» <code>Insurance</code> — <code>invoice_payments_method_check</code></td>
+</tr>
+<tr>
+<td><code>amount</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>сумма, коп. <code>amount</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>paid_at</code></td>
+<td>timestamptz</td>
+<td>нет</td>
+<td>когда <code>paidAt</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>invoice_id</code></td>
+<td>text</td>
+<td>нет</td>
+<td>—</td>
+<td>ссылка → <a href="#t-invoice">invoice</a>, удаление каскадом; первичный ключ вместе с <code>pos</code></td>
+</tr>
+<tr>
+<td><code>pos</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>—</td>
+<td>порядок в списке</td>
+</tr>
+</tbody></table>
+</div>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-visit"></a></p>
+<h2 id="10-visit-приём-visit">10. <code>visit</code> — Приём — <code>Visit</code></h2>
+<p>Строка — один агрегат «Приём» (<a href="model.html#visit">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>приём <code>id</code></td>
+<td><strong>первичный ключ</strong></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>text</td>
+<td>нет</td>
+<td>статус <code>status</code></td>
+<td>одно из: «идёт» <code>InProgress</code>, «завершён» <code>Completed</code> — <code>visit_status_check</code></td>
+</tr>
+<tr>
+<td><code>appointment_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>запись <code>appointmentId</code></td>
+<td>ссылка → <a href="#t-appointment">appointment</a> — <code>visit_appointment_id_fk</code></td>
+</tr>
+<tr>
+<td><code>clinic_id</code></td>
+<td>text</td>
+<td>нет</td>
+<td>филиал <code>clinicId</code></td>
+<td>ссылка → <a href="#t-clinic">clinic</a> — <code>visit_clinic_id_fk</code></td>
+</tr>
+<tr>
+<td><code>pet_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>питомец <code>petId</code></td>
+<td>ссылка → <a href="#t-pet">pet</a> — <code>visit_pet_id_fk</code></td>
+</tr>
+<tr>
+<td><code>owner_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>владелец <code>ownerId</code></td>
+<td>ссылка → <a href="#t-owner">owner</a> — <code>visit_owner_id_fk</code></td>
+</tr>
+<tr>
+<td><code>vet_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>врач <code>vetId</code></td>
+<td>ссылка → <a href="#t-staff">staff</a> — <code>visit_vet_id_fk</code></td>
+</tr>
+<tr>
+<td><code>started_at</code></td>
+<td>timestamptz</td>
+<td>нет</td>
+<td>начат <code>startedAt</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>examination</code></td>
+<td>text</td>
+<td>да</td>
+<td>осмотр <code>examination</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>diagnosis_code</code></td>
+<td>text</td>
+<td>да</td>
+<td>диагноз <code>diagnosisCode</code></td>
+<td>ссылка → <a href="#t-dict_diagnosis">dict_diagnosis</a> — <code>visit_diagnosis_code_fk</code></td>
+</tr>
+<tr>
+<td><code>completed_at</code></td>
+<td>timestamptz</td>
+<td>да</td>
+<td>завершён <code>completedAt</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>invoice_id</code></td>
+<td>bigint</td>
+<td>да</td>
+<td>счёт <code>invoiceId</code></td>
+<td>ссылка → <a href="#t-invoice">invoice</a> — <code>visit_invoice_id_fk</code></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Индексы:</strong></p>
+<ul>
+<li><code>visit_appointment_id_idx</code> — поиск по <code>appointment_id</code></li>
+<li><code>visit_clinic_id_idx</code> — поиск по <code>clinic_id</code></li>
+<li><code>visit_pet_id_idx</code> — поиск по <code>pet_id</code></li>
+<li><code>visit_owner_id_idx</code> — поиск по <code>owner_id</code></li>
+<li><code>visit_vet_id_idx</code> — поиск по <code>vet_id</code></li>
+<li><code>visit_diagnosis_code_idx</code> — поиск по <code>diagnosis_code</code></li>
+<li><code>visit_invoice_id_idx</code> — поиск по <code>invoice_id</code></li>
+</ul>
+<p><strong>Строки не удаляются</strong> (<code>@noDelete</code>): триггеры <code>specscript_no_delete</code> и <code>specscript_no_truncate</code> запрещают DELETE и TRUNCATE.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-visit_prescriptions"></a></p>
+<h2 id="11-visit-prescriptions-приём-список-назначения-visit-prescriptions">11. <code>visit_prescriptions</code> — Приём: список «назначения» — <code>Visit.prescriptions</code></h2>
+<p>Строка — элемент списка, по порядку <code>pos</code>; удаляется вместе с агрегатом (<a href="#t-visit">visit</a>).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>drug</code></td>
+<td>text</td>
+<td>нет</td>
+<td>препарат <code>drug</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>dosage</code></td>
+<td>text</td>
+<td>нет</td>
+<td>как принимать <code>dosage</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>days</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>дней <code>days</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>visit_id</code></td>
+<td>text</td>
+<td>нет</td>
+<td>—</td>
+<td>ссылка → <a href="#t-visit">visit</a>, удаление каскадом; первичный ключ вместе с <code>pos</code></td>
+</tr>
+<tr>
+<td><code>pos</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>—</td>
+<td>порядок в списке</td>
+</tr>
+</tbody></table>
+</div>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-visit_service_codes"></a></p>
+<h2 id="12-visit-service-codes-приём-список-услуги-visit-servicecodes">12. <code>visit_service_codes</code> — Приём: список «услуги» — <code>Visit.serviceCodes</code></h2>
+<p>Строка — элемент списка, по порядку <code>pos</code>; удаляется вместе с агрегатом (<a href="#t-visit">visit</a>).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>value</code></td>
+<td>text</td>
+<td>нет</td>
+<td>услуги (значение)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>visit_id</code></td>
+<td>text</td>
+<td>нет</td>
+<td>—</td>
+<td>ссылка → <a href="#t-visit">visit</a>, удаление каскадом; первичный ключ вместе с <code>pos</code></td>
+</tr>
+<tr>
+<td><code>pos</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>—</td>
+<td>порядок в списке</td>
+</tr>
+</tbody></table>
+</div>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-visit_vaccine_codes"></a></p>
+<h2 id="13-visit-vaccine-codes-приём-список-прививки-visit-vaccinecodes">13. <code>visit_vaccine_codes</code> — Приём: список «прививки» — <code>Visit.vaccineCodes</code></h2>
+<p>Строка — элемент списка, по порядку <code>pos</code>; удаляется вместе с агрегатом (<a href="#t-visit">visit</a>).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>value</code></td>
+<td>text</td>
+<td>нет</td>
+<td>прививки (значение)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>visit_id</code></td>
+<td>text</td>
+<td>нет</td>
+<td>—</td>
+<td>ссылка → <a href="#t-visit">visit</a>, удаление каскадом; первичный ключ вместе с <code>pos</code></td>
+</tr>
+<tr>
+<td><code>pos</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>—</td>
+<td>порядок в списке</td>
+</tr>
+</tbody></table>
+</div>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-vaccination"></a></p>
+<h2 id="14-vaccination-прививка-vaccination">14. <code>vaccination</code> — Прививка — <code>Vaccination</code></h2>
+<p>Строка — один агрегат «Прививка» (<a href="model.html#vaccination">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>прививка <code>id</code></td>
+<td><strong>первичный ключ</strong></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>text</td>
+<td>нет</td>
+<td>статус <code>status</code></td>
+<td>одно из: «действует» <code>Active</code>, «просрочена» <code>Overdue</code>, «заменена новой» <code>Renewed</code> — <code>vaccination_status_check</code></td>
+</tr>
+<tr>
+<td><code>pet_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>питомец <code>petId</code></td>
+<td>ссылка → <a href="#t-pet">pet</a> — <code>vaccination_pet_id_fk</code></td>
+</tr>
+<tr>
+<td><code>owner_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>владелец <code>ownerId</code></td>
+<td>ссылка → <a href="#t-owner">owner</a> — <code>vaccination_owner_id_fk</code></td>
+</tr>
+<tr>
+<td><code>clinic_id</code></td>
+<td>text</td>
+<td>нет</td>
+<td>филиал <code>clinicId</code></td>
+<td>ссылка → <a href="#t-clinic">clinic</a> — <code>vaccination_clinic_id_fk</code></td>
+</tr>
+<tr>
+<td><code>visit_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>приём <code>visitId</code></td>
+<td>ссылка → <a href="#t-visit">visit</a> — <code>vaccination_visit_id_fk</code></td>
+</tr>
+<tr>
+<td><code>vaccine_code</code></td>
+<td>text</td>
+<td>нет</td>
+<td>вакцина <code>vaccineCode</code></td>
+<td>ссылка → <a href="#t-dict_vaccine">dict_vaccine</a> — <code>vaccination_vaccine_code_fk</code></td>
+</tr>
+<tr>
+<td><code>given_on</code></td>
+<td>date</td>
+<td>нет</td>
+<td>сделана <code>givenOn</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>due_on</code></td>
+<td>date</td>
+<td>нет</td>
+<td>срок следующей <code>dueOn</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>reminded_soon_at</code></td>
+<td>timestamptz</td>
+<td>да</td>
+<td>напомнили за неделю <code>remindedSoonAt</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>reminded_due_at</code></td>
+<td>timestamptz</td>
+<td>да</td>
+<td>напомнили в срок <code>remindedDueAt</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Индексы:</strong></p>
+<ul>
+<li><code>vaccination_pet_id_idx</code> — поиск по <code>pet_id</code></li>
+<li><code>vaccination_owner_id_idx</code> — поиск по <code>owner_id</code></li>
+<li><code>vaccination_clinic_id_idx</code> — поиск по <code>clinic_id</code></li>
+<li><code>vaccination_visit_id_idx</code> — поиск по <code>visit_id</code></li>
+<li><code>vaccination_vaccine_code_idx</code> — поиск по <code>vaccine_code</code></li>
+</ul>
+<p><strong>Строки не удаляются</strong> (<code>@noDelete</code>): триггеры <code>specscript_no_delete</code> и <code>specscript_no_truncate</code> запрещают DELETE и TRUNCATE.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-pet"></a></p>
+<h2 id="15-pet-питомец-pet">15. <code>pet</code> — Питомец — <code>Pet</code></h2>
+<p>Строка — один агрегат «Питомец» (<a href="model.html#pet">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>номер питомца <code>id</code></td>
+<td><strong>первичный ключ</strong></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>text</td>
+<td>нет</td>
+<td>статус <code>status</code></td>
+<td>одно из: «жив» <code>Alive</code>, «умер» <code>Deceased</code> — <code>pet_status_check</code></td>
+</tr>
+<tr>
+<td><code>owner_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>владелец <code>ownerId</code></td>
+<td>ссылка → <a href="#t-owner">owner</a> — <code>pet_owner_id_fk</code></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>text</td>
+<td>нет</td>
+<td>кличка <code>name</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>species</code></td>
+<td>text</td>
+<td>нет</td>
+<td>вид <code>species</code></td>
+<td>одно из: «собака» <code>Dog</code>, «кошка» <code>Cat</code>, «птица» <code>Bird</code>, «грызун» <code>Rodent</code> — <code>pet_species_check</code>; ссылка → <a href="#t-dict_species">dict_species</a> — <code>pet_species_fk</code></td>
+</tr>
+<tr>
+<td><code>breed_code</code></td>
+<td>text</td>
+<td>да</td>
+<td>порода <code>breedCode</code></td>
+<td>ссылка → <a href="#t-dict_breed">dict_breed</a> — <code>pet_breed_code_fk</code></td>
+</tr>
+<tr>
+<td><code>birth_date</code></td>
+<td>date</td>
+<td>да</td>
+<td>дата рождения <code>birthDate</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>sex</code></td>
+<td>text</td>
+<td>нет</td>
+<td>пол <code>sex</code></td>
+<td>одно из: «самец» <code>Male</code>, «самка» <code>Female</code>, «не указан» <code>Unknown</code> — <code>pet_sex_check</code></td>
+</tr>
+<tr>
+<td><code>chip_number</code></td>
+<td>text</td>
+<td>да</td>
+<td>номер чипа <code>chipNumber</code></td>
+<td><strong>уникально</strong> (иначе ChipTaken)</td>
+</tr>
+<tr>
+<td><code>extra</code></td>
+<td>jsonb</td>
+<td>нет</td>
+<td>дополнительные сведения <code>extra</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>died_on</code></td>
+<td>date</td>
+<td>да</td>
+<td>дата смерти <code>diedOn</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>allergies</code></td>
+<td>text[]</td>
+<td>нет</td>
+<td>аллергии <code>allergies</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Индексы:</strong></p>
+<ul>
+<li><code>pet_owner_id_idx</code> — поиск по <code>owner_id</code></li>
+<li><code>pet_species_idx</code> — поиск по <code>species</code></li>
+<li><code>pet_breed_code_idx</code> — поиск по <code>breed_code</code></li>
+<li><code>pet_chip_number_key</code> — <strong>уникально</strong> <code>chip_number</code>; нарушение — ошибка «ChipTaken»</li>
+</ul>
+<p><strong>Строки не удаляются</strong> (<code>@noDelete</code>): триггеры <code>specscript_no_delete</code> и <code>specscript_no_truncate</code> запрещают DELETE и TRUNCATE.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-appointment"></a></p>
+<h2 id="16-appointment-запись-на-приём-appointment">16. <code>appointment</code> — Запись на приём — <code>Appointment</code></h2>
+<p>Строка — один агрегат «Запись на приём» (<a href="model.html#appointment">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>запись <code>id</code></td>
+<td><strong>первичный ключ</strong></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>text</td>
+<td>нет</td>
+<td>статус <code>status</code></td>
+<td>одно из: «заявка» <code>Requested</code>, «подтверждена» <code>Confirmed</code>, «пришёл» <code>CheckedIn</code>, «завершена» <code>Completed</code>, «отменена» <code>Cancelled</code>, «не пришёл» <code>NoShow</code> — <code>appointment_status_check</code></td>
+</tr>
+<tr>
+<td><code>number</code></td>
+<td>text</td>
+<td>нет</td>
+<td>номер <code>number</code></td>
+<td><strong>уникально</strong> (иначе AppointmentNumberTaken)</td>
+</tr>
+<tr>
+<td><code>clinic_id</code></td>
+<td>text</td>
+<td>нет</td>
+<td>филиал <code>clinicId</code></td>
+<td>ссылка → <a href="#t-clinic">clinic</a> — <code>appointment_clinic_id_fk</code></td>
+</tr>
+<tr>
+<td><code>pet_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>питомец <code>petId</code></td>
+<td>ссылка → <a href="#t-pet">pet</a> — <code>appointment_pet_id_fk</code></td>
+</tr>
+<tr>
+<td><code>owner_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>владелец <code>ownerId</code></td>
+<td>ссылка → <a href="#t-owner">owner</a> — <code>appointment_owner_id_fk</code></td>
+</tr>
+<tr>
+<td><code>vet_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>врач <code>vetId</code></td>
+<td>ссылка → <a href="#t-staff">staff</a> — <code>appointment_vet_id_fk</code></td>
+</tr>
+<tr>
+<td><code>starts_at</code></td>
+<td>timestamptz</td>
+<td>нет</td>
+<td>начало <code>startsAt</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>reason</code></td>
+<td>text</td>
+<td>нет</td>
+<td>причина обращения <code>reason</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>checked_in_at</code></td>
+<td>timestamptz</td>
+<td>да</td>
+<td>пришёл в <code>checkedInAt</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>reminded_at</code></td>
+<td>timestamptz</td>
+<td>да</td>
+<td>напоминание отправлено <code>remindedAt</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cancel_reason</code></td>
+<td>text</td>
+<td>да</td>
+<td>причина отмены <code>cancelReason</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>visit_id</code></td>
+<td>bigint</td>
+<td>да</td>
+<td>приём <code>visitId</code></td>
+<td>ссылка → <a href="#t-visit">visit</a> — <code>appointment_visit_id_fk</code></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Индексы и ограничения:</strong></p>
+<ul>
+<li><code>appointment_pet_id_idx</code> — поиск по <code>pet_id</code></li>
+<li><code>appointment_owner_id_idx</code> — поиск по <code>owner_id</code></li>
+<li><code>appointment_vet_id_idx</code> — поиск по <code>vet_id</code></li>
+<li><code>appointment_visit_id_idx</code> — поиск по <code>visit_id</code></li>
+<li><code>appointment_number_key</code> — <strong>уникально</strong> <code>number</code>; нарушение — ошибка «AppointmentNumberTaken»</li>
+<li><code>appointment_vet_id_starts_at_key_partial</code> — <strong>уникально</strong> (нарушение — ошибка «SlotTaken»): <code>(vet_id, starts_at) WHERE status IN (&#39;Requested&#39;, &#39;Confirmed&#39;, &#39;CheckedIn&#39;)</code></li>
+<li><code>appointment_clinic_id_starts_at_idx</code> — поиск: <code>(clinic_id, starts_at)</code></li>
+<li><code>appointment_number_seq</code> — поиск: <code>CREATE SEQUENCE appointment_number_seq OWNED BY appointment.number</code></li>
+</ul>
+<p><strong>Строки не удаляются</strong> (<code>@noDelete</code>): триггеры <code>specscript_no_delete</code> и <code>specscript_no_truncate</code> запрещают DELETE и TRUNCATE.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-clinic"></a></p>
+<h2 id="17-clinic-филиал-clinic">17. <code>clinic</code> — Филиал — <code>Clinic</code></h2>
+<p>Строка — один агрегат «Филиал» (<a href="model.html#clinic">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>code</code></td>
+<td>text</td>
+<td>нет</td>
+<td>код филиала <code>id</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>text</td>
+<td>нет</td>
+<td>статус <code>status</code></td>
+<td>одно из: «работает» <code>Open</code>, «временно закрыт» <code>Suspended</code> — <code>clinic_status_check</code></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>text</td>
+<td>нет</td>
+<td>название <code>name</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>address</code></td>
+<td>text</td>
+<td>нет</td>
+<td>адрес <code>address</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>phone</code></td>
+<td>text</td>
+<td>нет</td>
+<td>телефон <code>phone</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Строки не удаляются</strong> (<code>@noDelete</code>): триггеры <code>specscript_no_delete</code> и <code>specscript_no_truncate</code> запрещают DELETE и TRUNCATE.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-clinic_staff"></a></p>
+<h2 id="18-clinic-staff-филиал-члены-списки-врачи-медсёстры-администраторы-регистратуры-управляющие">18. <code>clinic_staff</code> — Филиал: члены — списки «врачи», «медсёстры», «администраторы регистратуры», «управляющие»</h2>
+<p>Строка — член агрегата (<a href="#t-clinic">clinic</a>): пара «агрегат + <code>staff_id</code>» не повторяется. Член без ролей удаляется.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td><strong>первичный ключ</strong></td>
+</tr>
+<tr>
+<td><code>clinic_id</code></td>
+<td>ссылка</td>
+<td>нет</td>
+<td>—</td>
+<td>ссылка → <a href="#t-clinic">clinic</a>, удаление каскадом</td>
+</tr>
+<tr>
+<td><code>staff_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>элемент списков</td>
+<td>ссылка → <a href="#t-staff">staff</a> — <code>clinic_staff_staff_id_fk</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="t-clinic_staff_role"></a></p>
+<h2 id="19-clinic-staff-role-филиал-роли-членов">19. <code>clinic_staff_role</code> — Филиал: роли членов</h2>
+<p>Строка — роль члена (<a href="#t-clinic_staff">clinic_staff</a>); роль у члена — один раз. Список модели — члены с этой ролью: <code>Vet</code> — «врачи», <code>Nurse</code> — «медсёстры», <code>Receptionist</code> — «администраторы регистратуры», <code>Manager</code> — «управляющие».</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>clinic_staff_id</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>ссылка → <a href="#t-clinic_staff">clinic_staff</a>, удаление каскадом</td>
+</tr>
+<tr>
+<td><code>role_code</code></td>
+<td>text</td>
+<td>нет</td>
+<td>какой список</td>
+<td></td>
+</tr>
+</tbody></table>
+</div>
+<p><a id="t-dict_species"></a></p>
+<h2 id="20-dict-species-вид-животного-dictspecies">20. <code>dict_species</code> — Вид животного — <code>DictSpecies</code></h2>
+<p>Строка — один агрегат «Вид животного» (<a href="model.html#dictspecies">в модели</a>). <code>version</code> — версия для оптимистической блокировки (ETag в API).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Колонка</th>
+<th>Тип</th>
+<th>Пусто</th>
+<th>Поле модели</th>
+<th>Ограничения</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>code</code></td>
+<td>text</td>
+<td>нет</td>
+<td>код <code>id</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>is_active</code></td>
+<td>boolean</td>
+<td>нет</td>
+<td>действует <code>status</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>text</td>
+<td>нет</td>
+<td>название <code>title</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>sort_order</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>порядок <code>sortOrder</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>text</td>
+<td>да</td>
+<td>описание <code>description</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>valid_from</code></td>
+<td>date</td>
+<td>да</td>
+<td>действует с <code>validFrom</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>valid_to</code></td>
+<td>date</td>
+<td>да</td>
+<td>действует по <code>validTo</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>vaccination_interval_days</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>интервал прививок, дней <code>vaccinationIntervalDays</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>bigint</td>
+<td>нет</td>
+<td>—</td>
+<td>версия записи, <code>DEFAULT 0</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><strong>Индексы и ограничения:</strong></p>
+<ul>
+<li><code>dict_species_seed</code> — поиск: <code>INSERT INTO dict_species (code, title, sort_order, is_active, vaccination_interval_days) VALUES (&#39;Dog&#39;, &#39;собака&#39;, 1, TRUE, 365), (&#39;Cat&#39;, &#39;кошка&#39;, 2, TRUE, 365), (&#39;Bird&#39;, &#39;птица&#39;, 3, TRUE, 180), (&#39;Rodent&#39;, &#39;грызун&#39;, 4, TRUE, 180) ON CONFLICT (code) DO NOTHING</code></li>
+</ul>
+<p><strong>Строки не удаляются</strong> (<code>@noDelete</code>): триггеры <code>specscript_no_delete</code> и <code>specscript_no_truncate</code> запрещают DELETE и TRUNCATE.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-outbox"></a></p>
+<h2 id="21-outbox-служебная">21. <code>outbox</code> — служебная</h2>
+<p>События команд записываются в той же транзакции, что и агрегат, и потом отправляются (outbox). Колонки: <code>id</code> bigserial, <code>name</code> — имя события, <code>aggregate</code>, <code>aggregate_id</code>, <code>data</code> jsonb, <code>created_at</code>. Ещё одна служебная — <code>schema_migrations</code> (применённые миграции). Таблицы <code>impl/</code> — в миграциях с <code>-- impl:</code>, модель их не описывает.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-journal"></a></p>
+<h2 id="journal-служебная"><code>journal</code> — служебная</h2>
+<p>Журнал действий (<code>profile.yaml: journal: true</code>): каждая команда в своей транзакции пишет, кто (<code>actor_id</code>, <code>actor_role</code>), какой командой (<code>command</code>), над каким объектом (<code>aggregate</code>, <code>aggregate_id</code>), с каким итогом (<code>outcome</code>: <code>ok</code> или код отказа), что изменилось (<code>changes</code>: поле → было и стало), какие события (<code>events</code>) и что создано (<code>created</code>). Отказ по правилу — отдельной записью. Триггеры запрещают UPDATE, DELETE и TRUNCATE.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+<p><a id="t-notifications"></a></p>
+<h2 id="22-notifications-служебная">22. <code>notifications</code> — служебная</h2>
+<p>Уведомления участникам (<a href="model.html#%D1%83%D0%B2%D0%B5%D0%B4%D0%BE%D0%BC%D0%BB%D0%B5%D0%BD%D0%B8%D1%8F">правила</a>) записываются в той же транзакции, что и изменения команды. Колонки: <code>id</code> bigserial — постоянный номер, <code>seq</code> — курсор (растёт при записи и при снятии), <code>recipient</code> — id участника, <code>event</code> — имя события, <code>text</code>, <code>link</code>, <code>key</code> — ключ для снятия, <code>withdrawn</code> — снято, <code>created_at</code>. Индексы: (<code>recipient</code>, <code>seq</code>) — «мои после курсора», (<code>key</code>) — снятие.</p>
+<p><a href="#%D1%81%D0%BE%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D0%BD%D0%B8%D0%B5">↑ к содержанию</a></p>
+
+</main>
+<script type="module">
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs';
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+mermaid.initialize({ startOnLoad: true, theme: dark ? 'dark' : 'default', securityLevel: 'strict' });
+</script>
+</body>
+</html>

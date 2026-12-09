@@ -274,11 +274,11 @@ interface AppointmentViews {
   @orderBy("startsAt")
   AppointmentsOfOwner(ownerId: string): Appointment[];
 
-  /** Расписание филиала на день: время, питомец, врач, телефон владельца. */
+  /** Расписание филиала на день: по врачам (ФИО), у врача — по времени; питомец, врач, телефон владельца. */
   @label("Расписание филиала на день")
   @by(Actor.Receptionist, Actor.Vet, Actor.Nurse, Actor.Manager)
   @filter("self.clinicId == input.clinicId && date(self.startsAt) == input.day && self.status != 'Cancelled'")
-  @orderBy("startsAt")
+  @orderBy("vet.name", "startsAt")
   @project(#{ number: "self.number", startsAt: "self.startsAt", status: "self.status", petName: "pet.name", vetName: "vet.name", ownerPhone: "owner.phone" })
   ClinicDay(clinicId: string, day: plainDate): AppointmentSlot[];
 

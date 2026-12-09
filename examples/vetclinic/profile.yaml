@@ -34,6 +34,7 @@ events:
 
 api:
   kind: http
+  basePath: /api/v1              # API и вход — под /api/v1; «/» — экраны (app.Options.Root)
   allowed: true                  # кнопки экранов — поле allowed
   # вход — Keycloak: сотрудники и владельцы в разных realm; токен (Bearer) или вход через сервис (сессия в cookie)
   auth:
@@ -60,3 +61,5 @@ api:
       enabled: env:VET_DEV_HEADERS
 
 journal: true                    # журнал действий: кто, что, было → стало
+
+render: { html: true }           # читаемый вид ещё и страницами: out/html/*.html

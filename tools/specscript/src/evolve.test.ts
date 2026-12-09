@@ -385,3 +385,9 @@ test('allowed: новая команда в списке — совместим�
   assert.deepEqual(planApi(api(['Close', 'Reopen'], ['A']), api(['Close'], ['A'])).breaking, ['CaseView.allowed: удалены значения Reopen']);
   assert.deepEqual(planApi(api(['Close'], ['A']), api(['Close'], ['A', 'B'])).breaking, ['CaseView.kinds: новые значения B']);
 });
+
+test('API: смена префикса (api.basePath, servers[0].url) — несовместимо', () => {
+  const now = { ...api0, servers: [{ url: '/api/v1' }] };
+  assert.ok(planApi(api0, now).breaking.some(b => b.includes('префикс API (api.basePath): «/» → «/api/v1»')));
+  assert.deepEqual(planApi(now, now).breaking, []);
+});

@@ -5,6 +5,7 @@ package pg
 import (
 	"context"
 	"errors"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"specdev/specscript/specrt"
@@ -89,6 +90,31 @@ func (r ownerRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Owner,
 func (r ownerRepo) OwnerByPhone(ctx context.Context, q domain.OwnerByPhoneQuery) ([]*domain.Owner, bool, error) {
 	xs, err := r.list(ctx, "SELECT id::text FROM owner WHERE phone = $1::text ORDER BY id", q.Args...)
 	return xs, false, err
+}
+
+// FindOwners: в SQL — всё условие; условие целиком — в Service.
+// findOwnersSortCols — колонки полей порядка FindOwners (@orderBy, @sortable).
+var findOwnersSortCols = map[string]specrt.SortCol{
+	"name": {Expr: "name COLLATE \"C\"", Param: "%[1]s::text"},
+}
+
+func (r ownerRepo) FindOwners(ctx context.Context, q domain.FindOwnersQuery) ([]*domain.Owner, bool, error) {
+	order, after, ok := specrt.Keyset(findOwnersSortCols, specrt.SortCol{Expr: "id", Param: "(CASE WHEN %[1]s::text ~ '^[0-9]{1,18}$' THEN %[1]s::text::bigint END)"}, q.Sort, len(q.Args)+1)
+	if q.Limit == 0 || !ok {
+		xs, err := r.list(ctx, "SELECT id::text FROM owner WHERE NOT EXISTS (SELECT 1 FROM regexp_split_to_table(lower($1::text COLLATE \"und-x-icu\"), '\\s+') AS w1(v) WHERE w1.v <> '' AND strpos(lower(((COALESCE(name, '') || ' ') || COALESCE(phone, '')) COLLATE \"und-x-icu\"), w1.v) = 0) ORDER BY id", q.Args...)
+		return xs, false, err
+	}
+	query, args := "SELECT id::text FROM owner WHERE NOT EXISTS (SELECT 1 FROM regexp_split_to_table(lower($1::text COLLATE \"und-x-icu\"), '\\s+') AS w1(v) WHERE w1.v <> '' AND strpos(lower(((COALESCE(name, '') || ' ') || COALESCE(phone, '')) COLLATE \"und-x-icu\"), w1.v) = 0)", append([]any{}, q.Args...)
+	if q.After != nil {
+		query += " AND " + after
+		for _, k := range q.Sort {
+			args = append(args, specrt.SQLArg(domain.FindOwnersSortValue(q.After, k.Field)))
+		}
+		args = append(args, q.After.ID)
+	}
+	query += " ORDER BY " + order + " LIMIT $" + strconv.Itoa(len(args)+1)
+	xs, err := r.list(ctx, query, append(args, q.Limit)...)
+	return xs, len(xs) == q.Limit, err
 }
 
 func (r ownerRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Owner, error) {

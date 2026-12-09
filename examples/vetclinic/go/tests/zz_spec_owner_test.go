@@ -285,6 +285,68 @@ func TestScenario_owner_by_phone(t *testing.T) {
 	h.ids(ids, "2")
 }
 
+// Регистратура находит владельца по части ФИО и телефона — в любом порядке и регистре
+func TestScenario_owner_find_words(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	owner := domain.SampleOwner(domain.OwnerStatusActive)
+	h.patch(owner, `{"id":"1","name":"Иванова Мария","phone":"+79160000001"}`)
+	h.st.PutOwner(owner)
+	owner2 := domain.SampleOwner(domain.OwnerStatusActive)
+	h.patch(owner2, `{"id":"2","name":"Иванов Пётр","phone":"+79160000002"}`)
+	h.st.PutOwner(owner2)
+	owner3 := domain.SampleOwner(domain.OwnerStatusActive)
+	h.patch(owner3, `{"id":"3","name":"Петрова Анна","phone":"+79160000011"}`)
+	h.st.PutOwner(owner3)
+	var in domain.FindOwnersInput
+	h.patch(&in, `{"q":"0001 ИВАНОВ"}`)
+	ids, _, err := h.page(domain.ActorReceptionist, "/owners/views/find-owners?q=0001%20%D0%98%D0%92%D0%90%D0%9D%D0%9E%D0%92", func() ([]string, string, error) {
+		p, err := h.svc.FindOwners(h.ctx, domain.ActorReceptionist, in, specrt.Page{})
+		return specrt.Map(p.Items, func(x *domain.Owner) string { return x.ID }), p.Cursor, err
+	})
+	h.ok(err)
+	h.ids(ids, "1")
+}
+
+// Поиск по фамилии — все подходящие, по ФИО
+func TestScenario_owner_find_words_many(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	owner := domain.SampleOwner(domain.OwnerStatusActive)
+	h.patch(owner, `{"id":"1","name":"Иванова Мария","phone":"+79160000001"}`)
+	h.st.PutOwner(owner)
+	owner2 := domain.SampleOwner(domain.OwnerStatusActive)
+	h.patch(owner2, `{"id":"2","name":"Иванов Пётр","phone":"+79160000002"}`)
+	h.st.PutOwner(owner2)
+	owner3 := domain.SampleOwner(domain.OwnerStatusActive)
+	h.patch(owner3, `{"id":"3","name":"Петрова Анна","phone":"+79160000011"}`)
+	h.st.PutOwner(owner3)
+	var in domain.FindOwnersInput
+	h.patch(&in, `{"q":"иванов"}`)
+	ids, _, err := h.page(domain.ActorReceptionist, "/owners/views/find-owners?q=%D0%B8%D0%B2%D0%B0%D0%BD%D0%BE%D0%B2", func() ([]string, string, error) {
+		p, err := h.svc.FindOwners(h.ctx, domain.ActorReceptionist, in, specrt.Page{})
+		return specrt.Map(p.Items, func(x *domain.Owner) string { return x.ID }), p.Cursor, err
+	})
+	h.ok(err)
+	h.ids(ids, "2", "1")
+}
+
+// Пустой запрос — ошибка
+func TestScenario_owner_find_empty(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetClock(specrt.FixedClock("2026-01-01T06:00:00Z"))
+	h.svc.SetRules(testRules{})
+	var in domain.FindOwnersInput
+	h.patch(&in, `{"q":"  "}`)
+	_, _, err := h.page(domain.ActorReceptionist, "/owners/views/find-owners?q=%20%20", func() ([]string, string, error) {
+		p, err := h.svc.FindOwners(h.ctx, domain.ActorReceptionist, in, specrt.Page{})
+		return specrt.Map(p.Items, func(x *domain.Owner) string { return x.ID }), p.Cursor, err
+	})
+	h.isErr(err, domain.ErrQueryEmpty)
+}
+
 // Владелец заводит питомца
 func TestScenario_pet_add(t *testing.T) {
 	h := newHarness(t)

@@ -672,6 +672,29 @@ scenarios:
     then:
       items: [{ number: ПР-2026-00001, startsAt: 2026-11-10T08:00:00Z, status: Confirmed, petName: Рекс, vetName: Иванова Анна, ownerPhone: "+79160000001" }]
 
+  - id: appt/clinic-day-by-vet
+    section: access
+    title: Расписание дня — по врачам (ФИО), у врача — по времени
+    given:
+      Clinic: { id: msk_center, status: Open, vetIds: ["1001", "1002"] }
+      Pet: { id: pet_1, ownerId: owner_1, name: Рекс, status: Alive }
+      Owner: { id: owner_1, phone: "+79160000001", status: Active }
+      Staff:
+        - { id: "1001", name: Петров Олег, status: Active }
+        - { id: "1002", name: Иванова Анна, status: Active }
+      Appointment:
+        - { id: appointment_1, status: Confirmed, vetId: "1001", startsAt: 2026-11-10T09:00:00+03:00, number: ПР-2026-00001 }
+        - { id: appointment_2, status: Confirmed, vetId: "1002", startsAt: 2026-11-10T12:00:00+03:00, number: ПР-2026-00002 }
+        - { id: appointment_3, status: Requested, vetId: "1002", startsAt: 2026-11-10T10:00:00+03:00, number: ПР-2026-00003 }
+    query:
+      ClinicDay: { clinicId: msk_center, day: 2026-11-10 }
+      by: Receptionist
+    then:
+      items:
+        - { number: ПР-2026-00003, vetName: Иванова Анна }
+        - { number: ПР-2026-00002, vetName: Иванова Анна }
+        - { number: ПР-2026-00001, vetName: Петров Олег }
+
   - id: appt/suspend-with-future
     section: access
     title: Филиал с будущими записями не закрыть

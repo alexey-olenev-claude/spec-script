@@ -646,6 +646,11 @@ func (r memOwnerRepo) OwnerByPhone(_ context.Context, _ OwnerByPhoneQuery) ([]*O
 	return r.all(), false, nil
 }
 
+// FindOwners: в памяти — все (фильтр, порядок и страница — в Service).
+func (r memOwnerRepo) FindOwners(_ context.Context, _ FindOwnersQuery) ([]*Owner, bool, error) {
+	return r.all(), false, nil
+}
+
 func (r memOwnerRepo) all() []*Owner {
 	out := make([]*Owner, 0, len(r.m))
 	for _, id := range slices.Sorted(maps.Keys(r.m)) {

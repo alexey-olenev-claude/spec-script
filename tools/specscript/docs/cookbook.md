@@ -374,6 +374,26 @@ interface InvoiceViews {
 Сценарий представления — `query` и `then: { ids: [...] }`; сортировка — `sort: "-total"`. Поля только для чтения
 (`@derived("remaining", "self.total - self.paid", "к оплате, коп.")`) видны в ответе API и проверяются в `then`.
 
+**Поиск по словам** — каждое слово запроса есть в тексте, порядок и регистр не важны («0001 иванов»); в Postgres —
+целиком в базе ([`tsp/owner.tsp`](../../../examples/vetclinic/tsp/owner.tsp)):
+
+```tsp
+  @label("Поиск владельца")
+  @by(Actor.Receptionist, Actor.Vet, Actor.Nurse, Actor.Manager)
+  @filter("words(input.q).all(w, (self.name + ' ' + self.phone).lower().contains(w))")
+  @orderBy("name")
+  @page(20, 100)
+  FindOwners(@label("запрос") @trim @nonEmpty(QueryEmpty) q: string): Owner[];
+```
+
+**Порядок по полю связанной записи** — расписание дня по ФИО врача, у врача — по времени:
+
+```tsp
+  @orderBy("vet.name", "startsAt")
+  @project(#{ number: "self.number", startsAt: "self.startsAt", status: "self.status", petName: "pet.name", vetName: "vet.name", ownerPhone: "owner.phone" })
+  ClinicDay(clinicId: string, day: plainDate): AppointmentSlot[];
+```
+
 ## 12. Сводка: группы и итоги
 
 ```tsp
@@ -498,6 +518,8 @@ if err == nil {
 }
 ```
 
+API — под префиксом `api.basePath: /api/v1` (в OpenAPI — `servers`); экраны SPA — `app.Options.Root` на «/», заголовки
+безопасности — `app.Options.Wrap`.
 Свой вход, обработчики событий, свои маршруты и задачи — `app.Options{Actor, Subscribers, Routes, Background, Setup}`.
 Подписи модели для выгрузок и экранов — `domain.CommandLabel`, `domain.Fields(...)`, `.Label()` у перечислений.
 

@@ -31,6 +31,7 @@ var (
 	ErrEmailInvalid            = &specrt.DomainError{Code: "EmailInvalid"}
 	ErrNotYourRecord           = &specrt.DomainError{Code: "NotYourRecord"}
 	ErrReasonEmpty             = &specrt.DomainError{Code: "ReasonEmpty"}
+	ErrQueryEmpty              = &specrt.DomainError{Code: "QueryEmpty"}
 	ErrBreedOfOtherSpecies     = &specrt.DomainError{Code: "BreedOfOtherSpecies"}
 	ErrOwnerBlocked            = &specrt.DomainError{Code: "OwnerBlocked"}
 	ErrOwnerNotBlocked         = &specrt.DomainError{Code: "OwnerNotBlocked"}

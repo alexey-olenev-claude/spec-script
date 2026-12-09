@@ -511,6 +511,9 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
 export function planApi(old: any, cur: any): { breaking: string[]; compatible: string[] } {
   const breaking: string[] = [], compatible: string[] = [];
   if (!old || !cur) return { breaking, compatible };
+  // префикс API (api.basePath, servers[0].url): все пути клиента меняются
+  const base = (x: any) => x.servers?.[0]?.url ?? '';
+  if (base(old) !== base(cur)) breaking.push(`префикс API (api.basePath): «${base(old) || '/'}» → «${base(cur) || '/'}» — меняются все пути`);
   for (const [p, ops] of Object.entries<any>(old.paths ?? {}))
     for (const m of Object.keys(ops)) if (!cur.paths?.[p]?.[m]) breaking.push(`${m.toUpperCase()} ${p}: маршрут удалён`);
   for (const [p, ops] of Object.entries<any>(cur.paths ?? {}))

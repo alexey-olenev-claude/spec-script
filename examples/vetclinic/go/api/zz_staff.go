@@ -160,7 +160,7 @@ func cmdHire(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		w.Header().Set("Location", "/staffs/"+id)
+		w.Header().Set("Location", "/api/v1/staffs/"+id)
 		writeStaff(w, r, svc, actor, http.StatusCreated, x)
 	}
 }

@@ -1500,6 +1500,45 @@
           },
           "filter": "self.phone == input.phone",
           "order": []
+        },
+        "FindOwners": {
+          "actors": [
+            "Receptionist",
+            "Vet",
+            "Nurse",
+            "Manager"
+          ],
+          "params": {
+            "q": {
+              "type": "string",
+              "normalize": [
+                "trim"
+              ],
+              "checks": [
+                {
+                  "kind": "nonEmpty",
+                  "error": "QueryEmpty"
+                }
+              ]
+            }
+          },
+          "guards": [
+            {
+              "expr": "size(input.q) > 0",
+              "error": "QueryEmpty",
+              "param": "q"
+            }
+          ],
+          "filter": "words(input.q).all(w, (self.name + ' ' + self.phone).lower().contains(w))",
+          "order": [
+            {
+              "field": "name"
+            }
+          ],
+          "page": {
+            "size": 20,
+            "max": 100
+          }
         }
       }
     },
@@ -4145,6 +4184,16 @@
           "filter": "self.clinicId == input.clinicId && date(self.startsAt) == input.day && self.status != 'Cancelled'",
           "order": [
             {
+              "field": "vet.name",
+              "rel": {
+                "name": "vet",
+                "field": "vetId",
+                "aggregate": "Staff",
+                "target": "name",
+                "optional": false
+              }
+            },
+            {
               "field": "startsAt"
             }
           ],
@@ -5352,6 +5401,7 @@
     "EmailInvalid",
     "NotYourRecord",
     "ReasonEmpty",
+    "QueryEmpty",
     "BreedOfOtherSpecies",
     "OwnerBlocked",
     "OwnerNotBlocked",
@@ -5662,10 +5712,11 @@
     "Clinic.OpenClinics": "Работающие филиалы — для записи на приём.",
     "Clinic.ClinicsOfStaff": "Филиалы, где работает сотрудник.",
     "Owner.OwnerByPhone": "Найти владельца по телефону — в регистратуре; по нему же система находит владельца при входе.",
+    "Owner.FindOwners": "Поиск владельца в регистратуре по словам: часть ФИО и телефона, в любом порядке и регистре («иванов 0001»).",
     "Pet.PetsOfOwner": "Питомцы владельца: владелец — только свои.",
     "Pet.PetByChip": "Найти питомца по номеру чипа (потерявшееся животное).",
     "Appointment.AppointmentsOfOwner": "Записи владельца — в приложении.",
-    "Appointment.ClinicDay": "Расписание филиала на день: время, питомец, врач, телефон владельца.",
+    "Appointment.ClinicDay": "Расписание филиала на день: по врачам (ФИО), у врача — по времени; питомец, врач, телефон владельца.",
     "AppointmentSlot": "Строка расписания филиала на день.",
     "Appointment.DueReminders": "Кому пора напомнить: подтверждённые записи, до начала которых меньше суток.",
     "Appointment.NoShowCandidates": "Подтверждённые записи, по которым питомец не пришёл за 30 минут.",
@@ -5706,6 +5757,7 @@
     "VaccinationRenewed": "Прививку заменила новая — она больше не меняется.",
     "AppointmentClosed": "Запись завершена, отменена или питомец не пришёл — она больше не меняется.",
     "SlotTaken": "У врача на это время уже есть запись.",
+    "QueryEmpty": "Пустой запрос поиска: ищут хотя бы по одному слову.",
     "CancelTooLate": "Владелец отменяет запись не позже чем за 2 часа до начала; позже — только регистратура.",
     "TooEarlyToExpire": "Время приёма ещё не наступило — заявку можно подтвердить.",
     "ExamMissing": "Завершить приём можно только после осмотра.",
@@ -6016,6 +6068,8 @@
     "Clinic.OpenClinics": "Работающие филиалы",
     "Clinic.ClinicsOfStaff": "Филиалы сотрудника",
     "Owner.OwnerByPhone": "Владелец по телефону",
+    "Owner.FindOwners": "Поиск владельца",
+    "Owner.FindOwners.q": "запрос",
     "Pet.PetsOfOwner": "Питомцы владельца",
     "Pet.PetByChip": "Питомец по чипу",
     "Appointment.AppointmentsOfOwner": "Мои записи",

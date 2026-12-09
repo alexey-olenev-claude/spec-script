@@ -91,6 +91,9 @@ type OwnerRepo interface {
 	// OwnerByPhone — кандидаты для представления OwnerByPhone: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	OwnerByPhone(ctx context.Context, q OwnerByPhoneQuery) ([]*Owner, bool, error)
+	// FindOwners — кандидаты для представления FindOwners: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
+	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
+	FindOwners(ctx context.Context, q FindOwnersQuery) ([]*Owner, bool, error)
 }
 
 type InvoiceRepo interface {

@@ -37,6 +37,8 @@ model Owner {
 @error model EmailInvalid {}
 @error model NotYourRecord {}
 @error model ReasonEmpty {}
+/** Пустой запрос поиска: ищут хотя бы по одному слову. */
+@error model QueryEmpty {}
 @error model BreedOfOtherSpecies {}
 
 @commands(Owner)
@@ -112,6 +114,14 @@ interface OwnerViews {
   @by(Actor.Receptionist, Actor.Vet, Actor.Nurse, Actor.Manager, Actor.System)
   @filter("self.phone == input.phone")
   OwnerByPhone(phone: string): Owner[];
+
+  /** Поиск владельца в регистратуре по словам: часть ФИО и телефона, в любом порядке и регистре («иванов 0001»). */
+  @label("Поиск владельца")
+  @by(Actor.Receptionist, Actor.Vet, Actor.Nurse, Actor.Manager)
+  @filter("words(input.q).all(w, (self.name + ' ' + self.phone).lower().contains(w))")
+  @orderBy("name")
+  @page(20, 100)
+  FindOwners(@label("запрос") @trim @nonEmpty(QueryEmpty) q: string): Owner[];
 }
 
 @event

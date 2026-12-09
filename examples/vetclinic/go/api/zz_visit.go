@@ -409,7 +409,7 @@ func cmdVaccinate(svc *domain.Service, c config) http.HandlerFunc {
 				specrt.WriteError(w, err)
 				return
 			}
-			w.Header().Set("Location", "/vaccinations/"+cid)
+			w.Header().Set("Location", "/api/v1/vaccinations/"+cid)
 			writeVaccination(w, r, svc, actor, http.StatusCreated, n)
 			return
 		}
@@ -458,7 +458,7 @@ func cmdComplete(svc *domain.Service, c config) http.HandlerFunc {
 				specrt.WriteError(w, err)
 				return
 			}
-			w.Header().Set("Location", "/invoices/"+cid)
+			w.Header().Set("Location", "/api/v1/invoices/"+cid)
 			writeInvoice(w, r, svc, actor, http.StatusCreated, n)
 			return
 		}

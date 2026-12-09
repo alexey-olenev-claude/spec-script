@@ -71,3 +71,19 @@ type OwnerByPhoneQuery struct {
 	Exact bool
 	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
 }
+
+type FindOwnersInput struct {
+	Q string `json:"q"`
+}
+
+// FindOwnersQuery — запрос кандидатов FindOwners у хранилища: In — параметры; Args — значения условий SQL ($1, $2, …), их считает Service;
+// After — только после этой записи (по порядку представления), Limit — сколько прочитать (0 — все).
+// Exact — условие хранилища для этого запроса точное (SQL отбирает ровно то, что Go): счётчик можно считать в базе.
+type FindOwnersQuery struct {
+	In    FindOwnersInput
+	Args  []any
+	After *Owner
+	Limit int
+	Exact bool
+	Sort  []specrt.SortKey // @sortable: порядок из запроса (последний ключ — id)
+}

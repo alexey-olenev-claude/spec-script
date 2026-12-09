@@ -268,7 +268,7 @@ func cmdOpenClinic(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		w.Header().Set("Location", "/clinics/"+id)
+		w.Header().Set("Location", "/api/v1/clinics/"+id)
 		writeClinic(w, r, svc, actor, http.StatusCreated, x)
 	}
 }

@@ -952,7 +952,7 @@ func cmdCreateBreed(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		w.Header().Set("Location", "/breeds/"+id)
+		w.Header().Set("Location", "/api/v1/breeds/"+id)
 		writeBreed(w, r, svc, actor, http.StatusCreated, x)
 	}
 }
@@ -986,7 +986,7 @@ func cmdCreatePriceItem(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		w.Header().Set("Location", "/price-items/"+id)
+		w.Header().Set("Location", "/api/v1/price-items/"+id)
 		writePriceItem(w, r, svc, actor, http.StatusCreated, x)
 	}
 }
@@ -1020,7 +1020,7 @@ func cmdCreateDiagnosis(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		w.Header().Set("Location", "/diagnosises/"+id)
+		w.Header().Set("Location", "/api/v1/diagnosises/"+id)
 		writeDiagnosis(w, r, svc, actor, http.StatusCreated, x)
 	}
 }
@@ -1054,7 +1054,7 @@ func cmdCreateVaccine(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		w.Header().Set("Location", "/vaccines/"+id)
+		w.Header().Set("Location", "/api/v1/vaccines/"+id)
 		writeVaccine(w, r, svc, actor, http.StatusCreated, x)
 	}
 }

@@ -29,6 +29,23 @@ scenarios:
       events: [{ TaskAdded: { caseId: case_1, note: позвонить } }]
       notified: [{ to: case_1, text: "Подзадача: позвонить" }]
 
+  - id: l77/add-task-urgent
+    section: main
+    title: (проверка инструмента) срок подзадачи — меньше суток от времени команды — второе уведомление «срочно» (now в @notify)
+    given:
+      Case: { status: Open }
+    when:
+      AddTask: { note: позвонить, dueOn: 2026-11-20 }
+      by: Clerk
+      at: 2026-11-20T10:00:00+03:00
+    then:
+      created:
+        Task: { id: task_1, status: New, caseId: case_1, note: позвонить }
+      events: [TaskAdded]
+      notified:
+        - { to: case_1, text: "Подзадача: позвонить" }
+        - { to: case_1, text: "Срочно, до 2026-11-20T20:59:59Z: позвонить", key: "urgent:1" }
+
   - id: l72/add-task-taken
     section: main
     title: Подзадачу сразу взяли — уведомление о ней не отправляется

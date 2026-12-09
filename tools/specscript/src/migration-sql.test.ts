@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { goose, rerunnable, splitSQL } from './migration-sql.ts';
+import { goose, groupByTable, rerunnable, splitSQL } from './migration-sql.ts';
 
 test('операторы: «;» в строках, комментариях и телах $$ не делит', () => {
   const { stmts } = splitSQL(`-- шапка; не оператор\nCOMMENT ON TABLE a IS 'x; y';\nCREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n  RETURN NULL;\nEND\n$$;\nDO $m$ BEGIN PERFORM 1; END $m$;\n`);
@@ -91,4 +91,26 @@ test('goose: «-- +goose Up» перед первым оператором, те
     else if (t === '-- +goose StatementEnd') block = false;
     else if (!t.startsWith('--') && (l.split('$$').length - 1 === 1) && !block && !t.endsWith('$$;')) assert.fail(`тело вне блока: ${l}`);
   }
+});
+
+test('схема целиком — по таблицам: внешний ключ у таблицы, что создаётся позже; функция и триггер — на месте', () => {
+  const out = groupByTable(rerunnable([
+    'CREATE TABLE owner (id bigint PRIMARY KEY);',
+    "COMMENT ON TABLE owner IS 'владелец';",
+    'CREATE TABLE pet (id bigint PRIMARY KEY, owner_id bigint);',
+    'CREATE SEQUENCE pet_number_seq OWNED BY pet.id;',
+    'CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$;',
+    'CREATE INDEX pet_owner_idx ON pet (owner_id);',
+    "INSERT INTO owner (id) VALUES (1);",
+    '-- внешние ключи — после всех таблиц; отложенные',
+    'ALTER TABLE pet ADD CONSTRAINT pet_owner_fkey FOREIGN KEY (owner_id) REFERENCES owner (id);',
+    "COMMENT ON COLUMN owner.id IS 'номер';",
+    'CREATE TRIGGER t BEFORE DELETE ON pet FOR EACH ROW EXECUTE FUNCTION f();',
+  ].join('\n') + '\n'));
+  const blocks = out.split(/^-- ===== /m).map(b => b.trim());
+  assert.deepEqual(blocks.slice(1).map(b => b.split(' =====')[0]), ['owner', 'pet', 'общее'], out);
+  const [owner, pet, common] = blocks.slice(1);
+  assert.ok(owner.includes("COMMENT ON TABLE owner") && owner.includes("COMMENT ON COLUMN owner.id") && owner.includes('INSERT INTO owner'), owner);
+  assert.ok(pet.includes('pet_number_seq') && pet.includes('pet_owner_idx') && pet.includes('pet_owner_fkey'), pet);
+  assert.ok(common.indexOf('CREATE OR REPLACE FUNCTION f()') < common.indexOf('CREATE TRIGGER t') && common.indexOf('CREATE OR REPLACE FUNCTION f()') >= 0 && !out.includes('внешние ключи — после всех таблиц'), common);
 });

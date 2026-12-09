@@ -1018,7 +1018,7 @@ export function buildIR(program: Program, source = 'tsp') {
     const emitted = new Set(Object.entries<any>(ir.aggregates).flatMap(([an, a]) => Object.values<any>(a.commands)
       .flatMap(c => (c.branches ?? [{ emits: c.emits ?? [], creates: c.creates }]).flatMap((b: any) => branchEmissions(an, b).map(e => e.event)))));
     for (const n of [...(ir.notify ?? []), ...(ir.unnotify ?? [])]) {
-      const sc = eventScope(ir, n.event), node = n._node;
+      const sc = { ...eventScope(ir, n.event), now: { go: 'now', type: { k: 'string', ts: true } as any } }, node = n._node;   // now — время команды
       if (!emitted.has(n.event)) report(`${n.event}: уведомление о событии, которое не публикует ни одна команда`, node);
       for (const [rn, r] of Object.entries<any>(ir.eventRelations?.[n.event] ?? {}))
         if (!ir.aggregates[r.aggregate]) report(`${n.event}.${r.field}: @ref — ${r.aggregate} не @aggregate`, node);

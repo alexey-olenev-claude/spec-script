@@ -13,7 +13,7 @@ import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync
 import { parse as parseYaml } from 'yaml';
 import { loadProfile, migrationsOf, sqlDirOf, upgradeRel, keyOf, pkColumn, type Column, type Rel, type Table, goPath } from './rel.ts';
 import { JOURNAL_REQUEST_KEY_INDEX, JOURNAL_REQUEST_KEY_OK, JOURNAL_GUARD, JOURNAL_GUARD_OFF, journalDDL, keyFnOff, keyFnSQL, addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUTH_SESSIONS, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff, notificationsDDL, notificationClassDDL, notesTable, notesObjects, sqlName } from './ddl.ts';
-import { RERUN_MARK, colExists, doIf, goose, rerunnable, tableExists } from './migration-sql.ts';
+import { RERUN_MARK, colExists, doIf, goose, groupByTable, rerunnable, tableExists } from './migration-sql.ts';
 
 export type Decisions = {
   rename?: Record<string, string>;                    // "Агрегат": "Новое" | "Агрегат.поле[.поле]": "новоеИмя"
@@ -777,8 +777,11 @@ if (import.meta.main) {
     const why = existsSync(NEXT) ? readFileSync(NEXT, 'utf8').trim().split('\n').map(l => '-- ' + l).join('\n') + '\n\n' : '';
     const head = `-- Миграция ${num}: ${name}. Сгенерирована specscript evolve; после записи — исходник, можно править руками.\n` +
       `${RERUN_MARK}: каждый оператор можно выполнить ещё раз без ошибки (тест миграций это проверяет).\n` +
+      (p.first || p.decisions.recreate ? `-- По таблицам: у каждой — комментарии, индексы, последовательности, ограничения; внешний ключ — у той из двух таблиц, что создаётся позже.\n` : '') +
       `${why ? '-- Решения (migrations/next.yaml):\n' + why : '\n'}`;
-    const body = rerunnable(p.sql.join('\n') + '\n');
+    // схема целиком (первая миграция, recreate) — по таблицам: у таблицы рядом её комментарии, индексы, ограничения, ключи
+    const whole = p.first || !!p.decisions.recreate;
+    const body = whole ? groupByTable(rerunnable(p.sql.join('\n') + '\n')) : rerunnable(p.sql.join('\n') + '\n');
     writeFileSync(`${DIR}/${num}_${name}.sql`, MIG.goose ? goose(head, body) : head + body);
     console.log(`Записано: ${DIR}/${num}_${name}.sql`);
   }

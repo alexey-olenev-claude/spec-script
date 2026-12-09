@@ -19,6 +19,7 @@ type TaskAdded struct {
 	TaskID string `json:"taskId"`
 	CaseID string `json:"caseId"`
 	Note   string `json:"note"`
+	DueOn  string `json:"dueOn"`
 }
 
 // TaskCancelled — данные события (поле Data у Event).

@@ -124,3 +124,63 @@ export function goose(head: string, text: string): string {
   const body = stmts.map(st => st.lead + (needsBlock(st.sql) ? `-- +goose StatementBegin\n${st.sql}\n-- +goose StatementEnd` : st.sql)).join('') + tail;
   return `${head.trimEnd()}\n-- +goose Up\n${body.replace(/^\n+/, '')}`;
 }
+
+// Схема целиком (первая миграция, recreate) — по таблицам: у каждой таблицы рядом комментарии, индексы, последовательности,
+// ограничения и стартовые строки. Внешний ключ — в блоке той из двух таблиц, что создаётся позже (раньше его не создать).
+// Оператор без своей таблицы (функция, триггер) остаётся на месте: между таблицами — в блоке последней созданной,
+// после всех таблиц — в общем конце. Так зависимости (функция раньше триггера) не нарушаются.
+export function groupByTable(text: string): string {
+  const { stmts, tail } = splitSQL(text);
+  const id = String.raw`"?([a-z_][a-z0-9_]*)"?`;
+  const tableOf = (sql: string): { t: string; ref?: string } | undefined => {
+    const body = /^DO \$m\$/i.test(sql) ? (/\b(ALTER TABLE[\s\S]*?;)/i.exec(sql)?.[1] ?? '') : sql;
+    let m: RegExpExecArray | null;
+    if ((m = new RegExp(`^CREATE TABLE (?:IF NOT EXISTS )?${id}`, 'i').exec(body))) return { t: m[1] };
+    if ((m = new RegExp(`^COMMENT ON (?:TABLE ${id}|COLUMN ${id}\\.)`, 'i').exec(body))) return { t: m[1] ?? m[2] };
+    if ((m = new RegExp(`^CREATE (?:UNIQUE )?INDEX (?:IF NOT EXISTS )?\\S+ ON (?:ONLY )?${id}`, 'i').exec(body))) return { t: m[1] };
+    if ((m = new RegExp(`^(?:CREATE|ALTER) SEQUENCE (?:IF NOT EXISTS )?\\S+ OWNED BY ${id}\\.`, 'i').exec(body))) return { t: m[1] };
+    if ((m = new RegExp(`^INSERT INTO ${id}`, 'i').exec(body))) return { t: m[1] };
+    if ((m = new RegExp(`^ALTER TABLE (?:IF EXISTS )?(?:ONLY )?${id}`, 'i').exec(body))) {
+      const r = new RegExp(`REFERENCES ${id}`, 'i').exec(body);
+      return { t: m[1], ref: r?.[1] };
+    }
+    return undefined;
+  };
+  const lastCreate = stmts.reduce((k, s, i) => (/^CREATE TABLE/i.test(s.sql) ? i : k), -1);
+  if (lastCreate < 0) return text;
+  const order: string[] = [], blocks = new Map<string, string[]>(), prelude: string[] = [], common: string[] = [];
+  const block = (t: string) => { if (!blocks.has(t)) { blocks.set(t, []); order.push(t); } return blocks.get(t)!; };
+  const created = new Set<string>(), waiting = new Map<string, string[]>();
+  let current: string | undefined;
+  // комментарий генератора о прежней раскладке — больше не верен
+  const show = (s: Stmt) => {
+    const lead = s.lead.replace(/^[ \t]*-- внешние ключи — после всех таблиц[^\n]*\n/m, '').replace(/^\s*\n/, '');
+    return (lead.trim() ? lead : '') + s.sql;
+  };
+  stmts.forEach((s, i) => {
+    const x = tableOf(s.sql), text = show(s);
+    if (x && /^CREATE TABLE/i.test(s.sql)) {
+      block(x.t).push(text); created.add(x.t); current = x.t;
+      for (const w of waiting.get(x.t) ?? []) block(x.t).push(w);
+      waiting.delete(x.t);
+      return;
+    }
+    if (x && created.has(x.t) && (!x.ref || created.has(x.ref))) {
+      block(x.ref && order.indexOf(x.ref) > order.indexOf(x.t) ? x.ref : x.t).push(text);
+      return;
+    }
+    if (x && blocks.size) {   // таблица (или та, на которую ссылка) создаётся позже — оператор ждёт её
+      const w = !created.has(x.t) ? x.t : x.ref!;
+      if (!waiting.has(w)) waiting.set(w, []);
+      waiting.get(w)!.push(text);
+      return;
+    }
+    if (!current) prelude.push(text);
+    else if (i > lastCreate) common.push(text);
+    else block(current).push(text);
+  });
+  for (const [, ws] of waiting) common.push(...ws);   // таблицы так и не создано — как было, в конце
+  const parts = [...(prelude.length ? [prelude.join('\n')] : []), ...order.map(t => `-- ===== ${t} =====\n${blocks.get(t)!.join('\n')}`),
+    ...(common.length ? [`-- ===== общее =====\n${common.join('\n')}`] : [])];
+  return parts.join('\n\n') + '\n' + tail.trim();
+}

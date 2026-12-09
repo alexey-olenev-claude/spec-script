@@ -1136,7 +1136,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Отказ по статусу:</strong> «Closed» — <a href="#recordclosed">RecordClosed</a> (конечные).</li>
 <li><strong>Меняет:</strong> создаёт: task в статусе «New» (ссылка <code>caseId</code>; <code>note</code> ← <em>note</em>, <code>caseTypeCode</code> ← <code>caseTypeCode</code>, <code>срок</code> ← endOfDay(<em>dueOn</em>)).</li>
 <li><strong>События:</strong> <a href="#taskadded">TaskAdded</a> (о созданном).</li>
-<li><strong>Примеры:</strong> <a href="scenarios.html#sc-add-task-ok">Подзадача — id выдаёт база (число), ссылка на заявку — по её UUID</a> · <a href="scenarios.html#sc-l35-dict-copy">Подзадача получает тип заявки — значения справочника в given нет</a> · <a href="scenarios.html#sc-l46-create-set">Срок подзадачи — конец дня по Москве, а не дата из параметра</a></li>
+<li><strong>Примеры:</strong> <a href="scenarios.html#sc-add-task-ok">Подзадача — id выдаёт база (число), ссылка на заявку — по её UUID</a> · <a href="scenarios.html#sc-l77-add-task-urgent">(проверка инструмента) срок подзадачи — меньше суток от времени команды — второе уведомление «срочно» (now в @notify)</a> · <a href="scenarios.html#sc-l35-dict-copy">Подзадача получает тип заявки — значения справочника в given нет</a> · <a href="scenarios.html#sc-l46-create-set">Срок подзадачи — конец дня по Москве, а не дата из параметра</a></li>
 </ul>
 <p><a id="addtasktaken"></a></p>
 <h4 id="addtasktaken">AddTaskTaken</h4>
@@ -3339,7 +3339,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <p><a id="taskadded"></a></p>
 <h3 id="taskadded">TaskAdded</h3>
 <ul>
-<li><strong>Поля:</strong> task — <code>taskId</code> (строка), заявка — <code>caseId</code> (строка), вывод — <code>note</code> (строка).</li>
+<li><strong>Поля:</strong> task — <code>taskId</code> (строка), заявка — <code>caseId</code> (строка), вывод — <code>note</code> (строка), срок — <code>dueOn</code> (момент (дата и время)).</li>
 <li><strong>Публикуют:</strong> <a href="#addtask">AddTask</a>, <a href="#addtasktaken">AddTaskTaken</a>, <a href="#plan">Plan</a>, <a href="#escalate">Escalate</a>, <a href="#split">Split</a>.</li>
 </ul>
 <p><a id="taskcancelled"></a></p>
@@ -3400,6 +3400,14 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <td>«Подзадача: {вывод}»</td>
 <td>—</td>
 <td>«task:{task}»</td>
+</tr>
+<tr>
+<td><a href="#taskadded">TaskAdded</a></td>
+<td>полных минут от now до <code>срок</code> &lt; 1440</td>
+<td><code>заявка</code></td>
+<td>«Срочно, до {срок}: {вывод}»</td>
+<td>—</td>
+<td>«urgent:{task}»</td>
 </tr>
 </tbody></table>
 </div>

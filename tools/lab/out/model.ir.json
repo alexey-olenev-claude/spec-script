@@ -4521,6 +4521,9 @@
       },
       "note": {
         "type": "string"
+      },
+      "dueOn": {
+        "type": "utcDateTime"
       }
     },
     "TaskCancelled": {
@@ -4628,6 +4631,13 @@
       "to": "event.caseId",
       "text": "'Подзадача: ' + event.note",
       "key": "'task:' + event.taskId"
+    },
+    {
+      "event": "TaskAdded",
+      "when": "minutesBetween(now, event.dueOn) < 1440",
+      "to": "event.caseId",
+      "text": "'Срочно, до ' + event.dueOn + ': ' + event.note",
+      "key": "'urgent:' + event.taskId"
     }
   ],
   "unnotify": [

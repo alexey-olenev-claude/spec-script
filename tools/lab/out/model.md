@@ -792,7 +792,7 @@ stateDiagram-v2
 - **Отказ по статусу:** «Closed» — [RecordClosed](#recordclosed) (конечные).
 - **Меняет:** создаёт: task в статусе «New» (ссылка `caseId`; `note` ← *note*, `caseTypeCode` ← `caseTypeCode`, `срок` ← endOfDay(*dueOn*)).
 - **События:** [TaskAdded](#taskadded) (о созданном).
-- **Примеры:** [Подзадача — id выдаёт база (число), ссылка на заявку — по её UUID](scenarios.md#sc-add-task-ok) · [Подзадача получает тип заявки — значения справочника в given нет](scenarios.md#sc-l35-dict-copy) · [Срок подзадачи — конец дня по Москве, а не дата из параметра](scenarios.md#sc-l46-create-set)
+- **Примеры:** [Подзадача — id выдаёт база (число), ссылка на заявку — по её UUID](scenarios.md#sc-add-task-ok) · [(проверка инструмента) срок подзадачи — меньше суток от времени команды — второе уведомление «срочно» (now в @notify)](scenarios.md#sc-l77-add-task-urgent) · [Подзадача получает тип заявки — значения справочника в given нет](scenarios.md#sc-l35-dict-copy) · [Срок подзадачи — конец дня по Москве, а не дата из параметра](scenarios.md#sc-l46-create-set)
 
 <a id="addtasktaken"></a>
 
@@ -2655,7 +2655,7 @@ stateDiagram-v2
 
 ### TaskAdded
 
-- **Поля:** task — `taskId` (строка), заявка — `caseId` (строка), вывод — `note` (строка).
+- **Поля:** task — `taskId` (строка), заявка — `caseId` (строка), вывод — `note` (строка), срок — `dueOn` (момент (дата и время)).
 - **Публикуют:** [AddTask](#addtask), [AddTaskTaken](#addtasktaken), [Plan](#plan), [Escalate](#escalate), [Split](#split).
 
 <a id="taskcancelled"></a>
@@ -2711,6 +2711,7 @@ stateDiagram-v2
 | Событие | Когда | Кому | Текст | Куда ведёт | Ключ |
 | --- | --- | --- | --- | --- | --- |
 | [TaskAdded](#taskadded) | всегда | `заявка` | «Подзадача: {вывод}» | — | «task:{task}» |
+| [TaskAdded](#taskadded) | полных минут от now до `срок` < 1440 | `заявка` | «Срочно, до {срок}: {вывод}» | — | «urgent:{task}» |
 
 **Снятие уведомлений** (получатель увидит, что уведомление снято):
 - [TaskTaken](#tasktaken) — снимает уведомления с ключом «task:{task}».

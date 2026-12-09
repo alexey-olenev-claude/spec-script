@@ -282,7 +282,9 @@ model Link {
 
 @event model CaseOpened { caseId: string; title: string; }
 @notify(#{ to: "event.caseId", text: "'Подзадача: ' + event.note", key: "'task:' + event.taskId" })
-@event model TaskAdded { taskId: string; caseId: string; note: string; }
+// L-77: now в правилах уведомлений — срок подзадачи меньше чем через сутки от времени команды
+@notify(#{ to: "event.caseId", when: "minutesBetween(now, event.dueOn) < 1440", text: "'Срочно, до ' + event.dueOn + ': ' + event.note", key: "'urgent:' + event.taskId" })
+@event model TaskAdded { taskId: string; caseId: string; note: string; dueOn: utcDateTime; }
 @event model TaskCancelled { taskId: string; }
 // L-72: подзадачу сразу взяли — уведомление о ней снимается, в той же команде, что и выпущено
 @unnotify(#{ key: "'task:' + event.taskId" })

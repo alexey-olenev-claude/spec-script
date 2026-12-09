@@ -1,18 +1,20 @@
 // go/domain/zz_notify.go — уведомления по событиям команды (@notify, @unnotify) и чтение своих уведомлений.
 
-import { ir, RT, plural, q, cg, boolExpr, files, RET, LOAD, guarded } from './go-ctx.ts';
+import { ir, RT, plural, q, cg, boolExpr, files, RET, LOAD, guarded, usesNow } from './go-ctx.ts';
 import { pascal, goName, eventScope, notifyRules } from './cel-go.ts';
 
 export function emitNotify(): void {
   let s = `package domain\n\n`;
   s += `// notify — уведомления по событиям команды (@notify, @unnotify): в той же транзакции, по состоянию после команды.\n` +
     `// Связанного агрегата нет (NotFound) — уведомления об этом событии пропускаются: уведомление не отменяет команду.\n` +
-    `func (s *Service) notify(ctx context.Context, st Store, events []${RT}.Event) ${RET} {\n${LOAD}\tfor _, e := range events {\n\t\tswitch ev := e.Data.(type) {\n`;
+    `func (s *Service) notify(ctx context.Context, st Store, events []${RT}.Event) ${RET} {\n${LOAD}` +
+    (usesNow(ir.notify) || usesNow(ir.unnotify) ? `\tnow := s.now() // время команды: «действующий сегодня» в правилах уведомлений\n` : '') +
+    `\tfor _, e := range events {\n\t\tswitch ev := e.Data.(type) {\n`;
   cg.takeNeeds();
   for (const e of Object.keys(ir.events)) {
     const R = notifyRules(ir, e);
     if (!R.notes.length && !R.withdraws.length) continue;
-    const sc = eventScope(ir, e);
+    const sc = { ...eventScope(ir, e), now: { go: 'now', type: { k: 'string', ts: true } as any } };   // now — время команды
     s += `\t\tcase ${e}:\n\t\t\t_ = ev\n`;
     for (const rn of R.rels) {
       const r = ir.eventRelations[e][rn], src = `ev.${pascal(r.field)}`;

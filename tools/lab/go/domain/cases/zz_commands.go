@@ -195,7 +195,7 @@ func (s *CaseService) addTask(ctx context.Context, st Store, actor Actor, x *Cas
 	}
 	created = append(created, func() error { return st.Tasks().Create(ctx, n) })
 	out.Created = append(out.Created, specrt.Ref{Aggregate: "Task", ID: n.ID})
-	out.Events = append(out.Events, specrt.Event{Name: "TaskAdded", Aggregate: "Task", ID: n.ID, Data: TaskAdded{TaskID: n.ID, CaseID: n.CaseID, Note: n.Note}})
+	out.Events = append(out.Events, specrt.Event{Name: "TaskAdded", Aggregate: "Task", ID: n.ID, Data: TaskAdded{TaskID: n.ID, CaseID: n.CaseID, Note: n.Note, DueOn: n.DueOn}})
 
 	if err := CheckCase(x); err != nil {
 		return nil, err
@@ -276,7 +276,7 @@ func (s *CaseService) addTaskTaken(ctx context.Context, st Store, actor Actor, x
 	}
 	created = append(created, func() error { return st.Tasks().Create(ctx, n) })
 	out.Created = append(out.Created, specrt.Ref{Aggregate: "Task", ID: n.ID})
-	out.Events = append(out.Events, specrt.Event{Name: "TaskAdded", Aggregate: "Task", ID: n.ID, Data: TaskAdded{TaskID: n.ID, CaseID: n.CaseID, Note: n.Note}})
+	out.Events = append(out.Events, specrt.Event{Name: "TaskAdded", Aggregate: "Task", ID: n.ID, Data: TaskAdded{TaskID: n.ID, CaseID: n.CaseID, Note: n.Note, DueOn: n.DueOn}})
 	out.Events = append(out.Events, specrt.Event{Name: "TaskTaken", Aggregate: "Task", ID: n.ID, Data: TaskTaken{TaskID: n.ID}})
 
 	if err := CheckCase(x); err != nil {
@@ -573,7 +573,7 @@ func (s *CaseService) plan(ctx context.Context, st Store, actor Actor, x *Case, 
 		}
 		created = append(created, func() error { return st.Tasks().Create(ctx, n2) })
 		out.Created = append(out.Created, specrt.Ref{Aggregate: "Task", ID: n2.ID})
-		out.Events = append(out.Events, specrt.Event{Name: "TaskAdded", Aggregate: "Task", ID: n.ID, Data: TaskAdded{TaskID: n.ID, CaseID: n.CaseID, Note: n.Note}})
+		out.Events = append(out.Events, specrt.Event{Name: "TaskAdded", Aggregate: "Task", ID: n.ID, Data: TaskAdded{TaskID: n.ID, CaseID: n.CaseID, Note: n.Note, DueOn: n.DueOn}})
 	}
 
 	if err := CheckCase(x); err != nil {
@@ -1112,7 +1112,7 @@ func (s *CaseService) escalate(ctx context.Context, st Store, actor Actor, x *Ca
 		}
 		created = append(created, func() error { return st.Links().Create(ctx, n2) })
 		out.Created = append(out.Created, specrt.Ref{Aggregate: "Link", ID: n2.ID})
-		out.Events = append(out.Events, specrt.Event{Name: "TaskAdded", Aggregate: "Task", ID: n.ID, Data: TaskAdded{TaskID: n.ID, CaseID: n.CaseID, Note: n.Note}})
+		out.Events = append(out.Events, specrt.Event{Name: "TaskAdded", Aggregate: "Task", ID: n.ID, Data: TaskAdded{TaskID: n.ID, CaseID: n.CaseID, Note: n.Note, DueOn: n.DueOn}})
 	default:
 		n := &Task{Status: TaskStatusNew}
 		n.ID = s.IDs.New("Task", x.ID)
@@ -1124,7 +1124,7 @@ func (s *CaseService) escalate(ctx context.Context, st Store, actor Actor, x *Ca
 		}
 		created = append(created, func() error { return st.Tasks().Create(ctx, n) })
 		out.Created = append(out.Created, specrt.Ref{Aggregate: "Task", ID: n.ID})
-		out.Events = append(out.Events, specrt.Event{Name: "TaskAdded", Aggregate: "Task", ID: n.ID, Data: TaskAdded{TaskID: n.ID, CaseID: n.CaseID, Note: n.Note}})
+		out.Events = append(out.Events, specrt.Event{Name: "TaskAdded", Aggregate: "Task", ID: n.ID, Data: TaskAdded{TaskID: n.ID, CaseID: n.CaseID, Note: n.Note, DueOn: n.DueOn}})
 	}
 
 	if err := CheckCase(x); err != nil {
@@ -1221,7 +1221,7 @@ func (s *CaseService) split(ctx context.Context, st Store, actor Actor, x *Case,
 			created = append(created, func() error { return st.Links().Create(ctx, n2) })
 			out.Created = append(out.Created, specrt.Ref{Aggregate: "Link", ID: n2.ID})
 		}
-		out.Events = append(out.Events, specrt.Event{Name: "TaskAdded", Aggregate: "Task", ID: n.ID, Data: TaskAdded{TaskID: n.ID, CaseID: n.CaseID, Note: n.Note}})
+		out.Events = append(out.Events, specrt.Event{Name: "TaskAdded", Aggregate: "Task", ID: n.ID, Data: TaskAdded{TaskID: n.ID, CaseID: n.CaseID, Note: n.Note, DueOn: n.DueOn}})
 	}
 
 	if err := CheckCase(x); err != nil {

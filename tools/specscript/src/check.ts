@@ -477,7 +477,7 @@ function notesOf(events: Ev[], world: World, created: Created[]): { error: strin
     const R = notifyRules(ir, e.name);
     if (!R.notes.length && !R.withdraws.length) continue;
     NEST = { world, exprs: [...R.notes, ...R.withdraws].flatMap((n: any) => [n.when, n.to, n.text, n.link, n.key]).filter(Boolean).join(' ') };
-    const c: Dict = { event: e.data };
+    const c: Dict = { event: e.data, now: NOW };   // now — время команды (at сценария)
     for (const rn of R.rels) {
       const r = ir.eventRelations![e.name][rn], rid = e.data[r.field];
       if (rid == null) continue;   // необязательное поле без значения — связи нет (в CEL — под has)

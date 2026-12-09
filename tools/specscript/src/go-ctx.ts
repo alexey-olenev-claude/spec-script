@@ -23,7 +23,7 @@ export const NUMBERS: [string, string, string][] = Object.entries<any>(ir.aggreg
 export const JOURNAL = loadProfile().journal === true;
 // время: «время команды» (now) в выражениях модели; моменты (utcDateTime) — для пояса проекта (date(), endOfDay())
 export const usesNow = (x: unknown) => /(?<![.\w$])now\b/.test(JSON.stringify(x ?? ''));
-export const USES_NOW = Object.values<any>(ir.aggregates).some(a => usesNow(a.commands) || usesNow(a.views));
+export const USES_NOW = Object.values<any>(ir.aggregates).some(a => usesNow(a.commands) || usesNow(a.views)) || usesNow(ir.notify) || usesNow(ir.unnotify);
 export const USES_TIME = USES_NOW || JSON.stringify(ir).includes('"utcDateTime"');
 export const NOW_SCOPE = { now: { go: 'now', type: { k: 'string', ts: true } as any } };   // журнал действий (profile: journal)
 export const NOTIFY = hasNotify(ir);   // в модели есть уведомления (@notify)

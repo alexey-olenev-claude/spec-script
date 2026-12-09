@@ -229,7 +229,8 @@ const enc = encodeURIComponent
       `import type * as A from './zz_api'\nimport type { Api, ApiError, CallOptions } from './zz_api'\n\n` +
       `type QOpts<T> = Omit<UseQueryOptions<T, ApiError>, 'queryKey' | 'queryFn'>\n` +
       `type MOpts<T, V> = Omit<UseMutationOptions<T, ApiError, V>, 'mutationFn'>\n\n` +
-      `/** Ключи запросов: ['api', операция, …аргументы]; после любой команды — все ['api'] заново (команда меняет и связанные записи). */\n` +
+      `/** Ключи запросов: ['api', операция, …аргументы]; после любой команды — все ['api'] заново (команда меняет и связанные записи).\n` +
+      ` * structuralSharing: false — ответ тот же объект, что вернул сервис: etagOf(ответ) — его версия для ifMatch. */\n` +
       `export const apiKeys = { all: ['api'] as const }\n\n` +
       `/** Хуки TanStack Query на API: const { useFindOwners, useCancel } = apiHooks(api) — один раз в модуле. */\nexport function apiHooks(api: Api) {\n  return {\n`;
     const names = new Set(Object.keys(schemas).map(tsName));
@@ -241,15 +242,15 @@ const enc = encodeURIComponent
       if (op.isGet) {
         h += doc(`${op.method} ${op.path}`, '    ') +
           `    use${H}: (${[...args, `options?: QOpts<${T(op.result)}>`].join(', ')}) =>\n` +
-          `      useQuery({ queryKey: ['api', ${q(op.name)}, ${names.join(', ')}], queryFn: ({ signal }) => api.${op.name}(${[...names, '{ signal }'].join(', ')}), ...options }),\n`;
+          `      useQuery({ queryKey: ['api', ${q(op.name)}, ${names.join(', ')}], queryFn: ({ signal }) => api.${op.name}(${[...names, '{ signal }'].join(', ')}), structuralSharing: false, ...options }),\n`;
         if (op.paged) {
           const qa = args.filter(a => !a.startsWith('query'));
           const qn = qa.map(a => a.split(/[?:]/)[0]);
           h += doc(`${op.method} ${op.path} — страницами (курсор)`, '    ') +
-            `    use${H}Pages: (${[...qa, `query${queryRequired(op) ? '' : '?'}: Omit<${T(queryType(op))}, 'after'>`].join(', ')}) =>\n` +
+            `    use${H}Pages: (${[...qa, `query${queryRequired(op) ? '' : '?'}: Omit<${T(queryType(op))}, 'after'>`, 'options?: { enabled?: boolean }'].join(', ')}) =>\n` +
             `      useInfiniteQuery({ queryKey: ['api', ${q(op.name)}, 'pages', ${[...qn, 'query'].join(', ')}], initialPageParam: undefined as ${ty(op.query.find(p => p.name === 'after').schema)} | undefined,\n` +
             `        queryFn: ({ pageParam, signal }) => api.${op.name}(${[...qn, `{ ...query, after: pageParam } as Parameters<Api[${q(op.name)}]>[${qn.length}]`, '{ signal }'].join(', ')}),\n` +
-            `        getNextPageParam: (last: ${T(op.result)}) => last.cursor || undefined }),\n`;
+            `        getNextPageParam: (last: ${T(op.result)}) => last.cursor || undefined, ...options }),\n`;
         }
       } else {
         const V = `{ ${[...args.map(a => a.replace(/^(\w+)(\??):/, '$1$2:')), 'ifMatch?: string', 'actorRole?: CallOptions[\'actorRole\']'].join('; ')} }`;

@@ -10,6 +10,7 @@ import (
 )
 
 type AppointmentSlotView struct {
+	ID         string `json:"id"`
 	Number     string `json:"number"`
 	StartsAt   string `json:"startsAt"`
 	Status     string `json:"status"`
@@ -20,6 +21,7 @@ type AppointmentSlotView struct {
 
 func appointmentSlotView(x domain.AppointmentSlot) AppointmentSlotView {
 	return AppointmentSlotView{
+		ID:         x.ID,
 		Number:     x.Number,
 		StartsAt:   x.StartsAt,
 		Status:     string(x.Status),

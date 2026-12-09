@@ -24,6 +24,7 @@ export interface PrescriptionView {
 }
 
 export interface AppointmentSlotView {
+  id: string
   number: string
   startsAt: string
   status: "Requested" | "Confirmed" | "CheckedIn" | "Completed" | "Cancelled" | "NoShow"

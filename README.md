@@ -17,7 +17,8 @@
 2. **[Пример — ветклиника](examples/vetclinic)**: [модель](examples/vetclinic/tsp) (агрегаты, команды, представления),
    [сценарии](examples/vetclinic/spec) (источник истины для поведения), [профиль](examples/vetclinic/profile.yaml),
    [точка запуска](examples/vetclinic/go/cmd/vetclinic/main.go) и [код impl/](examples/vetclinic/go/impl) — всё, что написано
-   руками. Остальное сгенерировано; читаемый вид — после `npm run render` в `examples/vetclinic/out/`.
+   руками, и [веб-кабинет регистратуры](examples/vetclinic/web) на сгенерированном клиенте TypeScript. Остальное
+   сгенерировано; читаемый вид — после `npm run render` в `examples/vetclinic/out/`.
 3. **[Язык по темам](tools/specscript/README.md)** — оглавление: модель, выражения, чтение, события, сервис, хранение;
    все настройки профиля и команды.
 4. **[Журнал изменений](tools/specscript/CHANGELOG.md)** — что нового в версии и что поправить в проекте при обновлении;

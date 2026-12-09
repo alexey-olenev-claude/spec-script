@@ -36,7 +36,9 @@ model Clinic {
 @error model StaffNotActive {}
 @error model AlreadyOnStaff {}
 @error model NotOnStaff {}
+/** Телефон — в формате +7 и 10 цифр. */
 @error model PhoneInvalid {}
+/** Филиал временно закрыт — записи не принимаются. */
 @error model ClinicSuspended {}
 @error model ClinicNotSuspended {}
 

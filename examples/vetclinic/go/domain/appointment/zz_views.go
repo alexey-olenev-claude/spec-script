@@ -161,6 +161,7 @@ func (s *AppointmentService) ClinicDay(ctx context.Context, actor Actor, in Clin
 			_ = owner
 			_ = vet
 			res = append(res, AppointmentSlot{
+				ID:         x.ID,        // self.id
 				Number:     x.Number,    // self.number
 				StartsAt:   x.StartsAt,  // self.startsAt
 				Status:     x.Status,    // self.status

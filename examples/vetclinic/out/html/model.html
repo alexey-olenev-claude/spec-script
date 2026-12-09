@@ -2981,6 +2981,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <li><strong>Параметры:</strong> <em>clinicId</em> (строка), <em>day</em> (дата).</li>
 <li><strong>Показывает:</strong> по одному на каждый «Запись на приём», где <code>филиал</code> = <em>clinicId</em> <strong>и</strong> date(<code>начало</code>) = <em>day</em> <strong>и</strong> <code>статус</code> ≠ «отменена».</li>
 <li><strong>Состав</strong> (Строка расписания):<ul>
+<li>запись <code>id</code> ← <code>запись</code></li>
 <li>номер <code>number</code> ← <code>номер</code></li>
 <li>начало <code>startsAt</code> ← <code>начало</code></li>
 <li>статус <code>status</code> ← <code>статус</code></li>
@@ -3676,7 +3677,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <tr>
 <td><a id="nameempty"></a>NameEmpty</td>
 <td><code>NameEmpty</code></td>
-<td></td>
+<td>Имя не указано.</td>
 <td><a href="#hire">Принять на работу</a>, <a href="#register">Зарегистрировать владельца</a>, <a href="#updatecontacts">Изменить контакты</a>, <a href="#addpet">Завести питомца</a>, <a href="#updatepet">Изменить сведения</a>, <a href="#addallergy">Добавить аллергию</a>, <a href="#openclinic">Открыть филиал</a>, <a href="#updateinfo">Изменить сведения</a></td>
 </tr>
 <tr>
@@ -3688,7 +3689,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <tr>
 <td><a id="phonetaken"></a>PhoneTaken</td>
 <td><code>PhoneTaken</code></td>
-<td><em>пример:</em> <a href="scenarios.html#sc-owner-register-phone-taken">Телефон уже у другого владельца</a></td>
+<td>Владелец с таким телефоном уже зарегистрирован.</td>
 <td></td>
 </tr>
 <tr>
@@ -3700,7 +3701,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <tr>
 <td><a id="petdeceased"></a>PetDeceased</td>
 <td><code>PetDeceased</code></td>
-<td><em>пример:</em> <a href="scenarios.html#sc-appt-request-deceased">Умершего питомца не записать</a></td>
+<td>Питомец умер — записать на приём нельзя.</td>
 <td><a href="#updatepet">Изменить сведения</a>, <a href="#setchip">Записать чип</a>, <a href="#addallergy">Добавить аллергию</a>, <a href="#removeallergy">Убрать аллергию</a>, <a href="#updateextra">Изменить дополнительные сведения</a>, <a href="#recordvaccination">Записать прививку</a>, <a href="#markdeceased">Отметить смерть</a>, <a href="#request">Записаться</a>, <a href="#book">Записать</a>, <a href="#walkin">Принять без записи</a></td>
 </tr>
 <tr>
@@ -3766,13 +3767,13 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <tr>
 <td><a id="phoneinvalid"></a>PhoneInvalid</td>
 <td><code>PhoneInvalid</code></td>
-<td><em>пример:</em> <a href="scenarios.html#sc-clinic-open-phone">Телефон — в формате +7XXXXXXXXXX</a></td>
+<td>Телефон — в формате +7 и 10 цифр.</td>
 <td><a href="#register">Зарегистрировать владельца</a>, <a href="#updatecontacts">Изменить контакты</a>, <a href="#openclinic">Открыть филиал</a>, <a href="#updateinfo">Изменить сведения</a></td>
 </tr>
 <tr>
 <td><a id="clinicsuspended"></a>ClinicSuspended</td>
 <td><code>ClinicSuspended</code></td>
-<td><em>пример:</em> <a href="scenarios.html#sc-appt-request-suspended">В закрытый филиал не записать</a></td>
+<td>Филиал временно закрыт — записи не принимаются.</td>
 <td><a href="#request">Записаться</a>, <a href="#book">Записать</a>, <a href="#walkin">Принять без записи</a>, <a href="#suspend">Временно закрыть</a></td>
 </tr>
 <tr>
@@ -3790,7 +3791,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <tr>
 <td><a id="emailinvalid"></a>EmailInvalid</td>
 <td><code>EmailInvalid</code></td>
-<td><em>пример:</em> <a href="scenarios.html#sc-owner-register-email">Email — с @ и доменом</a></td>
+<td>Некорректный e-mail.</td>
 <td><a href="#register">Зарегистрировать владельца</a>, <a href="#updatecontacts">Изменить контакты</a></td>
 </tr>
 <tr>
@@ -3802,7 +3803,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <tr>
 <td><a id="reasonempty"></a>ReasonEmpty</td>
 <td><code>ReasonEmpty</code></td>
-<td></td>
+<td>Причина не указана.</td>
 <td><a href="#block">Заблокировать</a>, <a href="#cancelinvoice">Отменить счёт</a>, <a href="#refund">Вернуть оплату</a>, <a href="#request">Записаться</a>, <a href="#book">Записать</a>, <a href="#walkin">Принять без записи</a>, <a href="#cancel">Отменить</a></td>
 </tr>
 <tr>
@@ -3814,13 +3815,13 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <tr>
 <td><a id="breedofotherspecies"></a>BreedOfOtherSpecies</td>
 <td><code>BreedOfOtherSpecies</code></td>
-<td><em>пример:</em> <a href="scenarios.html#sc-pet-add-breed-species">Порода — того же вида</a></td>
+<td>Порода относится к другому виду животного.</td>
 <td><a href="#addpet">Завести питомца</a></td>
 </tr>
 <tr>
 <td><a id="ownerblocked"></a>OwnerBlocked</td>
 <td><code>OwnerBlocked</code></td>
-<td><em>пример:</em> <a href="scenarios.html#sc-appt-request-blocked">Заблокированный владелец не записывается</a></td>
+<td>Владелец заблокирован — записать на приём нельзя.</td>
 <td><a href="#addpet">Завести питомца</a>, <a href="#block">Заблокировать</a>, <a href="#request">Записаться</a>, <a href="#book">Записать</a>, <a href="#walkin">Принять без записи</a></td>
 </tr>
 <tr>
@@ -3838,7 +3839,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <tr>
 <td><a id="notyourpet"></a>NotYourPet</td>
 <td><code>NotYourPet</code></td>
-<td><em>пример:</em> <a href="scenarios.html#sc-appt-request-other-pet">Чужого питомца не записать</a></td>
+<td>Это питомец другого владельца.</td>
 <td><a href="#updatepet">Изменить сведения</a>, <a href="#request">Записаться</a>, <a href="#book">Записать</a>, <a href="#walkin">Принять без записи</a>, <a href="#visitsofpet">Приёмы питомца</a>, <a href="#vaccinationsofpet">Прививки питомца</a></td>
 </tr>
 <tr>
@@ -3856,19 +3857,19 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <tr>
 <td><a id="startsinpast"></a>StartsInPast</td>
 <td><code>StartsInPast</code></td>
-<td><em>пример:</em> <a href="scenarios.html#sc-appt-request-past">На прошедшее время не записать</a></td>
+<td>Время приёма уже прошло — выберите будущее время.</td>
 <td><a href="#request">Записаться</a>, <a href="#book">Записать</a>, <a href="#reschedule">Перенести</a></td>
 </tr>
 <tr>
 <td><a id="notclinicvet"></a>NotClinicVet</td>
 <td><code>NotClinicVet</code></td>
-<td><em>пример:</em> <a href="scenarios.html#sc-appt-request-not-clinic-vet">Врач — из этого филиала</a></td>
+<td>Врач не работает в этом филиале.</td>
 <td><a href="#recordexam">Записать осмотр</a>, <a href="#prescribe">Назначить лечение</a>, <a href="#complete">Завершить приём</a>, <a href="#request">Записаться</a>, <a href="#book">Записать</a>, <a href="#walkin">Принять без записи</a>, <a href="#reschedule">Перенести</a>, <a href="#startvisit">Начать приём</a></td>
 </tr>
 <tr>
 <td><a id="notclinicstaff"></a>NotClinicStaff</td>
 <td><code>NotClinicStaff</code></td>
-<td><em>пример:</em> <a href="scenarios.html#sc-appt-book-other-clinic">Регистратура записывает только в свой филиал</a></td>
+<td>Сотрудник не в персонале этого филиала.</td>
 <td><a href="#pay">Принять оплату</a>, <a href="#paybyinsurance">Оплатить страховкой</a>, <a href="#cancelinvoice">Отменить счёт</a>, <a href="#refund">Вернуть оплату</a>, <a href="#addservice">Добавить услугу</a>, <a href="#removeservice">Убрать услугу</a>, <a href="#vaccinate">Сделать прививку</a>, <a href="#book">Записать</a>, <a href="#walkin">Принять без записи</a>, <a href="#confirm">Подтвердить</a>, <a href="#cancel">Отменить</a>, <a href="#checkin">Отметить приход</a>, <a href="#reschedule">Перенести</a></td>
 </tr>
 <tr>
@@ -3880,19 +3881,19 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <tr>
 <td><a id="alreadyconfirmed"></a>AlreadyConfirmed</td>
 <td><code>AlreadyConfirmed</code></td>
-<td><em>пример:</em> <a href="scenarios.html#sc-appt-confirm-twice">Подтверждённую не подтверждают снова</a></td>
+<td>Запись уже подтверждена.</td>
 <td><a href="#confirm">Подтвердить</a>, <a href="#expirerequest">Отменить неподтверждённую</a></td>
 </tr>
 <tr>
 <td><a id="notconfirmed"></a>NotConfirmed</td>
 <td><code>NotConfirmed</code></td>
-<td><em>пример:</em> <a href="scenarios.html#sc-appt-check-in-unconfirmed">Неподтверждённая заявка — сначала подтвердить</a></td>
+<td>Запись ещё не подтверждена.</td>
 <td><a href="#checkin">Отметить приход</a>, <a href="#remind">Напомнить</a></td>
 </tr>
 <tr>
 <td><a id="alreadycheckedin"></a>AlreadyCheckedIn</td>
 <td><code>AlreadyCheckedIn</code></td>
-<td><em>пример:</em> <a href="scenarios.html#sc-appt-confirm-checked-in">Пришедшего не подтверждают</a></td>
+<td>Питомец уже пришёл на приём.</td>
 <td><a href="#confirm">Подтвердить</a>, <a href="#cancel">Отменить</a>, <a href="#checkin">Отметить приход</a>, <a href="#reschedule">Перенести</a>, <a href="#remind">Напомнить</a>, <a href="#marknoshow">Отметить неявку</a>, <a href="#expirerequest">Отменить неподтверждённую</a>, <a href="#cancelfordeceased">Отменить: питомец умер</a></td>
 </tr>
 <tr>
@@ -4042,7 +4043,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <tr>
 <td><a id="amountinvalid"></a>AmountInvalid</td>
 <td><code>AmountInvalid</code></td>
-<td><em>пример:</em> <a href="scenarios.html#sc-inv-pay-zero">Сумма платежа — больше нуля</a></td>
+<td>Сумма оплаты — больше нуля.</td>
 <td><a href="#pay">Принять оплату</a>, <a href="#paybyinsurance">Оплатить страховкой</a></td>
 </tr>
 <tr>
@@ -4078,7 +4079,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <tr>
 <td><a id="alreadypaid"></a>AlreadyPaid</td>
 <td><code>AlreadyPaid</code></td>
-<td><em>пример:</em> <a href="scenarios.html#sc-inv-pay-paid">Оплаченный счёт больше не оплачивают</a></td>
+<td>Счёт уже оплачен полностью.</td>
 <td><a href="#pay">Принять оплату</a>, <a href="#paybyinsurance">Оплатить страховкой</a></td>
 </tr>
 <tr>

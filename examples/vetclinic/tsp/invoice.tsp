@@ -92,6 +92,7 @@ model Invoice {
 /** Счёт отменён или возвращён — он больше не меняется. */
 @error model InvoiceClosed {}
 @error model InvoiceNumberTaken {}
+/** Сумма оплаты — больше нуля. */
 @error model AmountInvalid {}
 /** Больше суммы счёта заплатить нельзя. */
 @error model Overpayment {}
@@ -102,6 +103,7 @@ model Invoice {
 @error model InsuranceAlreadyUsed {}
 /** Страховая не подтвердила покрытие этой суммы. */
 @error model InsuranceDenied {}
+/** Счёт уже оплачен полностью. */
 @error model AlreadyPaid {}
 /** Счёт с платежами не отменяют — по нему делают возврат. */
 @error model HasPayments {}

@@ -51,9 +51,11 @@ model Pet {
 
 @error model ChipTaken {}
 @error model ChipInvalid {}
+/** Это питомец другого владельца. */
 @error model NotYourPet {}
 @error model AllergyKnown {}
 @error model AllergyUnknown {}
+/** Питомец умер — записать на приём нельзя. */
 @error model PetDeceased {}
 
 @commands(Pet)

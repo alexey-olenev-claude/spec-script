@@ -523,7 +523,8 @@ API — под префиксом `api.basePath: /api/v1` (в OpenAPI — `serve
 
 Клиент веб-кабинета — `api.ts: { dir: web/src/api }` в профиле: типы, функция на каждую операцию, ошибки с текстом для
 экрана и подписи модели ([`web/src/api`](../../../examples/vetclinic/web/src/api)); с `reactQuery: true` — хуки TanStack Query.
-Подробно — [клиент TypeScript](service.md#клиент-typescript-apits).
+Подробно — [клиент TypeScript](service.md#клиент-typescript-apits). На нём — [веб-кабинет регистратуры](../../../examples/vetclinic/web) (React, TanStack Query): расписание, карточка
+записи с кнопками из `allowed`, поиск владельца, запись на приём, оплата счетов; e2e — Playwright.
 Свой вход, обработчики событий, свои маршруты и задачи — `app.Options{Actor, Subscribers, Routes, Background, Setup}`.
 Подписи модели для выгрузок и экранов — `domain.CommandLabel`, `domain.Fields(...)`, `.Label()` у перечислений.
 

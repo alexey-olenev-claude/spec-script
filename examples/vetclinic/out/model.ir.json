@@ -4200,6 +4200,7 @@
           "projection": {
             "model": "AppointmentSlot",
             "fields": {
+              "id": "self.id",
               "number": "self.number",
               "startsAt": "self.startsAt",
               "status": "self.status",
@@ -4867,6 +4868,9 @@
       }
     },
     "AppointmentSlot": {
+      "id": {
+        "type": "string"
+      },
       "number": {
         "type": "string"
       },
@@ -5752,20 +5756,38 @@
     "DictSpecies.SetDictSpeciesActive": "Включить или отключить значение справочника (active: да — действует).",
     "DictSpecies.DictSpeciesList": "Все значения справочника — по порядку, затем по коду.",
     "StaffIsDismissed": "Уволенного не меняют: если человек вернулся — его принимают заново.",
+    "NameEmpty": "Имя не указано.",
+    "PhoneTaken": "Владелец с таким телефоном уже зарегистрирован.",
+    "PetDeceased": "Питомец умер — записать на приём нельзя.",
     "InvoiceClosed": "Счёт отменён или возвращён — он больше не меняется.",
     "VisitClosed": "Приём завершён — он больше не меняется.",
     "VaccinationRenewed": "Прививку заменила новая — она больше не меняется.",
     "AppointmentClosed": "Запись завершена, отменена или питомец не пришёл — она больше не меняется.",
     "SlotTaken": "У врача на это время уже есть запись.",
+    "PhoneInvalid": "Телефон — в формате +7 и 10 цифр.",
+    "ClinicSuspended": "Филиал временно закрыт — записи не принимаются.",
+    "EmailInvalid": "Некорректный e-mail.",
+    "ReasonEmpty": "Причина не указана.",
     "QueryEmpty": "Пустой запрос поиска: ищут хотя бы по одному слову.",
+    "BreedOfOtherSpecies": "Порода относится к другому виду животного.",
+    "OwnerBlocked": "Владелец заблокирован — записать на приём нельзя.",
+    "NotYourPet": "Это питомец другого владельца.",
+    "StartsInPast": "Время приёма уже прошло — выберите будущее время.",
+    "NotClinicVet": "Врач не работает в этом филиале.",
+    "NotClinicStaff": "Сотрудник не в персонале этого филиала.",
+    "AlreadyConfirmed": "Запись уже подтверждена.",
+    "NotConfirmed": "Запись ещё не подтверждена.",
+    "AlreadyCheckedIn": "Питомец уже пришёл на приём.",
     "CancelTooLate": "Владелец отменяет запись не позже чем за 2 часа до начала; позже — только регистратура.",
     "TooEarlyToExpire": "Время приёма ещё не наступило — заявку можно подтвердить.",
     "ExamMissing": "Завершить приём можно только после осмотра.",
     "AlreadyVaccinated": "Эту прививку на приёме уже сделали.",
+    "AmountInvalid": "Сумма оплаты — больше нуля.",
     "Overpayment": "Больше суммы счёта заплатить нельзя.",
     "UseInsurancePayment": "Страховкой платят отдельной командой — с номером полиса.",
     "InsuranceAlreadyUsed": "Страховку по счёту применяют один раз.",
     "InsuranceDenied": "Страховая не подтвердила покрытие этой суммы.",
+    "AlreadyPaid": "Счёт уже оплачен полностью.",
     "HasPayments": "Счёт с платежами не отменяют — по нему делают возврат.",
     "NothingToRefund": "По счёту ничего не заплачено — его отменяют, а не возвращают."
   },
@@ -6075,6 +6097,7 @@
     "Appointment.AppointmentsOfOwner": "Мои записи",
     "Appointment.ClinicDay": "Расписание филиала на день",
     "AppointmentSlot": "Строка расписания",
+    "AppointmentSlot.id": "запись",
     "AppointmentSlot.number": "номер",
     "AppointmentSlot.startsAt": "начало",
     "AppointmentSlot.status": "статус",

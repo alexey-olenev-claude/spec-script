@@ -36,6 +36,7 @@ model Staff {
 }
 
 @error model EmployeeIdInvalid {}
+/** Имя не указано. */
 @error model NameEmpty {}
 /** Уволенного не меняют: если человек вернулся — его принимают заново. */
 @error model StaffIsDismissed {}

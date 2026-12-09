@@ -33,12 +33,16 @@ model Owner {
   @label("причина блокировки") blockReason?: string;
 }
 
+/** Владелец с таким телефоном уже зарегистрирован. */
 @error model PhoneTaken {}
+/** Некорректный e-mail. */
 @error model EmailInvalid {}
 @error model NotYourRecord {}
+/** Причина не указана. */
 @error model ReasonEmpty {}
 /** Пустой запрос поиска: ищут хотя бы по одному слову. */
 @error model QueryEmpty {}
+/** Порода относится к другому виду животного. */
 @error model BreedOfOtherSpecies {}
 
 @commands(Owner)
@@ -104,6 +108,7 @@ interface OwnerCommands {
   Unblock(): void;
 }
 
+/** Владелец заблокирован — записать на приём нельзя. */
 @error model OwnerBlocked {}
 @error model OwnerNotBlocked {}
 

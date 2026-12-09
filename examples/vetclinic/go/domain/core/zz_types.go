@@ -184,6 +184,7 @@ type Prescription struct {
 }
 
 type AppointmentSlot struct {
+	ID         string            `json:"id"`
 	Number     string            `json:"number"`
 	StartsAt   string            `json:"startsAt"`
 	Status     AppointmentStatus `json:"status"`

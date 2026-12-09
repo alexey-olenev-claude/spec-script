@@ -14317,6 +14317,7 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
+            "id",
             "number",
             "startsAt",
             "status",
@@ -14325,6 +14326,9 @@
             "ownerPhone"
           ],
           "properties": {
+            "id": {
+              "type": "string"
+            },
             "number": {
               "type": "string"
             },

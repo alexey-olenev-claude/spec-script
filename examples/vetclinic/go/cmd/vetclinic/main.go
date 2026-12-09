@@ -8,6 +8,7 @@
 //	VET_KAFKA_BROKERS  брокеры Kafka через запятую; не заданы — события копятся в outbox
 //	VET_TZ             пояс, по умолчанию Europe/Moscow
 //	VET_STAFF_ISSUER, VET_STAFF_CLIENT_ID, … — вход сотрудников; VET_OWNER_ISSUER, … — владельцев; VET_DEV_HEADERS=1 — заголовки
+//	VET_WEB_DIR        каталог сборки веб-кабинета (web/dist): экраны на «/», API — под /api/v1
 package main
 
 import (
@@ -29,7 +30,11 @@ func main() {
 	defer stop()
 	cfg, err := app.FromEnv(os.Getenv)
 	if err == nil {
-		err = app.Run(ctx, log, cfg, impl.Effects(), app.Options{})
+		opt := app.Options{}
+		if dir := os.Getenv("VET_WEB_DIR"); dir != "" {
+			opt.Root = impl.SPA(dir) // веб-кабинет регистратуры
+		}
+		err = app.Run(ctx, log, cfg, impl.Effects(), opt)
 	}
 	if err != nil && !errors.Is(err, context.Canceled) {
 		log.Error("сервис остановлен с ошибкой", "err", err)

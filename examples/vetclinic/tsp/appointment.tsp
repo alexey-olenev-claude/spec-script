@@ -59,6 +59,7 @@ model Appointment {
 /** Строка расписания филиала на день. */
 @label("Строка расписания")
 model AppointmentSlot {
+  @label("запись") id: string;   // переход из расписания в карточку записи
   @label("номер") number: string;
   @label("начало") startsAt: utcDateTime;
   @label("статус") status: AppointmentStatus;
@@ -72,12 +73,18 @@ model AppointmentSlot {
 /** У врача на это время уже есть запись. */
 @error model SlotTaken {}
 @error model AppointmentNumberTaken {}
+/** Время приёма уже прошло — выберите будущее время. */
 @error model StartsInPast {}
+/** Врач не работает в этом филиале. */
 @error model NotClinicVet {}
+/** Сотрудник не в персонале этого филиала. */
 @error model NotClinicStaff {}
 @error model NotYourAppointment {}
+/** Запись уже подтверждена. */
 @error model AlreadyConfirmed {}
+/** Запись ещё не подтверждена. */
 @error model NotConfirmed {}
+/** Питомец уже пришёл на приём. */
 @error model AlreadyCheckedIn {}
 /** Владелец отменяет запись не позже чем за 2 часа до начала; позже — только регистратура. */
 @error model CancelTooLate {}
@@ -279,7 +286,7 @@ interface AppointmentViews {
   @by(Actor.Receptionist, Actor.Vet, Actor.Nurse, Actor.Manager)
   @filter("self.clinicId == input.clinicId && date(self.startsAt) == input.day && self.status != 'Cancelled'")
   @orderBy("vet.name", "startsAt")
-  @project(#{ number: "self.number", startsAt: "self.startsAt", status: "self.status", petName: "pet.name", vetName: "vet.name", ownerPhone: "owner.phone" })
+  @project(#{ id: "self.id", number: "self.number", startsAt: "self.startsAt", status: "self.status", petName: "pet.name", vetName: "vet.name", ownerPhone: "owner.phone" })
   ClinicDay(clinicId: string, day: plainDate): AppointmentSlot[];
 
   /** Кому пора напомнить: подтверждённые записи, до начала которых меньше суток. */

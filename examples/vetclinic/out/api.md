@@ -1424,6 +1424,7 @@
 
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
+| `id` | строка | да |  |
 | `number` | строка | да |  |
 | `startsAt` | строка | да |  |
 | `status` | строка (`Requested`, `Confirmed`, `CheckedIn`, `Completed`, `Cancelled`, `NoShow`) | да |  |

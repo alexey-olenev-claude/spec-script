@@ -29,8 +29,10 @@ export function emitViews(c: ViewCtx): string {
   const summaryGo = (S: any, sc: Scope, L: { per: string }): string => {
     const pm = ir.types[S.model], RowT = S.model, gt = (f: string) => cg.goOf(cg.fromField(pm[f])), baseT = (f: string) => gt(f).replace(/^\*/, '');
     const acc = S.totals.filter((t: any) => t.fn === 'avg' || t.fn === 'avgWeighted');
+    const med = S.totals.filter((t: any) => t.fn === 'median');
     let o = `\t\t// сводка: ${S.keys.map((k: any) => `${k.name}=${k.fn ? `${k.fn}(${k.expr ?? k.field})` : k.expr ?? k.field}`).join(', ') || 'одна группа'}\n\t\tgroups := map[string]*${RowT}{}\n\t\tvar rows []*${RowT}\n` +
       acc.map((t: any) => t.fn === 'avg' ? `\t\tavg${pascal(t.name)} := map[*${RowT}][]int64{} // значения для среднего по группе\n` : `\t\tavg${pascal(t.name)} := map[*${RowT}]*${RT}.Weighted{} // Σ(значение × вес), Σ вес по группе\n`).join('') +
+      med.map((t: any) => `\t\tmed${pascal(t.name)} := map[*${RowT}][]int64{} // значения для медианы по группе\n`).join('') +
       `\t\tfor _, x := range picked {\n` + L.per;
     // значение: поле или выражение; опт — может не быть (указатель)
     const value = (field: string | undefined, expr: string | undefined): { code: string; opt: boolean; ts?: boolean } => {
@@ -58,6 +60,7 @@ export function emitViews(c: ViewCtx): string {
       let body: string;
       const v = x.opt ? `${B}(*${tv})` : `${B}(${tv})`;
       if (t.fn === 'avg') body = `avg${N}[r] = append(avg${N}[r], int64(${v}))\n`;
+      else if (t.fn === 'median') body = `med${N}[r] = append(med${N}[r], int64(${v}))\n`;
       else if (t.fn === 'avgWeighted') {
         const w = cg.translate(t.weight, sc), wopt = w.type.k === 'ptr';
         body = `w := ${w.code} // вес: ${t.weight}\n` + (wopt ? `if w != nil {\n` : '') +
@@ -74,6 +77,10 @@ export function emitViews(c: ViewCtx): string {
       o += t.fn === 'avg'
         ? `\t\tfor r, vs := range avg${N} { // ${t.name}: среднее, половина — от нуля\n\t\t\tv := ${B}(${RT}.AvgRound(vs, ${t.shift ?? 0}))\n\t\t\tr.${N} = &v\n\t\t}\n`
         : `\t\tfor r, w := range avg${N} { // ${t.name}: среднее, взвешенное; половина — от нуля\n\t\t\tif v, ok := w.Round(${t.shift ?? 0}); ok {\n\t\t\t\tvv := ${B}(v)\n\t\t\t\tr.${N} = &vv\n\t\t\t}\n\t\t}\n`;
+    }
+    for (const t of med) {
+      const N = pascal(t.name), B = baseT(t.name);
+      o += `\t\tfor r, vs := range med${N} { // ${t.name}: медиана, половина — от нуля\n\t\t\tv := ${B}(${RT}.Median(vs, ${t.shift ?? 0}))\n\t\t\tr.${N} = &v\n\t\t}\n`;
     }
     o += `\t\tslices.SortFunc(rows, func(a, b *${RowT}) int {\n`;
     for (const k of S.keys) {

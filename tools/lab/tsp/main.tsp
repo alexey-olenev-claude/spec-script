@@ -171,7 +171,7 @@ interface ReviewViews {
   // L-74: сводка по проверкам (гость hostedIn — колонками в строке заявки)
   @by(Actor.Clerk)
   @groupBy("status")
-  @totals(#{ reviews: "count()", total: "sum(self.score)", best: "max(self.score)", worst: "min(self.score)" })
+  @totals(#{ reviews: "count()", total: "sum(self.score)", best: "max(self.score)", worst: "min(self.score)", medianScore: "median(self.score)" })
   ReviewStats(): ReviewStatsRow[];
 
   @by(Actor.Clerk)
@@ -560,7 +560,7 @@ model CaseOwnerRow { title: string; owner: string; }
 model CaseFlowRow { kind: CaseKind; month?: string; cases: int64; open: int64; }
 
 /** L-74: строка сводки проверок — по статусу. */
-model ReviewStatsRow { status: ReviewStatus; reviews: int64; total: int64; best?: int64; worst?: int64; }
+model ReviewStatsRow { status: ReviewStatus; reviews: int64; total: int64; best?: int64; worst?: int64; medianScore?: int64; }
 
 @views(Case)
 interface CaseViews {

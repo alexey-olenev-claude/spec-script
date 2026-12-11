@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
+	"slices"
 	"time"
 )
 
@@ -107,4 +108,18 @@ func CompareGroupKey[S ~string](a, b *S) int {
 		return -1
 	}
 	return cmp.Compare(*a, *b)
+}
+
+// Median — медиана целых × 10^shift с округлением до ближайшего, половина — от нуля (как round() в Postgres).
+// Чётное число значений — среднее двух средних. Пусто — 0 (группа без значений сюда не попадает).
+func Median(vs []int64, shift int) int64 {
+	if len(vs) == 0 {
+		return 0
+	}
+	x := slices.Clone(vs)
+	slices.Sort(x)
+	if len(x)%2 == 1 {
+		return AvgRound([]int64{x[len(x)/2]}, shift)
+	}
+	return AvgRound([]int64{x[len(x)/2-1], x[len(x)/2]}, shift)
 }

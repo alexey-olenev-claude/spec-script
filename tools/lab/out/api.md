@@ -1870,6 +1870,7 @@
 | `total` | целое | да |  |
 | `best` | целое, может быть null | да |  |
 | `worst` | целое, может быть null | да |  |
+| `medianScore` | целое, может быть null | да |  |
 
 <a id="s-taskdueview"></a>
 
@@ -1913,6 +1914,7 @@
 | `withM` | целое | да |  |
 | `avgN` | целое, может быть null | да |  |
 | `maxM` | целое, может быть null | да |  |
+| `medianM` | целое, может быть null | да |  |
 | `openCases` | целое | да |  |
 
 <a id="s-probeweeksview"></a>

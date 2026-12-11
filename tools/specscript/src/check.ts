@@ -585,6 +585,7 @@ function summarize(type: string, S: NonNullable<import('./lib.ts').View['summary
   const val = (t: (typeof S.totals)[number], self: Dict, c: Dict) => (t.field ? self[t.field] : celValue(t.expr!, c));
   const groups = new Map<string, Dict>();
   const acc = new Map<Dict, Record<string, { sum: bigint; n: bigint }>>();
+  const med = new Map<Dict, Record<string, bigint[]>>();
   for (const self of picked) {
     const rc = readCtx(type, self, world, exprs);
     if ('error' in rc) return rc;
@@ -596,6 +597,7 @@ function summarize(type: string, S: NonNullable<import('./lib.ts').View['summary
       for (const t of S.totals) row[t.name] = t.fn === 'count' || t.fn === 'sum' ? 0 : null;
       groups.set(gk, row);
       acc.set(row, Object.fromEntries(S.totals.filter(t => t.fn === 'avg' || t.fn === 'avgWeighted').map(t => [t.name, { sum: 0n, n: 0n }])));
+      med.set(row, Object.fromEntries(S.totals.filter(t => t.fn === 'median').map(t => [t.name, [] as bigint[]])));
     }
     for (const t of S.totals) {
       if (t.fn === 'count') { if (!t.cond || cel(t.cond, c)) row[t.name]++; continue; }
@@ -603,6 +605,7 @@ function summarize(type: string, S: NonNullable<import('./lib.ts').View['summary
       if (x == null) continue;
       if (t.fn === 'sum') row[t.name] += Number(x);
       else if (t.fn === 'avg') { const a = acc.get(row)![t.name]; a.sum += BigInt(x as any); a.n += 1n; }
+      else if (t.fn === 'median') med.get(row)![t.name].push(BigInt(x as any));
       else if (t.fn === 'avgWeighted') {
         const w = celValue(t.weight!, c);
         if (w == null) continue;
@@ -615,6 +618,14 @@ function summarize(type: string, S: NonNullable<import('./lib.ts').View['summary
   for (const [row, a] of acc) for (const [n, { sum, n: cnt }] of Object.entries(a)) {
     const t = S.totals.find(x => x.name === n)!;
     row[n] = cnt ? weightedRound(sum, cnt, t.shift ?? 0) : null;
+  }
+  // медиана: чётное число значений — среднее двух средних; точность поля строки, половина — от нуля (как specrt.Median)
+  for (const [row, m] of med) for (const [n, vs] of Object.entries(m)) {
+    if (!vs.length) continue;
+    vs.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const mid = vs.length % 2 ? [vs[(vs.length - 1) / 2]] : [vs[vs.length / 2 - 1], vs[vs.length / 2]];
+    const t = S.totals.find(x => x.name === n)!;
+    row[n] = weightedRound(mid.reduce((s, v) => s + v, 0n), BigInt(mid.length), t.shift ?? 0);
   }
   // пустой ключ ("" и нет значения) — в конце (как Go: specrt.CompareGroupKey, и SQL: NULLIF(…, '') NULLS LAST)
   const empty = (x: unknown) => x == null || x === '';

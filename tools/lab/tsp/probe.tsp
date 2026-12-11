@@ -34,7 +34,7 @@ model Probe {
 }
 
 /** Сводка по выражениям (0.16): ключи и итоги — выражения над записью и связями; считает Go. */
-model ProbeStats { kind: CaseKind; q: string; probes: int64; nn: int64; withM: int64; avgN?: int64; maxM?: int32; openCases: int64; }
+model ProbeStats { kind: CaseKind; q: string; probes: int64; nn: int64; withM: int64; avgN?: int64; maxM?: int32; medianM?: int32; openCases: int64; }
 /** Неделя по необязательному моменту (в поясе проекта); без момента — пустой ключ. */
 model ProbeWeeks { week?: string; probes: int64; }
 /** Неделя и квартал по дате — целиком в SQL (GROUP BY в базе). */
@@ -73,7 +73,7 @@ interface ProbeViews {
   @filter("self.n >= input.minN && self.code.lowerAscii() != 'zzz'")
   @groupBy("kind", "q=quarter(self.day)")
   @totals(#{ probes: "count()", nn: "sum(self.n * 2)", withM: "count(has(self.m) && self.m > 0)", avgN: "avgWeighted(self.n, self.n)",
-    maxM: "max(self.m)", openCases: "count(has(self.caseId) && kase.status == 'Open')" })
+    maxM: "max(self.m)", medianM: "median(self.m)", openCases: "count(has(self.caseId) && kase.status == 'Open')" })
   S01Stats(minN: int32): ProbeStats[];
   @by(Actor.Clerk) @groupBy("week=week(self.at)") @totals(#{ probes: "count()" }) S02Weeks(): ProbeWeeks[];
   @by(Actor.Clerk) @groupBy("w=week(self.day)", "q=quarter(self.day)") @totals(#{ probes: "count()" }) S03Days(): ProbeDays[];

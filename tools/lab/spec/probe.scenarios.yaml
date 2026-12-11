@@ -476,8 +476,8 @@ scenarios:
       by: Clerk
     then:
       rows:
-        - { kind: Complaint, q: 2026-Q4, probes: 2, nn: 12, withM: 1, avgN: 3, maxM: 10, openCases: 0 }
-        - { kind: Request, q: 2026-Q4, probes: 2, nn: 8, withM: 1, avgN: 3, maxM: 5, openCases: 1 }
+        - { kind: Complaint, q: 2026-Q4, probes: 2, nn: 12, withM: 1, avgN: 3, maxM: 10, medianM: 10, openCases: 0 }
+        - { kind: Request, q: 2026-Q4, probes: 2, nn: 8, withM: 1, avgN: 3, maxM: 5, medianM: 3, openCases: 1 }
 
   - id: probe/s02
     section: probe

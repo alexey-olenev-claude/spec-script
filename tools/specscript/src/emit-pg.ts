@@ -223,6 +223,7 @@ function summarySql(t: Table, vn: string, v: any, where: string[], f: { exact: b
     sel.push(tt.fn === 'count' ? (tt.cond ? `count(*) FILTER (WHERE ${sqlCondition(tt.cond, A, ir, t, '@totals')})` : 'count(*)')
       : tt.fn === 'sum' ? `COALESCE(sum(${qid(col(tt.field).name)}), 0)::bigint`
       : tt.fn === 'avg' ? `round(avg(${qid(col(tt.field).name)})${tt.shift ? ` * ${10 ** tt.shift}` : ''})::bigint`   // round(numeric) — половина от нуля
+      : tt.fn === 'median' ? `round((percentile_cont(0.5) WITHIN GROUP (ORDER BY ${qid(col(tt.field).name)}))::numeric${tt.shift ? ` * ${10 ** tt.shift}` : ''})::bigint`
       : `${tt.fn}(${qid(col(tt.field).name)})::bigint`);
     scan.push({ decl: `\t\tvar ${v} ${opt ? '*' : ''}int64\n`, v,
       set: opt ? `\t\tif ${v} != nil {\n\t\t\tx := ${T}(*${v})\n\t\t\tr.${N} = &x\n\t\t}\n` : `\t\tr.${N} = ${T === 'int64' ? v : `${T}(${v})`}\n` });

@@ -410,8 +410,8 @@ model RevenueRow { month: string; invoices: int64; billed: int64; collected: int
 
 Ключи и итоги могут быть выражениями над правилами и связями: `"vet=visit.vetId"`,
 `"band=self.total < 100000 ? 'до 1000 ₽' : 'от 1000 ₽'"`, `sum(self.total - self.paid)`, `count(self.paid < self.total)`,
-`avgWeighted(значение, вес)`; отрезки — `day`, `week`, `month`, `quarter`, `year`. Где всё переводится в SQL — сводку
-считает база, иначе Go (связи — пачкой); результат одинаковый. Сценарий — `then: { rows: [...] }`.
+`median(self.daysToPay)`, `avgWeighted(значение, вес)`; отрезки — `day`, `week`, `month`, `quarter`, `year`. Где всё
+переводится в SQL — сводку считает база, иначе Go (связи — пачкой); результат одинаковый. Сценарий — `then: { rows: [...] }`.
 
 ## 13. События и уведомления
 

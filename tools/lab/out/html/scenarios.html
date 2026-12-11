@@ -1050,11 +1050,11 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
         заявка «Open» { id: case_2 }
         заявка «Open» { id: case_3 }
         review «Done» { id: review_1, caseId: case_1, оценка: 5 }
-        review «Done» { id: review_2, caseId: case_2, оценка: 3 }
+        review «Done» { id: review_2, caseId: case_2, оценка: 4 }
         review «Open» { id: review_3, caseId: case_3, оценка: 4 }
 Когда:  Clerk смотрит «ReviewStats»
-Тогда:  1) {&quot;status&quot;:&quot;Done&quot;,&quot;reviews&quot;:2,&quot;total&quot;:8,&quot;best&quot;:5,&quot;worst&quot;:3}
-        2) {&quot;status&quot;:&quot;Open&quot;,&quot;reviews&quot;:1,&quot;total&quot;:4,&quot;best&quot;:4,&quot;worst&quot;:4}
+Тогда:  1) {&quot;status&quot;:&quot;Done&quot;,&quot;reviews&quot;:2,&quot;total&quot;:9,&quot;best&quot;:5,&quot;worst&quot;:4,&quot;medianScore&quot;:5}
+        2) {&quot;status&quot;:&quot;Open&quot;,&quot;reviews&quot;:1,&quot;total&quot;:4,&quot;best&quot;:4,&quot;worst&quot;:4,&quot;medianScore&quot;:4}
 </code></pre>
 <p><a id="sc-unit-create-attach"></a></p>
 <h4 id="1-1-111-новый-отдел-сразу-в-заявке-фабрика-вызывает-команду-заявки-после-записи-отдела-его-id-из-базы">1.1.111. Новый отдел сразу в заявке — фабрика вызывает команду заявки (после записи отдела, его id — из базы)</h4>
@@ -1783,8 +1783,8 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
         probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
         probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
 Когда:  Clerk смотрит «S01Stats» { minN: 1 }
-Тогда:  1) {&quot;kind&quot;:&quot;Complaint&quot;,&quot;q&quot;:&quot;2026-Q4&quot;,&quot;probes&quot;:2,&quot;nn&quot;:12,&quot;withM&quot;:1,&quot;avgN&quot;:3,&quot;maxM&quot;:10,&quot;openCases&quot;:0}
-        2) {&quot;kind&quot;:&quot;Request&quot;,&quot;q&quot;:&quot;2026-Q4&quot;,&quot;probes&quot;:2,&quot;nn&quot;:8,&quot;withM&quot;:1,&quot;avgN&quot;:3,&quot;maxM&quot;:5,&quot;openCases&quot;:1}
+Тогда:  1) {&quot;kind&quot;:&quot;Complaint&quot;,&quot;q&quot;:&quot;2026-Q4&quot;,&quot;probes&quot;:2,&quot;nn&quot;:12,&quot;withM&quot;:1,&quot;avgN&quot;:3,&quot;maxM&quot;:10,&quot;medianM&quot;:10,&quot;openCases&quot;:0}
+        2) {&quot;kind&quot;:&quot;Request&quot;,&quot;q&quot;:&quot;2026-Q4&quot;,&quot;probes&quot;:2,&quot;nn&quot;:8,&quot;withM&quot;:1,&quot;avgN&quot;:3,&quot;maxM&quot;:5,&quot;medianM&quot;:3,&quot;openCases&quot;:1}
 </code></pre>
 <p><a id="sc-probe-s02"></a></p>
 <h4 id="5-1-30-s02weeks-iso-неделя-момента-в-поясе-проекта-без-момента-пустой-ключ">5.1.30. S02Weeks — ISO-неделя момента в поясе проекта; без момента — пустой ключ</h4>

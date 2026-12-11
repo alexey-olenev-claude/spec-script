@@ -49,6 +49,7 @@ func (s *ReviewService) ReviewStats(ctx context.Context, actor Actor, in ReviewS
 		// сводка: status=status
 		groups := map[string]*ReviewStatsRow{}
 		var rows []*ReviewStatsRow
+		medMedianScore := map[*ReviewStatsRow][]int64{} // значения для медианы по группе
 		for _, x := range picked {
 			k0 := x.Status
 			gk := specrt.GroupKey(k0)
@@ -69,6 +70,12 @@ func (s *ReviewService) ReviewStats(ctx context.Context, actor Actor, in ReviewS
 			if v := int64(tWorst); r.Worst == nil || v < *r.Worst {
 				r.Worst = &v
 			}
+			tMedianScore := x.Score
+			medMedianScore[r] = append(medMedianScore[r], int64(int64(tMedianScore)))
+		}
+		for r, vs := range medMedianScore { // medianScore: медиана, половина — от нуля
+			v := int64(specrt.Median(vs, 0))
+			r.MedianScore = &v
 		}
 		slices.SortFunc(rows, func(a, b *ReviewStatsRow) int {
 			if c := cmp.Compare(a.Status, b.Status); c != 0 {

@@ -1190,7 +1190,7 @@ func TestScenario_probe_s01(t *testing.T) {
 		return h.svc.S01Stats(h.ctx, domain.ActorClerk, in)
 	})
 	h.ok(err)
-	h.itemsAre(items, `[{"kind":"Complaint","q":"2026-Q4","probes":2,"nn":12,"withM":1,"avgN":3,"maxM":10,"openCases":0},{"kind":"Request","q":"2026-Q4","probes":2,"nn":8,"withM":1,"avgN":3,"maxM":5,"openCases":1}]`)
+	h.itemsAre(items, `[{"kind":"Complaint","q":"2026-Q4","probes":2,"nn":12,"withM":1,"avgN":3,"maxM":10,"medianM":10,"openCases":0},{"kind":"Request","q":"2026-Q4","probes":2,"nn":8,"withM":1,"avgN":3,"maxM":5,"medianM":3,"openCases":1}]`)
 }
 
 // S02Weeks — ISO-неделя момента в поясе проекта; без момента — пустой ключ

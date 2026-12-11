@@ -1434,15 +1434,15 @@ scenarios:
       Case: [ { id: case_1, status: Open }, { id: case_2, status: Open }, { id: case_3, status: Open } ]
       Review:
         - { id: review_1, status: Done, caseId: case_1, score: 5 }
-        - { id: review_2, status: Done, caseId: case_2, score: 3 }
+        - { id: review_2, status: Done, caseId: case_2, score: 4 }
         - { id: review_3, status: Open, caseId: case_3, score: 4 }
     query:
       ReviewStats: {}
       by: Clerk
     then:
       rows:
-        - { status: Done, reviews: 2, total: 8, best: 5, worst: 3 }
-        - { status: Open, reviews: 1, total: 4, best: 4, worst: 4 }
+        - { status: Done, reviews: 2, total: 9, best: 5, worst: 4, medianScore: 5 }
+        - { status: Open, reviews: 1, total: 4, best: 4, worst: 4, medianScore: 4 }
 
   - id: unit/create-attach
     section: main

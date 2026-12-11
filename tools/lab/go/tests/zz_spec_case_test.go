@@ -3145,7 +3145,7 @@ func TestScenario_l74_review_stats(t *testing.T) {
 	h.patch(review, `{"id":"1","caseId":"00000000-0000-7000-8000-000000000001","score":5}`)
 	h.st.PutReview(review)
 	review2 := domain.SampleReview(domain.ReviewStatusDone)
-	h.patch(review2, `{"id":"2","caseId":"00000000-0000-7000-8000-000000000002","score":3}`)
+	h.patch(review2, `{"id":"2","caseId":"00000000-0000-7000-8000-000000000002","score":4}`)
 	h.st.PutReview(review2)
 	review3 := domain.SampleReview(domain.ReviewStatusOpen)
 	h.patch(review3, `{"id":"3","caseId":"00000000-0000-7000-8000-000000000003","score":4}`)
@@ -3156,7 +3156,7 @@ func TestScenario_l74_review_stats(t *testing.T) {
 		return h.svc.ReviewStats(h.ctx, domain.ActorClerk, in)
 	})
 	h.ok(err)
-	h.itemsAre(items, `[{"status":"Done","reviews":2,"total":8,"best":5,"worst":3},{"status":"Open","reviews":1,"total":4,"best":4,"worst":4}]`)
+	h.itemsAre(items, `[{"status":"Done","reviews":2,"total":9,"best":5,"worst":4,"medianScore":5},{"status":"Open","reviews":1,"total":4,"best":4,"worst":4,"medianScore":4}]`)
 }
 
 // Новый отдел сразу в заявке — фабрика вызывает команду заявки (после записи отдела, его id — из базы)

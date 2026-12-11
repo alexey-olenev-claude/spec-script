@@ -555,6 +555,7 @@ stateDiagram-v2
    - total `total` ← сумма `оценка`
    - best `best` ← наибольшее `оценка`
    - worst `worst` ← наименьшее `оценка`
+   - medianScore `medianScore` ← медиана `оценка`
 - **Примеры:** [Сводка проверок — количество, сумма, лучшая и худшая оценка](scenarios.md#sc-l74-review-stats)
 
 <a id="reviewsdone"></a>
@@ -1701,6 +1702,7 @@ stateDiagram-v2
    - withM `withM` ← сколько записей, где `m` указан **и** `m` > 0
    - avgN `avgN` ← среднее `n`, взвешенное по `n`
    - maxM `maxM` ← наибольшее `m`
+   - medianM `medianM` ← медиана `m`
    - openCases `openCases` ← сколько записей, где `caseId` указан **и** `kase.status` = «Open»
 - **Примеры:** [S01Stats — ключи и итоги-выражения (Go), часть фильтра только для Go](scenarios.md#sc-probe-s01)
 

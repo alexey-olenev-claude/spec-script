@@ -17,6 +17,7 @@ type ProbeStatsView struct {
 	WithM     int64  `json:"withM"`
 	AvgN      *int64 `json:"avgN"`
 	MaxM      *int64 `json:"maxM"`
+	MedianM   *int64 `json:"medianM"`
 	OpenCases int64  `json:"openCases"`
 }
 
@@ -29,6 +30,7 @@ func probeStatsView(x domain.ProbeStats) ProbeStatsView {
 		WithM:     x.WithM,
 		AvgN:      x.AvgN,
 		MaxM:      x.MaxM,
+		MedianM:   x.MedianM,
 		OpenCases: x.OpenCases,
 	}
 }

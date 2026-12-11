@@ -65,7 +65,7 @@ export type View = {
   // сводка (@groupBy, @totals): ключи (поле или day/month/year от него) и итоги — поля модели строки
   // ключ: field — поле записи (SQL), expr — выражение над self, правилами и связями (Go); fn — отрезок даты
   summary?: { model: string; keys: { name: string; field?: string; expr?: string; fn?: 'day' | 'month' | 'year' | 'week' | 'quarter' }[];
-    totals: { name: string; fn: 'count' | 'sum' | 'min' | 'max' | 'avg' | 'avgWeighted'; field?: string; expr?: string; weight?: string; cond?: string; shift?: number }[] };
+    totals: { name: string; fn: 'count' | 'sum' | 'min' | 'max' | 'avg' | 'median' | 'avgWeighted'; field?: string; expr?: string; weight?: string; cond?: string; shift?: number }[] };
 };
 
 export type Aggregate = {

@@ -166,11 +166,12 @@ const (
 )
 
 type ReviewStatsRow struct {
-	Status  ReviewStatus `json:"status"`
-	Reviews int64        `json:"reviews"`
-	Total   int64        `json:"total"`
-	Best    *int64       `json:"best,omitempty"`
-	Worst   *int64       `json:"worst,omitempty"`
+	Status      ReviewStatus `json:"status"`
+	Reviews     int64        `json:"reviews"`
+	Total       int64        `json:"total"`
+	Best        *int64       `json:"best,omitempty"`
+	Worst       *int64       `json:"worst,omitempty"`
+	MedianScore *int64       `json:"medianScore,omitempty"`
 }
 
 type TaskDue struct {
@@ -198,6 +199,7 @@ type ProbeStats struct {
 	WithM     int64    `json:"withM"`
 	AvgN      *int64   `json:"avgN,omitempty"`
 	MaxM      *int64   `json:"maxM,omitempty"`
+	MedianM   *int64   `json:"medianM,omitempty"`
 	OpenCases int64    `json:"openCases"`
 }
 

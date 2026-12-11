@@ -14810,7 +14810,8 @@
           "reviews",
           "total",
           "best",
-          "worst"
+          "worst",
+          "medianScore"
         ],
         "properties": {
           "status": {
@@ -14836,6 +14837,13 @@
             "format": "int64"
           },
           "worst": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "medianScore": {
             "type": [
               "integer",
               "null"
@@ -14921,6 +14929,7 @@
           "withM",
           "avgN",
           "maxM",
+          "medianM",
           "openCases"
         ],
         "properties": {
@@ -14954,6 +14963,13 @@
             "format": "int64"
           },
           "maxM": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "medianM": {
             "type": [
               "integer",
               "null"

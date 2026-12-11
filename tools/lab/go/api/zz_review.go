@@ -10,20 +10,22 @@ import (
 )
 
 type ReviewStatsRowView struct {
-	Status  string `json:"status"`
-	Reviews int64  `json:"reviews"`
-	Total   int64  `json:"total"`
-	Best    *int64 `json:"best"`
-	Worst   *int64 `json:"worst"`
+	Status      string `json:"status"`
+	Reviews     int64  `json:"reviews"`
+	Total       int64  `json:"total"`
+	Best        *int64 `json:"best"`
+	Worst       *int64 `json:"worst"`
+	MedianScore *int64 `json:"medianScore"`
 }
 
 func reviewStatsRowView(x domain.ReviewStatsRow) ReviewStatsRowView {
 	return ReviewStatsRowView{
-		Status:  string(x.Status),
-		Reviews: x.Reviews,
-		Total:   x.Total,
-		Best:    x.Best,
-		Worst:   x.Worst,
+		Status:      string(x.Status),
+		Reviews:     x.Reviews,
+		Total:       x.Total,
+		Best:        x.Best,
+		Worst:       x.Worst,
+		MedianScore: x.MedianScore,
 	}
 }
 

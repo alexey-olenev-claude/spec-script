@@ -983,6 +983,7 @@ func (s *ProbeService) S01Stats(ctx context.Context, actor Actor, in S01StatsInp
 		groups := map[string]*ProbeStats{}
 		var rows []*ProbeStats
 		avgAvgN := map[*ProbeStats]*specrt.Weighted{} // Σ(значение × вес), Σ вес по группе
+		medMedianM := map[*ProbeStats][]int64{}       // значения для медианы по группе
 		for _, x := range picked {
 			var kase *Case
 			if x.CaseID != nil {
@@ -1021,6 +1022,10 @@ func (s *ProbeService) S01Stats(ctx context.Context, actor Actor, in S01StatsInp
 					r.MaxM = &v
 				}
 			}
+			tMedianM := x.M
+			if tMedianM != nil {
+				medMedianM[r] = append(medMedianM[r], int64(int64(*tMedianM)))
+			}
 			if (x.CaseID != nil) && (kase.Status == CaseStatusOpen) { // has(self.caseId) && kase.status == 'Open'
 				r.OpenCases++
 			}
@@ -1030,6 +1035,10 @@ func (s *ProbeService) S01Stats(ctx context.Context, actor Actor, in S01StatsInp
 				vv := int64(v)
 				r.AvgN = &vv
 			}
+		}
+		for r, vs := range medMedianM { // medianM: медиана, половина — от нуля
+			v := int64(specrt.Median(vs, 0))
+			r.MedianM = &v
 		}
 		slices.SortFunc(rows, func(a, b *ProbeStats) int {
 			if c := cmp.Compare(a.Kind, b.Kind); c != 0 {

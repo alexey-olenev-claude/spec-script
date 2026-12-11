@@ -308,7 +308,7 @@ for (const [name, a] of Object.entries<any>(ir.aggregates)) {
         const S = v.summary, rm = S.model;
         const what = (field?: string, expr?: string) => (field ? `\`${fieldL(name, field)}\`` : celText(expr!, vctx));
         const FN: Record<string, string> = { day: 'день', month: 'месяц', year: 'год', week: 'неделя (ISO)', quarter: 'квартал' };
-        const TOT: Record<string, string> = { sum: 'сумма', min: 'наименьшее', max: 'наибольшее', avg: 'среднее' };
+        const TOT: Record<string, string> = { sum: 'сумма', min: 'наименьшее', max: 'наибольшее', avg: 'среднее', median: 'медиана' };
         li.push(`**Сводка** (${L(rm, rm)}) — группы:\n` + (S.keys.length ? S.keys.map((k: any) =>
           `   - ${L(`${rm}.${k.name}`, k.name)} \`${k.name}\` ← ${k.fn ? `${FN[k.fn]}: ` : ''}${what(k.field, k.expr)}`).join('\n') : '   - одна группа — все записи') +
           `\n\n   Итоги по группе:\n` + S.totals.map((t: any) => `   - ${L(`${rm}.${t.name}`, t.name)} \`${t.name}\` ← ` +

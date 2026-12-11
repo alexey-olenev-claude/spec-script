@@ -44,3 +44,27 @@ func TestWeekQuarterWeighted(t *testing.T) {
 		t.Error("без веса — значения нет")
 	}
 }
+
+func TestMedian(t *testing.T) {
+	for _, c := range []struct {
+		vs    []int64
+		shift int
+		want  int64
+	}{
+		{[]int64{10, 1, 3}, 0, 3},                        // нечётное: 3
+		{[]int64{10, 1, 2, 3}, 0, 3},                     // чётное: 2,5 → 3 (половина от нуля)
+		{[]int64{10, 1, 2, 3}, 1, 25},                    // 2,5 с одним знаком
+		{[]int64{1, 3}, 0, 2},                            // пустых нет: 1,3 → 2
+		{[]int64{-3, -2, -1, 10}, 0, -2},                 // −1,5 → −2
+		{[]int64{-3, -2, -1, 10}, 1, -15},                // −1,5 с одним знаком
+		{[]int64{1 << 62, 1 << 62, 1 << 62}, 0, 1 << 62}, // без переполнения
+		{[]int64{1, 2, 3, 10}, 0, 3},                     // 2,5 → 3
+	} {
+		if got := Median(c.vs, c.shift); got != c.want {
+			t.Errorf("Median(%v, %d) = %d, ожидалось %d", c.vs, c.shift, got, c.want)
+		}
+	}
+	if got := Median(nil, 0); got != 0 {
+		t.Errorf("Median(nil) = %d", got)
+	}
+}

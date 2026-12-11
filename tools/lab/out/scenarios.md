@@ -1447,11 +1447,11 @@
         заявка «Open» { id: case_2 }
         заявка «Open» { id: case_3 }
         review «Done» { id: review_1, caseId: case_1, оценка: 5 }
-        review «Done» { id: review_2, caseId: case_2, оценка: 3 }
+        review «Done» { id: review_2, caseId: case_2, оценка: 4 }
         review «Open» { id: review_3, caseId: case_3, оценка: 4 }
 Когда:  Clerk смотрит «ReviewStats»
-Тогда:  1) {"status":"Done","reviews":2,"total":8,"best":5,"worst":3}
-        2) {"status":"Open","reviews":1,"total":4,"best":4,"worst":4}
+Тогда:  1) {"status":"Done","reviews":2,"total":9,"best":5,"worst":4,"medianScore":5}
+        2) {"status":"Open","reviews":1,"total":4,"best":4,"worst":4,"medianScore":4}
 ```
 
 <a id="sc-unit-create-attach"></a>
@@ -2458,8 +2458,8 @@
         probe «Active» { id: probe_3, code: альфа-2, note: y, n: 3, m: 0, day: 2026-12-01, flag: да, kind: Запрос, extra: { x: 2, tag: нет }, ownerId: exp-2 }
         probe «Active» { id: probe_4, code: Gamma, note: x, n: 4, m: 10, day: 2026-10-01, at: 2026-12-31T00:00:00Z, flag: нет, kind: Жалоба, extra: { x: 1, tag: — }, ownerId: exp-1 }
 Когда:  Clerk смотрит «S01Stats» { minN: 1 }
-Тогда:  1) {"kind":"Complaint","q":"2026-Q4","probes":2,"nn":12,"withM":1,"avgN":3,"maxM":10,"openCases":0}
-        2) {"kind":"Request","q":"2026-Q4","probes":2,"nn":8,"withM":1,"avgN":3,"maxM":5,"openCases":1}
+Тогда:  1) {"kind":"Complaint","q":"2026-Q4","probes":2,"nn":12,"withM":1,"avgN":3,"maxM":10,"medianM":10,"openCases":0}
+        2) {"kind":"Request","q":"2026-Q4","probes":2,"nn":8,"withM":1,"avgN":3,"maxM":5,"medianM":3,"openCases":1}
 ```
 
 <a id="sc-probe-s02"></a>

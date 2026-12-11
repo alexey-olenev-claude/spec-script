@@ -677,6 +677,7 @@ var fieldsOf = map[string][]FieldMeta{
 		{Name: "total", Label: "total"},
 		{Name: "best", Label: "best", Optional: true},
 		{Name: "worst", Label: "worst", Optional: true},
+		{Name: "medianScore", Label: "medianScore", Optional: true},
 	},
 	"TaskDue": {
 		{Name: "note", Label: "note"},
@@ -700,6 +701,7 @@ var fieldsOf = map[string][]FieldMeta{
 		{Name: "withM", Label: "withM"},
 		{Name: "avgN", Label: "avgN", Optional: true},
 		{Name: "maxM", Label: "maxM", Optional: true},
+		{Name: "medianM", Label: "medianM", Optional: true},
 		{Name: "openCases", Label: "openCases"},
 	},
 	"ProbeWeeks": {

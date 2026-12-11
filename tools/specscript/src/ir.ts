@@ -630,11 +630,11 @@ export function buildIR(program: Program, source = 'tsp') {
             if (!name) { report(`${where}: @groupBy «${k}» — задайте имя: "имя=выражение"`, decNode(op, 'groupBy')); return undefined; }
             return { name, ...(field ? { field } : { expr: inner }), ...(fm ? { fn: fm[1] } : {}) };
           }).filter(Boolean);
-          // итог: count() | count(условие) | sum|min|max|avg(выражение) | avgWeighted(значение, вес)
+          // итог: count() | count(условие) | sum|min|max|avg|median(выражение) | avgWeighted(значение, вес)
           const topSplit = (x: string) => { let d = 0; for (let i = 0; i < x.length; i++) { const c = x[i]; if ('([{'.includes(c)) d++; else if (')]}'.includes(c)) d--; else if (c === ',' && !d) return [x.slice(0, i).trim(), x.slice(i + 1).trim()]; } return [x.trim()]; };
           const totals = Object.entries<any>(tot ?? {}).map(([n, e]) => {
-            const m = typeof e === 'string' ? /^\s*(count|sum|min|max|avg|avgWeighted)\(([\s\S]*)\)\s*$/.exec(e) : null;
-            if (!m) { report(`${where}: @totals ${n} — count(), count(условие), sum|min|max|avg(выражение), avgWeighted(значение, вес)`, decNode(op, 'totals')); return undefined; }
+            const m = typeof e === 'string' ? /^\s*(count|sum|min|max|avg|median|avgWeighted)\(([\s\S]*)\)\s*$/.exec(e) : null;
+            if (!m) { report(`${where}: @totals ${n} — count(), count(условие), sum|min|max|avg|median(выражение), avgWeighted(значение, вес)`, decNode(op, 'totals')); return undefined; }
             const arg = m[2].trim();
             if (m[1] === 'count') return { name: n, fn: 'count', ...(arg ? { cond: arg } : {}) };
             const [v, w] = topSplit(arg);
@@ -1107,9 +1107,9 @@ export function buildIR(program: Program, source = 'tsp') {
             }
             if (t.cond) check(t.cond, itemScope, decNode(op, 'totals'));
             if (!rf) report(`${aName}.${vName}: у ${S.model} нет поля «${t.name}» (итог сводки)`, op);
-            else if (rf.type !== 'int' || (['min', 'max', 'avg', 'avgWeighted'].includes(t.fn) && !rf.optional)) report(`${aName}.${vName}: ${S.model}.${t.name} — int${['min', 'max', 'avg', 'avgWeighted'].includes(t.fn) ? ', необязательное (групп без значений — пусто)' : ''}`, op);
-            // avg, avgWeighted: среднее с точностью поля строки (@scale строки ≥ @scale поля): сдвиг — 10^(разница), половина — от нуля
-            else if (t.fn === 'avg' || t.fn === 'avgWeighted') {
+            else if (rf.type !== 'int' || (['min', 'max', 'avg', 'median', 'avgWeighted'].includes(t.fn) && !rf.optional)) report(`${aName}.${vName}: ${S.model}.${t.name} — int${['min', 'max', 'avg', 'median', 'avgWeighted'].includes(t.fn) ? ', необязательное (групп без значений — пусто)' : ''}`, op);
+            // avg, median, avgWeighted: с точностью поля строки (@scale строки ≥ @scale поля): сдвиг — 10^(разница), половина — от нуля
+            else if (t.fn === 'avg' || t.fn === 'median' || t.fn === 'avgWeighted') {
               // масштаб значения: у поля — его @scale; у выражения (правило, ?:) — как у поля строки: значение не пересчитывается
               const shift = t.field ? (rf.scale ?? 0) - (af[t.field]?.scale ?? 0) : 0;
               if (shift < 0) report(`${aName}.${vName}: ${S.model}.${t.name} — @scale не меньше, чем у ${aName}.${t.field} (${af[t.field!].scale})`, op);

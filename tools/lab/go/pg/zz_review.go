@@ -89,7 +89,7 @@ func (r reviewRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.Revie
 // ReviewStats: все строки; условие целиком — в Service.
 // ReviewStatsSummary: сводка — GROUP BY в базе.
 func (r reviewRepo) ReviewStatsSummary(ctx context.Context, q domain.ReviewStatsQuery) ([]domain.ReviewStatsRow, bool, error) {
-	rows, err := r.t.tx.Query(ctx, "SELECT review_status, count(*), COALESCE(sum(review_score), 0)::bigint, max(review_score)::bigint, min(review_score)::bigint FROM kno_case WHERE review_id IS NOT NULL GROUP BY 1 ORDER BY review_status NULLS LAST", q.Args...)
+	rows, err := r.t.tx.Query(ctx, "SELECT review_status, count(*), COALESCE(sum(review_score), 0)::bigint, max(review_score)::bigint, min(review_score)::bigint, round((percentile_cont(0.5) WITHIN GROUP (ORDER BY review_score))::numeric)::bigint FROM kno_case WHERE review_id IS NOT NULL GROUP BY 1 ORDER BY review_status NULLS LAST", q.Args...)
 	if err != nil {
 		return nil, false, err
 	}
@@ -101,7 +101,8 @@ func (r reviewRepo) ReviewStatsSummary(ctx context.Context, q domain.ReviewStats
 		var t1 int64
 		var t2 *int64
 		var t3 *int64
-		if err := rows.Scan(&k0, &t0, &t1, &t2, &t3); err != nil {
+		var t4 *int64
+		if err := rows.Scan(&k0, &t0, &t1, &t2, &t3, &t4); err != nil {
 			return nil, false, err
 		}
 		var r domain.ReviewStatsRow
@@ -115,6 +116,10 @@ func (r reviewRepo) ReviewStatsSummary(ctx context.Context, q domain.ReviewStats
 		if t3 != nil {
 			x := int64(*t3)
 			r.Worst = &x
+		}
+		if t4 != nil {
+			x := int64(*t4)
+			r.MedianScore = &x
 		}
 		out = append(out, r)
 	}

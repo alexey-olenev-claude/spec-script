@@ -637,6 +637,11 @@
                 "name": "worst",
                 "fn": "min",
                 "field": "score"
+              },
+              {
+                "name": "medianScore",
+                "fn": "median",
+                "field": "score"
               }
             ]
           }
@@ -2703,6 +2708,11 @@
                 "field": "m"
               },
               {
+                "name": "medianM",
+                "fn": "median",
+                "field": "m"
+              },
+              {
                 "name": "openCases",
                 "fn": "count",
                 "cond": "has(self.caseId) && kase.status == 'Open'"
@@ -4226,6 +4236,10 @@
       "worst": {
         "type": "int",
         "optional": true
+      },
+      "medianScore": {
+        "type": "int",
+        "optional": true
       }
     },
     "TaskDue": {
@@ -4290,6 +4304,11 @@
         "optional": true
       },
       "maxM": {
+        "type": "int",
+        "bits": 32,
+        "optional": true
+      },
+      "medianM": {
         "type": "int",
         "bits": 32,
         "optional": true

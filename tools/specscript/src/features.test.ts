@@ -41,12 +41,13 @@ const goText = (dir: string): string => {
   return walk(join(dir, 'go')).map(f => readFileSync(f, 'utf8')).join('\n');
 };
 // Go: сборка и тесты из сценариев (в памяти). Зависимости — из кеша модулей (без сети); нет их — Go не проверяется.
+// -p 1: пакеты делят одну базу (SPEC_PG_URL) и каждый очищает схему — параллельный запуск сносит данные соседа.
 function goTest(dir: string) {
   if (!HAS_GO) return;
   const env = { ...process.env, GOPROXY: 'off', GOFLAGS: '-mod=mod' };
   const tidy = spawnSync('go', ['mod', 'tidy'], { cwd: join(dir, 'go'), encoding: 'utf8', env });
   if (tidy.status !== 0) return;
-  const r = spawnSync('go', ['test', '-count=1', './...'], { cwd: join(dir, 'go'), encoding: 'utf8', env });
+  const r = spawnSync('go', ['test', '-p', '1', '-count=1', './...'], { cwd: join(dir, 'go'), encoding: 'utf8', env });
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
 }
 const SCEN = (body: string) => `title: t\nsections: { s: { title: Раздел } }\nscenarios:\n${body}`;

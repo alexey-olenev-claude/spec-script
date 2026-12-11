@@ -86,7 +86,7 @@ func (r dealExtraRepo) PeekMany(ctx context.Context, ids []string) ([]*domain.De
 }
 
 func (r dealExtraRepo) ByDealIDMany(ctx context.Context, ids []string) ([]domain.DealExtra, error) {
-	xs, err := r.list(ctx, "SELECT id::text FROM deal_extra WHERE deal_id = ANY($1::text[]::bigint[]) ORDER BY id", specrt.OnlyKeys(ids, "bigint"))
+	xs, err := r.list(ctx, "SELECT id::text FROM deal_extra WHERE deal_id = ANY (SELECT x::bigint FROM unnest($1::text[]) x WHERE x ~ '^[0-9]{1,18}$') ORDER BY id", ids)
 	if err != nil {
 		return nil, err
 	}

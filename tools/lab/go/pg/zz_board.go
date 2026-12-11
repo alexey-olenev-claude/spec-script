@@ -176,6 +176,30 @@ func (r boardRepo) BoardsOfExpert(ctx context.Context, q domain.BoardsOfExpertQu
 	return xs, false, err
 }
 
+func (r boardRepo) ByExpertIdsMany(ctx context.Context, ids []string) ([]domain.Board, error) {
+	xs, err := r.list(ctx, "SELECT DISTINCT m.board_id::text FROM board_member m JOIN board_role r ON r.board_member_id = m.id WHERE m.staff_id = ANY (SELECT k.id FROM staff k WHERE k.employee_id = ANY ($1::text[])) AND r.role_code = 'Expert' ORDER BY 1", ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Board, 0, len(xs))
+	for _, x := range xs {
+		out = append(out, *x)
+	}
+	return out, nil
+}
+
+func (r boardRepo) ByExpertIds(ctx context.Context, id string) ([]domain.Board, error) {
+	xs, err := r.list(ctx, "SELECT DISTINCT m.board_id::text FROM board_member m JOIN board_role r ON r.board_member_id = m.id WHERE m.staff_id = $1 AND r.role_code = 'Expert' ORDER BY 1", id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Board, 0, len(xs))
+	for _, x := range xs {
+		out = append(out, *x)
+	}
+	return out, nil
+}
+
 func (r boardRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Board, error) {
 	rows, err := r.t.tx.Query(ctx, query, args...)
 	if err != nil {

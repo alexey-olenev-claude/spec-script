@@ -112,13 +112,13 @@ func (r taskRepo) FindTasks(ctx context.Context, q domain.FindTasksQuery) ([]*do
 }
 
 func (r taskRepo) ByCaseIDMany(ctx context.Context, ids []string) ([]domain.Task, error) {
-	var out []domain.Task
-	for _, id := range ids {
-		xs, err := r.ByCaseID(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, xs...)
+	xs, err := r.list(ctx, "SELECT id::text FROM task WHERE case_id = ANY (SELECT k.id FROM kno_case k WHERE k.external_uuid = ANY (SELECT x::uuid FROM unnest($1::text[]) x WHERE x ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')) ORDER BY id", ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Task, 0, len(xs))
+	for _, x := range xs {
+		out = append(out, *x)
 	}
 	return out, nil
 }

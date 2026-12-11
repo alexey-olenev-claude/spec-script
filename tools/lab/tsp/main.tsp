@@ -49,6 +49,7 @@ enum OutChannel { @label("Электронная почта") Mail, @label("СМ
 @terminal(CaseStatus.Closed)
 @terminalError(RecordClosed)
 @hasMany("tasks", Task, "caseId")
+@hasMany("reviews", Review, "caseId")
 @uniqueBy(#["title", "inChannel", "kind", "unitId"], DuplicateCase, "has(self.unitId)")
 @sample(#{ id: "case_1", title: "Заявка", number: "КНО-2026-00900", kind: CaseKind.Request, inChannel: InChannel.Mail, tags: #[], unitIds: #[] })
 @label("Заявка")
@@ -103,6 +104,7 @@ model Task {
 @initial(UnitStatus.Active)
 @terminal()
 @sample(#{ id: "unit_5", name: "Отдел" })
+@hasMany("cases", Case, "unitIds")
 model Unit {
   id: string;
   @status status: UnitStatus;
@@ -213,6 +215,7 @@ enum BoardStatus { Open }
 @idKey("text", #{ column: "employee_id", surrogate: true })
 @initial(StaffStatus.Active)
 @terminal()
+@hasMany("boards", Board, "expertIds")
 @sample(#{ id: "exp-1", name: "Иванов" })
 @participant
 model Staff {

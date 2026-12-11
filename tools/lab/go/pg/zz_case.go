@@ -350,6 +350,30 @@ func (r caseRepo) ByDeadline(ctx context.Context, q domain.ByDeadlineQuery) ([]*
 	return xs, len(xs) == q.Limit, err
 }
 
+func (r caseRepo) ByUnitIdsMany(ctx context.Context, ids []string) ([]domain.Case, error) {
+	xs, err := r.list(ctx, "SELECT DISTINCT (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = case_unit_ids.case_id) FROM case_unit_ids WHERE value = ANY (SELECT x::bigint FROM unnest($1::text[]) x WHERE x ~ '^[0-9]{1,18}$') ORDER BY 1", ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Case, 0, len(xs))
+	for _, x := range xs {
+		out = append(out, *x)
+	}
+	return out, nil
+}
+
+func (r caseRepo) ByUnitIds(ctx context.Context, id string) ([]domain.Case, error) {
+	xs, err := r.list(ctx, "SELECT DISTINCT (SELECT k.external_uuid::text FROM kno_case k WHERE k.id = case_unit_ids.case_id) FROM case_unit_ids WHERE value = (CASE WHEN $1::text ~ '^[0-9]{1,18}$' THEN $1::text::bigint END) ORDER BY 1", id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Case, 0, len(xs))
+	for _, x := range xs {
+		out = append(out, *x)
+	}
+	return out, nil
+}
+
 func (r caseRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Case, error) {
 	rows, err := r.t.tx.Query(ctx, query, args...)
 	if err != nil {

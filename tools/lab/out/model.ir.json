@@ -298,6 +298,13 @@
             }
           ]
         }
+      },
+      "hasMany": {
+        "cases": {
+          "aggregate": "Case",
+          "field": "unitIds",
+          "list": true
+        }
       }
     },
     "Staff": {
@@ -358,6 +365,13 @@
         "kind": "text",
         "column": "employee_id",
         "surrogate": true
+      },
+      "hasMany": {
+        "boards": {
+          "aggregate": "Board",
+          "field": "expertIds",
+          "list": true
+        }
       }
     },
     "Board": {
@@ -1688,6 +1702,10 @@
       "hasMany": {
         "tasks": {
           "aggregate": "Task",
+          "field": "caseId"
+        },
+        "reviews": {
+          "aggregate": "Review",
           "field": "caseId"
         }
       },

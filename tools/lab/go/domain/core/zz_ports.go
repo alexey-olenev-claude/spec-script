@@ -54,6 +54,10 @@ type BoardRepo interface {
 	PeekMany(ctx context.Context, ids []string) ([]*Board, error)
 	Save(ctx context.Context, x *Board) error
 	Create(ctx context.Context, x *Board) error
+	// ByExpertIds — агрегаты, у которых expertIds содержит id (@hasMany; только чтение).
+	ByExpertIds(ctx context.Context, id string) ([]Board, error)
+	// ByExpertIdsMany — то же для нескольких id одним запросом (представления: обратная связь у всех кандидатов).
+	ByExpertIdsMany(ctx context.Context, ids []string) ([]Board, error)
 	// BoardsOfExpert — кандидаты для представления BoardsOfExpert: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	BoardsOfExpert(ctx context.Context, q BoardsOfExpertQuery) ([]*Board, bool, error)
@@ -68,6 +72,10 @@ type ReviewRepo interface {
 	PeekMany(ctx context.Context, ids []string) ([]*Review, error)
 	Save(ctx context.Context, x *Review) error
 	Create(ctx context.Context, x *Review) error
+	// ByCaseID — агрегаты, у которых caseId = id (@hasMany; только чтение).
+	ByCaseID(ctx context.Context, id string) ([]Review, error)
+	// ByCaseIDMany — то же для нескольких id одним запросом (представления: обратная связь у всех кандидатов).
+	ByCaseIDMany(ctx context.Context, ids []string) ([]Review, error)
 	// ReviewStats — кандидаты для представления ReviewStats: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	ReviewStats(ctx context.Context, q ReviewStatsQuery) ([]*Review, bool, error)
@@ -113,6 +121,10 @@ type CaseRepo interface {
 	PeekMany(ctx context.Context, ids []string) ([]*Case, error)
 	Save(ctx context.Context, x *Case) error
 	Create(ctx context.Context, x *Case) error
+	// ByUnitIds — агрегаты, у которых unitIds содержит id (@hasMany; только чтение).
+	ByUnitIds(ctx context.Context, id string) ([]Case, error)
+	// ByUnitIdsMany — то же для нескольких id одним запросом (представления: обратная связь у всех кандидатов).
+	ByUnitIdsMany(ctx context.Context, ids []string) ([]Case, error)
 	// CaseFlow — кандидаты для представления CaseFlow: все, что подходят под @filter (можно больше); точный фильтр и порядок — в Service.
 	// Второй результат — могут быть ещё (прочитано q.Limit): Service читает дальше с последней прочитанной.
 	CaseFlow(ctx context.Context, q CaseFlowQuery) ([]*Case, bool, error)

@@ -99,7 +99,7 @@ func (r petRepo) PetByChip(ctx context.Context, q domain.PetByChipQuery) ([]*dom
 }
 
 func (r petRepo) ByOwnerIDMany(ctx context.Context, ids []string) ([]domain.Pet, error) {
-	xs, err := r.list(ctx, "SELECT id::text FROM pet WHERE owner_id = ANY($1::text[]::bigint[]) ORDER BY id", specrt.OnlyKeys(ids, "bigint"))
+	xs, err := r.list(ctx, "SELECT id::text FROM pet WHERE owner_id = ANY (SELECT x::bigint FROM unnest($1::text[]) x WHERE x ~ '^[0-9]{1,18}$') ORDER BY id", ids)
 	if err != nil {
 		return nil, err
 	}

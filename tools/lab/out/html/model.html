@@ -363,6 +363,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <h2 id="2-unit">2. Unit</h2>
 <p>Статус — <code>status</code>: начальный «Active».</p>
 <p><strong>Кто видит по id:</strong> Clerk (правила чтения нет).</p>
+<p><strong>Связанные (только чтение):</strong> <code>cases</code> — заявка, у которых <code>unitIds</code> содержит id.</p>
 <p><a id="unit-fields"></a></p>
 <h3 id="2-1-поля">2.1. Поля</h3>
 <div class="table"><table>
@@ -419,6 +420,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <p>Сотрудник: в домене — табельный номер, в базе — суррогатный ключ.</p>
 <p>Статус — <code>status</code>: начальный «Active».</p>
 <p><strong>Кто видит по id:</strong> Clerk (правила чтения нет).</p>
+<p><strong>Связанные (только чтение):</strong> <code>boards</code> — board, у которых <code>expertIds</code> содержит id.</p>
 <p><a id="staff-fields"></a></p>
 <h3 id="3-1-поля">3.1. Поля</h3>
 <div class="table"><table>
@@ -895,7 +897,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 <p>Статус — <code>status</code>: начальный «Open», конечные «Closed».</p>
 <p><strong>Кто видит по id:</strong> Clerk (правила чтения нет).</p>
 <p><strong>Не повторяется:</strong> <code>название</code> + <code>inChannel</code> + <code>kind</code> + <code>unitId</code> — среди тех, где <code>unitId</code> указан; иначе — <a href="#duplicatecase">DuplicateCase</a>.</p>
-<p><strong>Связанные (только чтение):</strong> <code>tasks</code> — task, у которых <code>caseId</code> = id.</p>
+<p><strong>Связанные (только чтение):</strong> <code>tasks</code> — task, у которых <code>caseId</code> = id; <code>reviews</code> — review, у которых <code>caseId</code> = id.</p>
 <p><a id="case-fields"></a></p>
 <h3 id="7-1-поля">7.1. Поля</h3>
 <div class="table"><table>

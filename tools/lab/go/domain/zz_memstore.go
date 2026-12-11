@@ -480,6 +480,25 @@ func (r memBoardRepo) BoardsOfExpert(_ context.Context, _ BoardsOfExpertQuery) (
 	return r.all(), false, nil
 }
 
+func (r memBoardRepo) ByExpertIdsMany(ctx context.Context, ids []string) ([]Board, error) {
+	out := []Board{}
+	for _, id := range ids {
+		xs, _ := r.ByExpertIds(ctx, id)
+		out = append(out, xs...)
+	}
+	return out, nil
+}
+
+func (r memBoardRepo) ByExpertIds(_ context.Context, id string) ([]Board, error) {
+	out := []Board{}
+	for _, x := range r.all() {
+		if slices.Contains(x.ExpertIds, id) {
+			out = append(out, *x)
+		}
+	}
+	return out, nil
+}
+
 func (r memBoardRepo) all() []*Board {
 	out := make([]*Board, 0, len(r.m))
 	for _, id := range slices.Sorted(maps.Keys(r.m)) {
@@ -582,6 +601,25 @@ func (r memReviewRepo) ReviewStatsSummary(_ context.Context, _ ReviewStatsQuery)
 // ReviewsDone: в памяти — все (фильтр, порядок и страница — в Service).
 func (r memReviewRepo) ReviewsDone(_ context.Context, _ ReviewsDoneQuery) ([]*Review, bool, error) {
 	return r.all(), false, nil
+}
+
+func (r memReviewRepo) ByCaseIDMany(ctx context.Context, ids []string) ([]Review, error) {
+	out := []Review{}
+	for _, id := range ids {
+		xs, _ := r.ByCaseID(ctx, id)
+		out = append(out, xs...)
+	}
+	return out, nil
+}
+
+func (r memReviewRepo) ByCaseID(_ context.Context, id string) ([]Review, error) {
+	out := []Review{}
+	for _, x := range r.all() {
+		if x.CaseID == id {
+			out = append(out, *x)
+		}
+	}
+	return out, nil
 }
 
 func (r memReviewRepo) all() []*Review {
@@ -865,6 +903,25 @@ func (r memCaseRepo) NotOwnedBy(_ context.Context, _ NotOwnedByQuery) ([]*Case, 
 // ByDeadline: в памяти — все (фильтр, порядок и страница — в Service).
 func (r memCaseRepo) ByDeadline(_ context.Context, _ ByDeadlineQuery) ([]*Case, bool, error) {
 	return r.all(), false, nil
+}
+
+func (r memCaseRepo) ByUnitIdsMany(ctx context.Context, ids []string) ([]Case, error) {
+	out := []Case{}
+	for _, id := range ids {
+		xs, _ := r.ByUnitIds(ctx, id)
+		out = append(out, xs...)
+	}
+	return out, nil
+}
+
+func (r memCaseRepo) ByUnitIds(_ context.Context, id string) ([]Case, error) {
+	out := []Case{}
+	for _, x := range r.all() {
+		if slices.Contains(x.UnitIds, id) {
+			out = append(out, *x)
+		}
+	}
+	return out, nil
 }
 
 func (r memCaseRepo) all() []*Case {

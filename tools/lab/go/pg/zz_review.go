@@ -132,6 +132,30 @@ func (r reviewRepo) ReviewsDone(ctx context.Context, q domain.ReviewsDoneQuery) 
 	return xs, false, err
 }
 
+func (r reviewRepo) ByCaseIDMany(ctx context.Context, ids []string) ([]domain.Review, error) {
+	xs, err := r.list(ctx, "SELECT review_id::text FROM kno_case WHERE review_id IS NOT NULL AND id = ANY (SELECT k.id FROM kno_case k WHERE k.external_uuid = ANY (SELECT x::uuid FROM unnest($1::text[]) x WHERE x ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')) ORDER BY review_id", ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Review, 0, len(xs))
+	for _, x := range xs {
+		out = append(out, *x)
+	}
+	return out, nil
+}
+
+func (r reviewRepo) ByCaseID(ctx context.Context, id string) ([]domain.Review, error) {
+	xs, err := r.list(ctx, "SELECT review_id::text FROM kno_case WHERE review_id IS NOT NULL AND id = (SELECT k.id FROM kno_case k WHERE k.external_uuid = (CASE WHEN $1::text ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN $1::text::uuid END)) ORDER BY review_id", id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Review, 0, len(xs))
+	for _, x := range xs {
+		out = append(out, *x)
+	}
+	return out, nil
+}
+
 func (r reviewRepo) list(ctx context.Context, query string, args ...any) ([]*domain.Review, error) {
 	rows, err := r.t.tx.Query(ctx, query, args...)
 	if err != nil {

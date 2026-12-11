@@ -12,7 +12,7 @@ import { relative, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pascal, goEnum, goName as goLocal } from './cel-go.ts';
 import { writeTemplates } from './templates.ts';
-import { buildRel, loadProfile, migrationsOf, projectOf, RUNTIME, keyOf, stubPlan, pkColumn, type Column, type Table, type KeySpec, goPath } from './rel.ts';
+import { buildRel, loadProfile, migrationsOf, projectOf, RUNTIME, keyOf, stubPlan, pkColumn, type Column, type Table, type KeySpec, type SqlKind, goPath } from './rel.ts';
 const MOD = projectOf().module;
 import { goPlural } from './cel-go.ts';
 import { schemaSQL, grantsSQL, uniqueName, pkName, versionColumn, useRel, keyFnName, flagRd, notesTable, sqlName, qid } from './ddl.ts';
@@ -420,6 +420,22 @@ const keyOfE = (target: Table, e: string) => { const k = keyOf(target);
   return k.surrogate ? `(SELECT k.id FROM ${target.name} k WHERE k.${qid(k.column)} = ${asKeyE(k, e)})` : asKeyE(k, e); };
 const SQL_KEYS: SqlKeys = { rel, pk: t => pkColumn(t), key: (t, c, e) => (ownId(t, c) ? asKeyE(keyOf(t), e) : keyOfE(rootOfAgg(c.idOf!), e)) };
 const rdArg = (t: Table, c: Column, n: number): string => (c.idOf && !ownId(t, c) ? keyArg(rootOfAgg(c.idOf), n) : wr(t, c, n));
+// Список id вместо одного значения (By…Many): элементы не того вида (не UUID, не число) отбрасываются — как CASE в
+// одиночном запросе: строки нет, ошибки нет. Возвращается содержимое ANY (…): массив или подзапрос.
+const anyKey = (kind: SqlKind | KeySpec, n: number): string => {
+  const k = typeof kind === 'string' ? kind : kind.sql;
+  return k === 'uuid' ? `SELECT x::uuid FROM unnest($${n}::text[]) x WHERE x ~ '${UUID_RE}'`
+    : k === 'bigint' || k === 'int' || k === 'smallint' ? `SELECT x::bigint FROM unnest($${n}::text[]) x WHERE x ~ '^[0-9]{1,18}$'`
+    : `$${n}::text[]`;
+};
+// то же для колонки: ссылка на агрегат с суррогатным ключом — ключи родителя подзапросом (как в одиночном запросе)
+const anyArgOf = (t: Table, c: Column, n: number): string => {
+  if (c.idOf && !ownId(t, c)) {
+    const target = rootOfAgg(c.idOf), k = keyOf(target);
+    return k.surrogate ? `SELECT k.id FROM ${target.name} k WHERE k.${qid(k.column)} = ANY (${anyKey(k, n)})` : anyKey(k, n);
+  }
+  return anyKey(c.idOf ? keyOf(t) : c.kind, n);
+};
 const parentArg = (l: Table, n: number) => keyArg(rootOfAgg(l.aggregate), n);
 const parentWr = (l: Table, n: number) => toKey(rootOfAgg(l.aggregate), `$${n}`);
 // id домена не строка (число, UUID): значение не того вида в запросе — «такого нет», а не ошибка
@@ -590,19 +606,20 @@ for (const t of roots) {
         : `SELECT DISTINCT ${lt.parentColumn} FROM ${lt.name} WHERE value = $1 ORDER BY ${lt.parentColumn}`) : undefined;
     if (!sql) throw new Error(`${A}.${f}: @hasMany по полю в jsonb не поддержан — храните его колонкой или дочерней таблицей`);
     const sqlLive = t.hosted ? sql.replace(' WHERE ', ` WHERE ${qid(keyOf(t).column)} IS NOT NULL AND `) : sql;   // гость: только где он есть
-    // для нескольких id: колонка (ключ — число или строка) — одним запросом = ANY; иначе (часть, членство, список, jsonb) — по одному
-    const arg = col ? rdArg(t, col, 1) : '';
-    // ключ — число или UUID (в одиночном запросе — с проверкой вида: CASE … ::bigint): пачкой — только подходящие (OnlyKeys)
-    // строго: значение колонки — сам ключ (не подзапрос и не функция ключа по UUID / табельному номеру)
-    const simple = /^(?:\$1(?:::(text|bigint|uuid))?|\(CASE WHEN \$1::text ~ '[^']+' THEN \$1::text::(bigint|uuid) END\))$/.exec(arg);
-    const kind = simple ? simple[1] ?? simple[2] ?? 'text' : '';
-    const anyOf = kind === 'text' ? `= ANY($1::text[])` : kind ? `= ANY($1::text[]::${kind}[])` : '';
-    if (col && anyOf && !t.hosted)
+    // для нескольких id — один запрос: то же условие, значение — ANY по списку; часть, членство, список, ключ в jsonb и
+    // гость — так же (ключ родителя по UUID / табельному номеру — подзапросом, как в одиночном запросе)
+    const arg = pt ? rdArg(pt, pcol!, 1) : code !== undefined || jk ? '$1' : col ? rdArg(t, col, 1) : lt ? rdArg(lt, lt.columns[0], 1) : '';
+    const anyArg = pt ? anyArgOf(pt, pcol!, 1)
+      : code !== undefined ? anyArgOf(mt!, mt!.columns.find(c => c.name === mt!.members!.memberColumn)!, 1)
+      : jk ? '$1::text[]' : col ? anyArgOf(t, col, 1) : lt ? anyArgOf(lt, lt.columns[0], 1) : '';
+    const many = arg && anyArg && sqlLive.includes(`= ${arg}`) ? sqlLive.replace(`= ${arg}`, () => `= ANY (${anyArg})`) : undefined;
+    if (many)
       st += `func (r ${R}) By${pascal(f)}Many(ctx context.Context, ids []string) ([]domain.${A}, error) {\n` +
-        `\txs, err := r.list(ctx, ${q(`SELECT ${idRd(t)} FROM ${t.name} WHERE ${qid(col.name)} ${anyOf} ORDER BY ${pkOf(t)}`)}, ${anyOf.includes('bigint') ? `specrt.OnlyKeys(ids, "bigint")` : anyOf.includes('uuid') ? `specrt.OnlyKeys(ids, "uuid")` : 'ids'})\n` +
+        `\txs, err := r.list(ctx, ${q(many)}, ids)\n` +
         `\tif err != nil {\n\t\treturn nil, err\n\t}\n\tout := make([]domain.${A}, 0, len(xs))\n\tfor _, x := range xs {\n\t\tout = append(out, *x)\n\t}\n\treturn out, nil\n}\n\n`;
     else
-      st += `func (r ${R}) By${pascal(f)}Many(ctx context.Context, ids []string) ([]domain.${A}, error) {\n\tvar out []domain.${A}\n\tfor _, id := range ids {\n` +
+      st += `// ${A}.${f}: несколько id — по одному запросу на родителя: один запрос для этого вида связи не построен.\n` +
+        `func (r ${R}) By${pascal(f)}Many(ctx context.Context, ids []string) ([]domain.${A}, error) {\n\tvar out []domain.${A}\n\tfor _, id := range ids {\n` +
         `\t\txs, err := r.By${pascal(f)}(ctx, id)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\tout = append(out, xs...)\n\t}\n\treturn out, nil\n}\n\n`;
     st += `func (r ${R}) By${pascal(f)}(ctx context.Context, id string) ([]domain.${A}, error) {\n` +
       `\txs, err := r.list(ctx, ${q(sqlLive)}, id)\n` +

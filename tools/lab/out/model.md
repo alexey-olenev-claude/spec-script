@@ -264,6 +264,8 @@ stateDiagram-v2
 
 **Кто видит по id:** Clerk (правила чтения нет).
 
+**Связанные (только чтение):** `cases` — заявка, у которых `unitIds` содержит id.
+
 <a id="unit-fields"></a>
 
 ### 2.1. Поля
@@ -322,6 +324,8 @@ stateDiagram-v2
 Статус — `status`: начальный «Active».
 
 **Кто видит по id:** Clerk (правила чтения нет).
+
+**Связанные (только чтение):** `boards` — board, у которых `expertIds` содержит id.
 
 <a id="staff-fields"></a>
 
@@ -708,7 +712,7 @@ stateDiagram-v2
 
 **Не повторяется:** `название` + `inChannel` + `kind` + `unitId` — среди тех, где `unitId` указан; иначе — [DuplicateCase](#duplicatecase).
 
-**Связанные (только чтение):** `tasks` — task, у которых `caseId` = id.
+**Связанные (только чтение):** `tasks` — task, у которых `caseId` = id; `reviews` — review, у которых `caseId` = id.
 
 <a id="case-fields"></a>
 

@@ -149,6 +149,7 @@ export type Profile = {
     timezone?: string;                  // пояс проекта (по умолчанию UTC): date(момент), endOfDay(дата) — Europe/Moscow
     lang?: string;                      // язык читаемого вида (HTML: lang, подписи меню), по умолчанию ru
     envPrefix?: string;                 // префикс переменных окружения сервиса (go/app): VET -> VET_DATABASE_URL; по умолчанию — имя
+    app?: boolean;                      // генерировать ли go/app (по умолчанию да): false — у проекта своя точка запуска
     model?: string;                     // точка входа модели; по умолчанию tsp/main.tsp
     clients?: string[];                 // то же, что clients в корне профиля
   };
@@ -212,7 +213,8 @@ export function projectOf(p: Profile = loadProfile()) {
     throw new Error('profile.yaml: project.goDir — относительный путь каталога Go-кода внутри проекта, например kno-service');
   const timezone = pr.timezone ?? 'UTC';
   try { new Intl.DateTimeFormat('en', { timeZone: timezone }); } catch { throw new Error(`profile.yaml: project.timezone «${timezone}» — пояс из базы IANA, например Europe/Moscow`); }
-  return { name: pr.name, module: pr.module, model, main: p.storage?.models ?? model, goDir, timezone };
+  if (pr.app !== undefined && typeof pr.app !== 'boolean') throw new Error('profile.yaml: project.app — true или false (false: go/app не генерируется — у проекта своя точка запуска)');
+  return { name: pr.name, module: pr.module, model, main: p.storage?.models ?? model, goDir, timezone, app: pr.app !== false };
 }
 // общий Go-код инструментов (tools/specscript/runtime)
 export const RUNTIME = 'specdev/specscript';

@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { replaceTarget, withReplace } from './vendor-runtime.ts';
+import { copyProblems, replaceTarget, vendor, withReplace } from './vendor-runtime.ts';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const MOD = `module example/service\n\ngo 1.26\n\nrequire specdev/specscript v0.0.0\n`;
 
@@ -47,4 +50,21 @@ test('другая строка replace не подходит', () => {
   const text = `${MOD}\nreplace specdev/other => ./x\n`;
   assert.equal(replaceTarget(text), undefined);
   assert.equal(withReplace(text, './third_party/specscript'), text);
+});
+
+test('копия рантайма: состав файлов и VERSION сверяются с инструментами', () => {
+  const go = mkdtempSync(join(tmpdir(), 'specscript-vendor-'));
+  try {
+    assert.deepEqual(copyProblems(go), []);   // копии нет — проверять нечего
+    const dst = vendor(go);
+    assert.deepEqual(copyProblems(go), []);
+    rmSync(join(dst, 'specrt', 'events.go'));
+    assert.ok(copyProblems(go).some(x => x.startsWith('нет файлов:') && x.includes('specrt/events.go')), copyProblems(go).join('\n'));
+    writeFileSync(join(dst, 'specrt', 'extra.go'), 'package specrt\n');
+    assert.ok(copyProblems(go).some(x => x.startsWith('лишние файлы:') && x.includes('specrt/extra.go')), copyProblems(go).join('\n'));
+    writeFileSync(join(dst, 'VERSION'), '0.0.0\n');
+    assert.ok(copyProblems(go).some(x => x.startsWith('VERSION:')), copyProblems(go).join('\n'));
+  } finally {
+    rmSync(go, { recursive: true, force: true });
+  }
 });

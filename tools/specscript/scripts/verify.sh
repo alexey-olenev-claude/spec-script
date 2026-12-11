@@ -11,9 +11,9 @@ step() { printf '\n== %s\n' "$1"; }
 GO="$(node --input-type=module -e "const m = await import('$T/src/rel.ts'); console.log(m.goPath())")"
 # клиент TypeScript (profile.yaml: api.ts.dir), если включён
 TS="$(node --input-type=module -e "const m = await import('$T/src/rel.ts'); console.log(m.loadProfile().api?.ts?.dir ?? '')")"
-GEN=(out "$GO/domain" "$GO/tests" "$GO/pg" "$GO/api" "$GO/kafka" ${TS:+"$TS"})
+GEN=(out "$GO/domain" "$GO/tests" "$GO/pg" "$GO/api" "$GO/kafka" "$GO/app" "$GO/third_party/specscript" ${TS:+"$TS"})
 # только существующие каталоги: find по отсутствующему (нет go/kafka) — ошибка, и pipefail молча оборвал бы verify
-hash() { local d=(); for x in "${GEN[@]}"; do [ -d "$x" ] && d+=("$x"); done; find "${d[@]}" -type f \( -name 'zz_*' -o -path 'out/*' \) | sort | xargs cat | shasum; }
+hash() { local d=(); for x in "${GEN[@]}"; do [ -d "$x" ] && d+=("$x"); done; find "${d[@]}" -type f \( -name 'zz_*' -o -path 'out/*' -o -path '*/third_party/specscript/*' \) | sort | xargs cat | shasum; }
 gen() { node "$T/bin/specscript.ts" steps; }   # шаги — src/steps.ts
 
 step "Модель (TypeSpec + проверки SpecScript) -> IR"
@@ -81,6 +81,7 @@ else
 fi
 
 step "Детерминизм: повторная генерация без изменений"
+node "$T/src/vendor-runtime.ts" --check
 h1=$(hash); node "$T/src/tsp-to-ir.ts" >/dev/null; gen >/dev/null; h2=$(hash)
 [ "$h1" = "$h2" ] && echo "regen-diff = ∅" || { echo "✖ повторная генерация дала другой результат"; exit 1; }
 

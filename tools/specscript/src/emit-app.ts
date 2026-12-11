@@ -22,6 +22,12 @@ if (P.storage?.kind !== 'postgres' || P.api?.kind !== 'http') {
   console.log('Сервис (go/app): нужны storage.kind: postgres и api.kind: http — пропущено');
   process.exit(0);
 }
+// project.app: false — у проекта своя точка запуска (main): пакет не нужен и не должен молча копиться в сборке
+if (!PROJECT.app) {
+  if (existsSync(DIR)) for (const f of readdirSync(DIR)) if (f.startsWith('zz_')) rmSync(`${DIR}/${f}`);
+  console.log('Сервис (go/app): project.app: false — своя точка запуска, генерация пропущена');
+  process.exit(0);
+}
 
 const prefixRaw = P.project?.envPrefix ?? String(PROJECT.name).toUpperCase().replace(/[^A-Z0-9]+/g, '_');
 if (!/^[A-Z][A-Z0-9_]*$/.test(prefixRaw)) throw new Error('профиль: project.envPrefix — латиница в верхнем регистре, цифры, _ (например VET)');

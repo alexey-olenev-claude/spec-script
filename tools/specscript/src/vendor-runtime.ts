@@ -53,12 +53,34 @@ const vendored = (goDir: string) => {
   return existsSync(mod) && replaceTarget(readFileSync(mod, 'utf8')) === `./${REL}`;
 };
 
+// Копия рантайма в проекте — та же, что у инструментов: состав файлов (без тестов) и VERSION. Возвращает расхождения.
+export function copyProblems(goDir: string): string[] {
+  const dst = join(goDir, REL);
+  if (!existsSync(dst)) return [];
+  const want = files(SRC).map(f => relative(SRC, f)).sort();
+  const got = files(dst).map(f => relative(dst, f)).sort();
+  const out: string[] = [];
+  const miss = want.filter(f => !got.includes(f)), extra = got.filter(f => !want.includes(f) && !['README.md', MARK].includes(f));
+  if (miss.length) out.push(`нет файлов: ${miss.join(', ')}`);
+  if (extra.length) out.push(`лишние файлы: ${extra.join(', ')}`);
+  const v = existsSync(join(dst, MARK)) ? readFileSync(join(dst, MARK), 'utf8').trim() : '';
+  if (v !== version()) out.push(`VERSION: ${v || 'нет'} (у инструментов ${version()})`);
+  return out;
+}
+
 if (import.meta.main) {
   const args = process.argv.slice(2), goDir = goPath();
   const mod = join(goDir, 'go.mod');
   if (args[0] === '--refresh') {
     // шаг генерации: копия есть — та же версия и те же файлы, что у инструментов
     if (vendored(goDir)) vendor(goDir);
+    process.exit(0);
+  }
+  if (args[0] === '--check') {
+    // проверка проекта: копия рантайма не разошлась с инструментами (состав файлов и VERSION); копии нет — нечего проверять
+    const bad = copyProblems(goDir);
+    if (bad.length) { console.log(`✖ ${join(goDir, REL)}: копия рантайма расходится с инструментами — обновите: specscript vendor-runtime\n${bad.map(x => '  ' + x).join('\n')}`); process.exit(1); }
+    console.log(existsSync(join(goDir, REL)) ? `копия рантайма совпадает с инструментами (${version()})` : 'копии рантайма нет — не нужна');
     process.exit(0);
   }
   if (!existsSync(mod)) { console.log(`✖ нет ${mod}`); process.exit(1); }

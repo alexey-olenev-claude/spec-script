@@ -429,6 +429,58 @@ func labelOr(m map[string]string, k string) string {
 	return k
 }
 
+// EnumLabel — подпись значения перечисления по имени перечисления и значению (строки: выгрузки, журнал, экраны) — та же,
+// что у типизированного Label(); роли — по имени перечисления ролей. Нет перечисления или подписи — само значение.
+func EnumLabel(enum, value string) string {
+	switch enum {
+	case "CaseTypeStatus":
+		return CaseTypeStatus(value).Label()
+	case "UnitStatus":
+		return UnitStatus(value).Label()
+	case "StaffStatus":
+		return StaffStatus(value).Label()
+	case "BoardStatus":
+		return BoardStatus(value).Label()
+	case "ReviewStatus":
+		return ReviewStatus(value).Label()
+	case "TaskStatus":
+		return TaskStatus(value).Label()
+	case "CaseStatus":
+		return CaseStatus(value).Label()
+	case "OutChannel":
+		return OutChannel(value).Label()
+	case "CaseKind":
+		return CaseKind(value).Label()
+	case "InChannel":
+		return InChannel(value).Label()
+	case "CalendarStatus":
+		return CalendarStatus(value).Label()
+	case "LinkStatus":
+		return LinkStatus(value).Label()
+	case "ProbeStatus":
+		return ProbeStatus(value).Label()
+	case "LabelStatus":
+		return LabelStatus(value).Label()
+	case "PoolStatus":
+		return PoolStatus(value).Label()
+	case "ExtraStatus":
+		return ExtraStatus(value).Label()
+	case "DealStatus":
+		return DealStatus(value).Label()
+	case "TicketStatus":
+		return TicketStatus(value).Label()
+	case "LotStatus":
+		return LotStatus(value).Label()
+	case "DictCaseKindStatus":
+		return DictCaseKindStatus(value).Label()
+	case "DictChannelStatus":
+		return DictChannelStatus(value).Label()
+	case "Actor":
+		return Role(value).Label()
+	}
+	return value
+}
+
 // FieldMeta — поле модели для выгрузок и экранов: имя (как в JSON), подпись (@label), знаков после запятой (@scale), необязательное.
 type FieldMeta struct {
 	Name     string

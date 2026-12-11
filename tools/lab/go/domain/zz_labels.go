@@ -11,6 +11,7 @@ var (
 	ViewLabel      = core.ViewLabel
 	ErrorLabel     = core.ErrorLabel
 	ErrorDoc       = core.ErrorDoc
+	EnumLabel      = core.EnumLabel
 	FieldLabel     = core.FieldLabel
 	Fields         = core.Fields
 )

@@ -111,6 +111,8 @@ domain.AggregateLabel("Appointment"), domain.ViewLabel("ClinicDay")
 domain.FieldLabel("AppointmentSlot", "ownerPhone")   // «телефон владельца»
 for _, f := range domain.Fields("AppointmentSlot") { … } // заголовки CSV: f.Name (как в JSON), f.Label, f.Scale (знаков после запятой), f.Optional
 domain.ErrorLabel("CancelTooLate"), domain.ErrorDoc("CancelTooLate")   // ошибка по коду из ответа API: подпись и описание
+domain.EnumLabel("AppointmentStatus", "Requested")   // значение перечисления по именам строками (выгрузка, журнал)
+domain.EnumLabel("Actor", "Owner")                   // роль — по имени перечисления ролей; нет подписи — само значение
 ```
 
 Нет подписи — имя (значения, команды, поля, ошибки).

@@ -526,7 +526,9 @@ API — под префиксом `api.basePath: /api/v1` (в OpenAPI — `serve
 Подробно — [клиент TypeScript](service.md#клиент-typescript-apits). На нём — [веб-кабинет регистратуры](../../../examples/vetclinic/web) (React, TanStack Query): расписание, карточка
 записи с кнопками из `allowed`, поиск владельца, запись на приём, оплата счетов; e2e — Playwright.
 Свой вход, обработчики событий, свои маршруты и задачи — `app.Options{Actor, Subscribers, Routes, Background, Setup}`.
-Подписи модели для выгрузок и экранов — `domain.CommandLabel`, `domain.Fields(...)`, `.Label()` у перечислений.
+Подписи модели для выгрузок и экранов — `domain.CommandLabel`, `domain.Fields(...)`, `.Label()` у перечислений;
+значение перечисления по именам строками (выгрузка, журнал) — `domain.EnumLabel("AppointmentStatus", "Requested")`, роли —
+`domain.EnumLabel("Actor", "Owner")`; нет подписи — само значение.
 
 ## 18. Изменение требований и миграции
 

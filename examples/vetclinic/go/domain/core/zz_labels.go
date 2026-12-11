@@ -491,6 +491,50 @@ func labelOr(m map[string]string, k string) string {
 	return k
 }
 
+// EnumLabel — подпись значения перечисления по имени перечисления и значению (строки: выгрузки, журнал, экраны) — та же,
+// что у типизированного Label(); роли — по имени перечисления ролей. Нет перечисления или подписи — само значение.
+func EnumLabel(enum, value string) string {
+	switch enum {
+	case "BreedStatus":
+		return BreedStatus(value).Label()
+	case "Species":
+		return Species(value).Label()
+	case "PriceItemStatus":
+		return PriceItemStatus(value).Label()
+	case "DiagnosisStatus":
+		return DiagnosisStatus(value).Label()
+	case "VaccineStatus":
+		return VaccineStatus(value).Label()
+	case "StaffStatus":
+		return StaffStatus(value).Label()
+	case "Position":
+		return Position(value).Label()
+	case "OwnerStatus":
+		return OwnerStatus(value).Label()
+	case "InvoiceStatus":
+		return InvoiceStatus(value).Label()
+	case "PaymentMethod":
+		return PaymentMethod(value).Label()
+	case "VisitStatus":
+		return VisitStatus(value).Label()
+	case "VaccinationStatus":
+		return VaccinationStatus(value).Label()
+	case "PetStatus":
+		return PetStatus(value).Label()
+	case "PetSex":
+		return PetSex(value).Label()
+	case "AppointmentStatus":
+		return AppointmentStatus(value).Label()
+	case "ClinicStatus":
+		return ClinicStatus(value).Label()
+	case "DictSpeciesStatus":
+		return DictSpeciesStatus(value).Label()
+	case "Actor":
+		return Role(value).Label()
+	}
+	return value
+}
+
 // FieldMeta — поле модели для выгрузок и экранов: имя (как в JSON), подпись (@label), знаков после запятой (@scale), необязательное.
 type FieldMeta struct {
 	Name     string

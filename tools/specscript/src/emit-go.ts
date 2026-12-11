@@ -838,7 +838,15 @@ emitTests();
     `// ViewLabel — подпись представления.\nfunc ViewLabel(name string) string { return labelOr(viewLabels, name) }\n\n` +
     `// ErrorLabel — подпись ошибки модели по коду (поле code ответа API: «CancelTooLate»); нет подписи — код.\nfunc ErrorLabel(code string) string { return labelOr(errorLabels, code) }\n\n` +
     `// ErrorDoc — описание ошибки модели (doc-комментарий, как в out/model.md); нет — пусто.\nfunc ErrorDoc(code string) string { return errorDocs[code] }\n\n` +
-    `func labelOr(m map[string]string, k string) string {\n\tif v, ok := m[k]; ok {\n\t\treturn v\n\t}\n\treturn k\n}\n\n`;
+    `func labelOr(m map[string]string, k string) string {\n\tif v, ok := m[k]; ok {\n\t\treturn v\n\t}\n\treturn k\n}\n\n` +
+    // имя перечисления и значение строками — там, где модель приходит извне (выгрузки, журнал, экраны)
+    `// EnumLabel — подпись значения перечисления по имени перечисления и значению (строки: выгрузки, журнал, экраны) — та же,\n` +
+    `// что у типизированного Label(); роли — по имени перечисления ролей. Нет перечисления или подписи — само значение.\n` +
+    `func EnumLabel(enum, value string) string {\n\tswitch enum {\n` +
+    Object.keys(ir.enums ?? {}).map(en => `\tcase ${q(en)}:\n\t\treturn ${goEnum(ir, en)}(value).Label()\n`).join('') +
+    (ir.roleEnum && !(ir.enums ?? {})[ir.roleEnum] && (ir.roles ?? []).length
+      ? `\tcase ${q(ir.roleEnum)}:\n\t\treturn Role(value).Label()\n` : '') +
+    `\t}\n\treturn value\n}\n\n`;
   // поля агрегатов и моделей (строки представлений, проекции, части): имя в JSON, подпись, масштаб — по порядку модели
   const models: [string, Record<string, any>][] = [...Object.entries<any>(ir.aggregates).map(([an, a]) => [an, a.fields] as [string, any]),
     ...Object.entries<any>(ir.types ?? {}).map(([tn, f]) => [tn, f] as [string, any])];
@@ -852,7 +860,7 @@ emitTests();
     `\tfor _, f := range fieldsOf[model] {\n\t\tif f.Name == field {\n\t\t\treturn f.Label\n\t\t}\n\t}\n\treturn field\n}\n`;
   files['domain/core/zz_labels.go'] = g;
   files['domain/zz_labels.go'] = `package domain\n\nimport "${MOD}/domain/core"\n\n// Подписи модели (@label) — для impl/: выгрузки, журнал, экраны (см. core/zz_labels.go).\nvar (\n` +
-    `\tAggregateLabel = core.AggregateLabel\n\tCommandLabel   = core.CommandLabel\n\tViewLabel      = core.ViewLabel\n\tErrorLabel     = core.ErrorLabel\n\tErrorDoc       = core.ErrorDoc\n\tFieldLabel     = core.FieldLabel\n\tFields         = core.Fields\n)\n\n` +
+    `\tAggregateLabel = core.AggregateLabel\n\tCommandLabel   = core.CommandLabel\n\tViewLabel      = core.ViewLabel\n\tErrorLabel     = core.ErrorLabel\n\tErrorDoc       = core.ErrorDoc\n\tEnumLabel      = core.EnumLabel\n\tFieldLabel     = core.FieldLabel\n\tFields         = core.Fields\n)\n\n` +
     `// FieldMeta — поле модели: имя, подпись, масштаб.\ntype FieldMeta = core.FieldMeta\n`;
 
 }

@@ -37,4 +37,17 @@ func TestLabels(t *testing.T) {
 	if domain.CommandLabel("Nope") != "Nope" {
 		t.Error("нет подписи — имя")
 	}
+	// подпись значения перечисления по именам строками: выгрузки, журнал, экраны получают их извне
+	if got := domain.EnumLabel("AppointmentStatus", "Requested"); got != "заявка" {
+		t.Errorf("значение перечисления: %q", got)
+	}
+	if got := domain.EnumLabel("Actor", "Owner"); got != domain.RoleOwner.Label() {
+		t.Errorf("роль: %q, ожидалось %q", got, domain.RoleOwner.Label())
+	}
+	if got := domain.EnumLabel("AppointmentStatus", "Nope"); got != "Nope" {
+		t.Errorf("неизвестное значение: %q", got)
+	}
+	if got := domain.EnumLabel("Nope", "Requested"); got != "Requested" {
+		t.Errorf("неизвестное перечисление: %q", got)
+	}
 }

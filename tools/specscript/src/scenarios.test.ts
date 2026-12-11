@@ -25,7 +25,7 @@ test('сценарий с when без given: пустое исходное со�
 
 test('given.rules остаётся при сценарии с when', () => {
   const doc = load('  - id: book/lend\n    section: s\n    title: Выдача\n    given: { rules: { inStock: false } }\n    when: { LendBook: {}, by: Librarian }\n    then: { error: NoCopy }\n');
-  assert.deepEqual(doc.scenarios[0].rules, { inStock: false });
+  assert.deepEqual((doc.scenarios[0] as any).rules, { inStock: false });
 });
 
 test('when и query вместе — ошибка с id сценария', () => {

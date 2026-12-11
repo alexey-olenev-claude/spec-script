@@ -16,7 +16,14 @@ const REL = 'third_party/specscript';
 const MARK = 'VERSION';   // версия инструментов в копии; по ней же копия узнаётся (чужую папку не трогаем)
 
 const version = () => JSON.parse(readFileSync(join(TOOLS, 'package.json'), 'utf8')).version as string;
-const replaceRe = new RegExp(`^replace\\s+${RUNTIME.replace(/[./]/g, '\\$&')}\\s+=>\\s+(\\S+)\\s*$`, 'm');
+// строка replace — до конца строки: перевод строки в захват не попадает (иначе конец файла теряется), пробелы по краям — попадают
+const replaceRe = new RegExp(`^replace[ \\t]+${RUNTIME.replace(/[./]/g, '\\$&')}[ \\t]+=>[ \\t]+(\\S+)[ \\t]*$`, 'm');
+
+// путь из строки replace; нет строки — undefined
+export const replaceTarget = (text: string) => replaceRe.exec(text)?.[1];
+
+// замена пути в строке replace: остальной файл — как был, в том числе перевод строки в конце (или его отсутствие)
+export const withReplace = (text: string, target: string) => text.replace(replaceRe, `replace ${RUNTIME} => ${target}`);
 
 // файлы рантайма без тестов: в копии — только то, что собирается в сервис
 function files(dir: string): string[] {
@@ -43,7 +50,7 @@ export function vendor(goDir: string): string {
 
 const vendored = (goDir: string) => {
   const mod = join(goDir, 'go.mod');
-  return existsSync(mod) && replaceRe.exec(readFileSync(mod, 'utf8'))?.[1] === `./${REL}`;
+  return existsSync(mod) && replaceTarget(readFileSync(mod, 'utf8')) === `./${REL}`;
 };
 
 if (import.meta.main) {
@@ -55,18 +62,18 @@ if (import.meta.main) {
     process.exit(0);
   }
   if (!existsSync(mod)) { console.log(`✖ нет ${mod}`); process.exit(1); }
-  const text = readFileSync(mod, 'utf8'), m = replaceRe.exec(text);
-  if (!m) { console.log(`✖ ${mod}: нет строки replace ${RUNTIME} => …`); process.exit(1); }
+  const text = readFileSync(mod, 'utf8');
+  if (replaceTarget(text) === undefined) { console.log(`✖ ${mod}: нет строки replace ${RUNTIME} => …`); process.exit(1); }
   if (args[0] === '--off') {
     // обратно: ссылка на пакет инструментов в node_modules
     const back = relative(goDir, join('node_modules', '@specdev', 'specscript', 'runtime'));
-    writeFileSync(mod, text.replace(m[0], `replace ${RUNTIME} => ${back}`));
+    writeFileSync(mod, withReplace(text, back));
     rmSync(join(goDir, REL), { recursive: true, force: true });
     console.log(`go.mod: replace ${RUNTIME} => ${back}; ${join(goDir, REL)} удалена`);
     process.exit(0);
   }
   try { vendor(goDir); } catch (e: any) { console.log(`✖ ${e.message}`); process.exit(1); }
-  writeFileSync(mod, text.replace(m[0], `replace ${RUNTIME} => ./${REL}`));
+  writeFileSync(mod, withReplace(text, `./${REL}`));
   console.log(`Записано: ${join(goDir, REL)} (рантайм ${version()}); go.mod: replace ${RUNTIME} => ./${REL}\n` +
     `Сборка сервиса — без node_modules: cd ${goDir} && go build ./...; копию коммитят, npm run gen её обновляет`);
 }

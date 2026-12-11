@@ -112,7 +112,38 @@ function rerunOne(sql: string): string {
 
 export function rerunnable(text: string): string {
   const { stmts, tail } = splitSQL(text);
-  return stmts.map(st => st.lead + rerunOne(st.sql)).join('') + tail;
+  return formatSQL(stmts.map(st => st.lead + rerunOne(st.sql)).join('') + tail);
+}
+
+// Вид оператора — первые слова: «CREATE TABLE», «COMMENT ON», «CREATE INDEX», «ALTER TABLE», «INSERT»…
+// У блока DO — вид оператора внутри (условие и THEN отброшены).
+export function statementKind(sql: string): string {
+  const s = sql.trim();
+  if (/^DO\b/i.test(s)) {
+    // вид — у оператора внутри: после THEN у проверки (IF … THEN <оператор>; END IF) или в теле блока
+    const inner = (/\bTHEN\s+([\s\S]*?)(?:\s*END\s+IF\b|$)/i.exec(s)?.[1]
+      ?? /^DO\s+\$[A-Za-z_]*\$\s*BEGIN\s*([\s\S]*?)\s*END\s+\$[A-Za-z_]*\$/i.exec(s)?.[1] ?? '').trim();
+    return inner && !/^DO\b/i.test(inner) ? statementKind(inner) : 'DO';
+  }
+  const m = /^(?:CREATE\s+(?:OR\s+REPLACE\s+)?(?:UNIQUE\s+)?[A-Za-z]+|COMMENT\s+ON|ALTER\s+[A-Za-z]+|DROP\s+[A-Za-z]+|TRUNCATE\s+[A-Za-z]+|INSERT\s+INTO|DELETE\s+FROM|UPDATE|GRANT|REVOKE|SELECT|WITH|SET|VALUES|PERFORM)/i.exec(s);
+  const k = (m?.[0] ?? s.split(/\s+/)[0] ?? '').replace(/\s+/g, ' ').toUpperCase();
+  // один вид: CREATE UNIQUE INDEX и CREATE INDEX; CREATE OR REPLACE FUNCTION и CREATE FUNCTION
+  return k.replace(/^CREATE (?:OR REPLACE )?(?:UNIQUE )?INDEX$/, 'CREATE INDEX')
+    .replace(/^CREATE OR REPLACE FUNCTION$/, 'CREATE FUNCTION');
+}
+
+// Пустая строка между соседними операторами разных видов; между операторами одного вида — нет.
+// Заголовок блока таблиц («-- ===== имя =====») — всегда с пустой строкой перед ним.
+export function formatSQL(text: string): string {
+  const { stmts, tail } = splitSQL(text);
+  if (stmts.length < 2) return text;
+  let out = stmts[0].lead + stmts[0].sql, prev = statementKind(stmts[0].sql);
+  for (const st of stmts.slice(1)) {
+    const lead = st.lead.replace(/^(?:[ \t]*\n)+/, '').replace(/^[ \t]+/, ''), kind = statementKind(st.sql);
+    out += (kind !== prev || /^-- =====/m.test(lead) ? '\n\n' : '\n') + lead + st.sql;
+    prev = kind;
+  }
+  return out + tail;
 }
 
 // оператор, который goose разрезал бы по «;» в конце строки: «;» в конце строки не только в последней

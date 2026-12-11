@@ -13,7 +13,7 @@ import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync
 import { parse as parseYaml } from 'yaml';
 import { loadProfile, migrationsOf, sqlDirOf, upgradeRel, keyOf, pkColumn, type Column, type Rel, type Table, goPath } from './rel.ts';
 import { JOURNAL_REQUEST_KEY_INDEX, JOURNAL_REQUEST_KEY_OK, JOURNAL_CREATED_INDEX, JOURNAL_REFS_COLUMN, JOURNAL_REFS_INDEX, JOURNAL_GUARD, JOURNAL_GUARD_OFF, journalDDL, keyFnOff, keyFnSQL, addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUTH_SESSIONS, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff, notificationsDDL, notificationClassDDL, notesTable, notesObjects, sqlName } from './ddl.ts';
-import { RERUN_MARK, colExists, doIf, goose, groupByTable, rerunnable, tableExists } from './migration-sql.ts';
+import { RERUN_MARK, colExists, doIf, formatSQL, goose, groupByTable, rerunnable, tableExists } from './migration-sql.ts';
 
 export type Decisions = {
   rename?: Record<string, string>;                    // "Агрегат": "Новое" | "Агрегат.поле[.поле]": "новоеИмя"
@@ -783,7 +783,7 @@ if (import.meta.main) {
       `${why ? '-- Решения (migrations/next.yaml):\n' + why : '\n'}`;
     // схема целиком (первая миграция, recreate) — по таблицам: у таблицы рядом её комментарии, индексы, ограничения, ключи
     const whole = p.first || !!p.decisions.recreate;
-    const body = whole ? groupByTable(rerunnable(p.sql.join('\n') + '\n')) : rerunnable(p.sql.join('\n') + '\n');
+    const body = whole ? formatSQL(groupByTable(rerunnable(p.sql.join('\n') + '\n'))) : rerunnable(p.sql.join('\n') + '\n');
     writeFileSync(`${DIR}/${num}_${name}.sql`, MIG.goose ? goose(head, body) : head + body);
     console.log(`Записано: ${DIR}/${num}_${name}.sql`);
   }

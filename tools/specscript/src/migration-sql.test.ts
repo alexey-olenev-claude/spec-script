@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { goose, groupByTable, rerunnable, splitSQL } from './migration-sql.ts';
+import { formatSQL, goose, groupByTable, rerunnable, splitSQL, statementKind } from './migration-sql.ts';
 
 test('операторы: «;» в строках, комментариях и телах $$ не делит', () => {
   const { stmts } = splitSQL(`-- шапка; не оператор\nCOMMENT ON TABLE a IS 'x; y';\nCREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n  RETURN NULL;\nEND\n$$;\nDO $m$ BEGIN PERFORM 1; END $m$;\n`);
@@ -30,7 +30,7 @@ test('повторно применимо: CREATE, DROP, колонки, три�
     'CREATE INDEX IF NOT EXISTS pet_owner_idx ON pet (owner_id);',
     'CREATE SEQUENCE IF NOT EXISTS pet_number_seq;',
     'CREATE OR REPLACE FUNCTION f()',
-    'DROP TRIGGER IF EXISTS specscript_no_delete ON pet;\nCREATE TRIGGER specscript_no_delete',
+    'DROP TRIGGER IF EXISTS specscript_no_delete ON pet;\n\nCREATE TRIGGER specscript_no_delete',
     'DROP TABLE IF EXISTS visit_note;',
     "ALTER TABLE pet ADD COLUMN IF NOT EXISTS chip text, ADD COLUMN IF NOT EXISTS extra jsonb NOT NULL DEFAULT '{}', DROP COLUMN IF EXISTS legacy;",
     'ALTER TABLE IF EXISTS pets DROP CONSTRAINT IF EXISTS pets_owner_fkey;',
@@ -113,4 +113,76 @@ test('схема целиком — по таблицам: внешний клю
   assert.ok(owner.includes("COMMENT ON TABLE owner") && owner.includes("COMMENT ON COLUMN owner.id") && owner.includes('INSERT INTO owner'), owner);
   assert.ok(pet.includes('pet_number_seq') && pet.includes('pet_owner_idx') && pet.includes('pet_owner_fkey'), pet);
   assert.ok(common.indexOf('CREATE OR REPLACE FUNCTION f()') < common.indexOf('CREATE TRIGGER t') && common.indexOf('CREATE OR REPLACE FUNCTION f()') >= 0 && !out.includes('внешние ключи — после всех таблиц'), common);
+});
+
+test('пустая строка: между разными видами операторов — одна, между одинаковыми — нет', () => {
+  const out = rerunnable([
+    'CREATE TABLE pet (id bigint PRIMARY KEY);',
+    'CREATE TABLE owner (id bigint PRIMARY KEY);',
+    "COMMENT ON TABLE pet IS 'питомец';",
+    "COMMENT ON COLUMN pet.id IS 'номер';",
+    'CREATE INDEX pet_owner_idx ON pet (owner_id);',
+    'ALTER TABLE pet ALTER COLUMN id SET NOT NULL;',
+    'INSERT INTO pet (id) VALUES (1);',
+    "UPDATE pet SET id = 2 WHERE id = 1;",
+  ].join('\n') + '\n');
+  assert.equal(out, [
+    'CREATE TABLE IF NOT EXISTS pet (id bigint PRIMARY KEY);',
+    'CREATE TABLE IF NOT EXISTS owner (id bigint PRIMARY KEY);',
+    '',
+    "COMMENT ON TABLE pet IS 'питомец';",
+    "COMMENT ON COLUMN pet.id IS 'номер';",
+    '',
+    'CREATE INDEX IF NOT EXISTS pet_owner_idx ON pet (owner_id);',
+    '',
+    'ALTER TABLE pet ALTER COLUMN id SET NOT NULL;',
+    '',
+    'INSERT INTO pet (id) VALUES (1) ON CONFLICT DO NOTHING;',
+    '',
+    "UPDATE pet SET id = 2 WHERE id = 1;",
+    '',
+  ].join('\n'));
+});
+
+test('пустая строка: вид DO-блока — по оператору внутри (ALTER TABLE)', () => {
+  const out = rerunnable([
+    "COMMENT ON TABLE pet IS 'питомец';",
+    'ALTER TABLE pet ADD CONSTRAINT pet_w_check CHECK (id > 0);',
+    'CREATE INDEX pet_owner_idx ON pet (owner_id);',
+    'CREATE INDEX pet_owner_name_idx ON pet (owner_id, id);',
+  ].join('\n') + '\n');
+  assert.equal(out, [
+    "COMMENT ON TABLE pet IS 'питомец';",
+    '',
+    "DO $m$ BEGIN\n  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass('pet') AND conname = 'pet_w_check') THEN\n    ALTER TABLE pet ADD CONSTRAINT pet_w_check CHECK (id > 0);\n  END IF;\nEND $m$;",
+    '',
+    'CREATE INDEX IF NOT EXISTS pet_owner_idx ON pet (owner_id);',
+    'CREATE INDEX IF NOT EXISTS pet_owner_name_idx ON pet (owner_id, id);',
+    '',
+  ].join('\n'));
+  // вид оператора: DO — по внутреннему; CREATE UNIQUE INDEX и CREATE INDEX — один вид
+  assert.equal(statementKind('DO $m$ BEGIN\n  ALTER TABLE x ADD COLUMN y int;\nEND $m$;'), 'ALTER TABLE');
+  assert.equal(statementKind('CREATE UNIQUE INDEX x ON y (z);'), statementKind('CREATE INDEX x ON y (z);'));
+});
+
+test('пустая строка: повторное форматирование даёт тот же текст; заголовок блока таблиц — отделён', () => {
+  const once = formatSQL(groupByTable(rerunnable([
+    'CREATE TABLE owner (id bigint PRIMARY KEY);',
+    "COMMENT ON TABLE owner IS 'владелец';",
+    'CREATE TABLE pet (id bigint PRIMARY KEY, owner_id bigint);',
+    'CREATE INDEX pet_owner_idx ON pet (owner_id);',
+  ].join('\n') + '\n')));
+  assert.equal(formatSQL(once), once);
+  assert.ok(once.includes("COMMENT ON TABLE owner IS 'владелец';\n\n-- ===== pet ====="), once);
+});
+
+test('goose: пустая строка после StatementEnd и перед комментарием следующего оператора', () => {
+  const body = rerunnable([
+    '-- функция',
+    'CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n  RETURN NULL;\nEND\n$$;',
+    '-- дальше',
+    'CREATE TABLE pet (id bigint);',
+  ].join('\n') + '\n');
+  const out = goose('-- Миграция 0002: x.\n', body);
+  assert.ok(out.includes('-- +goose StatementEnd\n\n-- дальше\nCREATE TABLE IF NOT EXISTS pet'), out);
 });

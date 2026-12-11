@@ -439,10 +439,10 @@ export function apiHooks(api: Api) {
         onSuccess: async (...a) => { await qc.invalidateQueries({ queryKey: apiKeys.all }); await options?.onSuccess?.(...a) } })
     },
     /** GET /notifications */
-    useListNotifications: (query?: { after?: number; limit?: number }, options?: QOpts<A.NotificationList>) =>
+    useListNotifications: (query?: { after?: number; before?: number; limit?: number }, options?: QOpts<A.NotificationList>) =>
       useQuery({ queryKey: ['api', "listNotifications", query], queryFn: ({ signal }) => api.listNotifications(query, { signal }), structuralSharing: false, ...options }),
     /** GET /notifications — страницами (курсор) */
-    useListNotificationsPages: (query?: Omit<{ after?: number; limit?: number }, 'after'>, options?: { enabled?: boolean }) =>
+    useListNotificationsPages: (query?: Omit<{ after?: number; before?: number; limit?: number }, 'after'>, options?: { enabled?: boolean }) =>
       useInfiniteQuery({ queryKey: ['api', "listNotifications", 'pages', query], initialPageParam: undefined as number | undefined,
         queryFn: ({ pageParam, signal }) => api.listNotifications({ ...query, after: pageParam } as Parameters<Api["listNotifications"]>[0], { signal }),
         getNextPageParam: (last: A.NotificationList) => last.cursor || undefined, ...options }),

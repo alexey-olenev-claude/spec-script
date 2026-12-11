@@ -239,6 +239,15 @@ func (n notes) After(ctx context.Context, to string, after int64, limit int) ([]
 	return pgx.CollectRows(rows, scanNote)
 }
 
+// Before: от новых к старым — для колокольчика и центра уведомлений (не зависит от размера истории).
+func (n notes) Before(ctx context.Context, to string, before int64, limit int) ([]specrt.Notification, error) {
+	rows, err := n.tx.Query(ctx, "SELECT id, seq, recipient, event, text, link, key, withdrawn, created_at FROM notification WHERE recipient = $1 AND ($2 <= 0 OR seq < $2) ORDER BY seq DESC LIMIT $3", to, before, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, scanNote)
+}
+
 func scanNote(row pgx.CollectableRow) (x specrt.Notification, err error) {
 	err = row.Scan(&x.ID, &x.Seq, &x.To, &x.Event, &x.Text, &x.Link, &x.Key, &x.Withdrawn, &x.At)
 	return

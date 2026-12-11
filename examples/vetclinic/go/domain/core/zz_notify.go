@@ -168,3 +168,21 @@ func (s *Base) Notifications(ctx context.Context, actor Actor, after int64, limi
 	})
 	return res, err
 }
+
+// NotificationsBefore — то же от новых к старым: с курсором меньше before (0 — с самых новых). Курсор страницы — Seq
+// последнего уведомления: следующая страница — с ним же в before. Колокольчику и центру уведомлений не нужна вся история.
+func (s *Base) NotificationsBefore(ctx context.Context, actor Actor, before int64, limit int) ([]specrt.Notification, error) {
+	if actor.ID == "" {
+		return nil, specrt.ErrActorNotAllowed
+	}
+	res := []specrt.Notification{}
+	err := s.UOW.Do(ctx, func(st Store) error {
+		xs, err := st.Notifications().Before(ctx, actor.ID, before, specrt.NotificationsPage(limit))
+		if err != nil {
+			return err
+		}
+		res = append(res, xs...)
+		return nil
+	})
+	return res, err
+}

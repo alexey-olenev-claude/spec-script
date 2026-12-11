@@ -68,8 +68,12 @@ model AppointmentCheckedIn { appointmentId: string; number: string; clinicId: st
   команда не отменяется.
 - Клиент: `GET /notifications?after=<cursor>&limit=<n>` → `{ items: [{ id, seq, event, text, link, key, withdrawn, at }], cursor }` —
   только свои (получатель — участник запроса), по возрастанию курсора; `cursor` — значение `after` для следующего запроса.
+  Последние уведомления (колокольчик, центр уведомлений) — `GET /notifications?before=<cursor>&limit=<n>`: от новых к старым,
+  `cursor` из прошлого ответа — то же поле `cursor` (0 — с самых новых); передавать `after` и `before` вместе — 400.
+  Размер истории на число запросов не влияет: новейшие `limit` — один запрос.
   Снятое уведомление приходит снова — с `withdrawn: true` и новым курсором (`id` прежний): клиент убирает его у себя.
-  В Go — `Service.Notifications(ctx, actor, after, limit)`. Доставка (опрос, push), тихие часы — `impl/` и клиент.
+  В Go — `Service.Notifications(ctx, actor, after, limit)` и `Service.NotificationsBefore(ctx, actor, before, limit)`.
+  Доставка (опрос, push), тихие часы — `impl/` и клиент.
 - Порядок событий команды — и уведомлений по ним: сначала события вызванных команд (`invokes`, затем `invokesEach`, каждая —
   по тем же правилам), потом события самого агрегата, потом — созданного (`creates`, в том числе с `when`). Внутри события —
   правила `@notify` по порядку в модели, получатели — по порядку в списке. Так считают и симулятор, и Go.

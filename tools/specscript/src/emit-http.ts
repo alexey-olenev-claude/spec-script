@@ -240,7 +240,8 @@ if (NOTIFY) {
       `${NOTE_CLASS ? `\tClass string ${tag('class')} // класс уведомления (@notify class)\n` : ''}\tWithdrawn bool ${tag('withdrawn')} // снято (@unnotify): убрать у получателя\n` +
       `\tAt string ${tag('at')}\n` +
       `}\n\n` +
-    `// NotificationList — ответ GET ${NOTES_PATH}: уведомления по возрастанию курсора; Cursor — значение after для следующего запроса.\n` +
+    `// NotificationList — ответ GET ${NOTES_PATH}: уведомления в выбранном порядке; Cursor — значение after (по возрастанию)\n` +
+      `// или before (от новых к старым) для следующего запроса.\n` +
       `type NotificationList struct {\n` +
       `\tItems []NotificationView ${tag('items')}\n` +
       `\tCursor int64 ${tag('cursor')}\n` +
@@ -315,14 +316,16 @@ for (const r of routes.views.filter(r => ir.aggregates[r.agg].views[r.view].coun
 for (const r of routes.commands) h += `\tmux.HandleFunc(${q(`POST ${BASE}${r.path}`)}, cmd${r.cmd}(svc, c))\n`;
 if (NOTIFY) h += `\tmux.HandleFunc(${q(`GET ${BASE}${NOTES_PATH}`)}, listNotifications(svc, c))\n`;
 h += `}\n\n`;
-if (NOTIFY) h += `// listNotifications: GET ${NOTES_PATH}?after=<курсор>&limit=<n> -> Notifications: уведомления участника запроса после курсора.\n` +
+if (NOTIFY) h += `// listNotifications: GET ${NOTES_PATH}?after=<курсор>&limit=<n> — по возрастанию; ?before=<курсор>&limit=<n> — от новых к старым.\n` +
   `func listNotifications(svc *domain.Service, c config) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n` +
   `\t\tactor, err := c.who(r, External...)\n\t\t${fail}` +
-  `\t\tqp := specrt.Query(r)\n\t\tafter, err := qp.Int("after")\n\t\t${fail}\t\tlimit, err := qp.Int("limit")\n\t\t${fail}` +
+  `\t\tqp := specrt.Query(r)\n\t\tafter, err := qp.Int("after")\n\t\t${fail}\t\tbefore, err := qp.Int("before")\n\t\t${fail}\t\tlimit, err := qp.Int("limit")\n\t\t${fail}` +
   `\t\tif err := qp.Done(); err != nil {\n\t\t\tspecrt.WriteError(w, err)\n\t\t\treturn\n\t\t}\n` +
-  `\t\tif specrt.Deref(after) < 0 || specrt.Deref(limit) < 0 {\n\t\t\tspecrt.WriteError(w, specrt.Invalid("after", "notNegative"))\n\t\t\treturn\n\t\t}\n` +
-  `\t\txs, err := svc.Notifications(r.Context(), actor, specrt.Deref(after), int(specrt.Deref(limit)))\n\t\t${fail}` +
-  `\t\tout := NotificationList{Items: specrt.Map(xs, notificationView), Cursor: specrt.Deref(after)}\n\t\tif len(xs) > 0 {\n\t\t\tout.Cursor = xs[len(xs)-1].Seq\n\t\t}\n` +
+  `\t\tif specrt.Deref(after) < 0 || specrt.Deref(before) < 0 || specrt.Deref(limit) < 0 {\n\t\t\tspecrt.WriteError(w, specrt.Invalid("after", "notNegative"))\n\t\t\treturn\n\t\t}\n` +
+  `\t\tif after != nil && before != nil {\n\t\t\tspecrt.WriteError(w, specrt.Invalid("before", "oneOrder"))\n\t\t\treturn\n\t\t}\n` +
+  `\t\tcursor, xs := specrt.Deref(after), []specrt.Notification(nil)\n` +
+  `\t\tif before != nil {\n\t\t\tcursor = *before\n\t\t\txs, err = svc.NotificationsBefore(r.Context(), actor, *before, int(specrt.Deref(limit)))\n\t\t} else {\n\t\t\txs, err = svc.Notifications(r.Context(), actor, specrt.Deref(after), int(specrt.Deref(limit)))\n\t\t}\n\t\t${fail}` +
+  `\t\tout := NotificationList{Items: specrt.Map(xs, notificationView), Cursor: cursor}\n\t\tif len(xs) > 0 {\n\t\t\tout.Cursor = xs[len(xs)-1].Seq\n\t\t}\n` +
   `\t\tspecrt.WriteJSON(w, http.StatusOK, out)\n\t}\n}\n\n`;
 
 const W = ALLOWED ? 'r, svc, actor, ' : '';
@@ -587,18 +590,19 @@ if (NOTIFY) {
     event: str('событие модели'), text: str('текст'), link: str('куда ведёт (может быть пустым)'), key: str('ключ для снятия (может быть пустым)'),
     withdrawn: { type: 'boolean', description: 'снято: убрать у получателя' }, at: { type: 'string', format: 'date-time' } } };
   schemas.NotificationList = { type: 'object', required: ['items', 'cursor'], properties: {
-    items: { type: 'array', items: ref('NotificationView') }, cursor: { type: 'integer', format: 'int64', description: 'значение after для следующего запроса' } } };
+    items: { type: 'array', items: ref('NotificationView') }, cursor: { type: 'integer', format: 'int64', description: 'значение для следующего запроса в выбранном порядке: after — по возрастанию, before — от новых к старым' } } };
   paths[NOTES_PATH] = { get: {
-    operationId: 'listNotifications', summary: 'Уведомления участника запроса после курсора',
-    description: `Кто может: ${external.join(', ')} — только свои (получатель — участник запроса). По возрастанию курсора; снятое уведомление приходит снова — с withdrawn и новым курсором.`,
+    operationId: 'listNotifications', summary: 'Уведомления участника запроса: по возрастанию курсора или от новых к старым',
+    description: `Кто может: ${external.join(', ')} — только свои (получатель — участник запроса). Порядок — одним из курсоров: after — по возрастанию, before — от новых к старым (колокольчик, центр уведомлений). Снятое уведомление приходит снова — с withdrawn и новым курсором.`,
     'x-notifications': true,
     parameters: [
-      { name: 'after', in: 'query', required: false, schema: { type: 'integer', format: 'int64', minimum: 0 }, description: 'курсор из прошлого ответа (cursor); нет — с начала' },
+      { name: 'after', in: 'query', required: false, schema: { type: 'integer', format: 'int64', minimum: 0 }, description: 'курсор из прошлого ответа (cursor) в порядке по возрастанию; нет — с начала' },
+      { name: 'before', in: 'query', required: false, schema: { type: 'integer', format: 'int64', minimum: 0 }, description: 'курсор из прошлого ответа (cursor) в порядке от новых к старым; нет — с самых новых; 0 — тоже с самых новых' },
       { name: 'limit', in: 'query', required: false, schema: { type: 'integer', minimum: 0, maximum: 500 }, description: 'не больше 500; нет или 0 — 100' },
       ...actorParams],
     responses: {
-      200: { description: 'уведомления по возрастанию курсора', content: { 'application/json': { schema: ref('NotificationList') } } },
-      400: err('параметр не соответствует типу или неизвестен'), 401: err('нет участника'), 403: err('участник без идентификатора'),
+      200: { description: 'уведомления в выбранном порядке', content: { 'application/json': { schema: ref('NotificationList') } } },
+      400: err('параметр не соответствует типу, неизвестен или заданы after и before вместе'), 401: err('нет участника'), 403: err('участник без идентификатора'),
     },
   } };
 }

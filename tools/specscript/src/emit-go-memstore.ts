@@ -55,6 +55,14 @@ export function emitMemstore(): void {
       `\t\t}\n` +
       `\t}\n` +
     `\tslices.SortFunc(out, func(a, b ${RT}.Notification) int { return cmp.Compare(a.Seq, b.Seq) })\n\tif len(out) > limit {\n\t\tout = out[:limit]\n\t}\n\treturn out, nil\n}\n\n` +
+    `func (n memNotes) Before(_ context.Context, to string, before int64, limit int) ([]${RT}.Notification, error) {\n` +
+      `\tvar out []${RT}.Notification\n` +
+      `\tfor _, x := range n.d.Notes {\n` +
+      `\t\tif x.To == to && (before <= 0 || x.Seq < before) {\n` +
+      `\t\t\tout = append(out, x)\n` +
+      `\t\t}\n` +
+      `\t}\n` +
+    `\tslices.SortFunc(out, func(a, b ${RT}.Notification) int { return cmp.Compare(b.Seq, a.Seq) })\n\tif len(out) > limit {\n\t\tout = out[:limit]\n\t}\n\treturn out, nil\n}\n\n` +
     `// Notifications — все уведомления в порядке записи (только зафиксированные транзакции).\nfunc (m *MemStore) Notifications() []${RT}.Notification { return m.d.Notes }\n\n`;
   if (NUMBERS.length) s += `func (t *memTx) Numbers() Numbers { return memNumbers{t.d} }\n\ntype memNumbers struct{ d *memData }\n\n` +
     `func (n memNumbers) Next(_ context.Context, key, template string) (string, error) {\n` +

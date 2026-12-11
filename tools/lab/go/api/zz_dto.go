@@ -92,7 +92,8 @@ type NotificationView struct {
 	At        string `json:"at"`
 }
 
-// NotificationList — ответ GET /notifications: уведомления по возрастанию курсора; Cursor — значение after для следующего запроса.
+// NotificationList — ответ GET /notifications: уведомления в выбранном порядке; Cursor — значение after (по возрастанию)
+// или before (от новых к старым) для следующего запроса.
 type NotificationList struct {
 	Items  []NotificationView `json:"items"`
 	Cursor int64              `json:"cursor"`

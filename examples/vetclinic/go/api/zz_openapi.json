@@ -12331,8 +12331,8 @@
     "/notifications": {
       "get": {
         "operationId": "listNotifications",
-        "summary": "Уведомления участника запроса после курсора",
-        "description": "Кто может: Admin, Owner, Receptionist, Vet, Nurse, Manager — только свои (получатель — участник запроса). По возрастанию курсора; снятое уведомление приходит снова — с withdrawn и новым курсором.",
+        "summary": "Уведомления участника запроса: по возрастанию курсора или от новых к старым",
+        "description": "Кто может: Admin, Owner, Receptionist, Vet, Nurse, Manager — только свои (получатель — участник запроса). Порядок — одним из курсоров: after — по возрастанию, before — от новых к старым (колокольчик, центр уведомлений). Снятое уведомление приходит снова — с withdrawn и новым курсором.",
         "x-notifications": true,
         "parameters": [
           {
@@ -12344,7 +12344,18 @@
               "format": "int64",
               "minimum": 0
             },
-            "description": "курсор из прошлого ответа (cursor); нет — с начала"
+            "description": "курсор из прошлого ответа (cursor) в порядке по возрастанию; нет — с начала"
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "курсор из прошлого ответа (cursor) в порядке от новых к старым; нет — с самых новых; 0 — тоже с самых новых"
           },
           {
             "name": "limit",
@@ -12378,7 +12389,7 @@
         ],
         "responses": {
           "200": {
-            "description": "уведомления по возрастанию курсора",
+            "description": "уведомления в выбранном порядке",
             "content": {
               "application/json": {
                 "schema": {
@@ -12388,7 +12399,7 @@
             }
           },
           "400": {
-            "description": "параметр не соответствует типу или неизвестен",
+            "description": "параметр не соответствует типу, неизвестен или заданы after и before вместе",
             "content": {
               "application/json": {
                 "schema": {
@@ -15100,7 +15111,7 @@
           "cursor": {
             "type": "integer",
             "format": "int64",
-            "description": "значение after для следующего запроса"
+            "description": "значение для следующего запроса в выбранном порядке: after — по возрастанию, before — от новых к старым"
           }
         }
       }

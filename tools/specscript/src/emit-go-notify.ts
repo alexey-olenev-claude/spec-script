@@ -68,6 +68,20 @@ export function emitNotify(): void {
       `\t\treturn nil\n` +
       `\t})\n` +
       `\treturn res, err\n` +
+      `}\n` +
+    `// NotificationsBefore — то же от новых к старым: с курсором меньше before (0 — с самых новых). Курсор страницы — Seq\n` +
+    `// последнего уведомления: следующая страница — с ним же в before. Колокольчику и центру уведомлений не нужна вся история.\n` +
+    `func (s *Service) NotificationsBefore(ctx context.Context, actor Actor, before int64, limit int) ([]${RT}.Notification, error) {\n` +
+    `\tif actor.ID == "" {\n\t\treturn nil, ${RT}.ErrActorNotAllowed\n\t}\n\tres := []${RT}.Notification{}\n` +
+    `\terr := s.uow.Do(ctx, func(st Store) error {\n` +
+      `\t\txs, err := st.Notifications().Before(ctx, actor.ID, before, ${RT}.NotificationsPage(limit))\n` +
+      `\t\tif err != nil {\n` +
+      `\t\t\treturn err\n` +
+      `\t\t}\n` +
+      `\t\tres = append(res, xs...)\n` +
+      `\t\treturn nil\n` +
+      `\t})\n` +
+      `\treturn res, err\n` +
       `}\n`;
   files['domain/zz_notify.go'] = s;
 }

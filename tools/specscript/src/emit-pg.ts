@@ -734,6 +734,14 @@ if (rel.notifications) {
       `\t\treturn nil, err\n` +
       `\t}\n` +
       `\treturn pgx.CollectRows(rows, scanNote)\n` +
+      `}\n\n` +
+    `// Before: от новых к старым — для колокольчика и центра уведомлений (не зависит от размера истории).\n` +
+    `func (n notes) Before(ctx context.Context, to string, before int64, limit int) ([]specrt.Notification, error) {\n` +
+    `\trows, err := n.tx.Query(ctx, ${q(`SELECT ${COLS} FROM ${NT} WHERE recipient = $1 AND ($2 <= 0 OR seq < $2) ORDER BY seq DESC LIMIT $3`)}, to, before, limit)\n` +
+      `\tif err != nil {\n` +
+      `\t\treturn nil, err\n` +
+      `\t}\n` +
+      `\treturn pgx.CollectRows(rows, scanNote)\n` +
       `}\n\n`;
   st += `func scanNote(row pgx.CollectableRow) (x specrt.Notification, err error) {\n` +
     `\terr = row.Scan(&x.ID, &x.Seq, &x.To, &x.Event, &x.Text, &x.Link, &x.Key, ${CL ? '&x.Class, ' : ''}&x.Withdrawn, &x.At)\n` +

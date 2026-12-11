@@ -669,7 +669,7 @@ export interface NotificationView {
 
 export interface NotificationList {
   items: NotificationView[]
-  /** значение after для следующего запроса */
+  /** значение для следующего запроса в выбранном порядке: after — по возрастанию, before — от новых к старым */
   cursor: number
 }
 
@@ -1031,8 +1031,8 @@ export function createApi(o: ApiOptions = {}) {
     /** POST /dict-specieses/{id}/set-dict-species-active — SetDictSpeciesActive: Active, Inactive → Active | Inactive. Кто может: Admin. */
     setDictSpeciesActive: (id: string, body?: SetDictSpeciesActiveRequest, x?: CallOptions): Promise<DictSpeciesView> =>
       call<DictSpeciesView>(o, "POST", `/dict-specieses/${enc(id)}/set-dict-species-active`, undefined, body ?? {}, x),
-    /** GET /notifications — Уведомления участника запроса после курсора. Кто может: Admin, Owner, Receptionist, Vet, Nurse, Manager — только свои (получатель — участник запроса). По возрастанию курсора; снятое уведомление приходит снова — с withdrawn и новым курсором. */
-    listNotifications: (query?: { after?: number; limit?: number }, x?: CallOptions): Promise<NotificationList> =>
+    /** GET /notifications — Уведомления участника запроса: по возрастанию курсора или от новых к старым. Кто может: Admin, Owner, Receptionist, Vet, Nurse, Manager — только свои (получатель — участник запроса). Порядок — одним из курсоров: after — по возрастанию, before — от новых к старым (колокольчик, центр уведомлений). Снятое уведомление приходит снова — с withdrawn и новым курсором. */
+    listNotifications: (query?: { after?: number; before?: number; limit?: number }, x?: CallOptions): Promise<NotificationList> =>
       call<NotificationList>(o, "GET", `/notifications`, query, undefined, x),
   }
 }

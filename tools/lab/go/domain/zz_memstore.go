@@ -116,6 +116,20 @@ func (n memNotes) After(_ context.Context, to string, after int64, limit int) ([
 	return out, nil
 }
 
+func (n memNotes) Before(_ context.Context, to string, before int64, limit int) ([]specrt.Notification, error) {
+	var out []specrt.Notification
+	for _, x := range n.d.Notes {
+		if x.To == to && (before <= 0 || x.Seq < before) {
+			out = append(out, x)
+		}
+	}
+	slices.SortFunc(out, func(a, b specrt.Notification) int { return cmp.Compare(b.Seq, a.Seq) })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
 // Notifications — все уведомления в порядке записи (только зафиксированные транзакции).
 func (m *MemStore) Notifications() []specrt.Notification { return m.d.Notes }
 

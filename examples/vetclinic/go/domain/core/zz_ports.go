@@ -259,6 +259,8 @@ type Notifications interface {
 	Withdraw(ctx context.Context, keys []string) error
 	// After — уведомления получателя с курсором больше after, по возрастанию курсора, не больше limit.
 	After(ctx context.Context, to string, after int64, limit int) ([]specrt.Notification, error)
+	// Before — от новых к старым: уведомления получателя с курсором меньше before (0 — с самых новых), не больше limit.
+	Before(ctx context.Context, to string, before int64, limit int) ([]specrt.Notification, error)
 }
 
 // Journal — журнал действий (profile: journal): запись — в транзакции команды; записи не меняются и не удаляются.

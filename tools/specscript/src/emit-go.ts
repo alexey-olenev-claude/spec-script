@@ -173,6 +173,8 @@ files['domain/zz_errors.go'] = `package domain\n\nvar (\n` +
     `\t// Withdraw помечает снятыми неснятые уведомления с этими ключами (@unnotify) и двигает их курсор.\n\tWithdraw(ctx context.Context, keys []string) error\n` +
     `\t// After — уведомления получателя с курсором больше after, по возрастанию курсора, не больше limit.\n` +
       `\tAfter(ctx context.Context, to string, after int64, limit int) ([]${RT}.Notification, error)\n` +
+      `\t// Before — от новых к старым: уведомления получателя с курсором меньше before (0 — с самых новых), не больше limit.\n` +
+      `\tBefore(ctx context.Context, to string, before int64, limit int) ([]${RT}.Notification, error)\n` +
       `}\n\n`;
   if (JOURNAL) s += `// Journal — журнал действий (profile: journal): запись — в транзакции команды; записи не меняются и не удаляются.\ntype Journal interface {\n` +
     `\tAdd(ctx context.Context, e ${RT}.JournalEntry) error\n` +

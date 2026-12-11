@@ -339,7 +339,7 @@ func Routes(mux *http.ServeMux, svc *domain.Service, opts ...Option) {
 	mux.HandleFunc("GET /notifications", listNotifications(svc, c))
 }
 
-// listNotifications: GET /notifications?after=<курсор>&limit=<n> -> Notifications: уведомления участника запроса после курсора.
+// listNotifications: GET /notifications?after=<курсор>&limit=<n> — по возрастанию; ?before=<курсор>&limit=<n> — от новых к старым.
 func listNotifications(svc *domain.Service, c config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actor, err := c.who(r, External...)
@@ -353,6 +353,11 @@ func listNotifications(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
+		before, err := qp.Int("before")
+		if err != nil {
+			specrt.WriteError(w, err)
+			return
+		}
 		limit, err := qp.Int("limit")
 		if err != nil {
 			specrt.WriteError(w, err)
@@ -362,16 +367,26 @@ func listNotifications(svc *domain.Service, c config) http.HandlerFunc {
 			specrt.WriteError(w, err)
 			return
 		}
-		if specrt.Deref(after) < 0 || specrt.Deref(limit) < 0 {
+		if specrt.Deref(after) < 0 || specrt.Deref(before) < 0 || specrt.Deref(limit) < 0 {
 			specrt.WriteError(w, specrt.Invalid("after", "notNegative"))
 			return
 		}
-		xs, err := svc.Notifications(r.Context(), actor, specrt.Deref(after), int(specrt.Deref(limit)))
+		if after != nil && before != nil {
+			specrt.WriteError(w, specrt.Invalid("before", "oneOrder"))
+			return
+		}
+		cursor, xs := specrt.Deref(after), []specrt.Notification(nil)
+		if before != nil {
+			cursor = *before
+			xs, err = svc.NotificationsBefore(r.Context(), actor, *before, int(specrt.Deref(limit)))
+		} else {
+			xs, err = svc.Notifications(r.Context(), actor, specrt.Deref(after), int(specrt.Deref(limit)))
+		}
 		if err != nil {
 			specrt.WriteError(w, err)
 			return
 		}
-		out := NotificationList{Items: specrt.Map(xs, notificationView), Cursor: specrt.Deref(after)}
+		out := NotificationList{Items: specrt.Map(xs, notificationView), Cursor: cursor}
 		if len(xs) > 0 {
 			out.Cursor = xs[len(xs)-1].Seq
 		}

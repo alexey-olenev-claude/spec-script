@@ -301,7 +301,7 @@ test('комментарии (storage.comments): новый текст — COMME
   assert.deepEqual(planSchema(a, b, {}).sql, ["COMMENT ON TABLE invoices IS 'Счёт клиенту';"]);
 });
 
-test('SQL-дополнения (storage/*.sql): новый и изменённый файл — текстом в миграцию, убранный — по решению', () => {
+test('SQL-дополнения (storage/*.sql): новый файл — текстом, изменённый — изменёнными операторами, убранный — по решению', () => {
   const a = change(r => { r.sql = { '10_views.sql': 'CREATE OR REPLACE VIEW v AS SELECT 1;' }; });
   const b = change(r => { r.sql = { '10_views.sql': 'CREATE OR REPLACE VIEW v AS SELECT 2;' }; });
   assert.deepEqual(planSchema(base, a, {}).sql, ['-- storage/10_views.sql\nCREATE OR REPLACE VIEW v AS SELECT 1;']);
@@ -390,4 +390,59 @@ test('API: смена префикса (api.basePath, servers[0].url) — нес
   const now = { ...api0, servers: [{ url: '/api/v1' }] };
   assert.ok(planApi(api0, now).breaking.some(b => b.includes('префикс API (api.basePath): «/» → «/api/v1»')));
   assert.deepEqual(planApi(now, now).breaking, []);
+});
+
+// ---------- storage/*.sql: изменившийся файл — только новые и изменённые операторы ----------
+const withSql = (files: Record<string, string>) => { const r = structuredClone(base); r.sql = files; return r; };
+const FILE = '44_command_receipt.sql';
+const OLD_SQL = [
+  'CREATE TABLE receipt (id bigint PRIMARY KEY, status text);',
+  'CREATE INDEX receipt_status_idx ON receipt (status);',
+  "COMMENT ON TABLE receipt IS 'квитанция';",
+  "COMMENT ON COLUMN receipt.status IS 'статус';",
+  'INSERT INTO receipt (id, status) VALUES (1, \'new\');',
+].join('\n') + '\n';
+const diffSql = (next: string, decisions = {}) => planSchema(withSql({ [FILE]: OLD_SQL }), withSql({ [FILE]: next }), decisions);
+
+test('storage: изменился один COMMENT ON — в миграцию один оператор', () => {
+  const p = diffSql(OLD_SQL.replace("'статус'", "'состояние'"));
+  assert.deepEqual(p.problems, []);
+  assert.equal(p.sql.length, 1);
+  assert.equal(p.sql[0], `-- storage/${FILE}\nCOMMENT ON COLUMN receipt.status IS 'состояние';`);
+});
+
+test('storage: добавлен оператор — в миграцию только он; комментарий перед ним — с ним', () => {
+  const p = diffSql(OLD_SQL + '-- новый индекс\nCREATE INDEX receipt_id_idx ON receipt (id);\n');
+  assert.deepEqual(p.problems, []);
+  assert.equal(p.sql[0], `-- storage/${FILE}\n-- новый индекс\nCREATE INDEX receipt_id_idx ON receipt (id);`);
+});
+
+test('storage: файл без изменений в миграцию не попадает; пробелы в конце строк и пустые строки не в счёт', () => {
+  assert.deepEqual(planSchema(withSql({ [FILE]: OLD_SQL }), withSql({ [FILE]: OLD_SQL }), {}), { sql: [], problems: [] });
+  assert.deepEqual(diffSql(OLD_SQL.replace(/\n/g, '  \n\n')), { sql: [], problems: [] });
+});
+
+test('storage: убранный оператор — проблема с файлом и началом оператора; drop подтверждает потерю', () => {
+  const next = OLD_SQL.replace("COMMENT ON TABLE receipt IS 'квитанция';\n", '');
+  const p = diffSql(next);
+  assert.equal(p.sql.length, 0);
+  assert.ok(p.problems.some(x => x.includes(`storage/${FILE}: оператор убран`) && x.includes("COMMENT ON TABLE receipt IS 'квитанция'")), p.problems.join('\n'));
+  const ok = diffSql(next, { drop: [`storage/${FILE}`] });
+  assert.deepEqual(ok.problems, []);
+});
+
+test('storage: перестановка неизменённых операторов — проблема, в миграцию ничего не переносится', () => {
+  const lines = OLD_SQL.trimEnd().split('\n');
+  const next = [lines[0], lines[2], lines[1], ...lines.slice(3)].join('\n') + '\n';
+  const p = diffSql(next);
+  assert.equal(p.sql.length, 0);
+  assert.ok(p.problems.some(x => x.includes('порядок операторов изменился')), p.problems.join('\n'));
+});
+
+test('storage: новый файл — целиком; изменение типа оператора того же объекта — «изменённый», без проблемы', () => {
+  const added = planSchema(withSql({}), withSql({ '50_more.sql': 'CREATE TABLE more (id bigint);\n' }), {});
+  assert.equal(added.sql[0], '-- storage/50_more.sql\nCREATE TABLE more (id bigint);');
+  const p = diffSql(OLD_SQL.replace('CREATE INDEX receipt_status_idx ON receipt (status);', 'CREATE INDEX receipt_status_idx ON receipt (status, id);'));
+  assert.deepEqual(p.problems, []);
+  assert.ok(p.sql[0].includes('CREATE INDEX receipt_status_idx ON receipt (status, id);'), p.sql[0]);
 });

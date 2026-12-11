@@ -13,7 +13,7 @@ import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync
 import { parse as parseYaml } from 'yaml';
 import { loadProfile, migrationsOf, sqlDirOf, upgradeRel, keyOf, pkColumn, type Column, type Rel, type Table, goPath } from './rel.ts';
 import { JOURNAL_REQUEST_KEY_INDEX, JOURNAL_REQUEST_KEY_OK, JOURNAL_CREATED_INDEX, JOURNAL_REFS_COLUMN, JOURNAL_REFS_INDEX, JOURNAL_GUARD, JOURNAL_GUARD_OFF, journalDDL, keyFnOff, keyFnSQL, addFK, checkExpr, qid, checkName, createIndex, createTable, createUnique, fkName, indexName, sqlType, schemaSQL, uniqueName, NOTIFICATIONS, NOTIFICATION_CLASS, JOURNAL, AUTH_SESSIONS, AUDIT_COLS, commentsSQL, useRel, pkName, extraFile, NO_DELETE_FN, noDeleteOn, noDeleteOff, notificationsDDL, notificationClassDDL, notesTable, notesObjects, sqlName } from './ddl.ts';
-import { RERUN_MARK, colExists, doIf, formatSQL, goose, groupByTable, rerunnable, tableExists } from './migration-sql.ts';
+import { RERUN_MARK, colExists, doIf, formatSQL, goose, groupByTable, rerunnable, splitSQL, tableExists } from './migration-sql.ts';
 
 export type Decisions = {
   rename?: Record<string, string>;                    // "Агрегат": "Новое" | "Агрегат.поле[.поле]": "новоеИмя"
@@ -66,6 +66,53 @@ function constraints(rel: Rel): { checks: Named; fks: Named; indexes: Named; uni
     if (t.role === 'root' && keyOf(t).surrogate) uniques.set(uniqueName(t.name, [keyOf(t).column]), { table: t.name, def: keyOf(t).column });
   }
   return { checks, fks, indexes, uniques };
+}
+
+// ---------- дополнения storage/*.sql: сравнение файла с прежним текстом по операторам ----------
+// Нормализация оператора: пробелы в конце строк и пустые строки не в счёт.
+const sqlNorm = (s: string) => s.split('\n').map(l => l.trimEnd()).filter(l => l.trim()).join('\n');
+const sqlHead = (s: string) => { const l = s.split('\n').map(x => x.trim()).find(x => x && !x.startsWith('--')) ?? s.trim(); return l.length > 60 ? l.slice(0, 57) + '…' : l; };
+// Объект оператора: изменённый оператор отличается от прежнего текстом, но трогает тот же объект.
+function sqlId(sql: string): string {
+  const s = sql.replace(/\s+/g, ' ').trim();
+  let m: RegExpExecArray | null;
+  if ((m = /^CREATE (?:OR REPLACE )?TABLE (?:IF NOT EXISTS )?("[^"]+"|[\w.]+)/i.exec(s))) return `table ${m[1]}`;
+  if ((m = /^CREATE (?:UNIQUE )?INDEX (?:IF NOT EXISTS )?("[^"]+"|[\w.]+)/i.exec(s))) return `index ${m[1]}`;
+  if ((m = /^COMMENT ON (?:TABLE|COLUMN|INDEX|CONSTRAINT|SEQUENCE|FUNCTION|TRIGGER|VIEW|SCHEMA|TYPE) ("[^"]+"|[\w."]+)/i.exec(s))) return `comment ${m[1].replace(/"/g, '')}`;
+  if ((m = /^ALTER TABLE (?:IF EXISTS )?(?:ONLY )?("[^"]+"|[\w.]+)/i.exec(s))) return `alter ${m[1]}`;
+  if ((m = /^CREATE (?:OR REPLACE )?(?:FUNCTION|TRIGGER|SEQUENCE|SCHEMA|TYPE|VIEW) (?:IF NOT EXISTS )?("[^"]+"|[\w.]+)/i.exec(s))) return `create ${m[1]}`;
+  if ((m = /^(?:INSERT INTO|UPDATE|DELETE FROM) ("[^"]+"|[\w.]+)/i.exec(s))) return `data ${m[1]}`;
+  if ((m = /^DROP (?:TABLE|INDEX|FUNCTION|TRIGGER|VIEW|SEQUENCE|SCHEMA|TYPE|CONSTRAINT) (?:IF EXISTS )?("[^"]+"|[\w.]+)/i.exec(s))) return `drop ${m[1]}`;
+  return s;   // не опознали — сравниваем целиком
+}
+type SqlStmt = { text: string; norm: string; id: string };
+function sqlStatements(text: string): SqlStmt[] {
+  return splitSQL(text).stmts.map(st => ({ text: (st.lead.replace(/^(?:[ \t]*\n)+/, '') + st.sql).trimEnd(), norm: sqlNorm(st.sql), id: sqlId(st.sql) }));
+}
+// Изменившийся файл: в миграцию — новые и изменённые операторы; убранные и переставленные — не переносим, сообщаем.
+// Неизменённые сопоставляются по тексту, изменённые — по объекту оператора (тот же объект, другой текст).
+export function sqlFileDiff(prev: string, next: string): { stmts: string[]; removed: string[]; reordered?: string; fallback?: string } {
+  const olds = sqlStatements(prev), news = sqlStatements(next);
+  if (!news.length && next.trim()) return { stmts: [], removed: [], fallback: 'сравнение по операторам не удалось' };
+  const used = new Array(olds.length).fill(false), same = news.map(() => false), kept: [number, number][] = [];
+  const byNorm = new Map<string, number[]>();
+  olds.forEach((o, i) => byNorm.set(o.norm, [...(byNorm.get(o.norm) ?? []), i]));
+  news.forEach((n, j) => {
+    const q = byNorm.get(n.norm);
+    if (!q?.length) return;
+    const i = q.shift()!;
+    used[i] = true; same[j] = true; kept.push([i, j]);
+  });
+  // изменённый оператор — тот же объект: его прежний текст не считать убранным
+  news.forEach((n, j) => {
+    if (same[j]) return;
+    const i = olds.findIndex((o, k) => !used[k] && o.id === n.id);
+    if (i >= 0) used[i] = true;
+  });
+  // перестановка неизменённых операторов: порядок может быть значим — не переносим молча
+  let reordered: string | undefined;
+  for (let k = 1; k < kept.length && !reordered; k++) if (kept[k][0] < kept[k - 1][0]) reordered = news[kept[k][1]].text;
+  return { stmts: news.filter((_, j) => !same[j]).map(n => n.text), removed: olds.filter((_, i) => !used[i]).map(o => o.text), ...(reordered ? { reordered } : {}) };
 }
 
 export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[]; problems: string[] } {
@@ -187,9 +234,23 @@ export function planSchema(old0: Rel, cur0: Rel, d: Decisions): { sql: string[];
     for (const x of commentsSQL(t)) if (oc.get(x.split(' IS ')[0]) !== x) B.add2.push(x);
   }
 
-  // дополнения на чистом SQL (storage/*.sql): новый или изменённый файл — его текст целиком в миграции (файл повторяемый:
-  // CREATE OR REPLACE, IF NOT EXISTS, DROP … IF EXISTS перед CREATE); убранный файл — его объекты удаляет решение sql
-  for (const [f, text] of Object.entries(cur.sql ?? {})) if (old.sql?.[f] !== text) B.add2.push(extraFile(f, text).trimEnd());
+  // дополнения на чистом SQL (storage/*.sql): файл повторяемый (CREATE OR REPLACE, IF NOT EXISTS, DROP … IF EXISTS перед
+  // CREATE); новый файл — целиком, изменённый — только новые и изменённые операторы; убранный файл и убранные операторы
+  // сами объекты в базе не удаляют — это решение sql (drop)
+  for (const [f, text] of Object.entries(cur.sql ?? {})) {
+    const prev = old.sql?.[f];
+    if (prev === text) continue;
+    const sf = `${sqlDirOf()}/${f}`;   // storage.sqlDir
+    if (prev === undefined) { B.add2.push(extraFile(f, text).trimEnd()); continue; }
+    const diff = sqlFileDiff(prev, text);
+    if (diff.fallback) B.add2.push(`-- ${sf}: ${diff.fallback} — включён весь файл\n${extraFile(f, text).trimEnd()}`);
+    else if (diff.stmts.length) B.add2.push(extraFile(f, diff.stmts.join('\n\n')).trimEnd());
+    // убранный оператор: объект в базе остаётся — убирают своим оператором (sql) и подтверждают потерей (drop)
+    if (!allowDrop(sf)) for (const s of diff.removed)
+      problems.push(`${sf}: оператор убран — «${sqlHead(s)}»: его объект в базе остаётся; уберите его своим оператором (sql: ["DROP …"]) и подтвердите → drop: [${sf}]`);
+    if (diff.reordered)
+      problems.push(`${sf}: порядок операторов изменился — «${sqlHead(diff.reordered)}»: перенесите изменение вручную или верните прежний порядок`);
+  }
   for (const f of Object.keys(old.sql ?? {})) if (!cur.sql?.[f]) {
     const sf = `${sqlDirOf()}/${f}`;   // storage.sqlDir
     if (allowDrop(sf)) continue;
